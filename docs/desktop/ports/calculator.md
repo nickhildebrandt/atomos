@@ -100,7 +100,7 @@ Legend: **F** = fix silently (bug, no visible design change), **D** = needs a pr
 28. **F** `--solve`: deletes all spaces when THOUSEP is empty (C/POSIX locale: `ln e`, `1 m in cm` fail, 48.1), prints `Error: ErrorCode.UNKNOWN_VARIABLE` (untranslated enum names), initialises the currency manager (cache warnings on stderr, 48.1), uses 1000-bit precision unlike the GUI (2000). Same evaluator, messages and precision as the GUI; exit code 1 on error (gcalccmd always exits 0).
 29. **F** `--equation "14/4"` keeps `/` while typing maps it to `÷` (#543): normalise all inserted text (command line, paste, history, completion) through one input mapping.
 30. **F** History: unbounded `history-tape` in dconf; rows not activatable by keyboard (8.G); click regression #506. Cap the tape, make rows `activatable` (Enter inserts), keep Alt+Left/Right.
-31. **F** `gtk_show_uri` deprecated -> `GtkUriLauncher`; help URI `help:gnome-calculator` -> atomos manual; Flatpak/host Yelp mismatch (#538) irrelevant on atomos but use the atomos help mechanism.
+31. **F** `gtk_show_uri` deprecated -> `GtkUriLauncher`; help URI `help:gnome-calculator` -> atomos manual; Flatpak/host Yelp mismatch (#538) irrelevant on atomos but use the atomos help mechanism. *Done as the kit's `app.help` (the rulebook, R23.11): F1 and the primary menu's Help open the Calculator's page of the manual installed on the machine, `/usr/share/doc/atomos/html/desktop/calculator.html`, offline in the default browser; there is no online manual and no Help app. The port's own help action, its online address and the metainfo's `<url type="help">` are gone.*
 32. **F** Style scheme ids `"Classic"`/`"Classic-dark"` probably do not exist in GtkSourceView 5 (ids are lowercase, 8.F); use the Adwaita-following schemes.
 33. **F** Paste crashes reported for Shift+Insert with a selection (#442) and pasting numbers (#298, closed); route all paste paths through the model's `paste()` and fuzz it (cargo-fuzz target on the editor state machine).
 34. **D** Numpad decimal key: `KP_Decimal`/`KP_Separator` should always insert the locale radix (#429, #423, #425); locales whose decimal mark differs from the keypad key get confusing results today.
@@ -161,3 +161,96 @@ Upstream reference (without currency/search/GCalc/gci): lib ≈ 9 800 Vala lines
 | CLI (`--solve`, optional REPL) | | 150 | 150 |
 | **Overall** | | **≈ 11 750 Rust + ≈ 9 900 XML/CSS** | **≈ 5 800** |
 Relative effort: the engine (lexer/parser/eval/number/serializer) is the high-risk part because of bug-compatibility with 800+ upstream test rows; the editor state machine is the second risk (undo, ans span, separators, cursor mapping); the UI is large but mechanical.
+
+## 15. Interaction review
+
+The Calculator against the rulebook's §23 and against upstream main
+(gnome-calculator 1ae29b4, 2026-12-18, as `hig.md` of the desktop
+unification read it), written with step 1 of the desktop unification.
+
+| Pattern | Upstream main | The port | State |
+|---|---|---|---|
+| Header (R23.1) | title: the "Mode Selection" menu button; start: undo, redo; end: Main Menu; raised top bar | the same; at the compact width (`max-width: 400sp`, R23.7) Redo leaves the header by a window breakpoint and keeps its key, Ctrl+Shift+Z, so that the title is never cut ("Progra…" at 360 before); Redo sits in a slot (`redo_slot`) the mode shows or hides, so that the mode and the breakpoint never undo each other | kept; compact header fixed |
+| Primary menu (R23.2) | New Window · Clear History · Result Format ▸ (Automatic, Fixed, Scientific, Engineering) · Preferences, Keyboard Shortcuts, Help, About Calculator | New Window · Clear History · the kit's standard group (Preferences, Keyboard Shortcuts, Help, About Calculator), which the kit adds when the window is realized | fixed: the Result Format radio items left the menu |
+| Result Format | radio items in the primary menu | a combo row "Result Format" first in the preferences' General group, bound to the `number-format` setting through the equation; its items are upstream's menu messages, shown without their access keys, so that every translation applies | departure from upstream, by R23.2 and R23.10; the title has no access key, since upstream's catalogues translate "Result Format" without one |
+| Preferences (R23.10) | `win.preferences`, Ctrl+, | the kit's `app.preferences` (`Program::preferences`), Ctrl+, | fixed |
+| Quit (R7.1) | `app.quit` asks "Close All?" where several windows are open | the kit installs `app.quit` first and the Calculator's replaces it, keeping the question and Ctrl+Q; once answered, or with one window, it quits through the kit's `program::quit`, which closes each window's dialogs before the window, so that a window with its preferences open closes too | kept, R7.1's named exception; one way to quit |
+| Help (R23.11) | `app.help`, F1: `help:gnome-calculator` in Yelp | the kit's `app.help`, F1: the local manual's page `desktop/calculator` | fixed |
+| About (R23.12) | `Adw.AboutDialog` with upstream's developers, documenters and an exchange-rate legal section | the kit's about dialog: atomos, Nick Hildebrandt, upstream's five developers credited by name (without Robert Roth's address), GNOME Calculator 51.1's GPL-3.0-or-later, and the libraries GMP, MPFR, MPC and GtkSourceView with their Debian copyright files; the exchange-rate section is gone with the currencies | fixed |
+| Keys (R7.3, R23.9) | AdwShortcutsDialog from `math-shortcuts.blp` | one table (`keys::TABLE`, the kit's `Shortcut`), which the kit sets and builds the dialog from; it lists every common key with the kit's key, Preferences' and F10 | fixed |
+| Breakpoints (R23.7) | `max-width: 699px` on the advanced, financial and programming keypads | the kit's two-column width, `max-width: 720sp`; a wide mode's default width is 740sp, and the window's clamp lets the content grow to it, so that a wide mode opens with its keys in two columns, as upstream's 700 opened wider than its 699px | fixed |
+| Smallest size (R23.7) | `height-request` 616 | 360 by 294 in every mode: the keys scroll below the display, which stays in sight; the window opens at upstream's 616 | fixed, see below |
+| Window state (R23.13) | `window-size` (ii) and `window-maximized` | the kit's `window_state` with `window-width`, `window-height` and `window-maximized`, written when the window closes | fixed; the mode still sets the width, as upstream's does |
+| Search (R23.4) | none | none | nothing to do: the Calculator has no list to search |
+| Long work (R23.5) | none | none: a calculation says "Calculating…" in the display's status line, bounded by the engine's budget | nothing to do: no work outlasts a second outside a calculation |
+| Tabs (R23.3) | none | none, by the owner's decision; New Window instead | kept |
+
+**The smallest size.** Every mode works at the kit's 360 by 294, the
+window's size request in every mode; choosing a mode never changes the
+window's height (the mode still sets its default width, as upstream's).
+
+*Upstream.* GNOME Calculator 48.0 (`src/ui/math-window.ui`) and main
+(`src/ui/math-window.blp`) set the window's `height-request` to 616 and
+the keys' to 260 (48.0: `MathButtons`, `set_size_request (360, 260)`;
+main: the advanced, financial and programming panels' `AdwBreakpointBin`s,
+360 by 260; in both, the basic keypad's grid five 44px rows by its
+stylesheet). Neither has any behaviour for a short window:
+there is no height breakpoint, no scrolling of the keys, and no compact
+keypad; the only adaptation is the width breakpoint that turns the wide
+modes' keys into a carousel of pages, and the `.small` rules of its
+stylesheet are for the clamp's narrow class, not for height. The window
+simply never gets shorter than 616, which a phone in landscape or a
+laptop's 600 high work area cannot give it.
+
+*The choice: a keypad that scrolls below a display that stays in sight.*
+The panel stack sits in a vertical `GtkScrolledWindow` (`keys` in
+`window.ui`) that propagates its natural height, its viewport giving the
+panel its natural height (`vscroll-policy` natural). Where the window has
+room, the keys are their natural height, as without the scrolled window:
+the pictures and the layout at the opening size and larger are unchanged,
+and only the accessibility trees gain the scrolled window and its viewport
+(two `Generic` nodes, as the history's own scrolled window has). Where it
+has not, the history shrinks to its smallest and the keys scroll, each at
+its full size; the viewport scrolls a key the focus reaches into view. The
+reasons:
+
+- The expression and the result are the display, which never scrolls
+  away, so that what a key does is always seen.
+- Every key keeps the size it has in a basic window of the opening size
+  (40px drawn, in the stylesheet's 44px rows): a compact keypad with fewer or
+  smaller keys would fall below it, or need a height breakpoint, which the
+  kit does not have (only `max-width: 400sp`, `600sp` and `720sp`).
+- Moving a mode's extra functions to a page or a popover would make every
+  mode's keys differ from upstream's at every size, for the sake of the
+  smallest one; a scrolled keypad changes nothing above it.
+- A breakpoint bin's minimum is its own size request, not its keys', so a
+  panel squeezed to 260 warned that its keys exceed it (the programming
+  keys in two columns need 325); given its natural height inside a
+  scrolled window, no panel is ever smaller than its keys.
+
+The conversion mode keeps the converter's two values and their units in
+sight: upstream's 12px top padding and 36px between the two values, which
+CSS margins made fixed, are two `Gap` widgets (`crate::gap`) whose natural
+height is upstream's and whose minimum is none, so that a short window
+takes them before the keys, and a window of the opening size draws them as
+upstream. At 294 high the conversion mode shows its first row of keys
+below the converter, and its others by scrolling.
+
+The window test holds this: every mode fits 360 by 294
+(`layout::fits`), with a picture at that size
+(`tests/golden/<mode>/narrowest.png`); at 294 high, at 360 and 740 wide,
+the display or the converter's values are as tall as at the opening
+height, above the keys; no key is smaller than a basic window's; the last
+row of keys is out of sight at first and the focus moved to it scrolls it
+into sight; and a mode chosen in a window 450 or 294 high keeps its height
+(the review's case: the conversion mode in a basic window 450 high forced
+it to 542).
+
+**Departures left, for later steps.**
+
+- The history sidebar the owner decided on (2026-12-20, "results to copy and
+  reuse"; the unification's §5.1) is not built yet: the history is still the
+  tape above the display.
+- The kit's shortcuts dialog is drawn of libadwaita 1.7's widgets until
+  Debian has libadwaita 1.8's `AdwShortcutsDialog`, which upstream main
+  uses.

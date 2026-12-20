@@ -3,9 +3,11 @@
 //! The Clocks' keys: one table of what each does, the keys it takes, and
 //! the section and title the shortcuts dialog shows it under (GNOME Clocks
 //! 51.0's accelerators in `src/application.vala` and `src/window.vala`, and
-//! `data/ui/shortcuts-dialog.ui`). The application's accelerators are set
-//! from it, and the shortcuts dialog is built from it, so that neither can
-//! name a key the other does not (the rulebook, R7.3).
+//! `data/ui/shortcuts-dialog.ui`), in the kit's type. The kit sets the
+//! application's accelerators from it and builds the shortcuts dialog from
+//! it, so that neither can name a key the other does not (the rulebook,
+//! R7.3); it lists every common key the kit gives, with the kit's key, so
+//! that the dialog shows them (R23.9).
 //!
 //! A key an action carries names the action, and the dialog shows the keys
 //! the application has for it at the time. A key the window handles itself
@@ -14,34 +16,20 @@
 //!
 //! Upstream's dialog listed Escape as "Pause All" under the stopwatch and as
 //! "Reset" under the timers, the opposite of what the faces do (F27); each
-//! title is under the face that does it.
+//! title is under the face that does it. F1 opens the manual through the
+//! kit's `app.help`, where upstream had `win.help`, and Ctrl+W, which
+//! upstream's dialog did not list, closes the window.
 
-use atomos_clocks_model::text::Message;
-use atomos_desktop_kit::shortcuts::{Item, Keys, Section};
+use atomos_desktop_kit::shortcuts::Shortcut;
 
-use crate::messages::{self, translated};
-
-/// One key of the table.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Shortcut {
-    /// The detailed action the keys activate, where the application's
-    /// accelerators carry them: `win.new`, `app.quit`.
-    pub action: Option<&'static str>,
-    /// The keys, in GTK's accelerator syntax; the first is the one the
-    /// dialog shows for a key without an action.
-    pub keys: &'static [&'static str],
-    /// The section of the shortcuts dialog.
-    pub section: Message,
-    /// What the dialog says it does.
-    pub title: Message,
-}
+use crate::messages;
 
 /// Every key of the Clocks, in the order of the shortcuts dialog.
-pub const TABLE: [Shortcut; 15] = [
+pub const TABLE: [Shortcut; 16] = [
     Shortcut {
         section: messages::SECTION_GENERAL,
         title: messages::SHORTCUT_HELP,
-        action: Some("win.help"),
+        action: Some("app.help"),
         keys: &["F1"],
     },
     Shortcut {
@@ -55,6 +43,12 @@ pub const TABLE: [Shortcut; 15] = [
         title: messages::SHORTCUT_SHORTCUTS,
         action: Some("app.shortcuts"),
         keys: &["<Control>question"],
+    },
+    Shortcut {
+        section: messages::SECTION_GENERAL,
+        title: messages::SHORTCUT_CLOSE,
+        action: Some("window.close"),
+        keys: &["<Control>w"],
     },
     Shortcut {
         section: messages::SECTION_GENERAL,
@@ -139,42 +133,3 @@ pub const FACES: [(&str, &str); 4] = [
     ("<Alt>3", "stopwatch"),
     ("<Alt>4", "timer"),
 ];
-
-/// Sets the keys of every action of the table on `application`.
-pub fn set(application: &impl gtk::prelude::GtkApplicationExt) {
-    for row in TABLE {
-        if let Some(action) = row.action {
-            application.set_accels_for_action(action, row.keys);
-        }
-    }
-}
-
-/// The shortcuts dialog's sections, in the user's language: a section for
-/// each run of rows of one section, an item for each row.
-#[must_use]
-pub fn sections() -> Vec<Section> {
-    let mut sections: Vec<(Message, Section)> = Vec::new();
-    for row in TABLE {
-        // A row names its action, or else its first key: every row has a
-        // key (its test holds every row to one).
-        let keys = match row.action {
-            Some(action) => Keys::Action(action.to_owned()),
-            None => Keys::Written(row.keys.first().copied().unwrap_or_default().to_owned()),
-        };
-        let item = Item {
-            title: translated(row.title),
-            keys,
-        };
-        match sections.last_mut() {
-            Some((section, current)) if *section == row.section => current.items.push(item),
-            _ => sections.push((
-                row.section,
-                Section {
-                    title: translated(row.section),
-                    items: vec![item],
-                },
-            )),
-        }
-    }
-    sections.into_iter().map(|(_, section)| section).collect()
-}

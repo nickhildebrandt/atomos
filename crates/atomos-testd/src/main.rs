@@ -43,6 +43,7 @@ mod answer;
 mod asked;
 mod breaking;
 mod claim;
+mod desktop;
 mod dhcp;
 mod dns;
 mod full;

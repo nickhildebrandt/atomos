@@ -1,0 +1,627 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The rulebook's checks (§23) on their own display: each says nothing of a
+//! window, a table, a directory or a manual that keeps the rule, and says
+//! what breaks it of one that does not -- the controls without which a check
+//! that never fails would pass every app.
+
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::time::Duration;
+
+use adw::prelude::*;
+use atomos_desktop_kit::program::{self, Licence, Origin, Program};
+use atomos_desktop_kit::shortcuts::Shortcut;
+use atomos_desktop_testkit::harness::{Harness, Test};
+use atomos_desktop_testkit::{conformance, keys, layout, manual, menu, picture, warnings};
+use atomos_gettext::Message;
+
+fn main() -> ExitCode {
+    let tests = vec![
+        Test::new("a_menu_that_keeps_the_rules_is_passed", menu_kept),
+        Test::new(
+            "a_menu_with_preferences_leads_the_standard_group_with_them",
+            menu_with_preferences,
+        ),
+        Test::new("a_window_without_one_primary_menu_is_said", menu_counted),
+        Test::new("a_primary_button_of_another_look_is_said", menu_button),
+        Test::new("every_broken_rule_of_a_menu_is_said", menu_broken),
+        Test::new("a_menu_too_large_is_said", menu_large),
+        Test::new("a_key_table_that_keeps_the_rules_is_passed", keys_kept),
+        Test::new("every_broken_rule_of_a_key_table_is_said", keys_broken),
+        Test::new("breakpoints_at_other_widths_are_said", conditions),
+        Test::new("a_window_that_fits_says_nothing", fits),
+        Test::new("a_window_too_wide_for_the_smallest_size_is_said", too_wide),
+        Test::new("a_window_given_no_time_to_fit_is_said", unpresented),
+        Test::new(
+            "a_page_of_the_manual_written_and_listed_passes",
+            manual_kept,
+        ),
+        Test::new("a_page_unwritten_or_unlisted_is_said", manual_missing),
+        Test::new("warnings_are_kept_and_taken_once", warnings_taken),
+        Test::new("breakpoints_made_in_code_are_said", coded),
+        Test::new("an_app_that_keeps_every_rule_is_passed", conforming),
+        Test::new("an_app_is_held_to_every_rule_at_once", departing),
+    ];
+    Harness::new(tests)
+        .run()
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+}
+
+/// A fixture directory of this target's.
+fn fixture(topic: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(topic)
+}
+
+/// The section of the conforming app's keys.
+const GENERAL: Message = Message::new("General");
+
+/// The conforming app's key table: the common keys, and F10 for its menu.
+static KEYS: [Shortcut; 5] = [
+    Shortcut {
+        action: Some("app.quit"),
+        keys: &["<Control>q"],
+        section: GENERAL,
+        title: Message::new("Quit"),
+    },
+    Shortcut {
+        action: Some(program::CLOSE_WINDOW),
+        keys: &["<Control>w"],
+        section: GENERAL,
+        title: Message::new("Close Window"),
+    },
+    Shortcut {
+        action: Some("app.shortcuts"),
+        keys: &["<Control>question"],
+        section: GENERAL,
+        title: Message::new("Keyboard Shortcuts"),
+    },
+    Shortcut {
+        action: Some("app.help"),
+        keys: &["F1"],
+        section: GENERAL,
+        title: Message::new("Help"),
+    },
+    Shortcut {
+        action: None,
+        keys: &["F10"],
+        section: GENERAL,
+        title: Message::new("Main Menu"),
+    },
+];
+
+/// An app that keeps every rule of §23.
+static CONFORMING: Program = Program {
+    identifier: "de.ts13.atomos.TestkitConforming",
+    name: "Conforming",
+    summary: "Keeps the rules",
+    about: "_About Conforming",
+    domain: "atomos-testkit-conforming",
+    stylesheet: "",
+    licence: Licence::Apache20,
+    origin: Origin {
+        project: "Upstream",
+        version: "1.0",
+        copyright: "Copyright The Upstream Authors",
+        authors: &[],
+        licence: Licence::Apache20,
+    },
+    libraries: &[],
+    manual: "desktop/conforming",
+    preferences: None,
+    close: program::CLOSE_WINDOW,
+    keys: &KEYS,
+};
+
+/// The conforming app without its key table and with a page the manual
+/// does not have.
+static DEPARTING: Program = Program {
+    identifier: "de.ts13.atomos.TestkitDeparting",
+    manual: "desktop/departing",
+    keys: &[],
+    ..CONFORMING
+};
+
+thread_local! {
+    /// The application the menus' `app.` actions belong to.
+    static APPLICATION: gtk::Application = gtk::Application::new(
+        Some("de.ts13.atomos.TestkitTest"),
+        gtk::gio::ApplicationFlags::NON_UNIQUE,
+    );
+}
+
+/// The test application, registered, with a stateful `app.` action.
+fn application() -> gtk::Application {
+    let application = APPLICATION.with(Clone::clone);
+    application
+        .register(gtk::gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    if application.lookup_action("dark").is_none() {
+        application.add_action(&gtk::gio::SimpleAction::new_stateful(
+            "dark",
+            None,
+            &false.to_variant(),
+        ));
+    }
+    application
+}
+
+/// A group of `(label, action)` items.
+fn group(items: &[(&str, &str)]) -> gtk::gio::Menu {
+    let group = gtk::gio::Menu::new();
+    for (label, action) in items {
+        group.append(Some(label), Some(action));
+    }
+    group
+}
+
+/// The standard group, Preferences first where `preferences`.
+fn standard(preferences: bool) -> gtk::gio::Menu {
+    let mut items = vec![
+        ("_Keyboard Shortcuts", "app.shortcuts"),
+        ("_Help", "app.help"),
+        ("_About Test", "app.about"),
+    ];
+    if preferences {
+        items.insert(0, ("_Preferences", "app.preferences"));
+    }
+    group(&items)
+}
+
+/// An application window of the test app whose header holds `button`.
+fn window_with(button: &gtk::MenuButton) -> adw::ApplicationWindow {
+    let header = adw::HeaderBar::new();
+    header.pack_end(button);
+    let view = adw::ToolbarView::new();
+    view.add_top_bar(&header);
+    adw::ApplicationWindow::builder()
+        .application(&application())
+        .content(&view)
+        .build()
+}
+
+/// A primary menu button as the rulebook draws it, showing `menu`.
+fn primary(menu: &gtk::gio::Menu) -> gtk::MenuButton {
+    let button = gtk::MenuButton::builder()
+        .icon_name(menu::ICON)
+        .tooltip_text(menu::TOOLTIP)
+        .primary(true)
+        .menu_model(menu)
+        .build();
+    button.update_property(&[gtk::accessible::Property::Label(menu::TOOLTIP)]);
+    button
+}
+
+fn menu_kept() {
+    let menu = gtk::gio::Menu::new();
+    menu.append_section(None, &group(&[("_New Window", "app.new-window")]));
+    menu.append_section(None, &standard(false));
+    let window = window_with(&primary(&menu));
+    assert_eq!(menu::violations(&window), Vec::<String>::new());
+    window.destroy();
+}
+
+fn menu_with_preferences() {
+    let menu = gtk::gio::Menu::new();
+    menu.append_section(None, &standard(true));
+    let window = window_with(&primary(&menu));
+    assert_eq!(menu::violations(&window), Vec::<String>::new());
+    window.destroy();
+}
+
+fn menu_counted() {
+    let window = window_with(&gtk::MenuButton::new());
+    assert_eq!(
+        menu::violations(&window),
+        ["the window has 0 primary menu buttons, and has one"]
+    );
+    let header = adw::HeaderBar::new();
+    header.pack_start(&primary(&gtk::gio::Menu::new()));
+    header.pack_end(&primary(&gtk::gio::Menu::new()));
+    window.set_content(Some(&header));
+    assert_eq!(
+        menu::violations(&window),
+        ["the window has 2 primary menu buttons, and has one"]
+    );
+    window.destroy();
+}
+
+fn menu_button() {
+    let button = gtk::MenuButton::builder()
+        .icon_name("view-more-symbolic")
+        .tooltip_text("Open menu")
+        .primary(true)
+        .build();
+    let window = window_with(&button);
+    assert_eq!(
+        menu::violations(&window),
+        [
+            "the primary menu's icon is Some(\"view-more-symbolic\"), and is open-menu-symbolic",
+            "the primary menu's tooltip is Some(\"Open menu\"), and is \"Main Menu\"",
+            "the primary menu's button has no accessible name",
+            "the primary menu has no menu",
+        ]
+    );
+    window.destroy();
+}
+
+fn menu_broken() {
+    let menu = gtk::gio::Menu::new();
+    menu.append(Some("_Loose"), Some("app.loose"));
+    let first = group(&[
+        ("Quit", "app.quit"),
+        ("_Close", "window.close"),
+        ("_Preferences\u{2026}", "app.preferences"),
+        ("_Settings...", "app.preferences"),
+        ("_Dark", "app.dark"),
+        ("_Wide", "win.wide"),
+        ("_Elsewhere", "other.thing"),
+    ]);
+    first.append(Some("_Nothing"), None);
+    let radio = gtk::gio::MenuItem::new(Some("_Basic"), None);
+    radio.set_action_and_target_value(Some("win.mode"), Some(&"basic".to_variant()));
+    first.append_item(&radio);
+    first.append_submenu(Some("_Format"), &group(&[("_Opus", "win.opus")]));
+    menu.append_section(None, &first);
+    menu.append_section(None, &group(&[("_About Test", "app.about")]));
+    let window = window_with(&primary(&menu));
+    window.add_action(&gtk::gio::SimpleAction::new_stateful(
+        "wide",
+        None,
+        &true.to_variant(),
+    ));
+    assert_eq!(
+        menu::violations(&window),
+        [
+            "the primary menu's item \"_Loose\" is in no group",
+            "\"Quit\" has no access key",
+            "\"Quit\" activates app.quit, which keys and the window's controls do",
+            "\"_Close\" activates window.close, which keys and the window's controls do",
+            "\"_Preferences\u{2026}\" has an ellipsis, which Preferences has not",
+            "\"_Settings...\" has an ellipsis, which Preferences has not",
+            "\"_Dark\" is a setting, which belongs in Preferences or beside the content",
+            "\"_Wide\" is a setting, which belongs in Preferences or beside the content",
+            "\"_Basic\" is a setting, which belongs in Preferences or beside the content",
+            "\"_Format\" is a submenu, which a primary menu has none of",
+            "the primary menu's last group is [\"app.about\"], and is the standard group [\"app.shortcuts\", \"app.help\", \"app.about\"], Preferences first where the app has any",
+        ]
+    );
+    window.destroy();
+}
+
+fn menu_large() {
+    let menu = gtk::gio::Menu::new();
+    for index in 0..5 {
+        let action = format!("app.item-{index}");
+        menu.append_section(None, &group(&[("_Item", &action), ("_Other", &action)]));
+    }
+    menu.append_section(None, &standard(false));
+    let window = window_with(&primary(&menu));
+    assert_eq!(
+        menu::violations(&window),
+        [
+            "the primary menu has 6 groups, and at most 5",
+            "the primary menu has 13 items, and between 3 and 12",
+        ]
+    );
+    let empty = gtk::gio::Menu::new();
+    window.set_content(Some(&primary(&empty)));
+    assert_eq!(
+        menu::violations(&window),
+        [
+            "the primary menu has 0 items, and between 3 and 12",
+            "the primary menu's last group is [], and is the standard group [\"app.shortcuts\", \"app.help\", \"app.about\"], Preferences first where the app has any",
+        ]
+    );
+    window.destroy();
+}
+
+/// The kit's common keys, as the kit names them.
+const COMMON: [(&str, &str); 2] = [("app.quit", "<Control>q"), ("app.help", "F1")];
+
+fn keys_kept() {
+    let application = application();
+    application.set_accels_for_action("app.quit", &["<Control>q"]);
+    application.set_accels_for_action("app.help", &["F1"]);
+    application.set_accels_for_action("win.undo", &["<Control>z", "Undo"]);
+    let table: [keys::Row<'_>; 4] = [
+        (Some("app.quit"), &["<Control>q"]),
+        (Some("app.help"), &["F1"]),
+        (Some("win.undo"), &["<Control>z", "Undo"]),
+        (None, &["Escape"]),
+    ];
+    assert_eq!(
+        keys::violations(&application, &table, &COMMON),
+        Vec::<String>::new()
+    );
+}
+
+fn keys_broken() {
+    let application = application();
+    application.set_accels_for_action("app.quit", &["<Control>q"]);
+    application.set_accels_for_action("app.help", &[]);
+    let table: [keys::Row<'_>; 8] = [
+        (Some("app.quit"), &["<Control>q"]),
+        (Some("win.redo"), &["<Shift><Control>z"]),
+        (None, &["<Bogus"]),
+        (None, &["<Alt>Tab", "<Super>e"]),
+        (None, &["<Control>q"]),
+        (None, &["F5", "F5"]),
+        (Some("app.quit"), &["<Control>q"]),
+        (None, &["F5"]),
+    ];
+    assert_eq!(
+        keys::violations(&application, &table, &COMMON),
+        [
+            "the table does not list app.help with its key F1",
+            "win.redo has the keys [], and the table says [\"<Shift><Control>z\"]",
+            "a key without an action: \"<Bogus\" is no key",
+            "a key without an action: \"<Alt>Tab\" is a key the system reserves",
+            "a key without an action: \"<Super>e\" is a key the system reserves",
+            "\"<Control>q\" is taken by app.quit and a key without an action",
+        ]
+    );
+}
+
+fn conditions() {
+    assert_eq!(
+        layout::conditions(&fixture("ui"), &["max-width: 400sp", "max-width: 600sp"]),
+        [
+            "departing.ui: the breakpoint \"max-width: 699px\" is none of [\"max-width: 400sp\", \"max-width: 600sp\"]",
+            "directory.ui could not be read: Is a directory (os error 21)",
+        ]
+    );
+    let absent = fixture("absent");
+    assert_eq!(
+        layout::conditions(&absent, &[]),
+        [format!(
+            "{} could not be read: No such file or directory (os error 2)",
+            absent.display()
+        )]
+    );
+}
+
+fn fits() {
+    let window = adw::ApplicationWindow::builder()
+        .application(&application())
+        .content(&adw::StatusPage::builder().title("Fits").build())
+        .build();
+    assert_eq!(layout::fits(&window, 360, 294), Vec::<String>::new());
+    assert_eq!((window.width(), window.height()), (360, 294));
+    window.destroy();
+}
+
+fn too_wide() {
+    // Without a breakpoint, GTK makes the window as wide as its content.
+    let window = gtk::Window::builder()
+        .child(&gtk::Box::builder().width_request(420).build())
+        .build();
+    let found = layout::fits(&window, 360, 294);
+    assert!(
+        found
+            .first()
+            .is_some_and(|first| first.starts_with("the window is drawn 420 by ")),
+        "{found:?}"
+    );
+    window.destroy();
+    // With one, libadwaita holds the window to its size request and warns
+    // of the content that exceeds it -- the warning a window test fails on.
+    let window = adw::ApplicationWindow::builder()
+        .application(&application())
+        .width_request(360)
+        .height_request(294)
+        .content(&gtk::Box::builder().width_request(420).build())
+        .build();
+    window.add_breakpoint(adw::Breakpoint::new(
+        adw::BreakpointCondition::parse("max-width: 600sp")
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error))),
+    ));
+    let found = layout::fits(&window, 360, 294);
+    assert!(
+        found.iter().any(|warning| {
+            warning.starts_with("Adwaita-WARNING: ") && warning.contains("exceeds")
+        }),
+        "{found:?}"
+    );
+    window.destroy();
+}
+
+fn unpresented() {
+    let window = gtk::Window::new();
+    let found = layout::fits_within(&window, 360, 294, Duration::ZERO);
+    assert!(
+        found
+            .first()
+            .is_some_and(|first| first.starts_with("the window was not presented: ")),
+        "{found:?}"
+    );
+    window.destroy();
+}
+
+fn manual_kept() {
+    assert_eq!(
+        manual::missing(&fixture("manual"), "desktop/listed"),
+        Vec::<String>::new()
+    );
+}
+
+fn manual_missing() {
+    assert_eq!(
+        manual::missing(&fixture("manual"), "desktop/unwritten"),
+        [
+            "the manual has no page desktop/unwritten.md",
+            "the manual's SUMMARY.md does not list desktop/unwritten.md",
+        ]
+    );
+    assert_eq!(
+        manual::missing(&fixture("manual"), "desktop/unlisted"),
+        ["the manual's SUMMARY.md does not list desktop/unlisted.md"]
+    );
+    assert_eq!(
+        manual::missing(&fixture("ui"), "allowed"),
+        [
+            "the manual has no page allowed.md",
+            "the manual's SUMMARY.md could not be read: No such file or directory (os error 2)",
+        ]
+    );
+}
+
+fn warnings_taken() {
+    let _ = warnings::taken();
+    logged(gtk::glib::LogLevel::Warning, b"a warning 1");
+    logged(gtk::glib::LogLevel::Critical, b"a critical message");
+    logged(
+        gtk::glib::LogLevel::Message,
+        b"a message, which is no warning",
+    );
+    assert_eq!(
+        warnings::taken(),
+        [
+            "atomos-testkit-WARNING: a warning 1",
+            "atomos-testkit-CRITICAL: a critical message",
+        ]
+    );
+    assert_eq!(warnings::taken(), Vec::<String>::new());
+    let fields = [
+        gtk::glib::LogField::new(key(b"GLIB_DOMAIN\0"), b"Test"),
+        gtk::glib::LogField::new(key(b"MESSAGE\0"), b"fatal"),
+    ];
+    assert_eq!(
+        warnings::line(gtk::glib::LogLevel::Error, &fields),
+        "Test-ERROR: fatal"
+    );
+    assert_eq!(
+        warnings::line(gtk::glib::LogLevel::Warning, &[]),
+        "-WARNING: "
+    );
+}
+
+/// A message of the level through GLib's structured log, as the macros
+/// that `ci/gtk-macros.tsv` leaves out would write it.
+fn logged(level: gtk::glib::LogLevel, message: &[u8]) {
+    gtk::glib::log_structured_array(
+        level,
+        &[
+            gtk::glib::LogField::new(key(b"GLIB_DOMAIN\0"), b"atomos-testkit"),
+            gtk::glib::LogField::new(key(b"MESSAGE\0"), message),
+        ],
+    );
+}
+
+/// A log field's key, written with its terminating zero.
+fn key(name: &'static [u8]) -> &'static gtk::glib::GStr {
+    gtk::glib::GStr::from_utf8_with_nul(name).expect("a log field's key is UTF-8 ending in a zero")
+}
+
+fn coded() {
+    // A Rust source among the fixtures would be held to the project's own
+    // rules for sources, so the sources are written for the test.
+    let directory = tempfile::Builder::new()
+        .prefix("coded-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let src = directory.path().join("src");
+    let view = src.join("view");
+    std::fs::create_dir_all(&view)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let written = [
+        (src.join("lib.rs"), "//! A crate.\n".as_bytes()),
+        (
+            src.join("window.rs"),
+            "let condition = adw::BreakpointCondition::parse(text);\nlet b = adw::Breakpoint::new(condition);\n".as_bytes(),
+        ),
+        (view.join("mod.rs"), "\n\nwindow.add_breakpoint(b);\n".as_bytes()),
+        (view.join("notes.txt"), "add_breakpoint".as_bytes()),
+        (src.join("unreadable.rs"), &[0xff, 0xfe][..]),
+    ];
+    for (path, text) in written {
+        std::fs::write(&path, text)
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    }
+    assert_eq!(
+        layout::coded(&src),
+        [
+            "unreadable.rs could not be read: stream did not contain valid UTF-8",
+            "view/mod.rs:3 makes a breakpoint in code; the rulebook's are written in the templates",
+            "window.rs:1 makes a breakpoint in code; the rulebook's are written in the templates",
+            "window.rs:2 makes a breakpoint in code; the rulebook's are written in the templates",
+        ]
+    );
+    let nowhere = directory.path().join("nowhere");
+    assert_eq!(
+        layout::coded(&nowhere),
+        [format!(
+            "{} could not be read: No such file or directory (os error 2)",
+            nowhere.display()
+        )]
+    );
+}
+
+/// The application of `program`, registered, and its main window: a
+/// header with the primary menu, which the kit completes when the window
+/// is drawn, over `content`.
+fn app_window(
+    program: &'static Program,
+    content: &gtk::Widget,
+) -> (adw::Application, adw::ApplicationWindow) {
+    let application = program::application(program, gtk::gio::ApplicationFlags::NON_UNIQUE);
+    application
+        .register(gtk::gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let header = adw::HeaderBar::new();
+    header.pack_end(&primary(&gtk::gio::Menu::new()));
+    let view = adw::ToolbarView::new();
+    view.add_top_bar(&header);
+    view.set_content(Some(content));
+    let window = adw::ApplicationWindow::builder()
+        .application(&application)
+        .width_request(360)
+        .height_request(294)
+        .content(&view)
+        .build();
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    (application, window)
+}
+
+/// The fixture app's crate.
+fn app_crate() -> PathBuf {
+    fixture("app/crates/conforming")
+}
+
+fn conforming() {
+    let (application, window) = app_window(
+        &CONFORMING,
+        adw::StatusPage::builder()
+            .title("Fits")
+            .build()
+            .upcast_ref(),
+    );
+    assert_eq!(
+        conformance::violations(&CONFORMING, &application, &window, &app_crate()),
+        Vec::<String>::new()
+    );
+    assert_eq!((window.width(), window.height()), (360, 294));
+    window.destroy();
+}
+
+fn departing() {
+    let (application, window) = app_window(
+        &DEPARTING,
+        gtk::Box::builder().width_request(420).build().upcast_ref(),
+    );
+    assert_eq!(
+        conformance::violations(&DEPARTING, &application, &window, &app_crate()),
+        [
+            "the table does not list app.quit with its key <Control>q",
+            "the table does not list window.close with its key <Control>w",
+            "the table does not list app.shortcuts with its key <Control>question",
+            "the table does not list app.help with its key F1",
+            "the manual has no page desktop/departing.md",
+            "the manual's SUMMARY.md does not list desktop/departing.md",
+            "the window is drawn 420 by 294, larger than 360 by 294: its content asks for more",
+        ]
+    );
+    window.destroy();
+}

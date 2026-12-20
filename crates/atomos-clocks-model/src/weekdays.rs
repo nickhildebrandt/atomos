@@ -15,12 +15,13 @@
 //! with the rest of what it says rather than read in part (the porting
 //! specification, section 2.4).
 
+use atomos_gettext::Message;
 use jiff::civil::Weekday;
 
 use crate::locale::Words;
 use crate::record::Error;
 use crate::text::{
-    EVERY_DAY, FRIDAY_SYMBOL, FRIDAYS, MONDAY_SYMBOL, MONDAYS, Message, SATURDAY_SYMBOL, SATURDAYS,
+    EVERY_DAY, FRIDAY_SYMBOL, FRIDAYS, MONDAY_SYMBOL, MONDAYS, SATURDAY_SYMBOL, SATURDAYS,
     SUNDAY_SYMBOL, SUNDAYS, THURSDAY_SYMBOL, THURSDAYS, TUESDAY_SYMBOL, TUESDAYS, Text,
     WEDNESDAY_SYMBOL, WEDNESDAYS, WEEKDAYS, WEEKENDS,
 };

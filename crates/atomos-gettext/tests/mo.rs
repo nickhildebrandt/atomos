@@ -155,7 +155,7 @@ fn every_translated_message_is_found_by_its_hash_and_its_order() {
     assert_eq!(
         mo.count(),
         8,
-        "the header and seven messages: not the fuzzy one, not the untranslated one"
+        "the header and seven entries: not the fuzzy one, not the untranslated one"
     );
     for (key, translation) in [
         ("File", "Datei"),

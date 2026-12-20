@@ -86,3 +86,39 @@ for package, name in shipped:
     print(package, name)
 PYTHON
 }
+
+# The tools a release is made with and never ships, one a line: built by the
+# effect stage with the programs a release ships, with the same flags, and
+# asked for again by the release step, which finds them built as it finds the
+# programs. atomos-xtask builds the manual (release_manual).
+release_tools() {
+    printf '%s\n' atomos-xtask
+}
+
+# The atomos Manual's HTML, with its offline search, built into
+# <target>/release/manual: beside the programs, where `atomos` looks for it
+# to lay it into every image whose configuration has a desktop session, and
+# where the release step takes it into the Debian package from (M14.22). The
+# diagrams first, drawn by Graphviz (ci/manual-diagrams.sh, decision 0087);
+# then the pages, by the atomos-xtask the effect stage built -- nothing is
+# compiled here. The two hidden files a build leaves are no part of the
+# manual and go: mdBook's .nojekyll, a word to GitHub Pages, and the mark
+# that tells the next build it may empty the directory, which it may in the
+# target directory all the same.
+#
+#   . ci/release-flags.sh; release_manual <checkout> <target directory>
+#
+# What it says goes to standard error. Exit 0: built; otherwise what failed
+# is said above.
+release_manual() {
+    local checkout="$1" target="$2"
+    "$checkout/ci/manual-diagrams.sh" "$target" >&2 || return 1
+    [ -x "$target/release/atomos-xtask" ] || {
+        echo "release_manual: $target/release/atomos-xtask is not built: the effect stage builds it with the programs" >&2
+        return 1
+    }
+    rm -rf "$target/release/manual"
+    CARGO_TARGET_DIR="$target" "$target/release/atomos-xtask" manual build \
+        --into "$target/release/manual" >&2 || return 1
+    rm -f "$target/release/manual/.nojekyll" "$target/release/manual/.atomos-manual-build"
+}

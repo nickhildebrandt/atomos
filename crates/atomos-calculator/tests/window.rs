@@ -28,6 +28,8 @@ use atomos_testkit::timeout::Timeout;
 mod actions;
 #[path = "window/application.rs"]
 mod application_run;
+#[path = "window/conformance.rs"]
+mod conformance;
 #[path = "window/converter.rs"]
 mod converter;
 #[path = "window/display.rs"]
@@ -36,6 +38,8 @@ mod display;
 mod editing;
 #[path = "window/names.rs"]
 mod names;
+#[path = "window/small.rs"]
+mod small;
 
 fn main() -> ExitCode {
     let mut tests = vec![
@@ -66,7 +70,6 @@ fn main() -> ExitCode {
         Test::new("the_character_dialog_inserts_a_code", character_code),
         Test::new("the_preferences_write_the_settings", preferences),
         Test::new("the_shortcuts_dialog_lists_every_key_set", shortcuts),
-        Test::new("no_key_of_the_system_is_taken", reserved_keys),
         Test::new("the_window_speaks_german", german),
         Test::new("the_history_and_mode_are_kept_across_windows", kept),
         Test::new("the_command_line_answers", command_line),
@@ -84,6 +87,7 @@ fn main() -> ExitCode {
     tests.extend(part_tests());
     Harness::new(tests)
         .schemas(fixture("settings"))
+        .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
         .run()
         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
 }
@@ -97,7 +101,78 @@ fn part_tests() -> Vec<Test> {
     tests.extend(actions_tests());
     tests.extend(application_run_tests());
     tests.extend(names_tests());
+    tests.extend(conformance_tests());
+    tests.extend(small_tests());
     tests
+}
+
+/// The tests of the window at the smallest height (`tests/window/small.rs`).
+fn small_tests() -> Vec<Test> {
+    vec![
+        Test::new(
+            "the_expression_and_result_stay_in_sight_at_the_smallest_height",
+            small::in_sight,
+        ),
+        Test::new(
+            "the_keys_scroll_at_full_size_and_the_focus_reaches_the_last_row",
+            small::keys_reached,
+        ),
+        Test::new(
+            "the_compact_header_keeps_undo_and_the_whole_title",
+            small::compact_header,
+        ),
+        Test::new(
+            "a_mode_chosen_in_a_small_window_keeps_its_height",
+            small::mode_keeps_the_size,
+        ),
+    ]
+}
+
+/// The tests of the interaction patterns, the rulebook's §23
+/// (`tests/window/conformance.rs`).
+fn conformance_tests() -> Vec<Test> {
+    vec![
+        Test::new(
+            "the_narrowest_window_fits_every_mode",
+            conformance::narrowest,
+        ),
+        Test::new(
+            "a_wide_mode_sets_its_keys_in_two_columns_above_the_two_column_width",
+            conformance::two_columns,
+        ),
+        Test::new(
+            "the_calculator_keeps_every_interaction_pattern",
+            conformance::conforms,
+        ),
+        Test::new(
+            "the_primary_menu_is_new_window_clear_history_and_the_standard_group",
+            conformance::primary_menu,
+        ),
+        Test::new(
+            "the_about_dialog_shows_the_calculator_s_icon",
+            conformance::about,
+        ),
+        Test::new(
+            "the_preferences_need_a_calculator_s_window",
+            conformance::preferences_elsewhere,
+        ),
+        Test::new(
+            "the_result_format_is_a_row_of_the_preferences",
+            conformance::result_format,
+        ),
+        Test::new(
+            "the_result_format_speaks_german",
+            conformance::result_format_german,
+        ),
+        Test::new(
+            "an_access_key_is_taken_out_of_a_listed_label",
+            conformance::access_keys,
+        ),
+        Test::new(
+            "a_closed_window_s_size_is_remembered",
+            conformance::size_remembered,
+        ),
+    ]
 }
 
 /// The tests of the display's keys, completion, status line and scrolling (`tests/window/display.rs`).
@@ -232,12 +307,8 @@ fn application_run_tests() -> Vec<Test> {
             application_run::before_the_command_line,
         ),
         Test::new(
-            "the_application_runs_with_a_mode_and_an_equation",
+            "the_application_runs_with_a_mode_and_an_equation_and_close_all_ends_it",
             application_run::runs,
-        ),
-        Test::new(
-            "the_manual_that_cannot_open_is_said",
-            application_run::manual,
         ),
         Test::new(
             "refused_translations_leave_the_messages_english",
@@ -255,6 +326,10 @@ fn application_run_tests() -> Vec<Test> {
         Test::new(
             "the_command_line_without_settings_fails",
             application_run::without_settings,
+        ),
+        Test::new(
+            "control_q_over_the_preferences_closes_them_and_the_only_window",
+            application_run::quit_over_preferences,
         ),
     ]
 }
@@ -956,11 +1031,11 @@ fn descendants(root: &gtk::Widget) -> Vec<gtk::Widget> {
     found
 }
 
-/// The preferences write the settings at once.
+/// The preferences, shown by `app.preferences`, write the settings at
+/// once.
 fn preferences() {
     let window = window(Mode::Basic);
-    WidgetExt::activate_action(&window, "win.preferences", None)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    registered().activate_action("preferences", None);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     let dialog = window
         .visible_dialog()
@@ -1062,28 +1137,6 @@ fn shortcuts() {
     dialog.close();
     settled();
     window.destroy();
-}
-
-/// No accelerator is one the desktop keeps: Alt+Tab, Alt+F4, or one with
-/// Super.
-fn reserved_keys() {
-    for row in keys::TABLE {
-        for written in row.keys {
-            let (key, modifiers) = gtk::accelerator_parse(*written)
-                .unwrap_or_else(|| panic!("{written} is no accelerator"));
-            let alt = modifiers == gtk::gdk::ModifierType::ALT_MASK;
-            assert!(
-                !(alt && (key == gtk::gdk::Key::Tab || key == gtk::gdk::Key::F4)),
-                "{written}"
-            );
-            assert!(
-                !modifiers.intersects(
-                    gtk::gdk::ModifierType::SUPER_MASK | gtk::gdk::ModifierType::META_MASK
-                ),
-                "{written}"
-            );
-        }
-    }
 }
 
 /// The window in German: its picture, its translated mode.

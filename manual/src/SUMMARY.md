@@ -58,6 +58,14 @@
   - [Test an image](guides/testing/test-an-image.md)
   - [Write tests of your own](guides/testing/write-tests-of-your-own.md)
 
+# The atomos Desktop
+
+- [The atomos Desktop](desktop/index.md)
+  - [Calculator](desktop/calculator.md)
+  - [Clocks](desktop/clocks.md)
+  - [Sound Recorder](desktop/sound-recorder.md)
+  - [Archive Manager](desktop/archive-manager.md)
+
 # Concepts
 
 - [Concepts](concepts/index.md)
@@ -99,6 +107,7 @@
   - [Claims](reference/claims.md)
   - [Directives](reference/directives.md)
   - [Glossary](reference/glossary.md)
+  - [Third-party notices](reference/third-party-notices.md)
 
 # Releases
 

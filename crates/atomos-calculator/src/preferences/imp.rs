@@ -8,6 +8,9 @@ use adw::subclass::prelude::*;
 #[derive(Debug, Default, gtk::CompositeTemplate)]
 #[template(file = "../../data/ui/preferences.ui")]
 pub struct Preferences {
+    /// The result format.
+    #[template_child(id = "row_number_format")]
+    pub(super) number_format: TemplateChild<adw::ComboRow>,
     /// The digits after the radix.
     #[template_child(id = "row_decimals")]
     pub(super) decimals: TemplateChild<adw::SpinRow>,

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # The German catalogue of the kit's tests: a message, one in a context, one
-# with plural forms, the about dialog's and the shortcuts dialog's.
+# with plural forms with and without a context, the about dialog's, the
+# primary menu's and the shortcuts dialog's.
 msgid ""
 msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -25,6 +26,18 @@ msgstr "Öffnen"
 
 msgid "Open"
 msgstr "Offen"
+
+msgctxt "search"
+msgid "%d match"
+msgid_plural "%d matches"
+msgstr[0] "%d Treffer"
+msgstr[1] "%d Treffer insgesamt"
+
+msgid "Part of the atomos Desktop."
+msgstr "Teil des atomos-Desktops."
+
+msgid "_Help"
+msgstr "_Hilfe"
 
 msgid "%d result"
 msgid_plural "%d results"

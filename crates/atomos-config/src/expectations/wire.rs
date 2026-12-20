@@ -1236,6 +1236,12 @@ fn check(check: &Check) -> Vec<String> {
         }
         Check::ArtefactExists { kind } => vec!["artefact".to_owned(), kind.clone()],
         Check::ClockAnswers { address } => vec!["ntp-answers".to_owned(), address.clone()],
+        Check::DefaultApplication { media_type, entry } => two(
+            "default-application",
+            media_type,
+            entry.as_deref().unwrap_or("-"),
+        ),
+        Check::ManualPage { path } => vec!["manual-page".to_owned(), path.clone()],
     }
 }
 
@@ -2278,6 +2284,19 @@ mod tests {
         ]
     }
 
+    /// One of every kind that is about a desktop session's machine.
+    fn of_the_desktop() -> Vec<Check> {
+        vec![
+            Check::DefaultApplication {
+                media_type: String::new(),
+                entry: None,
+            },
+            Check::ManualPage {
+                path: String::new(),
+            },
+        ]
+    }
+
     /// One of every kind that meets a server of its from outside, as a
     /// client does.
     fn met_from_outside() -> Vec<Check> {
@@ -2505,6 +2524,7 @@ mod tests {
         // the daemon read one claim as another.
         let kinds: Vec<Check> = of_the_machine()
             .into_iter()
+            .chain(of_the_desktop())
             .chain(around_it())
             .chain(met_from_outside())
             .chain(asked_by_the_operator())

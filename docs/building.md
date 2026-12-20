@@ -147,8 +147,17 @@ and the release step packs:
 configured="$(release_build_config "$PWD")" && mapfile -t release_config <<<"$configured"
 packages=()
 while read -r package _; do packages+=(-p "$package"); done < <(release_programs "$PWD")
+while read -r package; do packages+=(-p "$package"); done < <(release_tools)
 cargo build --locked --release "${release_config[@]}" "${packages[@]}"
+release_manual "$PWD" "$PWD/target"
 ```
+
+`release_tools` names what a release is made with and never ships,
+`atomos-xtask`, built the same way; `release_manual` builds the atomos
+Manual's HTML with it into `target/release/manual`, beside the programs,
+its diagrams drawn by Graphviz first. `atomos` takes the manual from there
+for every image with a desktop session, whose apps' Help opens it
+([the desktop module](modules/desktop.md)), and the release step packs it.
 
 ## 5. The checks
 
@@ -171,6 +180,9 @@ cargo would have to compile any of them again, so that the package holds
 the very programs that were tested -- made twice, the second time in a
 checkout and a target directory of their own, and the two the same bytes;
 read with dpkg-deb, its fields, dependencies, owners, modes and dates;
+the atomos Manual in it, every page of its desktop part with the search
+index the page loads, its page of third-party notices, and every link of
+it followed in the unpacked package, offline;
 installed with `apt install` on a new Debian 13 that mmdebstrap lays in a
 user namespace, used, and purged; and held to lintian.
 

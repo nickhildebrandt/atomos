@@ -87,6 +87,8 @@ row of each.
 | `bonds.name` | identity | Refused: how a network's `socket` names the bond |
 | `bonds.sockets` | fact | Refused: which sockets the bond bundles; atomos cannot know the machine's wiring |
 | `description` | fact | none |
+| `desktop` | feature | nothing |
+| `desktop.users` | fact | Refused: the people who sit at the machine, persons `users` declares; nobody is guessed to, and a session for nobody is refused |
 | `dns` | feature | none: the machine resolves what it does not serve itself, from the root; refused on a machine that serves a network and has a way out, which needs resolvers to forward to |
 | `dns.allowances` | list | none: every name a threat feed lists is refused, but those the machine and atomos need and those the project lets through (decision 0089) |
 | `dns.allowances.because` | fact | Refused: why the name is safe; a name a security list blocks is let through only for a reason somebody can read later |

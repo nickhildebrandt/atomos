@@ -98,6 +98,9 @@ pub(crate) fn about(claim: &Claim) -> Answer {
     if let Some(answer) = crate::hardware::about(kind, &fields) {
         return answer;
     }
+    if let Some(answer) = crate::desktop::about(kind, &fields) {
+        return answer;
+    }
     if let Some(answer) = not_from_here(kind) {
         return answer;
     }
@@ -1514,6 +1517,19 @@ mod tests {
         assert!(
             !matches!(about(&claim("path-is", &[&path, "socket"])), Answer::Ok),
             "a kind this daemon does not know is not a pass"
+        );
+    }
+
+    #[test]
+    fn a_desktop_session_s_claim_is_answered_by_what_the_desktop_reads() {
+        // Asked here as every claim is: a page of the manual that is not
+        // there fails, said as the desktop's own answer says it.
+        assert_eq!(
+            about(&claim(
+                "manual-page",
+                &["/nonexistent/atomos/html/desktop/calculator.html"]
+            )),
+            Answer::Failed("/nonexistent/atomos/html/desktop/calculator.html is not there".into())
         );
     }
 

@@ -4,11 +4,12 @@
 //! Sound Recorder wrote it, so that its translations apply unchanged, or as
 //! the port adds it.
 //!
-//! The model translates nothing. A message is the `msgid` upstream hands
-//! `gettext(3)` -- byte for byte, the curly quotes included -- with its
-//! `msgctxt` where it has one and its plural form where it is a plural, and
-//! a [`Text`] is a message with the count that chooses its form and the
-//! arguments that fill its `printf` placeholders in the order they are
+//! The model translates nothing. A message is the desktop's one message
+//! type, [`atomos_gettext::Message`] (CONTRIBUTING §5d rule 28): the `msgid`
+//! upstream hands `gettext(3)` -- byte for byte, the curly quotes included
+//! -- with its `msgctxt` where it has one and its plural form where it is a
+//! plural. A [`Text`] is a message with the count that chooses its form and
+//! the arguments that fill its `printf` placeholders in the order they are
 //! written. The program looks the message up in its catalogue and then
 //! fills it; [`Text`]'s `Display` fills the English original, which is what
 //! a test or a person without a catalogue reads. [`messages`] lists every
@@ -17,79 +18,7 @@
 
 use std::fmt;
 
-/// A message as the catalogue knows it: its context, its identifier and,
-/// for a plural, the identifier's plural form.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Message {
-    /// The `msgctxt` that tells two uses of one text apart.
-    pub context: Option<&'static str>,
-    /// The `msgid`: the English original, and the key it is looked up by.
-    pub identifier: &'static str,
-    /// The `msgid_plural`, for a message whose form depends on a count.
-    pub plural: Option<&'static str>,
-}
-
-impl Message {
-    /// A message without context or plural form.
-    #[must_use]
-    pub const fn new(identifier: &'static str) -> Self {
-        Self {
-            context: None,
-            identifier,
-            plural: None,
-        }
-    }
-
-    /// A message with a context.
-    #[must_use]
-    pub const fn in_context(context: &'static str, identifier: &'static str) -> Self {
-        Self {
-            context: Some(context),
-            identifier,
-            plural: None,
-        }
-    }
-
-    /// A message whose form depends on a count.
-    #[must_use]
-    pub const fn counted(identifier: &'static str, plural: &'static str) -> Self {
-        Self {
-            context: None,
-            identifier,
-            plural: Some(plural),
-        }
-    }
-
-    /// The message with nothing to fill.
-    #[must_use]
-    pub fn text(self) -> Text {
-        self.with(&[])
-    }
-
-    /// The message with its placeholders' arguments.
-    #[must_use]
-    pub fn with(self, arguments: &[&str]) -> Text {
-        Text {
-            message: self,
-            count: None,
-            arguments: arguments
-                .iter()
-                .map(|argument| (*argument).to_owned())
-                .collect(),
-        }
-    }
-
-    /// The message in the form `count` chooses, its one placeholder (`%d`)
-    /// filled with the count.
-    #[must_use]
-    pub fn counting(self, count: u64) -> Text {
-        Text {
-            message: self,
-            count: Some(count),
-            arguments: vec![count.to_string()],
-        }
-    }
-}
+use atomos_gettext::Message;
 
 /// A message to show, with what fills it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -103,21 +32,46 @@ pub struct Text {
 }
 
 impl Text {
-    /// The message's English form: the plural where the count is not one,
-    /// as English's catalogue chooses.
-    fn english(&self) -> &'static str {
-        match (self.message.plural, self.count) {
-            (Some(plural), Some(count)) if count != 1 => plural,
-            _ => self.message.identifier,
+    /// `message` with nothing to fill.
+    #[must_use]
+    pub fn of(message: Message) -> Self {
+        Self::with(message, &[])
+    }
+
+    /// `message` with its placeholders' arguments.
+    #[must_use]
+    pub fn with(message: Message, arguments: &[&str]) -> Self {
+        Self {
+            message,
+            count: None,
+            arguments: arguments
+                .iter()
+                .map(|argument| (*argument).to_owned())
+                .collect(),
+        }
+    }
+
+    /// `message` in the form `count` chooses, its one placeholder (`%d`)
+    /// filled with the count.
+    #[must_use]
+    pub fn counting(message: Message, count: u64) -> Self {
+        Self {
+            message,
+            count: Some(count),
+            arguments: vec![count.to_string()],
         }
     }
 }
 
 impl fmt::Display for Text {
-    /// The English original with its placeholders filled by the desktop's
-    /// one filler, as a translation is filled.
+    /// The English original -- the plural where the count is not one, as
+    /// English's catalogue chooses -- with its placeholders filled by the
+    /// desktop's one filler, as a translation is filled.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&atomos_gettext::filled(self.english(), &self.arguments))
+        formatter.write_str(&atomos_gettext::filled(
+            self.message.english(self.count),
+            &self.arguments,
+        ))
     }
 }
 
@@ -131,24 +85,26 @@ pub fn messages() -> Vec<Message> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Message, messages};
+    use atomos_gettext::Message;
+
+    use super::{Text, messages};
 
     #[test]
     fn a_text_fills_the_english_form_its_count_chooses() {
         let days = Message::counted("%d day ago", "%d days ago");
-        assert_eq!(days.counting(1).to_string(), "1 day ago");
-        assert_eq!(days.counting(3).to_string(), "3 days ago");
-        assert_eq!(days.counting(0).to_string(), "0 days ago");
+        assert_eq!(Text::counting(days, 1).to_string(), "1 day ago");
+        assert_eq!(Text::counting(days, 3).to_string(), "3 days ago");
+        assert_eq!(Text::counting(days, 0).to_string(), "0 days ago");
         let named = Message::new("\u{201c}%s\u{201d} deleted");
         assert_eq!(
-            named.with(&["Recording 1"]).to_string(),
+            Text::with(named, &["Recording 1"]).to_string(),
             "\u{201c}Recording 1\u{201d} deleted"
         );
         let plain = Message::in_context("shortcut window", "General");
-        assert_eq!(plain.context, Some("shortcut window"));
-        assert_eq!(plain.text().to_string(), "General");
+        assert_eq!(Text::of(plain).message.context, Some("shortcut window"));
+        assert_eq!(Text::of(plain).to_string(), "General");
         // A plural without a count reads as its singular.
-        assert_eq!(days.text().to_string(), "%d day ago");
+        assert_eq!(Text::of(days).to_string(), "%d day ago");
     }
 
     #[test]

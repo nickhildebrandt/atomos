@@ -400,6 +400,16 @@ const ROWS: &[Row] = &[
         faults: Tests(&["a_virtual_machine_boots_from_the_disk_it_was_built_as"]),
     },
     Row {
+        id: "desktop",
+        claims: Claimed::Ids(&["desktop:"]),
+        oracle: Not(
+            "what reads its file is GIO, whose resolution the claim `desktop:opens/text/html` \
+             asks of the booted machine; Debian's `gio` is no oracle package yet",
+        ),
+        scenario: Tests(&["a_desktop_session_carries_its_manual_and_opens_it_in_the_browser"]),
+        faults: Not(RUNS_NOTHING),
+    },
+    Row {
         id: "storage",
         claims: Claimed::Ids(&["storage:", "mounts:", "state:"]),
         oracle: Tests(&["systemd_verifies_every_mount_under_the_name_it_insists_on"]),

@@ -76,7 +76,7 @@ fn renamed_uncached() {
 
 /// The window with the three recordings, the row named `name` open and its
 /// waveform read.
-fn opened(name: &str) -> (tempfile::TempDir, Window, Row) {
+pub(crate) fn opened(name: &str) -> (tempfile::TempDir, Window, Row) {
     let root = scratch("rows-");
     let places = places(root.path());
     three(&places);

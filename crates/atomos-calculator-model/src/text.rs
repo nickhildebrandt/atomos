@@ -3,10 +3,11 @@
 //! What the engine says to a person: every message untranslated, as GNOME
 //! Calculator 51.1 wrote it, so that its translations apply unchanged.
 //!
-//! The engine translates nothing. A message is the `msgid` GNOME Calculator
-//! hands `gettext(3)` -- byte for byte, the curly quotes and the dashes
-//! included -- with its `msgctxt` where it has one and its plural form where
-//! it is a plural, and a [`Text`] is a message with the arguments that fill
+//! The engine translates nothing. A message is the desktop's one message
+//! type, [`Message`] (CONTRIBUTING §5d rule 28): the `msgid` GNOME
+//! Calculator hands `gettext(3)` -- byte for byte, the curly quotes and the
+//! dashes included -- with its `msgctxt` where it has one and its plural form
+//! where it is a plural. A [`Text`] is a message with the arguments that fill
 //! its `printf` placeholders in the order they are written. The program
 //! looks the message up in its catalogue and then fills it; [`Text`]'s
 //! `Display` fills the English original, which is what a test or a person
@@ -15,72 +16,7 @@
 
 use std::fmt;
 
-/// A message as the catalogue knows it: its context, its identifier and,
-/// for a plural, the identifier's plural form.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Message {
-    /// The `msgctxt` that tells two uses of one text apart.
-    pub context: Option<&'static str>,
-    /// The `msgid`: the English original, and the key it is looked up by.
-    pub identifier: &'static str,
-    /// The `msgid_plural`, for a message whose form depends on a count.
-    pub plural: Option<&'static str>,
-}
-
-impl Message {
-    /// A message without context or plural form.
-    #[must_use]
-    pub const fn new(identifier: &'static str) -> Self {
-        Self {
-            context: None,
-            identifier,
-            plural: None,
-        }
-    }
-
-    /// A message with a context.
-    #[must_use]
-    pub const fn in_context(context: &'static str, identifier: &'static str) -> Self {
-        Self {
-            context: Some(context),
-            identifier,
-            plural: None,
-        }
-    }
-
-    /// A message whose form depends on a count.
-    #[must_use]
-    pub const fn counted(identifier: &'static str, plural: &'static str) -> Self {
-        Self {
-            context: None,
-            identifier,
-            plural: Some(plural),
-        }
-    }
-
-    /// The message with nothing to fill.
-    #[must_use]
-    pub fn text(self) -> Text {
-        Text {
-            message: self,
-            count: None,
-            arguments: Vec::new(),
-        }
-    }
-
-    /// The message with its placeholders' arguments.
-    #[must_use]
-    pub fn with(self, arguments: &[&str]) -> Text {
-        Text {
-            message: self,
-            count: None,
-            arguments: arguments
-                .iter()
-                .map(|argument| (*argument).to_owned())
-                .collect(),
-        }
-    }
-}
+use atomos_gettext::Message;
 
 /// A message to show, with what fills it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -94,11 +30,26 @@ pub struct Text {
 }
 
 impl Text {
-    /// The message's English form, filled.
-    fn english(&self) -> &'static str {
-        match (self.message.plural, self.count) {
-            (Some(plural), Some(count)) if count != 1 => plural,
-            _ => self.message.identifier,
+    /// `message` with nothing to fill.
+    #[must_use]
+    pub const fn of(message: Message) -> Self {
+        Self {
+            message,
+            count: None,
+            arguments: Vec::new(),
+        }
+    }
+
+    /// `message` with its placeholders' arguments.
+    #[must_use]
+    pub fn with(message: Message, arguments: &[&str]) -> Self {
+        Self {
+            message,
+            count: None,
+            arguments: arguments
+                .iter()
+                .map(|argument| (*argument).to_owned())
+                .collect(),
         }
     }
 }
@@ -107,7 +58,10 @@ impl fmt::Display for Text {
     /// The English original with its placeholders filled by the desktop's
     /// one filler, as a translation is filled.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&atomos_gettext::filled(self.english(), &self.arguments))
+        formatter.write_str(&atomos_gettext::filled(
+            self.message.english(self.count),
+            &self.arguments,
+        ))
     }
 }
 

@@ -39,7 +39,7 @@ planned.
 |---|---|---|---|
 | src/main.vala (30) | `setlocale`, `textdomain`, application name | app `main.rs`, `application::run` | no `setlocale`, no `textdomain` (R9.1) |
 | src/application.vala (177) | `Clocks.Application`: `--version`, `app.stop-alarm`/`snooze-alarm`/`add-location`, search provider and Shell world clocks on D-Bus, notification list, accelerators | app `application.rs` | D-Bus services dropped (§8); `app.add-location` dropped with them |
-| src/window.vala (367) | window: panels, `set-page`, navigation, standalone and ringing subpages, help, about, window state | app `window/` | about from the kit (R7.1); state written when it changes (F12) |
+| src/window.vala (367) | window: panels, `set-page`, navigation, standalone and ringing subpages, help, about, window state | app `window/` | help, about and the window's size from the kit (R23.11 to R23.13); the face written when it changes (F12) |
 | src/header-bar.vala (68), data/ui/header-bar.ui | header bar with the "new" button and the view switcher | app `window.ui` | folded into the window's template: the bar's two properties were the window's |
 | src/clock.vala (38) | `PanelId`, `Clock` interface (`button_mode`, `new_label`, `activate_new`, `escape_pressed`) | app `panel.rs` | a Rust enum over the four faces (R6.3: no GObject interface of our own) |
 | src/utils.vala (510) | `time_to_hms`, `get_time_difference_message`, `ceil_time_span`, `WallClock`, `Weekdays`, `Bell`, `list_model_contains` | model `clock_face.rs` (time text), `difference.rs`, `span.rs`, `weekdays.rs`; app `clock/` (wall and boot time on the kernel's timers), `zones.rs` (zones read off the main thread), `bell.rs` | decision 0110; F5, F6 |
@@ -164,7 +164,7 @@ identifier libgweather looks them up with (decision 0108).
 
 | Window or dialog | Widgets | Actions and keys | CSS |
 |---|---|---|---|
-| Window (`AdwApplicationWindow`, hide on close) | `AdwToastOverlay`, `AdwNavigationView` with the main page (`AdwToolbarView`, `AdwHeaderBar`, `AdwViewSwitcher`, `AdwViewStack` of four faces, `AdwViewSwitcherBar` below 600 sp), the standalone page, the ringing page | `win.new` Ctrl+N, `win.help` F1, `win.navigate-forward` Ctrl+Alt+Page Down, `win.navigate-backward` Ctrl+Alt+Page Up, `win.set-page` Alt+1…4, Escape, F10, the kit's `app.quit` Ctrl+Q, `window.close` Ctrl+W, `app.shortcuts` Ctrl+?, `app.about` | |
+| Window (`AdwApplicationWindow`, hide on close) | `AdwToastOverlay`, `AdwNavigationView` with the main page (`AdwToolbarView`, `AdwHeaderBar`, `AdwViewSwitcher`, `AdwViewStack` of four faces, `AdwViewSwitcherBar` below 600 sp; below 400 sp also the stopwatch's time smaller), the standalone page, the ringing page; 360 by 294 at the least | `win.new` Ctrl+N, `win.navigate-forward` Ctrl+Alt+Page Down, `win.navigate-backward` Ctrl+Alt+Page Up, `win.set-page` Alt+1…4, Escape, F10, the kit's `app.help` F1, `app.quit` Ctrl+Q, `window.close` Ctrl+W, `app.shortcuts` Ctrl+?, `app.about` | |
 | World face | `AdwStatusPage` (empty), `GtkListBox.boxed-list` of rows | row activation opens the standalone page | `.clock-time` pill, `.none/.night/.astro/.naut/.civil/.day` |
 | World row (`AdwActionRow`) | title, subtitle, time pill, delete | delete | |
 | Standalone page (`AdwBreakpointBin`) | header with title and subtitle, the time large (small below 400 sp), the day, sunrise and sunset | Escape pops | `.clocks-standalone-label`, `-small`, `.clocks-secondary-standalone-label` |
@@ -173,7 +173,7 @@ identifier libgweather looks them up with (decision 0108).
 | Alarm row (`GtkListBoxRow`) | title revealer, time, repeats, switch, delete | | `.active` |
 | Alarm setup (`AdwDialog`, navigation view) | banner, hour and minute spin buttons, AM/PM toggle, day picker, name entry, sound row, ring and snooze combo rows, remove row; the sound chooser page | | `.clocks-alarm-setup-time`, `.clocks-ampm-toggle-button` |
 | Ringing page | time, name, Stop, Snooze | `app.stop-alarm(s)`, `app.snooze-alarm(s)` | `.clocks-ringing-label`, `.clocks-ringing-title`, `.large-button` |
-| Stopwatch face | h:m:s.d labels, laps list in a revealer, Start/Pause/Resume, Lap/Clear | Escape | `.stopped-/running-/paused-stopwatch`, `.lap-time` |
+| Stopwatch face | h:m:s.d labels, laps list in a revealer, Start/Pause/Resume, Lap/Clear | Escape | `.stopped-/running-/paused-stopwatch`, `.lap-time`, `.compact` below 400 sp |
 | Timer face | setup (quick start, spin buttons, title), Start; or the list of timers | Escape pauses all | `.clocks-spinbutton`, `.clocks-timer-label`, `.timer-countdown` |
 | Timer row | countdown, title entry or label, start/pause, reset, delete | | pause blink by `adw::TimedAnimation` |
 | Timer setup dialog | the setup and Start | | |
@@ -192,8 +192,14 @@ is folded into the one schema, as the Calculator's is:
 | `alarms` | `aa{sv}` | `[]` | same, keys of §2.4 |
 | `timers` | `aa{sv}` | `[]` | same |
 | `panel` | enum `world`, `alarm`, `stopwatch`, `timer` | `world` | `state.window.panel-id` |
-| `window-size` | `(ii)` | `(870, 690)` | `state.window.size` |
+| `window-width` | `i` | `-1`, the template's 870 | `state.window.size`'s first |
+| `window-height` | `i` | `-1`, the template's 690 | `state.window.size`'s second |
 | `window-maximized` | `b` | `false` | `state.window.maximized` |
+
+The window's three keys are the kit's (`window_state`, R23.13), written as
+the window closes, as every app of the desktop keeps them: the one
+exception to R8.3's "written when it changes", since a window being
+resized is not a person's setting.
 
 `geolocation` is dropped with the automatic location (§8).
 
@@ -234,8 +240,15 @@ Upstream has none. The port's:
   from upstream 49's catalogues (§2.5); the list patterns are new.
 - Location names are not this domain's: libgweather's catalogue
   translates them (§2.6).
+- The kit's messages -- its menu items, the about dialog's notices and
+  licence names, the help's toasts -- are this domain's too (R9.4).
+  `_Keyboard Shortcuts`, `_Help` and `translator-credits` keep upstream's
+  translations; the rest are listed in `po/untranslated.tsv`.
 - Which languages ship is the owner's (the playbook, step 6.3); the
-  numbers are in the report of the block.
+  numbers are in the report of the block. No language is complete today:
+  upstream's catalogues do not translate the schema's descriptions of
+  `world-clocks`, `alarms` and `timers`, which `untranslated.tsv` does not
+  list, so `LINGUAS` names none.
 
 ## 8. Dropped, and why
 
@@ -252,8 +265,11 @@ Upstream has none. The port's:
 - **`gnome-desktop`'s `GnomeWallClock`**: a `timerfd` with
   `TFD_TIMER_CANCEL_ON_SET`, as R21.1 asks of the shell's clock.
 - **ICU**: the duration is formatted from catalogue messages (§2.5).
-- **The Mallard help** (`help/`): F1 opens the atomos manual's page, as
-  the Calculator's does.
+- **The Mallard help** (`help/`): F1 and the primary menu's Help, the
+  kit's `app.help`, open the Clocks' page of the atomos manual installed on
+  the machine (`/usr/share/doc/atomos/html/desktop/clocks.html`), offline,
+  in the default browser; where it is not installed, a toast says so
+  (R23.11). No online page is opened, and none is named in the metainfo.
 - **The Devel profile**, `.devel` style, the Flatpak and Snap manifests,
   the screenshots, the release history.
 
@@ -410,15 +426,23 @@ is decided. "#N" = <https://gitlab.gnome.org/GNOME/gnome-clocks/-/issues/N>,
 39. **F** The laps are unbounded (stopwatch-face.vala:144), a row each;
     a stopwatch held at Enter grows without end. At most 10,000 laps
     (`stopwatch::LAP_LIMIT`), after which Lap does nothing.
+40. **F** At 360 px the stopwatch's time, 70 px digits (gnome-clocks.css),
+    asks for 363 px: it runs past both edges of the stopwatch, and since
+    the view stack is as wide as its widest face, it widens every face, which
+    libadwaita warns of ("AdwToastOverlay … exceeds … width: requested
+    363 px, 360 px available") -- not the bottom view switcher, as had been
+    supposed. Below 400 sp the window makes the stopwatch `compact`, which
+    draws the time a fifth smaller (56 px, the tenths 40 px).
 
 ## 10. The model's API
 
 The model, `atomos-clocks-model`, knows no GLib: the program hands it the
 time, the zone and the locale's words.
 
-- `text`: `Message` (context, identifier, plural), `Text` (a message with
-  its count and values, which may be texts themselves, or a literal), and
-  `messages()` listing every message the model can return.
+- `text`: `Text` (a message -- the desktop's one `atomos_gettext::Message`,
+  its context, identifier and plural -- with its count and values, which
+  may be texts themselves, or a literal), and `messages()` listing every
+  message the model can return.
 - `locale::Words`: the periods' names, the weekdays' abbreviations and
   names, the first weekday and the radix, as the program reads them.
 - `clock_face`: the clock text of §2.1 in either format.
@@ -444,3 +468,24 @@ time, the zone and the locale's words.
 | R20.3, R22.12 fluidity | no fluidity harness exists yet (DQ-7); the reference interactions will be the stopwatch running and scrolling the world clocks |
 | R22.14, R22.15 sandbox | no `sandbox.toml` and no seccomp list: the sandbox helper and its profile format do not exist yet |
 | R22.18 media | the bells play through `GtkMediaFile`, GTK's GStreamer backend, as upstream; the playback stack is `[pending DQ-2]` |
+
+## 12. Interaction review
+
+The Clocks against the rulebook's §23 and against upstream's main
+(gnome-clocks `cb6f572`, 2026-12-04, as
+`research/desktop-unification-strands/hig.md` read it), 2026-12-20 (R23.14).
+
+| Pattern | The Clocks | Upstream main | State |
+|---|---|---|---|
+| Header (R23.1) | start: the "new" button of the face shown (Add Location, New Alarm, New Timer; none on the stopwatch, none on the timers while their setup shows), named by its tooltip; centre: the view switcher, the title "Clocks" below 600 sp; end: the primary menu | the same (`header-bar.ui`) | kept |
+| Primary menu (R23.2) | the kit's standard group alone: Keyboard Shortcuts, Help, About Clocks; no Preferences, no New Window, no tabs (the owner, 2026-12-20). The template's menu is empty; the kit fills it | Keyboard Shortcuts, Help, About Clocks | kept; a test holds it to the rules (`menu::violations`) |
+| Keys (R23.9) | the kit's table type: F1 `app.help`, F10, Ctrl+?, Ctrl+W, Ctrl+Q, Ctrl+Alt+Page Down and Up, Alt+1 to 4, Ctrl+N and Escape per face | `win.help` F1; Ctrl+W unlisted | fixed: `win.help` is the kit's `app.help`, Ctrl+W is listed; a test holds the table to the rules (`keys::violations`) |
+| Widths (R23.7) | the window `max-width: 600sp` (narrow: the switcher to the bottom bar), `max-width: 400sp` (compact: also the stopwatch's time smaller, F40); the standalone page `max-width: 400sp`; 360 by 294 at the least | `max-width: 600sp` | fixed: no face asks for more than 360 by 294, nothing warns there, and each has its picture (`tests/golden/<face>/narrowest.png`) |
+| Search (R23.4) | the location dialog's search entry; the world clock list has none | the same | departure: type-to-search on the world clock list (design §2.4) waits for a later step |
+| Long work (R23.5) | none: no work of the Clocks outlasts a second | none | kept |
+| Dialogs (R23.8) | the location, alarm setup and timer setup dialogs, `AdwDialog`s; a clock, an alarm or a timer is deleted at once, without an Undo toast | the same | departure: the Undo toast of a deletion (design §2.8) waits for a later step |
+| Preferences (R23.10) | none: the clock format is the desktop's | none | kept |
+| Help (R23.11) | the kit's `app.help`: the manual's page on the machine, offline | `help:gnome-clocks` in Yelp | fixed (§8) |
+| About (R23.12) | the kit's dialog: atomos and its developer, GNOME Clocks 51.0's developers as its about dialog lists them, its copyright and GPL-2.0-or-later, the port's GPL-3.0-or-later | upstream's own | fixed |
+| Window state (R23.13) | the kit's `window_state`: width, height, maximised, written as the window closes; Ctrl+Q closes the window through its close request, which hides it, and then quits | `state.window`, delayed to the close | fixed (§4) |
+| Stopwatch | one stopwatch; Start and Lap as text pills at the bottom edge | the same | departure: several stopwatches with an overview, the controls under the time, lap export and persistence (the owner, 2026-12-20; design §5.2) are step 4 |

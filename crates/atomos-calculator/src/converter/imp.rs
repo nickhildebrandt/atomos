@@ -112,6 +112,7 @@ impl ObjectSubclass for Converter {
 
     fn class_init(class: &mut Self::Class) {
         UnitItem::ensure_type();
+        crate::gap::Gap::ensure_type();
         class.bind_template();
         class.bind_template_instance_callbacks();
         class.set_css_name("mathconverter");

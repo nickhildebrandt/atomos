@@ -19,6 +19,7 @@ mod backup;
 mod base;
 mod bus;
 mod delivery;
+mod desktop;
 mod dns;
 pub(crate) mod dyndns;
 mod files;
@@ -892,6 +893,28 @@ pub enum Check {
         /// Absolute paths, each excused with everything under it.
         excused: Vec<String>,
     },
+
+    /// The application a file of this media type opens in, on the machine,
+    /// is this desktop entry, as GIO resolves it for `GtkUriLauncher`:
+    /// the `mimeapps.list` files in their precedence, then the entries that
+    /// declare the type, each of them only where its program is there.
+    DefaultApplication {
+        /// The media type, `text/html`.
+        media_type: String,
+        /// The desktop entry's ID, `chromium.desktop`; none where the
+        /// project lays a list of its own, whose default -- any application
+        /// installed on the machine -- the type is to open in (Q-528).
+        entry: Option<String>,
+    },
+
+    /// A page of the atomos Manual in HTML is on the machine, whole: the
+    /// page, every file of the machine's it loads or links to, and the
+    /// search index it names -- what a browser needs to show it, and to
+    /// search the manual from it, with no network.
+    ManualPage {
+        /// Absolute path inside the image.
+        path: String,
+    },
 }
 
 /// A TLS server, asked from a network as a client meets it: what
@@ -1025,7 +1048,8 @@ impl Check {
             Self::FileEquals { path, .. }
             | Self::FileContains { path, .. }
             | Self::PathIs { path, .. }
-            | Self::SymlinkTargetEndsWith { path, .. } => Some(path),
+            | Self::SymlinkTargetEndsWith { path, .. }
+            | Self::ManualPage { path } => Some(path),
             _ => None,
         }
     }
@@ -1459,6 +1483,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(links::derive(config));
     out.extend(services::derive(config));
     out.extend(kiosk::derive(config));
+    out.extend(desktop::derive(config));
     out.extend(ssh::derive(config));
     out.extend(wireguard::derive(config));
     out.extend(vault::derive(config));

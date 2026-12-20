@@ -436,7 +436,7 @@ impl Editor {
     /// an evaluation would refuse it.
     pub(crate) fn paste(&mut self, text: &str) {
         if text.chars().count() > Limits::interactive().input_characters {
-            self.failure = Some(text::EXPRESSION_TOO_LONG.text());
+            self.failure = Some(Text::of(text::EXPRESSION_TOO_LONG));
         } else {
             self.display_mut().paste(text);
         }
@@ -478,7 +478,7 @@ impl Editor {
             Err(error) => {
                 journal::failed(Priority::Error, "a solve failed", &error);
                 self.clear();
-                self.failure = Some(messages::CALCULATION_FAILED.text());
+                self.failure = Some(Text::of(messages::CALCULATION_FAILED));
                 (None, None)
             }
         }
@@ -563,7 +563,7 @@ impl Editor {
             Ok(Err(error)) => self.failure = Some(error.text),
             Err(error) => {
                 journal::failed(Priority::Error, "a financial calculation failed", &error);
-                self.failure = Some(messages::CALCULATION_FAILED.text());
+                self.failure = Some(Text::of(messages::CALCULATION_FAILED));
             }
         }
     }

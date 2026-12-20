@@ -30,7 +30,7 @@ use rug::{Float, Integer};
 use crate::budget::Budget;
 use crate::error::{Error, Kind};
 use crate::number::Number;
-use crate::text;
+use crate::text::{self, Text};
 
 /// The bits of the precision a residue of rounding may hold.
 const RESIDUE_GUARD: u32 = 64;
@@ -311,7 +311,7 @@ impl Serialiser {
         {
             return Err(Error::new(
                 Kind::Mathematical,
-                text::FIXED_FORMAT_TOO_LONG.text(),
+                Text::of(text::FIXED_FORMAT_TOO_LONG),
             ));
         }
         let (rounded, whole) = self.rounded(&magnitude);

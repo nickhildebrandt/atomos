@@ -2,7 +2,11 @@
 
 //! The application: what the Calculator is, its command line, its actions
 //! beyond the kit's, and its windows (GNOME Calculator 51.1's
-//! `src/gnome-calculator.vala`).
+//! `src/gnome-calculator.vala`). The kit gives it the actions every app has
+//! -- the about dialog, the shortcuts, the manual, the preferences -- and
+//! the Calculator replaces one of them, `app.quit`, which asks first where
+//! several windows are open (the rulebook, R7.1's exception) and then quits
+//! as the kit's does, through `program::quit`.
 //!
 //! Every launch is a process of its own (`NON_UNIQUE`, as upstream), and
 //! `app.new-window` opens a second window in it, which shares the person's
@@ -17,7 +21,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use adw::prelude::*;
-use atomos_desktop_kit::program::{self, Origin, Program};
+use atomos_desktop_kit::program::{self, Library, Licence, Origin, Program};
 use atomos_desktop_kit::{journal, settings, translation};
 use atomos_journal::Priority;
 
@@ -28,26 +32,68 @@ use crate::names::{self, Names};
 use crate::settings::{Mode, SCHEMA};
 use crate::window::Window;
 
-/// Where the manual's page of the Calculator is (upstream opened
-/// `help:gnome-calculator`, the Mallard pages, which are not ported yet).
-pub const MANUAL: &str = "https://atomos.ts13.de/manual/calculator/";
-
 /// The Calculator.
 pub static PROGRAM: Program = Program {
     identifier: SCHEMA,
     name: messages::CALCULATOR.identifier,
     summary: messages::SUMMARY.identifier,
+    about: messages::ABOUT.identifier,
     domain: DOMAIN,
     stylesheet: include_str!("../data/style.css"),
-    licence: gtk::License::Gpl30,
+    licence: Licence::Gpl3OrLater,
     origin: Origin {
         project: "GNOME Calculator",
         version: "51.1",
-        website: "https://apps.gnome.org/Calculator/",
         copyright: "\u{a9} 1986\u{2013}2026 The Calculator authors",
-        licence: gtk::License::Gpl30,
+        // The developers of upstream's about dialog, by name
+        // (`src/gnome-calculator.vala`, `about_cb`).
+        authors: &[
+            "Robert Roth",
+            "Robert Ancell",
+            "Klaus Niederkr\u{fc}ger",
+            "Robin Sonefors",
+            "Rich Burridge",
+        ],
+        // Upstream conveys it as GPL-3.0-or-later: it links MPFR and MPC,
+        // which are LGPL-3.0-or-later (`COPYING`, and its about dialog).
+        licence: Licence::Gpl3OrLater,
     },
+    libraries: &LIBRARIES,
+    manual: "desktop/calculator",
+    preferences: Some(preferences),
+    close: program::CLOSE_WINDOW,
+    keys: &keys::TABLE,
 };
+
+/// The libraries the Calculator links beyond the toolkit, as its program's
+/// dynamic section names them: the numbers' (GMP, MPFR, MPC) and the
+/// display's (GtkSourceView).
+pub const LIBRARIES: [Library; 4] = [
+    Library {
+        name: "GMP",
+        package: "libgmp10",
+    },
+    Library {
+        name: "MPFR",
+        package: "libmpfr6",
+    },
+    Library {
+        name: "MPC",
+        package: "libmpc3",
+    },
+    Library {
+        name: "GtkSourceView",
+        package: "libgtksourceview-5-0",
+    },
+];
+
+/// Shows the preferences over `window`, where it is a Calculator's: the
+/// dialog binds that window's settings and equation.
+pub fn preferences(window: &gtk::Window) {
+    if let Some(window) = window.downcast_ref::<Window>() {
+        window.show_preferences();
+    }
+}
 
 /// What the command line asked of the window, and the settings opened for
 /// it before the application started.
@@ -85,8 +131,7 @@ pub fn translate_from(directory: &Path) {
 /// The Calculator's application, its options and actions in place.
 #[must_use]
 pub fn application() -> adw::Application {
-    let application =
-        program::application(&PROGRAM, gio::ApplicationFlags::NON_UNIQUE, keys::sections);
+    let application = program::application(&PROGRAM, gio::ApplicationFlags::NON_UNIQUE);
     let launch = Rc::new(RefCell::new(Launch::default()));
     let names = Names::kept_in(&names::directory(), &application);
     options(&application);
@@ -108,7 +153,6 @@ pub fn application() -> adw::Application {
         move |application| activated(application, &launch.borrow(), &names)
     });
     actions(&application, &names);
-    keys::set(&application);
     application
 }
 
@@ -197,8 +241,9 @@ fn activated(application: &adw::Application, launch: &Launch, names: &Names) {
     }
 }
 
-/// The application's actions beyond the kit's: a new window, the manual,
-/// and quitting, which asks first where more than one window is open.
+/// The application's actions beyond the kit's: a new window, and quitting,
+/// which asks first where more than one window is open. The kit installed
+/// its own `app.quit` as the application was made; this one replaces it.
 fn actions(application: &adw::Application, names: &Names) {
     let names = names.clone();
     let new_window = gio::ActionEntry::builder("new-window")
@@ -208,24 +253,18 @@ fn actions(application: &adw::Application, names: &Names) {
             }
         })
         .build();
-    let help = gio::ActionEntry::builder("help")
-        .activate(|application: &adw::Application, _, _| {
-            if let Some(window) = application.active_window().and_downcast::<Window>() {
-                window.open_manual();
-            }
-        })
-        .build();
     let quit = gio::ActionEntry::builder("quit")
         .activate(|application: &adw::Application, _, _| quit(application))
         .build();
-    application.add_action_entries([new_window, help, quit]);
+    application.add_action_entries([new_window, quit]);
 }
 
 /// Quits, after asking where more than one window is open (upstream's
-/// "Close All?"): each window is closed, so that it saves what it keeps.
+/// "Close All?"): the kit's quit closes every window's dialogs and then the
+/// window, so that it saves what it keeps, and ends the application.
 fn quit(application: &adw::Application) {
     if application.windows().len() < 2 {
-        close_all(application);
+        program::quit(application);
         return;
     }
     let dialog = adw::AlertDialog::new(
@@ -239,24 +278,17 @@ fn quit(application: &adw::Application) {
     dialog.set_response_appearance("close-all", adw::ResponseAppearance::Destructive);
     dialog.set_default_response(Some("cancel"));
     dialog.set_close_response("cancel");
-    // The response comes as the dialog closes, and the window under it
-    // refuses to close until it is gone: the windows close after.
+    // The response comes while the question is closing: the kit's quit
+    // runs once it has.
     dialog.connect_response(
         Some("close-all"),
         glib::clone!(
             #[weak]
             application,
             move |_, _| {
-                glib::idle_add_local_once(move || close_all(&application));
+                glib::idle_add_local_once(move || program::quit(&application));
             }
         ),
     );
     dialog.present(application.active_window().as_ref());
-}
-
-/// Closes every window, the application ending with the last.
-fn close_all(application: &adw::Application) {
-    for window in application.windows() {
-        window.close();
-    }
 }

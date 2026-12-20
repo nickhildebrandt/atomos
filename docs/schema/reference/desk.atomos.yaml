@@ -14,6 +14,21 @@ networks:
 
 hardware: [wifi]
 
+# The person who sits at the desks. Every field of an account is said in
+# reference.atomos.yaml.
+users:
+  - name: ben
+    service: false
+    shell: /bin/bash
+
+# A desktop session, for the people it names: the browser comes with it,
+# the default for web pages, and the atomos Manual, whose pages every app's
+# Help opens in it. Default: none, and nothing graphical.
+desktop:
+  # The people who sit at the machine, each a person's account `users`
+  # declares, each once. Required: the block's one field.
+  users: [ben]
+
 # A desk keeps no one up at night: `allowed`, or `never`, the lid, the keys
 # and idling ignored. A choice, written on a machine that provides nothing;
 # allowed is recommended, and one that provides something never sleeps.

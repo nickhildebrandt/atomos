@@ -9,9 +9,11 @@
 //! its word -- `toys`, `beep-beep`, `silent` -- which the settings store
 //! (the porting specification, section 9, F16); its file is the program's.
 
+use atomos_gettext::Message;
+
 use crate::text::{
     BEEP_BEEP, BIRD, BONFIRE, BOUDOIR, BOUNCING, CAUTIOUS_STEPS, CHIRPING, CLASS_ACT,
-    CROSSING_BELL, DAYDREAMING, DIGITONE, ENCHANTING, GLASS_BELL, GUITAR, JOLLY, MYSTERY, Message,
+    CROSSING_BELL, DAYDREAMING, DIGITONE, ENCHANTING, GLASS_BELL, GUITAR, JOLLY, MYSTERY,
     PING_PING, SCHOOL_BELL, SILENT, SONAR, SPARKLING, TINGLING, TOYS,
 };
 

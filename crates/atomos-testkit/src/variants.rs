@@ -756,6 +756,12 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
          machine, named by its entry",
     ),
     ("users", "brought by the users' and the kiosk's factors"),
+    (
+        "desktop",
+        "a desktop session's image carries the atomos Manual, built beside atomos rather than \
+         by the build, and refuses the kiosk's factor's screen: its own QEMU test boots one \
+         (`a_desktop_session_carries_its_manual_and_opens_it_in_the_browser`)",
+    ),
     ("ssh", "brought by the users' factor"),
     ("networks", "four factors of their own"),
     ("firewall", "a factor of its own: closed, or a route out"),

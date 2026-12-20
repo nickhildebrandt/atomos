@@ -27,6 +27,7 @@ pub mod keys;
 pub mod layer;
 pub mod lock;
 pub mod manifest;
+pub mod manual;
 pub mod material;
 pub mod miss;
 pub mod moment;

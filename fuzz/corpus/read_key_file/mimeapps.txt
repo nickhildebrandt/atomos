@@ -1,0 +1,9 @@
+# Written by atomos.
+[Default Applications]
+text/html=chromium.desktop
+
+[Added Associations]
+text/plain=a.desktop;b\;c.desktop;
+
+[Removed Associations]
+text/html=other.desktop

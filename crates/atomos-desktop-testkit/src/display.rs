@@ -69,6 +69,15 @@ pub const MESSAGES: &str = "/usr/lib/locale/C.utf8/LC_MESSAGES/SYS_LC_MESSAGES";
 /// compiles for it, and GTK's own messages stay as GTK writes them.
 pub const LOCALE: &str = "qaa";
 
+/// The system's data directory: what a test's process sees of it is
+/// [`Display::data`].
+pub const SYSTEM_DATA: &str = "/usr/share";
+
+/// What of [`SYSTEM_DATA`] a test's process does not see: the programs
+/// installed, whose desktop entries would let a test start the machine's
+/// own browser or file manager.
+pub const HIDDEN_DATA: [&str; 1] = ["applications"];
+
 /// The name of the display's Wayland socket in its runtime directory.
 const SOCKET: &str = "wayland-atomos";
 
@@ -175,6 +184,7 @@ impl Display {
             .join("LC_MESSAGES");
         std::fs::create_dir_all(&messages).map_err(Error::Directory)?;
         std::fs::copy(MESSAGES, messages.join("SYS_LC_MESSAGES")).map_err(Error::Directory)?;
+        shared(Path::new(SYSTEM_DATA), &runtime.path().join("share")).map_err(Error::Directory)?;
         std::fs::write(
             runtime.path().join("fonts.conf"),
             fonts(&runtime.path().join("fontconfig")),
@@ -222,6 +232,15 @@ impl Display {
         Ok(display)
     }
 
+    /// The system's data directory as a test's process sees it: every entry
+    /// of [`SYSTEM_DATA`] but [`HIDDEN_DATA`] -- the icon and sound
+    /// themes, the MIME database, the schemas -- and no program the machine
+    /// has installed.
+    #[must_use]
+    pub fn data(&self) -> PathBuf {
+        self.runtime.path().join("share")
+    }
+
     /// The environment of a process that draws on the display, whole: no
     /// variable of the machine's own session reaches it.
     #[must_use]
@@ -257,7 +276,7 @@ impl Display {
             ("XDG_DATA_HOME", under("data")),
             ("XDG_CACHE_HOME", under("cache")),
             ("XDG_STATE_HOME", under("state")),
-            ("XDG_DATA_DIRS", "/usr/share".into()),
+            ("XDG_DATA_DIRS", self.data().into_os_string()),
             ("XDG_CONFIG_DIRS", "/etc/xdg".into()),
             ("FONTCONFIG_FILE", under("fonts.conf")),
         ]
@@ -352,6 +371,19 @@ fn fonts(cache: &Path) -> String {
 "#,
         cache = cache.display()
     )
+}
+
+/// Makes `view` a directory of links to every entry of `system` but
+/// [`HIDDEN_DATA`].
+fn shared(system: &Path, view: &Path) -> io::Result<()> {
+    std::fs::create_dir(view)?;
+    for entry in std::fs::read_dir(system)? {
+        let name = entry?.file_name();
+        if !HIDDEN_DATA.iter().any(|hidden| name == *hidden) {
+            std::os::unix::fs::symlink(system.join(&name), view.join(&name))?;
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

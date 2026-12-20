@@ -6,7 +6,10 @@
 # with `apt install ./atomos_<version>_amd64.deb`, which resolves what it
 # depends on. Made by cargo-deb from the metadata in
 # crates/atomos-cli/Cargo.toml, out of the very programs the effect stage
-# built and tested.
+# built and tested, and the atomos Manual's HTML, built here by the
+# atomos-xtask the effect stage built with them (ci/release-flags.sh's
+# release_manual) and installed at /usr/share/atomos/manual, which
+# /usr/share/doc/atomos/html and /usr/lib/atomos/manual name (M14.22).
 #
 #   ci/release-package.sh [--compile] <directory> [<version>]
 #
@@ -56,7 +59,7 @@ if [ $# -lt 1 ] || [ $# -gt 2 ]; then
     exit 2
 fi
 out="$1"
-for tool in cargo dpkg dpkg-shlibdeps python3 gzip git rustc; do
+for tool in cargo dpkg dpkg-shlibdeps python3 gzip git rustc dot; do
     command -v "$tool" >/dev/null 2>&1 || {
         echo "release-package: $tool is not installed (ci/host-setup.sh installs it)" >&2
         exit 2
@@ -125,6 +128,10 @@ while read -r program _; do
     PROGRAMS+=("$program")
     packages+=(-p "$program")
 done <<<"$shipped"
+# And the tools the release is made with, as the effect stage builds them.
+while read -r tool; do
+    packages+=(-p "$tool")
+done < <(release_tools)
 compiled="$(cargo build --quiet --locked --release --message-format=json-render-diagnostics \
     "${release_config[@]}" "${packages[@]}" | python3 -I -c '
 import json, sys
@@ -184,6 +191,13 @@ for page in "$generated"/man/*.1; do gzip -9 -n "$page"; done
 "$target/release/atomos" completions bash >"$generated/atomos.bash"
 "$target/release/atomos" completions zsh >"$generated/_atomos"
 "$target/release/atomos" completions fish >"$generated/atomos.fish"
+
+# The manual, built beside the programs as every image with a desktop
+# session takes it.
+release_manual "$REPO_ROOT" "$target" || {
+    echo "release-package: the manual could not be built" >&2
+    exit 1
+}
 
 mkdir -p "$out"
 cargo deb --quiet --locked --no-build --no-strip -p atomos-cli \

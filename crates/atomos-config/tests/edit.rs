@@ -155,7 +155,19 @@ fn corpus() -> Vec<(String, String)> {
 
 /// The listings that are no YAML as written: a template's loop, which the
 /// editor refuses at its line until the configuration leaves Jinja (M3.1).
-const TEMPLATED: [&str; 1] = ["docs/schema/README.md:181"];
+/// Each is named by its file and a line of its own, never by the line it
+/// starts at, which any edit above it moves.
+const TEMPLATED: [(&str, &str); 1] = [("docs/schema/README.md", "{%- for admin in admins %}")];
+
+/// Whether the listing `name` (`<file>:<line>`), `text`, is one of
+/// [`TEMPLATED`].
+fn templated(name: &str, text: &str) -> bool {
+    TEMPLATED.iter().any(|(file, own)| {
+        name.strip_prefix(file)
+            .is_some_and(|rest| rest.starts_with(':'))
+            && text.lines().any(|line| line == *own)
+    })
+}
 
 /// The corpus, each read; a templated listing refused as one.
 fn documents() -> Vec<(String, String, Document)> {
@@ -163,7 +175,7 @@ fn documents() -> Vec<(String, String, Document)> {
     for (name, text) in corpus() {
         match edit::read(&text) {
             Ok(document) => read.push((name, text, document)),
-            Err(Error::Template { .. }) if TEMPLATED.contains(&name.as_str()) => {}
+            Err(Error::Template { .. }) if templated(&name, &text) => {}
             Err(error) => panic!("{name}: {}", atomos_journal::said(&error)),
         }
     }

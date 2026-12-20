@@ -46,6 +46,8 @@ use glib::translate::IntoGlib;
 
 #[path = "window/application.rs"]
 mod application_run;
+#[path = "window/interaction.rs"]
+mod interaction;
 #[path = "window/navigation.rs"]
 mod navigation;
 #[path = "window/operations.rs"]
@@ -60,7 +62,6 @@ fn main() -> ExitCode {
             keyboard_walk,
         ),
         Test::new("the_shortcuts_dialog_lists_every_key_set", shortcuts),
-        Test::new("no_key_of_the_system_is_taken", reserved_keys),
         Test::new("the_window_speaks_german", german),
         Test::new("the_dark_style_is_drawn", dark),
         Test::new("every_dialog_is_drawn_in_english_and_german", dialogs_drawn),
@@ -76,8 +77,10 @@ fn main() -> ExitCode {
     tests.extend(navigation::navigation_tests());
     tests.extend(operations::operation_tests());
     tests.extend(application_run::application_tests());
+    tests.extend(interaction::interaction_tests());
     Harness::new(tests)
         .schemas(fixture("settings"))
+        .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
         .run()
         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
 }
@@ -108,20 +111,14 @@ thread_local! {
     static APPLICATION: adw::Application = application::application();
 }
 
-/// The Archive Manager, registered: its startup has run, and the icons
-/// the image installs are found where the crate keeps them.
+/// The Archive Manager, registered: its startup has run. The icons the
+/// image installs are found where the crate keeps them, its `data/` being
+/// the first of the tests' data directories.
 fn registered() -> adw::Application {
     let application = APPLICATION.with(Clone::clone);
     application
         .register(gio::Cancellable::NONE)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    if let Some(display) = gtk::gdk::Display::default() {
-        let theme = gtk::IconTheme::for_display(&display);
-        let icons = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/icons");
-        if !theme.search_path().contains(&icons) {
-            theme.add_search_path(&icons);
-        }
-    }
     unreachable_handlers();
     application
 }
@@ -137,10 +134,11 @@ fn fresh_settings() -> gio::Settings {
     settings
 }
 
-/// The MIME types a test may open: each one's default handler can never
-/// start.
+/// The MIME types a test may open -- the manual's page among them, where
+/// the machine has the manual installed -- each one's default handler one
+/// that can never start.
 const OPENED_TYPES: [&str; 6] = [
-    "x-scheme-handler/https",
+    "text/html",
     "inode/directory",
     "text/plain",
     "application/octet-stream",
@@ -651,28 +649,6 @@ fn shortcuts() {
     }
     dismissed(&window);
     window.destroy();
-}
-
-/// No accelerator is one the desktop keeps: Alt+Tab, Alt+F4, or one with
-/// Super.
-fn reserved_keys() {
-    for row in keys::TABLE {
-        for written in row.keys {
-            let (key, modifiers) = gtk::accelerator_parse(*written)
-                .unwrap_or_else(|| panic!("{written} is no accelerator"));
-            let alt = modifiers == gtk::gdk::ModifierType::ALT_MASK;
-            assert!(
-                !(alt && (key == gtk::gdk::Key::Tab || key == gtk::gdk::Key::F4)),
-                "{written}"
-            );
-            assert!(
-                !modifiers.intersects(
-                    gtk::gdk::ModifierType::SUPER_MASK | gtk::gdk::ModifierType::META_MASK
-                ),
-                "{written}"
-            );
-        }
-    }
 }
 
 /// The window showing an archive, in German: its picture and its tree.

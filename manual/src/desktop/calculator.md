@@ -1,0 +1,161 @@
+---
+type: reference
+area: desktop
+---
+
+# Calculator
+
+Calculator solves what you type or press, from a sum to a function of a
+complex number. It converts between units and between number bases, and
+holds the formulas of finance. It is GNOME Calculator 51.1, rewritten in
+Rust: the same modes, the same language of expressions and the same keys.
+
+## The modes
+
+The mode menu, the button in the middle of the header bar, chooses the
+mode. Each mode shows other buttons beside
+the same display; in a window too short for them all, the buttons scroll
+below the display, which stays in sight, and a button reached with Tab
+scrolls into view:
+
+| Mode | What its buttons do |
+| --- | --- |
+| Basic | The four operations, percentages and square roots |
+| Advanced | Functions, powers, logarithms, trigonometry, complex numbers, variables and your own functions |
+| Financial | Ten financial calculations, each in a dialog of its own |
+| Programming | Whole numbers in base 2, 8, 10 or 16, the bits of a number, bitwise operations and shifts |
+| Keyboard | No buttons: the display alone, for typing |
+| Conversion | Converts a value from one unit to another of the same kind |
+
+## Calculate
+
+Type an expression, or press its buttons, and press Enter or the equals
+button. The result replaces the expression, ready for the next step; the
+history over the display keeps each expression with its result. Press
+Escape to clear the display. A result too large or too slow to compute in
+a moment is stopped and said, rather than left running, and Escape stops a
+calculation in progress too.
+
+A percentage after a sum or a difference is a share of what it is added
+to: `200 + 10%` is 220, and `200 - 10%` is 180.
+
+## Use the history
+
+Alt+Left and Alt+Right step through the earlier expressions in the
+display. Selecting an expression in the history puts it back into the
+display, and selecting a result inserts it at the cursor. The history
+keeps the last hundred entries from one start to the next, and **Clear
+History** in the main menu, or Ctrl+Escape, empties it.
+
+## Keep values and functions
+
+Type `x = 5` to keep the value 5 under the name `x`; `x` then stands for
+it in every expression. The button named **Variables and Constants**
+lists them, and stores the current result under a name you type.
+
+Type `name(x) = expression` to define a function of your own, its
+parameters separated by `;`, and add a description after an `@`:
+`area(w;h) = w*h @ area of a rectangle`. Calculator keeps your values and
+functions in your own data folder, exactly as they are, from one start to
+the next.
+
+## Convert units and bases
+
+In any mode, a conversion is an expression: `1 inch in cm` is 2.54, and
+`10 in hex` is A in base 16. The Conversion mode does the same with two
+fields: choose the kind of unit and the two units, and type in either
+field. The kinds are angle, length, area, volume, mass, speed, duration,
+frequency, temperature, energy, pressure, digital storage and number base.
+Each unit is defined by its exact factor, so a conversion such as inches
+to centimetres is exact, not rounded.
+
+Calculator does not convert currencies. Exchange rates change by the
+minute and would have to be fetched from a server, and an app of the
+atomos Desktop opens no network connection unless networking is its
+function.
+
+## Work with bits
+
+In the Programming mode, Ctrl+B, Ctrl+O, Ctrl+D and Ctrl+H show the
+number in base 2, 8, 10 or 16. The bits below the display show the number
+one bit at a time, and selecting a bit switches it. The word size, from 8
+to 64 bits, is set in Preferences. Further buttons insert a character's
+code, swap the order of the bytes and take the two's complement.
+
+## Set the result's format
+
+Preferences, in the main menu or with Ctrl+,, sets how a result is
+written:
+
+| Setting | What it does |
+| --- | --- |
+| Result Format | **Automatic**, **Fixed**, **Scientific** or **Engineering**; Automatic at first |
+| Number of Decimals | How many digits after the decimal mark a result shows; 9 at first |
+| Trailing Zeroes | Shows the zeros at the end of a result's decimals |
+| Group Digits | Separates thousands as your language does |
+| Angle Units | Radians, degrees or gradians for trigonometry; degrees at first |
+| Word Size | 8, 16, 32 or 64 bits, for the Programming mode; 64 at first |
+
+## Keys
+
+| Keys | Action |
+| --- | --- |
+| F1 | Opens this page |
+| F10 | Opens the main menu |
+| Ctrl+, | Opens Preferences |
+| Ctrl+? | Lists the keys |
+| Ctrl+N | Opens a new window |
+| Ctrl+W | Closes the window |
+| Ctrl+Q | Quits; where several windows are open, it asks first |
+| Ctrl+Escape | Clears the history |
+| Ctrl+Alt+B | Basic mode |
+| Ctrl+Alt+A | Advanced mode |
+| Ctrl+Alt+F | Financial mode |
+| Ctrl+Alt+P | Programming mode |
+| Ctrl+Alt+K or Ctrl+Alt+T | Keyboard mode |
+| Ctrl+Alt+C | Conversion mode |
+| Ctrl+B, Ctrl+O, Ctrl+D, Ctrl+H | Base 2, 8, 10 or 16, in the Programming mode |
+| `*` | Multiplies |
+| `/` | Divides |
+| Ctrl+2 | Squares |
+| Ctrl+R | Inserts a square root |
+| Ctrl+I | Inserts the inverse, a power of minus one |
+| Ctrl+P | Inserts pi |
+| Ctrl+T | Inserts tau, two pi |
+| Ctrl+' | Inserts the degree sign |
+| Alt+[ | Inserts the floor brackets |
+| Ctrl+[ | Inserts the ceiling brackets |
+| Ctrl+E | Inserts an exponent of ten, for scientific notation |
+| Alt with a digit | Types the digit as a subscript |
+| Ctrl with a digit | Types the digit as a superscript |
+| Ctrl+- | Types a superscript minus |
+| Ctrl+C | Copies the display |
+| Ctrl+V | Pastes into the display |
+| Ctrl+Z | Undoes |
+| Shift+Ctrl+Z | Redoes |
+| Alt+Left | Shows the previous expression |
+| Alt+Right | Shows the next expression |
+| Escape | Clears the display, and stops a calculation in progress |
+| Ctrl+F | Factorises the number in the display |
+
+Holding Shift shows the inverse functions on the buttons, such as the
+inverse sine in place of the sine.
+
+## From a terminal
+
+`atomos-calculator --solve "expression"` prints the result and ends, with
+the same precision and the same messages as the window, and the exit
+status 1 where the expression has an error. `--mode` opens the window in a
+mode, by its name in lower case, such as `--mode programming`, and
+`--equation` with an expression in the display.
+
+## How it computes
+
+Calculator computes with MPFR, GNU's library of floating-point arithmetic
+at a precision you set, at 2000 bits, about 600 decimal digits; a result
+that is a fraction is kept exact as long as it can be. A calculation runs
+apart from the window, within bounds of time and of size, so that no
+expression, however large, freezes the app: `9^9^9^9` ends with a
+message instead of filling the memory. Calculator reads and writes nothing
+but its settings and your values and functions, and opens no network
+connection.

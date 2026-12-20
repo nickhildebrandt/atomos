@@ -15,6 +15,7 @@
 
 use std::cmp::Ordering;
 
+use atomos_gettext::Message;
 use rug::{Float, Integer, Rational};
 
 use crate::budget::{Budget, exhausted};
@@ -47,8 +48,8 @@ impl Number {
     fn combinatorial_operands(
         &self,
         chosen: &Self,
-        natural: text::Message,
-        order: text::Message,
+        natural: Message,
+        order: Message,
         budget: &mut Budget,
     ) -> Result<(), Error> {
         budget.charge(1)?;
@@ -206,7 +207,7 @@ impl Number {
     /// The operands' integers, each an integer, else the error.
     fn integers(
         arguments: &[Self],
-        message: text::Message,
+        message: Message,
         budget: &mut Budget,
     ) -> Result<Vec<Integer>, Error> {
         budget.charge(1)?;
@@ -287,7 +288,7 @@ impl Number {
     }
 
     /// Whether every argument is real, else the error.
-    fn reals(arguments: &[Self], message: text::Message) -> Result<(), Error> {
+    fn reals(arguments: &[Self], message: Message) -> Result<(), Error> {
         if arguments.iter().any(Self::is_complex) {
             return Err(Error::mathematical(message));
         }

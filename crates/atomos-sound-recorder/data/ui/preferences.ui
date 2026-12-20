@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- New in the port: the preferences the rulebook gives the settings a person changes
+     (R23.10), where upstream had them as its main menu's Format and Channel submenus
+     (data/ui/window.ui, Vocalis, main at 902c7ee), whose words they keep. The dialog's
+     title is libadwaita's own "Preferences". One page, one group per subject: a setting
+     is a row of its group. -->
+<interface domain="atomos-sound-recorder">
+  <template class="AtomosSoundRecorderPreferences" parent="AdwPreferencesDialog">
+    <child>
+      <object class="AdwPreferencesPage">
+        <child>
+          <object class="AdwPreferencesGroup" id="recording">
+            <!-- The heading of a recording's settings. Its translations are those of
+                 upstream's heading of the shortcuts window's section of the same name. -->
+            <property name="title" translatable="yes" context="preferences">Recording</property>
+            <child>
+              <object class="AdwComboRow" id="format">
+                <property name="title" translatable="yes">Preferred Format</property>
+                <property name="model">
+                  <object class="GtkStringList">
+                    <items>
+                      <item translatable="yes">Vorbis</item>
+                      <item translatable="yes">Opus</item>
+                      <item translatable="yes">FLAC</item>
+                      <item translatable="yes">MP3</item>
+                    </items>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwComboRow" id="channels">
+                <property name="title" translatable="yes">Audio Channel</property>
+                <property name="model">
+                  <object class="GtkStringList">
+                    <items>
+                      <item translatable="yes">Mono</item>
+                      <item translatable="yes">Stereo</item>
+                    </items>
+                  </object>
+                </property>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
+  </template>
+</interface>

@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Converted from GNOME Calculator 51.1's src/ui/math-preferences.blp. -->
+<!-- Converted from GNOME Calculator 51.1's src/ui/math-preferences.blp.
+     The Result Format row is the atomos Desktop's: upstream's primary menu
+     chose the format with radio items, which a primary menu has none of
+     (the rulebook, R23.2). Its title and items are upstream's menu
+     messages, so that their translations apply; an item is shown without
+     its access key. -->
 <interface domain="atomos-calculator">
   <requires lib="gtk" version="4.18"/>
   <object class="GtkAdjustment" id="adjustment_decimals">
@@ -14,6 +19,21 @@
         <child>
           <object class="AdwPreferencesGroup">
             <property name="title" translatable="yes">General</property>
+            <child>
+              <object class="AdwComboRow" id="row_number_format">
+                <property name="title" translatable="yes">Result Format</property>
+                <property name="model">
+                  <object class="GtkStringList">
+                    <items>
+                      <item translatable="yes" comments="Translators: a result format, an item of the preferences' Result Format, shown without its access key; set result format to &quot;automatic&quot;; other possible options are &quot;_Fixed&quot;, &quot;_Scientific&quot; and &quot;_Engineering&quot;">_Automatic</item>
+                      <item translatable="yes" comments="Translators: a result format, an item of the preferences' Result Format, shown without its access key; set result format to &quot;fixed&quot;; other possible options are &quot;_Automatic&quot;, &quot;_Scientific&quot; and &quot;_Engineering&quot;">_Fixed</item>
+                      <item translatable="yes" comments="Translators: a result format, an item of the preferences' Result Format, shown without its access key; set result format to &quot;scientific&quot;; other possible options are &quot;_Fixed&quot;, &quot;_Automatic&quot; and &quot;_Engineering&quot;">_Scientific</item>
+                      <item translatable="yes" comments="Translators: a result format, an item of the preferences' Result Format, shown without its access key; set result format to &quot;engineering&quot;; other possible options are &quot;_Fixed&quot;, &quot;_Scientific&quot; and &quot;_Automatic&quot;">_Engineering</item>
+                    </items>
+                  </object>
+                </property>
+              </object>
+            </child>
             <child>
               <object class="AdwSpinRow" id="row_decimals">
                 <property name="title" translatable="yes">Number of _Decimals</property>

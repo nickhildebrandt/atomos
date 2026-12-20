@@ -39,7 +39,9 @@ set -uo pipefail
 # failure -- so a check reads as "no match" precisely when the match came early
 # and the input was long. It cost us the §9 attribution check, which passed a
 # message whose offending line was near the top. Feed grep a here-string or a
-# file, never a pipe from something that may still have output left.
+# file, or let it read the pipe to its end (`grep PATTERN >/dev/null`), never
+# `grep -q` on a pipe from something that may still have output left: it
+# failed §5d rule 17 at random on a loaded build VM (2026-12-20).
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
@@ -561,6 +563,41 @@ check_anyhow() {
     note "anyhow appears nowhere outside atomos-cli"
 }
 
+# The desktop's rulebook, §23: every app built on the kit -- a crate whose
+# own dependencies name atomos-desktop-kit, the test kit aside -- is held to
+# the interaction patterns by the test kit's one call,
+# atomos_desktop_testkit::conformance::violations, which its tests make, so
+# that no app picks the checks it passes and no new app is left out.
+check_desktop_conformance() {
+    local manifest crate apps=0
+    while IFS= read -r manifest; do
+        crate="$(dirname "$(rel "$manifest")")"
+        [ "$crate" = crates/atomos-desktop-testkit ] && continue
+        awk '/^\[/ { section = $0 }
+             section == "[dependencies]" && /^atomos-desktop-kit[[:space:]]*=/ { found = 1 }
+             END { exit !found }' "$manifest" || continue
+        apps=$((apps + 1))
+        if ! grep -rqE 'conformance::violations\(' "$REPO_ROOT/$crate/tests" 2>/dev/null; then
+            fail "$crate is an app on the desktop's kit, and its tests make no atomos_desktop_testkit::conformance::violations call (the desktop's rulebook, §23)"
+            action "call it on the app's main window in its window tests, and assert the list empty -- or the exact departures a later step removes, said beside it"
+        fi
+    done < <(crate_manifests)
+    note "$apps app(s) on the desktop's kit, each held to the rulebook's interaction patterns by the test kit's conformance check"
+
+    # Help opens the manual where a desktop session's module lays it: the
+    # kit, a family that depends on nothing of atomos (decision 0103), and
+    # the configuration name the directory each, and say the same one.
+    local kit laid
+    kit="$(sed -n 's/^pub const DIRECTORY: &str = "\(.*\)";$/\1/p' "$REPO_ROOT/crates/atomos-desktop-kit/src/help.rs")"
+    laid="$(sed -n 's/^pub const MANUAL: &str = "\(.*\)";$/\1/p' "$REPO_ROOT/crates/atomos-config/src/schema/desktop.rs")"
+    if [ -z "$kit" ] || [ "$kit" != "$laid" ]; then
+        fail "the desktop's Help opens the manual at '$kit' (atomos-desktop-kit's help::DIRECTORY), and a desktop session lays it at '$laid' (atomos-config's schema::desktop::MANUAL)"
+        action "name one directory in both"
+    else
+        note "Help opens the manual where a desktop session lays it, $kit"
+    fi
+}
+
 check_no_async() {
     # §14: synchronous with threads; async is confined to atomos-oci and does
     # not cross that crate boundary -- and to the atomos Desktop's crates,
@@ -867,17 +904,21 @@ check_dependency_direction() {
         # the build write: a leaf. The C library's message domains bound, the
         # third unsafe exception crate (§3, decision 0120): a leaf. The kit
         # every app is built on: the identity its about dialog shows, an
-        # error said whole (§5d rule 39) and the app's domain bound. An
+        # error said whole (§5d rule 39), the app's domain bound, and the
+        # one message type its key tables and its own messages are named by
+        # (rule 28), the catalogues' leaf. An
         # app's model depends on no GTK and nothing of this project but the
         # catalogues' leaf, whose printf filler is the desktop's one (rules
         # R9.2); its program on its model, the kit and the same leaves. The harness,
         # atomos-desktop-testkit, is on no line's right-hand side: it is only
         # ever a development dependency (§5d rule 3); it is built on the
-        # harness of atomos-testkit, whose timeouts it waits by.
+        # harness of atomos-testkit, whose timeouts it waits by, says the
+        # errors its checks find whole, as the kit does, and holds an app
+        # to the kit's program: its common keys, widths and smallest size.
         "atomos-gettext:"
         "atomos-textdomain:"
-        "atomos-desktop-kit: atomos-journal atomos-textdomain atomos-version"
-        "atomos-desktop-testkit: atomos-gettext atomos-testkit"
+        "atomos-desktop-kit: atomos-gettext atomos-journal atomos-textdomain atomos-version"
+        "atomos-desktop-testkit: atomos-desktop-kit atomos-gettext atomos-journal atomos-testkit"
         "atomos-calculator-model: atomos-gettext"
         "atomos-calculator: atomos-calculator-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version"
         "atomos-clocks-model: atomos-gettext"
@@ -1079,14 +1120,14 @@ check_cache_epoch() {
         grep -q 'fn cache_epoch' "$module" || continue
         checked=$((checked + 1))
         # The one accepted body, on the line after the signature.
-        if ! grep -A 1 'fn cache_epoch' "$module" | grep -q 'crate::epochs::of(ID)'; then
+        if ! grep -A 1 'fn cache_epoch' "$module" | grep 'crate::epochs::of(ID)' >/dev/null; then
             fail "$relpath answers cache_epoch with something other than its generated number (§13)"
             action "return crate::epochs::of(ID); a literal is a number somebody has to remember to change"
         fi
         # The same for whether a module installs packages (Q-082): a literal
         # "false" on a module that does install is the silent pin the state of
         # the archive exists to prevent.
-        if ! grep -A 1 'fn installs_packages' "$module" | grep -q 'crate::epochs::installs(ID)'; then
+        if ! grep -A 1 'fn installs_packages' "$module" | grep 'crate::epochs::installs(ID)' >/dev/null; then
             fail "$relpath does not answer installs_packages with the generated answer (Q-082)"
             action "return crate::epochs::installs(ID); whether a module installs is worked out from what it reaches"
         fi
@@ -1728,10 +1769,10 @@ check_no_external_commands() {
             # Its three programs started, in the one file of §15.9:
             # nothing else there.
             if [ "$relpath" = "$testing_path" ]; then
-                printf '%s' "$text" | grep -qE "$testing_programs" && continue
+                printf '%s' "$text" | grep -E "$testing_programs" >/dev/null && continue
             fi
             if [ "$relpath" = "$desktop_display_path" ]; then
-                printf '%s' "$text" | grep -qE "$desktop_programs" && continue
+                printf '%s' "$text" | grep -E "$desktop_programs" >/dev/null && continue
             fi
             fail "$relpath:$line invokes an external command (§3)"
             note "  $(printf '%s' "$text" | sed 's/^[[:space:]]*//' | cut -c1-70)"
@@ -3114,7 +3155,7 @@ check_parser_names() {
     while IFS= read -r file; do
         relpath="$(rel "$file")"
         targets=$((targets + 1))
-        production_code "$file" | grep -qE '(^|[^[:alnum:]_])read[[:space:]]*\(' && continue
+        production_code "$file" | grep -E '(^|[^[:alnum:]_])read[[:space:]]*\(' >/dev/null && continue
         if [ -n "${excepted[$relpath]+listed}" ]; then
             excepted["$relpath"]=1
             kept=$((kept + 1))
@@ -4463,7 +4504,7 @@ check_one_way_of_speaking() {
         local crate; crate="$(basename "$(dirname "$manifest")")"
         case "$crate" in atomos-tui|atomos-output) continue ;; esac
         awk '/^\[/ { in_deps = ($0 ~ /^\[(build-)?dependencies\]/); next } in_deps' "$manifest" \
-            | grep -qE "$tui" || continue
+            | grep -E "$tui" >/dev/null || continue
         fail "$crate depends on a terminal library itself (§6b keeps them in atomos-tui and atomos-output)"
         action "ask through atomos_tui, show through atomos_output"
     done < <(crate_manifests)
@@ -4487,7 +4528,7 @@ check_module_golden_cases() {
         [ -z "$id" ] && continue
         if compgen -G "$golden/$id/*.txt" >/dev/null; then
             covered=$((covered + 1))
-        elif sed -n '/^const WRITE_NOTHING/,/^];/p' "$listed" | grep -qE "^[[:space:]]*\(?\"$id\","; then
+        elif sed -n '/^const WRITE_NOTHING/,/^];/p' "$listed" | grep -E "^[[:space:]]*\(?\"$id\"," >/dev/null; then
             covered=$((covered + 1))
         else
             fail "module \"$id\" has no golden cases in crates/atomos-modules/tests/golden/$id/ (Q-230)"
@@ -4554,6 +4595,7 @@ stage_contract() {
     check_license_headers
     check_anyhow
     check_no_async
+    check_desktop_conformance
     check_allow_comments
     check_dependency_direction
     check_cryptography_dependents
@@ -7894,8 +7936,18 @@ stage_effect() {
         return
     fi
     while read -r program _; do packages+=(-p "$program"); done <<<"$shipped"
+    # And the tools a release is made with, which the release step asks
+    # cargo for again as it asks for the programs.
+    while read -r program; do packages+=(-p "$program"); done < <(release_tools)
     if ! cargo_step "the programs a release ships, the way they ship: $(cut -d' ' -f2 <<<"$shipped" | paste -sd' ')" cargo \
          cargo build --quiet "${release_config[@]}" "${packages[@]}" --release; then
+        return
+    fi
+    # The atomos Manual's HTML beside them, where `atomos` takes it from for
+    # an image with a desktop session, as a release lays it (M14.22).
+    if ! release_manual "$REPO_ROOT" "$REPO_ROOT/target"; then
+        fail "L3-L4 tests: the atomos Manual could not be built beside the programs (above)"
+        action "ci/release-flags.sh's release_manual says what failed: Graphviz, or a page of manual/"
         return
     fi
 

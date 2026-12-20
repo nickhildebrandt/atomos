@@ -66,9 +66,11 @@ atomos-scan = { path = "../crates/atomos-scan" }
 atomos-settings = { path = "../crates/atomos-settings" }
 atomos-template = { path = "../crates/atomos-template" }
 # The head of an HTTP answer as the TLS checker reads it (`read_https_head`),
-# a TCP segment as the prober reads it off a wire (`read_tcp_segment`), and
+# a TCP segment as the prober reads it off a wire (`read_tcp_segment`),
 # DNS messages on a stream as the world's resolvers read them
-# (`read_dns_frames`): the test daemon's library, which holds those alone.
+# (`read_dns_frames`), and a desktop session's key files and manual pages
+# as its claims read them (`read_key_file`, `read_manual_page`): the test
+# daemon's library, which holds those alone.
 atomos-testd = { path = "../crates/atomos-testd" }
 # A journal file sealed again under the tests' key, so that a fuzzed byte
 # under a seal reaches the checks behind it (`judge_journal_file`); and the
@@ -244,6 +246,14 @@ path = "targets/read_https_head.rs"
 [[bin]]
 name = "read_tcp_segment"
 path = "targets/read_tcp_segment.rs"
+
+[[bin]]
+name = "read_key_file"
+path = "targets/read_key_file.rs"
+
+[[bin]]
+name = "read_manual_page"
+path = "targets/read_manual_page.rs"
 
 [[bin]]
 name = "read_dns_frames"

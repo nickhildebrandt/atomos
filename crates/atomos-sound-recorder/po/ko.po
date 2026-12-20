@@ -10,6 +10,36 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
+#. The heading of a recording's settings. Its translations are those of
+#. upstream's heading of the shortcuts window's section of the same name.
+msgctxt "preferences"
+msgid "Recording"
+msgstr ""
+
+msgid "Preferred Format"
+msgstr ""
+
+msgid "Vorbis"
+msgstr ""
+
+msgid "Opus"
+msgstr "Opus"
+
+msgid "FLAC"
+msgstr "FLAC"
+
+msgid "MP3"
+msgstr "MP3"
+
+msgid "Audio Channel"
+msgstr ""
+
+msgid "Mono"
+msgstr "모노"
+
+msgid "Stereo"
+msgstr "스테레오"
+
 msgid "Resume Recording"
 msgstr ""
 
@@ -55,8 +85,7 @@ msgstr "녹음기"
 msgid "Record"
 msgstr "녹음"
 
-msgctxt "shortcut window"
-msgid "Open menu"
+msgid "Main Menu"
 msgstr ""
 
 msgid "Add Recordings"
@@ -64,36 +93,6 @@ msgstr "녹음 추가"
 
 msgid "Use the <b>Record</b> button to make sound recordings"
 msgstr "녹음을 새로 만드려면 <b>녹음</b> 단추를 누르십시오"
-
-msgid "Preferred Format"
-msgstr ""
-
-msgid "Vorbis"
-msgstr ""
-
-msgid "Opus"
-msgstr "Opus"
-
-msgid "FLAC"
-msgstr "FLAC"
-
-msgid "MP3"
-msgstr "MP3"
-
-msgid "Audio Channel"
-msgstr ""
-
-msgid "Stereo"
-msgstr "스테레오"
-
-msgid "Mono"
-msgstr "모노"
-
-msgid "_Keyboard Shortcuts"
-msgstr ""
-
-msgid "About Sound Recorder"
-msgstr "녹음기 정보"
 
 msgid "Yesterday"
 msgstr "어제"
@@ -150,8 +149,63 @@ msgstr ""
 msgid "translator-credits"
 msgstr "류창우"
 
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr ""
+
+msgid "_Help"
+msgstr ""
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
 msgid "Record sound via the microphone and play it back"
 msgstr "마이크로 소리를 녹음하고 재생합니다"
+
+msgid "_About Sound Recorder"
+msgstr ""
 
 #. Translators: %s is the name of the recording that was deleted.
 msgid "\"%s\" deleted"
@@ -223,7 +277,23 @@ msgid "Delete"
 msgstr ""
 
 msgctxt "shortcut window"
+msgid "Open menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
 msgid "Keyboard shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -277,3 +347,21 @@ msgstr "사용 가능한 채널"
 
 msgid "Maps available channels. If there is not no mapping set, stereo channel will be used by default."
 msgstr "사용 가능한 채널을 매핑합니다. 매핑 모음이 없을 경우, 스테레오 채널을 기본값으로 사용합니다."
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

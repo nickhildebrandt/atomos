@@ -7,10 +7,12 @@ use std::cell::{Cell, OnceCell, RefCell};
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::shortcuts::Shortcut;
 use atomos_sound_recorder_model::deletions::Deletions;
 use atomos_sound_recorder_model::recorder::Command;
 
 use crate::devices::Devices;
+use crate::keys;
 use crate::player::Player;
 use crate::recorder::Recorder;
 use crate::recorder_page::RecorderPage;
@@ -110,24 +112,16 @@ impl ObjectSubclass for Window {
 
 #[glib::derived_properties]
 impl ObjectImpl for Window {
-    /// Takes the settings' actions off the window before it goes: the
-    /// settings outlive the window and would otherwise tell its freed
-    /// action group of every change.
+    /// Stops the list's work before the window goes.
     fn dispose(&self) {
         self.recordings.borrow().close();
-        let window = self.obj();
-        for key in [
-            crate::settings::keys::AUDIO_PROFILE,
-            crate::settings::keys::AUDIO_CHANNEL,
-        ] {
-            window.remove_action(key);
-        }
     }
 
     fn constructed(&self) {
         self.parent_constructed();
         let window = self.obj();
         crate::accessible::name_toggle(&self.menu_button);
+        window.add_controller(keyed());
         self.list.connect_row_activated(glib::clone!(
             #[weak]
             window,
@@ -154,3 +148,27 @@ impl WindowImpl for Window {
 impl ApplicationWindowImpl for Window {}
 
 impl AdwApplicationWindowImpl for Window {}
+
+/// What the window does with one of its own keys, and whether it did.
+type Handler = fn(&super::Window) -> bool;
+
+/// The window's own keys, [`keys::PLAY_PAUSE`] and [`keys::DELETE`], each
+/// carried out by the window: before any widget sees the key, as the
+/// application's keys are, and passed on to the focused widget where the
+/// window does nothing with it.
+fn keyed() -> gtk::ShortcutController {
+    let controller = gtk::ShortcutController::new();
+    controller.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let handlers: [(Shortcut, Handler); 2] = [
+        (keys::PLAY_PAUSE, super::Window::play_pause),
+        (keys::DELETE, super::Window::delete_pressed),
+    ];
+    for (shortcut, handler) in handlers {
+        let trigger = gtk::ShortcutTrigger::parse_string(&shortcut.keys.join("|"));
+        let action = gtk::CallbackAction::new(move |widget, _| {
+            glib::Propagation::from(widget.downcast_ref().is_some_and(handler))
+        });
+        controller.add_shortcut(gtk::Shortcut::new(trigger, Some(action)));
+    }
+    controller
+}

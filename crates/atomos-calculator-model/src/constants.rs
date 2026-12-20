@@ -9,11 +9,11 @@
 //! included; `pi`, `tau` and `i` are names beside the symbols. Assigning to
 //! a constant's name stores nothing, as upstream's parser has it.
 
+use atomos_gettext::Message;
 use rug::ops::Pow;
 use rug::{Integer, Rational};
 
 use crate::number::Number;
-use crate::text::Message;
 
 /// How a constant's value is made.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

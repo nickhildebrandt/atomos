@@ -7,10 +7,11 @@
 //! know (`atomos_engine::audit::every_state_is_classified`), and it asks that
 //! of a finished image -- so a module's unit no image of the tests' builds
 //! was first refused in stage 3: every kiosk image, at `bfa79853`. Here the
-//! same rule, the audit's own function, is asked of the tree one
-//! configuration builds in which every module of the registry plans a step,
-//! the kiosk among them; a module added without the configuration growing to
-//! it fails this test, so that no module's units go unasked. Debian's own
+//! same rule, the audit's own function, is asked of the trees two
+//! configurations build, in which every module of the registry plans a step
+//! -- the kiosk on the one, the desktop session, which shares no screen with
+//! a kiosk, on the other; a module added without the configurations growing
+//! to it fails this test, so that no module's units go unasked. Debian's own
 //! units come into a tree only with their packages, in a real build, where
 //! the audit asks them.
 //!
@@ -149,6 +150,17 @@ pools:
     holds: backups
 ";
 
+/// A machine of its own with a desktop session, which shares no screen with
+/// the kiosk [`EVERYTHING`] shows.
+const DESK: &str = "\
+users:
+  - name: ada
+    service: false
+    shell: /bin/bash
+desktop:
+  users: [ada]
+";
+
 /// The public half of each of the backup's keys, as the build reads it from
 /// beside the project.
 const PUBLIC: &str =
@@ -156,8 +168,8 @@ const PUBLIC: &str =
 
 /// [`EVERYTHING`], assembled in its project, with what the build reads from
 /// beside the project bound, and built in process, what it copies read from
-/// `tests/fixtures/state/`.
-fn everything() -> common::Built {
+/// `tests/fixtures/state/`; and [`DESK`] beside it.
+fn everything() -> (common::Built, common::Built) {
     let mut config = common::projects::every(PROJECT, &[EVERYTHING, KEEPER])
         .unwrap_or_else(|error| panic!("assembled: {}", atomos_journal::said(&error)))
         .swap_remove(0);
@@ -174,7 +186,10 @@ fn everything() -> common::Built {
     let sources = atomos_modulekit::sources::Sources::new(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/state"),
     );
-    common::built_config(config, &sources)
+    (
+        common::built_config(config, &sources),
+        common::built_config(common::alone(DESK), &sources),
+    )
 }
 
 /// Every directory a service unit atomos wrote into `image` names in
@@ -205,7 +220,7 @@ fn state_directories(image: &Rootfs) -> Vec<String> {
 
 #[test]
 fn every_module_s_units_keep_state_only_where_the_state_model_knows_it() {
-    let built = everything();
+    let (built, desk) = everything();
 
     // Every module of the registry planned a step, but the base modules,
     // which plan none of their own: a module added without this
@@ -222,7 +237,11 @@ fn every_module_s_units_keep_state_only_where_the_state_model_knows_it() {
         BASE.len(),
         "a base module that is none: {BASE:?}"
     );
-    let planned = |id: &str| built.plan.steps.iter().any(|step| step.module == id);
+    let planned = |id: &str| {
+        [&built, &desk]
+            .iter()
+            .any(|machine| machine.plan.steps.iter().any(|step| step.module == id))
+    };
     let idle: Vec<&str> = planning.into_iter().filter(|id| !planned(id)).collect();
     assert!(
         idle.is_empty(),
@@ -252,11 +271,14 @@ fn every_module_s_units_keep_state_only_where_the_state_model_knows_it() {
     }
 
     // And the audit's own rule holds every one of them, as it holds a
-    // finished image.
-    atomos_engine::audit::every_state_is_classified(&built.image).unwrap_or_else(|error| {
-        panic!(
-            "{}\nthe units' state directories: {named:?}",
-            atomos_journal::said(&error)
-        )
-    });
+    // finished image: the desk's too.
+    for image in [&built.image, &desk.image] {
+        atomos_engine::audit::every_state_is_classified(image).unwrap_or_else(|error| {
+            panic!(
+                "{}\nthe units' state directories: {:?}",
+                atomos_journal::said(&error),
+                state_directories(image)
+            )
+        });
+    }
 }

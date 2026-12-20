@@ -131,7 +131,7 @@ impl Editor {
         } else if let Some(snapshot) = self.undo.pop() {
             self.state = snapshot;
         } else {
-            self.state.record.status = Some(text::NO_UNDO_HISTORY.text());
+            self.state.record.status = Some(Text::of(text::NO_UNDO_HISTORY));
             return;
         }
         let current = self.current();
@@ -146,7 +146,7 @@ impl Editor {
     /// display now goes to undo, and the state is applied.
     fn redo_command(&mut self) {
         let Some(snapshot) = self.redo.pop() else {
-            self.state.record.status = Some(text::NO_REDO_HISTORY.text());
+            self.state.record.status = Some(Text::of(text::NO_REDO_HISTORY));
             return;
         };
         // An undo unlinked the state and only a new snapshot links it

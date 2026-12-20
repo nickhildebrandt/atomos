@@ -14,7 +14,8 @@
 //!    each element marked `translatable="yes"` in document order, with its
 //!    `context` and its `comments`;
 //! 2. the model's messages, [`atomos_sound_recorder_model::text::messages`];
-//! 3. the kit's, [`atomos_desktop_kit::translation::MESSAGES`];
+//! 3. the kit's, [`atomos_desktop_kit::translation::MESSAGES`], with the
+//!    notes [`atomos_desktop_kit::translation::note`] gives them;
 //! 4. the program's own, [`atomos_sound_recorder::messages::all`];
 //! 5. the desktop entry's `Name`, `Comment` and `Keywords` -- the keywords as
 //!    one message, the list whole, as `xgettext` extracts it;
@@ -32,7 +33,10 @@
 //! Every catalogue is a language's translations taken over from GNOME
 //! Sound Recorder's by context and identifier -- its main branch's, and
 //! where that has none, 43.beta's, the last release named Sound Recorder --
-//! a fuzzy one left behind; `untranslated.tsv` lists, one row each,
+//! a fuzzy one left behind -- the preferences' heading "Recording" (context
+//! `preferences`), which neither upstream has, with the translations of
+//! upstream's heading of the same words in its shortcuts window (context
+//! `shortcut window`); `untranslated.tsv` lists, one row each,
 //! `context`, `identifier` and why, the messages neither upstream template
 //! has; and a language is
 //! complete, and listed in `LINGUAS`, when it translates every message the
@@ -49,7 +53,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use atomos_gettext::{Catalogue, Message, read};
+use atomos_gettext::{Catalogue, Entry, Message, read};
 
 /// The translation domain, and the name of the template.
 const DOMAIN: &str = "atomos-sound-recorder";
@@ -155,7 +159,7 @@ fn the_untranslated_list_names_template_messages_in_their_order() {
         .iter()
         .map(|row| {
             template()
-                .messages
+                .entries
                 .iter()
                 .position(|message| {
                     message.context == row.context && message.identifier == row.identifier
@@ -275,7 +279,7 @@ fn named(context: Option<&str>, identifier: &str) -> String {
 }
 
 /// Whether a message is a catalogue's header.
-fn is_header(message: &Message) -> bool {
+fn is_header(message: &Entry) -> bool {
     message.identifier.is_empty() && message.context.is_none()
 }
 
@@ -285,20 +289,20 @@ fn is_header(message: &Message) -> bool {
 /// where it holds exactly the template's messages.
 fn differences(template: &Catalogue, catalogue: &Catalogue) -> Vec<String> {
     let mut found = Vec::new();
-    if !catalogue.messages.first().is_some_and(is_header) {
+    if !catalogue.entries.first().is_some_and(is_header) {
         found.push(String::from("the first entry is not the header"));
     }
-    let wanted: Vec<&Message> = template
-        .messages
+    let wanted: Vec<&Entry> = template
+        .entries
         .iter()
         .filter(|message| !is_header(message))
         .collect();
-    let held: Vec<&Message> = catalogue
-        .messages
+    let held: Vec<&Entry> = catalogue
+        .entries
         .iter()
         .filter(|message| !is_header(message))
         .collect();
-    let same = |left: &Message, right: &Message| {
+    let same = |left: &Entry, right: &Entry| {
         left.context == right.context && left.identifier == right.identifier
     };
     for message in &wanted {
@@ -429,19 +433,19 @@ fn languages() -> &'static [Language] {
 fn merged(template: &Catalogue, catalogue: &Catalogue) -> Catalogue {
     let forms = catalogue.plural_forms().unwrap_or(2);
     let header = catalogue
-        .messages
+        .entries
         .iter()
         .find(|message| is_header(message))
-        .or_else(|| template.messages.iter().find(|message| is_header(message)))
+        .or_else(|| template.entries.iter().find(|message| is_header(message)))
         .cloned()
         .unwrap_or_default();
     let mut messages = vec![header];
     for wanted in template
-        .messages
+        .entries
         .iter()
         .filter(|message| !is_header(message))
     {
-        let known = catalogue.messages.iter().find(|message| {
+        let known = catalogue.entries.iter().find(|message| {
             message.context == wanted.context
                 && message.identifier == wanted.identifier
                 && message.plural.is_some() == wanted.plural.is_some()
@@ -456,7 +460,7 @@ fn merged(template: &Catalogue, catalogue: &Catalogue) -> Catalogue {
                 message.fuzzy || message.plural != wanted.plural,
             )
         });
-        messages.push(Message {
+        messages.push(Entry {
             context: wanted.context.clone(),
             identifier: wanted.identifier.clone(),
             plural: wanted.plural.clone(),
@@ -465,12 +469,12 @@ fn merged(template: &Catalogue, catalogue: &Catalogue) -> Catalogue {
             notes: wanted.notes.clone(),
         });
     }
-    Catalogue { messages }
+    Catalogue { entries: messages }
 }
 
 /// The messages of the template a catalogue leaves untranslated or fuzzy
 /// that `po/untranslated.tsv` does not list.
-fn unlisted_untranslated(catalogue: &Catalogue) -> Vec<&'static Message> {
+fn unlisted_untranslated(catalogue: &Catalogue) -> Vec<&'static Entry> {
     catalogue
         .untranslated(template())
         .into_iter()
@@ -574,11 +578,12 @@ fn template() -> &'static Catalogue {
                 .extend(atomos_sound_recorder::messages::note(message).map(str::to_owned));
             template.add(&source, "the model's messages");
         }
-        for identifier in atomos_desktop_kit::translation::MESSAGES {
-            template.add(
-                &Source::from(&atomos_sound_recorder_model::text::Message::new(identifier)),
-                "the kit's messages",
-            );
+        for message in atomos_desktop_kit::translation::MESSAGES {
+            let mut source = Source::from(&message);
+            source
+                .notes
+                .extend(atomos_desktop_kit::translation::note(&message).map(str::to_owned));
+            template.add(&source, "the kit's messages");
         }
         for message in atomos_sound_recorder::messages::all() {
             let mut source = Source::from(&message);
@@ -598,12 +603,12 @@ fn template() -> &'static Catalogue {
         {
             header.push_str(TEMPLATE_PLURAL_FORMS);
         }
-        let mut messages = vec![Message {
+        let mut entries = vec![Entry {
             translations: vec![header],
-            ..Message::default()
+            ..Entry::default()
         }];
-        messages.extend(template.messages);
-        Catalogue { messages }
+        entries.extend(template.messages);
+        Catalogue { entries }
     })
 }
 
@@ -620,8 +625,8 @@ struct Source {
     notes: Vec<String>,
 }
 
-impl From<&atomos_sound_recorder_model::text::Message> for Source {
-    fn from(message: &atomos_sound_recorder_model::text::Message) -> Self {
+impl From<&Message> for Source {
+    fn from(message: &Message) -> Self {
         Self {
             context: message.context.map(str::to_owned),
             identifier: message.identifier.to_owned(),
@@ -635,7 +640,7 @@ impl From<&atomos_sound_recorder_model::text::Message> for Source {
 #[derive(Debug, Default)]
 struct Template {
     /// Each message once, at its first occurrence.
-    messages: Vec<Message>,
+    messages: Vec<Entry>,
 }
 
 impl Template {
@@ -662,7 +667,7 @@ impl Template {
             return;
         }
         let forms = if source.plural.is_some() { 2 } else { 1 };
-        self.messages.push(Message {
+        self.messages.push(Entry {
             context: source.context.clone(),
             identifier: source.identifier.clone(),
             plural: source.plural.clone(),

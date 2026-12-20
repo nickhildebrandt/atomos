@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- A breakpoint at a width of its own, in pixels: what the rulebook
+     refuses (R23.7). -->
+<interface>
+  <object class="AdwBreakpoint">
+    <condition>max-width: 699px</condition>
+  </object>
+</interface>

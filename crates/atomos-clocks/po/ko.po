@@ -183,15 +183,6 @@ msgstr "제목"
 msgid "New Timer"
 msgstr "새 타이머"
 
-msgid "_Keyboard Shortcuts"
-msgstr "키보드 바로 가기 키(_K)"
-
-msgid "_Help"
-msgstr "도움말(_H)"
-
-msgid "_About Clocks"
-msgstr "시계 정보(_A)"
-
 msgid "Clocks"
 msgstr "시계"
 
@@ -473,8 +464,63 @@ msgstr ""
 msgid "translator-credits"
 msgstr "조성호."
 
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "키보드 바로 가기 키(_K)"
+
+msgid "_Help"
+msgstr "도움말(_H)"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "세계 시계, 알림, 초시계, 타이머 기능이 있는 시계"
+
+msgid "_About Clocks"
+msgstr "시계 정보(_A)"
 
 msgid "Print version information and exit"
 msgstr "버전 정보를 출력하고 나갑니다"
@@ -520,9 +566,6 @@ msgstr "재개(_E)"
 msgid "_Clear"
 msgstr "지우기(_C)"
 
-msgid "The manual could not be opened"
-msgstr ""
-
 msgctxt "shortcut window"
 msgid "General"
 msgstr "일반"
@@ -538,6 +581,10 @@ msgstr "메뉴 열기"
 msgctxt "shortcut window"
 msgid "Keyboard Shortcuts"
 msgstr "키보드 바로 가기"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Quit"
@@ -649,11 +696,17 @@ msgstr "패널 상태"
 msgid "Current clock panel."
 msgstr "현재 시간 패널."
 
-msgid "Window width and height"
-msgstr "창 너비과 높이"
+msgid "Window width"
+msgstr ""
 
-msgid "Width and height of the window."
-msgstr "창의 너비과 높이."
+msgid "The width of the window, not maximized, when it was last closed; -1 for the window's own."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the window, not maximized, when it was last closed; -1 for the window's own."
+msgstr ""
 
 msgid "Window maximized"
 msgstr "창 최대화"

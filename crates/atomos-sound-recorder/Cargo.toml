@@ -16,12 +16,14 @@ harness = false
 
 [dependencies]
 adw = { workspace = true }
-# The application's skeleton, translations, settings, about and shortcuts
-# dialogs every app of the atomos Desktop is built on.
+# The application's skeleton, its common actions and keys, the primary
+# menu's standard group, help, translations, settings, the window's state,
+# and the about and shortcuts dialogs every app of the atomos Desktop is
+# built on.
 atomos-desktop-kit = { workspace = true }
-# The desktop's one way of filling a translated message's placeholders,
-# upstream's printf style (`%s`, `%d`), so that every translation taken over
-# from GNOME Sound Recorder fills as it was written.
+# The desktop's one message type, and its one way of filling a translated
+# message's placeholders, upstream's printf style (`%s`, `%d`), so that every
+# translation taken over from GNOME Sound Recorder fills as it was written.
 atomos-gettext = { workspace = true }
 # A failure said whole, with every cause under it (§5d rule 39).
 atomos-journal = { workspace = true }

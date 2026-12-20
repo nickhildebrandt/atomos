@@ -120,8 +120,9 @@ on every machine (F21), read and written in the program's own process:
 
 ### 3.1 The window
 
-`AdwApplicationWindow`, default 600 x 480 as upstream's `window-width` and
-`window-height`:
+`AdwApplicationWindow`, 600 x 480 by its template as upstream's defaults,
+then as large as it last closed, maximised if it was (the kit's
+`window_state`, R23.13):
 
 - header bar: **Extract…** (`win.extract-all-by-default`: every entry
   chosen at first, the selection offered; `folder-download-symbolic` for
@@ -153,9 +154,12 @@ Extract…, Rename…, Delete. Cut, Copy and Paste are dropped (D8), as is the
 sidebar's own menu (D9).
 
 Main menu (gears-menu.ui): New Archive…, Open…, Save As…, Test Integrity,
-Properties, View All Files, View as a Folder, Sidebar, Keyboard Shortcuts,
-Help, About. Password… is dropped (D3). "About File Roller" becomes "About
-Archive Manager" (generic name, rules §17).
+Properties, View All Files, View as a Folder, Sidebar, then the kit's
+standard group, added when the window is realized: Keyboard Shortcuts,
+Help, About (R23.2). Password… is dropped (D3). "About File Roller" becomes
+"About Archive Manager" (generic name, rules §17). Help opens this app's
+page of the manual installed on the machine (R23.11), where upstream
+opened its Mallard pages (`help:file-roller`), which are not ported.
 
 ### 3.2 Actions and keys
 
@@ -163,9 +167,11 @@ Archive Manager" (generic name, rules §17).
 |---|---|---|
 | app.new | Ctrl+N | fr-application-menu.c |
 | app.open | Ctrl+O | |
-| app.help | F1 | |
-| app.quit | Ctrl+Q | |
-| app.shortcuts | Ctrl+? | help-overlay.ui |
+| app.help | F1 | the kit's: the local manual's page (R23.11) |
+| app.quit | Ctrl+Q | the port's own over the kit's: the dialogs over each window closed first, then the kit's quit |
+| app.shortcuts | Ctrl+? | the kit's; help-overlay.ui |
+| app.about | -- | the kit's about dialog (R23.12) |
+| (the primary menu) | F10 | GTK's, on the menu button marked `primary` |
 | win.list-mode::all-files | Ctrl+1 | upstream's `list-mode::flat` |
 | win.list-mode::as-folder | Ctrl+2 | upstream's `list-mode::as-dir` |
 | window.close | Ctrl+W | fr-window-actions-entries.h:180 |
@@ -253,7 +259,8 @@ Calculator's (rules §8). Kept, with upstream's defaults:
 | list-mode | enum all-files, as-folder | as-folder | Listing |
 | show-type, show-size, show-time, show-path | b | true | Listing |
 | name-column-width | i | 250 | Listing |
-| window-width, window-height | i | 600, 480 | UI |
+| window-width, window-height | i | -1, -1: the template's 600 x 480 | UI; written by the kit (R23.13) |
+| window-maximized | b | false | new: written by the kit (R23.13) |
 | sidebar-width | i | 200 | UI |
 | view-sidebar | b | false | UI |
 | compression-level | enum very-fast, fast, normal, maximum | normal | General |
@@ -377,8 +384,9 @@ decided. Numbers in brackets are upstream issues.
    opened in the window never replaces it with a link. A toast says a
    name as plain text, never as markup. Nothing else of an archive's is
    handed to another program: "Show the Files" opens the destination the
-   person chose, Properties the archive's own folder, Help a fixed
-   address; there is no preview and no dragging out (D6).
+   person chose, Properties the archive's own folder, Help a fixed file,
+   the manual's page under `/usr/share/doc/atomos/html`; there is no
+   preview and no dragging out (D6).
 4. **F** `\` and `..` are not parts of names to upstream's
    `sanitize_filename` (`glib-utils.c:986-1012`): one reader of names,
    `EntryPath::read`, for listing, extraction and opening; refused names are
@@ -547,3 +555,28 @@ is decided.
 | R16.3, R22.9 budgets | not measured yet: File Roller is not installed where the port was made, and nothing may be installed there; to be measured as the Calculator's was (measurement 0103) |
 | R20.3, R22.12 fluidity | no fluidity harness exists yet (FL-3, DQ-7) |
 | R22.14, R22.15 sandbox | no `sandbox.toml`: the helper and its format do not exist yet |
+
+## 10. Interaction review
+
+The window held to the rulebook's §23 and to upstream main's current
+layout (file-roller `b3b07ce`, 2026-12-07, as the design's HIG strand read
+it: its primary menu is 44.8's, Password… included), at step 1 of the
+desktop's unification (2026-12-20). The owner decided that archives become
+part of Files and that this app is interim until Files carries its
+features (the design, §5.4); its layout work is step 3, which this review
+names as the step that removes each departure below.
+
+| Topic | Now | Against §23 |
+|---|---|---|
+| Header bar | start: **Extract…** (labelled, with its icon), Add Files (a menu button); centre: the window's title; end, from the outside in: the primary menu, the search toggle. A second row under it while a folder is listed: back, forward, up, home and the "_Location:" entry | the labelled Extract is the app's single defining action, which R23.1 allows. **Departure**: the second row; step 3 moves its buttons into the header and the entry into a path bar (supersedes D18). The title is the window's, not an `AdwWindowTitle`; step 3 with the path bar |
+| Primary menu | New Archive…, Open… · Save As…, Test Integrity, Properties · View All Files, View as a Folder, Sidebar · the kit's Keyboard Shortcuts, Help, About Archive Manager: four groups, eleven items, every item with an access key, no Quit or Close | **Departure**: the view items are settings, two radio items and a toggle, which R23.2 keeps out; step 3 moves them into the View Options menu beside the list (the design's K10). The window test asserts exactly these three of `menu::violations`. No New Window, which the app never had, and no Undo group, which needs undo of member changes (the design, §5.4); both wait for step 3 or Files |
+| Keys | one table (`src/keys.rs`) of the kit's type, the kit's common keys in it with the kit's keys (Ctrl+Q, Ctrl+W, Ctrl+?, F1) and F10; Ctrl+N a new archive, Ctrl+O, Ctrl+E, Ctrl+plus, Shift+Ctrl+S, Alt+Return Properties, F2, F9 the sidebar, Ctrl+1 and Ctrl+2 the list's mode, Ctrl+R, Ctrl+L, Alt+Left/Right/Up/Home, Ctrl+F, Ctrl+A, Shift+Ctrl+A; Delete and Escape written out | kept: `keys::violations` is empty. Ctrl+1 and Ctrl+2 stay with the view items when they move |
+| Breakpoints | none; `width-request` 360 and `height-request` 294 are set, but the content asks for 431 pixels -- the header bar's labelled button, Add, the title, Search, the menu and the window's controls, and with an archive the location bar and a sidebar that never collapses -- so the window is drawn 431 wide at its narrowest (`tests/golden/empty/narrowest.png`, `tests/golden/archive/narrowest.png`) | **Departure** from R23.7; step 3 gives the window the kit's `max-width: 600sp` (the sidebar collapses) and `max-width: 400sp` (the labels fold, Size, Type and Modified fold into a line under the name). The window test asserts exactly this of `layout::fits` |
+| Search | a `GtkSearchBar` under the header bar, opened by its toggle and Ctrl+F, filtering the listing by name | **Departure**: R23.4 puts an app of locations' search in its path bar; step 3, with the path bar |
+| Long work | an in-window `GtkActionBar` with the operation's message, a progress bar and Cancel (`win.stop`, Escape); nothing raises the window (F30); a result is a toast | **Departure**: R23.5's operations indicator, which the kit does not have yet; step 3 |
+| Empty state | `AdwStatusPage` "No Archive Opened", "Open an archive or create a new one.", Open (suggested) and New Archive | kept (R23.6); its icon is the app's own, the first empty state's illustration the HIG allows |
+| Help | F1 and the menu's Help open `desktop/archive-manager` of the manual installed on the machine; "The manual is not installed" where it is not | fixed: the port opened an online address before |
+| About | the kit's dialog: File Roller 44.8's developer and documenters as its about dialog lists them (`src/fr-application-menu.c`), its GPL-2.0-or-later beside the port's GPL-3.0-or-later, and the libraries the program links beyond the toolkit: liblzma (`liblzma5`), zlib (`zlib1g`), libbz2 (`libbz2-1.0`), libzstd (`libzstd1`) | kept (R23.12) |
+| Preferences | none | kept: the Archive Manager has no setting a person changes across sessions (R23.10); the compression level stays a hidden key until D15 is decided |
+| Window state | the kit's `window_state` | kept (R23.13) |
+| Tabs | none; one archive a window | kept (R23.3) |

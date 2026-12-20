@@ -12,7 +12,9 @@
 //! the file system is asked, with the reason, and a name the file system
 //! then refuses is the program's to say.
 
-use crate::text::{Message, Text};
+use atomos_gettext::Message;
+
+use crate::text::Text;
 
 /// The longest name a file of the recordings directory may have, in bytes:
 /// `NAME_MAX` of every file system Linux writes recordings to.
@@ -55,12 +57,12 @@ impl Refusal {
     #[must_use]
     pub fn text(self) -> Text {
         match self {
-            Self::Empty => EMPTY.text(),
+            Self::Empty => Text::of(EMPTY),
             Self::Character(character) => {
-                CHARACTER.with(&[&character.escape_default().to_string()])
+                Text::with(CHARACTER, &[&character.escape_default().to_string()])
             }
-            Self::Dots => DOTS.text(),
-            Self::Long => LONG.text(),
+            Self::Dots => Text::of(DOTS),
+            Self::Long => Text::of(LONG),
         }
     }
 }

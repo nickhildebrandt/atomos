@@ -23,7 +23,7 @@
 
 use std::ffi::OsString;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, ExitCode, ExitStatus};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -32,6 +32,7 @@ use atomos_testkit::timeout::Timeout;
 use libtest_mimic::{Arguments, Trial};
 
 use crate::display::{self, Display, orphanless};
+use crate::warnings;
 
 /// The variable that tells the child it is one.
 const CHILD: &str = "ATOMOS_DESKTOP_TEST_CHILD";
@@ -125,6 +126,7 @@ pub enum Error {
 pub struct Harness {
     tests: Vec<Test>,
     schemas: Option<PathBuf>,
+    data: Vec<PathBuf>,
 }
 
 impl Harness {
@@ -134,6 +136,7 @@ impl Harness {
         Self {
             tests,
             schemas: None,
+            data: Vec::new(),
         }
     }
 
@@ -143,6 +146,17 @@ impl Harness {
     #[must_use]
     pub fn schemas(mut self, directory: impl Into<PathBuf>) -> Self {
         self.schemas = Some(directory.into());
+        self
+    }
+
+    /// A data directory the tests' process looks in before the system's
+    /// (`XDG_DATA_DIRS`): an app's own `data/`, whose `icons/` its about
+    /// dialog's icon is found in, or a fixture whose `applications/` names
+    /// the handler a test launches. Directories named first are looked in
+    /// first.
+    #[must_use]
+    pub fn data(mut self, directory: impl Into<PathBuf>) -> Self {
+        self.data.push(directory.into());
         self
     }
 
@@ -158,6 +172,8 @@ impl Harness {
         let mut arguments = Arguments::from_args();
         let child = std::env::var_os(CHILD).is_some();
         if child {
+            // Before GTK can say anything: GLib takes one writer a process.
+            warnings::kept();
             gtk::init().map_err(Error::Gtk)?;
             adw::init().map_err(Error::Gtk)?;
             // A test sees a widget where it ends up, not on its way there:
@@ -186,11 +202,28 @@ impl Harness {
         if let Some(schemas) = &self.schemas {
             command.env("GSETTINGS_SCHEMA_DIR", schemas);
         }
+        command.env(
+            "XDG_DATA_DIRS",
+            data_directories(&self.data, &display.data()),
+        );
         let mut started = command.spawn().map_err(Error::Start)?;
         let status = waited(&mut started, Timeout::Scenario.duration())?;
         drop(display);
         exit_code(status)
     }
+}
+
+/// The data directories of the tests' process: `named` first, then
+/// `system`, the system's as the display shows it, where the themes, the
+/// MIME database and the sounds are.
+fn data_directories(named: &[PathBuf], system: &Path) -> OsString {
+    let mut joined = OsString::new();
+    for directory in named {
+        joined.push(directory);
+        joined.push(":");
+    }
+    joined.push(system);
+    joined
 }
 
 /// How a child ended, once it has, or the error that it did not within
@@ -255,7 +288,7 @@ mod tests {
     use std::process::{Command, ExitCode};
     use std::time::Duration;
 
-    use super::{CHILD, Error, Test, exit_code, kept, trials, waited};
+    use super::{CHILD, Error, Test, data_directories, exit_code, kept, trials, waited};
 
     #[test]
     fn the_child_is_given_a_run_s_switches_and_nothing_of_a_session() {
@@ -285,6 +318,16 @@ mod tests {
                 "PROPTEST_CASES",
                 "TMPDIR"
             ]
+        );
+    }
+
+    #[test]
+    fn named_data_directories_come_before_the_system_s() {
+        let system = std::path::Path::new("/run/display/share");
+        assert_eq!(data_directories(&[], system), "/run/display/share");
+        assert_eq!(
+            data_directories(&["/app/data".into(), "/fixture".into()], system),
+            "/app/data:/fixture:/run/display/share"
         );
     }
 

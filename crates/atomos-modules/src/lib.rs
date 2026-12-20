@@ -19,8 +19,10 @@ pub mod account;
 pub mod apt;
 pub mod backup;
 pub mod blocklist;
+pub mod browser;
 pub mod bus;
 pub mod deb;
+pub mod desktop;
 pub mod drivers;
 pub mod dyndns;
 pub mod files;
@@ -111,6 +113,7 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
     registry.add(Box::new(time::Time))?;
     registry.add(Box::new(files::Files))?;
     registry.add(Box::new(kiosk::Kiosk))?;
+    registry.add(Box::new(desktop::Desktop))?;
     registry.add(Box::new(storage::Storage))?;
     registry.add(Box::new(backup::Backup))?;
     registry.add(Box::new(health::Health))?;
@@ -228,6 +231,7 @@ mod tests {
         &["account", "apt", "files", "system-file"],
         &[
             "bus",
+            "desktop",
             "hardening",
             "hostname",
             "identity",

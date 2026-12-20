@@ -35,8 +35,8 @@ use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::picture;
 
 use crate::{
-    MINUTE, SECOND, START, act, clock, dialog, fresh_settings, looks, of_type, part, registered,
-    said, settled, test, window_with,
+    MINUTE, SECOND, START, act, clock, dialog, fresh_settings, looks, narrowest, of_type, part,
+    registered, said, settled, test, window_with,
 };
 
 /// The tests of the alarms.
@@ -797,6 +797,7 @@ fn listed() {
         "read alarms are not toasted"
     );
     looks(&window, "alarm-list");
+    narrowest(&window, "alarm-list");
     window.destroy();
 }
 

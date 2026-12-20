@@ -22,6 +22,7 @@ pub mod keys;
 pub mod messages;
 pub mod places;
 pub mod player;
+pub mod preferences;
 pub mod recorder;
 pub mod recorder_page;
 pub mod recording;

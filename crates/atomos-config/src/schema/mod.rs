@@ -15,6 +15,7 @@ pub mod bonds;
 pub mod brake;
 pub mod cache;
 mod delivery;
+pub mod desktop;
 pub mod dns;
 pub mod dyndns;
 pub(crate) mod files;
@@ -153,6 +154,10 @@ pub struct Config {
     /// One page, shown on the machine's screen as one user. Absent means the
     /// machine shows nothing of its own accord.
     pub kiosk: Option<Spanned<Kiosk>>,
+
+    /// A desktop session, for the people it names (Q-465). Absent means the
+    /// machine has none: nothing graphical, no browser, no manual in HTML.
+    pub desktop: Option<Spanned<desktop::Desktop>>,
 
     /// Remote access. Absent means SSH is off.
     pub ssh: Option<Ssh>,
@@ -807,6 +812,9 @@ impl Config {
         }
         if let Some(kiosk) = &self.kiosk {
             kiosk::validate(path, &kiosk.value)?;
+        }
+        if let Some(desktop) = &self.desktop {
+            desktop::validate(path, desktop)?;
         }
 
         // Level two runs only once every declaration is valid on its own

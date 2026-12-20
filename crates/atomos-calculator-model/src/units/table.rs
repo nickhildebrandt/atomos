@@ -9,10 +9,10 @@
 //! definition (the porting specification, 13 #21). The currencies are left
 //! out with the rest of the exchange rates (12.4).
 
+use atomos_gettext::Message;
 use rug::{Integer, Rational};
 
 use super::{Category, Conversion, PiExponent, SYMBOLS_CONTEXT, Unit};
-use crate::text::Message;
 
 /// A category of upstream's identifier and name.
 fn category(identifier: &'static str, name: &'static str, units: Vec<Unit>) -> Category {

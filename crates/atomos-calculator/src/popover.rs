@@ -12,7 +12,7 @@
 //! each window writes their values in its own format (upstream listened to
 //! the variables' and the functions' signals).
 
-use atomos_calculator_model::text::Message;
+use atomos_gettext::Message;
 use gtk::prelude::*;
 
 use crate::messages::{self, translated};

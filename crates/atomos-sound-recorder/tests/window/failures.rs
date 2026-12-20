@@ -49,7 +49,6 @@ pub(crate) fn failures_tests() -> Vec<Test> {
 /// recordings, whatever their durations.
 fn listed(places: &Places, devices: Devices, count: usize) -> Window {
     let window = Window::new(&registered(), &fresh_settings(), places, devices);
-    super::icons();
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     window.load();
     until("the list is read", || names(&window).len() == count);

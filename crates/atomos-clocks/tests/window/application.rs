@@ -98,8 +98,9 @@ struct Seen {
 }
 
 /// The program's run: the window on the system's clock, the same window
-/// for a second activation, and the alarm's actions in it; quitting ends
-/// the run.
+/// for a second activation, and the alarm's actions in it; `app.quit`,
+/// Ctrl+Q's, closes the window -- which hides it, and writes its size --
+/// and ends the run.
 fn runs() {
     fresh_settings();
     let application = alone();
@@ -117,7 +118,7 @@ fn runs() {
         application.activate_action("stop-alarm", Some(&"nothing".to_variant()));
         application.activate_action("snooze-alarm", Some(&"nothing".to_variant()));
         settled();
-        application.quit();
+        application.activate_action("quit", None);
     }));
     let handler = application.connect_window_added(move |application, _| {
         if let Some(body) = body.borrow_mut().take() {
@@ -131,6 +132,19 @@ fn runs() {
     let seen = seen.borrow();
     assert_eq!(seen.face.as_deref(), Some("world"));
     assert_eq!(seen.windows, 1, "a second activation shows the same window");
+    assert!(
+        application
+            .windows()
+            .iter()
+            .all(|window| !window.is_visible()),
+        "quitting closed the window"
+    );
+    let settings = gio::Settings::new(atomos_clocks::settings::SCHEMA);
+    assert_eq!(
+        settings.int(atomos_desktop_kit::window_state::WIDTH),
+        870,
+        "the closed window's size is written"
+    );
     for window in application.windows() {
         window.destroy();
     }

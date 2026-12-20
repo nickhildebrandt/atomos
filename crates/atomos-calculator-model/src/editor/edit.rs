@@ -219,7 +219,7 @@ impl Editor {
                 value,
             });
         }
-        self.state.record.status = Some(text::NO_SANE_VALUE.text());
+        self.state.record.status = Some(Text::of(text::NO_SANE_VALUE));
         None
     }
 

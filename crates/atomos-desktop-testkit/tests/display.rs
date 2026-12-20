@@ -97,6 +97,18 @@ fn headless() {
             .as_deref(),
         Some(display::LOCALE)
     );
+    // The system's data, its themes and MIME database, and none of the
+    // programs the machine has installed.
+    let data = std::env::var_os("XDG_DATA_DIRS").unwrap_or_else(|| panic!("no data directories"));
+    let data = Path::new(&data);
+    assert_eq!(data, Path::new(&runtime).join("share"));
+    assert!(data.join("icons").is_dir());
+    assert!(data.join("mime").is_dir());
+    assert!(!data.join("applications").exists());
+    assert_eq!(
+        gtk::gio::AppInfo::default_for_type("text/html", false).map(|info| info.id()),
+        None
+    );
 }
 
 fn label_drawn() {

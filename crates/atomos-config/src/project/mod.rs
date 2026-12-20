@@ -351,6 +351,9 @@ pub struct MachineFile {
     /// One page or program, shown on the machine's screen as one user.
     #[serde(default)]
     pub kiosk: Option<Spanned<crate::schema::kiosk::Kiosk>>,
+    /// A desktop session, for the people it names (Q-465).
+    #[serde(default)]
+    pub desktop: Option<Spanned<crate::schema::desktop::Desktop>>,
     /// Remote access by SSH.
     #[serde(default)]
     pub ssh: Option<crate::schema::Ssh>,
@@ -1291,6 +1294,7 @@ fn assemble_one(
         firewall: machine.firewall,
         tests: with_the_project_s(machine.tests, project, entry),
         kiosk: machine.kiosk,
+        desktop: machine.desktop,
         ssh: machine.ssh,
         wireguard,
         dyndns: machine.dyndns,

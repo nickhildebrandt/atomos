@@ -19,7 +19,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use adw::prelude::*;
-use atomos_desktop_kit::program::{self, Origin, Program};
+use atomos_desktop_kit::program::{self, Licence, Origin, Program};
 use atomos_desktop_kit::{journal, settings, translation};
 use atomos_journal::Priority;
 
@@ -36,17 +36,55 @@ pub static PROGRAM: Program = Program {
     identifier: SCHEMA,
     name: messages::CLOCKS.identifier,
     summary: messages::SUMMARY.identifier,
+    about: messages::ABOUT.identifier,
     domain: DOMAIN,
     stylesheet: include_str!("../data/style.css"),
-    licence: gtk::License::Gpl30,
+    licence: Licence::Gpl3OrLater,
     origin: Origin {
         project: "GNOME Clocks",
         version: "51.0",
-        website: "https://apps.gnome.org/Clocks/",
-        copyright: "\u{a9} 2011\u{2013}2026 The Clocks authors",
-        licence: gtk::License::Gpl20,
+        copyright: UPSTREAM_COPYRIGHT,
+        authors: &UPSTREAM_AUTHORS,
+        licence: Licence::Gpl2OrLater,
     },
+    // The program links GTK, libadwaita and GLib alone (`readelf -d`): the
+    // bells play through GTK's media backend, GStreamer, which GTK loads
+    // as its own module.
+    libraries: &[],
+    manual: "desktop/clocks",
+    // The Clocks have no preferences: the clock format is the desktop's
+    // (the rulebook, R23.10).
+    preferences: None,
+    close: program::CLOSE_WINDOW,
+    keys: &keys::TABLE,
 };
+
+/// GNOME Clocks 51.0's copyright, as its about dialog states it
+/// (`src/window.vala`, `on_about_activate`), as text: the kit escapes it
+/// for the about dialog, which reads it as markup.
+const UPSTREAM_COPYRIGHT: &str = "\u{a9} 2011 Collabora Ltd.\n\
+     \u{a9} 2012-2013 Collabora Ltd., Seif Lotfy, Emily Gonyer, Eslam Mostafa, Paolo Borelli, Volker Sobek\n\
+     \u{a9} 2019-2020 Bilal Elmoussaoui & Zander Brown et al";
+
+/// GNOME Clocks 51.0's developers, as its about dialog lists them, in its
+/// order (`src/window.vala`, `on_about_activate`).
+const UPSTREAM_AUTHORS: [&str; 15] = [
+    "Alex Anthony",
+    "Paolo Borelli",
+    "Allan Day",
+    "Piotr Dr\u{105}g",
+    "Emily Gonyer",
+    "Evgeny Bobkin",
+    "Ma\u{eb}l Lavault",
+    "Seif Lotfy",
+    "William Jon McCann",
+    "Eslam Mostafa",
+    "Bastien Nocera",
+    "Volker Sobek",
+    "Jakub Steiner",
+    "Bilal Elmoussaoui",
+    "Zander Brown",
+];
 
 /// Runs the Clocks with the process's arguments, and returns its exit
 /// code.
@@ -72,8 +110,7 @@ pub fn translate_from(directory: &Path) {
 /// The Clocks' application, its options and actions in place.
 #[must_use]
 pub fn application() -> adw::Application {
-    let application =
-        program::application(&PROGRAM, gio::ApplicationFlags::empty(), keys::sections);
+    let application = program::application(&PROGRAM, gio::ApplicationFlags::empty());
     let opened = Rc::new(RefCell::new(None::<gio::Settings>));
     application.add_main_option(
         "version",
@@ -102,7 +139,6 @@ pub fn application() -> adw::Application {
         activated(application, opened.borrow().as_ref());
     });
     actions(&application);
-    keys::set(&application);
     application
 }
 

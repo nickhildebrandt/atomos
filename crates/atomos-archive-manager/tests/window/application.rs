@@ -16,6 +16,7 @@ use atomos_archive_manager::extract_dialog::ExtractDialog;
 use atomos_archive_manager::new_archive::NewArchive;
 use atomos_archive_manager::settings::keys as setting;
 use atomos_archive_manager::window::Window;
+use atomos_desktop_kit::window_state;
 use atomos_desktop_testkit::harness::Test;
 use atomos_testkit::timeout::Timeout;
 
@@ -665,7 +666,7 @@ fn quit() {
     until("every window is closed", || {
         windows(&application).is_empty()
     });
-    assert_eq!(first.settings().int(setting::WINDOW_WIDTH), 700);
+    assert_eq!(first.settings().int(window_state::WIDTH), 700);
 }
 
 /// The folders members were opened into by a process that ended are

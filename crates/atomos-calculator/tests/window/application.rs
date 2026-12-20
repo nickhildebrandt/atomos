@@ -4,7 +4,7 @@
 //! windows, its actions, its styles, and what it does when its settings,
 //! its translations or the manual fail it.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::rc::Rc;
 
@@ -32,8 +32,13 @@ struct Seen {
 }
 
 /// Runs the application with `arguments`, and calls `body` once its window
-/// is shown; the run ends when every window is closed.
-fn run(arguments: &[&str], body: impl FnOnce(&adw::Application) + 'static) -> glib::ExitCode {
+/// is shown; the run ends as the application quits. Its exit code, and
+/// whether it ended by itself within an answer's bound: one that has not is
+/// ended then, its windows destroyed.
+fn run(
+    arguments: &[&str],
+    body: impl FnOnce(&adw::Application) + 'static,
+) -> (glib::ExitCode, bool) {
     let application = registered();
     let left: Vec<String> = application
         .windows()
@@ -48,13 +53,30 @@ fn run(arguments: &[&str], body: impl FnOnce(&adw::Application) + 'static) -> gl
         })
         .collect();
     assert!(left.is_empty(), "windows left by earlier tests: {left:?}");
+    let overdue = Rc::new(Cell::new(false));
+    let guard: Rc<RefCell<Option<glib::SourceId>>> = Rc::default();
     let held = application.clone();
     let body = RefCell::new(Some(body));
     // The first window is added as the activation makes it; the body runs
     // once the activation has given it its mode and equation.
-    let handler = application.connect_window_added(move |_, _| {
-        if let Some(body) = body.borrow_mut().take() {
+    let handler = application.connect_window_added({
+        let (overdue, guard) = (overdue.clone(), guard.clone());
+        move |_, _| {
+            let Some(body) = body.borrow_mut().take() else {
+                return;
+            };
             let held = held.clone();
+            let (overdue, taken) = (overdue.clone(), guard.clone());
+            let late = held.clone();
+            guard.replace(Some(glib::timeout_add_local_once(
+                Timeout::Answer.duration(),
+                move || {
+                    taken.replace(None);
+                    overdue.set(true);
+                    late.windows().iter().for_each(gtk::Window::destroy);
+                    late.quit();
+                },
+            )));
             glib::idle_add_local_once(move || body(&held));
         }
     });
@@ -62,7 +84,10 @@ fn run(arguments: &[&str], body: impl FnOnce(&adw::Application) + 'static) -> gl
     all.extend_from_slice(arguments);
     let code = application.run_with_args(&all);
     application.disconnect(handler);
-    code
+    if let Some(source) = guard.take() {
+        source.remove();
+    }
+    (code, !overdue.get())
 }
 
 /// The windows of the application.
@@ -81,7 +106,6 @@ pub(crate) fn before_the_command_line() {
     assert_eq!(application.windows().len(), 0);
     application.activate();
     application.activate_action("new-window", None);
-    application.activate_action("help", None);
     settled();
     assert_eq!(application.windows().len(), 0);
 }
@@ -89,12 +113,17 @@ pub(crate) fn before_the_command_line() {
 /// `--mode` and `--equation` open the window in that mode with that
 /// equation, the mode not saved; a second activation shows the same
 /// window; a new window comes from the action; quitting asks while two
-/// windows are open, and a cancel keeps them.
+/// windows are open, and a cancel keeps them: the Calculator's `app.quit`
+/// replaced the kit's. An activation after every window closed opens one.
+/// Then, with two windows and the preferences open over the first, Ctrl+Q
+/// pressed in them asks, and "Close All" closes both windows, the
+/// preferences with theirs, and ends the application -- which a
+/// `GApplication` does once in its process.
 pub(crate) fn runs() {
     let settings = fresh_settings();
     let seen = Rc::new(RefCell::new(Seen::default()));
     let held = seen.clone();
-    let code = run(
+    let (code, ended) = run(
         &["--mode", "advanced", "--equation", "1+2"],
         move |application| {
             let window = application
@@ -112,27 +141,45 @@ pub(crate) fn runs() {
             respond(&window_of_dialog(application), "_Cancel");
             settled();
             held.borrow_mut().cancelled = windows(application).len();
-            application.activate_action("quit", None);
-            settled();
             let kept_alive = application.hold();
-            respond(&window_of_dialog(application), "Close _All");
-            let deadline = std::time::Instant::now() + Timeout::Answer.duration();
-            while !application.windows().is_empty() {
-                assert!(
-                    std::time::Instant::now() < deadline,
-                    "the windows did not close"
-                );
-                glib::MainContext::default().iteration(true);
+            for window in windows(application) {
+                window.close();
             }
+            settled();
             application.activate();
             settled();
             held.borrow_mut().reopened = windows(application).len();
-            application.activate_action("quit", None);
-            settled();
             drop(kept_alive);
+            let first = application
+                .active_window()
+                .and_downcast::<Window>()
+                .unwrap_or_else(|| panic!("no window"));
+            application.activate_action("new-window", None);
+            settled();
+            first.show_preferences();
+            settled();
+            let preferences = first
+                .visible_dialog()
+                .unwrap_or_else(|| panic!("no preferences"));
+            assert_eq!(
+                application.accels_for_action("app.quit"),
+                ["<Control>q"],
+                "Ctrl+Q is the quit action's key"
+            );
+            // The key, pressed in the dialog, activates the action there.
+            preferences
+                .activate_action("app.quit", None)
+                .unwrap_or_else(|error| panic!("{}", said(&error)));
+            settled();
+            respond(&window_of_dialog(application), "Close _All");
         },
     );
     assert_eq!(code, glib::ExitCode::SUCCESS);
+    assert!(ended, "a window with a dialog kept the application running");
+    assert!(
+        registered().windows().is_empty(),
+        "the application ended with windows left"
+    );
     let seen = seen.borrow();
     assert_eq!(seen.first, Some((Mode::Advanced, "1+2".to_owned())));
     assert_eq!(
@@ -145,6 +192,32 @@ pub(crate) fn runs() {
         settings.string(setting::BUTTON_MODE),
         "basic",
         "the command line's mode is not saved"
+    );
+}
+
+/// Ctrl+Q with the preferences open over the only window closes them and
+/// the window: none is left, where the kit's quit ends the application
+/// (the kit's own test). A run cannot show the end again: the application
+/// quit at the end of [`runs`], and a `GApplication` that has quit never
+/// runs again in its process.
+pub(crate) fn quit_over_preferences() {
+    let application = registered();
+    assert!(application.windows().is_empty(), "windows left");
+    let window = window(Mode::Basic);
+    application.activate_action("preferences", None);
+    settled();
+    let preferences = window
+        .visible_dialog()
+        .and_downcast::<atomos_calculator::preferences::Preferences>()
+        .unwrap_or_else(|| panic!("no preferences"));
+    preferences
+        .activate_action("app.quit", None)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    settled();
+    assert!(!preferences.is_mapped(), "the preferences are open");
+    assert!(
+        application.windows().is_empty(),
+        "the preferences kept their window"
     );
 }
 
@@ -166,30 +239,6 @@ fn window_of_dialog(application: &adw::Application) -> adw::AlertDialog {
         .and_then(|window| window.visible_dialog())
         .and_downcast::<adw::AlertDialog>()
         .unwrap_or_else(|| panic!("no alert dialog"))
-}
-
-/// The manual, where the system cannot open it, is said in a toast. The
-/// person's default handler of web addresses is made a program that only
-/// the session bus could start, and this bus cannot.
-pub(crate) fn manual() {
-    let data = glib::user_data_dir().join("applications");
-    std::fs::create_dir_all(&data).unwrap_or_else(|error| panic!("{}", said(&error)));
-    std::fs::write(
-        data.join("de.ts13.atomos.UnreachableBrowser.desktop"),
-        "[Desktop Entry]\nType=Application\nName=Unreachable\nExec=true %u\nDBusActivatable=true\nMimeType=x-scheme-handler/https;\n",
-    )
-    .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let config = glib::user_config_dir();
-    std::fs::create_dir_all(&config).unwrap_or_else(|error| panic!("{}", said(&error)));
-    std::fs::write(
-        config.join("mimeapps.list"),
-        "[Default Applications]\nx-scheme-handler/https=de.ts13.atomos.UnreachableBrowser.desktop\n",
-    )
-    .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let window = window(Mode::Basic);
-    registered().activate_action("help", None);
-    super::toasted(&window, "manual");
-    window.destroy();
 }
 
 /// A directory the C library cannot take leaves the messages as written.

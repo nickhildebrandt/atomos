@@ -5,27 +5,23 @@
 //! languages, and the settings it keeps of itself.
 
 use std::path::Path;
-use std::time::Duration;
 
 use adw::prelude::*;
 use atomos_clocks::application;
 use atomos_clocks::keys;
+use atomos_clocks::messages::DOMAIN;
 use atomos_clocks::panel::Panel;
 use atomos_clocks::settings::keys as setting;
 use atomos_clocks::window::Window;
 use atomos_clocks_model::timer::Timer;
-use atomos_desktop_kit::program;
+use atomos_desktop_kit::{program, shortcuts, window_state};
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{accessibility, picture, translations};
 
 use crate::{
-    MINUTE, TENTH, act, clock, descendants, fresh_settings, golden, key_pressed, looks, registered,
-    said, scratch, settled, test, toasted, until, window, window_with,
+    MINUTE, act, clock, descendants, fresh_settings, golden, key_pressed, looks, registered, said,
+    settled, test, until, window, window_with,
 };
-
-/// How long the tests wait for a window's size to be written: past the
-/// window's own half second.
-const SETTLING: Duration = TENTH.saturating_mul(6);
 
 /// The places of the pictures' world clocks.
 const PLACES: [&str; 3] = ["DE/Berlin/Berlin", "JP/Tokyo", "IS/Reykjav\u{ed}k"];
@@ -50,9 +46,7 @@ pub(crate) fn face_tests() -> Vec<Test> {
         test("the_high_contrast_style_is_drawn_bold", high_contrast),
         test("the_window_speaks_german", german),
         test("the_shortcuts_dialog_lists_every_key_set", shortcuts),
-        test("no_key_of_the_system_is_taken", reserved_keys),
         test("the_mirrored_enumeration_is_the_schema_s", enumerations),
-        test("the_manual_that_cannot_open_is_said", manual),
         test("an_active_window_withdraws_the_notifications", withdrawn),
         Test::ignored(
             "the_compiled_schema_fixture_is_glib_s",
@@ -367,37 +361,41 @@ fn escape() {
     window.destroy();
 }
 
-/// The size is written a moment after it last changed, and whether the
-/// window is maximized at once; the next window takes both.
+/// The window opens at its template's size, and the size and whether it
+/// is maximized are written as it closes -- the kit's (R23.13) -- for the
+/// next window to take.
 fn size_kept() {
     let settings = fresh_settings();
     let window = window_with(&clock(), &settings);
     assert_eq!(window.default_size(), (870, 690));
-    window.set_default_size(700, 500);
     window.set_default_size(720, 520);
     settled();
-    until("the size written", || {
-        settings.get::<(i32, i32)>(setting::WINDOW_SIZE) == (720, 520)
-    });
-    window.maximize();
-    until("the window maximized", || window.is_maximized());
-    assert!(settings.boolean(setting::WINDOW_MAXIMIZED));
-    // A maximized window's size is not written.
-    window.set_default_size(800, 600);
-    std::thread::sleep(SETTLING);
+    assert_eq!(
+        settings.int(window_state::WIDTH),
+        -1,
+        "a size is not written while the window is open"
+    );
+    window.close();
     settled();
-    assert_eq!(settings.get::<(i32, i32)>(setting::WINDOW_SIZE), (720, 520));
-    window.unmaximize();
-    until("the window unmaximized", || !window.is_maximized());
-    assert!(!settings.boolean(setting::WINDOW_MAXIMIZED));
+    assert!(!window.is_visible(), "closing hides the window");
+    assert_eq!(
+        (
+            settings.int(window_state::WIDTH),
+            settings.int(window_state::HEIGHT)
+        ),
+        (720, 520)
+    );
+    assert!(!settings.boolean(window_state::MAXIMIZED));
     window.destroy();
     settled();
     let next = window_with(&clock(), &settings);
     assert_eq!(next.default_size(), (720, 520));
+    next.maximize();
+    until("the window maximized", || next.is_maximized());
+    next.close();
+    settled();
+    assert!(settings.boolean(window_state::MAXIMIZED));
     next.destroy();
-    settings
-        .set_boolean(setting::WINDOW_MAXIMIZED, true)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
     let maximized = window_with(&clock(), &settings);
     until("the window maximized", || maximized.is_maximized());
     maximized.destroy();
@@ -592,31 +590,9 @@ fn shortcuts() {
             );
         }
     }
-    assert_eq!(keys::sections().len(), 5);
+    assert_eq!(shortcuts::sections(DOMAIN, &keys::TABLE).len(), 5);
     dialog.force_close();
     window.destroy();
-}
-
-/// No key of the table is one the desktop keeps: Alt+Tab, Alt+F4, or one
-/// with Super.
-fn reserved_keys() {
-    for row in keys::TABLE {
-        for written in row.keys {
-            let (key, modifiers) = gtk::accelerator_parse(*written)
-                .unwrap_or_else(|| panic!("{written} is no accelerator"));
-            let alt = modifiers == gtk::gdk::ModifierType::ALT_MASK;
-            assert!(
-                !(alt && (key == gtk::gdk::Key::Tab || key == gtk::gdk::Key::F4)),
-                "{written}"
-            );
-            assert!(
-                !modifiers.intersects(
-                    gtk::gdk::ModifierType::SUPER_MASK | gtk::gdk::ModifierType::META_MASK
-                ),
-                "{written}"
-            );
-        }
-    }
 }
 
 /// The panel enumeration is the schema's, nick for nick.
@@ -654,56 +630,6 @@ fn enumerations() {
         })
         .collect();
     assert_eq!(mirrored, nicks);
-}
-
-/// The manual a browser opens is not said; one a browser cannot open is
-/// said in a toast.
-fn manual() {
-    let data = glib::user_data_dir().join("applications");
-    std::fs::create_dir_all(&data).unwrap_or_else(|error| panic!("{}", said(&error)));
-    let config = glib::user_config_dir();
-    std::fs::create_dir_all(&config).unwrap_or_else(|error| panic!("{}", said(&error)));
-    let browser = |name: &str, entry: &str| {
-        let file = format!("de.ts13.atomos.{name}.desktop");
-        std::fs::write(data.join(&file), entry).unwrap_or_else(|error| panic!("{}", said(&error)));
-        std::fs::write(
-            config.join("mimeapps.list"),
-            format!("[Default Applications]\nx-scheme-handler/https={file}\n"),
-        )
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    };
-    let unsaid = |window: &Window| {
-        descendants(window.upcast_ref())
-            .into_iter()
-            .filter(|widget| widget.ancestor(adw::ToastOverlay::static_type()).is_some())
-            .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
-            .all(|label| !label.label().contains("The manual"))
-    };
-    // A browser that opens it: a program that leaves a mark.
-    let marks = scratch("clocks-manual");
-    let mark = marks.path().join("opened");
-    browser(
-        "MarkingBrowser",
-        &format!(
-            "[Desktop Entry]\nType=Application\nName=Marking\nExec=/usr/bin/touch {}\nMimeType=x-scheme-handler/https;\n",
-            mark.display()
-        ),
-    );
-    let opened = window("world");
-    act(&opened, "win.help", None);
-    until("the browser's mark", || mark.exists());
-    settled();
-    assert!(unsaid(&opened), "a manual opened is not said");
-    opened.destroy();
-    browser(
-        "UnreachableBrowser",
-        "[Desktop Entry]\nType=Application\nName=Unreachable\nExec=true %u\nDBusActivatable=true\nMimeType=x-scheme-handler/https;\n",
-    );
-    let unopened = window("world");
-    act(&unopened, "win.help", None);
-    toasted(&unopened, "The manual could not be opened");
-    assert!(!unsaid(&unopened));
-    unopened.destroy();
 }
 
 /// The window withdraws the notifications of the timers and of the

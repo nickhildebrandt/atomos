@@ -428,6 +428,25 @@ msgstr "Számítás elvégzése"
 msgid "General"
 msgstr "Általános"
 
+msgid "Result Format"
+msgstr "Eredmény formátuma"
+
+#. Translators: a result format, an item of the preferences' Result Format, shown without its access key; set result format to "automatic"; other possible options are "_Fixed", "_Scientific" and "_Engineering"
+msgid "_Automatic"
+msgstr "_Automatikus"
+
+#. Translators: a result format, an item of the preferences' Result Format, shown without its access key; set result format to "fixed"; other possible options are "_Automatic", "_Scientific" and "_Engineering"
+msgid "_Fixed"
+msgstr "_Rögzített"
+
+#. Translators: a result format, an item of the preferences' Result Format, shown without its access key; set result format to "scientific"; other possible options are "_Fixed", "_Automatic" and "_Engineering"
+msgid "_Scientific"
+msgstr "_Tudományos"
+
+#. Translators: a result format, an item of the preferences' Result Format, shown without its access key; set result format to "engineering"; other possible options are "_Fixed", "_Scientific" and "_Automatic"
+msgid "_Engineering"
+msgstr "_Műszaki"
+
 msgid "Number of _Decimals"
 msgstr "_Tizedesek száma"
 
@@ -607,37 +626,6 @@ msgstr "Ú_j ablak"
 
 msgid "_Clear History"
 msgstr "_Előzmények törlése"
-
-msgid "Result Format"
-msgstr "Eredmény formátuma"
-
-#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "automatic"; other possible options are "_Fixed", "_Scientific" and "_Engineering"
-msgid "_Automatic"
-msgstr "_Automatikus"
-
-#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "fixed"; other possible options are "_Automatic", "_Scientific" and "_Engineering"
-msgid "_Fixed"
-msgstr "_Rögzített"
-
-#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "scientific"; other possible options are "_Fixed", "_Automatic" and "_Engineering"
-msgid "_Scientific"
-msgstr "_Tudományos"
-
-#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "engineering"; other possible options are "_Fixed", "_Scientific" and "_Automatic"
-msgid "_Engineering"
-msgstr "_Műszaki"
-
-msgid "_Preferences"
-msgstr "_Beállítások"
-
-msgid "_Keyboard Shortcuts"
-msgstr "_Gyorsbillentyűk"
-
-msgid "_Help"
-msgstr "_Súgó"
-
-msgid "A_bout Calculator"
-msgstr "A Számológép _névjegye"
 
 msgid "Calculator"
 msgstr "Számológép"
@@ -1967,6 +1955,61 @@ msgstr ""
 "Tímár András\n"
 "Úr Balázs"
 
+msgid "_Preferences"
+msgstr "_Beállítások"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Gyorsbillentyűk"
+
+msgid "_Help"
+msgstr "_Súgó"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "A_bout Calculator"
+msgstr "A Számológép _névjegye"
+
 msgid "Perform arithmetic, scientific or financial calculations"
 msgstr "Aritmetikai, tudományos vagy pénzügyi számítások végrehajtása"
 
@@ -2019,9 +2062,6 @@ msgstr "Biztosan be szeretné zárni az összes nyitott ablakot?"
 
 msgid "Close _All"
 msgstr "Ö_sszes bezárása"
-
-msgid "The manual could not be opened"
-msgstr ""
 
 msgid "The calculation failed"
 msgstr ""
@@ -2335,14 +2375,20 @@ msgstr "Belső pontosság"
 msgid "The internal precision used with the MPFR library"
 msgstr "Az MPFR függvénykönyvtárral használt belső pontosság"
 
+msgid "Window width"
+msgstr ""
+
+msgid "Width of the last closed window."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "Height of the last closed window."
+msgstr ""
+
 msgid "Window maximized"
 msgstr "Maximalizált ablak"
 
 msgid "Whether the last closed window was maximized."
 msgstr "Az utolsó bezárt ablak maximalizálva volt-e."
-
-msgid "Window size"
-msgstr "Ablakméret"
-
-msgid "Window size (width and height) of the last closed window."
-msgstr "Az utolsó bezárt ablak mérete (szélesség és magasság)."

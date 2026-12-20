@@ -1144,6 +1144,7 @@ mod tests {
             update: Some(&other),
             threats: Some(&other),
             ingress: Some(&other),
+            manual: Some(&other),
             cache: Some(&other),
             cache_size: Some(7),
             keys: Some(&project),
@@ -1167,9 +1168,10 @@ mod tests {
                 prober.update,
                 prober.threats,
                 prober.ingress,
+                prober.manual,
                 prober.settings
             ),
-            (None, None, None, None, None, None, None)
+            (None, None, None, None, None, None, None, None)
         );
         assert!(!prober.new_policy_key);
     }

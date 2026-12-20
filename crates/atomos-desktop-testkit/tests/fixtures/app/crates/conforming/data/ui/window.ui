@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Breakpoints at the widths the rulebook allows (R23.7). -->
+<interface>
+  <object class="AdwBreakpoint">
+    <condition>max-width: 400sp</condition>
+  </object>
+  <object class="AdwBreakpoint">
+    <condition>max-width: 600sp</condition>
+  </object>
+</interface>

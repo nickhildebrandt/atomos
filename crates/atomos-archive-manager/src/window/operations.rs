@@ -26,6 +26,7 @@ use atomos_archive_manager_model::reading::{self, Archive};
 use atomos_archive_manager_model::sources;
 use atomos_archive_manager_model::writing;
 use atomos_desktop_kit::journal;
+use atomos_gettext::Message;
 use atomos_journal::Priority;
 
 use super::Window;
@@ -33,7 +34,7 @@ use crate::clock::Local;
 use crate::delete_dialog::DeleteDialog;
 use crate::extract_dialog::{ExtractChoice, ExtractDialog, Selection};
 use crate::item::Item;
-use crate::messages::{self, Message, counted, filled, translated};
+use crate::messages::{self, counted, filled, translated};
 use crate::properties::Properties;
 use crate::session::{Failure, probe, probe_io};
 use crate::settings::{self, CompressionLevel, keys};

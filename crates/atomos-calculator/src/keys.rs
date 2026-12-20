@@ -3,33 +3,19 @@
 //! The Calculator's keys: one table of what each does, the keys it takes,
 //! and the section and title the shortcuts dialog shows it under
 //! (GNOME Calculator 51.1's `src/gnome-calculator.vala` accelerators and
-//! `src/ui/math-shortcuts.blp`). The application's accelerators are set
-//! from it, and the shortcuts dialog is built from it, so that neither can
-//! name a key the other does not (the rulebook, R7.3).
+//! `src/ui/math-shortcuts.blp`). The kit sets the application's
+//! accelerators from it and builds the shortcuts dialog from it, so that
+//! neither can name a key the other does not (the rulebook, R7.3). It lists
+//! the kit's common keys too, with the kit's keys, so that the dialog shows
+//! them.
 //!
 //! A key an action carries names the action, and the dialog shows the keys
 //! the application has for it at the time. A key the display or the window
 //! handles itself (`Escape`, `Ctrl+[`) is written out.
 
-use atomos_calculator_model::text::Message;
-use atomos_desktop_kit::shortcuts::{Item, Keys, Section};
+use atomos_desktop_kit::shortcuts::Shortcut;
 
-use crate::messages::{self, translated};
-
-/// One key of the table.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Shortcut {
-    /// The detailed action the keys activate, where an action carries them:
-    /// `win.undo`, `win.mode::basic`.
-    pub action: Option<&'static str>,
-    /// The keys, in GTK's accelerator syntax; the first is the one the
-    /// dialog shows for a key without an action.
-    pub keys: &'static [&'static str],
-    /// The section of the shortcuts dialog.
-    pub section: Message,
-    /// What the dialog says it does.
-    pub title: Message,
-}
+use crate::messages;
 
 /// Every key of the Calculator, in the order of the shortcuts dialog.
 pub const TABLE: [Shortcut; 40] = [
@@ -66,7 +52,7 @@ pub const TABLE: [Shortcut; 40] = [
     Shortcut {
         section: messages::SECTION_GENERAL,
         title: messages::SHORTCUT_PREFERENCES,
-        action: Some("win.preferences"),
+        action: Some("app.preferences"),
         keys: &["<Control>comma"],
     },
     Shortcut {
@@ -274,42 +260,3 @@ pub const TABLE: [Shortcut; 40] = [
         keys: &["<Control>f"],
     },
 ];
-
-/// Sets the keys of every action of the table on `application`.
-pub fn set(application: &impl gtk::prelude::GtkApplicationExt) {
-    for row in TABLE {
-        if let Some(action) = row.action {
-            application.set_accels_for_action(action, row.keys);
-        }
-    }
-}
-
-/// The shortcuts dialog's sections, in the user's language: a section for
-/// each run of rows of one section, an item for each row that has keys.
-#[must_use]
-pub fn sections() -> Vec<Section> {
-    let mut sections: Vec<(Message, Section)> = Vec::new();
-    for row in TABLE {
-        // A row names its action, or else its first key: every row has a
-        // key (its test holds every row to one).
-        let keys = match row.action {
-            Some(action) => Keys::Action(action.to_owned()),
-            None => Keys::Written(row.keys.first().copied().unwrap_or_default().to_owned()),
-        };
-        let item = Item {
-            title: translated(row.title),
-            keys,
-        };
-        match sections.last_mut() {
-            Some((section, current)) if *section == row.section => current.items.push(item),
-            _ => sections.push((
-                row.section,
-                Section {
-                    title: translated(row.section),
-                    items: vec![item],
-                },
-            )),
-        }
-    }
-    sections.into_iter().map(|(_, section)| section).collect()
-}

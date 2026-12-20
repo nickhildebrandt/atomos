@@ -6,15 +6,24 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "What every app of the atomos Desktop is built on: the application's skeleton, its translations, its settings, its about dialog and its keyboard shortcuts, on GTK 4 and libadwaita"
+description = "What every app of the atomos Desktop is built on: the application's skeleton, its primary menu, help, about dialog, keyboard shortcuts, layout widths, window state, translations and settings, on GTK 4 and libadwaita"
 
 # The kit on a headless display: GTK on one thread, the harness's.
 [[test]]
 name = "kit"
 harness = false
 
+# Help with a browser: the default browser of the tests' own data, which
+# the kit's other tests must not have.
+[[test]]
+name = "help"
+harness = false
+
 [dependencies]
 adw = { workspace = true }
+# The one message type of the desktop, which a key table and the kit's own
+# messages are named by, and its printf filler (decision 0105).
+atomos-gettext = { workspace = true }
 # What a failure is said as, with every cause under it (§5d rule 39).
 atomos-journal = { workspace = true }
 # The C library's message domain bound for the app, by atomos's own binding
@@ -30,6 +39,9 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # The headless display the kit's own tests draw on (decision 0104).
 atomos-desktop-testkit = { workspace = true }
+# How long a test waits for the main loop: the categories every test of
+# atomos waits by (§5d rule 35).
+atomos-testkit = { workspace = true }
 # The directory the schema oracle compiles into (§5d rule 31).
 tempfile = { workspace = true }
 

@@ -531,8 +531,8 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-brake` | The velocity brake (decision 0097): security-critical acts counted per actor and class over an hour and a day from the executor's chained ledger, alerted at half a limit and blocked at it, and released or planned by approvals administrators sign |
 | `atomos-replication` | The decisions of atomos's own replication of the volumes that do not replicate themselves (decision 0127): the fencing token, the node agent's Lease held on the boot clock with its self-fence, the takeover and the drain's handover, whom a copy is pulled from and how, the snapshots' thinning grid and the interval a recovery point asks; model-checked against every fault of three machines |
 | `atomos-gettext` | GNU gettext's message catalogues: a PO file read and held complete, and the MO file the C library looks a translation up in, written |
-| `atomos-desktop-kit` | What every app of the atomos Desktop is built on: the application's skeleton, its translations, its settings, its about dialog and its keyboard shortcuts, on GTK 4 and libadwaita |
-| `atomos-desktop-testkit` | The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, and an app's translations compiled for a test |
+| `atomos-desktop-kit` | What every app of the atomos Desktop is built on: the application's skeleton, its primary menu, help, about dialog, keyboard shortcuts, layout widths, window state, translations and settings, on GTK 4 and libadwaita |
+| `atomos-desktop-testkit` | The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, an app's translations compiled for a test, and an app held to the rulebook's interaction patterns |
 | `atomos-calculator-model` | The Calculator's engine, without a screen: GNOME Calculator's language, numbers, units, functions and editing ported, every evaluation bounded in work |
 | `atomos-calculator` | The Calculator of the atomos Desktop: GNOME Calculator ported to Rust on GTK 4 and libadwaita |
 | `atomos-clocks-model` | The Clocks' engine, without a screen: GNOME Clocks' places, times, alarms, timers and stopwatch ported, the sun's elevation and every place's zone computed over the system's tz database |
@@ -786,17 +786,23 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   `atomos-desktop-kit`, on `atomos-version`, whose identity its
   about dialog shows, and on `atomos-journal`, whose one form it says an
   error in (§5d rule 39); no app depends on another app. The kit depends on
-  `atomos-version`, `atomos-journal` and `atomos-textdomain` alone, and on
-  GTK and libadwaita. `atomos-textdomain` depends on nothing of this
-  project: it is the C library's two calls that bind a domain, behind a
-  safe interface, and nothing else (§3).
+  `atomos-version`, `atomos-journal`, `atomos-textdomain` and
+  `atomos-gettext` alone -- the last for the one message type every message
+  of the desktop is named by (rule 28) -- and on GTK and libadwaita.
+  `atomos-textdomain` depends on nothing of this project: it is the C
+  library's two calls that bind a domain, behind a safe interface, and
+  nothing else (§3).
   `atomos-gettext` depends on nothing of this project: the catalogues are a
   file format both a test and, once the desktop module installs an app, the
   build write. `atomos-desktop-testkit` is a harness, as `atomos-testkit`
   is, and is only ever a development dependency (§5d rule 3); it depends on
-  `atomos-gettext`, whose MO files it hands a test, and on `atomos-testkit`,
-  whose timeouts it waits by. The GPL crates among them (§11) are depended
-  on by GPL crates alone.
+  `atomos-desktop-kit`, whose program, common keys, widths and smallest
+  size its conformance check holds an app to, on `atomos-gettext`, whose MO
+  files it hands a test, on `atomos-journal`, which says the errors its
+  checks find, and on `atomos-testkit`, whose timeouts it waits by. Every
+  app's tests make its conformance check, which the `contract` stage
+  enforces. The GPL crates among them (§11) are depended on by GPL crates
+  alone.
 - Each on-target service reaches the vault for **its own secret and no other**.
   `atomos-dyndns` gets the credential for the service it updates; it cannot
   enumerate the vault and cannot read anything else in it. That is the first

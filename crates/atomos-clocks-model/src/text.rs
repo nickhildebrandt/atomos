@@ -3,9 +3,10 @@
 //! What the engine says to a person: every message untranslated, as GNOME
 //! Clocks 51.0 wrote it, so that its translations apply unchanged.
 //!
-//! The engine translates nothing. A [`Message`] is the `msgid` GNOME Clocks
-//! hands `gettext(3)` -- byte for byte -- with its `msgctxt` where it has
-//! one and its plural form where it is a plural; a [`Text`] is a message
+//! The engine translates nothing. A message is the desktop's one
+//! [`Message`] (CONTRIBUTING §5d rule 28): the `msgid` GNOME Clocks hands
+//! `gettext(3)` -- byte for byte -- with its `msgctxt` where it has one and
+//! its plural form where it is a plural; a [`Text`] is a message
 //! with its count and the values that fill its `printf` placeholders, each
 //! a text itself, or a literal: a name a person typed, a number already
 //! written. The program looks every message up in its catalogue and fills
@@ -23,59 +24,7 @@
 
 use std::fmt;
 
-/// A message as the catalogue knows it: its context, its identifier and,
-/// for a plural, the identifier's plural form. Upstream's comment for its
-/// translators, where it has one, is [`note`]'s.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct Message {
-    /// The `msgctxt` that tells two uses of one text apart.
-    pub context: Option<&'static str>,
-    /// The `msgid`: the English original, and the key it is looked up by.
-    pub identifier: &'static str,
-    /// The `msgid_plural`, for a message whose form depends on a count.
-    pub plural: Option<&'static str>,
-}
-
-impl Message {
-    /// A message without context or plural form.
-    #[must_use]
-    pub const fn new(identifier: &'static str) -> Self {
-        Self {
-            context: None,
-            identifier,
-            plural: None,
-        }
-    }
-
-    /// A message with a context.
-    #[must_use]
-    pub const fn in_context(context: &'static str, identifier: &'static str) -> Self {
-        Self {
-            context: Some(context),
-            identifier,
-            plural: None,
-        }
-    }
-
-    /// A message whose form depends on a count (`ngettext`).
-    #[must_use]
-    pub const fn counted(singular: &'static str, plural: &'static str) -> Self {
-        Self {
-            context: None,
-            identifier: singular,
-            plural: Some(plural),
-        }
-    }
-
-    /// The English form for a count, as `ngettext` without a catalogue
-    /// chooses it: the plural for every count but one.
-    fn english(self, count: Option<u64>) -> &'static str {
-        match (self.plural, count) {
-            (Some(plural), Some(count)) if count != 1 => plural,
-            _ => self.identifier,
-        }
-    }
-}
+use atomos_gettext::Message;
 
 /// A text to show: a message with what fills it, or a literal.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -455,24 +404,11 @@ pub fn note(message: &Message) -> Option<&'static str> {
 mod tests {
     use std::collections::HashSet;
 
-    use super::{
-        CATALOGUE, HOURS_BEHIND, LAP, MISSED, Message, SILENT, TOYS, TWO_UNITS, Text, messages,
-        note,
-    };
+    use atomos_gettext::Message;
 
-    #[test]
-    fn a_message_is_made_of_its_context_identifier_and_plural() {
-        let in_context = Message::in_context("Alarm|Repeat-On|Monday", "M");
-        assert_eq!(
-            (in_context.context, in_context.identifier, in_context.plural),
-            (Some("Alarm|Repeat-On|Monday"), "M", None)
-        );
-        let counted = Message::counted("%s day", "%s days");
-        assert_eq!(
-            (counted.context, counted.identifier, counted.plural),
-            (None, "%s day", Some("%s days"))
-        );
-    }
+    use super::{
+        CATALOGUE, HOURS_BEHIND, LAP, MISSED, SILENT, TOYS, TWO_UNITS, Text, messages, note,
+    };
 
     #[test]
     fn a_message_is_written_in_english_without_a_catalogue() {

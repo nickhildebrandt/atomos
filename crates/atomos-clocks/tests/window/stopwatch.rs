@@ -19,8 +19,8 @@ use atomos_desktop_testkit::picture;
 use atomos_testkit::timeout::Timeout;
 
 use crate::{
-    MINUTE, SECOND, TENTH, act, clock, fresh_settings, key_pressed, looks, of_type, part, said,
-    settled, test, window_with,
+    MINUTE, SECOND, TENTH, act, clock, fresh_settings, key_pressed, looks, narrowest, of_type,
+    part, said, settled, test, window_with,
 };
 
 /// The tests of the stopwatch.
@@ -231,6 +231,7 @@ fn laps() {
     // The time stands still for the picture.
     act(&face, "stopwatch.primary", None);
     pictured(&window, "stopwatch-laps");
+    narrowest(&window, "stopwatch-laps");
     act(&face, "stopwatch.secondary", None);
     assert_eq!(face.lap_items().len(), 0);
     assert!(!revealer.reveals_child());

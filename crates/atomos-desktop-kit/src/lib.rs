@@ -4,30 +4,51 @@
 //! the one way ([the desktop's rulebook](../../../docs/desktop/rules.md)):
 //!
 //! - [`program`]: what an app is -- its identifier, name, translation
-//!   domain, stylesheet and origin -- and the `adw::Application` made of it,
-//!   with the actions every app has (`app.quit`, `app.about`,
-//!   `app.shortcuts`, `window.close`) and their keys;
+//!   domain, stylesheet, licence, origin, manual page, preferences and keys
+//!   -- and the `adw::Application` made of it, with the actions every app
+//!   has (`app.quit`, `app.about`, `app.shortcuts`, `app.help`,
+//!   `app.preferences`, `window.close`) and their keys;
+//! - [`menu`]: the primary menu's standard group, added to every window;
+//! - [`help`]: the app's page of the manual installed on the machine,
+//!   opened in the default browser;
+//! - [`about`]: the about dialog: atomos and its developer, the version and
+//!   commit the program was built from, the upstream project it ports, the
+//!   libraries it links and every licence readable offline;
+//! - [`shortcuts`]: the app's key table, and the keyboard shortcuts dialog,
+//!   which libadwaita 1.7 does not have and GTK 4.18 deprecated;
+//! - [`layout`]: the smallest size and the three widths every window
+//!   rearranges at;
+//! - [`window_state`]: a window's size and maximised state, remembered;
 //! - [`translation`]: the app's messages, looked up in its own domain by the
 //!   C library, as GtkBuilder looks up an interface definition's;
 //! - [`settings`]: the app's GSettings, opened without GLib's abort where a
 //!   schema is missing;
-//! - [`about`]: the about dialog, naming the version and commit the program
-//!   was built from and the upstream project it ports;
-//! - [`shortcuts`]: the keyboard shortcuts dialog, which libadwaita 1.7 does
-//!   not have and GTK 4.18 deprecated;
+//! - [`toast`]: a toast in the window's own overlay;
 //! - [`journal`]: a line for the journal, as every atomos program says one.
+//!
+//! What they carry out is the rulebook's §23, "Interaction patterns".
 //!
 //! The kit is atomos's own work and derives from no GNOME code, so it is
 //! Apache-2.0 while the apps that port GNOME are GPL-3.0-or-later (decision
-//! 0103); it depends on nothing of this project but `atomos-version` and
-//! `atomos-journal`.
+//! 0103); it depends on nothing of this project but `atomos-version`,
+//! `atomos-journal` and `atomos-gettext`, whose [`Message`] names every
+//! message of the desktop.
+//!
+//! [`Message`]: atomos_gettext::Message
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
 pub mod about;
+pub mod help;
 pub mod journal;
+pub mod layout;
+pub mod menu;
 pub mod program;
 pub mod settings;
 pub mod shortcuts;
+pub mod toast;
 pub mod translation;
+pub mod window_state;
+
+mod widgets;

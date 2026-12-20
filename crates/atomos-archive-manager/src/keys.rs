@@ -4,30 +4,20 @@
 //! takes, and the section and title the shortcuts dialog shows it under
 //! (File Roller 44.8's accelerators in `src/fr-application-menu.c` and
 //! `src/fr-window-actions-entries.h`, and `src/ui/help-overlay.ui`). The
-//! application's accelerators are set from it, and the shortcuts dialog is
-//! built from it, so that neither can name a key the other does not (the
-//! rulebook, R7.3).
+//! kit sets the application's accelerators from it and builds the
+//! shortcuts dialog of it, so that neither can name a key the other does
+//! not (the rulebook, R7.3); it lists the kit's common keys too, with the
+//! kit's keys, so that the dialog shows them (R23.9).
 //!
 //! A key an action carries names the action, and the dialog shows the keys
-//! the application has for it at the time. A key the window handles itself
-//! (`Delete` on the list, `Escape` while it works) is written out.
+//! the application has for it at the time. A key the window or GTK handles
+//! itself (`F10` on the primary menu, `Delete` on the list, `Escape` while
+//! it works) is written out.
 
-use atomos_desktop_kit::shortcuts::{Item, Keys, Section};
+use atomos_desktop_kit::shortcuts::Shortcut;
+use atomos_gettext::Message;
 
-use crate::messages::{self, Message, translated};
-
-/// One key of the table.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Shortcut {
-    /// The detailed action the keys activate, where an action carries them.
-    pub action: Option<&'static str>,
-    /// The keys, in GTK's accelerator syntax.
-    pub keys: &'static [&'static str],
-    /// The section of the shortcuts dialog.
-    pub section: Message,
-    /// What the dialog says it does.
-    pub title: Message,
-}
+use crate::messages;
 
 /// A key an action carries.
 const fn bound(
@@ -45,7 +35,7 @@ const fn bound(
 }
 
 /// Every key of the Archive Manager, in the order of the shortcuts dialog.
-pub const TABLE: [Shortcut; 25] = [
+pub const TABLE: [Shortcut; 26] = [
     bound(
         messages::SECTION_GENERAL,
         messages::SHORTCUT_HELP,
@@ -58,6 +48,13 @@ pub const TABLE: [Shortcut; 25] = [
         "app.shortcuts",
         &["<Control>question"],
     ),
+    // GTK opens the menu button marked primary on F10.
+    Shortcut {
+        action: None,
+        keys: &["F10"],
+        section: messages::SECTION_GENERAL,
+        title: messages::SHORTCUT_MENU,
+    },
     bound(
         messages::SECTION_GENERAL,
         messages::SHORTCUT_CLOSE,
@@ -200,52 +197,11 @@ pub const TABLE: [Shortcut; 25] = [
     },
 ];
 
-/// Gives the application the table's accelerators.
-pub fn set(application: &impl gtk::prelude::GtkApplicationExt) {
-    for shortcut in TABLE {
-        if let Some(action) = shortcut.action {
-            application.set_accels_for_action(action, shortcut.keys);
-        }
-    }
-}
-
-/// The table as the shortcuts dialog shows it, in the user's language.
-#[must_use]
-pub fn sections() -> Vec<Section> {
-    let mut sections: Vec<Section> = Vec::new();
-    for shortcut in TABLE {
-        let title = translated(shortcut.section);
-        let keys = shortcut.action.map_or_else(
-            || {
-                Keys::Written(
-                    shortcut
-                        .keys
-                        .first()
-                        .copied()
-                        .unwrap_or_default()
-                        .to_owned(),
-                )
-            },
-            |action| Keys::Action(action.to_owned()),
-        );
-        let item = Item {
-            title: translated(shortcut.title),
-            keys,
-        };
-        match sections.last_mut() {
-            Some(section) if section.title == title => section.items.push(item),
-            _ => sections.push(Section {
-                title,
-                items: vec![item],
-            }),
-        }
-    }
-    sections
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{Shortcut, TABLE, bound, sections};
+    use atomos_desktop_kit::shortcuts::Shortcut;
+
+    use super::{TABLE, bound};
     use crate::messages;
 
     #[test]
@@ -265,12 +221,5 @@ mod tests {
             }
         );
         assert_eq!(TABLE[0].action, Some("app.help"));
-        assert_eq!(
-            sections()
-                .iter()
-                .map(|section| section.items.len())
-                .sum::<usize>(),
-            TABLE.len()
-        );
     }
 }

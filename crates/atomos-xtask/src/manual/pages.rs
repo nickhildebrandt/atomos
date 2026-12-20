@@ -84,6 +84,8 @@ pub(super) enum Area {
     Security,
     /// Observability.
     Observability,
+    /// The atomos Desktop and its apps.
+    Desktop,
 }
 
 /// Where a page is in its life.

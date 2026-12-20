@@ -5,9 +5,10 @@
 //! the port adds it, and the one way a message is translated: looked up in
 //! the program's domain, then filled.
 //!
-//! A message is the engine's [`Message`]: its context, its identifier and
-//! its plural form, so that the program's messages and the engine's are
-//! looked up, listed and held to the translation template alike. The
+//! A message is the desktop's one [`Message`] (CONTRIBUTING §5d rule 28):
+//! its context, its identifier and its plural form, so that the program's
+//! messages, the engine's and the kit's are looked up, listed and held to
+//! the translation template alike. The
 //! messages of the interface definitions are in `data/ui/`, and the
 //! engine's in its own listing ([`atomos_clocks_model::text::messages`]).
 //!
@@ -15,8 +16,9 @@
 //! translates it ([`place_name`], decision 0108).
 
 use atomos_clocks_model::locations::{self, Name};
-use atomos_clocks_model::text::{Message, Text};
+use atomos_clocks_model::text::Text;
 use atomos_desktop_kit::translation;
+use atomos_gettext::Message;
 
 /// The program's translation domain.
 pub const DOMAIN: &str = "atomos-clocks";
@@ -29,6 +31,8 @@ pub const CLOCKS: Message = Message::new("Clocks");
 /// The program's sentence, its desktop entry's comment.
 pub const SUMMARY: Message =
     Message::new("Clocks for world times, plus alarms, stopwatch and a timer");
+/// The primary menu's item that shows the about dialog.
+pub const ABOUT: Message = Message::new("_About Clocks");
 
 /// The option `--version`.
 pub const OPTION_VERSION: Message = Message::new("Print version information and exit");
@@ -69,10 +73,6 @@ pub const START: Message = Message::new("St_art");
 /// The stopwatch's second button while it is paused.
 pub const CLEAR: Message = Message::new("_Clear");
 
-/// The toast where the manual could not be opened (new in the port:
-/// upstream warned only on its standard error).
-pub const MANUAL_UNOPENED: Message = Message::new("The manual could not be opened");
-
 /// The shortcuts dialog's first section.
 pub const SECTION_GENERAL: Message = Message::in_context(SHORTCUTS, "General");
 /// The help's shortcut.
@@ -81,6 +81,9 @@ pub const SHORTCUT_HELP: Message = Message::in_context(SHORTCUTS, "Show Help");
 pub const SHORTCUT_MENU: Message = Message::in_context(SHORTCUTS, "Open Menu");
 /// The shortcuts dialog's own shortcut.
 pub const SHORTCUT_SHORTCUTS: Message = Message::in_context(SHORTCUTS, "Keyboard Shortcuts");
+/// Closing the window's shortcut (new in the port: upstream's dialog did
+/// not list it).
+pub const SHORTCUT_CLOSE: Message = Message::in_context(SHORTCUTS, "Close Window");
 /// Quitting's shortcut.
 pub const SHORTCUT_QUIT: Message = Message::in_context(SHORTCUTS, "Quit");
 /// The next section's shortcut.
@@ -124,6 +127,7 @@ pub fn all() -> Vec<Message> {
     vec![
         CLOCKS,
         SUMMARY,
+        ABOUT,
         OPTION_VERSION,
         ADD_LOCATION,
         NEW_ALARM,
@@ -141,11 +145,11 @@ pub fn all() -> Vec<Message> {
         RESUME,
         START,
         CLEAR,
-        MANUAL_UNOPENED,
         SECTION_GENERAL,
         SHORTCUT_HELP,
         SHORTCUT_MENU,
         SHORTCUT_SHORTCUTS,
+        SHORTCUT_CLOSE,
         SHORTCUT_QUIT,
         SHORTCUT_NEXT,
         SHORTCUT_PREVIOUS,
@@ -195,12 +199,9 @@ pub fn text(text: &Text) -> String {
 /// A message's translation in the program's domain, the form of `count`
 /// where it is a plural.
 fn lookup(message: &Message, count: Option<u64>) -> String {
-    match (message.context, message.plural) {
-        (Some(context), _) => translation::in_context(DOMAIN, context, message.identifier),
-        (None, Some(plural)) => {
-            translation::plural(DOMAIN, message.identifier, plural, count.unwrap_or(1))
-        }
-        (None, None) => translation::text(DOMAIN, message.identifier),
+    match count {
+        Some(count) => translation::counted(DOMAIN, message, count),
+        None => translation::message(DOMAIN, message),
     }
 }
 

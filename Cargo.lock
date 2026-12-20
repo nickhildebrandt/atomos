@@ -367,7 +367,9 @@ name = "atomos-desktop-kit"
 version = "0.1.0"
 dependencies = [
  "atomos-desktop-testkit",
+ "atomos-gettext",
  "atomos-journal",
+ "atomos-testkit",
  "atomos-textdomain",
  "atomos-version",
  "gio",
@@ -382,6 +384,7 @@ dependencies = [
 name = "atomos-desktop-testkit"
 version = "0.1.0"
 dependencies = [
+ "atomos-desktop-kit",
  "atomos-gettext",
  "atomos-journal",
  "atomos-testkit",

@@ -57,7 +57,6 @@
     <name translate="no">atomos</name>
   </developer>
   <url type="homepage">https://atomos.ts13.de</url>
-  <url type="help">https://atomos.ts13.de/manual/calculator/</url>
   <url type="vcs-browser">https://github.com/nickhildebrandt/atomos</url>
   <translation type="gettext">atomos-calculator</translation>
   <launchable type="desktop-id">de.ts13.atomos.Calculator.desktop</launchable>

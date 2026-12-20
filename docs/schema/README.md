@@ -83,6 +83,7 @@ accident — which is how ports get left open.
 | `vault` | map | `unlock`: how the vault opens at boot — `passphrase`, `tpm` (an installation's) or `hypervisor` (a virtual machine's). Required wherever something needs a vault -- a secret referenced, the host key of SSH beside a pool, an encrypted pool's key, the backup's keys, a WireGuard tunnel's end, a link, the internal CA's certificates, the receiver's key of a machine versions are pushed to -- and without a default: which way decides who can open the machine's secrets. Refused where nothing is kept in it ([how the vault opens](#how-the-vault-opens)) |
 | `services` | list | Programs run as services of the operator's own (M3.22): each a `name`, the `package` that brings the program (optional), its `command`, the `ports` it answers on with the networks that reach them, `reachable_from`, the `countries` the internet reaches it from where it names a network the internet reaches into, and the paths it `reads`. Its unit is atomos's, under the baseline ([services](#a-program-runs-as-a-service-of-its-own)) |
 | `kiosk` | map | What it shows — `url`, a page, with `allow` and `deny` for where it may and may not go besides its own origin, or `command`, any application — on which `display` (`graphical`, the default, or `text`), as whom — `user`, a service account `users` declares, never root. Absent means the machine shows nothing of its own accord ([a kiosk](#a-kiosk-shows-one-thing)) |
+| `desktop` | map | A desktop session on the machine's screen: `users`, the people who sit at it, persons' accounts `users` declares. The browser comes with it, Chromium, the default for web pages, and the atomos Manual, whose pages every app's Help opens in it, offline. Refused beside a `kiosk`. Absent means nothing graphical of its own ([a desktop session](#a-desktop-session-is-for-the-people-it-names)) |
 | `tests` | list | The operator's own tests (Q-186): each a `name` and one kind -- `command`, `file` (with `contains`), `directory`, `mount`, `unit`, `process`, `sysctl` (with `value`), `kernel`, `user`, `group`, `package` (with `version`), `link` (with `to`), `listening`, `memory`, `disk` (with `free`), and from outside, from the network `from` names, `port` (with `network`), `route` (with `port`), `ping`, `resolves` (with `network`, `address`, `dnssec`), `http` (with `network`, `status`, `contains`, `timeout`), `tls` (with `network`), `ntp`, `dhcp`, `reachable`, `encrypted`, `audit`, `latency` (with `within`) (each with `network`) -- turned round by `holds: false`, a command or a page limited by `timeout` ([your own tests](#where-your-own-assertions-fit)) |
 | `target` | `installation` \| `vm` | How the image reaches its machine, which is always an x86-64 PC that boots by UEFI from its disks (decision 0063). Defaults to `installation`; whether first-boot work is remembered follows from the pools ([pools decide](#pools-decide-what-the-first-boot-remembers)). `network_boot` is refused, naming Q-404: no machine boots over the network |
 | `updates` | block | How a new version reaches the machine, where its project admits an administrator: `reachable_from`, the networks the machine's receiver answers on, where the administrator's `atomos publish` pushes it over mutual TLS -- the receiver needs a vault that opens at boot (`unbuilt-receiver` where there is none). Left out, derived: the networks the project runs that the machine is on, but one the internet reaches into or whose clients are kept apart. `reachable_from: []`: by its installer stick alone, nothing listening for a push -- the warning `updates-by-stick-alone`, acknowledged with why, as where nothing is derived. A class runs no receiver (`unbuilt-receiver`) and refuses the field; so does a project with no administrator ([updates](../modules/updates.md#parameters)) |
@@ -749,6 +750,46 @@ beyond ASCII percent-encoded — not left for a browser to guess at.
 `locale` and `keyboard`, read from there; a kiosk in another
 language than its machine would be two places saying one thing. Which graphics
 stack draws it is `hardware`'s.
+
+## A desktop session is for the people it names
+
+```yaml
+# workstation.atomos.yaml
+users:
+  - name: ben
+    service: false
+    shell: /bin/bash
+desktop:
+  users: [ben]
+```
+
+A desktop session says the one thing nothing else in the file can: **who
+sits at the machine**, `users`, persons' accounts `users` declares, each
+once. A service's account is refused there, as is a name `users` does not
+declare, and so is a session for nobody: a machine whose screen is for
+nobody writes no `desktop` (Q-465: what a configuration has decides what a
+machine is, never a label).
+
+Everything else follows from the block and is not written ([the desktop
+module](../modules/desktop.md)):
+
+- **The atomos Manual**, built as HTML with its own offline search, at
+  `/usr/share/doc/atomos/html`, where every app's Help opens its page --
+  the build takes it from beside the `atomos` that runs it, where a release
+  puts it, or from `--manual`.
+- **A browser that opens it**, Chromium, Debian's package, with its
+  translations where the machine's `locale` is not English: the default for
+  `text/html` and for web addresses, written the freedesktop way into
+  `/usr/share/applications/mimeapps.list`, where a person's own choice in
+  their `~/.config/mimeapps.list` still comes first.
+
+**Not beside a kiosk.** A kiosk is the machine's screen given to one page or
+one program; a desktop session is the screen given to people. The two are
+refused together, at `desktop`.
+
+The compositor, the login and the session itself are the desktop's
+milestone's (M12.1), which grows this block; until then a desktop session is
+what the apps' Help needs of the machine.
 
 ## SSH, because it is the case everything else follows
 

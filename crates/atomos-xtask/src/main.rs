@@ -108,6 +108,14 @@ enum ManualTask {
     /// Write what Vale reads of the terminology -- its vocabulary and the
     /// words it replaces -- from `manual/terminology.yaml`.
     Vocabulary,
+    /// Follow every link and anchor of a manual built elsewhere -- the
+    /// Debian package's, unpacked -- as `check` follows its own build's:
+    /// every file a page loads or links to there, every fragment to an id,
+    /// nothing loaded from another site.
+    Links {
+        /// The directory the manual's pages are in.
+        directory: PathBuf,
+    },
 }
 
 fn main() -> ExitCode {
@@ -214,6 +222,7 @@ fn run(
                 manual::check(source, &target.join("manual/check"), target, output)
             }
             ManualTask::Vocabulary => manual::vocabulary(source, output),
+            ManualTask::Links { directory } => manual::links(directory, output),
         }
         .map_err(Error::from),
         Task::Oracles { what } => {
@@ -298,6 +307,33 @@ mod tests {
         )
         .expect("built");
         assert!(target.path().join("manual/html/index.html").is_file());
+        // The pages built followed, as a copy of them elsewhere is; and a
+        // copy with a page taken away is refused, naming what it lost.
+        run(
+            &task(ManualTask::Links {
+                directory: target.path().join("manual/html"),
+            }),
+            (&source, target.path()),
+            &output,
+            (&registry, &nothing),
+        )
+        .expect("followed");
+        std::fs::remove_file(target.path().join("manual/html/desktop/calculator.html"))
+            .expect("a page taken away");
+        let broken = run(
+            &task(ManualTask::Links {
+                directory: target.path().join("manual/html"),
+            }),
+            (&source, target.path()),
+            &output,
+            (&registry, &nothing),
+        )
+        .expect_err("a page is missing");
+        assert!(
+            atomos_journal::said(&broken).contains("desktop/calculator.html"),
+            "{}",
+            atomos_journal::said(&broken)
+        );
         run(
             &task(ManualTask::Check),
             (&source, target.path()),

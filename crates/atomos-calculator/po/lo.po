@@ -427,6 +427,25 @@ msgstr "ຄຳນວນຜົນລັບ"
 msgid "General"
 msgstr "ທົ່ວໄປ"
 
+msgid "Result Format"
+msgstr "ຮູບແບບຜົນລັບ"
+
+#. Translators: a result format, an item of the preferences' Result Format, shown without its access key; set result format to "automatic"; other possible options are "_Fixed", "_Scientific" and "_Engineering"
+msgid "_Automatic"
+msgstr "_ອັດຕະໂນມັດ"
+
+#. Translators: a result format, an item of the preferences' Result Format, shown without its access key; set result format to "fixed"; other possible options are "_Automatic", "_Scientific" and "_Engineering"
+msgid "_Fixed"
+msgstr "_ຄົງທີ່"
+
+#. Translators: a result format, an item of the preferences' Result Format, shown without its access key; set result format to "scientific"; other possible options are "_Fixed", "_Automatic" and "_Engineering"
+msgid "_Scientific"
+msgstr "_ວິທະຍາສາດ"
+
+#. Translators: a result format, an item of the preferences' Result Format, shown without its access key; set result format to "engineering"; other possible options are "_Fixed", "_Scientific" and "_Automatic"
+msgid "_Engineering"
+msgstr "_ວິສະວະກຳ"
+
 msgid "Number of _Decimals"
 msgstr "ຈຳນວນ_ທົດສະນິຍົມ"
 
@@ -606,37 +625,6 @@ msgstr "_ໜ້າຕ່າງໃໝ່"
 
 msgid "_Clear History"
 msgstr "_ລຶບປະຫວັດ"
-
-msgid "Result Format"
-msgstr "ຮູບແບບຜົນລັບ"
-
-#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "automatic"; other possible options are "_Fixed", "_Scientific" and "_Engineering"
-msgid "_Automatic"
-msgstr "_ອັດຕະໂນມັດ"
-
-#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "fixed"; other possible options are "_Automatic", "_Scientific" and "_Engineering"
-msgid "_Fixed"
-msgstr "_ຄົງທີ່"
-
-#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "scientific"; other possible options are "_Fixed", "_Automatic" and "_Engineering"
-msgid "_Scientific"
-msgstr "_ວິທະຍາສາດ"
-
-#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "engineering"; other possible options are "_Fixed", "_Scientific" and "_Automatic"
-msgid "_Engineering"
-msgstr "_ວິສະວະກຳ"
-
-msgid "_Preferences"
-msgstr "_ການຕັ້ງຄ່າ"
-
-msgid "_Keyboard Shortcuts"
-msgstr "_ທາງລັດແປ້ນພິມ"
-
-msgid "_Help"
-msgstr "_ຊ່ວຍເຫຼືອ"
-
-msgid "A_bout Calculator"
-msgstr "ກ່_ຽວກັບເຄື່ອງຄິດໄລ່"
 
 msgid "Calculator"
 msgstr "ເຄື່ອງຄິດໄລ່"
@@ -1960,6 +1948,61 @@ msgstr ""
 msgid "translator-credits"
 msgstr "ຜູ້​ແປ: [ປ້ອນຊື່ຂອງທ່ານໃສ່ບ່ອນນີ້]"
 
+msgid "_Preferences"
+msgstr "_ການຕັ້ງຄ່າ"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_ທາງລັດແປ້ນພິມ"
+
+msgid "_Help"
+msgstr "_ຊ່ວຍເຫຼືອ"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "A_bout Calculator"
+msgstr "ກ່_ຽວກັບເຄື່ອງຄິດໄລ່"
+
 msgid "Perform arithmetic, scientific or financial calculations"
 msgstr "ປະຕິບັດການຄຳນວນເລກຄະນິດສາດ, ວິທະຍາສາດ ຫຼື ການເງິນ"
 
@@ -2011,9 +2054,6 @@ msgstr "ເຈົ້າແນ່ໃຈບໍ່ວ່າຕ້ອງການປ
 
 msgid "Close _All"
 msgstr "ປິດ_ທັງໝົດ"
-
-msgid "The manual could not be opened"
-msgstr ""
 
 msgid "The calculation failed"
 msgstr ""
@@ -2327,14 +2367,20 @@ msgstr "ຄວາມແມ່ນຍຳພາຍໃນ"
 msgid "The internal precision used with the MPFR library"
 msgstr "ຄວາມແມ່ນຍຳພາຍໃນທີ່ໃຊ້ກັບຫ້ອງສະໝຸດ MPFR"
 
+msgid "Window width"
+msgstr ""
+
+msgid "Width of the last closed window."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "Height of the last closed window."
+msgstr ""
+
 msgid "Window maximized"
 msgstr "ຂະຫຍາຍໜ້າຕ່າງໃຫຍ່ສຸດ"
 
 msgid "Whether the last closed window was maximized."
 msgstr "ສະແດງວ່າໜ້າຕ່າງທີ່ປິດລ່າສຸດໄດ້ຖືກຂະຫຍາຍໃຫຍ່ສຸດຫຼືບໍ່."
-
-msgid "Window size"
-msgstr "ຂະໜາດໜ້າຕ່າງ"
-
-msgid "Window size (width and height) of the last closed window."
-msgstr "ຂະໜາດໜ້າຕ່າງ (ຄວາມກວ້າງ ແລະ ຄວາມສູງ) ຂອງໜ້າຕ່າງທີ່ປິດລ່າສຸດ."

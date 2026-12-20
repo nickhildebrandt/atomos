@@ -51,52 +51,28 @@
         <attribute name="hidden-when">action-disabled</attribute>
       </item>
     </section>
-    <section>
-      <attribute name="label" translatable="yes">Result Format</attribute>
-      <item>
-        <attribute name="label" translatable="yes" comments="Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to &quot;automatic&quot;; other possible options are &quot;_Fixed&quot;, &quot;_Scientific&quot; and &quot;_Engineering&quot;">_Automatic</attribute>
-        <attribute name="action">win.number-format</attribute>
-        <attribute name="target">automatic</attribute>
-      </item>
-      <item>
-        <attribute name="label" translatable="yes" comments="Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to &quot;fixed&quot;; other possible options are &quot;_Automatic&quot;, &quot;_Scientific&quot; and &quot;_Engineering&quot;">_Fixed</attribute>
-        <attribute name="action">win.number-format</attribute>
-        <attribute name="target">fixed</attribute>
-      </item>
-      <item>
-        <attribute name="label" translatable="yes" comments="Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to &quot;scientific&quot;; other possible options are &quot;_Fixed&quot;, &quot;_Automatic&quot; and &quot;_Engineering&quot;">_Scientific</attribute>
-        <attribute name="action">win.number-format</attribute>
-        <attribute name="target">scientific</attribute>
-      </item>
-      <item>
-        <attribute name="label" translatable="yes" comments="Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to &quot;engineering&quot;; other possible options are &quot;_Fixed&quot;, &quot;_Scientific&quot; and &quot;_Automatic&quot;">_Engineering</attribute>
-        <attribute name="action">win.number-format</attribute>
-        <attribute name="target">engineering</attribute>
-      </item>
-    </section>
-    <section>
-      <attribute name="id">help-section</attribute>
-      <item>
-        <attribute name="label" translatable="yes">_Preferences</attribute>
-        <attribute name="action">win.preferences</attribute>
-      </item>
-      <item>
-        <attribute name="label" translatable="yes">_Keyboard Shortcuts</attribute>
-        <attribute name="action">app.shortcuts</attribute>
-      </item>
-      <item>
-        <attribute name="label" translatable="yes">_Help</attribute>
-        <attribute name="action">app.help</attribute>
-      </item>
-      <item>
-        <attribute name="label" translatable="yes">A_bout Calculator</attribute>
-        <attribute name="action">app.about</attribute>
-      </item>
-    </section>
+    <!-- The kit adds the standard group, Preferences to About, when the
+         window is realized (the rulebook, R23.2). Upstream's Result Format
+         radio items are a row of the preferences. -->
   </menu>
   <template class="AtomosCalculatorWindow" parent="AdwApplicationWindow">
     <property name="title" translatable="yes">Calculator</property>
-    <property name="height-request">616</property>
+    <!-- The kit's smallest size, 360 by 294 (the rulebook, R23.7), in every
+         mode: below the height the keys need, they scroll under the
+         display (`keys`). The window opens at upstream's 616, which leaves
+         the history room. -->
+    <property name="width-request">360</property>
+    <property name="height-request">294</property>
+    <property name="default-height">616</property>
+    <!-- The compact width (the rulebook, R23.7) keeps the header's start
+         action, its title and its menu: Redo leaves the header, and keeps
+         its key, Ctrl+Shift+Z; Undo stays. -->
+    <child>
+      <object class="AdwBreakpoint">
+        <condition>max-width: 400sp</condition>
+        <setter object="redo_button" property="visible">false</setter>
+      </object>
+    </child>
     <property name="content">
       <object class="AdwToastOverlay" id="toasts">
         <property name="child">
@@ -124,15 +100,22 @@
                     </accessibility>
                   </object>
                 </child>
+                <!-- Redo in a slot of its own: the mode shows or hides the
+                     slot, and the compact width the button, so that neither
+                     undoes the other's choice. -->
                 <child>
-                  <object class="GtkButton" id="redo_button">
-                    <property name="icon-name">edit-redo-symbolic</property>
-                    <property name="focus-on-click">false</property>
-                    <property name="action-name">win.redo</property>
-                    <property name="tooltip-text" translatable="yes">Redo</property>
-                    <accessibility>
-                      <property name="label" translatable="yes">Redo</property>
-                    </accessibility>
+                  <object class="AdwBin" id="redo_slot">
+                    <property name="child">
+                      <object class="GtkButton" id="redo_button">
+                        <property name="icon-name">edit-redo-symbolic</property>
+                        <property name="focus-on-click">false</property>
+                        <property name="action-name">win.redo</property>
+                        <property name="tooltip-text" translatable="yes">Redo</property>
+                        <accessibility>
+                          <property name="label" translatable="yes">Redo</property>
+                        </accessibility>
+                      </object>
+                    </property>
                   </object>
                 </child>
                 <child type="end">
@@ -151,9 +134,9 @@
             </child>
             <property name="content">
               <object class="AdwClamp">
-                <property name="maximum-size">700</property>
-                <property name="tightening-threshold">700</property>
-                <property name="unit">px</property>
+                <property name="maximum-size">740</property>
+                <property name="tightening-threshold">740</property>
+                <property name="unit">sp</property>
                 <child>
                   <object class="GtkBox">
                     <property name="vexpand">true</property>
@@ -184,10 +167,32 @@
                         </style>
                       </object>
                     </child>
+                    <!-- The keys scroll below the display, which stays in
+                         sight: where the window is shorter than the display
+                         and the keys together, the history shrinks to its
+                         smallest and the keys scroll, each at its full size;
+                         a key the focus reaches is scrolled into view. With
+                         room for them, the keys are their natural height,
+                         as without the scrolled window. The viewport gives
+                         the panel its natural height, not its minimum: a
+                         breakpoint bin's minimum is its own size request,
+                         less than the keys in two columns need. -->
                     <child>
-                      <object class="GtkStack" id="panel_stack">
-                        <property name="hhomogeneous">false</property>
-                        <property name="vhomogeneous">false</property>
+                      <object class="GtkScrolledWindow" id="keys">
+                        <property name="hscrollbar-policy">never</property>
+                        <property name="propagate-natural-height">true</property>
+                        <property name="child">
+                          <object class="GtkViewport">
+                            <property name="scroll-to-focus">true</property>
+                            <property name="vscroll-policy">natural</property>
+                            <property name="child">
+                              <object class="GtkStack" id="panel_stack">
+                                <property name="hhomogeneous">false</property>
+                                <property name="vhomogeneous">false</property>
+                              </object>
+                            </property>
+                          </object>
+                        </property>
                       </object>
                     </child>
                   </object>

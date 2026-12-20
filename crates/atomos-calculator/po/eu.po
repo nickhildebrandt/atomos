@@ -428,6 +428,25 @@ msgstr "Kalkulatu emaitza"
 msgid "General"
 msgstr "Orokorra"
 
+msgid "Result Format"
+msgstr "Emaitzaren formatua"
+
+#. Translators: a result format, an item of the preferences' Result Format, shown without its access key; set result format to "automatic"; other possible options are "_Fixed", "_Scientific" and "_Engineering"
+msgid "_Automatic"
+msgstr "_Automatikoa"
+
+#. Translators: a result format, an item of the preferences' Result Format, shown without its access key; set result format to "fixed"; other possible options are "_Automatic", "_Scientific" and "_Engineering"
+msgid "_Fixed"
+msgstr "_Finkoa"
+
+#. Translators: a result format, an item of the preferences' Result Format, shown without its access key; set result format to "scientific"; other possible options are "_Fixed", "_Automatic" and "_Engineering"
+msgid "_Scientific"
+msgstr "_Zientifikoa"
+
+#. Translators: a result format, an item of the preferences' Result Format, shown without its access key; set result format to "engineering"; other possible options are "_Fixed", "_Scientific" and "_Automatic"
+msgid "_Engineering"
+msgstr "_Ingeniaritza"
+
 msgid "Number of _Decimals"
 msgstr "_Dezimalen kopurua"
 
@@ -607,37 +626,6 @@ msgstr "_Leiho berria"
 
 msgid "_Clear History"
 msgstr "_Garbitu historia"
-
-msgid "Result Format"
-msgstr "Emaitzaren formatua"
-
-#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "automatic"; other possible options are "_Fixed", "_Scientific" and "_Engineering"
-msgid "_Automatic"
-msgstr "_Automatikoa"
-
-#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "fixed"; other possible options are "_Automatic", "_Scientific" and "_Engineering"
-msgid "_Fixed"
-msgstr "_Finkoa"
-
-#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "scientific"; other possible options are "_Fixed", "_Automatic" and "_Engineering"
-msgid "_Scientific"
-msgstr "_Zientifikoa"
-
-#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "engineering"; other possible options are "_Fixed", "_Scientific" and "_Automatic"
-msgid "_Engineering"
-msgstr "_Ingeniaritza"
-
-msgid "_Preferences"
-msgstr "_Hobespenak"
-
-msgid "_Keyboard Shortcuts"
-msgstr "Las_ter-teklak"
-
-msgid "_Help"
-msgstr "_Laguntza"
-
-msgid "A_bout Calculator"
-msgstr "Kalkulagailuari _buruz"
 
 msgid "Calculator"
 msgstr "Kalkulagailua"
@@ -1962,6 +1950,61 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Asier Saratsua Garmendia"
 
+msgid "_Preferences"
+msgstr "_Hobespenak"
+
+msgid "_Keyboard Shortcuts"
+msgstr "Las_ter-teklak"
+
+msgid "_Help"
+msgstr "_Laguntza"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "A_bout Calculator"
+msgstr "Kalkulagailuari _buruz"
+
 msgid "Perform arithmetic, scientific or financial calculations"
 msgstr "Egin kalkulu aritmetikoak, zientifikoak edo finantzarioak"
 
@@ -2014,9 +2057,6 @@ msgstr "Ziur zaude leiho ireki guztiak itxi nahi dituzula?"
 
 msgid "Close _All"
 msgstr "Itxi _denak"
-
-msgid "The manual could not be opened"
-msgstr ""
 
 msgid "The calculation failed"
 msgstr ""
@@ -2330,14 +2370,20 @@ msgstr "Barneko doitasuna"
 msgid "The internal precision used with the MPFR library"
 msgstr "MPFR liburutegiarekin erabilitako barneko doitasuna"
 
+msgid "Window width"
+msgstr ""
+
+msgid "Width of the last closed window."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "Height of the last closed window."
+msgstr ""
+
 msgid "Window maximized"
 msgstr "Leihoa maximizatuta"
 
 msgid "Whether the last closed window was maximized."
 msgstr "Itxitako azken leihoa maximizatuta dagoen ala ez."
-
-msgid "Window size"
-msgstr "Leihoaren tamaina"
-
-msgid "Window size (width and height) of the last closed window."
-msgstr "Itxitako azken leihoaren tamaina (zabalera eta altuera)."

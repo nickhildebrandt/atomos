@@ -71,7 +71,7 @@ pub(crate) fn started(window: &Window) -> RecorderPage {
 }
 
 /// Waits until the recorder is idle again.
-fn finished(window: &Window) {
+pub(crate) fn finished(window: &Window) {
     until("the recording is finished", || {
         window.recorder().status() == Status::Idle
     });
@@ -136,7 +136,7 @@ fn alert(window: &Window) -> adw::AlertDialog {
 }
 
 /// Answers an alert dialog as a person does, by its button `label`.
-fn respond(dialog: &adw::AlertDialog, label: &str) {
+pub(crate) fn respond(dialog: &adw::AlertDialog, label: &str) {
     super::descendants(dialog.upcast_ref())
         .into_iter()
         .filter_map(|widget| widget.downcast::<gtk::Button>().ok())

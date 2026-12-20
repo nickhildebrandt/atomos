@@ -183,15 +183,6 @@ msgstr "Наслов"
 msgid "New Timer"
 msgstr "Нови одбројавач"
 
-msgid "_Keyboard Shortcuts"
-msgstr "Пречице на та_статури"
-
-msgid "_Help"
-msgstr "По_моћ"
-
-msgid "_About Clocks"
-msgstr "_О Сатовима"
-
 msgid "Clocks"
 msgstr "Сатови"
 
@@ -492,8 +483,63 @@ msgstr ""
 "Борисав Живановић\n"
 "https://гном.срб — превод Гнома на српски језик"
 
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "Пречице на та_статури"
+
+msgid "_Help"
+msgstr "По_моћ"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "Сатови за светска времена, будилници, штоперица и одбројавач"
+
+msgid "_About Clocks"
+msgstr "_О Сатовима"
 
 msgid "Print version information and exit"
 msgstr "Исписује податке о издању и излази"
@@ -539,9 +585,6 @@ msgstr "_Настави"
 msgid "_Clear"
 msgstr "_Очисти"
 
-msgid "The manual could not be opened"
-msgstr ""
-
 msgctxt "shortcut window"
 msgid "General"
 msgstr "Опште"
@@ -557,6 +600,10 @@ msgstr "Отвори мени"
 msgctxt "shortcut window"
 msgid "Keyboard Shortcuts"
 msgstr "Пречице на тастатури"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Quit"
@@ -668,11 +715,17 @@ msgstr "Стање панела"
 msgid "Current clock panel."
 msgstr "Панел тренутног сата."
 
-msgid "Window width and height"
-msgstr "Ширина и висина прозора"
+msgid "Window width"
+msgstr ""
 
-msgid "Width and height of the window."
-msgstr "Ширина и висина прозора."
+msgid "The width of the window, not maximized, when it was last closed; -1 for the window's own."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the window, not maximized, when it was last closed; -1 for the window's own."
+msgstr ""
 
 msgid "Window maximized"
 msgstr "Увећан прозор"

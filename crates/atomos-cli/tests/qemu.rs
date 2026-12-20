@@ -57,9 +57,9 @@ use acceptance::booted::{
 };
 use acceptance::building::{
     SIGNED_CONFIGURATION, Starting, around, atomos_build, build_for, build_from, build_the_image,
-    built, built_answering, created_on_its_member, enrolled_firmware, every_machine_keyed,
-    every_program, flagship_in, listed_on, machine_keys, output, shipped, signed_as_built,
-    signing_keys, started_from, the_flagship_is_as_checked_out, the_keys_of, wire,
+    built, built_answering, built_with_its_manual, created_on_its_member, enrolled_firmware,
+    every_machine_keyed, every_program, flagship_in, listed_on, machine_keys, output, shipped,
+    signed_as_built, signing_keys, started_from, the_flagship_is_as_checked_out, the_keys_of, wire,
 };
 use acceptance::kept::{
     KEPT_CLAIMS, agent_and_sshd_after, host_keys_at, kept_in_its_project, machine_id, said_times,
@@ -314,6 +314,91 @@ fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
     // Booted once more, made to break what it claims (Q-230): the
     // filesystems somebody else made, the kiosk on its console.
     broken_again(&file, &beside, &at);
+}
+
+// --- a desktop session --------------------------------------------------------
+
+#[test]
+fn a_desktop_session_carries_its_manual_and_opens_it_in_the_browser() {
+    // What F1 opens, on the machine it opens on (M12.16): a desktop session's
+    // image carries the atomos Manual's HTML at /usr/share/doc/atomos/html,
+    // and its own claims ask, as the machine is, that every page of the
+    // manual's desktop part is there whole -- what it loads and links to,
+    // and its search index -- and that a page handed to the desktop opens in
+    // Chromium, as GIO resolves it. Booted once more, each claim is broken:
+    // a page moved aside, the browser's program moved aside.
+    let at = workspace("built-desktop");
+    let configuration = at.join("runner.atomos.yaml");
+    in_its_project(&at, VM_CONFIGURATION);
+    std::fs::write(
+        &configuration,
+        format!(
+            "{}\nusers:\n  - name: ada\n    service: false\n    shell: /bin/bash\n\
+             desktop:\n  users: [ada]\n",
+            std::fs::read_to_string(VM_CONFIGURATION).expect("the example")
+        ),
+    )
+    .expect("a writable configuration");
+    signing_keys(&at.join("keys"));
+    let disk = built_with_its_manual(&at, &configuration.display().to_string());
+    let file = at.join("runner.qcow2");
+    std::fs::write(&file, &disk).expect("a writable disk file");
+    let mut machine = Machine::start(
+        &enrolled_firmware(&at.join("keys"), &at),
+        &at,
+        &machine::Machine {
+            memory: atomos_qemu::machine::mebibytes(2048),
+            identity: bench(&at),
+            disks: vec![booted_from(&started_from(&at))],
+            ..described(&at)
+        },
+    );
+    let said = plain(&machine.until(
+        &["TESTD summary", "Reached target multi-user.target"],
+        Timeout::Boot.duration(),
+    ));
+    it_handed_over(&said);
+    // Every page of the desktop part, and the browser, answered -- each line
+    // read back as the daemon said it: what a page loads, its search index,
+    // and what text/html opens in.
+    let pages = atomos_config::schema::desktop::pages();
+    for page in ["calculator", "clocks", "sound-recorder", "archive-manager"] {
+        assert!(
+            pages.contains(&format!("desktop/{page}.html")),
+            "the manual's desktop part has no page for the {page}: {pages:?}"
+        );
+    }
+    for page in &pages {
+        let line = reported(&said)
+            .into_iter()
+            .find(|line| line.starts_with(&format!("TESTD ok desktop:manual/{page} ")))
+            .unwrap_or_else(|| panic!("{page} was not answered:\n{}", tail(&said)));
+        assert!(
+            line.contains("and its search index, /usr/share/doc/atomos/html/searchindex"),
+            "{line}"
+        );
+        println!("{line}");
+    }
+    let opens = reported(&said)
+        .into_iter()
+        .find(|line| line.starts_with("TESTD ok desktop:opens/text/html "))
+        .unwrap_or_else(|| panic!("text/html was not answered:\n{}", tail(&said)));
+    assert!(
+        opens.contains(
+            "text/html opens in chromium.desktop (/usr/share/applications/chromium.desktop), \
+             which runs /usr/bin/chromium, the default /usr/share/applications/mimeapps.list names"
+        ),
+        "{opens}"
+    );
+    println!("{opens}");
+    every_claim_it_makes_about_itself(&said, &[], 30);
+    nothing_failed_to_start(&said);
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+
+    // Booted once more, made to break what it claims (Q-230).
+    broken_again(&file, &[], &at);
 }
 
 // --- a kiosk ------------------------------------------------------------------

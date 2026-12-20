@@ -4,24 +4,14 @@
      data/ui/header-bar.ui. -->
 <interface domain="atomos-clocks">
   <requires lib="gtk" version="4.18"/>
-  <menu id="primary_menu">
-    <section>
-      <item>
-        <attribute name="label" translatable="yes">_Keyboard Shortcuts</attribute>
-        <attribute name="action">app.shortcuts</attribute>
-      </item>
-      <item>
-        <attribute name="label" translatable="yes">_Help</attribute>
-        <attribute name="action">win.help</attribute>
-      </item>
-      <item>
-        <attribute name="label" translatable="yes">_About Clocks</attribute>
-        <attribute name="action">app.about</attribute>
-      </item>
-    </section>
-  </menu>
+  <!-- The primary menu has only the standard group -- Keyboard Shortcuts,
+       Help, About Clocks -- which the kit adds to it (the rulebook,
+       R23.2). -->
+  <menu id="primary_menu"/>
   <template class="AtomosClocksWindow" parent="AdwApplicationWindow">
     <property name="hide-on-close">True</property>
+    <property name="default-width">870</property>
+    <property name="default-height">690</property>
     <property name="width-request">360</property>
     <property name="height-request">294</property>
     <child>
@@ -29,6 +19,19 @@
         <condition>max-width: 600sp</condition>
         <setter object="switcher_bar" property="reveal">True</setter>
         <setter object="header_bar" property="title-widget"/>
+      </object>
+    </child>
+    <!-- Phone width: the narrow layout, and the stopwatch's time smaller,
+         which at its own size asks for more than 360 px and so widens every
+         face of the stack (the rulebook, R23.7). A window applies one
+         breakpoint, the last that matches, so this one repeats the narrow
+         one's setters. -->
+    <child>
+      <object class="AdwBreakpoint">
+        <condition>max-width: 400sp</condition>
+        <setter object="switcher_bar" property="reveal">True</setter>
+        <setter object="header_bar" property="title-widget"/>
+        <setter object="stopwatch" property="compact">True</setter>
       </object>
     </child>
     <child>

@@ -183,15 +183,6 @@ msgstr "Атауы"
 msgid "New Timer"
 msgstr "Жаңа таймер"
 
-msgid "_Keyboard Shortcuts"
-msgstr "П_ернетақта жарлықтары"
-
-msgid "_Help"
-msgstr "_Көмек"
-
-msgid "_About Clocks"
-msgstr "Сағаттар қолданбасы тур_алы"
-
 msgid "Clocks"
 msgstr "Сағаттар"
 
@@ -473,8 +464,63 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Baurzhan Muftakhidinov"
 
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "П_ернетақта жарлықтары"
+
+msgid "_Help"
+msgstr "_Көмек"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "Дүниежүзілік уақыттары үшін сағаттар, құрамында тағы оятқыш, секундтар өлшегіші және таймері бар"
+
+msgid "_About Clocks"
+msgstr "Сағаттар қолданбасы тур_алы"
 
 msgid "Print version information and exit"
 msgstr "Нұсқа ақпаратын шығару және шығу"
@@ -520,9 +566,6 @@ msgstr "Ж_алғастыру"
 msgid "_Clear"
 msgstr "_Тазарту"
 
-msgid "The manual could not be opened"
-msgstr ""
-
 msgctxt "shortcut window"
 msgid "General"
 msgstr "Жалпы"
@@ -538,6 +581,10 @@ msgstr "Мәзірді ашу"
 msgctxt "shortcut window"
 msgid "Keyboard Shortcuts"
 msgstr "Пернетақта жарлықтары"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Quit"
@@ -649,11 +696,17 @@ msgstr "Панельдің күйі"
 msgid "Current clock panel."
 msgstr "Ағымдағы сағат панелі."
 
-msgid "Window width and height"
-msgstr "Терезенің ені және биіктігі"
+msgid "Window width"
+msgstr ""
 
-msgid "Width and height of the window."
-msgstr "Терезенің ені және биіктігі."
+msgid "The width of the window, not maximized, when it was last closed; -1 for the window's own."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the window, not maximized, when it was last closed; -1 for the window's own."
+msgstr ""
 
 msgid "Window maximized"
 msgstr "Терезе максималды етілген"

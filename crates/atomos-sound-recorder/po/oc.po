@@ -10,6 +10,36 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
+#. The heading of a recording's settings. Its translations are those of
+#. upstream's heading of the shortcuts window's section of the same name.
+msgctxt "preferences"
+msgid "Recording"
+msgstr "Enregistrament"
+
+msgid "Preferred Format"
+msgstr "Format preferit"
+
+msgid "Vorbis"
+msgstr "Vorbis"
+
+msgid "Opus"
+msgstr "Opus"
+
+msgid "FLAC"
+msgstr "FLAC"
+
+msgid "MP3"
+msgstr "MP3"
+
+msgid "Audio Channel"
+msgstr "Canals àudio"
+
+msgid "Mono"
+msgstr "Mono"
+
+msgid "Stereo"
+msgstr "Esterèo"
+
 msgid "Resume Recording"
 msgstr "Reprendre l'enregistrament"
 
@@ -55,45 +85,14 @@ msgstr "Enregistrador de son"
 msgid "Record"
 msgstr "Enregistrar"
 
-msgctxt "shortcut window"
-msgid "Open menu"
-msgstr "Dobrir lo menú"
+msgid "Main Menu"
+msgstr ""
 
 msgid "Add Recordings"
 msgstr "Apondre d'enregistraments"
 
 msgid "Use the <b>Record</b> button to make sound recordings"
 msgstr "Utilizatz lo boton <b>Enregistrar</b> per far d'enregistraments"
-
-msgid "Preferred Format"
-msgstr "Format preferit"
-
-msgid "Vorbis"
-msgstr "Vorbis"
-
-msgid "Opus"
-msgstr "Opus"
-
-msgid "FLAC"
-msgstr "FLAC"
-
-msgid "MP3"
-msgstr "MP3"
-
-msgid "Audio Channel"
-msgstr "Canals àudio"
-
-msgid "Stereo"
-msgstr "Esterèo"
-
-msgid "Mono"
-msgstr "Mono"
-
-msgid "_Keyboard Shortcuts"
-msgstr "Acorchis de _clavièr"
-
-msgid "About Sound Recorder"
-msgstr "A prepaus de l'Enregistrador de son"
 
 msgid "Yesterday"
 msgstr "Ièr"
@@ -156,8 +155,63 @@ msgstr ""
 "Cédric Valmary (totenoc.eu).\n"
 "Quentin PAGÈS"
 
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "Acorchis de _clavièr"
+
+msgid "_Help"
+msgstr ""
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
 msgid "Record sound via the microphone and play it back"
 msgstr "Enregistrar lo son amb un microfòn e lo restituir"
+
+msgid "_About Sound Recorder"
+msgstr ""
 
 #. Translators: %s is the name of the recording that was deleted.
 msgid "\"%s\" deleted"
@@ -229,8 +283,24 @@ msgid "Delete"
 msgstr "Suprimir"
 
 msgctxt "shortcut window"
+msgid "Open menu"
+msgstr "Dobrir lo menú"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
 msgid "Keyboard shortcuts"
 msgstr "Acorchis clavièr"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Quit"
@@ -283,3 +353,21 @@ msgstr "Canals disponibles"
 
 msgid "Maps available channels. If there is not no mapping set, stereo channel will be used by default."
 msgstr "Junta amb los canals disponibles. Se cap de correspondéncia es pas definida, lo canal esterèo serà utilizat per defaut."
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

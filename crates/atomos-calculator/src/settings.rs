@@ -49,13 +49,12 @@ pub mod keys {
     pub const TARGET_UNITS: &str = "target-units";
     /// The bits of a number's mantissa, `i`.
     pub const PRECISION: &str = "precision";
-    /// Whether the window was maximised, `b`.
-    pub const WINDOW_MAXIMIZED: &str = "window-maximized";
-    /// The window's size, `(ii)`.
-    pub const WINDOW_SIZE: &str = "window-size";
+    // The window's size and whether it is maximised are the kit's keys
+    // (`atomos_desktop_kit::window_state`).
 }
 
-/// How a result is written (`NumberFormat`).
+/// How a result is written (`NumberFormat`): the preferences' Result
+/// Format, its rows in the enumeration's order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, glib::Enum)]
 #[enum_type(name = "AtomosCalculatorNumberFormat")]
 pub enum NumberFormat {
@@ -72,6 +71,31 @@ pub enum NumberFormat {
     /// Exponential with an exponent that is a multiple of three.
     #[enum_value(nick = "engineering")]
     Engineering,
+}
+
+impl NumberFormat {
+    /// The format at a position of the preferences' list; automatic past
+    /// the last.
+    #[must_use]
+    pub const fn at(position: u32) -> Self {
+        match position {
+            1 => Self::Fixed,
+            2 => Self::Scientific,
+            3 => Self::Engineering,
+            _ => Self::Automatic,
+        }
+    }
+
+    /// The format's position in the preferences' list.
+    #[must_use]
+    pub const fn position(self) -> u32 {
+        match self {
+            Self::Automatic => 0,
+            Self::Fixed => 1,
+            Self::Scientific => 2,
+            Self::Engineering => 3,
+        }
+    }
 }
 
 /// The mode of the window: which panel of keys it shows (`ButtonMode`).

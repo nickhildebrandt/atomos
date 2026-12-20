@@ -12,12 +12,13 @@
 
 use std::cmp::Ordering;
 
+use atomos_gettext::Message;
 use rug::Integer;
 
 use crate::budget::Budget;
 use crate::error::Error;
 use crate::number::Number;
-use crate::text::{self, Message};
+use crate::text;
 
 /// A bitwise operation of two digits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

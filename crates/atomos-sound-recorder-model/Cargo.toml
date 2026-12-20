@@ -9,9 +9,9 @@ rust-version.workspace = true
 description = "The Sound Recorder's model, without a screen: GNOME Sound Recorder's clock, ages, names, profiles, waveforms and the states of recording and playback ported, its waveform cache read and written"
 
 [dependencies]
-# The desktop's one printf-style filler of a message's placeholders, which
-# the program fills translations with too: Apache-licensed and GTK-free, so
-# the model stays free of GTK.
+# The desktop's one message type and its one printf-style filler of a
+# message's placeholders, which the program names and fills translations
+# with too: Apache-licensed and GTK-free, so the model stays free of GTK.
 atomos-gettext = { workspace = true }
 thiserror = { workspace = true }
 

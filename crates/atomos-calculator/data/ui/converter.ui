@@ -5,6 +5,13 @@
   <requires lib="gtk" version="4.18"/>
   <template class="AtomosCalculatorConverter" parent="GtkBox">
     <property name="orientation">vertical</property>
+    <!-- Upstream's 12px top padding, which a short window takes first
+         (`crate::gap`). -->
+    <child>
+      <object class="AtomosCalculatorGap">
+        <property name="height">12</property>
+      </object>
+    </child>
     <child>
       <object class="GtkDropDown" id="category_combo">
         <property name="halign">start</property>
@@ -74,6 +81,13 @@
             <property name="expression">
               <lookup name="name" type="AtomosCalculatorUnitItem"/>
             </property>
+          </object>
+        </child>
+        <!-- Upstream's 36px between the two values, which a short window
+             takes first (`crate::gap`). -->
+        <child>
+          <object class="AtomosCalculatorGap">
+            <property name="height">36</property>
           </object>
         </child>
         <child>

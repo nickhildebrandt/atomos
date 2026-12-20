@@ -2,6 +2,8 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- The window File Roller 44.8 builds in code (src/fr-window.c, fr_window_init and -->
 <!-- fr_window_construct), its menus from src/ui/gears-menu.ui and src/ui/menus.ui. -->
+<!-- The view items of the primary menu, View All Files, View as a Folder and Sidebar, -->
+<!-- stay in it until the View Options menu takes them (the rulebook, R23.2 and R23.4). -->
 <interface domain="atomos-archive-manager">
   <requires lib="gtk" version="4.18"/>
   <menu id="main_menu">
@@ -45,20 +47,8 @@
         <attribute name="action">win.view-sidebar</attribute>
       </item>
     </section>
-    <section>
-      <item>
-        <attribute name="label" translatable="yes">_Keyboard Shortcuts</attribute>
-        <attribute name="action">app.shortcuts</attribute>
-      </item>
-      <item>
-        <attribute name="label" translatable="yes">_Help</attribute>
-        <attribute name="action">app.help</attribute>
-      </item>
-      <item>
-        <attribute name="label" translatable="yes">_About Archive Manager</attribute>
-        <attribute name="action">app.about</attribute>
-      </item>
-    </section>
+    <!-- The standard group, Keyboard Shortcuts, Help and About, is the kit's, -->
+    <!-- added when the window is realized (the rulebook, R23.2). -->
   </menu>
   <menu id="add_menu">
     <section>

@@ -428,6 +428,25 @@ msgstr "गणनाको परिनाम"
 msgid "General"
 msgstr ""
 
+msgid "Result Format"
+msgstr "परिणाम ढाँचा"
+
+#. Translators: a result format, an item of the preferences' Result Format, shown without its access key; set result format to "automatic"; other possible options are "_Fixed", "_Scientific" and "_Engineering"
+msgid "_Automatic"
+msgstr "स्वचालित"
+
+#. Translators: a result format, an item of the preferences' Result Format, shown without its access key; set result format to "fixed"; other possible options are "_Automatic", "_Scientific" and "_Engineering"
+msgid "_Fixed"
+msgstr "स्थिर"
+
+#. Translators: a result format, an item of the preferences' Result Format, shown without its access key; set result format to "scientific"; other possible options are "_Fixed", "_Automatic" and "_Engineering"
+msgid "_Scientific"
+msgstr "वैज्ञानिक"
+
+#. Translators: a result format, an item of the preferences' Result Format, shown without its access key; set result format to "engineering"; other possible options are "_Fixed", "_Scientific" and "_Automatic"
+msgid "_Engineering"
+msgstr "इन्जिनियरिङ"
+
 msgid "Number of _Decimals"
 msgstr "दशमलव को सङ्ख्या"
 
@@ -607,37 +626,6 @@ msgstr "नयाँ सञ्झ्याल"
 
 msgid "_Clear History"
 msgstr "इतिहास खाली गर्नुहोस्"
-
-msgid "Result Format"
-msgstr "परिणाम ढाँचा"
-
-#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "automatic"; other possible options are "_Fixed", "_Scientific" and "_Engineering"
-msgid "_Automatic"
-msgstr "स्वचालित"
-
-#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "fixed"; other possible options are "_Automatic", "_Scientific" and "_Engineering"
-msgid "_Fixed"
-msgstr "स्थिर"
-
-#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "scientific"; other possible options are "_Fixed", "_Automatic" and "_Engineering"
-msgid "_Scientific"
-msgstr "वैज्ञानिक"
-
-#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "engineering"; other possible options are "_Fixed", "_Scientific" and "_Automatic"
-msgid "_Engineering"
-msgstr "इन्जिनियरिङ"
-
-msgid "_Preferences"
-msgstr ""
-
-msgid "_Keyboard Shortcuts"
-msgstr ""
-
-msgid "_Help"
-msgstr "_सहयोग"
-
-msgid "A_bout Calculator"
-msgstr ""
 
 msgid "Calculator"
 msgstr "गणकयन्त्र"
@@ -1962,6 +1950,61 @@ msgstr "कुञ्जीपाटी सर्टकट"
 msgid "translator-credits"
 msgstr "pawan chitrakar"
 
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr ""
+
+msgid "_Help"
+msgstr "_सहयोग"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "A_bout Calculator"
+msgstr ""
+
 msgid "Perform arithmetic, scientific or financial calculations"
 msgstr "अंकगणितीय, वैज्ञानिक वा आर्थिक गणनाहरू कार्यसम्पादन गर्नुहोस्"
 
@@ -2014,9 +2057,6 @@ msgstr "तपाईँ सबै खुला सञ्झ्यालहरू
 
 msgid "Close _All"
 msgstr "सबै बन्द गर्नुहोस्"
-
-msgid "The manual could not be opened"
-msgstr ""
 
 msgid "The calculation failed"
 msgstr ""
@@ -2330,14 +2370,20 @@ msgstr "आन्तरिक परिशुद्धता"
 msgid "The internal precision used with the MPFR library"
 msgstr "एमपीएफआर लाइब्रेरीसँग प्रयोग गरिएको आन्तरिक परिशुद्धता"
 
+msgid "Window width"
+msgstr ""
+
+msgid "Width of the last closed window."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "Height of the last closed window."
+msgstr ""
+
 msgid "Window maximized"
 msgstr "सञ्झ्यालको अधिकतम स्थिति"
 
 msgid "Whether the last closed window was maximized."
 msgstr "अन्तिम बन्द सञ्झ्याल लाई ठूलो पारिएको थियो या थिएन ।."
-
-msgid "Window size"
-msgstr "सञ्झ्याल साइज"
-
-msgid "Window size (width and height) of the last closed window."
-msgstr "अन्तिम बन्द सञ्झ्यालको सञ्झ्याल साइज (चौडाइ र उचाइ)।."

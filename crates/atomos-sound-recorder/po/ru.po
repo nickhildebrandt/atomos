@@ -10,6 +10,36 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
 
+#. The heading of a recording's settings. Its translations are those of
+#. upstream's heading of the shortcuts window's section of the same name.
+msgctxt "preferences"
+msgid "Recording"
+msgstr "Запись"
+
+msgid "Preferred Format"
+msgstr "Предпочтительный формат"
+
+msgid "Vorbis"
+msgstr "Vorbis"
+
+msgid "Opus"
+msgstr "Opus"
+
+msgid "FLAC"
+msgstr "FLAC"
+
+msgid "MP3"
+msgstr "MP3"
+
+msgid "Audio Channel"
+msgstr "Аудиоканал"
+
+msgid "Mono"
+msgstr "Моно"
+
+msgid "Stereo"
+msgstr "Стерео"
+
 msgid "Resume Recording"
 msgstr "Возобновить запись"
 
@@ -55,45 +85,14 @@ msgstr "Диктофон"
 msgid "Record"
 msgstr "Запись"
 
-msgctxt "shortcut window"
-msgid "Open menu"
-msgstr "Открыть меню"
+msgid "Main Menu"
+msgstr ""
 
 msgid "Add Recordings"
 msgstr "Добавить записи"
 
 msgid "Use the <b>Record</b> button to make sound recordings"
 msgstr "Используйте кнопку <b>Запись</b> для создания звуковых записей"
-
-msgid "Preferred Format"
-msgstr "Предпочтительный формат"
-
-msgid "Vorbis"
-msgstr "Vorbis"
-
-msgid "Opus"
-msgstr "Opus"
-
-msgid "FLAC"
-msgstr "FLAC"
-
-msgid "MP3"
-msgstr "MP3"
-
-msgid "Audio Channel"
-msgstr "Аудиоканал"
-
-msgid "Stereo"
-msgstr "Стерео"
-
-msgid "Mono"
-msgstr "Моно"
-
-msgid "_Keyboard Shortcuts"
-msgstr "_Комбинации клавиш"
-
-msgid "About Sound Recorder"
-msgstr "О приложении"
 
 msgid "Yesterday"
 msgstr "Вчера"
@@ -162,8 +161,63 @@ msgstr ""
 "Ser82-png, 2022-2024\n"
 "Давид Лапшин, 2022"
 
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Комбинации клавиш"
+
+msgid "_Help"
+msgstr ""
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
 msgid "Record sound via the microphone and play it back"
 msgstr "Запись звука с помощью микрофона и последующее его воспроизведение"
+
+msgid "_About Sound Recorder"
+msgstr ""
 
 #. Translators: %s is the name of the recording that was deleted.
 msgid "\"%s\" deleted"
@@ -235,8 +289,24 @@ msgid "Delete"
 msgstr "Удалить"
 
 msgctxt "shortcut window"
+msgid "Open menu"
+msgstr "Открыть меню"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
 msgid "Keyboard shortcuts"
 msgstr "Комбинации клавиш"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Quit"
@@ -289,3 +359,21 @@ msgstr "Доступные каналы"
 
 msgid "Maps available channels. If there is not no mapping set, stereo channel will be used by default."
 msgstr "Создаёт соответствие доступных каналов. Если соответствие отсутствует, по умолчанию будет использован режим стерео."
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

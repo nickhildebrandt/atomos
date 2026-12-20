@@ -1,0 +1,85 @@
+Dialog AtomosSoundRecorderPreferences [named]
+  Generic AdwBreakpointBin
+    Generic AdwFloatingSheet
+      Generic GtkWindowHandle
+      Generic AdwGizmo
+        Generic AdwBreakpointBin
+          Group AdwToastOverlay
+            Group AdwNavigationView
+              Group AdwNavigationPage [named]
+                Generic AdwBreakpointBin
+                  Group AdwToolbarView
+                    Group GtkStack
+                      TabPanel GtkStackPage
+                        Group AdwToolbarView
+                          Group AdwViewStack
+                            TabPanel AdwViewStackPage [named]
+                              Group AdwPreferencesPage [described]
+                                Generic GtkScrolledWindow
+                                  Generic GtkViewport
+                                    Group AdwClamp
+                                      Generic GtkBox
+                                        Group AdwPreferencesGroup
+                                          Generic GtkBox
+                                            Generic GtkBox
+                                              Generic GtkBox
+                                                Label GtkLabel "Recording" [named]
+                                            Generic GtkBox
+                                              List GtkListBox [named] [described]
+                                                ComboBox AdwComboRow [named] [described]
+                                                  Generic GtkBox
+                                                    Generic GtkBox
+                                                      Label GtkLabel "Preferred Format" [named]
+                                                    Generic GtkBox
+                                                      List GtkListView
+                                                        ListItem GtkListItemWidget
+                                                          Generic GtkBox
+                                                            Label GtkLabel "Opus" [named]
+                                                      Generic GtkBox
+                                                        Presentation GtkImage
+                                                ComboBox AdwComboRow [named] [described]
+                                                  Generic GtkBox
+                                                    Generic GtkBox
+                                                      Label GtkLabel "Audio Channel" [named]
+                                                    Generic GtkBox
+                                                      List GtkListView
+                                                        ListItem GtkListItemWidget
+                                                          Generic GtkBox
+                                                            Label GtkLabel "Stereo" [named]
+                                                      Generic GtkBox
+                                                        Presentation GtkImage
+                          Group GtkRevealer
+                            Generic GtkWindowHandle
+                              Generic GtkBox
+                          Group GtkRevealer
+                            Generic GtkWindowHandle
+                              Generic GtkBox
+                                Generic AdwViewSwitcherBar
+                                  Generic GtkActionBar
+                                    Group GtkRevealer
+                      TabPanel GtkStackPage
+                    Group GtkRevealer
+                      Generic GtkWindowHandle
+                        Generic GtkBox
+                          Group AdwHeaderBar
+                            Generic GtkWindowHandle
+                              Generic GtkCenterBox
+                                Generic AdwGizmo
+                                Generic AdwBin
+                                  Group GtkStack
+                                    TabPanel GtkStackPage
+                                      Group GtkStack
+                                        TabPanel GtkStackPage
+                                        TabPanel GtkStackPage
+                                          Generic AdwWindowTitle
+                                            Generic GtkBox
+                                              Label GtkLabel "Preferences" [named]
+                                    TabPanel GtkStackPage
+                                Generic AdwGizmo
+                                  Generic GtkBox
+                                    Group AdwSheetControls
+                                      Button GtkButton [named] [described]
+                                        Presentation GtkImage
+                    Group GtkRevealer
+                      Generic GtkWindowHandle
+                        Generic GtkBox

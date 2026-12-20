@@ -2,30 +2,138 @@
 
 //! What an app is, and the `adw::Application` made of it: the actions every
 //! app of the atomos Desktop has, with the keys the GNOME HIG gives them,
-//! and the app's stylesheet on every display it opens.
+//! the standard group of every window's primary menu, and the app's
+//! stylesheet on every display it opens (the desktop's rulebook, §7 and
+//! §23).
 
 use adw::prelude::*;
 
-use crate::{about, shortcuts, translation};
+use crate::shortcuts::{self, Shortcut};
+use crate::{about, help, menu, translation};
+
+/// A licence a program, its upstream or a library it links is conveyed
+/// under, by its SPDX identifier, with the text Debian's `base-files`
+/// installs on every machine: a person reads it offline (GPL-3.0 §0's
+/// "Appropriate Legal Notices").
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Licence {
+    /// `GPL-2.0-or-later`.
+    Gpl2OrLater,
+    /// `GPL-3.0-or-later`.
+    Gpl3OrLater,
+    /// `LGPL-2.0-or-later`, the GNU Library General Public License.
+    Lgpl2OrLater,
+    /// `LGPL-2.1-or-later`.
+    Lgpl21OrLater,
+    /// `LGPL-3.0-or-later`.
+    Lgpl3OrLater,
+    /// `Apache-2.0`.
+    Apache20,
+}
+
+/// Where Debian's `base-files` installs the common licences' texts.
+pub const COMMON_LICENCES: &str = "/usr/share/common-licenses";
+
+impl Licence {
+    /// Its SPDX identifier.
+    #[must_use]
+    pub const fn spdx(self) -> &'static str {
+        match self {
+            Self::Gpl2OrLater => "GPL-2.0-or-later",
+            Self::Gpl3OrLater => "GPL-3.0-or-later",
+            Self::Lgpl2OrLater => "LGPL-2.0-or-later",
+            Self::Lgpl21OrLater => "LGPL-2.1-or-later",
+            Self::Lgpl3OrLater => "LGPL-3.0-or-later",
+            Self::Apache20 => "Apache-2.0",
+        }
+    }
+
+    /// The name of its text's file under [`COMMON_LICENCES`].
+    #[must_use]
+    pub const fn file(self) -> &'static str {
+        match self {
+            Self::Gpl2OrLater => "GPL-2",
+            Self::Gpl3OrLater => "GPL-3",
+            Self::Lgpl2OrLater => "LGPL-2",
+            Self::Lgpl21OrLater => "LGPL-2.1",
+            Self::Lgpl3OrLater => "LGPL-3",
+            Self::Apache20 => "Apache-2.0",
+        }
+    }
+
+    /// The `file://` URI of its text on the machine.
+    #[must_use]
+    pub fn uri(self) -> String {
+        format!("file://{COMMON_LICENCES}/{}", self.file())
+    }
+
+    /// Its name, a message of the kit's (`translation::MESSAGES`): the
+    /// words GTK's and libadwaita's about dialogs name it by.
+    #[must_use]
+    pub const fn name(self) -> atomos_gettext::Message {
+        match self {
+            Self::Gpl2OrLater => translation::GPL_2,
+            Self::Gpl3OrLater => translation::GPL_3,
+            Self::Lgpl2OrLater => translation::LGPL_2,
+            Self::Lgpl21OrLater => translation::LGPL_2_1,
+            Self::Lgpl3OrLater => translation::LGPL_3,
+            Self::Apache20 => translation::APACHE_2,
+        }
+    }
+}
 
 /// The upstream project an app ports, as its about dialog names it
-/// (decision 0103).
+/// (decision 0103; the desktop's rulebook, R23.12).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Origin {
     /// The project's name: `GNOME Calculator`.
     pub project: &'static str,
     /// The version ported: `51.1`.
     pub version: &'static str,
-    /// Where the project lives.
-    pub website: &'static str,
-    /// Its copyright line, as upstream writes it.
+    /// Its copyright line, as upstream writes it, as text: the kit
+    /// escapes it for the about dialog, which reads it as markup.
     pub copyright: &'static str,
-    /// Its licence.
-    pub licence: gtk::License,
+    /// Its authors, as upstream's own about dialog lists them.
+    pub authors: &'static [&'static str],
+    /// The licence upstream conveys it under; the port takes it under its
+    /// "or later" where it is an older GPL (`ATTRIBUTION.md`).
+    pub licence: Licence,
 }
 
-/// What an app is.
+/// A library an app links beyond those every app links ([`TOOLKIT`]), named in its about dialog's legal notices.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Library {
+    /// Its name: `MPFR`.
+    pub name: &'static str,
+    /// The Debian package that installs it, whose copyright file
+    /// (`/usr/share/doc/<package>/copyright`) names its authors and
+    /// licences: `libmpfr6`.
+    pub package: &'static str,
+}
+
+/// The libraries every app of the atomos Desktop links: GTK and
+/// libadwaita, GLib, and Graphene, whose geometry gtk-rs links directly.
+pub const TOOLKIT: [Library; 4] = [
+    Library {
+        name: "GTK",
+        package: "libgtk-4-1",
+    },
+    Library {
+        name: "libadwaita",
+        package: "libadwaita-1-0",
+    },
+    Library {
+        name: "GLib",
+        package: "libglib2.0-0t64",
+    },
+    Library {
+        name: "Graphene",
+        package: "libgraphene-1.0-0",
+    },
+];
+
+/// What an app is.
+#[derive(Debug, Clone, Copy)]
 pub struct Program {
     /// Its application identifier, under atomos's namespace (Q-417):
     /// `de.ts13.atomos.Calculator`. It names the app on the bus, its
@@ -35,45 +143,88 @@ pub struct Program {
     pub name: &'static str,
     /// One sentence of what it does, untranslated: a message of its domain.
     pub summary: &'static str,
+    /// The primary menu's item that shows the about dialog, with its access
+    /// key, untranslated: a message of its domain (`A_bout Calculator`).
+    pub about: &'static str,
     /// Its translation domain (`atomos-calculator`).
     pub domain: &'static str,
     /// Its stylesheet, compiled in: what libadwaita does not draw.
     pub stylesheet: &'static str,
     /// Its own licence.
-    pub licence: gtk::License,
+    pub licence: Licence,
     /// What it ports.
     pub origin: Origin,
+    /// The libraries it links beyond [`TOOLKIT`].
+    pub libraries: &'static [Library],
+    /// Its page of the manual, from the manual's root and without the
+    /// extension: `desktop/calculator` (R23.11).
+    pub manual: &'static str,
+    /// What `app.preferences` shows over the window it is given, where the
+    /// app has settings a person changes (R23.10); none where it has none.
+    pub preferences: Option<fn(&gtk::Window)>,
+    /// The action Ctrl+W activates (R7.1, R23.3): [`CLOSE_WINDOW`] where a
+    /// window holds one document; a tabbed app's own action, which closes
+    /// the selected tab and the window with its last -- GTK's
+    /// `window.close` is also the title bar's close button, and so not
+    /// the app's to change.
+    pub close: &'static str,
+    /// Its keys: one table the accelerators are set from and the shortcuts
+    /// dialog is built from (R7.3).
+    pub keys: &'static [Shortcut],
 }
 
 /// Where the C library finds an app's translations in an image: its default
 /// directory, said so that a test can name another.
 pub const LOCALE_DIRECTORY: &str = "/usr/share/locale";
 
-/// The keys every app gives its common actions (the GNOME HIG, "Keyboard"):
-/// quit, close the window, show the shortcuts.
-pub const COMMON_KEYS: [(&str, &str); 3] = [
+/// GTK's action that closes a window through its close request: what
+/// Ctrl+W activates in an app without tabs ([`Program::close`]).
+pub const CLOSE_WINDOW: &str = "window.close";
+
+/// The keys every app gives its common actions (the GNOME HIG, "Keyboard";
+/// the desktop's rulebook, R7.1 and R23.9) -- quit, show the shortcuts, open
+/// the manual -- and closing, preferences: [`Program::common_keys`].
+const COMMON_KEYS: [(&str, &str); 3] = [
     ("app.quit", "<Control>q"),
-    ("window.close", "<Control>w"),
     ("app.shortcuts", "<Control>question"),
+    ("app.help", "F1"),
 ];
 
+/// The key of [`Program::close`].
+const CLOSE_KEY: &str = "<Control>w";
+
+/// The key of `app.preferences`, where the app has preferences.
+const PREFERENCES_KEY: (&str, &str) = ("app.preferences", "<Control>comma");
+
+impl Program {
+    /// The actions every app of this kind has, each with its key: quit,
+    /// close the window or tab, show the shortcuts, open the manual, and
+    /// show the preferences where the app has any. The application sets
+    /// them after its table ([`application`]); its table lists them, which
+    /// the test kit's key check holds it to.
+    #[must_use]
+    pub fn common_keys(&self) -> Vec<(&'static str, &'static str)> {
+        let mut keys = COMMON_KEYS.to_vec();
+        keys.insert(1, (self.close, CLOSE_KEY));
+        keys.extend(self.preferences.map(|_| PREFERENCES_KEY));
+        keys
+    }
+}
+
 /// The application of `program`, with the actions every app has --
-/// `app.quit`, `app.about`, `app.shortcuts` (showing `sections`) and GTK's
-/// own `window.close` -- and their keys, and the program's stylesheet put on
-/// the display when it starts. The program's window is its own to make, in
-/// `activate`.
+/// `app.quit`, `app.about`, `app.shortcuts`, `app.help`, `app.preferences`
+/// where it has preferences, and the program's close action -- and their keys,
+/// the keys of its table, the standard group of its primary menu added to
+/// every window it opens before the window is first drawn, and its stylesheet put on the display when it
+/// starts. The program's window is its own to make, in `activate`.
 #[must_use]
-pub fn application(
-    program: &'static Program,
-    flags: gio::ApplicationFlags,
-    sections: fn() -> Vec<shortcuts::Section>,
-) -> adw::Application {
+pub fn application(program: &'static Program, flags: gio::ApplicationFlags) -> adw::Application {
     let application = adw::Application::builder()
         .application_id(program.identifier)
         .flags(flags)
         .build();
     let quit = gio::ActionEntry::builder("quit")
-        .activate(|application: &adw::Application, _, _| application.quit())
+        .activate(|application: &adw::Application, _, _| quit(application))
         .build();
     let about = gio::ActionEntry::builder("about")
         .activate(move |application: &adw::Application, _, _| {
@@ -83,16 +234,70 @@ pub fn application(
     let keys = gio::ActionEntry::builder("shortcuts")
         .activate(move |application: &adw::Application, _, _| {
             let title = translation::text(program.domain, translation::SHORTCUTS);
-            shortcuts::dialog(&title, &sections(), application)
-                .present(application.active_window().as_ref());
+            shortcuts::dialog(
+                &title,
+                &shortcuts::sections(program.domain, program.keys),
+                application,
+            )
+            .present(application.active_window().as_ref());
         })
         .build();
-    application.add_action_entries([quit, about, keys]);
-    for (action, key) in COMMON_KEYS {
+    let manual = gio::ActionEntry::builder("help")
+        .activate(move |application: &adw::Application, _, _| {
+            help::open(application.active_window().as_ref(), program);
+        })
+        .build();
+    application.add_action_entries([quit, about, keys, manual]);
+    if let Some(shown) = program.preferences {
+        let preferences = gio::ActionEntry::builder("preferences")
+            .activate(move |application: &adw::Application, _, _| {
+                if let Some(window) = application.active_window() {
+                    shown(&window);
+                }
+            })
+            .build();
+        application.add_action_entries([preferences]);
+    }
+    // The table's keys first, the common ones after: no table can take a
+    // common action's key away (R7.1).
+    shortcuts::set(&application, program.keys);
+    for (action, key) in program.common_keys() {
         application.set_accels_for_action(action, &[key]);
     }
+    // A window's content may be set after it joins the application: its
+    // menu is completed when it is realized, before its first frame.
+    application.connect_window_added(move |_, window| {
+        window.connect_realize(move |window| menu::complete(window, program));
+    });
     application.connect_startup(move |_| styled(program));
     application
+}
+
+/// Quits as the HIG asks of `app.quit`: every window is closed through its
+/// close request -- so that it saves what it keeps, and may ask first --
+/// and the application ends where none is left shown (the desktop's
+/// rulebook, R7.1). A window that refuses to close keeps it running.
+///
+/// The dialogs over a window are closed first, the top one first:
+/// libadwaita hands a window's close request to the dialog over it, which
+/// would keep the window, and a question a window asks before it closes is
+/// asked again by its close request.
+pub fn quit(application: &adw::Application) {
+    for window in application.windows() {
+        if let Some(window) = window.downcast_ref::<adw::ApplicationWindow>() {
+            let dialogs: Vec<adw::Dialog> =
+                window.dialogs().iter::<adw::Dialog>().flatten().collect();
+            dialogs.iter().rev().for_each(adw::Dialog::force_close);
+        }
+        window.close();
+    }
+    if application
+        .windows()
+        .iter()
+        .all(|window| !window.is_visible())
+    {
+        application.quit();
+    }
 }
 
 /// The kit's own stylesheet: what the widgets it draws need of libadwaita

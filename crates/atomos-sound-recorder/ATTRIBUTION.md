@@ -24,8 +24,10 @@ product is "Sound Recorder" of the atomos Desktop.
 - The translations: the translators named in the header of each upstream
   `po/*.po`, of `main` and of 43.beta.
 
-The about dialog states the whole as "© 2013–2026 The Sound Recorder
-authors".
+The about dialog (the kit's) credits upstream's developers and artists as
+upstream's own dialog lists them, without their addresses, under "Authors
+of GNOME Sound Recorder", and names upstream's copyright as that dialog
+states it, its licence (GPL-2.0-or-later) and the port's.
 
 ## Licence
 
@@ -57,11 +59,14 @@ GPL-3.0-or-later with the rest.
   carries its own `ATTRIBUTION.md`.
 - **Interface definitions**: `data/ui/window.ui`, `recorder.ui` and
   `row.ui`, rewritten as `data/ui/window.ui`, `recorder_page.ui` and
-  `row.ui` for the port's widgets.
+  `row.ui` for the port's widgets; the main menu's Format and Channel
+  submenus, rewritten as the preferences, `data/ui/preferences.ui`, in
+  their words.
 - **Assets**: the stylesheet `data/style.css`; the app icons
   `app.drey.Vocalis.svg` and `app.drey.Vocalis-symbolic.svg`, renamed for
   the port's application ID, under `data/icons/`.
-- **Data**: the settings schema (its two keys that something reads), the
+- **Data**: the settings schema (its two keys that something reads; the
+  window's size and maximised state are the kit's keys, not upstream's), the
   desktop entry and the AppStream metainfo, in `data/`.
 - **Translations**: upstream's `po/*.po` of `main` and of 43.beta, whose
   messages this crate's `po/` keeps by (context, msgid).

@@ -1,0 +1,66 @@
+---
+type: overview
+area: desktop
+---
+
+# The atomos Desktop
+
+The atomos Desktop is the desktop of atomos's graphical images. Its apps are
+GNOME's apps rewritten in Rust, on GTK 4 and libadwaita, GNOME's own
+toolkit and its library of adaptive widgets. They look and behave as
+GNOME's do: the same windows, the same controls, the same keys. What
+changed is underneath: each app is written in a memory-safe language, and
+bugs and weaknesses of the original are fixed.
+
+This part has a page for each app:
+
+| App | What it does |
+| --- | --- |
+| [Calculator](calculator.md) | Calculates, converts units and works in other number bases |
+| [Clocks](clocks.md) | Shows the time in other places, rings alarms, measures time |
+| [Sound Recorder](sound-recorder.md) | Records from the microphone and plays the recordings back |
+| [Archive Manager](archive-manager.md) | Opens, makes and extracts archives such as ZIP and tar files |
+
+## What every app has
+
+Every app has a **main menu** in its header bar, the bar at the top of the
+window, and F10 opens it. It always holds:
+
+- **Keyboard Shortcuts**, which lists every key the app has, also opened
+  with Ctrl+?.
+- **Help**, which opens the app's page of this manual, also opened with F1.
+- **About**, which names the app, its version and its licence, and the
+  GNOME app it is rewritten from.
+
+An app that has settings has **Preferences** in its main menu too, opened
+with Ctrl+, (Ctrl and the comma). An app without settings has no
+Preferences.
+
+Two keys close things:
+
+| Keys | Action |
+| --- | --- |
+| Ctrl+W | Closes the window, or in an app with tabs, the current tab |
+| Ctrl+Q | Quits the app, with all its windows |
+
+## The manual offline
+
+Help opens the copy of this manual that is installed on the machine, in
+your web browser. It needs no network connection, and it opens at the
+page of the app it was asked from.
+
+## Windows of every size
+
+Every window works down to 360 by 294 pixels, the size of a phone's
+screen, and rearranges its contents at three widths, so that the same app
+fits a phone, a narrow window beside another and a whole screen.
+
+## The look comes from the system
+
+The colour scheme, light or dark, the high-contrast style and the accent
+colour are the system's settings. Every app follows them as they change,
+and no app has a setting of its own for them.
+
+## Related
+
+- [What is atomos](../overview/what-is-atomos.md)

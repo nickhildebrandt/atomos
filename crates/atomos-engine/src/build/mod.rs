@@ -303,6 +303,21 @@ pub enum Error {
     )]
     Ingress(bool),
 
+    /// The atomos Manual could not be laid where every app's Help opens
+    /// it (M12.16).
+    #[error("laying the atomos Manual into the image, where Help opens it: {0}")]
+    ManualLaid(Box<rootfs::Error>),
+
+    /// The configuration has a desktop session and the build was handed no
+    /// atomos Manual for it, or the build was handed one for a configuration
+    /// that has none (Q-465).
+    #[error(
+        "the configuration {}, and the build was handed {}",
+        if *.0 { "has a desktop session" } else { "has no desktop session" },
+        if *.0 { "no atomos Manual for it" } else { "the atomos Manual for it" }
+    )]
+    Manual(bool),
+
     /// The configuration keeps its domain by `DynDNS` and the build was handed
     /// no `atomos-dyndns` to keep it with, or the build was handed one for a
     /// configuration that does not.
@@ -370,6 +385,9 @@ pub struct Delivery<'a> {
     /// program, for a machine with an interface to attach it to (decision
     /// 0086).
     pub ingress: Option<&'a [u8]>,
+    /// The atomos Manual's HTML, for a machine with a desktop session, where
+    /// every app's Help opens its page (M12.16, Q-465).
+    pub manual: Option<&'a crate::manual::Manual>,
     /// The vault and the keyring, for a configuration whose vault opens at boot
     /// (Q-115).
     pub vault: Option<deliver::Vaulted<'a>>,
@@ -425,6 +443,7 @@ impl std::fmt::Debug for Delivery<'_> {
                 "ingress",
                 &format_args!("{} bytes", self.ingress.map_or(0, <[u8]>::len)),
             )
+            .field("manual", &self.manual)
             .field("vault", &self.vault)
             .field("prover", &self.prover.is_some())
             .field("members", &self.members)
@@ -1153,7 +1172,8 @@ fn codename(rootfs: &Rootfs) -> String {
 /// `atomos-pools`, for a machine with a pool, `atomos-update`, for one an
 /// administrator pushes versions to, `atomos-feeds`, for one that fetches
 /// feeds, `atomos-ingress`, for one with an interface to attach the XDP program
-/// to, and the vault and the keyring, for a vault that opens at boot.
+/// to, the atomos Manual, for one with a desktop session, and the vault and
+/// the keyring, for a vault that opens at boot.
 fn fit_out(
     config: &Config,
     rootfs: &mut Rootfs,
@@ -1164,6 +1184,7 @@ fn fit_out(
     crate::updater::written(config, rootfs, delivery.update)?;
     crate::fetcher::written(config, rootfs, delivery.threats)?;
     crate::ingress::written(config, rootfs, delivery.ingress)?;
+    crate::manual::written(config, rootfs, delivery.manual)?;
     match (delivery.vault, at.vault) {
         (Some(vaulted), Some(stage)) => progress::stage(delivery.progress, stage, || {
             fit_the_vault(config, rootfs, vaulted)

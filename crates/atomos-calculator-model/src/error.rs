@@ -12,7 +12,9 @@
 
 use std::ops::Range;
 
-use crate::text::{self, Message, Text};
+use atomos_gettext::Message;
+
+use crate::text::{self, Text};
 
 /// What kind of failure an evaluation ended in (upstream's `ErrorCode`,
 /// without the currencies' `UNKNOWN_RATE`).
@@ -78,7 +80,7 @@ impl Error {
     pub fn mathematical(message: Message) -> Self {
         Self {
             kind: Kind::Mathematical,
-            text: message.text(),
+            text: Text::of(message),
             span: None,
         }
     }
@@ -99,7 +101,7 @@ impl Error {
     pub fn malformed() -> Self {
         Self {
             kind: Kind::Invalid,
-            text: text::MALFORMED_EXPRESSION.text(),
+            text: Text::of(text::MALFORMED_EXPRESSION),
             span: None,
         }
     }
