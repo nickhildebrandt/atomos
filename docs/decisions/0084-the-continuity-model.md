@@ -10,6 +10,18 @@ derived), [0058](0058-the-backup-role.md) · **Research:**
 atomos-coordination `research/continuity-model.md` · **Paragraphs:** §12,
 §14
 
+> **Amended 2026-12-20** by [decision 0127](0127-volumes-replicated-by-atomos.md)
+> (reconciliation R-44, R-51): **no synchronous replication across sites**
+> -- the option below is struck (the owner, voice 2026-12-20 about 03:35 to
+> 03:50, F10: "no synchronous variant", only an asynchronous standby that
+> can take over; roadmap M5.39 dropped). **Ceph is gone** (owner,
+> 2026-12-18, confirmed by voice 2026-12-20; roadmap M5.10): rbd-mirror's
+> snapshot mirroring and Ceph's stretch mode describe nothing atomos has;
+> across sites the standby is CloudNativePG's replica cluster, atomos S3's
+> bucket replication and atomos's own incremental raw sends of the volumes
+> that do not replicate themselves (0127). The text below stays for its
+> reasons.
+
 ## Context
 
 Q-361 decided how several sites work and M5.23 sketched recovery

@@ -8,6 +8,32 @@ M8.13 and [0065](0065-the-signed-pcr-policy.md), which struck the PIN ·
 **Research:** atomos-coordination `research/config-language-audit.md` §5 ·
 **Paragraphs:** §12, §14
 
+> **Amended 2026-12-20** (reconciliation R-38; Q-585): **the PIN follows
+> the place.** The owner, voice, the night of 2026-12-18, read back and
+> confirmed ("Unlocking FINAL"): "The PIN follows exposure. `open` devices
+> (laptops, publicly reachable) get TPM + PIN; `restricted`/`controlled`
+> devices (server room, office with access control) use TPM alone.
+> Running an open device without the PIN needs an acknowledgement" -- and
+> the place is the user's to set for every device, servers included, as
+> `physical_access` in the image's entry; machines at different places are
+> different images. Each person's data opens at that person's login; the
+> machine's data opens with the TPM, and the PIN where the place is
+> `open`. So, below: "never the default" no longer holds -- TPM and PIN is
+> the standard where `open`, never written, and going without it is the
+> one written weakening `vault.pin: false`, acknowledged
+> (`vault-opens-without-pin`); the choice `unlock: tpm | tpm_and_pin` goes;
+> **an absent `physical_access` is refused**, not "assumed open", and
+> `atomos init` asks for it (storage-design §17.2 question 3c, answered as
+> recommended 2026-12-18 about 18:50); a foreign hypervisor's image at an
+> `open` place gets the PIN as the standard, which reinterprets Q-432's
+> "offered, never required". Dropped the same night: the field router's
+> degraded path at the prompt, the one-shot restart unlock (a PIN machine
+> needs the PIN typed at every start; its updates are staged for a
+> person's restart), and FIDO2 for persons' data. A remote restart of a PIN
+> machine is a signed act only with the acknowledgement
+> `restart-awaits-pin` (question 3a). The design is research
+> `storage-design.md` §7; roadmap M8.21 builds it.
+
 ## Context
 
 Every machine's vault opens by its TPM (decision 0063), so a machine starts

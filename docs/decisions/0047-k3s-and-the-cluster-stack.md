@@ -5,6 +5,26 @@
 
 **Superseded 2026-12-16 (owner, voice), in what it says of PostgreSQL:** the native PostgreSQL module is removed; PostgreSQL runs only through CloudNativePG in k3s (Q-362, roadmap M5.9).
 
+**Amended 2026-12-20** (reconciliation R-44; the table below keeps its old
+rows, with the reasons they had): **distributed storage** -- Ceph through
+Rook is dropped entirely (owner, 2026-12-18 about 18:00, confirmed by voice
+2026-12-20 about 02:15; roadmap M5.10): high availability lies in the
+applications, and the volumes that do not replicate themselves are
+replicated by atomos ([decision 0127](0127-volumes-replicated-by-atomos.md));
+**telemetry agent** -- no OpenTelemetry Collector on the host: telemetry is
+folded into `atomos-node`, one agent per device (Q-366, owner, voice
+2026-12-12), which ships the journal itself ([decision
+0122](0122-the-journal-shipped-by-atomos-node.md)); **virtual addresses** --
+keepalived is not used: VRRP is the atomos Network Manager's own engine
+(roadmap M21.11; the coordinator's choice of 2026-12-20 recorded in
+[decision 0128](0128-a-router-pair-shares-its-leases-through-kea.md));
+**time** -- chrony goes: the owner, voice 2026-12-20 about 22:12
+(reconciliation R-110, Q-632), adopts ntpd-rs -- Rust, an NTS client and server,
+audited, in Debian trixie at 1.4 -- as adopted code in atomos's tree,
+trimmed to what atomos needs, hardened and shipped with atomos; the part
+that sets the clock is a small process confined apart (the owner,
+2026-12-12), which also ends chrony's dependency on the keyring.
+
 ## Context
 
 Round 16 makes clusters and high availability a core idea of atomos, and adds

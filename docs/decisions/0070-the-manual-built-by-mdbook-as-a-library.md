@@ -6,6 +6,14 @@ the implementation of roadmap M14.4 under the documentation design
 decided by the coordinator); the licence exception it needs waits for
 Q-407 · **Paragraphs:** §4, §5, §8, §8a, §11
 
+> **Amended 2026-12-20** (reconciliation R-50): **Q-407 is answered** --
+> (a), by the owner's voice, 2026-12-13: mdBook builds the manual, and the
+> published manual carries mdBook's MPL-2.0 files and Font Awesome's
+> CC-BY-4.0 icons, the crates fenced to `atomos-xtask` by `deny.toml`'s
+> `bans`, no shipped program linking any of them, with a page of
+> third-party notices; the HTML manual also ships offline in the Debian
+> package. The licence exception no longer waits.
+
 ## Context
 
 The manual is the user's documentation, beside the brain in `docs/`, which

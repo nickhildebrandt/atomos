@@ -12,6 +12,32 @@ machine has an ESP of its own · **Paragraphs:** §3, §12a, §12c, §13, §15
 
 **Superseded 2026-12-16 (owner, voice), in what it says of PostgreSQL:** the native PostgreSQL module is removed; PostgreSQL runs only through CloudNativePG in k3s (Q-362, roadmap M5.9).
 
+> **Amended 2026-12-20** (reconciliation R-38, R-39, R-44; Q-585, the
+> owner's decisions of the night of 2026-12-18 and of 2026-12-20). The text
+> below stays for its reasons; these parts no longer hold:
+> - **The pool is created by atomos Setup, not at the first start.** Q-370
+>   amended, voice 2026-12-18, read back and confirmed: "The installer
+>   creates the pools, on the device and with the device's own key ...
+>   There is no separate 'first start' step afterwards"; every image
+>   carries the installer but the VM images of atomos's own VMs, whose
+>   pools their host creates; "No separate installer image that wraps an
+>   image." CONTRIBUTING §15's twelfth exception (pool creation at the
+>   first start) goes with the creation path (roadmap M8.24). The running
+>   system only imports.
+> - **"Every disk keeps its ESP in front (0003)"**: every disk of the boot
+>   set, and only those (0003 as amended); a data-only disk is a pool
+>   member with no boot region.
+> - **Ceph is gone** (owner, 2026-12-18, confirmed 2026-12-20, roadmap
+>   M5.10): "an image whose data is all on Ceph" describes nothing; an
+>   image needs no ZFS when it is stateless. The encryption of Ceph's
+>   volumes decided on 2026-12-18 (LUKS2 at the client) went with Ceph.
+> - **The early key's halt**: a key that does not open no longer halts the
+>   machine; it keeps running without secrets and raises an alarm (Q-499,
+>   owner, voice 2026-12-16), for machines whose place needs no PIN. Under
+>   the PIN (Q-585) the early key opens with the TPM and the PIN where the
+>   place is `open`; the passphrase and the hypervisor's credential named
+>   below went already with 0063.
+
 ## Context
 
 Every pool atomos made was Btrfs: a mirror (`raid1`) across two disks, its

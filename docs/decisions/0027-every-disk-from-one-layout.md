@@ -4,6 +4,17 @@
 **Status:** accepted (Q-085, Q-110)
 **Paragraphs:** §4, §7, §13, §14
 
+> **Superseded in part** (marked 2026-12-20, reconciliation R-53): **one
+> image for every hypervisor** -- the owner, voice 2026-12-13 (Q-427):
+> always the one sparse raw image of 2026-12-06, no output format per
+> hypervisor; VMware reads the same raw file through a flat-VMDK
+> descriptor beside it (roadmap M11.7, M11.12). The stream-optimised
+> `vmdk` and the fixed `vhd` writers below are output formats Q-427 takes
+> away. The ESP-only `raw` of a machine that is not virtual and `atomos
+> write-image` went by [decision
+> 0133](0133-the-installer-lays-out-the-disk-s-own-sectors.md), as the
+> Consequences say.
+
 ## Context
 
 A build wrote one file: the UKI, or for `target: vm` a qcow2 disk. The owner

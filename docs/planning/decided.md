@@ -67,6 +67,8 @@ The entries below were answered 2026-10-10.
 
 ## Q-115 — The vault at boot
 
+**Changed since** (reconciliation R-52, 2026-12-20): point 1 no longer holds as written. The seal is made under a signed PCR policy, re-signed for each image rather than sealed again from the open vault at every update ([decision 0065](../decisions/0065-the-signed-pcr-policy.md)); every machine has a TPM and every project its keys ([Q-405](../QUESTIONS.md#settled)); and atomos's own TPM code is planned as `atomos-tpm` (roadmap M18.4), so "no TPM code of atomos's own" is withdrawn. The vault is encrypted per administrator, with no passphrase ([Q-350](../QUESTIONS.md#settled)), so point 2's `password` asks nothing of a vault; how a machine is unlocked is the owner's final decision of 2026-12-18 ([Q-585](../QUESTIONS.md#settled)). Points 3 and 4 stand.
+
 **Built:** the early unit and `atomos-keyring` holding the open vault (points 2
 and 3, by the passphrase and by a VM's hypervisor credential — [decision
 0031](../decisions/0031-the-vault-opened-at-boot.md)), and NetworkManager's two
@@ -143,24 +145,6 @@ fail on it unawares.
 
 ---
 
-The entries below were answered 2026-10-16.
-
-## Q-128 — The runtime vault, and the host keys
-
-**Built:** the runtime vault in a subvolume of its own on the first pool, its
-key derived with HKDF from the build-time vault's master key — [decision
-0033](../decisions/0033-the-runtime-vault.md) — and the host key, Ed25519 alone,
-made by Debian's `sshd-keygen` on the first boot, kept by the keyring and given to
-`sshd` as a systemd credential through the keyring's socket, Debian's unit
-untouched — [`ssh`](../modules/ssh.md) — and the machine id, on the ESP
-(Q-130).
-
-The machine id is not in the vault: it is no secret, and systemd wants it
-before anything of atomos's runs. Q-128 put it on the pool; [Q-130](#q-130--the-machine-id-beside-the-pool-on-the-esp)
-moved it, deliberately, **beside the pool, on the ESP**.
-
----
-
 The entries below were answered 2026-10-17.
 
 ## Q-130 — The machine ID, beside the pool on the ESP
@@ -184,9 +168,11 @@ works the same on a machine whose pool is encrypted.
   no secret, so a FAT file is no loss.
 - **Q-128's "on the pool" becomes "beside the pool, on the ESP"** — said
   deliberately, by the owner. [The first boot](the-first-boot.md) step 1 and
-  the Q-128 entry above say so.
+  [Q-128's row](../QUESTIONS.md#settled) say so.
 
 ## Q-131 — An encrypted first pool opens with a derived key
+
+**Built and amended** (reconciliation R-52, 2026-12-20): the pools are ZFS and made with ZFS's own encryption ([decision 0054](../decisions/0054-zfs-the-one-filesystem.md), roadmap M19.4); the early key of [Q-399](../QUESTIONS.md#settled) encrypts the runtime vault's and the journal's datasets, and [Q-370](../QUESTIONS.md#settled), as the owner amended it on 2026-12-18, has atomos Setup create the pools at installation.
 
 **Way a.** An encrypted pool's key is derived from the vault's master key with
 HKDF, under a label of its own per pool (`atomos pool <name>`), as the runtime
@@ -197,6 +183,8 @@ image built from the same vault file opens the pool; a vault made anew
 to a new vault is the updater's.
 
 ## Q-132 — How WireGuard and the exposure block are written
+
+**Superseded in part, further** (reconciliation R-52, 2026-12-20): 2a, the `exposure` block, is gone with [Q-336](../QUESTIONS.md#settled) and the reverse proxy it named (M1.6); 3a's `atomos vault wireguard` is gone with M3.5 -- the build makes a WireGuard key, and `atomos vault rotate` makes it anew ([the command](../cli.md#atomos-vault-verb-config)); a peer atomos does not build is a runtime device of the device directory ([Q-487](../QUESTIONS.md#settled)). 1a stands.
 
 **Superseded in part by Q-336 (2026-12-10):** "nothing but WireGuard is
 reached from the internet" no longer holds. The network the internet reaches
@@ -280,6 +268,8 @@ there is Q-161's.
 
 ## Q-134 — The internal CA, and client certificates
 
+**And** (reconciliation R-52, 2026-12-20): the Built line's proxy is gone with [Q-314](../QUESTIONS.md#settled) (M1.6), and `atomos vault ca` with M3.5 (`atomos vault rotate ca_root`).
+
 **Superseded in part 2026-12-16** (owner, voice; [Q-485, Q-489](../QUESTIONS.md#settled)): one CA per project -- an offline root in the vault's `signing/` compartment, several issuing CA servers each with a TPM-born key and an intermediate of its own, or the CLI as the offline issuer; certificates for devices and declared services issued by every build and update (roadmap M4.59, M18.34).
 
 **Superseded in part, 2026-10-18:** the root's key lives in the vault on the
@@ -318,36 +308,9 @@ apps:
         users: [nick]          # each handed a certificate, once
 ```
 
-## Q-135 — DynDNS
-
-**Built:** the `dyndns` block and its check —
-[the schema](../schema/README.md#dyndns-keeps-the-domain-pointing-at-the-machine),
-the program, `atomos-dyndns`
-([decision 0038](../decisions/0038-the-dyndns-program.md)), its RFC 2136
-update held to `nsupdate`; [the module](../modules/dyndns.md) and the claims a
-machine answers from inside; and the record asked of the prober, standing for
-the provider (step 4 of [the plan](dyndns.md), `dyndns:kept`), with the
-secret the test's copy of the vault holds (Q-170), over HTTPS the test
-world's authority certifies, which only the test image trusts (Q-169).
-
-**1a, 2a.** Two protocols, **dyndns2 and RFC 2136** (DNS UPDATE signed with
-TSIG), each held to a test server in the harness. A block of its own; the name
-updated is the instance's `domain`:
-
-```yaml
-dyndns:
-  dyndns2: https://dyndns.example.net/nic/update   # or rfc2136: <server>
-  username: office
-  password: vault:dyndns       # rfc2136: key_name, key: vault:...
-  address_from: https://checkip.example.net   # only behind NAT
-  every: 5min                  # only behind NAT; default 5min
-```
-
-Without `address_from` the address is the public network's own; where that is
-a private address and nothing says where to ask, the service says so at run
-time, loudly.
-
 ## Q-136 — The journal
+
+**Built and changed** (reconciliation R-52, 2026-12-20): the journal lives in the ZFS dataset `<pool>/atomos-journal`, not a btrfs subvolume ([decision 0054](../decisions/0054-zfs-the-one-filesystem.md), [`journal`](../modules/journal.md)), and the pool is made by atomos Setup ([Q-370](../QUESTIONS.md#settled) as amended 2026-12-18). What is left here is the forwarder. **Amended 2026-12-20** (reconciliation R-03): how long the journal keeps what it knows of people follows the three-class `retention:` block ([Q-562](../QUESTIONS.md#settled), decision 0160), not one ninety-day figure.
 
 **Built:** where the journal is kept, how long and how much, and the rule that
 everything logs to it — [`journal`](../modules/journal.md),
@@ -371,6 +334,8 @@ journal.
   planned.
 
 ## Q-137 — Secure Boot
+
+**Superseded in part 2026-12-13** (reconciliation R-52, 2026-12-20): "No dm-verity" below no longer holds. The system image left the UKI for A/B partitions of its own, held by dm-verity, its root hash on the signed UKI's command line ([Q-403](../QUESTIONS.md#settled), [decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)). **Built since:** making the keys -- `atomos init` makes the db key and certificate (roadmap M20.5).
 
 **Built:** the signature — the build signs the UKI with a db key in the keys
 directory, held to `sbverify` and to OVMF enforcing Secure Boot, which refuses
@@ -399,6 +364,8 @@ stands as it was decided then.
   signature.
 
 ## Q-138 — The ESP's size follows the UKI (replaces Q-097)
+
+**Superseded 2026-12-13 by [Q-403](../QUESTIONS.md#settled)** (reconciliation R-52, 2026-12-20): the ESP is one gibibyte, the system on partitions of its own; the formula below is history. Only the disks of the boot set carry an ESP since the owner's decision of 2026-12-18 ([decision 0003](../decisions/0003-esp-on-every-pool-disk.md) as amended, Q-585, Q-508).
 
 **Built:** the size, on every disk a build writes —
 [`disk::esp_size`](../../crates/atomos-image/src/disk.rs); nothing but the UKI
@@ -433,6 +400,8 @@ and a reboot. The same screens, entered on purpose, reconfigure. Beside them,
 advance — fleets.
 
 ## Q-140 — Web apps run on Bun
+
+**Superseded 2026-12-08** (reconciliation R-52, 2026-12-20): the apps module is removed ([Q-314](../QUESTIONS.md#settled), F12, roadmap M1.6); workloads run as images in k3s or as native services. Kept as history.
 
 **Superseded, 2026-10-18:** web apps run on Node or Bun, built in a build
 environment that may use the internet; Deno is struck —
@@ -475,6 +444,8 @@ new rule has every service: security and above all performance, measured.
 
 ## Q-142 — Container images are in the UKI
 
+**Superseded** (reconciliation R-52, 2026-12-20): the container runtime it planned for is removed ([Q-314](../QUESTIONS.md#settled), [decision 0047](../decisions/0047-k3s-and-the-cluster-stack.md), M1.6), and large data lives on a pool, never in the UKI (roadmap M8.7; the roadmap's dropped table). Kept as history.
+
 **Planned:** [how they are built](containers.md), the store measured against
 Podman; waits on Q-175 (whose Podman), Q-176 (the network and the one
 ruleset) and Q-177 (a layer that takes files away).
@@ -507,6 +478,8 @@ no socket, no group `atomos-admin`, no addition at run time —
   root always.
 
 ## Q-144 — The prober
+
+**And** (reconciliation R-52, 2026-12-20): `testssl.sh` below is gone -- [Q-249](../QUESTIONS.md#settled) replaced it with atomos's own TLS checker, built in the test daemon.
 
 **Built:** the prober machine and the daemon's prober role, in the acceptance
 tests — [the prober](the-prober.md), [the daemon as the
@@ -638,6 +611,8 @@ being Q-(177 + *n*)), with the principle and the rules that came with them.
 page as it is built, like every other.
 
 ### The principle
+
+**Amended** (reconciliation R-52, 2026-12-20): "nothing that changes while a machine runs" and "`users:` declares every account" were narrowed by three later answers: runtime data -- people, groups, devices and their assignments -- change online and are not configuration ([Q-356](../QUESTIONS.md#settled)); with atomos Identity people log in through Identity and `users:` holds only accounts that are not persons ([Q-483](../QUESTIONS.md#settled)); and a device atomos does not build is a runtime device of the device directory ([Q-487](../QUESTIONS.md#settled)).
 
 atomos describes **infrastructure state**, nothing that changes while a
 machine runs.
@@ -792,6 +767,12 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
   software can; Ed25519 the one signature algorithm wherever atomos
   chooses, but for Secure Boot's RSA-2048, a browser's P-256 and a TPM's
   own key -- the internal CA's P-384 moves under it with roadmap M4.13.
+  **Replaced 2026-12-13** (reconciliation R-52, 2026-12-20): "Ed25519 the one signature algorithm"
+  gave way to RFC 10073's composite, ML-DSA-87 with ECDSA P-384, for every
+  atomos signature ([Q-410](../QUESTIONS.md#settled)), SSH keys staying
+  Ed25519; the internal CA stays P-384 with a planned move to ML-DSA
+  ([Q-413](../QUESTIONS.md#settled); roadmap M4.14, M4.16, M4.31; decision
+  0074).
 
 ### Keys
 
@@ -825,6 +806,8 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
   ([the domain's provider](../cli.md#the-domains-provider)).
 
 ### Time and names
+
+**Changed since** (reconciliation R-52, 2026-12-20): the resolver in the bullets below is retired -- Unbound validates and caches since roadmap M5.4, and Kea serves addresses -- and NetworkManager gives way to the atomos Network Manager (M21, [decision 0121](../decisions/0121-the-network-manager-speaks-route-netlink-itself.md)). What the bullets ask of a resolver -- DNSSEC validation, the time check after the clock, no second resolver of atomos's own beside the one, a captive portal only where declared -- stands for Unbound. NTS serving no longer waits for a proxy's certificates: the keyring's intermediate gives chrony its NTS keys ([certificates and ACME](#certificates-and-acme)).
 
 - **NTS by default** (Q-150): PTB and Netnod, at least three sources; a `time:`
   field for others; plain NTP forbidden but for an explicit opt-out, which
@@ -883,6 +866,9 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
   `atomos-init` lays over the root before it switches to it. The test image is
   in the cache, named by the real image's digest, never in the output or the
   project folder.
+  **Built** (reconciliation R-52, 2026-12-20): as an archive of their own after the image's in the
+  initrd, which the kernel unpacks and `atomos-init` lays over the root
+  ([Q-184](../QUESTIONS.md#settled), [the UKI](../output/uki.md#a-test-image-is-made-from-the-image-that-ships)).
 - **`atomos test` and `build --test`** (Q-146, Q-185): `atomos test` builds or
   fetches the image, derives the test image and tests; `build --test` builds
   and tests right after. Without KVM a build is built and not tested, saying
@@ -947,6 +933,11 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
   How it starts every night is Q-235's; the long run waits on Q-266. The
   configuration's pairwise variants are booted, every one, each night, and
   one a merge ([the variants](../build/modules.md#the-configurations-variants)).
+  **Superseded 2026-12-09 and 2026-12-12** (reconciliation R-52, 2026-12-20): the nightly tier is no
+  stage any more -- exactly three stages ([Q-326](../QUESTIONS.md#settled),
+  [decision 0059](../decisions/0059-the-test-strategy.md)); long fuzzing and
+  mutation run only on the router's VM, in no stage (roadmap M0.9, M0.28).
+  Q-235 and Q-266's "nightly" below read accordingly.
 - **The PPPoE simulator** is a host-side crate of its own (Q-157), used by the
   acceptance tests and `atomos test`, forwarding IP over a second wire to the
   prober, with the ugly cases. **Built**: `atomos-pppoe`, the account and the
@@ -965,6 +956,8 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
   that the machine ID is the ESP's and the same at every boot. **Built.**
 
 ### The kiosk
+
+**Built in part** (reconciliation R-52, 2026-12-20): the bullets marked **Built** are built; Chromium's connections to Google measured with each version (Q-153) and the one device vocabulary (Q-193) are not yet.
 
 - **Chromium's connections to Google** stay, documented and measured again
   with each version (Q-153).
@@ -1040,6 +1033,8 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
 
 ### The system
 
+**Built in part** (reconciliation R-52, 2026-12-20): every bullet below says what is built; what is left is the long run that drives each writer in memory to its bound (Q-229, [the long run](the-long-run.md)).
+
 - **`wtmp`, `btmp`, `lastlog` leave the image** (Q-145); `wtmp.db` stays, a
   documented exception to the journal rule. **Built.**
 - **Debian's `dbus` on every image** (Q-165). **Built.**
@@ -1090,6 +1085,8 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
   everything as strong as possible.
 
 ### Apps
+
+**Superseded 2026-12-08** (reconciliation R-52, 2026-12-20): the apps module is removed ([Q-314](../QUESTIONS.md#settled), F12, roadmap M1.6). What still holds is moved in substance: the caches bullet is decision 0091's ([Q-455](../QUESTIONS.md#settled)), and the official Rust toolchain checked against its key is the build machine's (CONTRIBUTING §2). Kept as history.
 
 - **One block, `apps:`** (Q-217): a program already in the image as a package
   is an app without a build step; `services:` merges into it. One way to run
@@ -1163,6 +1160,8 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
 
 ### Containers
 
+**Superseded** (reconciliation R-52, 2026-12-20): the container runtime below is removed ([Q-314](../QUESTIONS.md#settled), [decision 0047](../decisions/0047-k3s-and-the-cluster-stack.md), roadmap M1.6); containers run in k3s. Kept as history.
+
 - **Root's Podman, `UserNS=auto` per container** (Q-175); rootless is not
   taken (pasta is slower, the firewall controls it worse, and it needs an
   account and a systemd instance per container).
@@ -1212,12 +1211,20 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
   and the team that builds needs it — so `init` demands a strong passphrase and
   checks it against sensible minimums. Two patterns: an empty folder, `init`,
   and git clones; or `init` in an existing codebase.
+  **Changed** (reconciliation R-52, 2026-12-20): no app is recognised (the apps module is removed,
+  [Q-314](../QUESTIONS.md#settled)), and the vault asks no passphrase: it is
+  encrypted to every administrator's key ([Q-350](../QUESTIONS.md#settled),
+  roadmap M18.25).
 - **The vault's commands** (Q-224): `init`, `set` (from input, standard input
   or a file), `generate` (a random secret of a given length), `remove`,
   `rename`, `list`, `passphrase` (change it, everything resealed), `check`
   (open and check every entry), `ca` with `--renew`, `wireguard` with the
   peers' keys, and `show --reveal`, which prints one secret in the terminal;
   Secure Boot under `atomos keys`.
+  **Changed** (reconciliation R-52, 2026-12-20): `passphrase` is gone with the passphrase
+  ([Q-350](../QUESTIONS.md#settled), M18.25); `ca --renew` and `wireguard`
+  are gone with M3.5, for `rotate`, which makes anew what the project
+  derives ([the command](../cli.md#atomos-vault-verb-config)).
 
 ### Warnings
 
@@ -1528,10 +1535,18 @@ reason:
   suite green, every measurement taken again, then a new atomos stable.
   **And a build warning** as the supported Debian nears the end of its
   security support — pinning without an end date would be a silent trap.
+  **Changed** (reconciliation R-52, 2026-12-20): no root starts from a Debian OCI image any more, so
+  there is no `BASE_IMAGE`; the root is resolved from the lock list
+  ([Q-400](../QUESTIONS.md#settled),
+  [decision 0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md)),
+  and the one Debian is [decision 0044](../decisions/0044-one-debian-trixie.md)'s.
 
 ### Answers
 
 - **Q-232** — `DynamicUser` is simply the default for an app that names no
+  *(Apps are removed, [Q-314](../QUESTIONS.md#settled); what this says of
+  `DynamicUser` and `libnss-systemd` holds for native services. Reconciliation
+  R-52, 2026-12-20.)*
   account, **not** printed as a derived decision: no "user" object comes
   into being, and its point is confinement alone. An account can still be
   given by hand. **And `libnss-systemd` is shipped**, so that dynamic accounts
@@ -1545,6 +1560,7 @@ reason:
 - **Q-234** — a: `dnssec-check-unsigned` **on**, dnsmasq's own default.
 - **Q-235** — The long tier is **started by the agent itself**, which may use
   the whole machine. No timer at lowest priority.
+  *Superseded* (reconciliation R-52, 2026-12-20): there is no long tier ([Q-326](../QUESTIONS.md#settled), decision 0059).
 - **Q-236** — a: **AES-256-GCM-SIV**; `atomos vault check` converts old vaults.
   *2026-12-20:* the conversion of old vaults and `chacha20poly1305` with it
   removed under no compatibility before 1.0; an old vault is refused.
@@ -1609,10 +1625,12 @@ reason:
   through a shell **in the sandbox**, from the build image and never the
   host's, with the internet; only the artifact leaves; command, output and
   commit are in the build log.
+  *Withdrawn* (reconciliation R-52, 2026-12-20): with the apps module ([Q-314](../QUESTIONS.md#settled)); §15's tenth place is withdrawn.
 - **Q-253** — a: every field of an app flat at one level (`name`, `source`
   with git/ref/key or path, `preset`, `runtime`, `build`, `test`,
   `artifact`, `start`, `port` or `listen: socket`, `reachable_from` …),
   fitted to the rulebook.
+  *Superseded* (reconciliation R-52, 2026-12-20): with the apps module ([Q-314](../QUESTIONS.md#settled)).
 - **Q-254** — a **plus a test kind `http`**. The kind as the key, its target
   as the value, its own fields beside; `not` turns any kind round, `timeout`
   ten seconds by default, `from` names the network. **And**: give the operator
@@ -1640,6 +1658,8 @@ reason:
   statements.
 - **Q-259** — b: a fixed id range per container, derived from its name, the
   files written to match at build time. Podman stays.
+  *Superseded* (reconciliation R-52, 2026-12-20): Q-259 to Q-262 went with the container runtime they
+  were about ([Q-314](../QUESTIONS.md#settled), decision 0047, M1.6).
 - **Q-260** — a: the tag asked at every build, the result kept by digest, the
   digest in the build log. Who wants exactly one image writes it by digest.
 - **Q-261** — a: read-only by default, tmpfs on `/tmp`, `/run` and
@@ -1666,6 +1686,9 @@ reason:
   log rotations and timer runs, all on real, consistent clocks. A
   **developer's test** in the nightly tier, not the end user's. Look for
   more speed.
+  *Changed* (reconciliation R-52, 2026-12-20): there is no nightly tier ([Q-326](../QUESTIONS.md#settled));
+  the long run is planned ([the long run](the-long-run.md)) for the stage
+  that runs it.
 - **Q-267** — **Only `ia32_emulation=0`.** Not `pti=on`, not `nosmt`, not
   `oops_limit`/`warn_limit`/`panic=10`: they cost speed, threads or stability
   for good, and atomos does not intervene that deeply. Rule 3.4 follows.
@@ -1682,6 +1705,8 @@ reason:
   run.**
 
 ### Health and long operation
+
+**Built in part, changed** (reconciliation R-52, 2026-12-20): SMART, the hardware watchdog and temperatures and fans are built ([`health`](../modules/health.md), roadmap M7.3, M7.16); memory errors are counted by `atomos-memory-errors`, not rasdaemon ([Q-294](../QUESTIONS.md#settled), [`health`](../modules/health.md)); the btrfs items went with decision 0054 (above).
 
 **Changed 2026-12-16** (owner, voice; [Q-507](../QUESTIONS.md#settled)): the pools are ZFS (decision 0054), and atomos maintains them itself -- scrub by class and size in windows, a trim policy, health watched (roadmap M19.22); the btrfs items below went with decision 0054.
 
@@ -1750,6 +1775,8 @@ the secret chunker parameters of several tools, which restic has fixed.
 
 ### Updating and reconfiguring the running system
 
+**Superseded** (reconciliation R-52, 2026-12-20): the premise -- a root in memory and a live medium -- is gone. The system runs from A/B partitions held by dm-verity ([Q-403](../QUESTIONS.md#settled)), there is no network boot ([Q-404](../QUESTIONS.md#settled)), and installing, refreshing and reconfiguring are atomos Setup's, a profile of every image's UKI (roadmap M8.24; Q-370 amended 2026-12-18).
+
 The installer's plan knows three jobs: install, update (every binding kept)
 and reconfigure (only when asked). **Both update and reconfigure must also
 work on the running system against itself**, interactively and without
@@ -1761,6 +1788,8 @@ pools** the installer stops with a clear message that the live medium must be
 booted.
 
 ### The desktop
+
+**Superseded 2026-12-18** (owner, voice, the night of 2026-12-18; reconciliation R-47 (a) and R-52, 2026-12-20): there is no minimal GNOME. The owner decided the atomos Desktop, everything in Rust: a port of GNOME's apps and shell, the same layout and feel improved, on Smithay taken into the project as atomos's own trimmed compositor, with GDM rebuilt in Rust as a small privileged login daemon and an unprivileged GTK4 greeter; and **no interim GNOME** -- 1.0 ships together with atomos's own desktop (roadmap M22, M12.1; decisions 0103 and 0104). So the package list below -- gnome-shell, gnome-session, gdm3, Mutter's X libraries and the rest -- and its measurement are void; Wayland alone, with no Xorg or X11 support in 1.0, stands, and Q-301's Xwayland lapses with it (owner, 2026-12-18 ~19:15, DQ-10). Kept as they were decided and still holding: PipeWire, which the owner kept on 2026-12-18 with the desktop's list; printing (below); the traps of a read-only root and a volatile home, which the atomos Desktop meets the same way; and leaving out avahi (Q-574).
 
 **Changed in part 2026-12-16** (owner, voice; [Q-483](../QUESTIONS.md#settled)): with atomos Identity, people log in through Identity, and `users:` holds only accounts that are not persons; without it, local persons are created with e-mail, key and name.
 
@@ -1911,16 +1940,9 @@ set time.
   on the network would not start. **Dropped 2026-12-13** (Q-404): no network
   boot at all, [decision 0063](../decisions/0063-one-machine-type.md).
 
-### WireGuard between sites
-
-Two atomos machines connect as companies connect their sites: each knows the
-other as a peer with the networks it shares, and the firewall lets exactly
-those through. Declared **once** in the project (the principle), atomos
-derives both halves: both key pairs made, the private halves into each
-machine's vault, each side given the other with its public key and
-endpoint, the firewall's rules from it. Tested project-wide.
-
 ### Data that outlives versions
+
+**And** (reconciliation R-52, 2026-12-20): of the cases to search, the proxy's certificate store and the container runtime's store are gone with their components ([Q-314](../QUESTIONS.md#settled), M1.6).
 
 **Changed 2026-12-16** (owner, voice; [Q-506](../QUESTIONS.md#settled)): the mechanism is designed -- barriers in the signed manifest and followed by the device, stepping stones the earlier builds re-signed, user data converted after the boot is blessed, platform state checkpointed at the trial start -- and is built before 1.0 for third-party state; atomos's own formats wait for 1.0 (Q-452; roadmap M9.47, M16.1-M16.4).
 
@@ -1935,6 +1957,8 @@ one pattern: a snapshot before, the conversion, a rollback on failure, and a
 test that plays exactly that through.
 
 ### One consent for everything proprietary (2026-12-18)
+
+**Built** (reconciliation R-52, 2026-12-20): the consent itself, refused missing, landed 2026-12-20 (roadmap M3.76, waiting for stage 3); the codecs where nothing chooses them yet are M3.77.
 
 The owner, Q-521 ([decision 0118](../decisions/0118-one-consent-for-everything-proprietary.md)):
 **every project file states one consent for everything proprietary**,
@@ -1982,6 +2006,10 @@ the owner": the `/vmlinuz*` and `/initrd.img*` links taken with the kernel,
 the units of plain packages left disabled (Q-398) and no package tooling
 (Q-402).
 
+### The PPPoE experience, a direction (2026-12-20)
+
+The owner, voice, 2026-12-20 ~19:20, who called it very, very important ([Q-588](../QUESTIONS.md#settled)): **manage the provider's forced disconnect** -- compute the best moment, move it by reconnecting early, make it so short that nothing is noticed, and handle everything around it cleanly -- and **improve and stabilise the whole PPPoE experience**. A direction, not yet a design: the research `pppoe-experience.md` began the same evening, and its rows go into roadmap M21.9 and M21.26 when it lands -- no row before then. One consequence is fixed now: the PPPoE client's core (the pppclient block, M21.9) must allow a fast reconnect.
+
 ### Struck
 
 - **Raspberry Pi and generic arm64**: atomos stays x86_64. The Pi does not
@@ -1995,8 +2023,13 @@ the units of plain packages left disabled (Q-398) and no package tooling
   keyring every package is checked against comes from that image, and so the
   root of trust is the registry, **is a deliberate decision**, recorded as a
   decision record so that nobody later thinks it overlooked.
+  **Superseded 2026-12-13** (reconciliation R-52, 2026-12-20): no root starts from a Debian OCI image;
+  Debian's signed archive is the one supply chain
+  ([Q-400](../QUESTIONS.md#settled), decision 0055).
 
 ### Research to check
+
+**Struck in part** (reconciliation R-52, 2026-12-20): the backup research's restic checks are moot -- restic is dropped ([Q-454](../QUESTIONS.md#settled)); the desktop's GNOME package checks are moot with no interim GNOME (below, the desktop).
 
 The research on GNOME, the backup and Chromium is **the starting point, not
 the result**: checked **empirically with real commands** on a real Debian —

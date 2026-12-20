@@ -6,6 +6,18 @@
 `research/incident-assistant.md` §1, `research/continuity-model.md` §1,
 `research/backup-strategy-2.md` §8 · **Paragraphs:** §10, §12, §16
 
+> **Amended 2026-12-20** (reconciliation R-11): **the Cyber Resilience Act
+> is answered.** The owner, voice, 2026-12-15 about 23:55 (gap-audit
+> question Q11): no research and no compliance milestone for it; atomos is
+> an open-source project offered as is, with "absolutely no warranty", like
+> Debian; the CRA's free-software exemption and its light regime for
+> open-source stewards fit that; whoever deploys atomos commercially
+> carries the manufacturer's duties; roadmap M4.8 is not extended. The
+> Consequences' last bullet -- the maker's reporting obligations and "a
+> legal question for the owner" -- is so answered; the CRA stays in the
+> list below as a norm the mapping may cite, not as duties atomos's maker
+> takes on.
+
 ## Context
 
 Roadmap M4.8 planned a mapping to ISO/IEC 27001 and IEC 62443, the EU's

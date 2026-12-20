@@ -9,6 +9,20 @@ fetcher's units are gone -- a version is pushed into the same writer, and
 the fetcher stays in `atomos-update` for a Management Server's machines
 (M9.2) · **Paragraphs:** §3, §4, §5, §12
 
+> **Amended 2026-12-20** (reconciliation R-38; Q-585): **the writer writes
+> every boot disk**, each with its own GUIDs and loader entry (the boot
+> set of up to three disks, 0003 and 0061 as amended). **On a machine
+> whose place needs the PIN** (`physical_access: open`, [decision
+> 0080](0080-physical-access-and-the-pin.md) as amended) an update is
+> staged and takes effect at the next restart a person makes; it never
+> restarts the machine unattended into a PIN prompt (the coordinator's
+> detail, the night of 2026-12-18), and the owner rejected any one-shot
+> restart unlock the same night. A remote restart is a signed act only with
+> the acknowledgement `restart-awaits-pin` (owner, 2026-12-18 about 18:50).
+> For atomos Setup the accepted `loader.conf` patterns and the refusal
+> while `LoaderEntryOneShot` is set are extended (research
+> `storage-design.md` §14).
+
 ## Context
 
 A machine on a disk holds two slots ([decision 0061](0061-the-system-on-partitions-of-its-own.md)):

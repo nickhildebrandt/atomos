@@ -19,6 +19,13 @@ stage 3 ·
 **Research:** atomos-coordination `research/gateway-security.md` §3 (G3) ·
 **Paragraphs:** §3, §5, §6a, §12, §12b
 
+> **Superseded in part 2026-12-20** by [decision 0125](0125-atomos-syscall.md)
+> (the owner's A-2 of 2026-12-18; marked by reconciliation R-51): the
+> kernel's interface is reached through `atomos-syscall` -- rustix 1.1.6
+> adopted and trimmed, every `unsafe` of it in its `raw` module -- and no
+> longer through the `rustix` crate this record names; what it says of the
+> calls themselves stands.
+
 ## Context
 
 Decision 0089 put security lists into the resolver. A client that does not

@@ -10,6 +10,33 @@ kernel's port isolation), Q-342 (every device's certificate issued
 centrally, the design pending) · **Research:** atomos-coordination
 `research/atomos-as-a-switch.md` · **Paragraphs:** §11b, §12, §12a
 
+> **Amended 2026-12-20** (reconciliation R-12, R-50, R-54; Q-570). The
+> text below stays for its reasons; three points of it are settled
+> otherwise:
+> - **No link-local IPv6 on bridges, and no MLD.** The owner, voice,
+>   2026-12-15 about 20:35 (F06): "IPv4 only, inside and outside" -- Q-330
+>   stands; bridges get no link-local IPv6, and multicast uses IGMP
+>   snooping for IPv4 alone, "which answers the bridge question". The
+>   open point of the last bullet of the Consequences is answered so, and
+>   "IGMP and MLD snooping" reads IGMP snooping. IPv6 on foreign networks
+>   a machine joins as a client is a separate decision (A-6, the owner,
+>   voice, the night of 2026-12-18: "fully supported in 1.0, with privacy
+>   addresses; the firewall covers v6 like v4") and does not reach the
+>   networks atomos provides (Q-570).
+> - **The device enrolment (F51) is designed**: answered by the owner on
+>   2026-12-16 as Q-484 to Q-487 (enrolment at installation admitted by a
+>   personal key, certificates from every build and update, the device
+>   directory, foreign devices as runtime data); the status's "pending
+>   (F51)" no longer holds.
+> - **The kernel's BPDU guard does nothing under mstpd** (the
+>   network-security gap audit of 2026-12-15, research
+>   `network-security-gaps.md` L2.5 and C1, one of four switch defects "to
+>   fix in the switch block"): in Linux 6.12 `br_stp_rcv()` returns before
+>   the `BR_BPDU_GUARD` check whenever spanning tree is not the kernel's, so
+>   the kernel's bridge flag is inert; the guards are mstpd's alone, and
+>   their claim reads `mstpctl`, not the kernel flag. Roadmap M5.43 carries
+>   the fix.
+
 ## Context
 
 A network today names one socket, shared through VLANs, and nothing

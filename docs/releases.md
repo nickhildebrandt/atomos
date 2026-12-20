@@ -1,11 +1,17 @@
 # Releases
 
-A release of atomos is made by stage 3 on the test laptop, on a day on which
-every stage of the release tier passed there (no stage failed, and no known
-defect was met; a stage's own skips do not hold it). It is served by the
-laptop's release page on the home network, plain HTTP and nothing else
-([Q-332](QUESTIONS.md#settled)): one release a day, kept for 30 days, and the
-newest seven always, however old.
+A release of atomos is made by stage 3 on the release VM, `atomos-build4`, a
+build VM reserved for the release lane, on a day on which every stage of the
+release tier passed there (no stage failed, and no known defect was met; a
+stage's own skips do not hold it). It is signed on the test laptop, whose
+TPM holds the release key and never lets it leave: the laptop checks
+`SHA256SUMS` and `CHECKS.txt` against the provenance and signs them. The
+owner moved the releases there on 2026-12-18 (~19:10,
+[Q-586](QUESTIONS.md#settled), amending Q-516); until then the laptop made
+them itself. [Q-332](QUESTIONS.md#settled) had them served by the laptop's
+release page on the home network, plain HTTP and nothing else: one release a
+day, kept for 30 days, and the newest seven always, however old. Where the
+release page stands since the move is not decided yet.
 
 ## What a release holds
 

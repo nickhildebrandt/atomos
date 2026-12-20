@@ -131,9 +131,12 @@ the capability -- and it is held under 2.0 on the running machine
 (`services:confined/<name>`): the room a systemd update moving a weight
 needs. An oracle holds both shapes the build writes to it offline.
 
-**A service reached from the internet is refused**, not warned: nothing but
-WireGuard is reached from it ([the schema](../schema/README.md#what-the-internet-reaches)),
-and a device elsewhere reaches the service through an access. A service on an
+**A service reached from the internet is an ordinary setting** (Q-336): the
+network the internet reaches into is named in its `reachable_from` like any
+other, and the build warns, with the reason, only where the service has no
+business there ([the schema](../schema/README.md#what-the-internet-reaches),
+[Pitfalls](#pitfalls)); a device elsewhere may still reach a service through
+a WireGuard access. A service on an
 inward network speaks whatever its program speaks: atomos cannot see whether
 that is encrypted, and the release page is plain HTTP by the owner's decision,
 its integrity carried by the checksums and signature beside each release

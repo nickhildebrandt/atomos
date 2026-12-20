@@ -3,7 +3,7 @@
 ## Summary
 
 The instance's one `domain` kept pointing at this machine's public address
-([Q-019](../QUESTIONS.md#settled), [Q-135](../planning/decided.md#q-135--dyndns)),
+([Q-019](../QUESTIONS.md#settled), [Q-135](../QUESTIONS.md#settled)),
 by `atomos-dyndns` — a program of atomos's own, on the machine, that makes
 outbound requests and answers nothing
 ([decision 0038](../decisions/0038-the-dyndns-program.md)). Two protocols:

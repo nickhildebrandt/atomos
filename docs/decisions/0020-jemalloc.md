@@ -40,6 +40,12 @@ choose an allocator; `atomos-init` and `atomos-testd` keep theirs.
   maintained of the two — jemalloc's repository was archived in 2025 and brought
   back, with 5.3.1 the first release in four years — and so the one to change to
   if jemalloc's releases stop again.
+  *Amended 2026-12-20 (reconciliation R-51): "equal in time" is the
+  measurement of 2026-10-06 (0025) and no longer holds -- decision 0069's
+  research measured mimalloc 3.3.2 at 2.7 times the system time of
+  jemalloc in a full build, so it is no longer the ready fallback this
+  bullet names; a change of allocator would need a measurement of its
+  own. Q-098 carries the same mark.*
 - **What the C costs:** a `*-sys` crate whose build script runs jemalloc's own
   `configure` and `make` — on the machine that compiles `atomos`, never on a
   build path (§15) — and about 470 KB more binary.

@@ -1,0 +1,101 @@
+# 0160 -- Three retention classes, and no consumer outlives its class
+
+**Date:** 2026-12-20 · **Status:** accepted 2026-12-15 by the owner's voice
+(about 23:40 to 23:50, gap-audit question Q10), recorded 2026-12-20 by the
+reconciliation of that day (R-03); not built (roadmap M7.51) ·
+**Amends:** [decision 0089](0089-dns-threat-feeds.md)'s refusal lines kept
+for the journal's ninety days, [Q-136](../QUESTIONS.md#settled)'s ninety
+days as the one figure for everything the journal holds · **Q-row:** Q-562 ·
+**Paragraphs:** §6a, §11b, §12d
+
+## Context
+
+atomos keeps data about people in several places: flow records, DNS
+queries with the client's address, Suricata's alerts with addresses, the
+sealed journal, incident records, containment actions, Grafana's trends.
+Each feature that keeps something had, or would have had, its own period:
+decision 0089 keeps every refusal line, with the client's address, for the
+journal's ninety days (Q-136); Q-473 and roadmap M7.6 speak of "the one
+`retention:` block", which nothing defined. The network-security gap audit
+of 2026-12-15 (research `network-security-gaps.md`, question Q10) asked
+for one rule.
+
+The owner's rule, voice, 2026-12-15 about 23:40, as recorded that night:
+
+- every sensitive setting, retention above all, is configurable by the
+  user, "because works councils differ";
+- defaults come from norms and literature -- BSI, ISO/IEC 27002 8.15,
+  the GDPR's Article 5 -- and are consistent across features: no two
+  values for information one feature needs from another;
+- parameters are bundled, so that nobody sets hundreds.
+
+The coordinator proposed the three classes below the same night; the owner
+approved the three-class `retention:` block at about 23:50 and delegated
+the exact defaults to the coordinator (on the coordinator's own responsibility), to be
+researched from BSI, ISO 27002 and the GDPR with sources.
+
+## Decision
+
+**One `retention:` block in the project, three classes.** Every kind of
+data atomos keeps belongs to exactly one class, and each class has one
+period, which the project may change:
+
+- **Personal detail** -- flow records, DNS queries and refusals with the
+  client's address, intrusion-detection hits with addresses: short, about
+  seven days as the proposal of 2026-12-15 put it.
+- **Security evidence** -- incidents, containment actions
+  ([decision 0161](0161-graded-containment.md)), the audit trail, the
+  sealed journal: longer, from the norms. The coordinator's reconciliation
+  of 2026-12-16 (A48) puts the journal here at Q-136's ninety days.
+- **Anonymous aggregates** -- Grafana's trends and counters with no
+  person in them: about thirteen months, so that a year compares with the
+  year before.
+
+**An incident holds what belongs to it.** An incident opened by the
+incident assistant (decision 0083) or by containment freezes the personal
+detail related to it as a legal hold, kept past its class's period until
+the incident is closed.
+
+**The build refuses a consumer that outlives its class.** A feature that
+needs data longer than its class keeps it -- a dashboard over thirty days
+of personal detail kept seven, say -- is an error of `validate`, naming the
+feature, the class and the period.
+
+**The defaults are sourced.** The figures above are the proposal of
+2026-12-15; the final defaults are the coordinator's, researched with
+sources (BSI OPS.1.1.5 and BSI's minimum standard for logging (Mindeststandard zur
+Protokollierung),
+ISO/IEC 27002:2022 8.15, GDPR Articles 5 and 32) before the block is built,
+and each default names its source in the schema's documentation. The
+manual states that in Germany a works council co-determines the
+introduction of such recording on a company's network (§87(1) no. 6
+BetrVG), as decision 0089 already says for the refusal log.
+
+**The record's detail, for the row:** how personal detail is kept apart
+from the evidence where both reach the journal (a journal namespace of its
+own, or the fields dropped after the shorter period) is M7.51's to measure
+and decide; nothing of it is decided here.
+
+## Alternatives
+
+- **A period per feature**, as 0089 and Q-136 had it: hundreds of settings
+  and figures that contradict one another for the same data; the owner's
+  rule rules it out.
+- **Two classes** (personal and anonymous): evidence of an attack would
+  then be kept either as briefly as personal detail, losing it before an
+  incident is noticed, or as long as the trends, keeping addresses for a
+  year.
+
+## Consequences
+
+- Decision 0089's refusal lines, which name a client's address, are
+  personal detail: kept for that class's period, not for the journal's
+  ninety days (A48), once M7.51 separates them from the evidence -- the
+  sealed journal cannot drop single lines by class (Q-439), so until then
+  they stay where the journal keeps them.
+- Q-136's ninety days become the security-evidence class's default for the
+  journal, no longer the period of everything it holds.
+- Every later feature that keeps data names its class; a new class needs a
+  decision of its own.
+- Built by roadmap M7.51: the schema, the sourced defaults, the legal hold,
+  the build's check and the manual's page with the works-council note.

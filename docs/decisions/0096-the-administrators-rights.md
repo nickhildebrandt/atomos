@@ -4,6 +4,27 @@
 **Status:** accepted
 **Paragraphs:** §4, §5, §12, §13
 
+> **Amended 2026-12-20** (reconciliation R-26; Q-587): three answers of
+> research `admin-rights.md` §7, decided by the coordinator on 2026-12-16
+> about 01:50 under the owner's licence for the research's questions, and
+> not carried here until now:
+> - **(3) An external administrator is an Identity person of kind
+>   external**, with a sponsor and an end date of at most one year,
+>   their key expiring with it. Left unlinked to Identity, an external is
+>   possible only with the acknowledged warning. Until Identity is built
+>   (M6), the `external-administrator` acknowledgement below is the form
+>   it takes; roadmap M6.25 carries it in those words.
+> - **(5) A person's key who is not an administrator** is their personal
+>   SSH and signing key -- their SSH access where an access role allows it,
+>   their public key in Identity -- never a recipient of the vault, and it
+>   grants no right by itself.
+> - **(6) No four eyes on reading secrets**: every read through the
+>   Management Server is logged and braked ([decision
+>   0097](0097-the-velocity-brake.md)), and reading is a right few hold.
+>   The research's "an opt-in per vault entry after 1.0" is not taken:
+>   there is no deferral past 1.0 (the coordinator, the same night; the
+>   owner's rule that everything decided comes before 1.0).
+
 ## Context
 
 Until now every administrator of a project could do everything: sign a

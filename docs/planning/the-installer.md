@@ -8,6 +8,18 @@
 > installer role on top, and no machine boots over the network, so the
 > PXE-booted case below is gone. Every boot disk is 20 GB at least
 > ([the requirements](../requirements.md)).
+>
+> **Changed 2026-12-18** (the owner, voice, the night of 2026-12-18; Q-370
+> amended, read back and confirmed; reconciliation R-39, 2026-12-20): every
+> image contains the installer, except the images of atomos's own VMs, and
+> there is no separate installer image that wraps an image. atomos Setup, a
+> profile of every image's signed UKI, is the installer (roadmap M8.24,
+> which absorbed M8.3 and M8.19); the installer creates the pools, on the
+> device and with the device's own key, with no separate first-start step
+> afterwards; and only boot disks carry an ESP and the slots,
+> a pure data disk being a pool member alone. Where this page says the
+> machine creates its pools at its first start, or that every disk carries
+> an ESP, it describes what is built today and what M8.24 replaces.
 
 The owner's answer to [Q-038](../QUESTIONS.md) asks for an installer that can
 do three things nothing here can do yet: **assign hardware**, **reconfigure a

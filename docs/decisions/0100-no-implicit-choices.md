@@ -81,6 +81,19 @@ writes it.
 2. **The tool's own limits are not machine choices.** Read the other way,
    `tests.timeout` and its kin become choices at one line per test.
 
+> **Amended 2026-12-20** (reconciliation R-38; Q-585): **reading 1 is the
+> owner's.** Confirmed by voice the night of 2026-12-18: protections are
+> the atomos standard, never written in the YAML, and written only as a
+> weakening, with an acknowledgement, at the pool or field in the image's
+> file; choices stay always explicit -- the owner's deciding reason being
+> that written values would freeze old standards when atomos improves
+> them. In the standard class: `boot.disks`, `survives`, `encrypted`,
+> `cluster_storage.encrypted` (gone with Ceph, 2026-12-18/20), `vault.pin`
+> and persons' data opened at their login (research `storage-design.md`
+> §6.1). `physical_access` is a fact, set by the user for every image and
+> refused where absent (Q-585), no longer "assumed open" (decision 0080 as
+> amended).
+
 ### The choices
 
 Sixteen, each with one home (P1) -- no inheritance and no override, a

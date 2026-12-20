@@ -5,6 +5,37 @@ the implementation of roadmap M8.13 under Q-343 and Q-405; built but for
 the vault sealed to it, which waits for M8.4 · **Paragraphs:** §4, §12
 ("Secure Boot and TPM in the first release"), §13
 
+> **Amended 2026-12-20** (reconciliation R-23, R-38; Q-489, Q-585). Not
+> built yet; the text below stays for its reasons.
+> - **One seal per admitted signer** (Q-489: the Management Server signs
+>   with its own TPM-born key, certified by the project's Secure Boot CA,
+>   never with copied project keys, on condition that it is verified
+>   first). Verified by research (`ms-own-keys.md` §5 to §7): use
+>   unchanged; a Secure Boot CA per key set with CLI and Management
+>   Server leaves, PCR 7 the same under every leaf (it measures the db
+>   entry), one sealed blob per admitted signer chosen by the policy
+>   key's fingerprint, the updater writing no image whose signer has no
+>   seal, leaves revoked by dbx. Proven only by the QEMU claims O1-O9
+>   and the laptop's L1-L6 in roadmap M9.67 -- until L2 holds on real
+>   firmware the condition is open.
+> - **The PIN follows the place** (Q-585, [decision
+>   0080](0080-physical-access-and-the-pin.md) as amended): where
+>   `physical_access` is `open`, the vault and the early key are sealed by
+>   a TPM object of atomos's own whose policy is this record's signed
+>   PCR policy and PolicyAuthValue, so that the TPM counts wrong PINs; the
+>   Consequences bullet "a PIN typed at every start is a person at every
+>   start, which decision 0063 rules out" no longer holds. Research
+>   `storage-design.md` §7.3 and §14 name the rest: a second PCR-policy
+>   key for the `ready` phase, used only by persons' wraps; no standing
+>   seal for atomos Setup, which receives keys only through act-bound
+>   seals; a prediction and `.pcrsig` per UKI profile.
+> - **Corrected:** the sentence below that `systemd-creds` 257 seals "to a
+>   PIN" is wrong. `systemd-creds` takes no PIN -- systemd's
+>   `systemd-creds(1)` documents `--tpm2-pcrs`, `--tpm2-public-key` and
+>   `--tpm2-signature` and no PIN option (`systemd-cryptenroll
+>   --tpm2-with-pin` is for LUKS alone), as this record's own Consequences
+>   already say. That is why the PIN needs atomos's own sealing object.
+
 ## Context
 
 Decision 0063 made the TPM the way every machine's vault opens, and Q-399

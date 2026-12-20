@@ -239,11 +239,23 @@ wait for OpenSSH and the browsers.
 
 ## What is left
 
+*Amended 2026-12-20 (reconciliation R-110, Q-632): chrony goes -- the owner, voice
+2026-12-20 about 22:12, adopts ntpd-rs as atomos's own time service
+([decision 0047](0047-k3s-and-the-cluster-stack.md) as amended). chrony's
+NTS key exchange and client, named below as exceptions waiting for an
+ML-KEM provider in GnuTLS, leave with it; how the adopted service's NTS
+meets this record's groups is for the adoption's roadmap row to settle.*
+
 - PostgreSQL and chrony, as above.
 - WireGuard has no post-quantum key exchange. A preshared key per peer --
   32 random bytes, in the file each peer is handed -- makes a recorded
   tunnel unreadable to a quantum computer later, as WireGuard's paper
   intends; whether atomos makes one is the owner's question.
+  *Amended 2026-12-20 (reconciliation R-50): answered -- atomos makes
+  one, decided 2026-12-13 under the owner's central cryptography policy
+  (F34, "hybrid everywhere"): a random preshared key per pair of peers,
+  through the vault, in both peers' files and an external peer's, built
+  by roadmap M4.22.*
 - The internal CA's algorithm (M4.13).
 
 ## What checks it

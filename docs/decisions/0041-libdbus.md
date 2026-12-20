@@ -4,6 +4,17 @@
 §14, §15 · Q-152, Q-192; supersedes `zbus` in
 [0032](0032-networkmanager-asks-the-keyring.md)
 
+> **Amended 2026-12-20** (Q-590): the owner decided by voice, 2026-12-20
+> about 19:50, for a D-Bus broker of atomos's own in Rust, which replaces
+> dbus-daemon on the system and session buses, no other broker running
+> (roadmap M22.35 to M22.41). The coordinator's decision of the same
+> evening, after research `dbus-broker.md`, settles the client side: GDBus
+> through gio-rs in every GLib process; the synchronous `atomos-dbus`
+> client in every atomos process without GLib -- so **the keyring leaves
+> libdbus** and the `dbus` crate this record chose; `zbus` nowhere. The
+> dbus-daemon program leaves the images; Debian's `libdbus-1-3` stays for
+> the Debian programs that link it. The text below stays for its reasons.
+
 ## Context
 
 NetworkManager asks for a secret a profile leaves to an agent over D-Bus,

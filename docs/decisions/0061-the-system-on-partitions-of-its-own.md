@@ -21,6 +21,17 @@ boot entry replaces it, and `atomos-init` holding the kernel's to it ·
 > F3 is answered: squashfs stays, and EROFS is not pursued
 > ([measurement 0092](../measurements/0092-erofs-or-squashfs.md)).
 
+> **Amended 2026-12-20** (reconciliation R-38, R-39; Q-585, Q-508): **the
+> layout by role.** The owner, voice, the night of 2026-12-18, rejected the
+> boot region on every pool disk -- "it wastes space, and a disk's layout
+> must show plainly whether it is a boot disk": boot disks carry the ESP,
+> the two slots and their verity, data-only disks are pool members without
+> them, and a data-only disk cannot later become a boot disk without
+> moving data. The boot set is one to three disks (research
+> `storage-design.md` §3, roadmap M19.31). atomos Setup, the installer every
+> image carries (Q-370 as amended), is profile `@1` of the UKI with a loader
+> entry of its own (roadmap M8.24).
+
 ## Context
 
 Until now the system was inside the UKI: a squashfs in the initramfs,

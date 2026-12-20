@@ -41,10 +41,15 @@ package's script makes for itself, by name: `_chrony` and `messagebus`
 `unbound`, `_kea`, the groups `netdev` and `pipewire`. atomos writes
 their ids from Debian's own lists, never from the build machine
 ([the accounts Debian makes](accounts.md), [decision
-0026](../decisions/0026-the-accounts-debian-makes.md)). atomos itself makes no
-account but those `users:` declares; a service that names none runs with
-systemd's `DynamicUser=`, an account that exists only while it runs and is
-found by name meanwhile (Q-232).
+0026](../decisions/0026-the-accounts-debian-makes.md)). atomos itself makes
+those `users:` declares and, with the block that needs one, a service
+account of its own for a program of atomos's that must own what outlives a
+run -- `atomos-ingress` for the XDP program's pins, the backup's accounts,
+the account the diagnostics log in at over SSH -- each a system account
+with no password, made through the one account module and named in the
+build's decisions (CONTRIBUTING §6a, §12b). A service that names none runs
+with systemd's `DynamicUser=`, an account that exists only while it runs and
+is found by name meanwhile (Q-232).
 
 ### Files atomos writes
 
