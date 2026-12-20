@@ -79,6 +79,21 @@ fn the_variables_block_is_read_out_of_a_file_that_is_not_yet_renderable() {
 }
 
 #[test]
+fn a_block_with_a_carriage_return_is_refused_as_the_whole_file_is() {
+    use atomos_config::schema::variables::block_of;
+
+    // Sliced by `lines`, the carriage returns before each line feed were
+    // taken for part of the line's end: the block read, and its command was
+    // run, before the whole file was refused for them.
+    let source = "description: something\r\nvariables:\r\n  revision:\r\n    command: \
+                  [/usr/bin/git, rev-parse]\r\n";
+    let error = block_of(FILE, source).expect_err("a carriage return");
+    let said = error.to_string();
+    assert!(said.contains("gw.atomos.yaml:2"), "{said}");
+    assert!(said.contains("a carriage return"), "{said}");
+}
+
+#[test]
 fn a_mistake_in_the_block_is_reported_against_the_line_in_the_file() {
     use atomos_config::schema::variables::block_of;
 

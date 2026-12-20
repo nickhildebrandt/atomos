@@ -909,6 +909,36 @@ fn a_document_says_what_is_where() {
     assert_eq!(empty.clone().into_text(), "# nothing\n");
 }
 
+#[test]
+fn a_second_byte_order_mark_is_refused_as_the_reader_refuses_it() {
+    // The editor read past the first mark and handed the rest to the
+    // reader, which read past the second as if it were the first: a text
+    // the configuration's reader refuses, the editor read (the edit
+    // target's finding).
+    for text in [
+        "\u{feff}\u{feff}a: 1\n",
+        "\u{feff}\u{feff}8i:",
+        "\u{feff}\u{feff}c-c--",
+    ] {
+        let reader = atomos_yaml::events::read(text).expect_err("two marks");
+        let Err(refused) = edit::read(text) else {
+            panic!("{text:?}: the editor read what the reader refuses");
+        };
+        assert_eq!(
+            refused.to_string(),
+            format!(
+                "line {}, column {}: {}",
+                reader.location().line(),
+                reader.location().column(),
+                reader.kind()
+            ),
+            "{text:?}"
+        );
+    }
+    // One mark, as the first character, is read past by both.
+    assert!(edit::read("\u{feff}a: 1\n").is_ok());
+}
+
 /// A key a generated document uses.
 fn key() -> impl Strategy<Value = String> {
     prop::sample::select(vec!["a", "b", "name", "key", "zz", "x-y", "on"]).prop_map(str::to_owned)
@@ -1927,6 +1957,198 @@ fn what_the_editor_planned_wrong_before_is_written_as_intended() {
                 "a: its value is filled by `{{ name }}`, and is replaced only where a person \
                  agrees",
             ),
+        ),
+    ]);
+}
+
+#[test]
+fn what_the_edit_target_found_is_written_as_intended_or_refused() {
+    // The edit target's findings of 2026-12-20: each read back otherwise
+    // than intended, or refused by the reader, before.
+    let entry = || {
+        Value::Mapping(vec![
+            ("k".to_owned(), Value::text("a\u{2028}b")),
+            (
+                "l".to_owned(),
+                Value::Sequence(vec![
+                    Value::Scalar(Scalar::Plain("1".to_owned())),
+                    Value::text("="),
+                ]),
+            ),
+        ])
+    };
+    let appending = |path: Path| Operation::Append {
+        path,
+        value: entry(),
+    };
+    // The first item of the first item, `depth` deep.
+    let first = |depth: usize| (0..depth).fold(Path::root(), |path, _| path.index(0));
+    let deepest = format!(
+        "{}~\n",
+        (0..atomos_yaml::MOST_DEPTH - 1)
+            .map(|_| "- ")
+            .collect::<String>()
+    );
+    let past_the_deepest = format!(
+        "{}: lists and tables would be nested deeper than atomos's YAML reads them",
+        first(atomos_yaml::MOST_DEPTH - 2)
+    );
+    written_as_intended(vec![
+        // A block written into a null that stands elsewhere than two past
+        // its dash: its later lines under its first.
+        (
+            "-\n ~",
+            appending(first(1)),
+            Ok("-\n - k: \"a\\u2028b\"\n   l:\n     - 1\n     - '='\n"),
+        ),
+        (
+            "- -  ~\n",
+            appending(first(2)),
+            Ok("- -  - k: \"a\\u2028b\"\n       l:\n         - 1\n         - '='\n"),
+        ),
+        // A quoted key with its colon right after it, renamed: quoted still.
+        (
+            "a: { '':{}}\n",
+            Operation::Rename {
+                path: at("a").key(""),
+                key: "r0".to_owned(),
+            },
+            Ok("a: { 'r0':{}}\n"),
+        ),
+        // An item gone from the line of a comment after another: what the
+        // comment stands beside was replaced.
+        (
+            "[ i,   # a\nsai,[] # c\n]",
+            Operation::Remove { path: at("[1]") },
+            Ok("[ i,   # a\n[] # c\n]"),
+        ),
+        // The last item gone after `---` with a comma of its own, and after
+        // one with white space and a line break before the next.
+        (
+            "[ i,   # c\n---,--t:1p,]",
+            Operation::Remove { path: at("[2]") },
+            Ok("[ i,   # c\n---,]"),
+        ),
+        (
+            "[ i,   # c\n---, \n7\tk\n\n]",
+            Operation::Remove { path: at("[2]") },
+            Ok("[ i,   # c\n---, \n\n]"),
+        ),
+        // A comma that follows only after a blank: `---` and the blank
+        // still read as a marker.
+        (
+            "[ i,   # c\n---,--t:1p\t,\t]",
+            Operation::Remove { path: at("[2]") },
+            Ok("[ i,   # c\n---,\t]"),
+        ),
+        // An item gone from a line's start, the next moving there: `--- `
+        // there is a marker.
+        (
+            "[ i,   # c\n...,--- - x\n]",
+            Operation::Remove { path: at("[1]") },
+            Ok("[ i,   # c\n --- - x\n]"),
+        ),
+        (
+            "[ i,   # c\n---,---\t\t,y\n]",
+            Operation::Remove { path: at("[1]") },
+            Ok("[ i,   # c\n ---\t\t,y\n]"),
+        ),
+        // A quoted key with white space before its colon, renamed.
+        (
+            " {'' :{}}",
+            Operation::Rename {
+                path: at("").key(""),
+                key: "r58".to_owned(),
+            },
+            Ok(" {'r58' :{}}"),
+        ),
+        // A key that begins with a no-break space and a `#`, below a
+        // comment: a key, which the reader reads, and no comment line.
+        (
+            "a: 1\n# c\n\u{a0}# k: 1\nb: 2\n",
+            Operation::Rename {
+                path: at("").key("\u{a0}# k"),
+                key: "r".to_owned(),
+            },
+            Ok("a: 1\n# c\nr: 1\nb: 2\n"),
+        ),
+        // Nested past what the reader reads: refused, not written.
+        (
+            deepest.as_str(),
+            appending(first(atomos_yaml::MOST_DEPTH - 2)),
+            Err(past_the_deepest.as_str()),
+        ),
+    ]);
+}
+
+#[test]
+fn a_key_or_a_block_text_written_in_place_reads_as_intended() {
+    written_as_intended(vec![
+        // Renamed before its colon to a key written quoted anyway, and to
+        // one that cannot be written at all.
+        (
+            "a: {'':1}\n",
+            Operation::Rename {
+                path: at("a").key(""),
+                key: "Null".to_owned(),
+            },
+            Ok("a: {'Null':1}\n"),
+        ),
+        (
+            "a: 1\n",
+            Operation::Rename {
+                path: at("a"),
+                key: "x\ny".to_owned(),
+            },
+            Err("a: a key of several lines is not written"),
+        ),
+        // A block text whose header has a comment beside it, set: the
+        // comment stays on the header's line.
+        (
+            "a: | # note\n  x\nb: 1\n",
+            setting("a", "y\nz\n"),
+            Ok("a: | # note\n  y\n  z\nb: 1\n"),
+        ),
+    ]);
+}
+
+#[test]
+fn a_file_past_what_the_reader_reads_is_refused_before_it_is_written() {
+    // More values than the reader reads in one file, and more bytes: each
+    // refused before it is written, never read back as the editor's error.
+    written_as_intended(vec![
+        (
+            "a: 1\n",
+            Operation::Insert {
+                path: at(""),
+                key: "b".to_owned(),
+                value: Value::Sequence(vec![
+                    Value::Scalar(Scalar::Plain("1".to_owned()));
+                    atomos_yaml::MOST_VALUES
+                ]),
+                placement: Placement::Last,
+            },
+            Err(
+                "the document's root: the file would hold more values than atomos's YAML reads in one",
+            ),
+        ),
+        (
+            "a: 1\n",
+            setting("a", &"x".repeat(atomos_yaml::MOST_BYTES)),
+            Err("a: the file would be longer than atomos's YAML reads"),
+        ),
+    ]);
+}
+
+#[test]
+fn what_the_edit_target_found_in_flow_lists_is_written_as_intended() {
+    written_as_intended(vec![
+        // The last item gone from a flow list, `---` left first on its line,
+        // where it reads as a document marker: its comma stays.
+        (
+            "[ i,   # c\n---,--t:1p\n]",
+            Operation::Remove { path: at("[2]") },
+            Ok("[ i,   # c\n---,\n]"),
         ),
     ]);
 }

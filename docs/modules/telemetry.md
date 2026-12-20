@@ -22,7 +22,10 @@ What the build writes for it:
 
 - **Its settings**, `/etc/atomos/telemetry`, by the program's own writer: the
   receiver, and the directory journald keeps the journal in -- on the pool
-  where the machine keeps it there, in memory otherwise. Names only.
+  where the machine keeps it there, in memory otherwise. Names only. A line
+  ends at its line feed alone, as the writer ends it, and a line that holds
+  a control character -- a carriage return among them -- is refused there,
+  so that the program never reads an address other than the build wrote it.
 - **Its unit**, `atomos-node-journal.service`, through
   [`systemd-unit`](systemd-unit.md): an account of its own, `atomos-node`, in
   the journal's group, the journal's directory read-only beside what the

@@ -73,6 +73,19 @@ pub(super) fn key(key: &str, context: Context) -> Result<String, Unwritable> {
     Ok(inline_text(key, context))
 }
 
+/// The key `key`, written in `context` where a `:` follows it with no space
+/// after: quoted, as a quoted key alone may stand so -- the colon after a
+/// plain one is read as part of it, or refused -- and as the key it
+/// replaces did.
+pub(super) fn key_before_a_colon(key: &str, context: Context) -> Result<String, Unwritable> {
+    let written = self::key(key, context)?;
+    if written.starts_with(['\'', '"']) {
+        return Ok(written);
+    }
+    // Plain, it holds no character written only escaped.
+    Ok(format!("'{}'", key.replace('\'', "''")))
+}
+
 /// The single value `scalar`, written in `context`: text of several lines
 /// in a block as a literal block, where it can be one.
 pub(super) fn scalar(scalar: &Scalar, context: Context) -> Result<Form, Unwritable> {

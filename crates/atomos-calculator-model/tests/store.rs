@@ -278,11 +278,30 @@ proptest! {
     }
 
     #[test]
-    fn random_descriptions_survive_the_file_format(description in "\\PC{0,40}", expression in "\\PC{0,40}") {
+    fn random_descriptions_survive_the_file_format(description in "(?s).{0,40}", expression in "(?s).{0,40}") {
         let definitions = [definition_of("f", &["x"], &expression, &description, 10)];
         let read = store::read_functions_text(&store::functions_text(&definitions));
         prop_assert_eq!(read.ok(), Some(definitions.to_vec()));
     }
+}
+
+#[test]
+fn a_carriage_return_in_a_field_comes_back_as_written() {
+    // Written as it was, a description ending in one lost it as the line
+    // was read: a carriage return before the line feed was taken for part
+    // of the line's end.
+    for description in ["ends\r", "\r", "a\r\nb", "\r\r\r"] {
+        let definitions = [definition_of("f", &["x"], "x\r", description, 10)];
+        let text = store::functions_text(&definitions);
+        assert!(!text.contains('\r'), "{text:?}");
+        let read = store::read_functions_text(&text)
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        assert_eq!(read, definitions.to_vec());
+    }
+    // A carriage return written as it is, which no writer writes, is a
+    // character of its field, never part of the line's end.
+    let text = format!("{FUNCTIONS_HEADER}\r\n");
+    assert!(store::read_functions_text(&text).is_err(), "{text:?}");
 }
 
 #[test]

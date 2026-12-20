@@ -315,6 +315,12 @@ fn syntax(text: &str, error: &atomos_yaml::Error) -> Error {
     }
 }
 
+/// What YAML reads as white space between the tokens of a text, and as a
+/// blank line: a space, a tab and the line feed -- no other character
+/// Unicode counts as white space, which the reader takes for text: a line
+/// that begins with a no-break space and a `#` holds a key, not a comment.
+pub(super) const BLANK: [char; 3] = [' ', '\t', '\n'];
+
 /// The builder of a layout from the reader's events.
 struct Builder<'t> {
     /// The text.
@@ -352,7 +358,7 @@ impl Builder<'_> {
                 // it ends.
                 // So are the lines of one of no text, which decide how deep
                 // the text an edit brings under it must stand.
-                let white = |line: &str| !line.is_empty() && line.trim().is_empty();
+                let white = |line: &str| !line.is_empty() && line.trim_matches(BLANK).is_empty();
                 if style == Written::Literal {
                     if text
                         .trim_end_matches('\n')
@@ -369,7 +375,7 @@ impl Builder<'_> {
                     // the reader's range and the break that ends it.
                     let lines = (line_end(self.text, range.start) + 1).min(range.end);
                     let reach = (range.end + 1).min(self.text.len());
-                    if text.trim().is_empty()
+                    if text.trim_matches(BLANK).is_empty()
                         && self.text[lines..reach]
                             .trim_end_matches(' ')
                             .split('\n')
@@ -412,7 +418,7 @@ impl Builder<'_> {
                     .bytes()
                     .take_while(|byte| b"+-123456789".contains(byte))
                     .count();
-            let last = source[..range.end].trim_end().len();
+            let last = source[..range.end].trim_end_matches(BLANK).len();
             let end = if last > line_end(source, header) {
                 line_end(source, last)
             } else {
@@ -579,7 +585,7 @@ pub(super) fn blanked(text: &str, at: usize) -> String {
     let mut from = at;
     while from < text.len() {
         let end = line_end(text, from);
-        let line = text[from..end].trim();
+        let line = text[from..end].trim_matches(BLANK);
         if line.starts_with('#') {
             blanked.push_str(&text[from..end]);
         } else if !line.is_empty() {

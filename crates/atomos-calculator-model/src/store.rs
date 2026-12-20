@@ -247,7 +247,9 @@ pub fn read_functions_text(text: &str) -> Result<Vec<Definition>, Error> {
 /// The entries of a file's text, by line number, each split into its
 /// fields and unescaped, after its header is checked.
 fn entries(text: &str, header: &'static str) -> Result<Vec<(usize, Vec<String>)>, Error> {
-    let mut lines = text.lines();
+    // Lines end at a line feed alone, as the writers end them: `lines`
+    // would take a carriage return before it for part of the end.
+    let mut lines = text.split_terminator('\n');
     let first = lines.next().unwrap_or_default();
     if first != header {
         return Err(Error::Header {
@@ -264,7 +266,9 @@ fn entries(text: &str, header: &'static str) -> Result<Vec<(usize, Vec<String>)>
     Ok(entries)
 }
 
-/// A field with its tabs, line feeds and backslashes escaped.
+/// A field with its tabs, line feeds, carriage returns and backslashes
+/// escaped: none of them is written as it is, so that no field ends a line
+/// or a field, or reads back otherwise.
 fn escaped(field: &str) -> String {
     let mut text = String::with_capacity(field.len());
     for character in field.chars() {
@@ -272,6 +276,7 @@ fn escaped(field: &str) -> String {
             '\\' => text.push_str("\\\\"),
             '\t' => text.push_str("\\t"),
             '\n' => text.push_str("\\n"),
+            '\r' => text.push_str("\\r"),
             _ => text.push(character),
         }
     }
@@ -291,6 +296,7 @@ fn unescaped(field: &str) -> Option<String> {
             '\\' => text.push('\\'),
             't' => text.push('\t'),
             'n' => text.push('\n'),
+            'r' => text.push('\r'),
             _ => return None,
         }
     }

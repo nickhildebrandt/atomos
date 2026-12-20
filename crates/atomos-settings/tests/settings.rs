@@ -107,6 +107,24 @@ fn text_yaml_would_read_as_something_else_comes_back_as_written() {
 }
 
 #[test]
+fn a_character_yaml_holds_only_escaped_comes_back_as_written() {
+    // The byte order mark and the noncharacters U+FFFE and U+FFFF are no
+    // control characters, so a serial or a layout may hold them -- and
+    // atomos's YAML holds them only escaped: written as they are, they made
+    // the reader refuse the writer's own file.
+    let mut settings = gateway();
+    settings.pools[0].disks = vec!["S3Z8\u{feff}".to_owned(), "S\u{fffe}9".to_owned()];
+    settings.layout = Some("0e5c\u{ffff}".to_owned());
+    let written = settings.written();
+    assert!(written.contains("\"S3Z8\\ufeff\""), "{written}");
+    assert_eq!(
+        Settings::read(&written).expect("it reads what it wrote"),
+        settings,
+        "{written}"
+    );
+}
+
+#[test]
 fn a_value_cannot_write_a_line_of_its_own() {
     // The reader refuses a control character in a serial, but the writer is
     // handed values by a program, and a newline written raw would be a field
