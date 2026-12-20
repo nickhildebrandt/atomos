@@ -263,6 +263,93 @@ fn install_again(
     install_of(entries, sandbox, PACKAGES)
 }
 
+/// What dpkg leaves out of a package and what it keeps, by the filters the
+/// module writes, from real dpkg: every package's translations reach the
+/// image (the owner, 2026-12-20) -- coreutils' in the root, and a catalogue
+/// of a package atomos built -- and a blocked kernel module does not, while
+/// one beside it does.
+fn what_dpkg_unpacks(
+    base: &atomos_modulekit::rootfs::Rootfs,
+    entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
+    sandbox: &dyn atomos_modulekit::sandbox::Sandbox,
+) -> Vec<(String, bool)> {
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::sources::Sources;
+    use atomos_modules::deb::{Control, Scripts};
+
+    let mut claims = vec![(
+        "a package of the root keeps its translations: coreutils' German messages".to_owned(),
+        base.exists("/usr/share/locale/de/LC_MESSAGES/coreutils.mo"),
+    )];
+    let release = "6.12.0-atomos-test";
+    let mut tree = atomos_modulekit::rootfs::Rootfs::new();
+    for path in [
+        "/usr/share/locale/de/LC_MESSAGES/atomos-test.mo".to_owned(),
+        format!("/usr/lib/modules/{release}/kernel/fs/hfs/hfs.ko.xz"),
+        format!("/usr/lib/modules/{release}/kernel/fs/hfsplus/hfsplus.ko.xz"),
+        format!("/usr/lib/modules/{release}/kernel/sound/firewire/snd-firewire-lib.ko.xz"),
+        format!("/usr/lib/modules/{release}/kernel/fs/squashfs/squashfs.ko.xz"),
+    ] {
+        tree.write(&path, b"shipped", 0o644).expect("written");
+    }
+    let local = atomos_modules::apt::Local::written(
+        (
+            &Control {
+                package: "atomos-test-filters".to_owned(),
+                version: "1".to_owned(),
+                architecture: "amd64".to_owned(),
+                maintainer: "atomos tests <tests@atomos.invalid>".to_owned(),
+                section: "admin".to_owned(),
+                depends: Vec::new(),
+                conflicts: Vec::new(),
+                summary: "what dpkg's filters keep and leave out".to_owned(),
+                description: "Made by tests/apt.rs.".to_owned(),
+            },
+            &Scripts::default(),
+        ),
+        &tree,
+        1_790_812_800,
+        "https://atomos.invalid/tests/apt.rs",
+    )
+    .expect("a package");
+    let mut image =
+        atomos_modulekit::rootfs::Rootfs::seeded(entries).expect("a tree the image can hold");
+    let installed = atomos_modules::apt::install_local(
+        &mut Build {
+            image: &mut image,
+            sources: &Sources::new("/nonexistent"),
+            sandbox,
+            written: &atomos_modulekit::written::Written::default(),
+        },
+        &local,
+    );
+    if let Err(error) = installed {
+        claims.push((
+            format!("installing a package atomos built: {}", why(&error)),
+            false,
+        ));
+        return claims;
+    }
+    let under = format!("/usr/lib/modules/{release}/kernel");
+    claims.extend([
+        (
+            "a translation in a package atomos built reaches the image".to_owned(),
+            image.exists("/usr/share/locale/de/LC_MESSAGES/atomos-test.mo"),
+        ),
+        (
+            "dpkg unpacks no blocked kernel module, wherever in the tree".to_owned(),
+            !image.exists(&format!("{under}/fs/hfs/hfs.ko.xz"))
+                && !image.exists(&format!("{under}/fs/hfsplus/hfsplus.ko.xz"))
+                && !image.exists(&format!("{under}/sound/firewire/snd-firewire-lib.ko.xz")),
+        ),
+        (
+            "and unpacks the module beside them that is not blocked".to_owned(),
+            image.exists(&format!("{under}/fs/squashfs/squashfs.ko.xz")),
+        ),
+    ]);
+    claims
+}
+
 /// What maintainer scripts decide, as the image keeps it: an identity they
 /// made is not kept, a user unit they enabled is.
 fn what_scripts_decide(
@@ -1211,6 +1298,7 @@ fn run() -> ExitCode {
     let for_cache = base_entries.clone();
     let for_owners = base_entries.clone();
     let for_answers = base_entries.clone();
+    let for_filters = base_entries.clone();
     let again = match install_again(base_entries, &given) {
         Ok(tree) => tree,
         Err(error) => {
@@ -1241,6 +1329,7 @@ fn run() -> ExitCode {
         .into_iter()
         .chain(what_owners_debian_gives(for_owners, &given))
         .chain(who_the_answers_say(for_answers, &given))
+        .chain(what_dpkg_unpacks(&base, for_filters, &given))
     {
         check(&claim, ok);
     }

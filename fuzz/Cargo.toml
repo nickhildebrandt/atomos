@@ -33,6 +33,9 @@ atomos-image = { path = "../crates/atomos-image" }
 atomos-init = { path = "../crates/atomos-init" }
 atomos-jinja = { path = "../crates/atomos-jinja" }
 atomos-modulekit = { path = "../crates/atomos-modulekit" }
+# A kernel module's `.modinfo`, which the kernel step reads every module of
+# the image's kernel for (`read_modinfo`).
+atomos-modules = { path = "../crates/atomos-modules" }
 atomos-mounts = { path = "../crates/atomos-mounts" }
 # An attachment of the XDP program as `atomos-ingress` reads it from its units'
 # command lines (`read_xdp_attachment`), Kea's lease file (`read_kea_leases`),
@@ -444,6 +447,10 @@ path = "targets/check_texture_upload.rs"
 [[bin]]
 name = "check_shm_buffer"
 path = "targets/check_shm_buffer.rs"
+
+[[bin]]
+name = "read_modinfo"
+path = "targets/read_modinfo.rs"
 
 # The workspace's calloop, forked by one line of its manifest (decision 0112):
 # fuzz/ resolves its own graph, so it names the fork again.

@@ -690,6 +690,44 @@ fn machine_claims(first: &Pool, file_cache: &Spanned<Share>) -> Vec<Expectation>
                 ],
             },
         },
+        // OpenZFS's manual, as everything it installs that belongs on a
+        // machine is shipped (the owner, 2026-12-20): the pool's command
+        // and the properties' page, found where `man` looks.
+        Expectation {
+            breaker: Breaker::Commands {
+                breaks: "mv /usr/share/man/man7/zfsprops.7 /run/atomos-broken-zfsprops.7"
+                    .to_owned(),
+                mends: "mv /run/atomos-broken-zfsprops.7 /usr/share/man/man7/zfsprops.7".to_owned(),
+            },
+            id: "storage:manual".to_owned(),
+            level: Level::Three,
+            origin: origin.clone(),
+            // `-w` asks where each page is, with no pager in the way; a page
+            // it cannot find is a failure, not a path.
+            check: Check::CommandSucceeds {
+                argv: ["man", "-w", "zpool", "zfsprops"]
+                    .map(str::to_owned)
+                    .to_vec(),
+            },
+        },
+        // And the feature sets `-o compatibility=` reads: a pool made for
+        // OpenZFS 2.2 finds its file and holds the property. On a file of
+        // the machine's memory, never written to a disk, and destroyed
+        // whatever happened.
+        Expectation {
+            breaker: Breaker::Commands {
+                breaks: "mv /usr/share/zfs/compatibility.d /run/atomos-broken-compatibility.d"
+                    .to_owned(),
+                mends: "mv /run/atomos-broken-compatibility.d /usr/share/zfs/compatibility.d"
+                    .to_owned(),
+            },
+            id: "storage:compatibility".to_owned(),
+            level: Level::Three,
+            origin: origin.clone(),
+            check: Check::CommandSucceeds {
+                argv: vec!["sh".to_owned(), "-c".to_owned(), COMPATIBLE.to_owned()],
+            },
+        },
         Expectation {
             breaker: Breaker::Unbreakable(
                 Why::Said,
@@ -709,6 +747,15 @@ fn machine_claims(first: &Pool, file_cache: &Spanned<Share>) -> Vec<Expectation>
         },
     ]
 }
+
+/// A pool made with `-o compatibility=openzfs-2.2` on a file in `/run`,
+/// read back and destroyed: what says the feature sets are where OpenZFS
+/// looks for them. Not cached, not mounted, its file gone afterwards.
+const COMPATIBLE: &str = "file=/run/atomos-compatibility.img && pool=atomos-compatibility && \
+    trap 'zpool destroy -f \"$pool\" 2>/dev/null; rm -f \"$file\"' EXIT && \
+    truncate -s 64M \"$file\" && \
+    zpool create -o compatibility=openzfs-2.2 -o cachefile=none -m none \"$pool\" \"$file\" && \
+    [ \"$(zpool get -H -o value compatibility \"$pool\")\" = openzfs-2.2 ]";
 
 /// A pool's timer of atomos's, `atomos-<what>-<pool>.timer`, active.
 fn timer_active(name: &str, what: &str) -> Check {

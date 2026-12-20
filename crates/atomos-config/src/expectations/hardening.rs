@@ -795,6 +795,21 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 /// a breaker moves aside.
 const BLOCKLIST: &str = "/etc/modprobe.d/90-atomos-blocklist.conf";
 
+/// The running kernel's module tree, as a shell names it.
+const MODULE_TREE: &str = "/usr/lib/modules/$(uname -r)";
+
+/// Whether every module of the running kernel's tree finds every module it
+/// needs: the names `modinfo` reads from each one's `depends`, each a module
+/// file of the tree or one `modules.builtin` lists, a `-` and a `_` one
+/// character. What is missing is said.
+const NEEDS_MET: &str = "cd /usr/lib/modules/$(uname -r) && \
+    have=$({ find . -name '*.ko*' | sed 's,.*/,,; s/[.]ko.*//'; \
+    sed 's,.*/,,; s/[.]ko$//' modules.builtin; } | tr - _ | sort -u) && \
+    need=$(find . -name '*.ko*' -exec /usr/sbin/modinfo -F depends {} + \
+    | tr , '\\n' | grep . | tr - _ | sort -u) && \
+    missing=$(printf '%s\\n' \"$need\" | grep -vxF \"$have\") ; \
+    [ -n \"$have\" ] && [ -z \"$missing\" ] || { echo \"needed and missing: $missing\"; exit 1; }";
+
 /// Where a breaker blocks the one module that must stay loadable.
 const SQUASHFS_BLOCKED: &str = "/etc/modprobe.d/zz-atomos-broken.conf";
 
@@ -919,6 +934,73 @@ fn modules() -> Vec<Expectation> {
             ],
         },
     });
+    out.extend(module_tree());
+    out
+}
+
+/// What the running kernel's module tree holds, asked of the machine: no
+/// blocked module, and every need of every module that stayed met.
+fn module_tree() -> Vec<Expectation> {
+    let mut out = Vec::new();
+    // And not shipped at all (the owner, 2026-12-20): one module per
+    // category, absent from the running kernel's tree and unknown to
+    // `modprobe` read with no configuration -- "not found", never
+    // "refused". Not `--ignore-install` beside the configuration: kmod
+    // takes a name an `install` line names for a module that exists, says
+    // nothing and succeeds, which a stage-3 boot showed. Each name is spelt
+    // as Debian's file is (`firewire-core.ko.xz`), since `find` compares
+    // the letters; the build's own proof takes either spelling.
+    for (category, module) in [
+        ("protocols", "dccp"),
+        ("firewire", "firewire-core"),
+        ("filesystems", "hfsplus"),
+        ("test_drivers", "vivid"),
+    ] {
+        out.push(Expectation {
+            // A file of its name put into the tree, and taken away again.
+            breaker: Breaker::Commands {
+                breaks: format!("touch {MODULE_TREE}/kernel/{module}.ko"),
+                mends: format!("rm {MODULE_TREE}/kernel/{module}.ko"),
+            },
+            id: format!("hardening:not_shipped/{category}"),
+            level: Level::Two,
+            origin: Origin::defaulted("hardening"),
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    format!(
+                        "! find {MODULE_TREE} -name '{module}.ko*' | grep -q . && \
+                         /usr/sbin/modprobe --config=/dev/null --show-depends {module} 2>&1 \
+                         | grep -q 'not found'"
+                    ),
+                ],
+            },
+        });
+    }
+
+    // And what stayed lost nothing: every module the tree holds finds every
+    // module it names in its `.modinfo` as one it needs, in the tree or
+    // built into the kernel -- what the build proved of the image, asked of
+    // the machine.
+    out.push(Expectation {
+        // A module two others need, moved aside, and back.
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "mv {MODULE_TREE}/kernel/net/llc/llc.ko.xz /run/atomos-broken-llc.ko.xz"
+            ),
+            mends: format!(
+                "mv /run/atomos-broken-llc.ko.xz {MODULE_TREE}/kernel/net/llc/llc.ko.xz"
+            ),
+        },
+        id: "hardening:modules/needs_met".to_owned(),
+        level: Level::Two,
+        origin: Origin::defaulted("hardening"),
+        check: Check::CommandSucceeds {
+            argv: vec!["sh".to_owned(), "-c".to_owned(), NEEDS_MET.to_owned()],
+        },
+    });
+
     out
 }
 

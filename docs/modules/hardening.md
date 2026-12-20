@@ -121,7 +121,17 @@ file.
 | A test driver | `vivid`, a virtual video device that has been the way in for more than one privilege escalation |
 
 The names are the Debian kernel's own. The full list is
-`atomos_modules::hardening::BLOCKED`, in the crate documentation.
+`atomos_modules::blocklist::BLOCKED`, in the crate documentation.
+
+**What is blocked is not shipped either** (the owner, 2026-12-20): the same
+list keeps each module's file out of the kernel's package as dpkg unpacks it,
+and the kernel step proves that no module that stayed needs one that went
+([kernel](kernel.md#no-module-that-is-blocked-and-none-that-needs-one)). The
+file here stays, as defence in depth: a module that reaches the image another
+way is refused all the same. A Mac's HFS+ disk, a UDF disc or a FireWire audio
+interface does not work on an atomos machine. ISO 9660 discs are not
+affected: `isofs` is not blocked. A reader of UDF media in user space, for
+the desktop, is not built, and no roadmap row plans one yet.
 
 ## Prerequisites
 
@@ -257,6 +267,8 @@ Not taken, each with its reason:
 | `hardening:kernel/command_line` | L2 | Every word above is the last of its name on `/proc/cmdline`, its quotes taken off as the kernel takes them, read by `sh` word by word | The kernel was given the image's hardening, and nothing after it took a word of it back ([decision 0102](../decisions/0102-the-image-s-own-command-line.md)). The one claim that reads the line, beside those that ask what the kernel made of each word -- and the only one of `randomize_kstack_offset=on` and `hardened_usercopy=1`. A quoted value that holds a word of the image's fails it: the safe side of a reading by words |
 | `hardening:kernel/kfence` | L2 | `/sys/module/kfence/parameters/sample_interval` is `100` | KFENCE samples. The one word a running machine can change, so the one with a breaker: sampling stopped, and started again |
 | `hardening:blocked/protocols`, `/firewire`, `/filesystems`, `/test_drivers` | L2 | `modprobe --dry-run --verbose` for `dccp`, `firewire-core`, `hfsplus`, `vivid` says `install /bin/false` | Each category is closed. One module per category, because the claim is about the category; the oracle below checks every name |
+| `hardening:not_shipped/protocols`, `/firewire`, `/filesystems`, `/test_drivers` | L2 | No file of `dccp`, `firewire-core`, `hfsplus` or `vivid` in the running kernel's tree, and `modprobe --config=/dev/null --show-depends` says each is not found | Each category is not shipped ([kernel](kernel.md#no-module-that-is-blocked-and-none-that-needs-one)) |
+| `hardening:modules/needs_met` | L2 | Every module of the running kernel's tree finds each module its `.modinfo` names, in the tree or built in | Leaving the blocked modules out broke nothing |
 | `hardening:blocked/not_squashfs` | L2 | `modprobe --showconfig` works and has no `install` or `blacklist` line for `squashfs`. Not a dry run: for a loaded module — and the root filesystem is a squashfs — that prints nothing whatever is configured | The image stays mountable |
 | `hardening:not_periodic/apt-daily.timer`, `apt-daily-upgrade.timer`, `dpkg-db-backup.timer` | L3 | systemd knows no such unit (`systemctl show -P LoadState` says `not-found`) -- it went with the package tooling (Q-402) -- or `systemctl is-enabled <unit>` says `disabled`, where the image keeps its tooling. Broken by the timer enabled: the package's, or one put in `/etc/systemd/system` where there is none | Nothing periodic tries to administer a machine that is updated by being replaced |
 | `hardening:confined/<unit>` | L3 | `systemd-analyze security --threshold=<ceiling> <unit>` passes, for chrony on every machine, NetworkManager where there are networks, Unbound where one is served, Kea where one has a pool, `wpa_supplicant` where `wifi` is among the drivers, and `atomos-keyring` where the vault opens at boot ([the keyring](../boot/atomos-keyring.md)) | systemd's own measure of what the daemon may do is under its ceiling on the running machine — the drop-in applied, and nothing lifted it |

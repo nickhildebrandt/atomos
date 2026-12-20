@@ -50,12 +50,12 @@ What it takes from elsewhere, and what it decides from that:
 | Read from | What it decides |
 | --- | --- |
 | `keyboard` | Weston's layout (`keymap_layout`), on a `pc105` |
-| `locale` | The language Chromium speaks, which every service starts with; and whether Chromium's other languages are installed — `chromium-l10n`, a hundred megabytes, for every locale but American English and none |
+| `locale` | The language Chromium speaks, which every service starts with. Chromium's other languages, `chromium-l10n`, are installed with it whatever the locale (the owner, 2026-12-20): a page may ask for its own |
 | `hardware` | Whether the unit may open the graphics card's render node: only when a graphics category is named, and only on Weston. Without one, Weston and Chromium draw with Mesa's software renderer |
 
 ## Prerequisites
 
-[`apt`](apt.md) installs `weston` for a kiosk on Weston, and `chromium` — with `chromium-l10n` where the locale asks — for a
+[`apt`](apt.md) installs `weston` for a kiosk on Weston, and `chromium` — always with `chromium-l10n` — for a
 page, all without their recommendations, which is what keeps `xwayland` out.
 What opens its session in logind, `libpam-systemd`, every image has: the
 [`memory`](memory.md) module installs it for every login, and the kiosk runs
@@ -292,7 +292,7 @@ in-memory image with a stand-in for the sandbox:
 | Assertion | Why it is there |
 | --- | --- |
 | A machine without a `kiosk` block has none of the kiosk's files and installs none of its packages | Absent means nothing |
-| `weston`, `chromium` and — the memory module's — `libpam-systemd` are installed, `chromium-l10n` for `de_DE` and `en_GB` and not for `en_US` or the default, and nothing that is an X server | The languages where they are needed, and only there |
+| `weston`, `chromium`, `chromium-l10n` and — the memory module's — `libpam-systemd` are installed, for `de_DE`, `en_GB`, `en_US` and the default alike, and nothing that is an X server | Chromium's languages on every kiosk (the owner, 2026-12-20) |
 | Weston's configuration is the kiosk shell, without X, never idle, not waiting for input, telling systemd when it is up, on the machine's keyboard — `us` when none is written | The keyboard is the machine's |
 | The PAM service registers the session with logind and asks for no password | Nobody types into it |
 | The policy is JSON, with no comment on top, and takes away developer tools, downloads, the password manager, extensions, safe-browsing lookups, metrics, the camera, every device chooser, Cast, the way past a certificate warning and component updates | What a kiosk has no use for |

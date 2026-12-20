@@ -50,14 +50,19 @@
 //!    Its `postinst` runs `depmod` for the one kernel, so that `modprobe`
 //!    finds what it added.
 //!
-//! What the package leaves out, each on purpose: the Python statistics
-//! scripts (the image has no Python, and what they print is under
-//! `/proc/spl/kstat/zfs`); `ztest`, `raidz_test`, `zhack` and the test
-//! suite; the headers, the static libraries and `pkg-config`'s files; the
-//! unit presets, the mount generator and `modules-load.d/zfs.conf`, since
-//! what starts and when the module loads is the storage module's to decide
-//! (§12a: whether a unit starts is atomos's); the PAM module; and the hooks
-//! of initramfs generators this image has none of.
+//! **The package ships everything `make install` wrote but the Python
+//! diagnostics** (the owner, 2026-12-20) -- `man zpool` and `man zfsprops`
+//! answer, `zpool status -c smart` finds its script and `zpool create -o
+//! compatibility=openzfs-2.2` its feature set -- and leaves out, by a list
+//! with a reason each (`LEFT_OUT`), never by a list of what goes in: the
+//! Python diagnostics (the owner, 2026-12-13 and 2026-12-20), and what
+//! follows from facts already decided -- `make install`'s unsigned copies of
+//! the modules, the signed ones being shipped, and the hooks of initramfs
+//! generators, which an image does not run (INITRD=No). The PAM module
+//! ships; its profile does not, since `pam-auth-update`, which Debian's
+//! packages run while the image is built, would put it into every login's
+//! stack (the coordinator, 2026-12-20). The modules and
+//! programs carry no debugging information (measurement 0087).
 //!
 //! [decision 0054]: ../../../docs/decisions/0054-zfs-the-one-filesystem.md
 //! [decision 0056]: ../../../docs/decisions/0056-the-build-sandbox-a-central-facility.md
@@ -185,43 +190,82 @@ const KERNEL_MODULES: &[&str] = &["spl", "zfs"];
 /// installs into the image are allowed besides, as every step's are.
 const LIMIT: Limit = Limit::minutes(21);
 
-/// The programs a machine runs, by their paths: what speaks to the module,
-/// from the same build (measurement 0087).
-const PROGRAMS: &[&str] = &[
-    "usr/bin/zvol_wait",
-    "usr/libexec/zfs/zfs_prepare_disk",
-    "usr/sbin/fsck.zfs",
-    "usr/sbin/mount.zfs",
-    "usr/sbin/zdb",
-    "usr/sbin/zed",
-    "usr/sbin/zfs",
-    "usr/sbin/zfs_ids_to_path",
-    "usr/sbin/zgenhostid",
-    "usr/sbin/zinject",
-    "usr/sbin/zpool",
-    "usr/sbin/zstream",
-    "usr/sbin/zstreamdump",
+/// What the package leaves out of what `make install` wrote, each with why.
+/// **Everything else it wrote is shipped** (the owner, 2026-12-20: all that
+/// OpenZFS has, but the Python diagnostics): the programs, the libraries
+/// and what a compiler reads of them, the units, their presets, the mount
+/// generator and `modules-load.d`, the `udev` rules, `zed`'s scripts, the
+/// manual pages, the `zpool status -c` scripts of `zpool.d`, the feature
+/// sets of `compatibility.d`, `zpool_influxdb`, `zhack`, OpenZFS's own test
+/// suite with `ztest` and `raidz_test`, the PAM module, the shell's
+/// completions, `/etc/default/zfs` and the example configurations. A list
+/// of what goes out, never of what goes in, so that nothing a release adds
+/// goes missing without a reason here; the first rule a path meets is the
+/// one the build log says it went by.
+const LEFT_OUT: &[(&[Place], &str)] = &[
+    (
+        &[
+            Place::Exactly("usr/bin/zarcsummary"),
+            Place::Exactly("usr/bin/zarcstat"),
+            Place::Exactly("usr/bin/dbufstat"),
+            Place::Exactly("usr/bin/zilstat"),
+            Place::Exactly("usr/share/man/man1/zarcstat.1"),
+        ],
+        "the Python diagnostics and their page: no image has Python (the \
+         owner, 2026-12-13 and 2026-12-20), and what they print is under \
+         /proc/spl/kstat/zfs",
+    ),
+    (
+        &[Place::Under("lib/modules/")],
+        "the kernel modules as `make install` put them, unsigned: the \
+         package carries the ones the build signed, under the kernel's own \
+         tree",
+    ),
+    (
+        &[
+            Place::Under("usr/share/initramfs-tools/"),
+            Place::Under("usr/lib/dracut/"),
+            Place::Exactly("usr/share/man/man7/dracut.zfs.7"),
+        ],
+        "the hooks of initramfs generators: an image's initramfs is atomos's \
+         own, in the UKI, and no generator runs (INITRD=No)",
+    ),
+    (
+        &[Place::Exactly("usr/share/pam-configs/zfs_key")],
+        "the PAM module's profile, not the module: the profile says \
+         `Default: yes`, and the `pam-auth-update` that Debian's packages \
+         run while the image is built would put `pam_zfs_key` into every \
+         login's stack; a dataset's key is the vault's (the coordinator, \
+         2026-12-20)",
+    ),
 ];
 
-/// The libraries, by the names of their files: the versioned ones and their
-/// `soname` links, never the link a compiler reads.
-const LIBRARIES: &[&str] = &[
-    "libnvpair.so.",
-    "libuutil.so.",
-    "libzfs.so.",
-    "libzfs_core.so.",
-    "libzfsbootenv.so.",
-    "libzpool.so.",
-];
+/// A place in what `make install` wrote, as [`LEFT_OUT`] names one.
+#[derive(Debug, Clone, Copy)]
+enum Place {
+    /// This path.
+    Exactly(&'static str),
+    /// Every path that begins so.
+    Under(&'static str),
+}
 
-/// The places whose whole contents go into the package: `zed`'s scripts,
-/// the units, the `udev` rules and their helpers, and `/etc/zfs`.
-const PLACES: &[&str] = &[
-    "etc/zfs/",
-    "usr/lib/systemd/system/",
-    "usr/lib/udev/",
-    "usr/libexec/zfs/zed.d/",
-];
+impl Place {
+    /// Whether `path` is here.
+    fn holds(self, path: &str) -> bool {
+        match self {
+            Self::Exactly(place) => path == place,
+            Self::Under(place) => path.starts_with(place),
+        }
+    }
+}
+
+/// Why the package leaves `path` out, or none where it ships it.
+fn left_out(path: &str) -> Option<&'static str> {
+    LEFT_OUT
+        .iter()
+        .find(|(places, _)| places.iter().any(|place| place.holds(path)))
+        .map(|(_, why)| *why)
+}
 
 /// The module.
 #[derive(Debug)]
@@ -561,23 +605,10 @@ fn variables() -> BTreeMap<String, String> {
     .collect()
 }
 
-/// Whether the package ships `path`, as `make install` put it: a program of
-/// [`PROGRAMS`], a library of [`LIBRARIES`], or anything under [`PLACES`] --
-/// but an example configuration.
-fn shipped(path: &str) -> bool {
-    let library = path
-        .strip_prefix("usr/lib/x86_64-linux-gnu/")
-        .is_some_and(|file| {
-            !file.contains('/') && LIBRARIES.iter().any(|name| file.starts_with(name))
-        });
-    PROGRAMS.contains(&path)
-        || library
-        || (PLACES.iter().any(|place| path.starts_with(place)) && !path.ends_with(".example"))
-}
-
 /// What the build left under [`OUT`]: the two modules under [`MODULES`], and
-/// what the package ships of the rest at its place in the image. A hard link
-/// becomes the file it names.
+/// the rest at its place in the image, but what [`LEFT_OUT`] names, each
+/// said with its reason in the build's log. A hard link becomes the file it
+/// names.
 fn results(environment: &Rootfs) -> Result<Rootfs, Error> {
     let out = OUT.trim_start_matches('/');
     let mut results = Rootfs::new();
@@ -588,15 +619,21 @@ fn results(environment: &Rootfs) -> Result<Rootfs, Error> {
         else {
             continue;
         };
-        let module = rest
+        // The recipe's own place for the two modules, beside what `make
+        // install` wrote: the modules, and nothing else there.
+        let staged = rest
             .strip_prefix(MODULES)
-            .and_then(|name| name.strip_prefix('/'))
-            .is_some_and(|name| {
-                KERNEL_MODULES
-                    .iter()
-                    .any(|kernel| name == format!("{kernel}.ko"))
-            });
-        if !(module || shipped(rest)) {
+            .filter(|name| name.is_empty() || name.starts_with('/'));
+        if let Some(name) = staged {
+            let name = name.trim_start_matches('/');
+            if !KERNEL_MODULES
+                .iter()
+                .any(|kernel| name == format!("{kernel}.ko"))
+            {
+                continue;
+            }
+        } else if let Some(why) = left_out(rest) {
+            tracing::debug!("/{rest}: left out of {PACKAGE}: {why}");
             continue;
         }
         let taken = match &entry.content {
@@ -899,7 +936,7 @@ mod tests {
             ("modules/zfs.mod.o", b"\x7fELF an object"),
             ("usr/sbin/zpool", b"\x7fELF zpool"),
             ("usr/sbin/zhack", b"\x7fELF zhack"),
-            ("usr/bin/arc_summary", b"#!/usr/bin/python3"),
+            ("usr/bin/zarcsummary", b"#!/usr/bin/python3"),
             ("etc/zfs/zfs-functions", b"# functions"),
             ("etc/zfs/vdev_id.conf.example", b"# an example"),
             (
@@ -1601,6 +1638,7 @@ mod tests {
             [
                 "etc",
                 "etc/zfs",
+                "etc/zfs/vdev_id.conf.example",
                 "etc/zfs/zfs-functions",
                 "modules",
                 "modules/spl.ko",
@@ -1609,19 +1647,25 @@ mod tests {
                 "usr/lib",
                 "usr/lib/systemd",
                 "usr/lib/systemd/system",
+                "usr/lib/systemd/system-preset",
+                "usr/lib/systemd/system-preset/50-zfs.preset",
                 "usr/lib/systemd/system/zfs-zed.service",
                 "usr/lib/udev",
                 "usr/lib/udev/rules.d",
                 "usr/lib/udev/rules.d/90-zfs.rules",
                 "usr/lib/x86_64-linux-gnu",
+                "usr/lib/x86_64-linux-gnu/libzfs.so",
                 "usr/lib/x86_64-linux-gnu/libzfs.so.7",
                 "usr/lib/x86_64-linux-gnu/libzfs.so.7.0.0",
+                "usr/lib/x86_64-linux-gnu/security",
+                "usr/lib/x86_64-linux-gnu/security/pam_zfs_key.so",
                 "usr/sbin",
                 "usr/sbin/zfs",
+                "usr/sbin/zhack",
                 "usr/sbin/zpool",
             ],
-            "an example, a test program, a Python script, a preset, the PAM module, the \
-             compiler's link left out"
+            "a Python script and the recipe's own object left out; a preset, the PAM \
+             module, the compiler's link, an example and zhack shipped"
         );
         assert_eq!(
             results.read("/usr/sbin/zfs"),
@@ -1664,6 +1708,112 @@ mod tests {
             local,
             "the same bytes from the same results"
         );
+    }
+
+    #[test]
+    fn what_openzfs_installs_is_shipped_but_what_a_reason_leaves_out() {
+        // The paths OpenZFS 2.4.5's `make install-strip` writes: its
+        // userland half as made with `--with-config=user`, and the kernel
+        // half's paths under lib/modules and usr/src written in by hand
+        // (tests/fixtures/zfs/make-fixtures.sh). The tree the recipe really
+        // installs, with `--with-config=all`, is tests/zfs_built.rs's.
+        let installed: Vec<&str> = include_str!("../tests/fixtures/zfs/install-2.4.5.txt")
+            .lines()
+            .collect();
+        let mut environment = Rootfs::new();
+        for path in &installed {
+            environment
+                .write(&format!("{OUT}/{path}"), b"installed", 0o644)
+                .expect("written");
+        }
+        for module in ["modules/spl.ko", "modules/zfs.ko"] {
+            environment
+                .write(&format!("{OUT}/{module}"), b"\x7fELF", 0o644)
+                .expect("written");
+        }
+        let results = results(&environment).expect("the results");
+        let shipped = |path: &str| results.exists(&format!("/{path}"));
+
+        // All that OpenZFS has (the owner, 2026-12-20): `man zpool` and
+        // `man zfsprops`, `zpool status -c`'s scripts and their links,
+        // `-o compatibility=`'s feature sets, the exporter, the defaults the
+        // units read, the shell's completions, the pool repair tool, the
+        // test suite, what a compiler reads, the presets, the generator,
+        // `modules-load.d` and the PAM module.
+        for path in [
+            "usr/sbin/zpool",
+            "usr/sbin/zfs",
+            "usr/sbin/zhack",
+            "usr/sbin/zdb",
+            "usr/share/man/man8/zpool.8",
+            "usr/share/man/man8/zfs.8",
+            "usr/share/man/man7/zfsprops.7",
+            "usr/share/man/man7/zpool-features.7",
+            "usr/share/man/man4/zfs.4",
+            "usr/share/man/man1/zhack.1",
+            "usr/libexec/zfs/zpool.d/smart",
+            "etc/zfs/zpool.d/smart",
+            "usr/share/zfs/compatibility.d/openzfs-2.2",
+            "usr/share/zfs/compatibility.d/openzfs-2.2-linux",
+            "usr/libexec/zfs/zpool_influxdb",
+            "usr/share/man/man8/zpool_influxdb.8",
+            "etc/default/zfs",
+            "etc/zfs/vdev_id.conf.alias.example",
+            "usr/share/bash-completion/completions/zpool",
+            "usr/lib/x86_64-linux-gnu/libzfs.so.7.0.0",
+            "usr/lib/x86_64-linux-gnu/libzfs.so.7",
+            "usr/lib/systemd/system/zfs-zed.service",
+            "usr/lib/udev/rules.d/90-zfs.rules",
+            "usr/share/zfs/zfs-tests.sh",
+            "usr/sbin/ztest",
+            "usr/bin/raidz_test",
+            "usr/include/libzfs/libzfs.h",
+            "usr/lib/x86_64-linux-gnu/libzfs.so",
+            "usr/lib/x86_64-linux-gnu/libzfs.a",
+            "usr/lib/x86_64-linux-gnu/libzfs.la",
+            "usr/lib/x86_64-linux-gnu/pkgconfig/libzfs.pc",
+            "usr/src/zfs-2.4.5/zfs_config.h.in",
+            "usr/lib/systemd/system-preset/50-zfs.preset",
+            "usr/lib/systemd/system-generators/zfs-mount-generator",
+            "usr/lib/modules-load.d/zfs.conf",
+            "usr/share/man/man8/zfs-mount-generator.8",
+            "usr/lib/x86_64-linux-gnu/security/pam_zfs_key.so",
+        ] {
+            assert!(shipped(path), "{path} is not shipped");
+        }
+        // And what a reason leaves out, every rule of it.
+        for path in [
+            "usr/share/pam-configs/zfs_key",
+            "usr/bin/zarcstat",
+            "usr/share/man/man1/zarcstat.1",
+            "lib/modules/6.12.121+deb13-amd64/extra/zfs.ko",
+            "usr/share/initramfs-tools/hooks/zfs",
+            "usr/share/man/man7/dracut.zfs.7",
+        ] {
+            assert!(installed.contains(&path), "{path} is not installed at all");
+            assert!(!shipped(path), "{path} is shipped");
+        }
+        // Each place the list names is one OpenZFS installs: a rule that
+        // matches nothing is a rule nobody can check.
+        for (places, why) in super::LEFT_OUT {
+            for place in *places {
+                assert!(
+                    installed.iter().any(|path| place.holds(path)),
+                    "{place:?} ({why}) matches nothing OpenZFS installs"
+                );
+            }
+        }
+        // And everything else installed is shipped, beside the two modules.
+        let files = results
+            .entries()
+            .values()
+            .filter(|entry| !matches!(entry.content, Content::Directory))
+            .count();
+        let left = installed
+            .iter()
+            .filter(|path| super::left_out(path).is_some())
+            .count();
+        assert_eq!(files, installed.len() - left + 2);
     }
 
     /// The zfs module in the package `deb`, decompressed.

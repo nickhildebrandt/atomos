@@ -75,6 +75,8 @@
 //! [decision 0055]: ../../../docs/decisions/0055-packages-extracted-and-installed-by-dpkg.md
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
+use std::sync::LazyLock;
 
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
@@ -303,10 +305,9 @@ force-unsafe-io
 # dpkg printed.
 status-logger \"systemd-cat --identifier=dpkg 2>/dev/null || exec cat >/dev/null\"
 
-# Translations of program messages are left out. A machine has one locale, this
-# project's own output is English (§1), and the files are tens of megabytes.
-path-exclude /usr/share/locale/*
-path-include /usr/share/locale/all_languages
+# Every package's translations are kept: a machine speaks the language of
+# its locale, and the atomos Desktop is always fully translated (decision
+# 0105; the owner, 2026-12-20, which reversed Q-055's no translations).
 
 # Packaging metadata that means something to a Debian developer and nothing on
 # a machine that will never build a package.
@@ -323,6 +324,35 @@ path-exclude /usr/share/omf/*/*-*.emf
 # where `man nft` works for somebody sitting at the console at three in the
 # morning, and a few megabytes is not a reason to take that away.
 ";
+
+/// What [`DPKG_SETTINGS`] is followed by: the kernel modules every image
+/// blocks are not unpacked at all ([`crate::blocklist`], the owner,
+/// 2026-12-20). Where the module tree is, under any release, and whatever
+/// directory of it the module is in: dpkg's `*` takes a `/` as well.
+const DPKG_BLOCKED_MODULES: &str = "\
+# Kernel modules no atomos machine loads are not shipped either: dpkg leaves
+# their files out of the kernel's package, and the kernel's postinst runs
+# depmod over what it did unpack (the owner, 2026-12-20; Q-064, Q-074). The
+# blocklist in /etc/modprobe.d stays, as defence in depth.
+";
+
+/// Everything dpkg is told: [`DPKG_SETTINGS`], then a `path-exclude` for
+/// each blocked kernel module.
+fn dpkg_settings() -> String {
+    let mut settings = format!("{DPKG_SETTINGS}\n{DPKG_BLOCKED_MODULES}");
+    for name in crate::blocklist::names() {
+        let _ = writeln!(settings, "path-exclude {MODULE_TREE}/*/{name}.ko*");
+    }
+    settings
+}
+
+/// [`dpkg_settings`], worked out once: what [`left_out`] reads for every
+/// path the extractor laid.
+static DPKG_SAID: LazyLock<String> = LazyLock::new(dpkg_settings);
+
+/// Where a kernel's modules are, by its release, as the trixie kernel ships
+/// them.
+pub(crate) const MODULE_TREE: &str = "/usr/lib/modules";
 
 /// What turns off the cron half of the daily package update, past the point
 /// where it already stops, for as long as the root holds `apt` -- a required
@@ -844,7 +874,7 @@ fn dpkg_install(more: &[&str], files: impl IntoIterator<Item = String>) -> Vec<S
 }
 
 /// Take away what the extractor laid that dpkg's filters -- the
-/// `path-exclude` and `path-include` lines of [`DPKG_SETTINGS`] -- keep out
+/// `path-exclude` and `path-include` lines of [`dpkg_settings`] -- keep out
 /// of a package, before dpkg runs: dpkg leaves out of what it unpacks what
 /// they exclude, but leaves a file already there as it is, and lists it as
 /// the package's all the same. A directory goes only where nothing is left in
@@ -880,11 +910,11 @@ fn taken_away(image: &mut Rootfs, mut paths: Vec<&String>, why: &str) -> Result<
     Ok(())
 }
 
-/// Whether dpkg, under [`DPKG_SETTINGS`], leaves `path` out of a package it
+/// Whether dpkg, under [`dpkg_settings`], leaves `path` out of a package it
 /// unpacks: the last of its filters that matches decides, and a path none
 /// matches is kept (`dpkg(1)`, `--path-exclude`).
 fn left_out(path: &str) -> bool {
-    DPKG_SETTINGS
+    DPKG_SAID
         .lines()
         .filter_map(|line| {
             line.strip_prefix("path-exclude ")
@@ -996,14 +1026,14 @@ fn logs_no_package_ships(image: &mut Rootfs) -> Result<(), Error> {
 fn settings(build: &mut Build<'_>) -> Result<(), Error> {
     to_nowhere(build.image)?;
     for (path, contents) in [
-        (DPKG_CONFIGURATION, DPKG_SETTINGS),
-        (APT_CONFIGURATION, APT_SETTINGS),
+        (DPKG_CONFIGURATION, dpkg_settings()),
+        (APT_CONFIGURATION, APT_SETTINGS.to_owned()),
     ] {
         systemfile::install(
             build.image,
             &SystemFile {
                 path: path.to_owned(),
-                contents: contents.to_owned(),
+                contents,
                 because: "how a package is installed is this project's decision (Q-055)".to_owned(),
             },
         )?;
@@ -1266,10 +1296,40 @@ mod tests {
     #[test]
     fn dpkg_s_filters_leave_out_what_they_exclude_and_nothing_else() {
         for (path, out) in [
-            ("/usr/share/locale/de/LC_MESSAGES/coreutils.mo", true),
-            ("/usr/share/locale/de", true),
+            // Every package's translations, since the owner's decision of
+            // 2026-12-20 (decision 0105: the desktop always fully translated).
+            ("/usr/share/locale/de/LC_MESSAGES/coreutils.mo", false),
+            ("/usr/share/locale/de", false),
             ("/usr/share/locale/all_languages", false),
-            ("/usr/share/locale", false),
+            ("/usr/share/locale/locale.alias", false),
+            // A blocked kernel module, wherever the tree has it; and one
+            // whose name only begins like a blocked one's, or is not blocked.
+            (
+                "/usr/lib/modules/6.12.121+deb13-amd64/kernel/fs/hfs/hfs.ko.xz",
+                true,
+            ),
+            (
+                "/usr/lib/modules/6.12.121+deb13-amd64/kernel/sound/firewire/snd-firewire-lib.ko.xz",
+                true,
+            ),
+            ("/usr/lib/modules/6.13.0-amd64/updates/udf.ko", true),
+            (
+                "/usr/lib/modules/6.12.121+deb13-amd64/kernel/fs/hfsplus/hfsplus.ko.xz",
+                true,
+            ),
+            (
+                "/usr/lib/modules/6.12.121+deb13-amd64/kernel/fs/squashfs/squashfs.ko.xz",
+                false,
+            ),
+            (
+                "/usr/lib/modules/6.12.121+deb13-amd64/kernel/net/smc91x.ko.xz",
+                false,
+            ),
+            (
+                "/usr/lib/modules/6.12.121+deb13-amd64/kernel/net/llc/llc.ko.xz",
+                false,
+            ),
+            ("/usr/lib/modules/6.12.121+deb13-amd64/modules.order", false),
             ("/usr/share/lintian/overrides/coreutils", true),
             ("/usr/share/linda/overrides/x", true),
             ("/usr/share/doc/kde/HTML/en/kcontrol", true),
@@ -1288,7 +1348,7 @@ mod tests {
     #[test]
     fn the_globs_dpkg_is_given_are_ones_this_matcher_reads() {
         // A bracket or a backslash means more to fnmatch than to `matches`.
-        for line in super::DPKG_SETTINGS.lines() {
+        for line in super::dpkg_settings().lines() {
             if line.starts_with("path-") {
                 assert!(!line.contains(['[', '\\']), "{line}");
             }
@@ -1308,9 +1368,9 @@ mod tests {
     fn what_dpkg_s_filters_keep_out_is_taken_away_and_a_directory_only_once_empty() {
         let mut image = Rootfs::new();
         for path in [
+            "/usr/share/lintian/overrides/coreutils",
+            "/usr/share/omf/gedit/gedit-C.emf",
             "/usr/share/locale/de/LC_MESSAGES/coreutils.mo",
-            "/usr/share/locale/fr/LC_MESSAGES/sed.mo",
-            "/usr/share/locale/all_languages",
             "/usr/bin/ls",
         ] {
             image.write(path, b"x", 0o644).unwrap();
@@ -1318,32 +1378,30 @@ mod tests {
         // Something no package laid, in a directory a package's filtered
         // file is in: that directory is not empty, and stays.
         image
-            .write("/usr/share/locale/fr/LC_MESSAGES/kept.mo", b"x", 0o644)
+            .write("/usr/share/omf/gedit/gedit.omf", b"x", 0o644)
             .unwrap();
         super::filtered(
             &mut image,
             &laid(&[
+                "usr/share/lintian/overrides/coreutils",
+                "usr/share/lintian/overrides",
+                "usr/share/omf/gedit/gedit-C.emf",
+                "usr/share/omf/gedit",
                 "usr/share/locale/de/LC_MESSAGES/coreutils.mo",
-                "usr/share/locale/de/LC_MESSAGES",
-                "usr/share/locale/de",
-                "usr/share/locale/fr/LC_MESSAGES/sed.mo",
-                "usr/share/locale/fr/LC_MESSAGES",
-                "usr/share/locale/fr",
-                "usr/share/locale/all_languages",
-                "usr/share/locale/nl/LC_MESSAGES/never.mo",
+                "usr/share/lintian/overrides/never",
                 "usr/bin/ls",
             ]),
         )
         .unwrap();
         for gone in [
-            "/usr/share/locale/de",
-            "/usr/share/locale/fr/LC_MESSAGES/sed.mo",
+            "/usr/share/lintian/overrides/coreutils",
+            "/usr/share/omf/gedit/gedit-C.emf",
         ] {
             assert!(!image.exists(gone), "{gone} is still there");
         }
         for kept in [
-            "/usr/share/locale/fr/LC_MESSAGES/kept.mo",
-            "/usr/share/locale/all_languages",
+            "/usr/share/omf/gedit/gedit.omf",
+            "/usr/share/locale/de/LC_MESSAGES/coreutils.mo",
             "/usr/bin/ls",
         ] {
             assert!(image.exists(kept), "{kept} was taken away");
@@ -1356,19 +1414,22 @@ mod tests {
 
         let mut image = Rootfs::new();
         image
-            .write("/usr/share/locale/de/sed.mo", b"x", 0o644)
+            .write("/usr/share/lintian/overrides/sed", b"x", 0o644)
             .unwrap();
         // A file put where the directory is, under what is still there: a
         // tree whose path no longer leads where it was laid.
         image
-            .restore("/usr/share/locale/de", Entry::file(b"y".to_vec(), 0o644))
+            .restore(
+                "/usr/share/lintian/overrides",
+                Entry::file(b"y".to_vec(), 0o644),
+            )
             .unwrap();
         let error =
-            super::filtered(&mut image, &laid(&["usr/share/locale/de/sed.mo"])).unwrap_err();
+            super::filtered(&mut image, &laid(&["usr/share/lintian/overrides/sed"])).unwrap_err();
         assert!(
             error
                 .to_string()
-                .contains("taking /usr/share/locale/de/sed.mo away"),
+                .contains("taking /usr/share/lintian/overrides/sed away"),
             "{}",
             atomos_journal::said(&error)
         );

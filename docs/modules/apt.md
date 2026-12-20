@@ -149,7 +149,7 @@ What every install carries, and no caller can leave out
 | One locale | `LC_ALL` and `LANG` are `C.UTF-8`, so a script's output does not depend on the build machine |
 | No distribution initramfs | `INITRD=No`, which the kernel's hook reads and stops on |
 | Signed archive | The release files are checked against Debian's archive keyring, `debian-archive-keyring.pgp` as the release's package ships it, which this module carries: the root is not there yet to take it from |
-| Our decisions, said | `/etc/dpkg/dpkg.cfg.d/99-atomos` and `/etc/apt/apt.conf.d/99-atomos.conf` say, with the reasons in them, how this project installs: no `fsync`, no translations, no lintian overrides, documentation and manual pages kept |
+| Our decisions, said | `/etc/dpkg/dpkg.cfg.d/99-atomos` and `/etc/apt/apt.conf.d/99-atomos.conf` say, with the reasons in them, how this project installs: no `fsync`, no lintian overrides, no blocked kernel module, translations, documentation and manual pages kept ([below](#what-dpkg-leaves-out)) |
 | No service a module does not run | What a package's maintainer script enabled -- a service, a socket, a timer, a path unit -- is taken back after every install, whoever asked for the package, but systemd's own ([below](#a-plain-package-brings-programs)) |
 | Nothing periodic | `apt-daily.timer`, `apt-daily-upgrade.timer` and `dpkg-db-backup.timer`, which the root's packages enable, are disabled after every install. An image updates by being replaced |
 | Neutralised, not deleted | The cron scripts `apt` and `dpkg` ship stay ([§12a](../../CONTRIBUTING.md#neutralise-never-delete)); every `APT::Periodic` key is `0`, which is what both read as "never" |
@@ -179,6 +179,28 @@ image is the same whether a cache was used or not (Q-103):
 What it **deliberately keeps**, against the answer of Docker's slim images:
 the manual pages and the documentation. An atomos machine is one where `man nft` works for
 somebody at the console with no network.
+
+### What dpkg leaves out
+
+dpkg's `path-exclude` lines in `/etc/dpkg/dpkg.cfg.d/99-atomos` decide what
+of a package is never unpacked -- nothing is deleted from what a package laid
+([§12a](../../CONTRIBUTING.md#neutralise-never-delete)), the files never
+arrive. The same lines hold for what the extractor lays for the root before
+dpkg runs, and for a package atomos built itself (`atomos-openzfs`).
+
+| Left out | Why |
+| --- | --- |
+| `/usr/share/lintian/overrides/*`, `/usr/share/linda/*` | Packaging metadata, meaningless on a machine that never builds a package |
+| `/usr/share/doc/kde/HTML/*/*`, `/usr/share/gnome/help/*/*`, `/usr/share/omf/*/*-*.emf` | The help of desktops no image runs; GNOME's own help is in `/usr/share/help`, which stays |
+| `/usr/lib/modules/*/<module>.ko*`, for every module of the blocklist | The kernel modules no atomos machine loads are not shipped either (the owner, 2026-12-20; [kernel](kernel.md#no-module-that-is-blocked-and-none-that-needs-one)) |
+
+**Every package's translations are kept**, on every image (the owner,
+2026-12-20, amending [Q-055](../QUESTIONS.md#settled)): a machine speaks the
+language of its locale, and the atomos Desktop is always fully translated,
+its own catalogues and GNOME's ([decision
+0105](../decisions/0105-the-message-catalogues-are-ours.md)). Measured on
+the examples, the cost in the compressed root is [measurement
+0109](../measurements/0109-what-images-leave-out.md)'s.
 
 ### What a package makes for one machine
 
@@ -296,7 +318,8 @@ and what it checks is what the module decides:
 | --- | --- |
 | `the_packages_are_installed_by_dpkg_from_what_the_build_handed_it` | `/usr/bin/dpkg --install --force-confold`, from `/var/cache/atomos/packages`, each the work alone — a command, not a shell line |
 | `the_extractor_chooses_the_build_fetches_and_dpkg_installs_in_that_order` | For the root: fetched, the essential packages laid, then dpkg; for an install: resolved, fetched, then dpkg (§15.5) |
-| `what_dpkg_leaves_out_of_a_package_the_root_does_not_hold_either` | What the extractor lays is held to dpkg's filters: translations and lintian's overrides left out, `all_languages`, manual pages and documentation kept |
+| `what_dpkg_leaves_out_of_a_package_the_root_does_not_hold_either` | What the extractor lays is held to dpkg's filters: lintian's overrides and old desktop help left out, translations, manual pages and documentation kept |
+| `how_a_package_is_installed_is_this_projects_decision` | The filters name no translation, and every blocked kernel module by a `path-exclude` of its own |
 | `no_service_starts_while_dpkg_runs_and_no_image_forbids_one_to` | The policy is there, `exit 101`, during every run of dpkg, and gone after it |
 | `what_no_caller_can_ask_for_is_on_every_command_line`, `nothing_may_ask_a_question` | The fixed arguments and environment |
 | `how_a_package_is_installed_is_this_projects_decision` | Ours are there; the manual pages are not excluded |
@@ -345,8 +368,11 @@ and `/sys` are not in the image, that the resolver the build used is not the
 image's, that nothing listed above ships, that no periodic job is enabled and
 the cron scripts are neutralised, that installing `dbus` leaves no machine
 identity, that `pipewire`'s maintainer script keeps the user unit it enables,
-that the shared package pool works, and that the same request twice gives
-the same tree. `tests/machine_unique.rs` builds a whole configuration with
+that the shared package pool works, that real dpkg keeps every package's
+translations -- coreutils' in the root, a catalogue in a package atomos
+built -- and unpacks no blocked kernel module of such a package while the
+module beside it arrives, and that the same request twice gives the same
+tree. `tests/machine_unique.rs` builds a whole configuration with
 `postgresql-17` as a plain package, whose dependency ssl-cert makes the
 snakeoil pair as it is installed: the build succeeds, the audit finds
 nothing, and neither the key, the certificate, a link to it nor a unit that
@@ -387,8 +413,9 @@ disabled, or gone with the tooling that shipped it (L3).
   without one of its recommends needs that one named as well; the
   [drivers](drivers.md) categories do exactly this for ALSA's routing
   configuration and for `wpasupplicant`.
-- **Program messages are in English.** `/usr/share/locale/*` is excluded from
-  every package, whatever `locale` says.
+- **Program messages follow `locale`.** Every package's translations are in
+  the image; a machine whose locale is `C.UTF-8` speaks English, one set to
+  `de_DE.UTF-8` German, wherever a package has the words.
 - **Every image's packages are the archive's.** The root is laid from the
   same verified indexes as every other package, so a package's version in
   the image is the one the lock list's state names.

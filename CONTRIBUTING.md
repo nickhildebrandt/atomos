@@ -3290,9 +3290,18 @@ by us:
 The blocklist is written as `install <module> /bin/false` with every dependent
 module named as well, and the exact names are the Debian kernel's own.
 
+**What is blocked is not shipped** (the owner, 2026-12-20): dpkg leaves each
+blocked module's file out of the kernel's package as it unpacks it, by a
+`path-exclude` of the package module's, and the kernel's own `postinst` lists
+what stayed with `depmod`. The blocklist stays, as defence in depth.
+
 **Enforcement:** the running machine is asked — the lockdown file reads
 `integrity`, the kernel says it enforces signatures, `modprobe` of a blocked
-module runs `/bin/false`, and `modprobe squashfs` does not.
+module runs `/bin/false`, no blocked category has a file in the module tree
+and `modprobe` read with no configuration finds none, every module's needs
+are met, and `modprobe squashfs` does not run `/bin/false`. The kernel step
+refuses an image in which a blocked module's file arrived, or in which a
+module that stayed needs one that did not.
 
 ## §12a Debian's packages stay Debian's
 
@@ -3327,6 +3336,13 @@ needs.
 tooling, whole (below). Where such a file would
 do something this machine must not, it is **turned off** by a configuration of
 ours beside it — an additive file, a drop-in, a `.wants` link that is not there.
+
+What dpkg is told not to unpack is no removal: dpkg's own `path-exclude`
+filters, written before any package arrives, keep a path from ever being
+unpacked, and only what is decided, with its reason in the file, is named
+there -- lintian's overrides, the help of desktops no image runs, and the
+kernel modules every image blocks (§12). Every package's translations are
+kept (the owner, 2026-12-20).
 
 The two cases that made the rule:
 
@@ -3503,11 +3519,16 @@ surprise waiting for somebody debugging at three in the morning.
 
 Three consequences, and each of them is checkable:
 
-- **The kernel is Debian's, untouched.** The standard kernel, the standard
-  modules, all of them. No custom build, no module surgery, no `depmod` of our
-  own. A squashfs decompresses on demand, so modules nobody loads never reach
-  memory, and only signed ones can load at all (§12) — so leaving them out buys
-  a few tens of megabytes on disk and a new class of boot failure.
+- **The kernel is Debian's, untouched.** The standard kernel and the
+  standard modules — all of them but the ones every image blocks (§12), which
+  are not shipped (the owner, 2026-12-20; Q-064 and Q-519). No custom build,
+  no module surgery beyond that one list, no `depmod` of our own: dpkg leaves
+  the blocked files out, the kernel's own postinst runs `depmod` over what
+  stayed, and the build proves no module that stayed needs one that went. A
+  squashfs decompresses on demand, so modules nobody loads never reach
+  memory, and only signed ones can load at all (§12) — so leaving out any
+  other module buys a few tens of megabytes on disk and a new class of boot
+  failure.
 - **All four repository components are read, for every target**: `main`,
   `contrib`, `non-free` and `non-free-firmware`. What reaches an image from
   `non-free` and `non-free-firmware` is the project's one consent for

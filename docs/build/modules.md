@@ -288,9 +288,12 @@ of them ([measurement
 where `man nft` works for somebody sitting at the console at three in the
 morning with no network and no second machine — which also means the reader
 is installed, by [its own module](../modules/README.md), and that nothing
-rebuilds its index nightly. What is excluded is what no machine reads:
-locales but the ones every machine has, lintian's and linda's overrides,
-and the help of desktops it does not run.
+rebuilds its index nightly. **So do every package's translations** (the
+owner, 2026-12-20): a machine speaks its locale's language, and the atomos
+Desktop is always fully translated. What is excluded is what no machine
+reads -- lintian's and linda's overrides and the help of desktops it does
+not run -- and the kernel modules every image blocks, which are not shipped
+at all ([apt](../modules/apt.md#what-dpkg-leaves-out)).
 
 ## Debian's units are Debian's
 

@@ -335,6 +335,21 @@ fn installed_by_dpkg(image: &Rootfs, kernel: &str) -> (String, String) {
         "/usr/lib/systemd/system/zfs-zed.service",
         "/usr/lib/udev/rules.d/90-zfs.rules",
         &format!("/usr/lib/modules/{kernel}/extra/zfs.ko.xz"),
+        // All that OpenZFS has, but its Python diagnostics (the owner,
+        // 2026-12-20).
+        "/usr/sbin/zhack",
+        "/usr/sbin/ztest",
+        "/usr/share/zfs/zfs-tests.sh",
+        "/usr/lib/x86_64-linux-gnu/security/pam_zfs_key.so",
+        "/usr/lib/systemd/system-preset/50-zfs.preset",
+        "/usr/lib/systemd/system-generators/zfs-mount-generator",
+        "/usr/include/libzfs/libzfs.h",
+        "/usr/share/man/man8/zpool.8",
+        "/usr/share/man/man7/zfsprops.7",
+        "/usr/share/zfs/compatibility.d/openzfs-2.2",
+        "/usr/libexec/zfs/zpool.d/smart",
+        "/usr/libexec/zfs/zpool_influxdb",
+        "/etc/default/zfs",
     ] {
         assert!(
             listed.lines().any(|line| line == path),
@@ -342,17 +357,20 @@ fn installed_by_dpkg(image: &Rootfs, kernel: &str) -> (String, String) {
         );
     }
     for left_out in [
-        "arc_summary",
-        "ztest",
-        "zhack",
-        "50-zfs.preset",
-        "zfs-mount-generator",
+        "zarcstat",
+        "/usr/share/pam-configs/zfs_key",
+        "/usr/share/initramfs-tools/",
+        "/usr/lib/dracut/",
     ] {
         assert!(
             !listed.contains(left_out),
             "{left_out} is in the package: {listed}"
         );
     }
+    assert!(
+        !listed.lines().any(|line| line.starts_with("/lib/modules/")),
+        "make install's unsigned modules are in the package: {listed}"
+    );
     assert!(
         text(&format!("/usr/lib/modules/{kernel}/modules.dep"))
             .contains("extra/zfs.ko.xz: extra/spl.ko.xz"),

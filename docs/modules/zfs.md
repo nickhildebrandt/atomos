@@ -81,17 +81,41 @@ build facility ([decision 0056](../decisions/0056-the-build-sandbox-a-central-fa
 The step's own key in the step cache adds the db certificate's digest: a
 machine signed with another key installs the same kept result signed anew.
 
-## What it leaves out
+## What it ships, and what it leaves out
 
-Each on purpose: the Python statistics scripts (the image has no Python;
-what they print is under `/proc/spl/kstat/zfs`); `ztest`, `raidz_test`,
-`zhack` and the test suite; the headers, the static libraries and
-`pkg-config`'s files; the unit presets, the mount generator and
-`modules-load.d/zfs.conf` -- what starts, and when the module loads, is the
-[`storage`](storage.md) module's to decide (§12a: whether a unit starts is
-atomos's); the PAM module; the example configurations; and the hooks of
-initramfs generators this image has none of. Debian's own ZFS packages are
-named as conflicts.
+**Everything OpenZFS has but the Python diagnostics** (the owner,
+2026-12-20): the programs and libraries, the units, their presets, the
+mount generator and `modules-load.d/zfs.conf`, the `udev` rules, `zed`'s
+scripts, the manual pages -- `man zpool` and `man zfsprops` answer on every
+pool machine -- the `zpool status -c` and `zpool iostat -c` scripts of
+`zpool.d`, the feature sets `zpool create -o compatibility=` reads from
+`/usr/share/zfs/compatibility.d`, `zpool_influxdb`, `zhack`, OpenZFS's own
+test suite with `ztest` and `raidz_test`, the headers, `/usr/src` and the
+libraries a compiler reads, the PAM module `pam_zfs_key`, the shell's
+completions, `/etc/default/zfs` and the example configurations.
+
+The presets, the generator and `modules-load.d` change nothing a machine
+does: a preset is read only by `systemctl preset`, which no build and no
+first boot runs (the machine ID is empty, never absent); the generator
+reads `/etc/zfs/zfs-list.cache`, which no machine has, and makes nothing;
+and the module `modules-load.d` names is the one the
+[`storage`](storage.md) module loads already.
+
+What it leaves out is a list with a reason each, never a list of what goes
+in, so that a file a new release adds is shipped unless a reason says
+otherwise; the build's log (`-v`) says each path left out and why:
+
+| Left out | Why |
+| --- | --- |
+| The Python diagnostics (`zarcsummary`, `zarcstat`, `dbufstat`, `zilstat`) and their page | No image has Python (the owner, 2026-12-13 and 2026-12-20); what they print is under `/proc/spl/kstat/zfs` |
+| The modules as `make install` puts them under `/lib/modules` | Unsigned: the package carries the ones the build signed |
+| The hooks of initramfs-tools and dracut, and dracut's page | An image's initramfs is atomos's own, in the UKI; no generator runs (`INITRD=No`) |
+| The PAM module's `pam-auth-update` profile, not the module | The profile says `Default: yes`, and the `pam-auth-update` that Debian's packages run while the image is built would put `pam_zfs_key` into every login's stack; a dataset's key is the vault's (the coordinator, 2026-12-20) |
+
+The modules and programs carry no debugging information (`strip
+--strip-debug`, `make install-strip`; [measurement
+0087](../measurements/0087-openzfs-built-in-the-sandbox.md)). Debian's own ZFS packages
+are named as conflicts.
 
 ## Declared ports
 

@@ -133,3 +133,4 @@ committed because of its size, say precisely how to regenerate it.
 | [0106](0106-the-compositor-s-frame-time-headless.md) | How long does a frame of the compositor take on its headless screen, on the GPU and on llvmpipe, against the rulebook's frame-time budget? |
 | [0107](0107-the-order-a-directory-lists-in.md) | Does the order a directory lists its entries in differ between the file systems the build machines and tests run on? |
 | [0108](0108-a-clock-no-world-keeps.md) | Can a machine on the virtual clock be kept within a second of the world's time servers, and does a budget it refills by its own time hold against the prober's seconds? |
+| [0109](0109-what-images-leave-out.md) | How much does an image grow when it keeps every package's translations, ships what OpenZFS installs beyond the old whitelist, and leaves out the kernel modules it blocks? |

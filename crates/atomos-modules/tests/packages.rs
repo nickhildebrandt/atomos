@@ -260,11 +260,18 @@ fn how_a_package_is_installed_is_this_projects_decision() {
     )
     .expect("text");
     assert!(dpkg.contains("force-unsafe-io"), "{dpkg}");
-    assert!(dpkg.contains("path-exclude /usr/share/locale/*"), "{dpkg}");
     assert!(
-        dpkg.contains("path-include /usr/share/locale/all_languages"),
-        "{dpkg}"
+        !dpkg.contains("/usr/share/locale"),
+        "every package's translations stay (the owner, 2026-12-20; decision 0105)\n{dpkg}"
     );
+    // And the kernel modules every image blocks are not unpacked at all:
+    // every name of the blocklist, wherever the module tree has it.
+    for name in atomos_modules::blocklist::names() {
+        assert!(
+            dpkg.contains(&format!("path-exclude /usr/lib/modules/*/{name}.ko*\n")),
+            "{name} would be unpacked\n{dpkg}"
+        );
+    }
     assert!(
         !dpkg.contains("path-exclude /usr/share/man"),
         "the manual pages stay: an atomos machine is one where `man nft` works\n{dpkg}"
@@ -406,6 +413,93 @@ fn what_the_sandbox_produced_is_what_the_image_became() {
     };
     let image = build(TWO, &sandbox);
     assert_eq!(image.read("/usr/bin/vim").expect("installed"), b"ELF");
+}
+
+/// What fontconfig's own `postinst configure` does with `/var/log/fontconfig.log`
+/// a link to `/dev/null`, as every package step leaves it, with `fc-cache`
+/// standing in as `fc_cache` says: run by `sh` in a user and mount namespace
+/// of its own, its `/var/log` and `/var/cache` a `tmpfs` each. What the
+/// script printed, its status, and what `/var/log` held after it.
+fn fontconfig_configured(fc_cache: &str) -> (String, i32, String) {
+    let directory = common::directory("fontconfig");
+    let stand_in = directory.path().join("bin");
+    std::fs::create_dir(&stand_in).expect("a directory for the stand-in");
+    atomos_testkit::executable::write(stand_in.join("fc-cache"), fc_cache, 0o755);
+    let script = format!(
+        "mount -t tmpfs tmpfs /var/log && mount -t tmpfs tmpfs /var/cache && \
+         ln -s /dev/null /var/log/fontconfig.log && \
+         before=$(du -sb /var/log | cut -f1) && \
+         {{ PATH={}:$PATH sh /var/lib/dpkg/info/fontconfig.postinst configure; \
+         echo \"status=$?\"; }}; \
+         echo \"held: $(find /var/log -mindepth 1 -printf '%y %p -> %l\\n')\"; \
+         echo \"used: $before before, $(du -sb /var/log | cut -f1) after\"",
+        stand_in.display()
+    );
+    let out = std::process::Command::new("unshare")
+        .args(["--user", "--map-root-user", "--mount", "sh", "-c", &script])
+        .output()
+        .expect("unshare runs");
+    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(
+        out.status.success(),
+        "{said}{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let status = said
+        .lines()
+        .find_map(|line| line.strip_prefix("status="))
+        .and_then(|status| status.parse().ok())
+        .unwrap_or_else(|| panic!("no status in {said}"));
+    let held = said
+        .split_once("held: ")
+        .map_or_default(|(_, held)| held.to_owned());
+    (said, status, held)
+}
+
+#[test]
+#[ignore = "an oracle: needs unshare and fontconfig's postinst, and the mechanism stage runs it"]
+fn fontconfig_s_log_to_nowhere_costs_nothing_and_its_failure_is_still_said() {
+    // The price apt.rs names for the link (the owner's journal rule of
+    // 2026-10-17), and no more: fc-cache's own words go nowhere, four
+    // mebibytes of them stored nowhere either, and a failing fc-cache still
+    // fails `configure` -- dpkg's install, the build step -- with fontconfig's
+    // own message. The owner asked, 2026-12-20.
+    let (said, status, held) = fontconfig_configured(
+        "#!/bin/sh\nhead -c 4194304 /dev/zero | tr '\\0' 'x'\necho cached every font\n",
+    );
+    assert_eq!(status, 0, "{said}");
+    assert!(said.contains("Regenerating fonts cache... done."), "{said}");
+    assert!(!said.contains("cached every font"), "{said}");
+    assert!(
+        held.starts_with("l /var/log/fontconfig.log -> /dev/null"),
+        "the link is what /var/log holds: {said}"
+    );
+    let used = said
+        .lines()
+        .find_map(|line| line.strip_prefix("used: "))
+        .and_then(|used| used.split_once(" before, "))
+        .unwrap_or_else(|| panic!("no use in {said}"));
+    assert_eq!(
+        used.0,
+        used.1.trim_end_matches(" after"),
+        "nothing stored: {said}"
+    );
+
+    let (said, status, held) = fontconfig_configured(
+        "#!/bin/sh\necho 'fc-cache: /var/cache/fontconfig: the cache cannot be written' >&2\nexit 1\n",
+    );
+    assert_ne!(status, 0, "a failing fc-cache fails the script: {said}");
+    assert!(
+        said.contains(
+            "Regenerating fonts cache... failed.\nSee /var/log/fontconfig.log for more information."
+        ),
+        "fontconfig's own message: {said}"
+    );
+    assert!(!said.contains("cannot be written"), "{said}");
+    assert!(
+        held.starts_with("l /var/log/fontconfig.log -> /dev/null"),
+        "{said}"
+    );
 }
 
 // --- what is refused ---------------------------------------------------
@@ -701,8 +795,8 @@ struct Laying;
 
 /// What the essential package ships, and whether a root keeps it.
 const SHIPPED: [(&str, bool); 6] = [
-    ("usr/share/locale/de/LC_MESSAGES/coreutils.mo", false),
-    ("usr/share/locale/all_languages", true),
+    ("usr/share/locale/de/LC_MESSAGES/coreutils.mo", true),
+    ("usr/share/omf/coreutils/coreutils-C.emf", false),
     ("usr/share/lintian/overrides/coreutils", false),
     ("usr/share/man/man1/ls.1.gz", true),
     ("usr/share/doc/coreutils/copyright", true),
@@ -730,6 +824,8 @@ impl Packages for Laying {
             "usr/share/locale/de/LC_MESSAGES",
             "usr/share/locale/de",
             "usr/share/locale",
+            "usr/share/omf/coreutils",
+            "usr/share/omf",
             "usr/share/lintian/overrides",
         ] {
             laid.push(directory.to_owned());
@@ -763,8 +859,9 @@ impl Sandbox for Laying {
 
 #[test]
 fn what_dpkg_leaves_out_of_a_package_the_root_does_not_hold_either() {
-    // Q-055: dpkg's filters keep translations and lintian's overrides out of
-    // every package it unpacks, and documentation and manual pages in. The
+    // Q-055: dpkg's filters keep lintian's overrides and the help of
+    // desktops no image has out of every package it unpacks, and
+    // translations, documentation and manual pages in. The
     // extractor lays the essential packages before dpkg runs, and dpkg leaves
     // a file that is there as it is -- so what its filters exclude is left
     // out as it is laid.
@@ -782,11 +879,11 @@ fn what_dpkg_leaves_out_of_a_package_the_root_does_not_hold_either() {
         assert_eq!(image.exists(&format!("/{path}")), kept, "/{path}");
     }
     assert!(
-        !image.exists("/usr/share/locale/de"),
+        !image.exists("/usr/share/omf/coreutils"),
         "an emptied directory goes"
     );
     assert!(
-        image.exists("/usr/share/locale"),
+        image.exists("/usr/share/locale/de/LC_MESSAGES"),
         "one a kept file is in stays"
     );
 }

@@ -38,6 +38,45 @@ directory of drop-ins, and its `update_initramfs=no` stops an update (`-u`), not
 the creation (`-c`) the kernel's own hook asks for. `INITRD=No` is the switch
 that hook reads.
 
+## No module that is blocked, and none that needs one
+
+The modules no atomos machine loads -- the protocols, FireWire, the old
+filesystems and `vivid` of [the blocklist](hardening.md#the-blocklist)
+-- are **not in the image at all** (the owner, 2026-12-20): 68 files of
+Debian's 6.12 kernel, 2.77 MB compressed. dpkg leaves each one's file out of
+the kernel's package as it unpacks it, by a `path-exclude` of
+[apt](apt.md#what-dpkg-leaves-out)'s, and the package's own `postinst` runs
+`depmod` over what it did unpack: `modules.dep`, `modules.alias` and the rest
+are Debian's own, naming nothing that is not there. Nothing is deleted from
+what a package laid ([§12a](../../CONTRIBUTING.md#neutralise-never-delete)).
+
+What that could break, the step proves it did not, after every install, for
+each release under `/usr/lib/modules`:
+
+- **Every module's file is one the step reads**, `.ko` or `.ko.xz`. A module
+  compressed another way (`.ko.zst`, should Debian move to it) would be
+  neither proven nor refused, and a tree with files and not one module the
+  step reads would hold every proof below of nothing: either stops the
+  build, naming the file or the release. A release's directory with no file
+  at all is no module tree.
+- **No blocked module is in the tree**, whichever way its file spells a `-`
+  or a `_`. A filter that no longer matched the kernel's file names would
+  ship them silently; the build stops instead, naming the file.
+- **Every module that stayed finds every module it needs.** Each module's
+  `.modinfo` names the modules whose symbols it uses (`depends`, worked out
+  by the kernel's build); the step reads it from every module -- about 4,200
+  of them, decompressed on every processor -- and each name has to be a
+  module of the tree or one built into the kernel (`modules.builtin`). A
+  module that needs a blocked one refuses the image, naming both: the
+  blocklist names every module that depends on one it names, and a kernel
+  that grew a new one is found at the build, not on a machine that cannot
+  load it. The reader (`atomos_modules::kernel::modinfo`) is held to kmod's
+  `modinfo` over every module of the build machine's kernel, and fuzzed
+  (`read_modinfo`).
+
+The blocklist in `/etc/modprobe.d` stays, as defence in depth: a module that
+reaches the image another way is refused all the same.
+
 ## Parameters
 
 No field of its own. Two fields reach it:
@@ -53,8 +92,9 @@ and says which in its summary: `Install Linux kernel, microcode and firmware`
 or `Install Linux kernel`.
 
 There is no field for a kernel flavour, a version or a set of modules: the
-kernel is Debian's, untouched, with every module it ships
-([§12c](../../CONTRIBUTING.md#12c-the-minimal-standard-and-only-additions)).
+kernel is Debian's, untouched, with every module it ships but the ones every
+image blocks ([below](#no-module-that-is-blocked-and-none-that-needs-one);
+[§12c](../../CONTRIBUTING.md#12c-the-minimal-standard-and-only-additions)).
 
 ## Prerequisites
 
@@ -83,9 +123,10 @@ module's](firewall.md).
 
 What this module holds to:
 
-- **Debian's kernel, untouched.** No custom build, no module surgery, no `depmod`
-  of our own. A squashfs decompresses on demand, so a module nobody loads never
-  reaches memory.
+- **Debian's kernel, untouched.** No custom build, and no `depmod` of our
+  own: the modules every image blocks are never unpacked, and the kernel's
+  `postinst` lists the rest. A squashfs decompresses on demand, so a module
+  nobody loads never reaches memory.
 - **Microcode on every real machine of a consenting project**, loaded early
   from the UKI — the only way an update applies before the kernel has done
   anything with the processor. A project that takes nothing proprietary is
@@ -113,6 +154,15 @@ is asked and, in one case, plays the hook that makes an initramfs anyway:
 | `a_real_machine_of_a_project_that_consents_gets_both_vendors_microcode_and_the_firmware` | L1 | All four of microcode and firmware on a real machine under `proprietary: true` |
 | `a_virtual_machine_gets_no_microcode_and_no_firmware_blobs` | L1 | `target: vm` drops all four, whatever the project consents to |
 | `a_real_machine_of_a_project_that_takes_nothing_proprietary_gets_the_kernel_alone` | L1 | `proprietary: false` drops all four; the step says `Install Linux kernel` and carries `proprietary: left out` |
+| `a_module_tree_whose_every_need_is_met_is_left_as_dpkg_unpacked_it` | L1 | Needs met by a module compressed or not, or built in; `-` and `_` one character |
+| `a_module_that_needs_a_blocked_one_refuses_the_image_naming_both` | L1 | The step stops, naming the module, what it needs, the release and the blocklist |
+| `a_blocked_module_the_filter_did_not_keep_out_refuses_the_image` | L1 | A blocked module's file, spelt either way, stops the step |
+| `a_module_that_cannot_be_read_refuses_the_image_naming_its_file` | L1 | A module that is no xz, no ELF object or no regular file stops it, named |
+| `a_module_compressed_another_way_refuses_the_image_naming_its_file` | L1 | A module compressed in a way the step does not read (`.ko.zst`, `.ko.gz`) stops it, alone or beside one it reads |
+| `a_tree_with_files_and_no_module_the_step_reads_refuses_the_image` | L1 | A release's tree with files and not one module the step reads stops it; an empty one is no module tree |
+| `a_module_s_name_and_needs_are_read_from_its_modinfo`, `what_is_no_module_s_object_is_refused_for_what_it_lacks` | L1 | The `.modinfo` reader: names and needs, extended section numbering, and every way an object is cut short or lies |
+| two property tests | L1 | No bytes, and no changed byte of a module, make the reader panic or name an empty module |
+| `every_module_of_the_running_kernel_is_read_as_modinfo_reads_it` | L2 oracle | Every module of the build machine's kernel read as kmod's `modinfo` reads it |
 
 The claims made about this, answered on the booted machine -- the
 revision on every machine, the packages where the machine takes them, said
@@ -122,6 +172,8 @@ at the project's consent:
 | --- | --- | --- |
 | `base:microcode/intel`, `base:microcode/amd` | L2 | The image's list (`/usr/lib/atomos/packages`) names each microcode package |
 | `base:firmware` | L2 | The same for `firmware-linux-nonfree` |
+| `hardening:not_shipped/protocols`, `/firewire`, `/filesystems`, `/test_drivers` | L2 | One module of each blocked category is in no file of the running kernel's tree, and `modprobe --config=/dev/null` says it is not found; broken by a file of its name put there |
+| `hardening:modules/needs_met` | L2 | Every module of the running kernel's tree finds each module its `.modinfo` names, as `modinfo` reads it, in the tree or built in; broken by `llc` moved aside, which `stp` and `bridge` need |
 | `base:microcode/revision` | L2 | `/proc/cpuinfo` reports a microcode revision. In a virtual machine the hypervisor decides the revision and refuses updates from the guest, so this says which revision the processor runs and not that *our* update was the one applied; that the update reaches the kernel early is proved by the delivery step's own test, which finds both files at the start of the initramfs |
 
 And the one claim nothing else can make: the acceptance tests in

@@ -6414,6 +6414,12 @@ oracle_groups() {
         # And every modprobe.d file atomos writes, line by line as written:
         # kmod drops a backslash, which garbled the ARC's (stage 3).
         "atomos-modules:/usr/sbin/modprobe:modprobe_reads_every_file"
+        # The .modinfo reader the kernel step proves its module tree with,
+        # against kmod's own over every module of the machine's kernel.
+        "atomos-modules:/usr/sbin/modinfo:every_module_of_the_running_kernel_is_read_as_modinfo_reads_it"
+        # fontconfig's own postinst over the log atomos links to /dev/null:
+        # nothing kept, and a failing fc-cache still fails the install.
+        "atomos-modules:unshare file=/var/lib/dpkg/info/fontconfig.postinst:fontconfig_s_log_to_nowhere"
         # systemd in test mode loads units as any user and starts nothing; it
         # is how a unit's words are asked of the program that reads them.
         "atomos-modules:/usr/lib/systemd/systemd systemd-analyze:systemd_reads"
