@@ -39,6 +39,7 @@ use super::layout::{
     PROGRAM,
 };
 use super::leases::Hardware;
+use super::runs::{self, Run, context, uninterrupted};
 use super::{Mode, links};
 
 /// What the kernel would not do.
@@ -53,6 +54,9 @@ pub enum Error {
     /// A program the kernel would not take or attach.
     #[error("the kernel refused the program")]
     Program(#[source] aya::programs::ProgramError),
+    /// A run of the program the kernel did not make to its end.
+    #[error(transparent)]
+    Run(runs::Error),
     /// A link the kernel says nothing of.
     #[error("the kernel says nothing of the program's link")]
     Link(#[source] aya::programs::links::LinkError),
@@ -197,7 +201,10 @@ impl Loaded {
     /// The kernel's verdict on `frame`, arriving on the interface
     /// `ifindex`, and what a run cost it: the program run `repeat` times by
     /// `BPF_PROG_TEST_RUN`, on this instance's maps, and the mean of the
-    /// runs' times.
+    /// runs' times -- made again where the kernel cut it short
+    /// ([`runs`]), and how often it was. A run of many is handed only a
+    /// frame whose verdict does not depend on what its earlier runs wrote
+    /// to the maps, which a run made again runs more often.
     ///
     /// # Errors
     ///
@@ -207,23 +214,22 @@ impl Loaded {
         frame: &[u8],
         ifindex: u32,
         repeat: u32,
-    ) -> Result<(u32, std::time::Duration), Error> {
-        // struct xdp_md: data, data_end, data_meta, ingress_ifindex,
-        // rx_queue_index, egress_ifindex -- the frame whole, no metadata.
-        let end = u32::try_from(frame.len()).unwrap_or(u32::MAX);
-        let context: Vec<u8> = [0, end, 0, ifindex, 0, 0]
-            .into_iter()
-            .flat_map(u32::to_ne_bytes)
-            .collect();
-        let ran = program(&mut self.ebpf)?
-            .test_run(TestRunOptions {
+    ) -> Result<Run<(u32, std::time::Duration)>, Error> {
+        let context = context(frame, ifindex);
+        let xdp = program(&mut self.ebpf)?;
+        let run = uninterrupted(|| {
+            xdp.test_run(TestRunOptions {
                 data_in: Some(frame),
                 ctx_in: Some(&context),
                 repeat,
                 ..TestRunOptions::new()
             })
-            .map_err(Error::Program)?;
-        Ok((ran.return_value, ran.duration))
+        })
+        .map_err(Error::Run)?;
+        Ok(Run {
+            ran: (run.ran.return_value, run.ran.duration),
+            interruptions: run.interruptions,
+        })
     }
 
     /// The tag the kernel gave the program: the first eight bytes of the
@@ -297,22 +303,21 @@ impl Pinned {
     /// [`Error`] where the program is not pinned or the kernel does not
     /// run it.
     pub fn tried(&self, frame: &[u8], ifindex: u32) -> Result<u32, Error> {
-        let end = u32::try_from(frame.len()).unwrap_or(u32::MAX);
-        let context: Vec<u8> = [0, end, 0, ifindex, 0, 0]
-            .into_iter()
-            .flat_map(u32::to_ne_bytes)
-            .collect();
+        let context = context(frame, ifindex);
         let xdp = Xdp::from_pin(self.directory.join(PINNED), XdpAttachType::Interface)
             .map_err(Error::Program)?;
-        let ran = xdp
-            .test_run(TestRunOptions {
+        // A run of one, which the kernel never cuts short (`runs`):
+        // through the one way every run is made all the same.
+        let run = uninterrupted(|| {
+            xdp.test_run(TestRunOptions {
                 data_in: Some(frame),
                 ctx_in: Some(&context),
                 repeat: 1,
                 ..TestRunOptions::new()
             })
-            .map_err(Error::Program)?;
-        Ok(ran.return_value)
+        })
+        .map_err(Error::Run)?;
+        Ok(run.ran.return_value)
     }
 
     /// The pinned table of `class`'s records, by their keys, as

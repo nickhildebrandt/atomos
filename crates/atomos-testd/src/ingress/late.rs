@@ -178,6 +178,10 @@ pub(crate) mod tests {
         ) -> Result<crate::ingress::Ran, String> {
             Err("not asked".to_owned())
         }
+
+        fn stopped(&mut self, _: &[u8]) -> Result<crate::ingress::stopped::Stopped, String> {
+            Err("not asked".to_owned())
+        }
     }
 
     /// `lan` at 3, gone, and back at 9; the Keas as `looks` say; its unit

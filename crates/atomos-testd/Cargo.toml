@@ -46,8 +46,10 @@ openssl = { workspace = true }
 # breaker: extended attributes, which the standard library does not reach;
 # and the prober's raw and packet sockets, which send a SYN from a source
 # of its choosing and see what the machine answers on the wire, waited for
-# by `poll` -- which it has no type for either.
-rustix = { workspace = true, features = ["event", "fs", "net"] }
+# by `poll` -- which it has no type for either; and the process the
+# ingress program's runs are made in, stopped and continued by `SIGSTOP`
+# and `SIGCONT` (`xdp-verdicts`), which the standard library cannot send.
+rustix = { workspace = true, features = ["event", "fs", "net", "process"] }
 # The DHCP server a breaker runs, bound to its network's device
 # (`SO_BINDTODEVICE`), which rustix has no call for: `bind_device`, behind
 # the crate's `all` feature (decision 0090).

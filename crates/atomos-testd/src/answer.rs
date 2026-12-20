@@ -919,15 +919,40 @@ fn patience_of(argv: &[&str]) -> std::time::Duration {
 
 /// A program that runs until it is dropped: what the prober keeps going while
 /// it asks -- the DHCP server of a network the machine joins, the listeners a
-/// probe reaches.
+/// probe reaches -- and a program the daemon talks to ([`talk_to`]).
 #[derive(Debug)]
 pub(crate) struct Running(std::process::Child);
 
 impl Running {
     /// Its process's id: whether it is still there is the kernel's to say.
-    #[cfg(test)]
     pub(crate) fn id(&self) -> u32 {
         self.0.id()
+    }
+
+    /// Its standard input, where [`talk_to`] gave it one that is not taken
+    /// yet.
+    pub(crate) fn input(&mut self) -> Option<impl std::io::Write + Send + 'static> {
+        self.0.stdin.take()
+    }
+
+    /// Its standard output, the same.
+    pub(crate) fn output(&mut self) -> Option<impl std::io::Read + Send + 'static> {
+        self.0.stdout.take()
+    }
+
+    /// Its standard error, the same: what it complained of, read once it
+    /// ended, since nothing empties it before.
+    pub(crate) fn errors(&mut self) -> Option<impl std::io::Read + Send + 'static> {
+        self.0.stderr.take()
+    }
+
+    /// How it ended, said, where it has: none while it runs.
+    pub(crate) fn ended(&mut self) -> Option<String> {
+        self.0
+            .try_wait()
+            .ok()
+            .flatten()
+            .map(|status| status.to_string())
     }
 }
 
@@ -941,13 +966,25 @@ impl Drop for Running {
 /// Start `argv`, which runs until what is answered is dropped. Nothing it
 /// says is read: a program kept running is asked through what it serves.
 pub(crate) fn start(argv: &[&str]) -> Result<Running, String> {
-    use std::process::Stdio;
+    started(argv, std::process::Stdio::null)
+}
+
+/// Start `argv` to be talked to, a line at a time: its standard input,
+/// output and error piped to the daemon ([`Running::input`],
+/// [`Running::output`], [`Running::errors`]). It runs until what is
+/// answered is dropped.
+pub(crate) fn talk_to(argv: &[&str]) -> Result<Running, String> {
+    started(argv, std::process::Stdio::piped)
+}
+
+/// `argv` started, its standard input, output and error each `pipe`.
+fn started(argv: &[&str], pipe: fn() -> std::process::Stdio) -> Result<Running, String> {
     let (program, arguments) = argv.split_first().ok_or("nothing to start")?;
     Command::new(program)
         .args(arguments)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stdin(pipe())
+        .stdout(pipe())
+        .stderr(pipe())
         .spawn()
         .map(Running)
         .map_err(|error| format!("{program} could not be started: {}", said(&error)))
@@ -1258,6 +1295,57 @@ fn shorten(value: &str) -> String {
 mod tests {
 
     #[test]
+    fn a_program_talked_to_hears_and_answers_a_line_at_a_time_and_says_how_it_ended() {
+        use std::io::{BufRead, Read, Write};
+        let mut cat = super::talk_to(&["cat"]).expect("cat started");
+        assert!(cat.id() > 0);
+        assert_eq!(cat.ended(), None);
+        let mut input = cat.input().expect("its standard input");
+        let mut output = std::io::BufReader::new(cat.output().expect("its standard output"));
+        // Each pipe taken once.
+        assert!(cat.input().is_none() && cat.output().is_none());
+        let mut errors = cat.errors().expect("its standard error");
+        assert!(cat.errors().is_none());
+        writeln!(input, "many").expect("told");
+        input.flush().expect("told at once");
+        let mut line = String::new();
+        output.read_line(&mut line).expect("answered");
+        assert_eq!(line, "many\n");
+        // Its input ended, it ends, and says how.
+        drop(input);
+        line.clear();
+        assert_eq!(output.read_line(&mut line).expect("its end"), 0);
+        let until = std::time::Instant::now() + atomos_testkit::timeout::Timeout::Start.duration();
+        let ended = loop {
+            if let Some(ended) = cat.ended() {
+                break ended;
+            }
+            assert!(std::time::Instant::now() < until, "cat did not end");
+            std::thread::yield_now();
+        };
+        assert_eq!(ended, "exit status: 0");
+        let mut complained = String::new();
+        errors.read_to_string(&mut complained).expect("read");
+        assert_eq!(complained, "");
+        // What a program that failed complained of, read once it ended.
+        let mut cat = super::talk_to(&["cat", "/nonexistent"]).expect("cat started");
+        let mut output = cat.output().expect("its standard output");
+        let mut printed = String::new();
+        output.read_to_string(&mut printed).expect("its end");
+        let mut complained = String::new();
+        cat.errors()
+            .expect("its standard error")
+            .read_to_string(&mut complained)
+            .expect("read");
+        // Its words are its locale's.
+        assert_eq!(printed, "");
+        assert!(
+            complained.starts_with("cat: /nonexistent: ") && complained.ends_with('\n'),
+            "{complained}"
+        );
+    }
+
+    #[test]
     fn a_list_beneath_a_file_or_a_program_that_is_not_there_says_why() {
         let temporary = tempfile::Builder::new()
             .prefix("atomos-answer-unreadable-")
@@ -1275,6 +1363,14 @@ mod tests {
         let nowhere = temporary.path().join("nowhere");
         let program = nowhere.to_str().expect("UTF-8");
         let Err(why) = super::start(&[program]) else {
+            panic!("a program that is not there was started");
+        };
+        assert!(
+            why.starts_with(&format!("{program} could not be started: "))
+                && why.ends_with("(os error 2)"),
+            "{why}"
+        );
+        let Err(why) = super::talk_to(&[program]) else {
             panic!("a program that is not there was started");
         };
         assert!(
