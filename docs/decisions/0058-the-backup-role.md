@@ -28,6 +28,28 @@ atomos's own -- every part below that rests on restic is marked so
 > the external copy, the restore test before every publish, the standby
 > site. The passages marked *(superseded by Q-454)* do not.
 
+> **Amended 2026-12-20** (reconciliation R-44, R-45; the owner's later
+> decisions, recorded here): four statements below no longer hold, and
+> their text is kept for the reasons it gives.
+> - **`zfs send` between hubs is forbidden**, not allowed: another site's
+>   hub pulls each device's stream from the origin device, never from
+>   another hub (Q-468, owner, voice 2026-12-16), which amends Q-454.
+> - **The immutable external copy is no longer "recommended and
+>   optional"**: it is a warning the risk analysis raises from a certain
+>   size or risk, acknowledged with a reason (Q-467, owner, voice
+>   2026-12-16), changing Q-360.
+> - **atomos does not choose the hubs**: hubs are named by hand (the
+>   coordinator's reconciliation of 2026-12-16, A16), as roadmap M10.24
+>   built them.
+> - **Backup is no role**: central facilities are ordinary modules, and a
+>   module pulls in what it needs on its own machine (Q-464, owner, voice
+>   2026-12-16).
+> - **Ceph is gone** (owner, 2026-12-18, confirmed by voice 2026-12-20,
+>   roadmap M5.10): the passage on RBD snapshots, `export-diff` and CephFS
+>   snapshots describes no storage atomos has; a VM's disks and files are
+>   ZFS volumes replicated by atomos ([decision
+>   0127](0127-volumes-replicated-by-atomos.md)).
+
 ## Context
 
 Backups went to a target a configuration named, a machine pruned its own

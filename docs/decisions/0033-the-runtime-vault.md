@@ -4,6 +4,13 @@
 ([0040](0040-openssl-everywhere.md)), the key the same · **Questions:** Q-016, Q-128 ·
 **Plan:** [the vault at boot](../planning/the-vault-at-boot.md), pieces 4 and 5
 
+> **Superseded in part 2026-12-20** by [decision 0125](0125-atomos-syscall.md)
+> (the owner's A-2 of 2026-12-18; marked by reconciliation R-51): the
+> kernel's interface is reached through `atomos-syscall` -- rustix 1.1.6
+> adopted and trimmed, every `unsafe` of it in its `raw` module -- and no
+> longer through the `rustix` crate this record names; what it says of the
+> calls themselves stands.
+
 ## Context
 
 [Decision 0012](0012-the-vault-format.md) gave the vault two halves: the one a

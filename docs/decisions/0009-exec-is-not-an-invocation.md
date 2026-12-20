@@ -5,6 +5,13 @@
 or overturn ([Q-027](../QUESTIONS.md))
 **Paragraphs:** §3, §15; master prompt section 17
 
+> **Superseded in part 2026-12-20** by [decision 0125](0125-atomos-syscall.md)
+> (the owner's A-2 of 2026-12-18; marked by reconciliation R-51):
+> atomos-init's own syscall module is gone; the `execv` this record grants
+> is made through `atomos-syscall`, whose `raw` module holds every `unsafe`
+> of the kernel's interface, PID 1's included, and atomos-init now forbids
+> `unsafe` (Q-004). The reasoning -- a handover, not an invocation -- stands.
+
 ## Context
 
 §3's second half is absolute: *invoking an external command is forbidden on

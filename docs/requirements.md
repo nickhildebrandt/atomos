@@ -7,7 +7,7 @@ boot path.
 
 | Requirement | What it means |
 | --- | --- |
-| **An x86-64 PC** | One processor architecture, as Debian's `amd64` |
+| **An x86-64 PC of x86-64-v3 or later** | One processor architecture, as Debian's `amd64`, at the level x86-64-v3 at least -- AVX2 among it: Intel's Haswell of 2013 and later, AMD's Zen and later. The owner made it the processor baseline of the whole of atomos on 2026-12-20 ([Q-600](QUESTIONS.md#settled)): atomos's own programs are built for it, and a machine below it is refused, said in a clear message, by the installer and by atomos Setup (roadmap M0.77); every image's requirements already name it as their minimum (below) |
 | **UEFI** | The firmware starts the signed UKI; no legacy BIOS boot, no network boot (Q-404) |
 | **Secure Boot under the project's keys** | Every project has its keys (`atomos keys secure-boot`), and the firmware enrols them; a machine whose firmware takes no key of the operator's is not supported (Q-323, Q-343) |
 | **TPM 2.0** | The vault, device identity and attestation root in it; a virtual machine's vTPM qualifies, and QEMU gets one through swtpm (Q-343) |

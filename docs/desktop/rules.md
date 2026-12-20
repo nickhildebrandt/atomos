@@ -705,6 +705,73 @@ GTK's `Center` covers every app.
 - **R18.3** No app opens a network connection unless its function is
   networking. The Calculator's currency conversion, which downloaded rates
   from four providers, is not ported for that reason among others.
+- **R18.4 The terminal stays fully usable** (the owner, voice, 2026-12-20
+  ~18:50; Q-575): the terminal must stay fully usable. The tight
+  sandbox -- Landlock, a seccomp allow-list, the descriptor map -- is for
+  helpers that read untrusted data, such as the archive reader, never for
+  the terminal or an IDE. Programs started from a terminal run in the
+  person's own session and may do everything the person may: a debugger
+  that attaches (`ptrace`), rootless containers, virtual machines, `ssh`,
+  `cargo` and `npm`. The person's own commands are the person's: they are
+  protected around, never confined. Roadmap M22.3 gives these tools a
+  confinement class of their own and tests the developer workflows; ptrace
+  scope is 1 on desktop images and 2 elsewhere (Q-577, the coordinator's
+  decision of 2026-12-20, which follows from this rule).
+- **R18.5 Which layer confines what** (Q-576: the coordinator's decision
+  of 2026-12-20 19:25, delegated by the owner the same evening, refined at
+  20:05).
+  - **System services and trusted session services** are confined by
+    AppArmor, with profiles generated at the build from the module's unit
+    description and a QEMU trace, compiled against the image's kernel and
+    enforced with breakers; Debian's profiles that only name a program are
+    not shipped. On a desktop the trusted session services -- the
+    compositor, the keyring, PipeWire, the portals and the login stack, the
+    most valuable targets -- each get a full generated profile.
+  - **Apps and helpers** are confined by the atomos sandbox -- namespaces
+    and the mount view, Landlock, seccomp, the portal identity -- which
+    stays atomos's own, with no bubblewrap; the sandbox and atomos's own
+    D-Bus broker read one profile per app (Q-591, the owner, voice,
+    2026-12-20 ~19:55). The broker, in Rust, replaces dbus-daemon on the
+    system and the session bus, no other broker runs, and it replaces the
+    per-app filter proxy the research had planned (Q-590, the owner, voice,
+    2026-12-20 ~19:50). Beside it,
+    one coarse AppArmor backstop is attached at `exec`, independent of the
+    launcher. It refuses only what the sandbox must never let through --
+    an `exec` outside the image and the app, `ptrace` of another process,
+    `mount`, module loading, raw and packet sockets, writes to system
+    paths -- and keeps no file lists, so nothing is decided twice. It
+    catches a sandbox that failed open, or an app started outside the
+    launcher.
+  - **The terminal and the host-access apps** stay outside the backstop
+    (R18.4).
+  - Chromium's nested user namespaces are allowed only in its own profile
+    (Q-579).
+- **R18.6 Trusted prompts, and no secure attention key** (Q-616: the owner,
+  voice, 2026-12-20, between about 20:55 and 21:40, answering DQ-15). While a trusted prompt is up,
+  every output is dimmed, full-screen clients included, and the top bar is
+  shown with a secure badge no client can overlap (SE-32). There is no
+  secure attention key: Ctrl+Alt+Del stays unbound, as D-16 and roadmap
+  M12.11 have it, and SE-32's secure-attention half is dropped.
+- **R18.7 One sound stack, PipeWire** (Q-593: the owner, voice, 2026-12-20
+  ~20:55, ~21:00 and ~21:02). Every capture and every playback of a
+  person's programs goes through PipeWire: no program of theirs opens
+  `/dev/snd` or a video device directly, an app declares what it captures
+  in its profile, and every capture shows its indicator. The compatibility
+  offered is PipeWire's own layers alone -- its ALSA plugin, its
+  PulseAudio server and its JACK interface, where they make sense -- and a
+  program that opens an ALSA hardware device directly is refused, saying
+  so. No other sound server ships, and `validate` refuses a project that
+  adds one to an image, or warns clearly, as the risk analysis decides,
+  naming PipeWire's layer as the way.
+- **R18.8 An app's network** (Q-595: the owner, voice, 2026-12-20 ~21:25
+  and ~21:28). An app that declares no network gets none -- a network
+  namespace of its own with nothing in it, as a Flatpak without
+  `--share=network` (the coordinator's recommendation, recorded with no
+  objection from the owner); the Archive Manager and an image viewer
+  declare none. An app that declares network reaches the internet and not
+  the local networks; reaching a local network is declared per app in its
+  profile, as browsers' Private Network Access asks a page to. A missing
+  declaration fails clearly, and a QEMU claim per app holds it.
 
 ## 19. Upstream, afterwards
 
@@ -738,15 +805,18 @@ everywhere. The numbers are desktop-quality FL-3, FL-4, FL-13 and FL-17.)*
     `GSK_RENDERER=cairo`, and `picture::rendered` draws with
     `gsk::CairoRenderer`, so that a reference picture is the same on every
     machine (R15.4). A fluidity test never uses it.
-  - Animations under software rendering (llvmpipe) are `[pending DQ-19]`;
-    until then GTK's and libadwaita's own behaviour stands.
+  - Animations under software rendering (llvmpipe) are kept, shorter,
+    rather than turned off as GNOME does; variable refresh is used on
+    demand, for full-screen video; tearing is honoured only for full-screen
+    games; 90 and 165 Hz are supported and recorded, and gated once a
+    reference panel exists (DQ-19 (Q-616, the research's recommendation, in the coordinator's disposition of 2026-12-20)).
 - **R20.2 Frame-time budgets.** At 60 / 120 / 144 Hz a refresh lasts
   16.7 / 8.3 / 6.9 ms. An app's work for a frame (the frame clock's
   update, layout and snapshot on the CPU, measured from GDK's frame
   timings) takes at most **8 / 4 / 3.5 ms** (p99), half a refresh. The
   compositor's budget is FL-13's: CPU ≤ 2.0 / 1.5 / 1.2 ms and GPU
   ≤ 3.0 / 2.5 / 2.0 ms (p99). The rest of the refresh is margin. The
-  numbers are calibrated on the first hardware run `[pending DQ-8]`.
+  numbers are calibrated on the first hardware run, on the test laptop (DQ-8 answered by the owner, 2026-12-18 ~19:10: the test laptop runs the hardware tests).
 - **R20.3 No dropped frames.** Every reference animation (FL-4: workspace
   switch, window open, close and minimise, dock launch, notification in
   and out, quick settings, alt-tab, lock and unlock, the calendar popover,
@@ -756,8 +826,12 @@ everywhere. The numbers are desktop-quality FL-3, FL-4, FL-13 and FL-17.)*
   measured by the kernel, 20 valid runs each.
   - The vkms harness gates 60 Hz on every change to the frame path, and
     records 120 Hz until the compositor shows 20 of 20 clean runs, then
-    gates it too `[pending DQ-7]`.
-  - Hardware gates 60, 120 and 144 Hz `[pending DQ-8]`.
+    gates it too. vkms is a test-only module built by the build sandbox's
+    recipe from Debian's same `linux-source` and signed with the project's
+    db certificate, as OpenZFS is, and blocked in product images; the
+    images keep Debian's kernel (DQ-7 (Q-616, the research's recommendation, in the coordinator's disposition of 2026-12-20)).
+  - Hardware gates 60 Hz on the test laptop (DQ-8 answered by the owner, 2026-12-18 ~19:10: the test laptop runs the hardware tests); 120 and 144 Hz
+    need an external monitor, a purchase not yet decided.
 - **R20.4** A widget changes its look per frame only from
   `add_tick_callback` or an `adw::Animation`, which follows
   `gtk-enable-animations`; never from `timeout_add`. A tick callback does
@@ -793,8 +867,10 @@ the shell's or Settings' block before it lands, in the kind named.)*
   - The body is bounded, its markup reduced to what the specification
     allows, and its images decoded in the sandbox (R18.2).
   - Settings lists every app that sent one, with switches for banners and
-    for the app as a whole. What the lock screen shows is
-    `[pending DQ-15]`; never the text (R22.36).
+    for the app as a whole. The lock screen shows a notification's app
+    and the count alone, no titles -- the research's recommendation for
+    DQ-15, taken in the coordinator's disposition of 2026-12-20 (Q-616) --
+    and never the text (R22.36).
 - **R21.3 Do Not Disturb.**
   - One switch, in the notification list and in Settings.
   - While it is on: no banners and no sounds, every notification goes to
@@ -804,24 +880,30 @@ the shell's or Settings' block before it lands, in the kind named.)*
 - **R21.4 Power management.**
   - Power profiles through Debian's power-profiles-daemon
     (`org.freedesktop.UPower.PowerProfiles`), in Settings, and in the top
-    bar `[pending DQ-20]` (SP-19).
+    bar (DQ-20 (Q-616, the research's recommendation, in the coordinator's disposition of 2026-12-20); SP-19).
   - Battery: charge, state and time left in the top bar and Settings from
     UPower; warnings at low and critical levels; the critical action is
     UPower's; the charge limit where the firmware offers one.
   - Idle: the screen dims, blanks and the session suspends after the
     delays Settings shows; a held idle inhibitor (a video, a presentation)
     is honoured, and Settings shows who holds one.
-  - Lid closed: suspend; with an external monitor `[pending DQ-20]`.
+  - Lid closed: suspend; with an external monitor on battery, suspend as
+    well; background work started from Console runs at a lower CPU weight
+    by itself (DQ-20 (Q-616, the research's recommendation, in the coordinator's disposition of 2026-12-20)).
   - Lock before sleep ≤ 200 ms, the flip waited for; the first frame after
     resume is the lock screen, ≤ 1.0 s on the laptop (R22.48, SP-15,
     SP-17).
-  - Power-off after an hour of standby unless a `shutdown` block inhibitor
-    is held `[pending DQ-6]` (SP-18).
+  - Power-off after an hour of continuous standby -- any wake by the
+    person starts the hour again -- on AC as on battery, with a visible
+    hint that the laptop shuts down after an hour asleep; a held
+    `shutdown` block inhibitor defers it without limit, and a critical
+    battery still powers off, UPower's `CriticalPowerAction` (DQ-6 (Q-616, the research's recommendation, in the coordinator's disposition of 2026-12-20); SP-18).
   - A discrete GPU is never kept awake (R22.49).
   - Idle wakeups: desktop user space ≤ 1,000 an hour, the compositor
     ≤ 360, every other desktop process ≤ 60 (SP-11).
   - Battery life against GNOME 48 on the same machine: ≤ 0.9× its power at
-    idle, ≤ 1.0× for video, browsing and typing (SP-20) `[pending DQ-8]`.
+    idle, ≤ 1.0× for video, browsing and typing (SP-20), measured on the
+    test laptop (DQ-8 answered by the owner, 2026-12-18 ~19:10: the test laptop runs the hardware tests).
 - **R21.5 Screenshots and screen recording.**
   - `Print` opens the screenshot interface: area, screen or window,
     screenshot or recording, the pointer shown or not. `Shift+Print` takes
@@ -831,8 +913,10 @@ the shell's or Settings' block before it lands, in the kind named.)*
     a notification opens it.
   - A recording shows the compositor's indicator with its time and a stop
     button for its whole length; it goes to `Videos/Screencasts`. It is
-    encoded royalty-free (VP9 or AV1 with Opus in WebM, ME-4)
-    `[pending DQ-2]`.
+    encoded royalty-free (VP9 or AV1 with Opus in WebM, ME-4). DQ-2 is
+    answered by the project's one consent for everything proprietary
+    (Q-521, decision 0118; the owner, 2026-12-18 ~19:00), which replaced a
+    per-person acceptance of codecs.
   - Apps capture only through the Screenshot and ScreenCast portals, each
     with the person's permission; every capture shows its indicator, and
     the lock screen, prompts and other trusted surfaces are never in a
@@ -844,19 +928,24 @@ the shell's or Settings' block before it lands, in the kind named.)*
 *(desktop-quality research §15, rules 1 to 59 and the scan service's
 rules. R22.n is the research's rule n. **[A]** marks a rule every app
 applies; the others bind the compositor, the shell, the login stack and
-the services. A rule marked `[pending …]` waits for that owner question
-of the research's §14 and is not yet in force; "hardware" checks wait for
-DQ-8.)*
+the services. Every question of the research's §14, DQ-1 to DQ-24, is
+answered: by the owner (DQ-1, DQ-2, DQ-8, DQ-10, DQ-15, DQ-22), by the
+confinement architecture (DQ-3, DQ-23; Q-575, Q-576), or by the research's
+recommendation in the coordinator's disposition of 2026-12-20 (Q-616);
+DQ-17 is obsolete with atomos's own broker (Q-590), and DQ-13 waits for the
+peripheral-security research (Q-594, open). "Hardware" checks run on the
+test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
 
 **All desktop code**
 
-- **R22.1** [A] `[pending the CONTRIBUTING §3 amendment, US-1]` Every
+- **R22.1** [A] (US-1; CONTRIBUTING §3 as amended, its four named
+  exceptions) Every
   crate root is `#![forbid(unsafe_code)]`; `unsafe` exists only in the
   named boundary crates' `raw` modules -- `atomos-syscall/src/raw/`,
   `atomos-graphics/src/raw.rs` and, since 2026-12-20,
   `atomos-textdomain/src/raw.rs` (decision 0120) and
-  `atomos-multiprecision/src/raw.rs` (decision 0131). Until the
-  amendment, §3 and R6.3 stand as written.
+  `atomos-multiprecision/src/raw.rs` (decision 0131), the four
+  exceptions CONTRIBUTING §3 now names.
 - **R22.2** [A] GObject practice is §6; the gtk-rs macro allow-list is R6.5
   (US-16).
 - **R22.3** [A] No `std::env::set_var` and no `setlocale`: GTK sets the
@@ -890,7 +979,7 @@ DQ-8.)*
 - **R22.12** [A] Each app's reference interaction (scroll, open, search)
   is in the fluidity harness with zero dropped frames as its budget
   (FL-17; R20.3).
-- **R22.13** [A] `[pending DQ-5]` Every app with user data autosaves a
+- **R22.13** [A] (DQ-5 (Q-616, the research's recommendation, in the coordinator's disposition of 2026-12-20)) Every app with user data autosaves a
   draft ≤ 2 s after the last edit and restores it without a dialog
   (ST-11).
 - **R22.14** [A] Every app ships `sandbox.toml` beside its manifest; every
@@ -902,13 +991,17 @@ DQ-8.)*
   (SE-7).
 - **R22.16** [A] Apps never shell out; programs start only through GIO's
   launching or D-Bus activation, helpers only through the sandbox
-  helper's nested mechanism. Console's host shell only through the
-  host-spawn service `[pending DQ-23]`; glycin's loaders
-  `[pending DQ-24]` (SE-15, SE-35).
+  helper's nested mechanism. Console's own window is sandboxed, and the
+  host shell is started by the host-spawn service, as the person's own
+  user service, its PTY handed over and its caller checked (SE-18); what
+  the person runs in it is unconfined (R18.4; DQ-23, decided in the
+  confinement architecture, Q-575, Q-576). glycin's loaders start through
+  atomos's sandbox helper, changed in atomos's copy of glycin, never
+  through bwrap (DQ-24 (Q-616, the research's recommendation, in the coordinator's disposition of 2026-12-20)) (SE-15, SE-35).
 - **R22.17** [A] Video and camera frames go through `GtkGraphicsOffload`
   with offload enabled (`GtkVideo`'s default is off) and nothing that
   defeats it (FL-7, ME-7).
-- **R22.18** [A] `[pending DQ-2]` Media plays through GStreamer
+- **R22.18** [A] (DQ-2 answered by Q-521, the one consent, 2026-12-18) Media plays through GStreamer
   (`GstPlay` or `playbin3`), the sink `gtk4paintablesink` linked directly
   on `memory:DMABuf`; no app bundles codecs; `va*dec` first, then avdec or
   dav1d; never libvpx, openh264 or libde265 for playback; libaom only
@@ -963,7 +1056,10 @@ DQ-8.)*
 - **R22.34** The public Wayland socket advertises no privileged global;
   each privileged global belongs to exactly one role. Shell clients are
   started by the compositor on a pre-connected socket
-  `[pending the §3 clause, DQ-23]` (SE-16, SE-17).
+  (DQ-23, decided in the confinement architecture, Q-576; the clause of
+  CONTRIBUTING §3 that lets the compositor and the host-spawn service
+  start these programs is written there when roadmap M22.3 builds them)
+  (SE-16, SE-17).
 - **R22.35** A privileged D-Bus or Varlink method checks its caller through
   a pidfd: the unit, not transient, its fragment under `/usr`, the pidfd
   alive after the check; never a bus name or a pid alone (SE-18).
@@ -977,14 +1073,17 @@ DQ-8.)*
   shows its indicator; trusted surfaces are excluded from every capture;
   password, PIN and sensitive fields never reach the input method (SE-25
   to SE-28, SE-31).
-- **R22.38** `[pending the §3 clause, DQ-23]` Shell components are
+- **R22.38** (DQ-23, Q-576; its §3 clause with M22.3) Shell components are
   separate processes, restarted with backoff (100 ms to 5 s, at most 5 in
   60 s), then the built-in fallback and the emergency launcher; a UI
   process holds no state that is not in a daemon or on disk (ST-1, ST-2,
   ST-4).
 - **R22.39** `Type=notify` and `WatchdogSec=20s` with a ping gated on
-  progress (ST-9). `[pending DQ-5]` The socket in systemd's file
-  descriptor store; restart into the locked state (ST-12).
+  progress (ST-9). The socket in systemd's file descriptor store; after a
+  crash the compositor restarts into the locked state and the apps are
+  started again automatically after the unlock, once a spike has shown
+  that the store survives with `FileDescriptorStorePreserve=` on systemd
+  257 (DQ-5 (Q-616, the research's recommendation, in the coordinator's disposition of 2026-12-20); ST-12).
 - **R22.40** Robust EGL contexts, the reset status checked every frame, a
   full rebuild on reset, the software fallback when the GPU is gone
   (ST-13, ST-14).
@@ -1012,11 +1111,13 @@ DQ-8.)*
   background work in `background.slice` or with `CPUWeight=idle`;
   `user.slice` weighted over the system's background work (SP-8, SE-1).
 - **R22.47** The login daemon sets the compositor's and the greeter's
-  `oom_score_adj` and, `[pending DQ-4]`, the KMS thread's realtime
-  priority; nothing relies on `OOMScoreAdjust=` in a user unit (ST-10,
+  `oom_score_adj` and the KMS thread's realtime priority, granted on the
+  compositor's request over its Varlink interface after checking the
+  caller's unit and that the thread is the caller's, as rtkit does:
+  `SCHED_RR` 1 with `RESET_ON_FORK` and `RLIMIT_RTTIME` (DQ-4 (Q-616, the research's recommendation, in the coordinator's disposition of 2026-12-20)); nothing relies on `OOMScoreAdjust=` in a user unit (ST-10,
   FL-10).
 - **R22.48** Lock before sleep ≤ 200 ms with the flip waited for; the
-  first frame after resume is the lock screen. `[pending DQ-6]` An alarm
+  first frame after resume is the lock screen. (DQ-6 (Q-616, the research's recommendation, in the coordinator's disposition of 2026-12-20)) An alarm
   wake is a dark resume followed by power-off, unless a `shutdown` block
   inhibitor is held: then the alarm is re-armed and the machine suspends
   again (SP-15, SP-18).
@@ -1024,7 +1125,10 @@ DQ-8.)*
 - **R22.50** A compositor's non-zero exit or signal is a crash: the
   journal, a core, a counter (ST-28).
 - **R22.51** The image boots with `cgroup_favordynmods=true`.
-  `[pending DQ-3]` The user manager reads units only from the image, and
+  Trusted session services are system units with `User=` (DQ-3, decided
+  in the confinement architecture for every one of them, Q-576, after a
+  spike showing that a `PAMName=` system unit gets the logind session
+  `TakeDevice` needs). The user manager reads units only from the image, and
   trusted units inherit no loader or module paths (SE-4, SE-14).
 
 **Tests**
@@ -1032,10 +1136,10 @@ DQ-8.)*
 - **R22.52** Sandbox, lock and caller-check code carries breaker tests,
   each with a control that removes the check and shows the attack
   succeeding (SE §8).
-- **R22.53** `[pending DQ-7]` Every change on the frame path runs the
+- **R22.53** (DQ-7 (Q-616, the research's recommendation, in the coordinator's disposition of 2026-12-20)) Every change on the frame path runs the
   vkms harness; a dropped frame in a reference animation fails it at
   60 Hz, and at 120 Hz once calibrated (FL-3; R20.3).
-- **R22.54** `[pending DQ-7]` Hotplug tests use virtio-gpu heads through
+- **R22.54** (DQ-7 (Q-616, the research's recommendation, in the coordinator's disposition of 2026-12-20)) Hotplug tests use virtio-gpu heads through
   QEMU's D-Bus display; frame tests the test kernel's vkms (ST-15,
   FL-20).
 - **R22.55** A suspend test trusts the hypervisor's or the wall clock's
@@ -1045,8 +1149,8 @@ DQ-8.)*
   downloaded (ME, SC-13).
 - **R22.57** The compositor and graphics suites pass valgrind's memcheck
   on llvmpipe with zero errors and zero suppressions. Coverage on llvmpipe
-  is necessary; the same suite on a real GPU is required
-  `[pending DQ-8]` (US-9).
+  is necessary; the same suite on a real GPU is required, on the test
+  laptop (DQ-8 answered by the owner, 2026-12-18 ~19:10: the test laptop runs the hardware tests) (US-9).
 - **R22.58** Secrets never travel on the session bus; a secret is handed
   out over a peer-to-peer socket or the Secret portal (SE-34).
 - **R22.59** A host-access app (Console, System Monitor, Files with
@@ -1061,8 +1165,11 @@ DQ-8.)*
   device usable; quirks are table rows with a scenario each; no multicast
   listener without a decision, a fuzz target and a rate limit; network
   scanners' certificates pinned; synchronous code with threads, no async
-  runtime; no resident timers (SC-5 to SC-23). `[pending DQ-1]` A GPL
-  driver lives in its own crate and process with its `ATTRIBUTION.md`.
+  runtime; no resident timers (SC-5 to SC-23). DQ-1 is moot for 1.0:
+  scanning until 1.0 is eSCL alone, over the network and IPP-USB, with no
+  device driver ported (the owner, 2026-12-18); should a GPL driver come
+  after 1.0, it lives in its own crate and process with its
+  `ATTRIBUTION.md`.
 
 ## 23. Interaction patterns
 
@@ -1071,6 +1178,12 @@ every app, modernised like current GNOME. The study behind it is the
 desktop-unification research; GNOME's practice is read from the HIG and from
 upstream's main branch, not from the HIG alone, which has not described the
 newer widgets since 2025.)*
+
+**Every app is polished** (Q-628: the owner, 2026-12-20, between about
+21:40 and 22:19). The polish first asked of the Calculator applies to every
+application of the desktop: easy to use, beautiful, a great app. It keeps
+all of GNOME's standards, the HIG among them, and atomos's own, and an app
+is not finished until it meets both.
 
 The sections before this one regulate how an app is engineered; this one
 regulates how it behaves in a person's hands, so that the five apps -- and
@@ -1299,7 +1412,7 @@ own test.
 | R15.1-R15.5 | §7, §5d rules 31-33 | upstream's tests as fixture rows; a fuzz target per parser and state machine; window tests in a `harness = false` target; `Test::ignored`; reference pictures looked at, then three unblessed runs; coverage by restructuring |
 | R16.1-R16.3 | §14 | start-up and memory budgets against upstream and absolute; what makes the first frame fast |
 | R17 | §5d rules 14, 15, 18 | the desktop's names: ids, domain, GType, actions, style classes |
-| R18.1-R18.3 | §6, §15 | no root, bounded input, no network unless the app's function is one |
+| R18.1-R18.8 | §6, §15 | no root, bounded input, no network unless the app's function is one; the terminal unconfined; which layer confines what; trusted prompts without a secure attention key; PipeWire the one sound stack; an app's network declared |
 | R19.1-R19.3 | §8 | the upstream version recorded; fixes and departures recorded; upstream's releases read |
 | R20.1-R20.5 | §7, §14 | GSK's GPU renderers, no renderer variables; frame-time budgets; zero dropped frames at 60/120/144 Hz; tick callbacks and libadwaita's animations |
 | R21.1-R21.5 | §7 | the shell's and Settings' acceptance criteria: top bar, notifications, Do Not Disturb, power, screenshots and recording |

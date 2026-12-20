@@ -8,6 +8,13 @@ the derivation, base64 and randomness are OpenSSL's
 ([measurement 0048](../measurements/0048-openssls-argon2id.md))
 **Paragraphs:** §4, §5, §12; master prompt section 20; [decision 0001](0001-argon2-parameters.md)
 
+> **Superseded in part 2026-12-20** by [decision 0125](0125-atomos-syscall.md)
+> (the owner's A-2 of 2026-12-18; marked by reconciliation R-51): the
+> kernel's interface is reached through `atomos-syscall` -- rustix 1.1.6
+> adopted and trimmed, every `unsafe` of it in its `raw` module -- and no
+> longer through the `rustix` crate this record names; what it says of the
+> calls themselves stands.
+
 ## Context
 
 Every secret this project handles lives in the vault: a WLAN passphrase, a

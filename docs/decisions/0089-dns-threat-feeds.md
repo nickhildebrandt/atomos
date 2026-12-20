@@ -6,6 +6,37 @@ review (bounds, belief, abuse.ch's own zones, the project's allowances and
 off switch); the virtual-machine scenario waiting for stage 3 · **Research:** atomos-coordination
 `research/gateway-security.md` §4 · **Paragraphs:** §3, §5, §6a, §12, §12b
 
+> **Amended 2026-12-20** (reconciliation R-03, R-10, R-43). The text below
+> stays for its reasons; these parts of it no longer hold:
+> - **Filter categories, opt-in** (Q-569). The owner, voice, 2026-12-15
+>   about 21:15: one filtering model across the DNS and IP filters, chosen
+>   by category; security (malware, command and control, phishing,
+>   botnets) on by default; advertising and tracking, adult, gambling and
+>   risky content opt-in categories for companies, schools and public
+>   institutions. In the owner's words this "changes decision 0089's
+>   'never advertising lists'" to never by default, advertising an opt-in
+>   category. The same category spelling serves DNS (RPZ) and IP sets;
+>   the safeguards against overblocking below stay (fail open, never the
+>   updates or the project's own names, `atomos dns why`, allowances), and
+>   filtering employees is subject to a works council's consent. "No
+>   advertising, tracking or adult list is in the catalogue, nor will be"
+>   is superseded. Roadmap M5.54 widens to the model.
+> - **No `use:` field, and no refusal of abuse.ch's key** (Q-496, owner,
+>   voice 2026-12-16 about 05:25): every free feed is on for everyone; a
+>   feed that needs an account is activated explicitly in the
+>   configuration, naming its vault entry in the project's one
+>   vault-reference spelling, and activating it shows the provider's terms
+>   as a hint. The `use: commercial | not_for_profit | licensed` bullet
+>   below, and its refusal of the key for a commercial project, are
+>   superseded; the licence terms go with whoever holds the key.
+> - **The refusal lines are personal detail** ([decision
+>   0160](0160-three-retention-classes.md), Q-562): a line naming a
+>   client's address is to be kept for the personal-detail class's period,
+>   not the journal's ninety days (`journal.keep`) the bullet "Every
+>   refusal is logged" names, once roadmap M7.51 separates it from the
+>   evidence -- the sealed journal cannot drop single lines (Q-439); the
+>   works-council note stays.
+
 ## Context
 
 A machine that serves a network is its clients' resolver. Every name a

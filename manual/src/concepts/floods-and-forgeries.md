@@ -13,6 +13,16 @@ atomos derives all of it from what the configuration says, and `atomos
 validate` lists what it derived among its decisions. IPv6 is off on every
 atomos machine, so the ruleset filters IPv4 only.
 
+atomos speaks IPv4 inside and outside: the networks it provides carry no
+IPv6, not even a link-local address on a bridge. This has one limit. An
+internet line that gives the machine no public IPv4 address -- DS-Lite,
+which carries IPv4 through the provider's own tunnel over IPv6 -- cannot
+be reached from the internet at all. A WireGuard access or a public
+service needs a line with a public IPv4 address. IPv6 on a network atomos
+joins but does not provide, such as a hotel's or a home's, is planned for
+1.0 and not built yet; once it is, the ruleset covers IPv6 as it covers
+IPv4.
+
 ## The connection table
 
 Linux's firewall remembers every conversation that passes through the

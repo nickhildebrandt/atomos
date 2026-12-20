@@ -73,8 +73,25 @@ nothing but a warning.
 - **NetworkManager**'s connectivity check is switched off.
 - **apt**, where the root still holds it, has no sources on the machine, and nothing runs it there.
 
-Nothing else on the machine reaches the network: not the keyring, not
-`atomos-init`, not the installer.
+atomos's own programs on the machine that reach out over the network, each
+in a process that holds the network and nothing else, are three, besides
+`atomos-dyndns` above -- every program of atomos's that the image carries
+and that links atomos's HTTPS client:
+
+- **`atomos-feeds`** fetches the threat feeds and DB-IP's database of
+  countries on a machine that serves or forwards for a network (decisions
+  0089 and 0092), over HTTPS.
+- **`atomos-update`** fetches a newer version of the machine (decision
+  0067), over HTTPS.
+- **`atomos-node`** ships the journal to the project's receiver, where the
+  project names one: OpenTelemetry's logs over HTTPS with mutual TLS, its
+  certificate the project's ([`telemetry`](modules/telemetry.md), decision
+  0122).
+
+The keyring, `atomos-init` and the installer reach nothing. What the
+machine provides or takes part in on its networks -- the resolver asking
+its upstream servers, a router pair's DHCP partners, a backup hub pulling
+from the machines it keeps -- is each module's own page's, not a download.
 
 ## Tests
 

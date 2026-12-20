@@ -6,7 +6,14 @@ for it ([decision 0039](0039-linked-against-debian.md)), and its cryptography su
 [0040](0040-openssl-everywhere.md): HMAC-SHA256, the id's randomness and base64 are OpenSSL's,
 and the module installs `libssl3t64` with every block; HTTPS is OpenSSL's
 too since [Q-237](../QUESTIONS.md#settled), through `atomos-https` · **Paragraphs:** §3, §4, §5 ·
-[decision 0033](0033-the-runtime-vault.md), [Q-135](../planning/decided.md#q-135--dyndns)
+[decision 0033](0033-the-runtime-vault.md), [Q-135](../QUESTIONS.md#settled)
+
+> **Superseded in part 2026-12-20** by [decision 0125](0125-atomos-syscall.md)
+> (the owner's A-2 of 2026-12-18; marked by reconciliation R-51): the
+> kernel's interface is reached through `atomos-syscall` -- rustix 1.1.6
+> adopted and trimmed, every `unsafe` of it in its `raw` module -- and no
+> longer through the `rustix` crate this record names; what it says of the
+> calls themselves stands.
 
 ## Context
 

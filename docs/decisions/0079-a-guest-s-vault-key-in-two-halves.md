@@ -15,6 +15,30 @@ always a machine of its own and never a KubeVirt guest of the project's
 cluster, which depends on k3s by definition, so nothing here applies to a
 router
 
+> **Superseded 2026-12-20** (reconciliation R-44; the owner's voice
+> decisions of 2026-12-18 and 2026-12-20, the high-availability research
+> `stateless-ha.md`). Nothing below is built, and nothing of it will be;
+> the text stays for the reasons it gives.
+> - **The two halves go.** A guest of atomos's own cluster is stateless
+>   (F8, "yes, all four", 2026-12-20 about 02:50): instances are replaced,
+>   not updated in place; one image per kind of VM; the identity -- name
+>   and key -- comes at start from an ephemeral vTPM key the node
+>   certifies (Q-424); admission comes from the signed project
+>   configuration (Q-484); the journal is shipped live (Q-439). No vTPM
+>   state is replicated and no vault half is delivered as a Secret.
+> - **Ceph is gone** (owner, 2026-12-18 about 18:00, confirmed by voice
+>   2026-12-20 about 02:15): no vTPM state "replicated like the disk".
+> - **Classical fencing is removed entirely** (owner, voice 2026-12-20
+>   about 02:15): no medik8s, no BMC or STONITH (roadmap M11.16, M11.17
+>   dropped). Singletons that must never run twice hold a Kubernetes
+>   Lease through their own leader election; `atomos machine
+>   out-of-service` with four eyes stays.
+> - **A lost host's guests are not restarted elsewhere by themselves**
+>   where they are role members (F3, the same night): the survivors carry
+>   the service, and the member returns with its node or is rebuilt after
+>   `out-of-service`. This amends Q-435 and F49.4.
+> - Q-434 and Q-435 carry the same marks.
+
 ## Context
 
 An atomos guest is the one machine type with a vTPM (decision 0063), and

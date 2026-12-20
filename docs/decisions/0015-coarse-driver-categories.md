@@ -3,6 +3,19 @@
 **Date:** 2026-09-27
 **Status:** accepted; revised the same day by the owner's answers to Q-064, Q-065 and Q-066 — see the end; what reaches an image from `non-free` and `non-free-firmware` amended by [0118](0118-one-consent-for-everything-proprietary.md)
 
+
+> **Superseded in part 2026-12-16** (Q-466; marked 2026-12-20,
+> reconciliation R-53): **firmware and drivers are derived from what the
+> configuration contains, never opted into by category.** The owner,
+> voice 2026-12-16: every real machine carries all network and storage
+> firmware; a desktop session adds all audio and all open graphics; a
+> joined wireless network or a desktop session adds all Wi-Fi firmware and
+> drivers; a `vm` target carries none; `drivers:` only narrows a derived
+> category to named families, or adds. The five categories below, opt-in,
+> are so superseded (the coordinator's reconciliation of 2026-12-16, B4:
+> "drivers derived, superseding 0015 and Q-096"); Debian as the source and
+> what follows from the hardware being unknown at build stand.
+
 ## Context
 
 An appliance is built on one machine and runs on another, and the second one has

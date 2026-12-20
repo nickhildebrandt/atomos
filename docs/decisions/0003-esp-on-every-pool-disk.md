@@ -4,6 +4,21 @@
 **Status:** accepted
 **Paragraphs:** §12; master prompt sections 9, 18, 19
 
+> **Amended 2026-12-20** (reconciliation R-38, R-39; Q-585, Q-508): **an
+> ESP on every disk of the boot set, and only there**, not on every disk
+> in the pool. The owner, voice, the night of 2026-12-18: the reserved
+> boot region on every pool disk is rejected -- "it wastes space, and a
+> disk's layout must show plainly whether it is a boot disk"; only boot
+> disks carry the boot region, pure data disks are pool members without
+> it. The boot set is one to three disks (boot levels 1 to 3, default 2,
+> below 2 acknowledged; research `storage-design.md` §3, presented the
+> same night without objection). The rule below holds within the boot
+> set: an update counts once every present boot disk carries it; a
+> missing boot disk is an alarm, not a block. atomos Setup, the installer
+> in every image, lays the disks out ([decision
+> 0133](0133-the-installer-lays-out-the-disk-s-own-sectors.md), roadmap
+> M8.24, M19.31).
+
 ## Context
 
 The storage model describes pools rather than disks, and `enforce_integrity`

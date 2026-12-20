@@ -8,6 +8,31 @@ the `tar` and `zip` crates · **Paragraphs:** §3, §4,
 rules R22.16 ·
 [porting specification](../desktop/ports/file-roller.md)
 
+> **Amended 2026-12-20** (reconciliation R-47 f): three of the owner's
+> decisions of 2026-12-20 overtake the design below, which stays for its
+> reasons:
+> - **Parsing runs in a sandboxed helper process**, not in the app's own
+>   process: "Security: parsing runs in a sandboxed helper process.
+>   Performance must be good" (the owner's desktop feedback, 2026-12-20);
+>   new archive formats wait for the desktop's sandbox-helper mechanism,
+>   with no interim exception (Q8, about 04:40 to 05:15). The tight
+>   sandbox is for such helpers alone (Q-575).
+> - **tar and ZIP are atomos's own**, not the `tar` and `zip` crates: "zip
+>   is written ourselves too, like tar. Our own ZIP reader and writer,
+>   together with the archive readers" (the owner, 2026-12-20 about 06:55;
+>   Q-520, the lane `tarzip`, roadmap M12.26, M3.102).
+> - **The Archive Manager becomes part of Files**, not a separate app:
+>   archives open like folders (the owner's desktop feedback, 2026-12-20,
+>   confirmed by voice about 19:20; research `desktop-unification.md`
+>   §1). The standalone app is interim.
+
+> **Superseded in part 2026-12-20** by [decision 0125](0125-atomos-syscall.md)
+> (the owner's A-2 of 2026-12-18; marked by reconciliation R-51): the
+> kernel's interface is reached through `atomos-syscall` -- rustix 1.1.6
+> adopted and trimmed, every `unsafe` of it in its `raw` module -- and no
+> longer through the `rustix` crate this record names; what it says of the
+> calls themselves stands.
+
 ## Context
 
 GNOME's File Roller 44.8 reads and writes archives in two ways: through

@@ -10,6 +10,16 @@ Q-123 · **Plan:** [the vault at boot](../planning/the-vault-at-boot.md), piece 
 > never as the regular way a machine starts; the QEMU tests below move to
 > swtpm (roadmap M20.4). The unit, its confinement and the halt stand.
 
+> **Superseded in part 2026-12-16** (Q-499; marked 2026-12-20,
+> reconciliation R-51): **the halt no longer stands.** The owner, voice
+> 2026-12-16: "Failure is local: hardware failure never takes everything
+> down" -- when the vault or the TPM does not unseal, the verified image
+> keeps running without secrets (LAN, DHCP, DNS and the firewall working;
+> WireGuard, credentialed PPPoE and encrypted pools off) and raises a loud
+> alarm; this replaces the `FailureAction=halt` below, and the degraded
+> mode is held stable by claims and breakers in QEMU. The unit and its
+> confinement stand.
+
 ## Context
 
 The owner decided how a machine opens its vault (Q-115): an early unit of

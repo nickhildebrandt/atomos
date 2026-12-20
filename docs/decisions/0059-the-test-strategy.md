@@ -178,6 +178,17 @@ the clock, in none of the three stages, not even briefly. It is
 | Release (stage 3) | the test laptop | makes the signed release and the nightly builds, where time does not matter |
 | Continuous runs | the server (the router's VM) | fuzzing and mutation, around the clock |
 
+**Amended 2026-12-20** (reconciliation R-41; Q-586): the table's
+*Release* row no longer holds. The owner, 2026-12-18 about 19:10: releases go simply to a new
+Azure VM, its price approved, and the laptop is the coordinator's to use
+on its own (translated from the German) -- this amends Q-516. `atomos-build4`, a Spot VM
+addressed by name alone, builds the releases and the nightly builds; the
+router's VM rebuilds each from the same commit and lock list ([decision
+0115](0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md));
+the test laptop keeps the release key sealed in its TPM, only signs, and
+runs the hardware tests -- suspend, battery, power, GPU reset, dock, 60 Hz
+fluidity.
+
 **Amended 2026-12-17** (Q-516): the development machine boots no virtual
 machine, ever; it runs stages 1 and 2. The build VM is a rented virtual
 machine with KVM (32 cores, 125 GiB); its place replaces the earlier rule

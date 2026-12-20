@@ -8,6 +8,16 @@ Boot's state, one disk rule, the risk analysis's tiers; built by the
 builder; amended 2026-12-20: Debian's kernel enables Intel's IOMMU by
 default, the integrated GPU excepted; the owner's order · **Paragraphs:** §3, §7, §12, §13, §15
 
+> **Amended 2026-12-20** (reconciliation R-38, R-44): **Ceph is gone**
+> (owner, 2026-12-18, confirmed by voice 2026-12-20): the contributor
+> "Ceph M5.10" below names a dropped row and contributes nothing, ever.
+> **The disk rule follows the disk's role** (owner, voice, the night of
+> 2026-12-18: only boot disks carry the boot region): the 20 GB and the
+> fixed share of a boot disk hold for the disks of the boot set, a
+> data-only disk carries the pool alone, and `boot.disks` and the number of
+> disks enter the requirements (research `storage-design.md` §3.2, §14;
+> roadmap M19.31). The text below stays for its reasons.
+
 ## Context
 
 Until now a build said one requirement, the memory to boot and run

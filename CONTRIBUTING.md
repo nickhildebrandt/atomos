@@ -423,6 +423,24 @@ through another library than OpenSSL, against the first rule above: chrony,
 on GnuTLS, and the kiosk's Chromium, on its bundled BoringSSL (decision
 0066) -- open for the owner's ruling.
 
+### Own Rust for control logic, established implementations for cryptographic protocols
+
+The owner's principle, confirmed on 2026-12-15 (~23:30, voice): **control
+logic is atomos's own Rust; cryptographic protocols use established
+implementations.** Autorate, the mDNS reflector and containment are atomos's
+own code; WireGuard is the kernel's, TLS is OpenSSL's (Q-363: "never
+rustls", so the owner's spoken "rustls" reads OpenSSL here), MACsec's key
+agreement (MKA) is Debian's wpa_supplicant (decided the same night, ~23:25,
+Q-560), and IPsec, when it comes with the cloud images, is strongSwan's,
+IKEv2 alone (Q-572). A protocol whose keys are negotiated -- election, key
+wrapping, integrity values, timers -- written anew is the classic source of
+vulnerabilities; the implementation everyone runs, contained by its unit's
+sandbox, is the safer one. This is the protocol-level reading of "Always
+the widespread standard, never home-made" above, and it never licenses
+atomos's own primitives: a port of a published construction stays the one
+named exception of this section (Q-500).
+*(Added 2026-12-20, reconciliation R-14.)*
+
 ## §5 Workspace and dependency direction
 
 All sixty-six crates are created on day one, even while empty. Cutting a grown
@@ -1038,6 +1056,46 @@ engine.run_yaml(&fragment)?;
 containing a schema key and hands it to a parser fails; a module that writes a
 `[Unit]` or `[Service]` section without going through the shared
 module fails (§12 already checks the directives, this checks the route).
+
+### One way, no relocation
+
+The owner's architecture principle (voice, 2026-12-15 ~21:40), for all of
+atomos:
+
+- **One way, no relocation.** A function runs in one place, by one code
+  path. Configuration may change the source address -- a machine fetching
+  its feeds directly from the publisher, or through a site relay acting as
+  a plain mirror -- but never where or how the logic runs, and it never
+  adds a variant path.
+- **A second path only for a real gain**, and false assurance is no gain:
+  re-signing the feeds at the Management Server was rejected on this rule,
+  because the Management Server can itself sit behind an intercepting
+  proxy.
+- **No patchwork**: nothing that nobody can administer or develop.
+
+### The architecture rules
+
+The owner restated them on 2026-12-15 (~00:25, voice), for existing code
+too:
+
+1. **A checked dependency model of several layers.** What is needed
+   requires what it needs -- a dashboard the Management Server, a module
+   another module -- and atomos resolves and checks it, with the
+   three-level rule for what is missing. Roles became modules on
+   2026-12-16, and on one machine a module pulls in what it needs on its
+   own; across machines nothing is placed automatically, and an error or
+   a warning names the best-suited machine (Q-464).
+2. **Internal modules and external plugins are the same thing**, under the
+   same rules, and the core build engine and its facilities are separated
+   from the modules and plugins that use them -- a building-block
+   principle.
+3. **Build and cache order for the shortest build**: the order of the
+   steps, of the cache and the parallelism are chosen for the shortest
+   build of each project and configuration (§13's "The order is worked
+   out, never written down").
+
+*(Added 2026-12-20, reconciliation R-16: both stood until then only in
+rows that cited them, never as a rule of their own.)*
 
 ## §5b Two levels: rich inside, curated outside
 
@@ -2601,15 +2659,41 @@ as authors, a checkable format is the only way to keep the history legible.
   moves forward, to a commit of `develop` whose stage 3 passed.
   `develop` is where finished work meets: it moves forward to a finished
   feature once stage 2 passed on it. Stage 3 names, as
-  skips, what it asks for and is not built yet (§10); whether `main` may move
-  on such a run, which ends with exit 2, is the owner's to decide and open
-  (Q-322) -- until then it does not. The work itself is done on
-  `feat/<block>`, cut from `develop`, at
-  most two blocks at once, each in a worktree of its own. A finished block is
+  skips, what it asks for and is not built yet (§10); `main` moves on such a
+  run, which ends with exit 2, when every other stage passed and the only
+  skips are the named ones of `outstanding` -- a list that only shrinks, any
+  further skipped check needing the owner's consent, and every release
+  naming its gaps in its release notes (Q-322, answered b by the owner on
+  2026-12-09). The work itself is done on `feat/<block>`, cut from
+  `develop`, several blocks at once, each in a worktree of its own and in
+  files the others do not touch. Until 1.0 the build-up phase favours
+  throughput (the owner, voice, 2026-12-12): blocks of one to three days run
+  in parallel, and quality never drops -- every check still runs, at
+  the moment it is efficient, and after 1.0 every change is gated in full.
+  Since 2026-12-20 that is about fourteen lanes kept up at all times (the
+  owner, voice, 2026-12-20 ~06:50: fourteen lanes, kept up at all times), as
+  the roadmap's lanes allow. A finished block is
   rebased onto `develop`, never merged into it, so the history still reads as
   a single argument and every subject in it is one the Conventional-Commits
-  check has read. Where two blocks at once slow the tests, the work drops to
-  one; no check is weakened for it. Nothing is pushed: there is no remote.
+  check has read. No check is weakened for the number of blocks. Nothing is
+  pushed by hand, and nobody pushes: since 2026-12-18 (the owner's decision)
+  the repository -- `main`, `develop`, every branch but the agents'
+  `worktree-agent-*` ones, and the tags -- is force-mirrored to a public
+  repository every ten minutes, a branch removed here removed there too, so a commit that
+  reaches `develop` is public within ten minutes and lands only on a stage 2
+  that really exited 0.
+  *(Amended 2026-12-20, reconciliation R-42. Until then the paragraph
+  read, from "Stage 3 names": "whether `main` may move on such a run,
+  which ends with exit 2, is the owner's to decide and open (Q-322) --
+  until then it does not. The work itself is done on `feat/<block>`, cut
+  from `develop`, at most two blocks at once, each in a worktree of its
+  own. [...] Where two blocks at once slow the tests, the work drops to
+  one; no check is weakened for it. Nothing is pushed: there is no
+  remote." Its reasons were the open question, a build machine that two
+  blocks at once already slowed, and a repository with no remote; Q-322's
+  answer of 2026-12-09, the rhythm of 2026-12-12 with the build VMs, the
+  lane count of 2026-12-20 and the public mirror of 2026-12-18 superseded
+  each.)*
 - The repository starts empty. Nothing is imported from v1. v1 remains readable
   as a reference and is cited where a solution is carried over, but no file,
   no history, and no commit crosses over.
@@ -2655,13 +2739,21 @@ justification as a comment on the same line.
 
 ### One script
 
+*(Decided 2026-12-20, not built: Q-612.)* The owner decided on 2026-12-20,
+between about 20:55 and 21:40 (voice), that the pipeline becomes `cargo
+xtask`, in Rust, made as parallel, fast and efficient as it can be in the
+same step and measured before and after; and asked, in the same call, that
+it share its logic, be properly programmed and have sound quality
+assurance of its own (research `ci-in-rust.md`). Until that lands,
+`ci/run-all.sh` stays the one script, as below.
+
 The pipeline is a single shell script, `ci/run-all.sh`, divided into stages:
 
 | | |
 | --- | --- |
 | `ci/run-all.sh` | stage 1, the commit tier, in order, stopping at the first failure; compiles nothing |
 | `ci/run-all.sh --tier feature` | stage 2, a finished block: stage 1 over it, then the build, the tests of what it changed and of what depends on that, coverage |
-| `ci/run-all.sh --tier release` | stage 3: everything over the whole code, the images booted on the build VM, the Debian package and the release on the test laptop |
+| `ci/run-all.sh --tier release` | stage 3: everything over the whole code, the images booted on the build VM, the Debian package and the release on the release VM, signed on the test laptop |
 | `ci/run-all.sh --strict` | as above, but a skipped stage is a failure |
 | `ci/run-all.sh lint docs` | those stages alone |
 | `ci/run-all.sh --list` | the stages, in execution order, and the tiers that run each |
@@ -2820,9 +2912,16 @@ stage repeats the one below it over its own scope.
 | --- | --- | --- |
 | **1, commit** | every commit, on the development machine; under a minute the aim, three the hard bound; compiles nothing, so a commit may hold unfinished code | `commit`, `format`, `lint`, `unsafe`, `deps`, a secrets scan, and `docs` for the documentation's structure: every link and heading jump, every module's page, every warning's page, every number unique |
 | **2, feature end** | a finished block, before `develop` moves to it (§9); on the development machine, which boots no virtual machine | stage 1 over the block; the build without a warning, `clippy`, `contract`; the tests of every crate the block changed and of every crate depending on one; coverage of new and changed code to 100 %, but for a named list of lines only a virtual machine reaches; every new module feature's checks for `atomos test`; `docs` built -- rustdoc, the YAML examples, the shown command outputs; every input that ever crashed a fuzz target, as a regression test. No virtual machine, no fuzzing, no mutation |
-| **3, release** | continuously against the newest `develop`; every virtual machine on the build VM, the release and the nightly builds on the test laptop; one to two days a run; every green run a release candidate, and only a green run published | stages 1 and 2 over the whole code; the acceptance tests in QEMU; a library of example projects, each built and started; `atomos test`'s full arsenal against every image of it, penetration tests and the migration from the last release included; the command line end to end; the performance of atomos and of its images, the release before and the candidate measured in turn; reproducibility on two machines; `package`, the release's Debian package made of the tested programs, compared with a second compiled anew from another checkout, installed on a new Debian 13 and held to lintian (decision 0069); `readme`, the README's build, package and install followed as written on a new Debian 13 (§8); signed release artefacts with their bill of materials and provenance; the coverage the QEMU runs reach; and `outstanding`, which names as a skip each check the stage asks for and is not built yet |
+| **3, release** | continuously against the newest `develop`; every virtual machine on the build VM, the release and the nightly builds on the release VM (`atomos-build4`), signed on the test laptop; one to two days a run; every green run a release candidate, and only a green run published | stages 1 and 2 over the whole code; the acceptance tests in QEMU; a library of example projects, each built and started; `atomos test`'s full arsenal against every image of it, penetration tests and the migration from the last release included; the command line end to end; the performance of atomos and of its images, the release before and the candidate measured in turn; reproducibility on two machines; `package`, the release's Debian package made of the tested programs, compared with a second compiled anew from another checkout, installed on a new Debian 13 and held to lintian (decision 0069); `readme`, the README's build, package and install followed as written on a new Debian 13 (§8); signed release artefacts with their bill of materials and provenance; the coverage the QEMU runs reach; and `outstanding`, which names as a skip each check the stage asks for and is not built yet |
 
-**Where each runs** (the owner, 2026-12-17, Q-516):
+*(Decided 2026-12-20, lands with CI-5: Q-625, question 1.)* The owner
+decided on 2026-12-20, between about 21:40 and 22:19, that the about 45
+read-only text rules -- those that read the tree and build nothing -- move
+into stage 1 once they run in Rust (CI-5, a slice of the CI rewrite whose
+first lane, ci1, is in flight), amending
+Q-516 and decision 0059's split. Until then they run where the table says.
+
+**Where each runs** (the owner, 2026-12-17, Q-516; amended 2026-12-18, Q-586):
 
 - **The development machine** writes the code and runs stages 1 and 2. It
   boots no virtual machine, ever.
@@ -2831,8 +2930,19 @@ stage repeats the one below it over its own scope.
   QEMU tests, named one at a time, before the block is handed over, and
   stage 3's acceptance tests in QEMU, with everything else of stage 3 that
   boots an image.
-- **The test laptop** makes the releases and the nightly builds, where time
-  does not matter.
+- **The release VM**, `atomos-build4` -- a build VM of its own, reserved
+  for the release lane and addressed by its name alone -- makes the releases
+  and the nightly builds, where time does not matter.
+- **The test laptop** signs: the release key (today Ed25519 with ML-DSA-87,
+  made again as Q-410's composite in M2.12) stays sealed in its TPM and never goes to a rented machine, and the laptop
+  signs the release's checksums after checking them against the provenance.
+  Beside that it is the machine of the hardware tests -- suspend, battery,
+  power, the GPU's reset, a dock, the display's fluidity.
+  *(Amended 2026-12-20, reconciliation R-41, Q-586: the owner moved the
+  releases off the laptop on 2026-12-18 ~19:10 -- for the releases simply a
+  new Azure VM, its price approved, and the laptop to be used on its own
+  (the owner's words, spoken in German) -- which amends Q-516; until then
+  the laptop made the releases and the nightly builds itself.)*
 - **The router's VM** runs fuzzing and mutation, in no stage (below).
 
 This settles part of decision 0059's proposal: a block's own QEMU tests
@@ -2968,12 +3078,19 @@ BSD-3-Clause, ISC, Unicode-3.0, Zlib — and
 GPL-2.0-or-later and is taken under the first: a permissive licence that asks
 nothing of the code that links it but its notices. Nothing copyleft.
 
-One exception is scoped and open (Q-407): the tool that builds the manual,
+One exception is scoped (Q-407): the tool that builds the manual,
 mdBook, is MPL-2.0 -- copyleft per file, touching nothing of ours -- and
 writes Font Awesome's icons, CC-BY-4.0, into the built pages. `deny.toml`
 names each of those crates, and `bans` keeps them under `atomos-xtask`,
 which is never shipped (decision 0070). Nothing else may take the
-exception, and nothing is published under it until Q-407 is answered.
+exception. The published manual carries mdBook's files unchanged under
+MPL-2.0, with where their source is, and credits Font Awesome on a page of
+third-party notices; the HTML manual also ships offline in the Debian
+package.
+*(Amended 2026-12-20, reconciliation R-50: this paragraph called the
+exception open and said nothing was published under it until Q-407 was
+answered. The owner answered it (a) by voice on 2026-12-13, as decision
+0070's amendment records.)*
 
 Every source file — Rust, the scripts, the hooks — carries the licence header.
 Documents and data do not; the licence covers them as part of the repository.
@@ -4481,11 +4598,13 @@ from outside (§15.7).
 
 ## §15 Exceptions
 
-There are exactly **eleven** granted exceptions, and all eleven are named here —
-under the numbers they were granted with, so that what cites one by its number
-still finds it; the eighth, the tenth and the fourteenth places are withdrawn
-ones. The fourth was withdrawn and is granted again, the eleventh and twelfth
-are granted and not built yet, and the fifth narrowed to dpkg when apt left:
+There are exactly **eleven** granted exceptions, and all eleven are named
+here — under the numbers they were granted with, so that what cites one by
+its number still finds it; the second, the eighth, the tenth and the
+fourteenth places are withdrawn ones. The fourth was withdrawn and is
+granted again, the eleventh and the fifteenth are granted and not built yet,
+the twelfth is built and leaves with atomos Setup (M8.24), and the fifth
+narrowed to dpkg when apt left:
 
 1. **The `raw` modules of `atomos-syscall`, `atomos-graphics`,
    `atomos-textdomain` and `atomos-multiprecision` may use `unsafe`** (§3; the first the owner's
@@ -4493,11 +4612,17 @@ are granted and not built yet, and the fifth narrowed to dpkg when apt left:
    syscall module; the second the owner's of 2026-12-18, decision 0113; the
    third and the fourth the owner's of 2026-12-20, decisions 0120 and
    0131).
-2. **The live installer system logs in automatically without a password** and
-   runs the TUI as the payload of PID 1. Justification: the live system has no
-   state, no secrets, and no network services; its only purpose is to show the
-   installer. A login prompt in front of it protects nothing and only stops
-   someone working with a USB stick.
+2. **Withdrawn 2026-12-20** with the live installer image (reconciliation
+   R-39). The live installer system logged in automatically without a
+   password and ran the TUI as the payload of PID 1, because the live system
+   had no state, no secrets and no network services, and a login prompt in
+   front of it protected nothing. The owner amended Q-370 on 2026-12-18
+   (voice, night, read back and confirmed): every image contains the
+   installer, except the images of atomos's own VMs, and there is no
+   separate installer image that wraps an image. atomos Setup is a profile of every
+   image's signed UKI (roadmap M8.24, which absorbed M8.3), so there is no
+   live system left to log into. The number stays, so that the exceptions
+   after it keep theirs.
 3. **The rescue shell exists**, but is reachable only through an explicit kernel
    parameter (and is enabled automatically in `--test` runs). Every initramfs
    carries it — Debian's `busybox-static`, fetched and verified like any
@@ -4678,6 +4803,13 @@ are granted and not built yet, and the fifth narrowed to dpkg when apt left:
     was created with is kept on the ESP before it is imported, the import
     taking that GUID alone -- a pool whose GUID is kept is never created
     again.
+    *(Amended 2026-12-20, reconciliation R-39: the owner amended Q-370 on
+    2026-12-18: the installer creates the pools, on the device and with
+    the device's own key, with no separate first-start step afterwards;
+    and the host creates the pools of atomos's own VMs when
+    it provisions them. This exception, and Q-119's, are taken out when
+    atomos Setup moves pool creation there (roadmap M8.24); until it lands,
+    the built first-start unit is what this text describes.)*
 13. **`ProcSubset` may be lifted for the unit that makes the journal's key
     pair**, `atomos-journal-seal`, a named case of its own
     (`Exception::JournalSealing`; Q-439, decision 0083). `journalctl
@@ -4700,6 +4832,13 @@ are granted and not built yet, and the fifth narrowed to dpkg when apt left:
     ported in `atomos_cryptography::fsprg`, the file format and
     `journal_file_verify` in `atomos_vault::sealing` -- and runs no program.
     The number stays, so that the exceptions after it keep theirs.
+15. **The CI's process module may start programs** -- only
+    `atomos-ci::process`, and only the programs `ci/tools.tsv` lists, a
+    conformance rule holding every other place of the CI to none (Q-625,
+    question 2 of research `ci-in-rust.md`). Granted by the owner on
+    2026-12-20, between about 21:40 and 22:19; it takes effect when the CI
+    slice that brings `atomos-ci` lands (the CI rewrite's lane, ci1), and until
+    then `ci/run-all.sh` is the pipeline, as §10 says.
 
 A further exception comes into being only one way: you describe it in
 `docs/QUESTIONS.md` with occasion, scope, risk, and alternative, and the owner

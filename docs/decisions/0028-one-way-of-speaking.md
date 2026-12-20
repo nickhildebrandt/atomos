@@ -10,6 +10,13 @@ the terminal's controls, and a step that moves bytes says them in words, with
 no bar (Q-221)
 **Paragraphs:** §4, §5, §6b
 
+> **Superseded in part 2026-12-20** by [decision 0125](0125-atomos-syscall.md)
+> (the owner's A-2 of 2026-12-18; marked by reconciliation R-51): the
+> kernel's interface is reached through `atomos-syscall` -- rustix 1.1.6
+> adopted and trimmed, every `unsafe` of it in its `raw` module -- and no
+> longer through the `rustix` crate this record names; what it says of the
+> calls themselves stands.
+
 ## Context
 
 The owner set four rules as fixed parts of the contract (CONTRIBUTING §6b): one

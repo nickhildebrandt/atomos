@@ -5,6 +5,13 @@ Clocks 51.0, within the owner's decision of 2026-12-18 that the GNOME desktop
 is rewritten in Rust) · **Paragraphs:** §3, §4 ·
 [porting specification](../desktop/ports/clocks.md)
 
+> **Superseded in part 2026-12-20** by [decision 0125](0125-atomos-syscall.md)
+> (the owner's A-2 of 2026-12-18; marked by reconciliation R-51): the
+> kernel's interface is reached through `atomos-syscall` -- rustix 1.1.6
+> adopted and trimmed, every `unsafe` of it in its `raw` module -- and no
+> longer through the `rustix` crate this record names; what it says of the
+> calls themselves stands.
+
 ## Context
 
 GNOME Clocks reads the time from `GnomeWallClock` (gnome-desktop), which

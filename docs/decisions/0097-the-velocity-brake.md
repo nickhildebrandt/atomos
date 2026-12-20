@@ -4,6 +4,20 @@
 **Status:** accepted
 **Paragraphs:** §3, §4, §6a, §12
 
+> **Amended 2026-12-20** (reconciliation R-05, R-38; Q-564, Q-585):
+> - **"The containment engine (F25)"** named below as an executor is
+>   [decision 0161](0161-graded-containment.md), graded containment, whose
+>   brake against mass triggering is an instance of this one (the owner,
+>   2026-12-16 about 08:42: "The existing containment mass brake and the
+>   helpdesk-lock brake become instances of it"). The engine is not built
+>   (roadmap M5.127).
+> - **Opening a person's data by escrow is a security act under this
+>   brake.** The owner, voice, the night of 2026-12-18 ("in any case,
+>   very important", translated from the German): persons' home keys are escrowed to the project's
+>   backup key, and an administrator opens a home only by a signed security
+>   act with the brake, a ledger entry and notice to the person (research
+>   `storage-design.md` §7.6, roadmap M6.27).
+
 ## Context
 
 A stolen administrator key, a script gone wrong or an administrator acting
