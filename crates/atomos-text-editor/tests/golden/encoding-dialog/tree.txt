@@ -1,0 +1,359 @@
+Dialog AtomosTextEditorEncodingDialog [named]
+  Generic AdwBreakpointBin
+    Generic AdwFloatingSheet
+      Generic GtkWindowHandle
+      Generic AdwGizmo
+        Generic AdwBreakpointBin
+          Group AdwToolbarView
+            Group GtkStack
+              TabPanel GtkStackPage
+                Group AdwPreferencesPage [described]
+                  Generic GtkScrolledWindow
+                    Generic GtkViewport
+                      Group AdwClamp
+                        Generic GtkBox
+                          Group AdwPreferencesGroup
+                            Generic GtkBox
+                              Generic GtkBox
+                                List GtkListBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Arabic (ISO-8859-6)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Arabic (IBM864)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Arabic (WINDOWS-1256)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Armenian (ARMSCII-8)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Baltic (ISO-8859-4)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Baltic (ISO-8859-13)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Baltic (WINDOWS-1257)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Celtic (ISO-8859-14)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Central European (ISO-8859-2)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Central European (IBM852)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Central European (WINDOWS-1250)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Chinese Simplified (GB18030)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Chinese Simplified (GB2312)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Chinese Simplified (GBK)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Chinese Traditional (BIG5)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Chinese Traditional (BIG5-HKSCS)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Chinese Traditional (EUC-TW)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Cyrillic (ISO-8859-5)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Cyrillic (IBM855)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Cyrillic (ISO-IR-111)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Cyrillic (KOI8R)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Cyrillic (KOI8-R)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Cyrillic (WINDOWS-1251)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Cyrillic/Russian (CP866)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Cyrillic/Ukrainian (KOI8U)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Georgian (GEORGIAN-ACADEMY)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Greek (ISO-8859-7)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Greek (WINDOWS-1253)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Hebrew (IBM862)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Hebrew (WINDOWS-1255)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Hebrew Visual (ISO-8859-8)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Japanese (EUC-JP)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Japanese (EUC-JP-MS)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Japanese (CP932)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Japanese (ISO-2022-JP)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Japanese (SHIFT_JIS)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Korean (EUC-KR)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Korean (ISO-2022-KR)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Korean (JOHAB)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Korean (UHC)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Nordic (ISO-8859-10)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Romanian (ISO-8859-16)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "South European (ISO-8859-3)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Thai (TIS-620)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Turkish (ISO-8859-9)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Turkish (IBM857)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Turkish (WINDOWS-1254)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Unicode (UTF-8)" [named]
+                                      Generic GtkBox
+                                        Presentation GtkImage
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Unicode (UTF-7)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Unicode (UTF-16)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Unicode (UTF-16BE)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Unicode (UTF-16LE)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Unicode (UTF-32)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Unicode (UCS-2)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Unicode (UCS-4)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Vietnamese (TCVN)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Vietnamese (VISCII)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Vietnamese (WINDOWS-1258)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Western (ISO-8859-1)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Western (ISO-8859-15)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Western (IBM850)" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorEncodingRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Western (WINDOWS-1252)" [named]
+                                      Generic GtkBox
+                    Scrollbar GtkScrollbar
+                      Generic GtkRange
+                        None GtkGizmo
+                          Generic GtkGizmo
+              TabPanel GtkStackPage
+            Group GtkRevealer
+              Generic GtkWindowHandle
+                Generic GtkBox
+                  Group AdwHeaderBar
+                    Generic GtkWindowHandle
+                      Generic GtkCenterBox
+                        Generic AdwGizmo
+                        Generic AdwBin
+                          Label GtkLabel "Change Encoding" [named]
+                        Generic AdwGizmo
+                          Generic GtkBox
+                            Group AdwSheetControls
+                              Button GtkButton [named] [described]
+                                Presentation GtkImage
+                  Search GtkSearchBar
+                    Group GtkRevealer
+                      Generic GtkCenterBox
+                        Group AdwClamp
+                          SearchBox GtkSearchEntry "" [named]
+                            Presentation GtkImage
+                            None GtkText ""
+                              Label GtkLabel "Search encodings" [named]
+            Group GtkRevealer
+              Generic GtkWindowHandle
+                Generic GtkBox

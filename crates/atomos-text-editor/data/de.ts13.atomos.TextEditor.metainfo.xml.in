@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: CC0-1.0 -->
+<!-- Ported from GNOME Text Editor 51.0's AppStream metainfo (data/org.gnome.TextEditor.metainfo.xml.in.in). -->
+<component type="desktop-application">
+  <id>de.ts13.atomos.TextEditor</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <developer id="de.ts13.atomos">
+    <name translate="no">atomos</name>
+  </developer>
+  <launchable type="desktop-id">de.ts13.atomos.TextEditor.desktop</launchable>
+  <name>Text Editor</name>
+  <summary>Edit text files</summary>
+  <description>
+    <p>Text Editor is a simple text editor focused on a pleasing default experience.</p>
+  </description>
+  <url type="homepage">https://atomos.ts13.de</url>
+  <url type="vcs-browser">https://github.com/nickhildebrandt/atomos</url>
+  <provides>
+    <binary>atomos-text-editor</binary>
+  </provides>
+  <content_rating type="oars-1.1"/>
+  <translation type="gettext">atomos-text-editor</translation>
+  <requires>
+    <display_length compare="ge">360</display_length>
+    <internet>offline-only</internet>
+  </requires>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+    <control>touch</control>
+  </supports>
+  <branding>
+    <color type="primary" scheme_preference="light">#e2dfd6</color>
+    <color type="primary" scheme_preference="dark">#676759</color>
+  </branding>
+</component>

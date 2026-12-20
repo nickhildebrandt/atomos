@@ -489,6 +489,7 @@ GPL_CRATES+=(atomos-clocks atomos-clocks-model)
 GPL_CRATES+=(atomos-sound-recorder atomos-sound-recorder-model)
 GPL_CRATES+=(atomos-archive-manager atomos-archive-manager-model)
 GPL_CRATES+=(atomos-compositor atomos-multiprecision)
+GPL_CRATES+=(atomos-text-editor atomos-text-editor-model)
 
 # The crates of the atomos Desktop that run on GLib's main loop (§14,
 # decision 0103): the apps, their kit and their harness, which alone may be
@@ -997,6 +998,11 @@ check_dependency_direction() {
         # development dependency -- atomos-engine's tests hold every bill a
         # build writes to it -- and depending on nothing of this project.
         "atomos-cyclonedx:"
+        # The Text Editor: the model on nothing of this project, the program
+        # GPL as it ports GNOME Text Editor, on the desktop kit, and on the
+        # kernel's interface, which opens an .editorconfig file without waiting.
+        "atomos-text-editor-model:"
+        "atomos-text-editor: atomos-text-editor-model atomos-desktop-kit atomos-gettext atomos-journal atomos-syscall atomos-version"
     )
     while IFS= read -r manifest; do
         local crate allowed found=0
@@ -6659,6 +6665,15 @@ oracle_groups() {
         # from its command line. Debian's, pinned, never the machine's
         # (decision 0077), gzip and xz with tar, which runs them.
         "atomos-archive-manager-model:pinned /usr/bin/tar /usr/bin/gzip /usr/bin/xz /usr/bin/unzip unshare"
+        # The Text Editor's settings schema, compiled by GLib's compiler, held
+        # to the committed fixture its window tests open settings from.
+        "atomos-text-editor:/usr/bin/glib-compile-schemas"
+        # Debian's GLib, Pango and GtkSourceView 5, called through python3's
+        # ctypes: every character folded, upper-cased and placed in a word
+        # as they do it, and random texts and paths answered by them as by
+        # the Text Editor's model (its counts, its fuzzy scores, its paths).
+        "atomos-text-editor-model:python3:every_character"
+        "atomos-text-editor-model:python3:as_the_port"
         # By full path, as the test calls it: /usr/sbin is not on every PATH,
         # and a check skipped for that reason is one nobody notices losing.
         "atomos-modules:/usr/sbin/nft unshare"

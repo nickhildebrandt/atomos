@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Desktop Entry]
+Name=Text Editor
+GenericName=Text Editor
+Comment=View and edit text files
+# Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+Keywords=write;notepad;
+Exec=atomos-text-editor %U
+# Translators: Do NOT translate or transliterate this text (this is an icon file name)!
+Icon=de.ts13.atomos.TextEditor
+StartupNotify=true
+Terminal=false
+Type=Application
+Categories=GTK;Utility;TextEditor;
+MimeType=text/plain;application/x-zerosize;
+# Translators: Do NOT translate or transliterate this text (these are enum types)!
+X-Purism-FormFactor=Workstation;Mobile;
+Actions=new-window;
+
+[Desktop Action new-window]
+Name=New Window
+Exec=atomos-text-editor --new-window

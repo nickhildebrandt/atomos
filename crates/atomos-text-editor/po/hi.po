@@ -1,0 +1,944 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-text-editor\n"
+"PO-Revision-Date: 2024-07-05 22:15+0530\n"
+"Last-Translator: Scrambled777\n"
+"Language-Team: Hindi\n"
+"Language: hi\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Change Encoding"
+msgstr ""
+
+msgid "Search encodings"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "कोई नतीजा नहीं मिला"
+
+msgid "Try a different search"
+msgstr "भिन्न खोज का प्रयास करें"
+
+msgid "Document Type"
+msgstr "दस्तावेज़ का प्रकार"
+
+msgid "Search"
+msgstr ""
+
+msgid "Search documents"
+msgstr "दस्तावेज़ खोजें"
+
+msgid "Open New Document"
+msgstr "नया दस्तावेज़ खोलें"
+
+msgid "No Recent Documents"
+msgstr "कोई नवीनतम दस्तावेज़ नहीं"
+
+msgid "Recently Used Documents"
+msgstr "हाल ही में प्रयुक्त दस्तावेज़"
+
+msgid "Could Not Open File"
+msgstr "फाइल नहीं खुल सकी"
+
+msgid "_Retry"
+msgstr "पुन: प्रयास (_R)"
+
+msgid "Open As _Administrator"
+msgstr "प्रशासक के रूप में खोलें (_A)"
+
+msgid "Invalid Characters Detected"
+msgstr ""
+
+msgid "There was an encoding conversion error so a fallback character was used."
+msgstr ""
+
+msgid "Change _Encoding…"
+msgstr ""
+
+msgid "File Has Changed on Disk"
+msgstr "डिस्क पर फाइल बदल गई है"
+
+msgid "The file has been changed by another program."
+msgstr "फाइल को किसी अन्य प्रोग्राम द्वारा बदल दिया गया है।"
+
+msgid "_Discard Changes and Reload"
+msgstr "परिवर्तन त्यागें और पुनः लोड करें (_D)"
+
+msgid "Document Restored"
+msgstr "दस्तावेज़ बहाल"
+
+msgid "Unsaved document has been restored."
+msgstr "सहेजे न गए दस्तावेज़ को पुनर्स्थापित कर दिया गया है।"
+
+msgid "Save _As…"
+msgstr "ऐसे सहेजें (_A)…"
+
+msgid "Close"
+msgstr ""
+
+msgid "Draft Changes Restored"
+msgstr "ड्राफ्ट परिवर्तन बहाल"
+
+msgid "Unsaved changes to the document have been restored."
+msgstr "दस्तावेज़ में सहेजे नहीं गए परिवर्तन पुनर्स्थापित कर दिए गए हैं।"
+
+msgid "_Discard…"
+msgstr "त्यागें (_D)…"
+
+msgid "_Save…"
+msgstr "सहेजें (_S)…"
+
+msgid "Loading"
+msgstr ""
+
+msgid "Go to Line"
+msgstr "पंक्ति पर जाएं"
+
+msgid "Go"
+msgstr "जायें"
+
+#. translators: Ln is short for "Line Number"
+msgid "Ln"
+msgstr "पंक्ति"
+
+#. translators: Col is short for "Column"
+msgid "Col"
+msgstr "स्तंभ"
+
+msgid "Appearance"
+msgstr "दिखावट"
+
+msgid "Custom _Font"
+msgstr "तदनुकूल फॉन्ट (_F)"
+
+msgid "Display _Line Numbers"
+msgstr ""
+
+msgid "_Highlight Current Line"
+msgstr "वर्तमान रेखा को चिन्हांकित करें (_H)"
+
+msgid "Display _Overview Map"
+msgstr "अवलोकन मानचित्र प्रदर्शित करें (_O)"
+
+msgid "Line Wrap"
+msgstr ""
+
+msgid "Show _Right Margin"
+msgstr "दायां हाशिया दिखाएं (_R)"
+
+msgid "_Margin Position"
+msgstr "हाशिया स्थिति (_M)"
+
+msgid "_Wrap Lines Automatically (Alt+W)"
+msgstr ""
+
+msgid "Indentation"
+msgstr "इंडेंटेशन"
+
+msgid "A_uto Indentation"
+msgstr ""
+
+msgid "_Character"
+msgstr ""
+
+msgid "Spaces Per _Tab"
+msgstr ""
+
+msgid "Spaces Per _Indent"
+msgstr ""
+
+msgid "Behavior"
+msgstr "व्यवहार"
+
+msgid "_Discover Document Settings"
+msgstr "दस्तावेज़ सेटिंग्स खोजें (_D)"
+
+msgid "Apply settings using modelines, editorconfig, or sensible defaults"
+msgstr "मॉडलाइन, एडिटरकॉन्फिग, या समझदार तयशुदा का उपयोग करके सेटिंग्स लागू करें"
+
+msgid "_Restore Session"
+msgstr "सत्र बहाल करें (_R)"
+
+msgid "Return to your previous session when Text Editor is started"
+msgstr "पाठ संपादक प्रारंभ होने पर अपने पिछले सत्र पर वापस लौटें"
+
+msgid "_Clear History"
+msgstr "इतिहास साफ़ करें (_C)"
+
+msgid "File Name"
+msgstr ""
+
+msgid "Location"
+msgstr "स्थान"
+
+msgid "Open in File Manager"
+msgstr "फाइल प्रबंधक में खोलें"
+
+msgid "_Document Type"
+msgstr ""
+
+msgid "Change Document Type"
+msgstr ""
+
+msgid "_Encoding"
+msgstr ""
+
+msgid "_Line Feed"
+msgstr ""
+
+msgid "Statistics"
+msgstr "आंकड़े"
+
+msgid "Lines"
+msgstr "पंक्तियां"
+
+msgid "Words"
+msgstr "शब्द"
+
+msgid "Characters, No Spaces"
+msgstr "वर्ण, कोई रिक्त स्थान नहीं"
+
+msgid "All Characters"
+msgstr "सभी वर्ण"
+
+msgid "Remove"
+msgstr "हटाएं"
+
+msgid "Replace"
+msgstr "बदलें"
+
+msgid "Previous Match"
+msgstr "पिछला मेल"
+
+msgid "Next Match"
+msgstr "अगला मेल"
+
+msgid "Search & Replace"
+msgstr "खोजें और बदलें"
+
+msgid "Search Options"
+msgstr "खोज विकल्प"
+
+msgid "Close Search"
+msgstr "खोज बंद करें"
+
+msgid "_Replace"
+msgstr "बदलें (_R)"
+
+msgid "Replace _All"
+msgstr "सभी बदलें (_A)"
+
+msgid "Re_gular Expressions"
+msgstr ""
+
+msgid "_Case Sensitive"
+msgstr ""
+
+msgid "Match Whole _Word Only"
+msgstr ""
+
+msgid "Clear Entry"
+msgstr ""
+
+msgid "Open a Document"
+msgstr ""
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr ""
+
+msgid "_New Empty File"
+msgstr ""
+
+msgid "Document Modified"
+msgstr ""
+
+msgid "_Open"
+msgstr "खोलें (_O)"
+
+msgid "New Tab"
+msgstr "नया टैब"
+
+msgid "Leave Fullscreen"
+msgstr ""
+
+msgid "Main Menu"
+msgstr "मुख्य मेनू"
+
+msgid "Document Properties"
+msgstr ""
+
+msgid "_New Window"
+msgstr "नई विंडो (_N)"
+
+msgid "New _Tab"
+msgstr ""
+
+msgid "_Save"
+msgstr "सहेजें (_S)"
+
+msgid "_Discard Changes…"
+msgstr ""
+
+msgid "_Find/Replace…"
+msgstr "खोजें/बदलें (_F)…"
+
+msgid "_Print…"
+msgstr "छापें (_P)…"
+
+msgid "F_ullscreen"
+msgstr ""
+
+msgid "_Move to New Window"
+msgstr "नई विंडो पर जाएं (_M)"
+
+msgid "Close _Other Tabs"
+msgstr "अन्य टैब बंद करें (_O)"
+
+msgid "_Close"
+msgstr "बंद करें (_C)"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "Scrambled777 <weblate.scrambled777@simplelogin.com>"
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "कीबोर्ड शॉर्टकट (_K)"
+
+msgid "_Help"
+msgstr ""
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+#. translators: the first %s is replaced with the title, the second %s is replaced with the subtitle
+msgid "%s (%s) - Text Editor"
+msgstr "%s (%s) - पाठ संपादक"
+
+#. translators: %s is replaced with the path on the filesystem
+msgid "%s (Administrator)"
+msgstr "%s (प्रशासक)"
+
+#. translators: %s is replaced with the name the document will be saved as
+msgid "%s (new)"
+msgstr "%s (नया)"
+
+#. translators: the first %u is replaced with the current position, the second with the number of search results
+msgid "%u of %u"
+msgstr "%u का %u"
+
+msgid "A_bout Text Editor"
+msgstr "पाठ संपादक के बारे में (_A)"
+
+#. translators: %u is the number of years
+msgid "About %u year ago"
+msgid_plural "About %u years ago"
+msgstr[0] "लगभग %u वर्ष पहले"
+msgstr[1] "लगभग %u वर्षों पहले"
+
+msgid "About a year ago"
+msgstr "लगभग एक वर्ष पहले"
+
+msgid "An hour ago"
+msgstr "एक घंटा पहले"
+
+msgid "Clear File History?"
+msgstr ""
+
+#. translators: %s is replaced with the document title
+msgid "Discard Changes to “%s”?"
+msgstr "“%s” में परिवर्तन त्यागें?"
+
+msgid "Do not restore session at startup"
+msgstr "स्टार्टअप पर सत्र पुनर्स्थापित न करें"
+
+msgid "Draft"
+msgstr "मसौदा"
+
+#. translators: %s is replaced with the title of the draft
+msgid "Draft: %s"
+msgstr "मसौदा: %s"
+
+msgid "Failed to save document"
+msgstr "दस्तावेज़ सहेजने में विफल"
+
+#. translators: %s is replaced with the name of the file
+msgid "File: %s"
+msgstr "फाइल: %s"
+
+msgid "Fullscreen"
+msgstr ""
+
+msgid "Just now"
+msgstr "बस अभी"
+
+#. translators: the first %u is the line, the second %u the column
+msgid "Ln %u, Col %u"
+msgstr "पंक्ति %u, स्तंभ %u"
+
+msgid "Mac OS Classic (CR)"
+msgstr "Mac OS Classic (CR)"
+
+msgid "New Document"
+msgstr "नया दस्तावेज़"
+
+msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
+msgstr "खुले दस्तावेज़ों में सहेजे न गए परिवर्तन होते हैं। जो परिवर्तन सहेजे नहीं गए वे स्थायी रूप से नष्ट हो जाएंगे।"
+
+msgid "Open provided files in a new window"
+msgstr "प्रदान की गई फाइलों को एक नई विंडो में खोलें"
+
+msgid "Other Document Types"
+msgstr ""
+
+#. Translators: %N is the current page number, %Q is the total
+#. number of pages (ex. Page 2 of 10)
+msgid "Page %N of %Q"
+msgstr "%Q का पृष्ठ %N"
+
+msgid "Plain Text"
+msgstr "सादे पाठ"
+
+msgid "Print settings not kept"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr "संस्करण जानकारी प्रिंट करें और बाहर निकलें"
+
+msgid "Reset Zoom"
+msgstr ""
+
+msgid "Run a new instance of Text Editor (implies --ignore-session)"
+msgstr "पाठ संपादक का एक नया इंस्टेंस चलाएं (इसका तात्पर्य है --ignore-session)"
+
+#. translators: %s is replaced with the document title
+msgid "Save Changes to “%s”?"
+msgstr "परिवर्तन को “%s” में सहेजें?"
+
+msgid "Save Changes?"
+msgstr "परिवर्तन सहेजें?"
+
+msgid "Space"
+msgstr ""
+
+msgid "Standard input was requested multiple times. Ignoring request."
+msgstr "मानक इनपुट का कई बार अनुरोध किया गया था। अनुरोध को अनदेखा किया जायेगा।"
+
+msgid "Tab"
+msgstr ""
+
+msgid "Text Editor"
+msgstr "पाठ संपादक"
+
+msgid "The document could not be printed"
+msgstr ""
+
+#. translators: %s is replaced with why the settings could not be written
+msgid "The document was printed, but its print settings could not be kept: %s"
+msgstr ""
+
+msgid "The folder could not be opened"
+msgstr ""
+
+msgid "The printing system gave no reason"
+msgstr ""
+
+msgid "The session could not be saved"
+msgstr ""
+
+#. translators: the first %s is replaced with the document title, the second %s with why its changes could not be written
+msgid "The unsaved changes of “%s” could not be kept: %s"
+msgstr ""
+
+msgid "There are unsaved documents"
+msgstr "सहेजे न गए दस्तावेज़ हैं"
+
+msgid "This action cannot be undone"
+msgstr ""
+
+msgid "Today"
+msgstr ""
+
+msgid "Unix/Linux (LF)"
+msgstr "Unix/Linux (LF)"
+
+msgid "Unsaved changes will be permanently lost."
+msgstr "सहेजे न गए परिवर्तन स्थायी रूप से खो जाएंगे।"
+
+msgid "View and edit text files"
+msgstr "पाठ फाइलें देखें और संपादित करें"
+
+msgid "Windows (CR+LF)"
+msgstr "Windows (CR+LF)"
+
+msgid "Yesterday"
+msgstr "बिता कल"
+
+msgid "Zoom In"
+msgstr "बड़ा करें"
+
+msgid "Zoom Out"
+msgstr "छोटा करें"
+
+msgid "Zoom in"
+msgstr "बड़ा करें"
+
+msgid "Zoom out"
+msgstr "छोटा करें"
+
+msgid "[FILES…]"
+msgstr "[फाइलें…]"
+
+msgid "_Cancel"
+msgstr "रद्द करें (_C)"
+
+msgid "_Clear All"
+msgstr ""
+
+msgid "_Discard"
+msgstr "त्यागें (_D)"
+
+msgid "_Discard All"
+msgstr "सभी त्यागें (_D)"
+
+#. translators: why a document's unsaved changes could not be kept, said after the colon of the message that names the document
+msgid "the list of drafts is full; save or discard other unsaved documents"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Browse to open document"
+msgstr "दस्तावेज़ खोलने के लिए ब्राउज़ करें"
+
+msgctxt "shortcut window"
+msgid "Close document"
+msgstr "दस्तावेज़ बंद करें"
+
+msgctxt "shortcut window"
+msgid "Copy all to clipboard"
+msgstr "सभी को क्लिपबोर्ड पर कॉपी करें"
+
+msgctxt "shortcut window"
+msgid "Copy and Paste"
+msgstr "कॉपी और पेस्ट"
+
+msgctxt "shortcut window"
+msgid "Copy current line down"
+msgstr "वर्तमान पंक्ति को नीचे कॉपी करें"
+
+msgctxt "shortcut window"
+msgid "Copy selected text to clipboard"
+msgstr "चयनित पाठ को क्लिपबोर्ड पर कॉपी करें"
+
+msgctxt "shortcut window"
+msgid "Cut selected text to clipboard"
+msgstr "चयनित पाठ को क्लिपबोर्ड पर काटें"
+
+msgctxt "shortcut window"
+msgid "Decrement number at cursor"
+msgstr "कर्सर पर संख्या घटायें"
+
+msgctxt "shortcut window"
+msgid "Delete from cursor to paragraph end"
+msgstr "कर्सर से पैराग्राफ के अंत तक मिटाएं"
+
+msgctxt "shortcut window"
+msgid "Delete from cursor to paragraph start"
+msgstr "कर्सर से पैराग्राफ प्रारंभ तक मिटाएं"
+
+msgctxt "shortcut window"
+msgid "Delete from cursor to word end"
+msgstr "कर्सर से शब्द के अंत तक मिटाएं"
+
+msgctxt "shortcut window"
+msgid "Delete from cursor to word start"
+msgstr "कर्सर से शब्द प्रारंभ तक मिटाएं"
+
+msgctxt "shortcut window"
+msgid "Delete the current line"
+msgstr "वर्तमान पंक्ति मिटाएं"
+
+msgctxt "shortcut window"
+msgid "Deletion"
+msgstr "विलोपन"
+
+msgctxt "shortcut window"
+msgid "Documents"
+msgstr "दस्तावेज़"
+
+msgctxt "shortcut window"
+msgid "Editing"
+msgstr "संपादन"
+
+msgctxt "shortcut window"
+msgid "Find document by name"
+msgstr "नाम से दस्तावेज़ खोजें"
+
+msgctxt "shortcut window"
+msgid "Find/Replace"
+msgstr "खोजें/बदलें"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "सामान्य"
+
+msgctxt "shortcut window"
+msgid "Go to line"
+msgstr "पंक्ति पर जायें"
+
+msgctxt "shortcut window"
+msgid "Increment number at cursor"
+msgstr "कर्सर पर संख्या बढ़ायें"
+
+msgctxt "shortcut window"
+msgid "Insert emoji into document"
+msgstr "दस्तावेज़ में इमोजी सम्मिलित करें"
+
+msgctxt "shortcut window"
+msgid "Move current or selected lines down"
+msgstr "वर्तमान या चयनित पंक्तियों को नीचे ले जाएं"
+
+msgctxt "shortcut window"
+msgid "Move current or selected lines up"
+msgstr "वर्तमान या चयनित पंक्तियों को ऊपर ले जाएं"
+
+msgctxt "shortcut window"
+msgid "Move document to new window"
+msgstr "दस्तावेज़ को नई विंडो पर ले जाएं"
+
+msgctxt "shortcut window"
+msgid "Move to beginning of document"
+msgstr "दस्तावेज़ के प्रारंभ में जाएं"
+
+msgctxt "shortcut window"
+msgid "Move to end of document"
+msgstr "दस्तावेज़ के अंत में जाएं"
+
+msgctxt "shortcut window"
+msgid "Move to end of next paragraph"
+msgstr "अगले पैराग्राफ के अंत में जाएं"
+
+msgctxt "shortcut window"
+msgid "Move to next tab"
+msgstr "अगले टैब पर जाएं"
+
+msgctxt "shortcut window"
+msgid "Move to previous tab"
+msgstr "पिछले टैब पर जाएं"
+
+msgctxt "shortcut window"
+msgid "Move to start of previous paragraph"
+msgstr "पिछले पैराग्राफ की शुरुआत में जाएं"
+
+msgctxt "shortcut window"
+msgid "Move to tab by its number"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Movements"
+msgstr "हलचल"
+
+msgctxt "shortcut window"
+msgid "New document"
+msgstr "नया दस्तावेज़"
+
+msgctxt "shortcut window"
+msgid "New window"
+msgstr "नई विंडो"
+
+msgctxt "shortcut window"
+msgid "Open document properties"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Paste text from clipboard"
+msgstr "क्लिपबोर्ड से पाठ पेस्ट करें"
+
+msgctxt "shortcut window"
+msgid "Print"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Redo previous command"
+msgstr "पिछला कमांड पुनः करें"
+
+msgctxt "shortcut window"
+msgid "Reorder after next tab"
+msgstr "अगले टैब के बाद पुनः क्रमित करें"
+
+msgctxt "shortcut window"
+msgid "Reorder before previous tab"
+msgstr "पिछले टैब से पहले पुनः व्यवस्थित करें"
+
+msgctxt "shortcut window"
+msgid "Reset Zoom"
+msgstr "ज़ूम रीसेट"
+
+msgctxt "shortcut window"
+msgid "Restore previously closed tab"
+msgstr "पहले से बंद टैब को पुनर्स्थापित करें"
+
+msgctxt "shortcut window"
+msgid "Save"
+msgstr "सहेजें"
+
+msgctxt "shortcut window"
+msgid "Save As"
+msgstr "ऐसे सहेजें"
+
+msgctxt "shortcut window"
+msgid "Search and replace within the document"
+msgstr "दस्तावेज़ के भीतर खोजें और बदलें"
+
+msgctxt "shortcut window"
+msgid "Search within the document"
+msgstr "दस्तावेज़ में खोजें"
+
+msgctxt "shortcut window"
+msgid "Select all"
+msgstr "सभी चुनें"
+
+msgctxt "shortcut window"
+msgid "Select current line"
+msgstr "वर्तमान पंक्ति का चयन करें"
+
+msgctxt "shortcut window"
+msgid "Selections"
+msgstr "चयन"
+
+msgctxt "shortcut window"
+msgid "Show help"
+msgstr "सहायता दिखाएं"
+
+msgctxt "shortcut window"
+msgid "Show keyboard shortcuts"
+msgstr "कीबोर्ड शॉर्टकट दिखाएं"
+
+msgctxt "shortcut window"
+msgid "Show preferences"
+msgstr "प्राथमिकताएं दिखाएं"
+
+msgctxt "shortcut window"
+msgid "Toggle overwrite"
+msgstr "अधिलेखित टॉगल करें"
+
+msgctxt "shortcut window"
+msgid "Toggle text wrapping"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Toggle visibility of insertion caret"
+msgstr "सम्मिलन कैरेट की दृश्यता टॉगल करें"
+
+msgctxt "shortcut window"
+msgid "Undo and Redo"
+msgstr "पूर्ववत और पुनः करें"
+
+msgctxt "shortcut window"
+msgid "Undo previous command"
+msgstr "पिछली कमांड को पूर्ववत करें"
+
+msgctxt "shortcut window"
+msgid "Windows"
+msgstr "विंडो"
+
+msgctxt "shortcut window"
+msgid "Zoom"
+msgstr "ज़ूम"
+
+msgctxt "shortcut window"
+msgid "Zoom In"
+msgstr "बड़ा करें"
+
+msgctxt "shortcut window"
+msgid "Zoom Out"
+msgstr "छोटा करें"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "write;notepad;"
+msgstr "लिखें;नोटपैड;"
+
+msgid "New Window"
+msgstr "नई विंडो"
+
+msgid "Edit text files"
+msgstr "पाठ फाइलें संपादित करें"
+
+msgid "Text Editor is a simple text editor focused on a pleasing default experience."
+msgstr ""
+
+msgid "Auto Save Delay"
+msgstr "स्वतः सहेजना में विलंब"
+
+msgid "The delay in seconds to wait before auto-saving a draft."
+msgstr "मसौदे को स्वत: सहेजने से पहले प्रतीक्षा करने में सेकंडों की देरी।"
+
+msgid "Indentation Style"
+msgstr "इंडेंटेशन शैली"
+
+msgid "Whether the editor should insert multiple spaces characters instead of tabs."
+msgstr "क्या संपादक को टैब के स्थान पर अनेक रिक्त स्थान वर्ण सम्मिलित करने चाहिए।"
+
+msgid "Auto Indent"
+msgstr "ऑटो इंडेंट"
+
+msgid "Automatically indent new lines copying the previous line's indentation."
+msgstr "पिछली पंक्ति के इंडेंटेशन की प्रतिलिपि बनाते हुए स्वचालित रूप से नई पंक्तियां इंडेंट करें।"
+
+msgid "Tab Width"
+msgstr "टैब की चौड़ाई"
+
+msgid "The number of spaces represented by a tab."
+msgstr "किसी टैब द्वारा प्रदर्शित रिक्त स्थान की संख्या।"
+
+msgid "Indent Width"
+msgstr "इंडेंट की चौड़ाई"
+
+msgid "The number of spaces to indent or -1 to use tab-width."
+msgstr "टैब-चौड़ाई का उपयोग करने के लिए इंडेंट करने के लिए रिक्त स्थान की संख्या या -1।"
+
+msgid "Show Line Numbers"
+msgstr "पंक्ति क्रमांक दिखाएं"
+
+msgid "Whether line numbers should be displayed next to each line."
+msgstr "क्या प्रत्येक पंक्ति के आगे पंक्ति संख्या प्रदर्शित की जानी चाहिए।"
+
+msgid "Show Right Margin"
+msgstr "दायां हाशिया दिखाएं"
+
+msgid "Whether a margin line should be displayed on the right of the editor."
+msgstr "क्या संपादक के दाहिनी ओर हाशिये की रेखा प्रदर्शित की जानी चाहिए।"
+
+msgid "Right Margin Position"
+msgstr "दाएं हाशिये की स्थिति"
+
+msgid "The position in characters at which the right margin should be displayed."
+msgstr "वर्णों में वह स्थिति जिस पर दायां हाशिया प्रदर्शित होना चाहिए।"
+
+msgid "Show Overview Map"
+msgstr "अवलोकन मानचित्र दिखाएं"
+
+msgid "If enabled, an overview map of the file will be displayed to the side of the editor."
+msgstr "सक्षम होने पर, फाइल का एक अवलोकन मानचित्र संपादक के किनारे प्रदर्शित किया जाएगा।"
+
+msgid "Highlight current line"
+msgstr "वर्तमान पंक्ति को चिन्हांकित करें"
+
+msgid "If enabled, the current line will be highlighted."
+msgstr "सक्षम होने पर, वर्तमान पंक्ति चिन्हांकित हो जाएगी।"
+
+msgid "Text Wrapping"
+msgstr "पाठ रैपिंग"
+
+msgid "Whether text should be wrapped."
+msgstr "क्या पाठ को लपेटा जाना चाहिए।"
+
+msgid "Use System Font"
+msgstr "सिस्टम फॉन्ट का प्रयोग करें"
+
+msgid "Whether the default system monospace font should be used."
+msgstr "क्या तयशुदा सिस्टम मोनोस्पेस फॉन्ट का उपयोग किया जाना चाहिए।"
+
+msgid "Custom Font"
+msgstr "तदनुकूल फॉन्ट"
+
+msgid "A custom font to use in the editor."
+msgstr "संपादक में उपयोग के लिए तदनुकूल फॉन्ट।"
+
+msgid "Discover File Settings"
+msgstr "फाइल सेटिंग्स खोजें"
+
+msgid "If enabled, then Text Editor will try to discover file settings from modelines, editorconfig, or per-language defaults."
+msgstr "यदि सक्षम है, तो पाठ संपादक मॉडलाइंस, एडिटरकॉन्फिग, या प्रति-भाषा तयशुदा से फाइल सेटिंग्स खोजने का प्रयास करेगा।"
+
+msgid "Restore session"
+msgstr "सत्र बहाल करें"
+
+msgid "When Text Editor is running, restore the previous session."
+msgstr "जब पाठ संपादक चल रहा हो, तो पिछले सत्र को पुनर्स्थापित करें।"
+
+msgid "Keybindings"
+msgstr "कीबाइंडिंग"
+
+msgid "The keybindings to use within Text Editor."
+msgstr "पाठ संपादक के भीतर उपयोग की जाने वाली कीबाइंडिंग।"
+
+msgid "Last Save Directory"
+msgstr "अंतिम सहेजने की निर्देशिका"
+
+msgid "The directory last used in a save or save-as dialog."
+msgstr "निर्देशिका का उपयोग अंतिम बार सहेजें या ऐसे-सहेजें संवाद में किया गया था।"
+
+msgid "Draw Spaces"
+msgstr "रिक्त स्थान बनाएं"
+
+msgid "The various types of spaces to draw in the editor."
+msgstr "संपादक में खींचने के लिए विभिन्न प्रकार के स्थान।"
+
+msgid "Enable Snippets"
+msgstr "स्निपेट्स सक्षम करें"
+
+msgid "Enable the use of snippets registered with GtkSourceView from within the editor."
+msgstr "संपादक के भीतर से GtkSourceView के साथ पंजीकृत स्निपेट्स का उपयोग सक्षम करें।"
+
+msgid "Line Height"
+msgstr "पंक्ति की ऊंचाई"
+
+msgid "The line height to use for the selected font."
+msgstr "चयनित फॉन्ट के लिए उपयोग की जाने वाली पंक्ति की ऊंचाई।"
+
+msgid "Highlight Matching Brackets"
+msgstr "मिलान वाले कोष्ठकों को चिन्हांकित करें"
+
+msgid "Highlight matching brackets and braces."
+msgstr "मेल खाते ब्रैकेट और ब्रेसिज़ को चिन्हांकित करें।"

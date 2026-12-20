@@ -39,10 +39,40 @@ pub fn standard(program: &Program) -> gio::Menu {
 }
 
 /// The button of `window`'s primary menu: the menu button marked
-/// `primary`, which F10 opens.
+/// `primary`, which F10 opens, and not a tab overview's own.
 #[must_use]
 pub fn primary(window: &impl IsA<gtk::Widget>) -> Option<gtk::MenuButton> {
-    widgets::find(window, gtk::MenuButton::is_primary)
+    widgets::find(window, |button: &gtk::MenuButton| {
+        button.is_primary() && !in_tab_overview(button)
+    })
+}
+
+/// The menu `button` shows: its own menu model, or the model of the
+/// popover menu it shows, which an app makes itself where the menu draws
+/// a row of its own (the view row, R23.2) in the place the model names.
+#[must_use]
+pub fn model(button: &gtk::MenuButton) -> Option<gio::MenuModel> {
+    button.menu_model().or_else(|| {
+        button
+            .popover()
+            .and_downcast::<gtk::PopoverMenu>()
+            .and_then(|popover| popover.menu_model())
+    })
+}
+
+/// Whether `button` is a tab overview's own, in the overview's bars
+/// rather than in the content it shows when closed (`AdwTabOverview`
+/// makes its secondary menu's button `primary`).
+#[must_use]
+pub fn in_tab_overview(button: &gtk::MenuButton) -> bool {
+    button
+        .ancestor(adw::TabOverview::static_type())
+        .and_downcast::<adw::TabOverview>()
+        .is_some_and(|overview| {
+            overview
+                .child()
+                .is_none_or(|content| !button.is_ancestor(&content))
+        })
 }
 
 /// Adds the standard group to the menu of `window`'s primary menu button,
@@ -50,7 +80,7 @@ pub fn primary(window: &impl IsA<gtk::Widget>) -> Option<gtk::MenuButton> {
 /// without a primary menu has nothing to add to.
 pub fn complete(window: &impl IsA<gtk::Widget>, program: &Program) {
     let Some(menu) = primary(window)
-        .and_then(|button| button.menu_model())
+        .and_then(|button| model(&button))
         .and_downcast::<gio::Menu>()
     else {
         return;

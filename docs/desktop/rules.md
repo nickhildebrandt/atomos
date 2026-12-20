@@ -1100,7 +1100,9 @@ own test.
 
 - **R23.1 Window layout and header bars.**
   - `AdwApplicationWindow`, its content an `AdwToastOverlay` at the root
-    (the kit shows its toasts there), then `AdwToolbarView`.
+    (the kit shows its toasts there), then `AdwToolbarView`. In a tabbed
+    app the `AdwTabOverview` is the window's content, as libadwaita asks,
+    and the toast overlay the root of what it shows closed.
   - Header bar, start: back (only inside a hierarchy), then at most two
     creation or main actions, icon buttons with tooltips. A label only for
     the app's single defining action (Record, Extract, Open): a named
@@ -1127,6 +1129,12 @@ own test.
   | 4 | Workflow | the app's own commands, verbs |
   | 5 | Standard | Preferences where the app has any, Keyboard Shortcuts, Help, About <App> |
 
+  - The view row is one custom row drawn in place of items, the only row
+    of group 1, and not counted among the 3 to 12 items; a custom row
+    anywhere else is a failure (the test kit's menu check). The app draws
+    it in a `GtkPopoverMenu` of its own, the primary button's popover,
+    whose model the kit completes as it completes a button's own
+    (`atomos_desktop_kit::menu::model`).
   - **The kit adds group 5** to the menu of every window's primary button,
     before the window is first drawn (`atomos_desktop_kit::menu`), from the
     `Program`: its wording and order cannot drift. A template holds groups
@@ -1195,6 +1203,12 @@ own test.
   At 360×294 nothing is drawn beyond the window, and GTK and libadwaita
   warn of nothing: libadwaita's "exceeds … width" is a failure, not a log
   line. Every main view has a reference picture at 360×294.
+  - libadwaita lays a window out once more in the layout it leaves, at
+    the size the next breakpoint takes over at, to draw the change: a
+    pane hidden there -- an `AdwOverlaySplitView`'s sidebar is given
+    what the content leaves, a few pixels at 360 -- takes any width
+    without a warning, scrolled sideways (`hscrollbar-policy` `external`)
+    where its own minimum is wider.
 - **R23.8 Dialogs and sheets.** Only `AdwDialog`, `AdwAlertDialog` and
   `AdwPreferencesDialog`, which become bottom sheets on a narrow window by
   themselves; no dialog wider than libadwaita's defaults, and every child's
@@ -1250,6 +1264,10 @@ own test.
   `window-height` and `window-maximized`, written when the window closes
   (R8.3's exception) and given back when it opens
   (`atomos_desktop_kit::window_state`).
+  - An app that restores a session of several windows keeps each
+    window's size and maximised state in its session instead, with the
+    window it belongs to (the Text Editor): one mechanism per app, never
+    both.
 - **R23.14 The interaction review** *(extends R19).* Every porting record
   has a section "Interaction review": the app's header layout, primary
   menu, keys, breakpoints, search and long work, held to this section and

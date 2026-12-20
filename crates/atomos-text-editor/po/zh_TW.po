@@ -1,0 +1,946 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-text-editor\n"
+"PO-Revision-Date: 2025-03-22 22:42+0800\n"
+"Last-Translator: taijuin\n"
+"Language-Team: Chinese (Traditional)\n"
+"Language: zh_TW\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Change Encoding"
+msgstr "變更編碼"
+
+msgid "Search encodings"
+msgstr "搜尋編碼"
+
+msgid "No Results Found"
+msgstr "沒有結果"
+
+msgid "Try a different search"
+msgstr "嘗試不同的搜尋"
+
+msgid "Document Type"
+msgstr "文件類型"
+
+msgid "Search"
+msgstr "搜尋"
+
+msgid "Search documents"
+msgstr "搜尋文件"
+
+msgid "Open New Document"
+msgstr "開啟新文件"
+
+msgid "No Recent Documents"
+msgstr "沒有近期文件"
+
+msgid "Recently Used Documents"
+msgstr "最近使用的文件"
+
+msgid "Could Not Open File"
+msgstr "無法開啟檔案"
+
+msgid "_Retry"
+msgstr "重試(_R)"
+
+msgid "Open As _Administrator"
+msgstr "以管理員身份開啟(_A)"
+
+msgid "Invalid Characters Detected"
+msgstr "偵測到無效字元"
+
+msgid "There was an encoding conversion error so a fallback character was used."
+msgstr "發生編碼轉換錯誤，改使後備字元。"
+
+msgid "Change _Encoding…"
+msgstr "變更編碼(_E)…"
+
+msgid "File Has Changed on Disk"
+msgstr "硬碟上的檔案已更動"
+
+msgid "The file has been changed by another program."
+msgstr "檔案已被其他程式更動過。"
+
+msgid "_Discard Changes and Reload"
+msgstr "捨棄更動並重新載入(_D)"
+
+msgid "Document Restored"
+msgstr "已還原文件"
+
+msgid "Unsaved document has been restored."
+msgstr "已還原尚未儲存的文件。"
+
+msgid "Save _As…"
+msgstr "另存為(_A)…"
+
+msgid "Close"
+msgstr ""
+
+msgid "Draft Changes Restored"
+msgstr "已還原更動的草稿"
+
+msgid "Unsaved changes to the document have been restored."
+msgstr "已還原更動過但尚未儲存的文件。"
+
+msgid "_Discard…"
+msgstr "捨棄(_D)…"
+
+msgid "_Save…"
+msgstr "儲存(_S)…"
+
+msgid "Loading"
+msgstr ""
+
+msgid "Go to Line"
+msgstr "前往列號"
+
+msgid "Go"
+msgstr "前往"
+
+#. translators: Ln is short for "Line Number"
+msgid "Ln"
+msgstr "列"
+
+#. translators: Col is short for "Column"
+msgid "Col"
+msgstr "欄"
+
+msgid "Appearance"
+msgstr "外觀"
+
+msgid "Custom _Font"
+msgstr "自訂字型(_F)"
+
+msgid "Display _Line Numbers"
+msgstr "顯示列號(_L)"
+
+msgid "_Highlight Current Line"
+msgstr "標明目前的列(_H)"
+
+msgid "Display _Overview Map"
+msgstr "顯示概覽圖(_O)"
+
+msgid "Line Wrap"
+msgstr "換行"
+
+msgid "Show _Right Margin"
+msgstr "顯示右側邊界(_R)"
+
+msgid "_Margin Position"
+msgstr "邊界位置(_M)"
+
+msgid "_Wrap Lines Automatically (Alt+W)"
+msgstr "自動換行 (Alt+W)(_W)"
+
+msgid "Indentation"
+msgstr "縮排"
+
+msgid "A_uto Indentation"
+msgstr "自動縮排(_U)"
+
+msgid "_Character"
+msgstr "字元(_C)"
+
+msgid "Spaces Per _Tab"
+msgstr "每一 Tab 空格(_T)"
+
+msgid "Spaces Per _Indent"
+msgstr "每一縮排空格(_I)"
+
+msgid "Behavior"
+msgstr "行為"
+
+msgid "_Discover Document Settings"
+msgstr "探查文件設定(_D)"
+
+msgid "Apply settings using modelines, editorconfig, or sensible defaults"
+msgstr "套用 Modelines、EditorConfig，或使用語言適合的預設值"
+
+msgid "_Restore Session"
+msgstr "還原作業階段(_R)"
+
+msgid "Return to your previous session when Text Editor is started"
+msgstr "《文字編輯器》啟動時還原上個作業階段"
+
+msgid "_Clear History"
+msgstr "清除紀錄(_C)"
+
+msgid "File Name"
+msgstr "檔案名稱"
+
+msgid "Location"
+msgstr "檔案位置"
+
+msgid "Open in File Manager"
+msgstr "在《檔案管理員》中開啟"
+
+msgid "_Document Type"
+msgstr "文件類型(_D)"
+
+msgid "Change Document Type"
+msgstr "變更文件類型"
+
+msgid "_Encoding"
+msgstr "編碼(_E)"
+
+msgid "_Line Feed"
+msgstr "_LF 換列"
+
+msgid "Statistics"
+msgstr "字數統計"
+
+msgid "Lines"
+msgstr "列數"
+
+msgid "Words"
+msgstr "單字數"
+
+msgid "Characters, No Spaces"
+msgstr "字元數（不含空格）"
+
+msgid "All Characters"
+msgstr "字元數（包含空格）"
+
+msgid "Remove"
+msgstr "移除"
+
+msgid "Replace"
+msgstr "取代為"
+
+msgid "Previous Match"
+msgstr "上一個符合項目"
+
+msgid "Next Match"
+msgstr "下一個相符項目"
+
+msgid "Search & Replace"
+msgstr "尋找與取代"
+
+msgid "Search Options"
+msgstr "搜尋選項"
+
+msgid "Close Search"
+msgstr "關閉搜尋"
+
+msgid "_Replace"
+msgstr "取代(_R)"
+
+msgid "Replace _All"
+msgstr "全部取代(_A)"
+
+msgid "Re_gular Expressions"
+msgstr "常規表達式(_G)"
+
+msgid "_Case Sensitive"
+msgstr "區分大小寫(_C)"
+
+msgid "Match Whole _Word Only"
+msgstr "完全符合(_W)"
+
+msgid "Clear Entry"
+msgstr "清除輸入"
+
+msgid "Open a Document"
+msgstr "開啟文件"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "建立新文件 (Ctrl+N)，或開啟既有文件 (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "新建空白檔案(_N)"
+
+msgid "Document Modified"
+msgstr ""
+
+msgid "_Open"
+msgstr "開啟(_O)"
+
+msgid "New Tab"
+msgstr "新分頁"
+
+msgid "Leave Fullscreen"
+msgstr "離開全螢幕"
+
+msgid "Main Menu"
+msgstr "主選單"
+
+msgid "Document Properties"
+msgstr "文件屬性"
+
+msgid "_New Window"
+msgstr "新視窗(_N)"
+
+msgid "New _Tab"
+msgstr ""
+
+msgid "_Save"
+msgstr "儲存(_S)"
+
+msgid "_Discard Changes…"
+msgstr "捨棄變更(_D)…"
+
+msgid "_Find/Replace…"
+msgstr "尋找與取代(_F)…"
+
+msgid "_Print…"
+msgstr "列印(_P)…"
+
+msgid "F_ullscreen"
+msgstr ""
+
+msgid "_Move to New Window"
+msgstr "移動至新視窗(_M)"
+
+msgid "Close _Other Tabs"
+msgstr "關閉其他分頁(_O)"
+
+msgid "_Close"
+msgstr "關閉分頁(_C)"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Freddy Cheng <freddy4212@gmail.com>, 2022.\n"
+"Taijuin Lee <taijuin@gmail.com>, 2025.\n"
+"Cheng-Chia Tseng <zerngjia@gmail.com>, 2025."
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "鍵盤快捷鍵(_K)"
+
+msgid "_Help"
+msgstr "求助(_H)"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+#. translators: the first %s is replaced with the title, the second %s is replaced with the subtitle
+msgid "%s (%s) - Text Editor"
+msgstr "%s (%s)―文字編輯器"
+
+#. translators: %s is replaced with the path on the filesystem
+msgid "%s (Administrator)"
+msgstr "%s（管理員）"
+
+#. translators: %s is replaced with the name the document will be saved as
+msgid "%s (new)"
+msgstr "%s（新文件）"
+
+#. translators: the first %u is replaced with the current position, the second with the number of search results
+msgid "%u of %u"
+msgstr "%u / %u"
+
+msgid "A_bout Text Editor"
+msgstr "關於文字編輯器(_B)"
+
+#. translators: %u is the number of years
+msgid "About %u year ago"
+msgid_plural "About %u years ago"
+msgstr[0] "約 %u 年前"
+
+msgid "About a year ago"
+msgstr "約 1 年前"
+
+msgid "An hour ago"
+msgstr "1 小時前"
+
+msgid "Clear File History?"
+msgstr "清除檔案歷史紀錄？"
+
+#. translators: %s is replaced with the document title
+msgid "Discard Changes to “%s”?"
+msgstr "要捨棄對「%s」所做的更動嗎？"
+
+msgid "Do not restore session at startup"
+msgstr "啟動時不要還原作業階段"
+
+msgid "Draft"
+msgstr "草稿"
+
+#. translators: %s is replaced with the title of the draft
+msgid "Draft: %s"
+msgstr "草稿：%s"
+
+msgid "Failed to save document"
+msgstr "無法儲存文件"
+
+#. translators: %s is replaced with the name of the file
+msgid "File: %s"
+msgstr "檔案：%s"
+
+msgid "Fullscreen"
+msgstr "全螢幕"
+
+msgid "Just now"
+msgstr "剛剛"
+
+#. translators: the first %u is the line, the second %u the column
+msgid "Ln %u, Col %u"
+msgstr "列 %u，欄 %u"
+
+msgid "Mac OS Classic (CR)"
+msgstr "Mac OS Classic (CR)"
+
+msgid "New Document"
+msgstr "新文件"
+
+msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
+msgstr "下列文件含有尚未儲存的更動，若不儲存將永久遺失。"
+
+msgid "Open provided files in a new window"
+msgstr "在新視窗開啟提供的檔案"
+
+msgid "Other Document Types"
+msgstr "其他文件類型"
+
+#. Translators: %N is the current page number, %Q is the total
+#. number of pages (ex. Page 2 of 10)
+msgid "Page %N of %Q"
+msgstr "頁面 %N/%Q"
+
+msgid "Plain Text"
+msgstr "純文字"
+
+msgid "Print settings not kept"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr "輸出版本資訊並離開"
+
+msgid "Reset Zoom"
+msgstr "重設縮放"
+
+msgid "Run a new instance of Text Editor (implies --ignore-session)"
+msgstr "啟動《文字編輯器》的新實例（即為 --ignore-session）"
+
+#. translators: %s is replaced with the document title
+msgid "Save Changes to “%s”?"
+msgstr "要儲存對「%s」所做的更動嗎？"
+
+msgid "Save Changes?"
+msgstr "要儲存更動嗎？"
+
+msgid "Space"
+msgstr "空格"
+
+msgid "Standard input was requested multiple times. Ignoring request."
+msgstr "多次請求標準輸入；無視請求。"
+
+msgid "Tab"
+msgstr "Tab"
+
+msgid "Text Editor"
+msgstr "文字編輯器"
+
+msgid "The document could not be printed"
+msgstr ""
+
+#. translators: %s is replaced with why the settings could not be written
+msgid "The document was printed, but its print settings could not be kept: %s"
+msgstr ""
+
+msgid "The folder could not be opened"
+msgstr ""
+
+msgid "The printing system gave no reason"
+msgstr ""
+
+msgid "The session could not be saved"
+msgstr ""
+
+#. translators: the first %s is replaced with the document title, the second %s with why its changes could not be written
+msgid "The unsaved changes of “%s” could not be kept: %s"
+msgstr ""
+
+msgid "There are unsaved documents"
+msgstr "仍有文件尚未儲存"
+
+msgid "This action cannot be undone"
+msgstr "此動作無法取消"
+
+msgid "Today"
+msgstr ""
+
+msgid "Unix/Linux (LF)"
+msgstr "Unix/Linux (LF)"
+
+msgid "Unsaved changes will be permanently lost."
+msgstr "尚未儲存的更動將永久遺失。"
+
+msgid "View and edit text files"
+msgstr "檢視與編輯文字檔"
+
+msgid "Windows (CR+LF)"
+msgstr "Windows (CR+LF)"
+
+msgid "Yesterday"
+msgstr "昨天"
+
+msgid "Zoom In"
+msgstr "放大"
+
+msgid "Zoom Out"
+msgstr "縮小"
+
+msgid "Zoom in"
+msgstr "放大"
+
+msgid "Zoom out"
+msgstr "縮小"
+
+msgid "[FILES…]"
+msgstr "[檔案…]"
+
+msgid "_Cancel"
+msgstr "取消(_C)"
+
+msgid "_Clear All"
+msgstr "全部清除(_C)"
+
+msgid "_Discard"
+msgstr "捨棄(_D)"
+
+msgid "_Discard All"
+msgstr "捨棄全部(_D)"
+
+#. translators: why a document's unsaved changes could not be kept, said after the colon of the message that names the document
+msgid "the list of drafts is full; save or discard other unsaved documents"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Browse to open document"
+msgstr "瀏覽文件"
+
+msgctxt "shortcut window"
+msgid "Close document"
+msgstr "關閉文件"
+
+msgctxt "shortcut window"
+msgid "Copy all to clipboard"
+msgstr "將全部文字複製至剪貼簿"
+
+msgctxt "shortcut window"
+msgid "Copy and Paste"
+msgstr "複製與貼上"
+
+msgctxt "shortcut window"
+msgid "Copy current line down"
+msgstr "複製目前的列到下一列"
+
+msgctxt "shortcut window"
+msgid "Copy selected text to clipboard"
+msgstr "將所選的文字複製至剪貼簿"
+
+msgctxt "shortcut window"
+msgid "Cut selected text to clipboard"
+msgstr "將所選的文字剪下至剪貼簿"
+
+msgctxt "shortcut window"
+msgid "Decrement number at cursor"
+msgstr "下減游標處的數字"
+
+msgctxt "shortcut window"
+msgid "Delete from cursor to paragraph end"
+msgstr "刪除（從游標處至段落結尾）"
+
+msgctxt "shortcut window"
+msgid "Delete from cursor to paragraph start"
+msgstr "刪除（從游標處至段落開頭）"
+
+msgctxt "shortcut window"
+msgid "Delete from cursor to word end"
+msgstr "刪除（從游標處至單詞末字）"
+
+msgctxt "shortcut window"
+msgid "Delete from cursor to word start"
+msgstr "刪除（從游標處至單詞首字）"
+
+msgctxt "shortcut window"
+msgid "Delete the current line"
+msgstr "刪除目前的列"
+
+msgctxt "shortcut window"
+msgid "Deletion"
+msgstr "刪除"
+
+msgctxt "shortcut window"
+msgid "Documents"
+msgstr "文件"
+
+msgctxt "shortcut window"
+msgid "Editing"
+msgstr "編輯"
+
+msgctxt "shortcut window"
+msgid "Find document by name"
+msgstr "檢視近期文件"
+
+msgctxt "shortcut window"
+msgid "Find/Replace"
+msgstr "尋找與取代"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "一般"
+
+msgctxt "shortcut window"
+msgid "Go to line"
+msgstr "前往列號"
+
+msgctxt "shortcut window"
+msgid "Increment number at cursor"
+msgstr "上加游標處的數字"
+
+msgctxt "shortcut window"
+msgid "Insert emoji into document"
+msgstr "在文件中插入表情圖示"
+
+msgctxt "shortcut window"
+msgid "Move current or selected lines down"
+msgstr "下移目前的列或選取的列"
+
+msgctxt "shortcut window"
+msgid "Move current or selected lines up"
+msgstr "上移目前的列或選取的列"
+
+msgctxt "shortcut window"
+msgid "Move document to new window"
+msgstr "將文件移至新視窗"
+
+msgctxt "shortcut window"
+msgid "Move to beginning of document"
+msgstr "移動至文件開頭"
+
+msgctxt "shortcut window"
+msgid "Move to end of document"
+msgstr "移動至文件結尾"
+
+msgctxt "shortcut window"
+msgid "Move to end of next paragraph"
+msgstr "移動至下個段落的結尾"
+
+msgctxt "shortcut window"
+msgid "Move to next tab"
+msgstr "移至下個分頁"
+
+msgctxt "shortcut window"
+msgid "Move to previous tab"
+msgstr "移至上個分頁"
+
+msgctxt "shortcut window"
+msgid "Move to start of previous paragraph"
+msgstr "移動至上個段落的開頭"
+
+msgctxt "shortcut window"
+msgid "Move to tab by its number"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Movements"
+msgstr "移動"
+
+msgctxt "shortcut window"
+msgid "New document"
+msgstr "新增文件"
+
+msgctxt "shortcut window"
+msgid "New window"
+msgstr "新視窗"
+
+msgctxt "shortcut window"
+msgid "Open document properties"
+msgstr "開啟文件屬性"
+
+msgctxt "shortcut window"
+msgid "Paste text from clipboard"
+msgstr "將剪貼簿中的文字貼上"
+
+msgctxt "shortcut window"
+msgid "Print"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Redo previous command"
+msgstr "重做上個動作"
+
+msgctxt "shortcut window"
+msgid "Reorder after next tab"
+msgstr "向右移動分頁"
+
+msgctxt "shortcut window"
+msgid "Reorder before previous tab"
+msgstr "向左移動分頁"
+
+msgctxt "shortcut window"
+msgid "Reset Zoom"
+msgstr "重設縮放"
+
+msgctxt "shortcut window"
+msgid "Restore previously closed tab"
+msgstr "還原之前關閉的分頁"
+
+msgctxt "shortcut window"
+msgid "Save"
+msgstr "儲存"
+
+msgctxt "shortcut window"
+msgid "Save As"
+msgstr "另存新檔"
+
+msgctxt "shortcut window"
+msgid "Search and replace within the document"
+msgstr "在文件中尋找與取代"
+
+msgctxt "shortcut window"
+msgid "Search within the document"
+msgstr "在文件中尋找"
+
+msgctxt "shortcut window"
+msgid "Select all"
+msgstr "全選"
+
+msgctxt "shortcut window"
+msgid "Select current line"
+msgstr "選取目前的列"
+
+msgctxt "shortcut window"
+msgid "Selections"
+msgstr "選取"
+
+msgctxt "shortcut window"
+msgid "Show help"
+msgstr "顯示求助"
+
+msgctxt "shortcut window"
+msgid "Show keyboard shortcuts"
+msgstr "顯示鍵盤快捷鍵"
+
+msgctxt "shortcut window"
+msgid "Show preferences"
+msgstr "顯示偏好設定"
+
+msgctxt "shortcut window"
+msgid "Toggle overwrite"
+msgstr "切換插入模式或取代模式"
+
+msgctxt "shortcut window"
+msgid "Toggle text wrapping"
+msgstr "切換文字換行"
+
+msgctxt "shortcut window"
+msgid "Toggle visibility of insertion caret"
+msgstr "顯示或隱藏游標"
+
+msgctxt "shortcut window"
+msgid "Undo and Redo"
+msgstr "還原與重做"
+
+msgctxt "shortcut window"
+msgid "Undo previous command"
+msgstr "還原上個動作"
+
+msgctxt "shortcut window"
+msgid "Windows"
+msgstr "視窗"
+
+msgctxt "shortcut window"
+msgid "Zoom"
+msgstr "縮放"
+
+msgctxt "shortcut window"
+msgid "Zoom In"
+msgstr "放大"
+
+msgctxt "shortcut window"
+msgid "Zoom Out"
+msgstr "縮小"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "write;notepad;"
+msgstr "write;notepad;書寫;撰寫;記事本;筆記簿;文字;編輯;"
+
+msgid "New Window"
+msgstr "開新視窗"
+
+msgid "Edit text files"
+msgstr "編輯文字檔"
+
+msgid "Text Editor is a simple text editor focused on a pleasing default experience."
+msgstr ""
+
+msgid "Auto Save Delay"
+msgstr "自動儲存延遲"
+
+msgid "The delay in seconds to wait before auto-saving a draft."
+msgstr "自動儲存草稿前停等數秒。"
+
+msgid "Indentation Style"
+msgstr "縮排樣式"
+
+msgid "Whether the editor should insert multiple spaces characters instead of tabs."
+msgstr "編輯器是否應插入多個空格字元，而不是 Tab 字符。"
+
+msgid "Auto Indent"
+msgstr "自動縮排"
+
+msgid "Automatically indent new lines copying the previous line's indentation."
+msgstr "新的列自動複製前一列的縮排格式。"
+
+msgid "Tab Width"
+msgstr "Tab 寬度"
+
+msgid "The number of spaces represented by a tab."
+msgstr "Tab 所代表的空格數。"
+
+msgid "Indent Width"
+msgstr "縮排寬度"
+
+msgid "The number of spaces to indent or -1 to use tab-width."
+msgstr "用於縮排的空格數；-1 表示使用 Tab 寬度。"
+
+msgid "Show Line Numbers"
+msgstr "顯示列號"
+
+msgid "Whether line numbers should be displayed next to each line."
+msgstr "是否應在每列旁邊顯示列號。"
+
+msgid "Show Right Margin"
+msgstr "顯示右側邊界"
+
+msgid "Whether a margin line should be displayed on the right of the editor."
+msgstr "是否應在編輯器右側顯示邊界線。"
+
+msgid "Right Margin Position"
+msgstr "右側邊界位置"
+
+msgid "The position in characters at which the right margin should be displayed."
+msgstr "右側邊界要從編輯器中第幾個字元的位置開始顯示。"
+
+msgid "Show Overview Map"
+msgstr "顯示概覽圖"
+
+msgid "If enabled, an overview map of the file will be displayed to the side of the editor."
+msgstr "如果啟用，檔案的概覽圖會顯示在編輯器的側邊。"
+
+msgid "Highlight current line"
+msgstr "標明目前的列"
+
+msgid "If enabled, the current line will be highlighted."
+msgstr "如果啟用，則會標明目前的列。"
+
+msgid "Text Wrapping"
+msgstr "文字換行"
+
+msgid "Whether text should be wrapped."
+msgstr "文字是否應該換行。"
+
+msgid "Use System Font"
+msgstr "使用系統字型"
+
+msgid "Whether the default system monospace font should be used."
+msgstr "是否應使用預設的系統等寬字型。"
+
+msgid "Custom Font"
+msgstr "自訂字型"
+
+msgid "A custom font to use in the editor."
+msgstr "使用自訂字型。"
+
+msgid "Discover File Settings"
+msgstr "探查檔案設定"
+
+msgid "If enabled, then Text Editor will try to discover file settings from modelines, editorconfig, or per-language defaults."
+msgstr "如果啟用，《文字編輯器》會嘗試從 Modelines、EditorConfig，或各個語言的預設值中找出檔案設定。"
+
+msgid "Restore session"
+msgstr "還原作業階段"
+
+msgid "When Text Editor is running, restore the previous session."
+msgstr "當《文字編輯器》執行時，還原之前的作業階段。"
+
+msgid "Keybindings"
+msgstr "按鍵綁定"
+
+msgid "The keybindings to use within Text Editor."
+msgstr "《文字編輯器》可使用之按鍵綁定。"
+
+msgid "Last Save Directory"
+msgstr "前次儲存的目錄"
+
+msgid "The directory last used in a save or save-as dialog."
+msgstr "之前在存檔或另存新檔對話框所使用的目錄位置。"
+
+msgid "Draw Spaces"
+msgstr "編輯區著色"
+
+msgid "The various types of spaces to draw in the editor."
+msgstr "各種在編輯空間的著色樣式。"
+
+msgid "Enable Snippets"
+msgstr "啟用程式碼片段"
+
+msgid "Enable the use of snippets registered with GtkSourceView from within the editor."
+msgstr "啟用編輯器中《 GtkSourceView》 註冊的程式碼片段使用。"
+
+msgid "Line Height"
+msgstr "列高"
+
+msgid "The line height to use for the selected font."
+msgstr "所選字型的列高。"
+
+msgid "Highlight Matching Brackets"
+msgstr "標明相配的括號"
+
+msgid "Highlight matching brackets and braces."
+msgstr "標明相配的括號和大括號。"

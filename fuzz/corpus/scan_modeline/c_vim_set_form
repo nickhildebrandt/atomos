@@ -1,0 +1,10 @@
+/* hello.c */
+#include <stdio.h>
+
+int
+main (void)
+{
+  puts ("hello");
+  return 0;
+}
+/* vim: set ts=8 sw=2 et: */

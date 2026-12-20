@@ -65,6 +65,7 @@
   - [Clocks](desktop/clocks.md)
   - [Sound Recorder](desktop/sound-recorder.md)
   - [Archive Manager](desktop/archive-manager.md)
+  - [Text Editor](desktop/text-editor.md)
 
 # Concepts
 

@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The properties panel: the visible page's file, language, encoding, line
+//! ends and indentation, and its document's counts, beside the text or
+//! below it (GNOME Text Editor 51.0's `EditorPropertiesPanel`,
+//! `src/editor-properties-panel.c` and `.ui`).
+//!
+//! The location row opens the file's folder in the file manager through
+//! GTK's file launcher, which asks the desktop's portal or the file
+//! manager's D-Bus interface, as upstream asked the latter itself. A
+//! failure is said in an alert over the window, as a failed print is, where
+//! upstream only logged it. The counts are kept current only while the
+//! panel is shown.
+
+mod imp;
+
+use adw::prelude::*;
+use adw::subclass::prelude::*;
+use atomos_gettext::Message;
+
+use crate::messages::{self, translated};
+
+/// The folder of the document could not be shown (new in the port:
+/// upstream only logged it).
+pub const OPEN_FOLDER_FAILED: Message = Message::new("The folder could not be opened");
+
+glib::wrapper! {
+    /// The properties panel.
+    pub struct Panel(ObjectSubclass<imp::Panel>)
+        @extends adw::Bin, gtk::Widget,
+        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
+}
+
+impl Default for Panel {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Panel {
+    /// A panel that shows no page.
+    #[must_use]
+    pub fn new() -> Self {
+        glib::Object::new()
+    }
+
+    /// Hears whether the folder can be opened, and keeps the counts current
+    /// while the panel is shown.
+    fn follow(&self) {
+        let properties = self.imp().properties.get();
+        properties.connect_can_open_notify(glib::clone!(
+            #[weak(rename_to = panel)]
+            self,
+            move |_| panel.show_can_open()
+        ));
+        self.show_can_open();
+        self.connect_map(|panel| panel.properties().statistics().set_active(true));
+        self.connect_unmap(|panel| panel.properties().statistics().set_active(false));
+    }
+
+    /// Enables the location row's action where the document has a file,
+    /// and dims its mark where it has not.
+    //
+    // A mirror, not a binding: an action's enabled state is no property,
+    // and `dim-label` is one style class among the image's (upstream's own
+    // work-around for the disabled row's grey subtitle).
+    fn show_can_open(&self) {
+        let can_open = self.imp().properties.can_open();
+        self.action_set_enabled("panel.open-folder", can_open);
+        let image = &self.imp().open_image;
+        if can_open {
+            image.remove_css_class("dim-label");
+        } else {
+            image.add_css_class("dim-label");
+        }
+    }
+
+    /// Opens the document's folder; says a failure in an alert and to the
+    /// journal.
+    async fn open_folder(&self) {
+        let window = self.root().and_downcast::<gtk::Window>();
+        let result = self.properties().open_folder(window.as_ref()).await;
+        if let Err(error) = result {
+            atomos_desktop_kit::journal::failed(
+                atomos_journal::Priority::Warning,
+                "opening a document's folder",
+                &error,
+            );
+            let dialog = adw::AlertDialog::new(
+                Some(&translated(OPEN_FOLDER_FAILED)),
+                Some(&error.to_string()),
+            );
+            dialog.add_response("close", &translated(messages::CLOSE));
+            dialog.present(Some(self));
+        }
+    }
+}

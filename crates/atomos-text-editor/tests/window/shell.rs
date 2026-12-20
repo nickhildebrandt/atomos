@@ -1,0 +1,2577 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The shell around the documents: the window's actions on its pages and
+//! tabs, fullscreen, the properties in both layouts, files dropped and
+//! chosen, the questions before modified documents close, the logout held
+//! off while they are modified; the application's actions and what it is
+//! handed; the printing scheme's directory and the font; the status bar; and the
+//! program run as a person runs it, its first launch serving the later
+//! ones.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::ffi::OsStr;
+use std::os::unix::ffi::OsStrExt as _;
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::Sender;
+use std::sync::{Arc, Mutex};
+
+use adw::prelude::*;
+use atomos_desktop_kit::program;
+use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::{accessibility, picture};
+use atomos_gettext::Message;
+use atomos_testkit::run::{self, Run};
+use atomos_testkit::timeout::Timeout;
+use atomos_text_editor::document::Document;
+use atomos_text_editor::keys;
+use atomos_text_editor::messages::{self, translated};
+use atomos_text_editor::open_popover::OpenPopover;
+use atomos_text_editor::page::Page;
+use atomos_text_editor::save_changes;
+use atomos_text_editor::session::Session;
+use atomos_text_editor::settings::SCHEMA;
+use atomos_text_editor::statusbar::Statusbar;
+use atomos_text_editor::window::{ADMINISTRATOR_ICON, MODIFIED_ICON, Window};
+use atomos_text_editor::{application, style};
+use atomos_text_editor_model::session as model;
+
+use super::{
+    activate, closed_all, descendants, fresh_settings, half_read, named, opened, page, registered,
+    said, scratch, session, settled, text_of, until, window, windows,
+};
+
+/// The tests of this part.
+pub(super) fn shell_tests() -> Vec<Test> {
+    vec![
+        Test::new("pages_close_one_by_one_and_then_the_window", close_in_turn),
+        Test::new("the_other_pages_close_and_the_visible_stays", close_others),
+        Test::new(
+            "the_page_actions_of_a_window_without_pages_do_nothing",
+            pageless_actions,
+        ),
+        Test::new(
+            "the_page_actions_of_a_window_are_its_visible_page_s",
+            visible_page_actions,
+        ),
+        Test::new(
+            "discard_changes_and_reset_zoom_are_offered_as_upstream_offers_them",
+            offered_as_upstream,
+        ),
+        Test::new(
+            "a_key_or_an_action_gtk_cannot_read_makes_no_shortcut",
+            unreadable_keys,
+        ),
+        Test::new("a_page_moves_into_a_new_window", moved),
+        Test::new(
+            "a_tab_that_holds_no_page_closes_without_asking",
+            foreign_tab,
+        ),
+        Test::new(
+            "a_page_kept_after_its_tab_closed_still_titles_itself",
+            gone_window_lets_go,
+        ),
+        Test::new(
+            "fullscreen_hides_the_bars_until_the_pointer_comes",
+            fullscreen,
+        ),
+        Test::new("the_narrow_layout_shows_the_properties_in_a_sheet", narrow),
+        Test::new(
+            "the_open_popover_and_the_menu_open_by_their_actions",
+            popovers,
+        ),
+        Test::new("dropped_files_open_in_the_window", dropped),
+    ]
+    .into_iter()
+    .chain(closing_tests())
+    .chain([
+        Test::new("a_destroyed_window_frees_its_pages_and_documents", freed),
+        Test::new(
+            "a_window_outside_any_session_does_what_needs_none",
+            sessionless,
+        ),
+        Test::new("the_logout_is_held_off_while_a_page_is_modified", inhibited),
+        Test::new("the_file_dialog_opens_the_chosen_file", file_dialog),
+        Test::new(
+            "a_file_reached_as_the_administrator_is_marked",
+            administrator_marked,
+        ),
+        Test::new("the_application_opens_what_it_is_handed", handed),
+        Test::new(
+            "a_recent_document_is_forgotten_and_the_history_cleared",
+            forgotten_and_cleared,
+        ),
+        Test::new(
+            "refused_translations_leave_the_messages_english",
+            untranslated_stays_english,
+        ),
+        Test::new(
+            "the_status_bar_counts_lines_and_lets_a_gone_page_go",
+            statusbar,
+        ),
+        Test::new(
+            "a_directory_not_named_in_utf8_adds_no_schemes_and_the_font_follows",
+            schemes_and_font,
+        ),
+        Test::new("the_command_line_lists_its_options", help),
+        Test::new("the_program_without_its_schema_says_so", without_schema),
+        Test::new(
+            "the_first_launch_serves_the_later_ones_and_keeps_the_session",
+            served,
+        ),
+        Test::new("a_standalone_process_keeps_no_session", standalone),
+    ])
+    .collect()
+}
+
+/// The tests of the questions before modified pages close, and of where a
+/// draft saved on closing goes; and of what the tabs and their info bars
+/// tell.
+fn closing_tests() -> Vec<Test> {
+    vec![
+        Test::new("a_modified_page_asks_before_its_tab_closes", tab_asks),
+        Test::new(
+            "pages_edited_while_the_window_saves_before_closing_are_asked_about_again",
+            edited_while_closing,
+        ),
+        Test::new(
+            "a_tab_edited_once_its_save_wrote_stays_open",
+            tab_edited_while_closing,
+        ),
+        Test::new(
+            "a_close_requested_while_the_window_saves_asks_nothing",
+            closed_again_while_saving,
+        ),
+        Test::new(
+            "a_tab_marks_its_page_modified_until_it_is_saved",
+            tab_marked_until_saved,
+        ),
+        Test::new(
+            "a_window_destroyed_while_a_tab_asks_is_freed_with_its_page",
+            destroyed_while_asking,
+        ),
+        Test::new(
+            "the_answer_for_a_tab_gone_while_it_asked_closes_nothing_else",
+            gone_while_asking,
+        ),
+        Test::new(
+            "a_window_destroyed_while_it_asks_before_closing_is_freed_with_its_page",
+            window_destroyed_while_asking,
+        ),
+        Test::new(
+            "a_window_destroyed_as_its_question_is_answered_drops_nothing",
+            window_destroyed_as_answered,
+        ),
+        Test::new(
+            "a_window_with_modified_pages_asks_before_it_closes",
+            window_asks,
+        ),
+        Test::new(
+            "an_unchecked_page_keeps_its_changes_while_a_checked_save_fails",
+            unchecked_kept_while_save_fails,
+        ),
+        Test::new("a_window_whose_save_fails_stays_open", save_fails),
+        Test::new(
+            "a_draft_saved_on_closing_takes_a_free_name_in_the_documents_folder",
+            draft_saved_on_closing,
+        ),
+        Test::new(
+            "a_draft_whose_name_is_too_long_for_a_file_is_not_saved_on_closing",
+            draft_name_too_long,
+        ),
+        Test::new(
+            "a_draft_s_name_is_reserved_before_its_save_and_let_go_unless_saved_to",
+            reserved_names,
+        ),
+        Test::new(
+            "another_program_s_file_in_a_reservation_s_place_stays",
+            reservation_replaced,
+        ),
+        Test::new(
+            "the_info_bar_s_close_buttons_are_named_beyond_their_tooltip",
+            info_bar_named,
+        ),
+        Test::new(
+            "a_tab_s_tooltip_shows_a_name_of_markup_characters_as_it_is",
+            tooltips_escaped,
+        ),
+    ]
+}
+
+/// The widgets of type `T` under `root`.
+fn all<T: IsA<gtk::Widget>>(root: &impl IsA<gtk::Widget>) -> Vec<T> {
+    descendants(root.upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<T>().ok())
+        .collect()
+}
+
+/// The first widget of type `T` under `root`.
+fn first_named<T: IsA<gtk::Widget>>(root: &impl IsA<gtk::Widget>, what: &str) -> T {
+    all::<T>(root)
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| panic!("no {what}"))
+}
+
+/// Unchecks the check of the alert of `heading`'s row whose title is
+/// `title`, then answers Save as a person does, holding nothing of the
+/// alert meanwhile, and the alert lets its rows go as it answers, as an
+/// alert freed on its closing does: what its checks said must be taken as
+/// the person answers, not read from them after.
+fn save_unchecking(heading: Message, title: &str) {
+    let dialog = alert_headed(heading);
+    let row = all::<adw::ActionRow>(&dialog)
+        .into_iter()
+        .find(|row| row.title() == title)
+        .unwrap_or_else(|| panic!("{title} is not listed"));
+    first_named::<gtk::CheckButton>(&row, "check of the row").set_active(false);
+    let check = first_named::<gtk::CheckButton>(&row, "check of the row").downgrade();
+    dialog.connect_response(None, |dialog, _| {
+        dialog.set_extra_child(None::<&gtk::Widget>);
+    });
+    let save = translated(messages::SAVE);
+    let button = all::<gtk::Button>(&dialog)
+        .into_iter()
+        .find(|button| button.label().as_deref() == Some(save.as_str()))
+        .unwrap_or_else(|| panic!("no button {save}"));
+    let closed = dialog.downgrade();
+    drop((row, dialog));
+    button.emit_clicked();
+    drop(button);
+    assert!(check.upgrade().is_none(), "the alert holds its rows");
+    until("the alert closed", || {
+        closed
+            .upgrade()
+            .is_none_or(|dialog| dialog.parent().is_none())
+    });
+}
+
+/// The alert dialog of `heading` shown anywhere, once it is shown.
+fn alert_headed(heading: Message) -> adw::AlertDialog {
+    let heading = translated(heading);
+    let shown = || {
+        gtk::Window::list_toplevels()
+            .into_iter()
+            .filter(WidgetExt::is_visible)
+            .flat_map(|window| all::<adw::AlertDialog>(&window))
+            .find(|dialog| dialog.heading().as_deref() == Some(heading.as_str()))
+    };
+    until("an alert", || shown().is_some());
+    shown().unwrap_or_else(|| panic!("no alert"))
+}
+
+/// Answers an alert dialog as a person does, by its button `label`, which
+/// a person can press only where it takes input.
+fn respond_with(dialog: &adw::AlertDialog, label: Message) {
+    let label = translated(label);
+    let button = all::<gtk::Button>(dialog)
+        .into_iter()
+        .find(|button| button.label().as_deref() == Some(label.as_str()))
+        .unwrap_or_else(|| panic!("no button {label}"));
+    assert!(button.is_sensitive(), "{label} cannot be pressed");
+    button.emit_clicked();
+    until("the alert closing", || dialog.parent().is_none());
+}
+
+/// Whether the session lists `key` among its recent documents.
+fn key_listed(key: &str) -> bool {
+    let recents = session().recents();
+    (0..recents.n_items())
+        .filter_map(|index| recents.item(index))
+        .any(|item| item.property::<String>("key") == key)
+}
+
+/// The tab view's drop target of the window.
+fn drop_target(window: &Window) -> gtk::DropTarget {
+    let controllers = window.tab_view().observe_controllers();
+    (0..controllers.n_items())
+        .filter_map(|index| controllers.item(index))
+        .find_map(|controller| controller.downcast::<gtk::DropTarget>().ok())
+        .unwrap_or_else(|| panic!("the tab view takes no drop"))
+}
+
+/// Whether `target` takes `value` dropped on it, as GTK hands a drop over.
+fn dropped_on(target: &gtk::DropTarget, value: glib::Value) -> bool {
+    target.emit_by_name::<bool>("drop", &[&glib::BoxedValue(value), &0.0_f64, &0.0_f64])
+}
+
+/// The pointer's watches of `widget`.
+fn motions(widget: &impl IsA<gtk::Widget>) -> Vec<gtk::EventControllerMotion> {
+    let controllers = widget.observe_controllers();
+    (0..controllers.n_items())
+        .filter_map(|index| controllers.item(index))
+        .filter_map(|controller| controller.downcast::<gtk::EventControllerMotion>().ok())
+        .collect()
+}
+
+/// The pointer moved to `y` over the window's watch.
+fn pointer_at(motion: &gtk::EventControllerMotion, y: f64) {
+    motion.emit_by_name::<()>("motion", &[&100.0_f64, &y]);
+    settled();
+}
+
+/// Pages 1 and 2 close one by one, the window staying; with none left,
+/// the same action closes the window, which leaves the session.
+fn close_in_turn() {
+    let window = window();
+    windows().new_draft(&window);
+    settled();
+    assert_eq!(window.pages().len(), 2);
+    activate(&window, "win.close-page-or-window");
+    until("one page closing", || window.pages().len() == 1);
+    activate(&window, "win.close-page-or-window");
+    until("the last page closing", || window.pages().is_empty());
+    assert!(windows().list().contains(&window));
+    activate(&window, "win.close-page-or-window");
+    until("the window closing", || !windows().list().contains(&window));
+    assert!(!window.is_visible());
+}
+
+/// A window whose last page closed acts on no page: its tab actions,
+/// asked all the same, close, move and make nothing, and the window stays;
+/// a page's own actions are not there at all, and the window's controls
+/// for them are not offered.
+fn pageless_actions() {
+    let window = window();
+    activate(&window, "win.close-current-page");
+    until("the page closing", || window.pages().is_empty());
+    let open = windows().list();
+    for action in [
+        "win.close-current-page",
+        "win.close-other-pages",
+        "page.move-to-new-window",
+    ] {
+        activate(&window, action);
+        assert!(window.pages().is_empty(), "{action} made a page");
+        assert_eq!(windows().list(), open, "{action} made or closed a window");
+    }
+    for action in [
+        "page.save",
+        "page.print",
+        "page.zoom-in",
+        "page.change-language",
+    ] {
+        assert!(
+            WidgetExt::activate_action(&window, action, None).is_err(),
+            "{action} is there without a page"
+        );
+    }
+    for action in ["page.zoom-in", "page.zoom-one", "page.change-language"] {
+        assert!(
+            !window_button(&window, action).is_sensitive(),
+            "{action} is offered without a page"
+        );
+    }
+    let (holder, saving) = window_probe(&window, "page.save");
+    assert!(
+        !saving.is_sensitive(),
+        "page.save is offered without a page"
+    );
+    holder.unparent();
+    window.destroy();
+}
+
+/// The button of `window`, outside its pages, that activates `action`.
+fn window_button(window: &Window, action: &str) -> gtk::Widget {
+    descendants(window.upcast_ref())
+        .into_iter()
+        .find(|widget| {
+            widget.ancestor(Page::static_type()).is_none()
+                && widget
+                    .clone()
+                    .downcast::<gtk::Actionable>()
+                    .is_ok_and(|actionable| actionable.action_name().as_deref() == Some(action))
+        })
+        .unwrap_or_else(|| panic!("the window has no button for {action}"))
+}
+
+/// A button of the test's own that activates `action` from `window`
+/// itself, outside its pages, as its menu's items do: in a popover the
+/// window holds, never shown, which the caller unparents.
+fn window_probe(window: &Window, action: &str) -> (gtk::Popover, gtk::Button) {
+    let button = gtk::Button::new();
+    button.set_action_name(Some(action));
+    let holder = gtk::Popover::new();
+    holder.set_child(Some(&button));
+    holder.set_parent(window);
+    settled();
+    (holder, button)
+}
+
+/// The window's `page.*` actions are its visible page's own: asked of the
+/// window they act on the page shown, whichever it is, and a busy page's
+/// save is not offered to the window's controls until the page is idle
+/// again.
+fn visible_page_actions() {
+    let window = window();
+    let first = page(&window);
+    windows().new_draft(&window);
+    settled();
+    let second = page(&window);
+    assert_ne!(first, second);
+    let scales = || {
+        (
+            first.view().property::<i32>("font-scale"),
+            second.view().property::<i32>("font-scale"),
+        )
+    };
+    assert_eq!(scales(), (0, 0));
+    activate(&window, "page.zoom-in");
+    assert_eq!(scales(), (0, 1), "the page shown was not zoomed");
+    window.raise(&first);
+    settled();
+    activate(&window, "page.zoom-in");
+    assert_eq!(scales(), (1, 1), "the page shown was not zoomed");
+    let (holder, saving) = window_probe(&window, "page.save");
+    assert!(saving.is_sensitive());
+    let document = first.document();
+    let writer = half_read(&document);
+    assert!(!saving.is_sensitive(), "a busy page's save is offered");
+    drop(writer);
+    until("the read ended", || !document.busy());
+    assert!(saving.is_sensitive());
+    holder.unparent();
+    document.set_modified(false);
+    window.destroy();
+}
+
+/// Discard Changes and Reset Zoom are offered as upstream offers them
+/// (`_editor_window_actions_update`): Discard Changes for a file's changes
+/// and for a file changed elsewhere, never for a draft's, which has nothing
+/// to go back to, nor while the document is read; Reset Zoom only while
+/// the view is zoomed.
+fn offered_as_upstream() {
+    let scratch = scratch();
+    let window = window();
+    let draft = page(&window);
+    let (discard_holder, discarding) = window_probe(&window, "page.discard-changes");
+    let (zoom_holder, unzooming) = window_probe(&window, "page.zoom-one");
+    draft.document().insert_at_cursor("scrap paper");
+    settled();
+    assert!(draft.document().is_modified() && draft.document().is_draft());
+    assert!(
+        !discarding.is_sensitive(),
+        "a draft's changes are offered for discarding"
+    );
+    assert!(
+        !unzooming.is_sensitive(),
+        "an unzoomed view offers its reset"
+    );
+    activate(&window, "page.zoom-in");
+    assert!(
+        unzooming.is_sensitive(),
+        "a zoomed view's reset is not offered"
+    );
+    activate(&window, "page.zoom-one");
+    assert_eq!(draft.view().property::<i32>("font-scale"), 0);
+    assert!(!unzooming.is_sensitive(), "a reset view offers its reset");
+    let (kept, _) = opened(&window, scratch.path(), "kept.txt", b"on disk\n");
+    let document = kept.document();
+    assert!(
+        !discarding.is_sensitive(),
+        "a file without changes offers to discard"
+    );
+    document.insert_at_cursor("more ");
+    settled();
+    assert!(
+        discarding.is_sensitive(),
+        "a file's changes are not offered for discarding"
+    );
+    let writer = half_read(&document);
+    assert!(
+        !discarding.is_sensitive(),
+        "a file's changes are offered for discarding while it is read"
+    );
+    drop(writer);
+    until("the read ended", || !document.busy());
+    document.set_modified(false);
+    assert!(!discarding.is_sensitive(), "a saved file offers to discard");
+    document.set_externally_modified(true);
+    assert!(
+        discarding.is_sensitive(),
+        "a file changed elsewhere is not offered for discarding"
+    );
+    document.set_externally_modified(false);
+    discard_holder.unparent();
+    zoom_holder.unparent();
+    draft.document().set_modified(false);
+    window.destroy();
+}
+
+/// The shortcuts of a key table leave out a key GTK does not read and an
+/// action whose name it does not; each other key triggers its action with
+/// the action's target.
+fn unreadable_keys() {
+    const TABLE: [(&str, &[&str]); 2] = [
+        ("search.move-next(false)", &["<Control>g", "not a key"]),
+        ("search.move-next(", &["<Control>h"]),
+    ];
+    registered();
+    let made = keys::shortcuts(TABLE);
+    assert_eq!(made.len(), 1, "an unreadable key or action made a shortcut");
+    let shortcut = &made[0];
+    let trigger = shortcut
+        .trigger()
+        .and_downcast::<gtk::KeyvalTrigger>()
+        .unwrap_or_else(|| panic!("the shortcut has no key"));
+    assert_eq!(
+        (trigger.keyval(), trigger.modifiers()),
+        (gtk::gdk::Key::g, gtk::gdk::ModifierType::CONTROL_MASK)
+    );
+    assert_eq!(
+        shortcut
+            .action()
+            .and_downcast::<gtk::NamedAction>()
+            .map(|action| action.action_name().to_string()),
+        Some("search.move-next".to_owned())
+    );
+    assert_eq!(shortcut.arguments(), Some(false.to_variant()));
+}
+
+/// Closing the other pages leaves the visible one alone; a changed one
+/// asks first.
+fn close_others() {
+    let window = window();
+    let kept = page(&window);
+    windows().new_draft(&window);
+    settled();
+    let changed = page(&window);
+    changed.document().insert_at_cursor("changed words");
+    windows().new_draft(&window);
+    settled();
+    assert_eq!(window.pages().len(), 3);
+    window.raise(&kept);
+    settled();
+    activate(&window, "win.close-other-pages");
+    // The changed page asks, as it would closed alone.
+    respond_with(&alert_headed(messages::SAVE_CHANGES), messages::DISCARD);
+    until("the other pages closing", || window.pages().len() == 1);
+    assert!(!changed.document().is_modified());
+    assert_eq!(window.pages(), vec![kept.clone()]);
+    assert_eq!(window.visible_page(), Some(kept));
+    window.destroy();
+}
+
+/// A page moves into a new window, which joins the session.
+fn moved() {
+    let window = window();
+    let first = page(&window);
+    windows().new_draft(&window);
+    settled();
+    let second = page(&window);
+    assert_eq!(window.pages(), vec![first.clone(), second.clone()]);
+    activate(&window, "page.move-to-new-window");
+    let holding = || {
+        windows()
+            .list()
+            .into_iter()
+            .find(|known| *known != window && known.pages().contains(&second))
+    };
+    until("the page in a new window of the session", || {
+        holding().is_some()
+    });
+    let other = holding().unwrap_or_else(|| panic!("the page's window is not the session's"));
+    assert_eq!(other.pages(), vec![second.clone()]);
+    assert_eq!(other.visible_page(), Some(second));
+    assert_eq!(window.pages(), vec![first]);
+    closed_all();
+}
+
+/// A tab of a widget that is no page shows no page and closes at once.
+fn foreign_tab() {
+    let window = window();
+    let tab = window
+        .tab_view()
+        .append(&gtk::Label::new(Some("not a page")));
+    window.tab_view().set_selected_page(&tab);
+    settled();
+    assert_eq!(window.tab_view().n_pages(), 2);
+    assert!(
+        window.visible_page().is_none(),
+        "a foreign tab shows a page"
+    );
+    assert_eq!(
+        window.title().map(|title| title.to_string()),
+        Some(translated(messages::TEXT_EDITOR))
+    );
+    window.tab_view().close_page(&tab);
+    until("the foreign tab closing", || {
+        window.tab_view().n_pages() == 1
+    });
+    assert!(window.visible_page().is_some());
+    window.destroy();
+}
+
+/// A page held after its tab closed and went still takes its title from
+/// its text.
+fn gone_window_lets_go() {
+    let scratch = scratch();
+    let window = window();
+    let held = Page::new(&Document::new(scratch.path()), &fresh_settings());
+    window.add_page(&held, true);
+    settled();
+    let tab = window.tab_view().page(&held).downgrade();
+    if let Some(shown) = tab.upgrade() {
+        window.tab_view().close_page(&shown);
+    }
+    until("the tab closing", || window.pages().len() == 1);
+    until("the tab gone", || tab.upgrade().is_none());
+    held.document().insert_at_cursor("Afterwards");
+    settled();
+    assert_eq!(held.title(), "Afterwards");
+    held.document().set_modified(false);
+    window.destroy();
+}
+
+/// The top bars of the window: those over the header bar.
+fn top_bars(window: &Window) -> Vec<adw::ToolbarView> {
+    all::<adw::ToolbarView>(window)
+        .into_iter()
+        .filter(|bar| !all::<adw::HeaderBar>(bar).is_empty())
+        // The tab overview's own bar is the overview's, shown only with it.
+        .filter(|bar| bar.ancestor(adw::MultiLayoutView::static_type()).is_some())
+        .collect()
+}
+
+/// In fullscreen the bars hide and the button that leaves it shows; the
+/// pointer at the top reveals the bars, and a second after it left them
+/// they hide again. Outside fullscreen the pointer changes nothing.
+fn fullscreen() {
+    let window = window();
+    let before = motions(&window);
+    let restore = all::<gtk::Button>(&window)
+        .into_iter()
+        .find(|button| button.action_name().as_deref() == Some("win.unfullscreen"))
+        .unwrap_or_else(|| panic!("no button leaves fullscreen"));
+    assert!(!restore.is_visible());
+    activate(&window, "win.fullscreen");
+    until("fullscreen", || window.is_fullscreen());
+    assert!(restore.is_visible());
+    let bars = top_bars(&window);
+    assert!(!bars.is_empty(), "no bars over the header bar");
+    let revealed = || bars.iter().all(adw::ToolbarView::reveals_top_bars);
+    let hidden = || bars.iter().all(|bar| !bar.reveals_top_bars());
+    assert!(hidden(), "the bars stay in fullscreen");
+    let motion = motions(&window)
+        .into_iter()
+        .find(|motion| !before.contains(motion))
+        .unwrap_or_else(|| panic!("fullscreen watches no pointer"));
+    assert_eq!(motion.propagation_phase(), gtk::PropagationPhase::Capture);
+    pointer_at(&motion, 2.0);
+    assert!(revealed(), "the pointer at the top reveals no bars");
+    pointer_at(&motion, 20.0);
+    assert!(revealed(), "the bars hide under the pointer");
+    pointer_at(&motion, 500.0);
+    pointer_at(&motion, 500.0);
+    assert!(revealed(), "the bars hide at once");
+    until("the bars hiding", hidden);
+    activate(&window, "win.toggle-fullscreen");
+    until("leaving fullscreen", || !window.is_fullscreen());
+    assert!(!restore.is_visible());
+    assert!(revealed());
+    assert_eq!(motion.propagation_phase(), gtk::PropagationPhase::None);
+    pointer_at(&motion, 500.0);
+    assert!(revealed(), "the pointer hid the bars outside fullscreen");
+    activate(&window, "win.toggle-fullscreen");
+    until("fullscreen again", || window.is_fullscreen());
+    activate(&window, "win.unfullscreen");
+    until("leaving fullscreen again", || !window.is_fullscreen());
+    window.destroy();
+}
+
+/// The narrow layout shows the properties in a bottom sheet, and closing
+/// the sheet hides them.
+fn narrow() {
+    let window = window();
+    let layout = first_named::<adw::MultiLayoutView>(&window, "layout view");
+    window.set_default_size(600, 600);
+    until("the narrow layout", || {
+        layout.layout_name().as_deref() == Some("narrow")
+    });
+    activate(&window, "win.toggle-properties");
+    assert!(window.show_properties());
+    let sheet = first_named::<adw::BottomSheet>(&window, "bottom sheet");
+    assert!(sheet.is_open());
+    sheet.set_open(false);
+    settled();
+    assert!(!window.show_properties());
+    window.destroy();
+}
+
+/// The menu button whose popover is of type `T`.
+fn popover_of<T: IsA<gtk::Popover>>(window: &Window) -> T {
+    all::<gtk::MenuButton>(window)
+        .into_iter()
+        .find_map(|button| button.popover().and_downcast::<T>())
+        .unwrap_or_else(|| panic!("no menu button with that popover"))
+}
+
+/// The open popover opens by `win.focus-search`, the primary menu by
+/// `win.show-primary-menu`.
+fn popovers() {
+    let window = window();
+    let open = popover_of::<OpenPopover>(&window);
+    activate(&window, "win.focus-search");
+    until("the open popover", || open.is_visible());
+    open.popdown();
+    settled();
+    let menus = || {
+        all::<gtk::MenuButton>(&window)
+            .into_iter()
+            .filter_map(|button| button.popover().and_downcast::<gtk::PopoverMenu>())
+            .collect::<Vec<_>>()
+    };
+    assert!(menus().iter().all(|menu| !menu.is_visible()));
+    activate(&window, "win.show-primary-menu");
+    until("the primary menu", || {
+        menus().iter().any(WidgetExt::is_visible)
+    });
+    for menu in menus() {
+        menu.popdown();
+    }
+    settled();
+    // From the tabs' overview, which covers the header: the overview
+    // closes and the window's menu opens.
+    let overview = all::<adw::TabOverview>(&window)
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| panic!("the window has no tab overview"));
+    // The overview's action, as the tab button activates it from inside.
+    activate(&page(&window), "overview.open");
+    until("the overview", || overview.is_open());
+    activate(&window, "win.show-primary-menu");
+    until("the primary menu over the closed overview", || {
+        !overview.is_open() && menus().iter().any(WidgetExt::is_visible)
+    });
+    for menu in menus() {
+        menu.popdown();
+    }
+    settled();
+    window.destroy();
+}
+
+/// A list of files dropped on the tabs opens them; anything else dropped
+/// is refused.
+fn dropped() {
+    let scratch = scratch();
+    let path = scratch.path().join("dropped.txt");
+    std::fs::write(&path, "dropped\n").unwrap_or_else(|error| panic!("{}", said(&error)));
+    let file = gio::File::for_path(&path);
+    let window = window();
+    let target = drop_target(&window);
+    let files = gtk::gdk::FileList::from_array(std::slice::from_ref(&file));
+    assert!(dropped_on(&target, files.to_value()));
+    until("the dropped file opening", || {
+        window.visible_page().is_some_and(|page| {
+            let document = page.document();
+            document.file().is_some_and(|shown| shown.equal(&file))
+                && !document.busy()
+                && document.char_count() > 0
+        })
+    });
+    assert_eq!(text_of(&page(&window).document()), "dropped");
+    assert!(!dropped_on(&target, "text".to_value()));
+    window.destroy();
+}
+
+/// A tab carries the modified mark as its icon while its page has unsaved
+/// changes, and loses it once the page is saved; its indicator, the
+/// administrator's mark, stays empty for a file of the person's own.
+fn tab_marked_until_saved() {
+    let scratch = scratch();
+    let window = window();
+    let (marked, _) = opened(&window, scratch.path(), "marked.txt", b"marked\n");
+    let tab = window.tab_view().page(&marked);
+    let named = |tab: &adw::TabPage| icon_named(tab.icon());
+    assert_eq!(named(&tab), None, "an unchanged page is marked");
+    marked.document().insert_at_cursor("more ");
+    settled();
+    assert_eq!(
+        named(&tab),
+        Some(MODIFIED_ICON.to_owned()),
+        "a changed page is not marked"
+    );
+    assert!(
+        tab.indicator_icon().is_none(),
+        "a file of the person's own is marked as the administrator's"
+    );
+    activate(&marked, "page.save");
+    until("the page saved", || !marked.is_modified());
+    assert_eq!(named(&tab), None, "a saved page keeps its mark");
+    window.destroy();
+}
+
+/// The name `icon` is asked of the theme by first, where it is a themed
+/// icon; GIO adds the names it falls back to after it.
+fn icon_named(icon: Option<gio::Icon>) -> Option<String> {
+    icon.and_downcast::<gio::ThemedIcon>()
+        .and_then(|icon| icon.names().first().map(ToString::to_string))
+}
+
+/// A modified page's tab asks first: a cancel keeps it, a save writes it
+/// and closes it, a save with its check unchecked closes it unsaved, a
+/// discard closes it with its changes lost.
+fn tab_asks() {
+    let scratch = scratch();
+    let window = window();
+    let (asked, _) = opened(&window, scratch.path(), "asked.txt", b"asked\n");
+    asked.document().insert_at_cursor("more ");
+    activate(&window, "win.close-current-page");
+    respond_with(&alert_headed(messages::SAVE_CHANGES), messages::CANCEL);
+    until("the question gone", || window.visible_dialog().is_none());
+    assert_eq!(window.pages(), vec![asked.clone()]);
+    assert!(asked.is_modified());
+    activate(&window, "win.close-current-page");
+    respond_with(&alert_headed(messages::SAVE_CHANGES), messages::SAVE);
+    until("the saved page closing", || window.pages().is_empty());
+    assert_eq!(
+        std::fs::read_to_string(scratch.path().join("asked.txt"))
+            .unwrap_or_else(|error| panic!("{}", said(&error))),
+        "more asked\n"
+    );
+    // Unchecked and answered Save: closed unsaved, as a discard.
+    let (unchecked, _) = opened(&window, scratch.path(), "unchecked.txt", b"unchecked\n");
+    unchecked.document().insert_at_cursor("more ");
+    activate(&window, "win.close-current-page");
+    save_unchecking(messages::SAVE_CHANGES, "unchecked.txt");
+    until("the unchecked page closing", || window.pages().is_empty());
+    assert_eq!(
+        std::fs::read_to_string(scratch.path().join("unchecked.txt"))
+            .unwrap_or_else(|error| panic!("{}", said(&error))),
+        "unchecked\n",
+        "the unchecked page was saved"
+    );
+    assert!(!unchecked.document().is_modified());
+    windows().new_draft(&window);
+    settled();
+    let draft = page(&window);
+    draft.document().insert_at_cursor("dropped words");
+    activate(&window, "win.close-current-page");
+    respond_with(&alert_headed(messages::SAVE_CHANGES), messages::DISCARD);
+    until("the discarded page closing", || window.pages().is_empty());
+    assert!(!draft.document().is_modified());
+    window.destroy();
+}
+
+/// A window destroyed while a modified page's tab asks before it closes
+/// is freed, and so is the page: the question holds neither while it waits
+/// for the person.
+fn destroyed_while_asking() {
+    let window = window();
+    let asking = page(&window);
+    let document = asking.document();
+    document.insert_at_cursor("unsaved");
+    activate(&window, "win.close-current-page");
+    alert_headed(messages::SAVE_CHANGES);
+    let page_gone = asking.downgrade();
+    let window_gone = window.downgrade();
+    drop(asking);
+    window.destroy();
+    drop(window);
+    until("the window freed", || window_gone.upgrade().is_none());
+    until("the page freed", || page_gone.upgrade().is_none());
+    document.set_modified(false);
+}
+
+/// A window destroyed while it asks before it closes, its page modified,
+/// is freed, and so is the page: the question holds neither while it
+/// waits for the person.
+fn window_destroyed_while_asking() {
+    let window = window();
+    let asking = page(&window);
+    let document = asking.document();
+    document.insert_at_cursor("unsaved");
+    window.close();
+    alert_headed(messages::SAVE_CHANGES);
+    assert!(window.is_visible(), "the window closed without an answer");
+    let page_gone = asking.downgrade();
+    let window_gone = window.downgrade();
+    drop(asking);
+    window.destroy();
+    drop(window);
+    until("the window freed", || window_gone.upgrade().is_none());
+    until("the page freed", || page_gone.upgrade().is_none());
+    document.set_modified(false);
+}
+
+/// A window destroyed as the person answers its question before it closes
+/// -- the answer given, not yet taken up -- drops nothing: its page went
+/// with it, and the document keeps its changes for its draft; nothing is
+/// closed twice.
+fn window_destroyed_as_answered() {
+    let window = window();
+    let asking = page(&window);
+    let document = asking.document();
+    document.insert_at_cursor("unsaved");
+    window.close();
+    let dialog = alert_headed(messages::SAVE_CHANGES);
+    let page_gone = asking.downgrade();
+    drop(asking);
+    let discard = translated(messages::DISCARD);
+    all::<gtk::Button>(&dialog)
+        .into_iter()
+        .find(|button| button.label().as_deref() == Some(discard.as_str()))
+        .unwrap_or_else(|| panic!("no button {discard}"))
+        .emit_clicked();
+    window.destroy();
+    drop(window);
+    until("the page freed", || page_gone.upgrade().is_none());
+    settled();
+    assert!(
+        document.is_modified(),
+        "the changes of a page gone with its window were dropped"
+    );
+    assert!(
+        !windows().list().iter().any(WidgetExt::is_visible),
+        "a window stayed"
+    );
+    document.set_modified(false);
+}
+
+/// A tab that went while it asked before closing -- its page held, or
+/// gone too -- is left to itself when the answer comes: a discard drops
+/// the held page's changes, and no other tab of the window is closed.
+fn gone_while_asking() {
+    let window = window();
+    let other = page(&window);
+    for hold in [true, false] {
+        windows().new_draft(&window);
+        settled();
+        let asking = page(&window);
+        asking.document().insert_at_cursor("unsaved");
+        activate(&window, "win.close-current-page");
+        let dialog = alert_headed(messages::SAVE_CHANGES);
+        window
+            .tab_view()
+            .close_page_finish(&window.tab_view().page(&asking), true);
+        settled();
+        assert_eq!(window.pages(), vec![other.clone()]);
+        let document = asking.document();
+        let gone = asking.downgrade();
+        let held = hold.then_some(asking);
+        until("the tab gone", || {
+            held.is_some() || gone.upgrade().is_none()
+        });
+        respond_with(&dialog, messages::DISCARD);
+        assert_eq!(window.pages(), vec![other.clone()], "another tab closed");
+        assert_eq!(
+            document.is_modified(),
+            !hold,
+            "the changes of a page held were kept, or of one gone dropped"
+        );
+        document.set_modified(false);
+        drop(held);
+    }
+    window.destroy();
+}
+
+/// A window with modified pages asks first: a cancel keeps it; a save
+/// writes the documents left checked, discards the others, and closes it;
+/// a discard closes it with the changes lost.
+fn window_asks() {
+    let scratch = scratch();
+    let window = window();
+    let (kept, _) = opened(&window, scratch.path(), "kept.txt", b"kept\n");
+    kept.document().insert_at_cursor("x");
+    windows().new_draft(&window);
+    settled();
+    let draft = page(&window);
+    draft.document().insert_at_cursor("unchecked words");
+    window.close();
+    respond_with(&alert_headed(messages::SAVE_CHANGES), messages::CANCEL);
+    until("the question gone", || window.visible_dialog().is_none());
+    assert!(windows().list().contains(&window));
+    assert_eq!(window.pages().len(), 2);
+    window.close();
+    save_unchecking(
+        messages::SAVE_CHANGES,
+        &save_changes::title(&draft.document()),
+    );
+    until("the window closing", || !windows().list().contains(&window));
+    assert_eq!(
+        std::fs::read_to_string(scratch.path().join("kept.txt"))
+            .unwrap_or_else(|error| panic!("{}", said(&error))),
+        "xkept\n"
+    );
+    assert!(!kept.is_modified());
+    assert!(
+        draft.document().file().is_none(),
+        "the unchecked draft was saved into the Documents folder"
+    );
+    assert!(
+        !draft.document().is_modified(),
+        "the unchecked draft is kept"
+    );
+    let window = super::window();
+    let dropped = page(&window).document();
+    dropped.insert_at_cursor("dropped words");
+    window.close();
+    respond_with(&alert_headed(messages::SAVE_CHANGES), messages::DISCARD);
+    until("the discarded window closing", || {
+        !windows().list().contains(&window)
+    });
+    assert!(!dropped.is_modified());
+}
+
+/// Runs `edit` once `saved`'s save ends -- its text written, the closing
+/// not yet past it -- and gives whether `watched` took edits then.
+fn edited_as_saved(
+    saved: &Document,
+    watched: &Page,
+    edit: impl Fn() + 'static,
+) -> (Rc<std::cell::Cell<Option<bool>>>, glib::SignalHandlerId) {
+    let editable: Rc<std::cell::Cell<Option<bool>>> = Rc::default();
+    let seen = editable.clone();
+    let watched = watched.downgrade();
+    let handler = saved.connect_busy_notify(move |document| {
+        if !document.busy() && seen.get().is_none() {
+            seen.set(Some(
+                watched.upgrade().is_some_and(|page| page.is_sensitive()),
+            ));
+            edit();
+        }
+    });
+    (editable, handler)
+}
+
+/// A close requested again while the window saves the pages left checked
+/// -- its close button, its key -- asks no second question: the saves go
+/// on with the pages taking no edit until the last ends, and the window
+/// closes once.
+fn closed_again_while_saving() {
+    let scratch = scratch();
+    let window = window();
+    let (first, _) = opened(&window, scratch.path(), "first.txt", b"first\n");
+    let (second, _) = opened(&window, scratch.path(), "second.txt", b"second\n");
+    first.document().insert_at_cursor("saved ");
+    second.document().insert_at_cursor("saved ");
+    let again = first.document().connect_busy_notify({
+        let window = window.downgrade();
+        move |document| {
+            if let Some(window) = window.upgrade().filter(|_| document.busy()) {
+                window.close();
+            }
+        }
+    });
+    // As the last save ends: whether a second question was shown, and
+    // whether the pages took edits.
+    let seen: Rc<std::cell::Cell<Option<(bool, bool)>>> = Rc::default();
+    let last = second.document().connect_busy_notify({
+        let window = window.downgrade();
+        let seen = seen.clone();
+        let second = second.downgrade();
+        move |document| {
+            if let (Some(window), Some(second)) = (window.upgrade(), second.upgrade())
+                && !document.busy()
+                && seen.get().is_none()
+            {
+                seen.set(Some((
+                    window.visible_dialog().is_some(),
+                    second.is_sensitive(),
+                )));
+            }
+        }
+    });
+    window.close();
+    respond_with(&alert_headed(messages::SAVE_CHANGES), messages::SAVE);
+    until("the last save", || seen.get().is_some());
+    first.document().disconnect(again);
+    second.document().disconnect(last);
+    assert_eq!(
+        seen.get(),
+        Some((false, false)),
+        "(a second question, edits taken) as the last save ended"
+    );
+    until("the window closing", || !windows().list().contains(&window));
+    for name in ["first.txt", "second.txt"] {
+        let path = scratch.path().join(name);
+        assert!(
+            std::fs::read_to_string(&path).is_ok_and(|text| text.starts_with("saved ")),
+            "{name} was not saved"
+        );
+    }
+}
+
+/// While the window saves the pages left checked before it closes, its
+/// pages take no edit; an edit that comes all the same -- to a page
+/// unchecked, or one with nothing to save -- keeps the window open, the
+/// unchecked page's text with it, and the question is asked again.
+fn edited_while_closing() {
+    let scratch = scratch();
+    let window = window();
+    let (dropped, _) = opened(&window, scratch.path(), "dropped.txt", b"dropped\n");
+    let (checked, _) = opened(&window, scratch.path(), "checked.txt", b"checked\n");
+    let (clean, _) = opened(&window, scratch.path(), "clean.txt", b"clean\n");
+    dropped.document().insert_at_cursor("asked ");
+    checked.document().insert_at_cursor("saved ");
+    let (editable, handler) = edited_as_saved(&checked.document(), &clean, {
+        let dropped = dropped.document();
+        let clean = clean.document();
+        move || {
+            dropped.insert_at_cursor("typed ");
+            clean.insert_at_cursor("typed ");
+        }
+    });
+    window.close();
+    save_unchecking(messages::SAVE_CHANGES, "dropped.txt");
+    let again = alert_headed(messages::SAVE_CHANGES);
+    checked.document().disconnect(handler);
+    assert_eq!(
+        editable.get(),
+        Some(false),
+        "the pages took edits while they were saved"
+    );
+    assert!(clean.is_sensitive(), "the pages stay without edits");
+    respond_with(&again, messages::CANCEL);
+    assert!(
+        windows().list().contains(&window),
+        "the window closed over edits made while it saved"
+    );
+    assert_eq!(
+        std::fs::read_to_string(scratch.path().join("checked.txt"))
+            .unwrap_or_else(|error| panic!("{}", said(&error))),
+        "saved checked\n"
+    );
+    assert!(
+        text_of(&dropped.document()).contains("typed "),
+        "the unchecked page lost text typed after the answer"
+    );
+    assert!(dropped.is_modified());
+    assert!(clean.is_modified());
+    for page in [&dropped, &clean] {
+        page.document().set_modified(false);
+    }
+    window.destroy();
+}
+
+/// A tab whose page is saved before it closes takes no edit meanwhile; an
+/// edit that comes all the same once the text is written keeps the tab
+/// open, the text with it.
+fn tab_edited_while_closing() {
+    let scratch = scratch();
+    let window = window();
+    let (page, _) = opened(&window, scratch.path(), "edited.txt", b"edited\n");
+    let document = page.document();
+    document.insert_at_cursor("saved ");
+    let (editable, handler) = edited_as_saved(&document, &page, {
+        let document = document.clone();
+        move || document.insert_at_cursor("typed ")
+    });
+    activate(&window, "win.close-current-page");
+    respond_with(&alert_headed(messages::SAVE_CHANGES), messages::SAVE);
+    until("the save", || editable.get().is_some());
+    settled();
+    document.disconnect(handler);
+    assert_eq!(
+        editable.get(),
+        Some(false),
+        "the page took edits while it was saved"
+    );
+    assert!(page.is_sensitive());
+    assert!(
+        window.pages().contains(&page),
+        "the tab closed over an edit made as it was saved"
+    );
+    assert!(
+        text_of(&document).contains("typed "),
+        "the text typed as the page was saved is gone"
+    );
+    assert!(document.is_modified());
+    document.set_modified(false);
+    window.destroy();
+}
+
+/// With Save, the unchecked pages are dropped only once every checked one
+/// is saved: a checked page whose save fails keeps the window open, and an
+/// unchecked page before it keeps its changes and its draft.
+fn unchecked_kept_while_save_fails() {
+    let scratch = scratch();
+    let shut = scratch.path().join("shut");
+    std::fs::create_dir(&shut).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let window = window();
+    let (unchecked, _) = opened(&window, scratch.path(), "unchecked.txt", b"unchecked\n");
+    let (refused, _) = opened(&window, &shut, "refused.txt", b"refused\n");
+    let pages = window.pages();
+    assert!(
+        pages.iter().position(|page| page == &unchecked)
+            < pages.iter().position(|page| page == &refused),
+        "the unchecked page is not before the checked one"
+    );
+    let document = unchecked.document();
+    document.insert_at_cursor("more ");
+    let draft = document
+        .draft_file()
+        .path()
+        .unwrap_or_else(|| panic!("the draft has no path"));
+    let writing = document.clone();
+    glib::spawn_future_local(async move {
+        writing
+            .write_draft()
+            .await
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+    });
+    until("the draft written", || draft.exists());
+    refused.document().insert_at_cursor("more ");
+    let mode = |path: &Path, mode: u32| {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+    };
+    mode(&shut.join("refused.txt"), 0o444);
+    mode(&shut, 0o555);
+    window.close();
+    save_unchecking(messages::SAVE_CHANGES, "unchecked.txt");
+    respond_with(&alert_headed(messages::SAVE_FAILED), messages::CLOSE);
+    mode(&shut, 0o755);
+    mode(&shut.join("refused.txt"), 0o644);
+    settled();
+    assert!(
+        windows().list().contains(&window),
+        "the window closed though a save failed"
+    );
+    assert!(
+        document.is_modified(),
+        "the unchecked page's changes were dropped"
+    );
+    assert!(draft.exists(), "the unchecked page's draft was deleted");
+    document.set_modified(false);
+    refused.document().set_modified(false);
+    window.destroy();
+}
+
+/// A window destroyed frees its pages and their documents: what it put on
+/// them goes with it.
+fn freed() {
+    let scratch = scratch();
+    let window = window();
+    let shown = Page::new(&Document::new(scratch.path()), &fresh_settings());
+    window.add_page(&shown, true);
+    window.raise(&shown);
+    settled();
+    shown.document().insert_at_cursor("held");
+    settled();
+    shown.document().set_modified(false);
+    let page_gone = shown.downgrade();
+    let document_gone = shown.document().downgrade();
+    let window_gone = window.downgrade();
+    drop(shown);
+    window.destroy();
+    drop(window);
+    until("the window freed", || window_gone.upgrade().is_none());
+    until("the page freed", || page_gone.upgrade().is_none());
+    until("the document freed", || document_gone.upgrade().is_none());
+}
+
+/// A save that fails when the window closes keeps the window and the
+/// document's changes.
+fn save_fails() {
+    let scratch = scratch();
+    let locked = scratch.path().join("locked");
+    std::fs::create_dir(&locked).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let window = window();
+    let (held, _) = opened(&window, &locked, "held.txt", b"held\n");
+    held.document().insert_at_cursor("changed ");
+    let mode = |path: &Path, mode: u32| {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+    };
+    mode(&locked.join("held.txt"), 0o400);
+    mode(&locked, 0o500);
+    window.close();
+    respond_with(&alert_headed(messages::SAVE_CHANGES), messages::SAVE);
+    respond_with(&alert_headed(messages::SAVE_FAILED), messages::CLOSE);
+    mode(&locked, 0o700);
+    mode(&locked.join("held.txt"), 0o600);
+    assert!(windows().list().contains(&window), "the window closed");
+    assert!(held.is_modified(), "the changes were lost");
+    assert_eq!(
+        std::fs::read_to_string(locked.join("held.txt"))
+            .unwrap_or_else(|error| panic!("{}", said(&error))),
+        "held\n"
+    );
+    held.document().set_modified(false);
+    window.destroy();
+}
+
+/// A draft saved from the question before closing goes to the Documents
+/// folder -- the home folder here, where none is configured -- under its
+/// first words and without a further question, as upstream saves it; a file
+/// of that name is left alone and the next free name taken. Where no name
+/// can be had, or the folder cannot be asked, the save is said to have
+/// failed and the page stays with its changes.
+fn draft_saved_on_closing() {
+    let folder = save_changes::documents_folder();
+    let window = window();
+    let draft = page(&window);
+    draft.document().insert_at_cursor("Closing words");
+    settled();
+    let name = draft.document().suggested_name();
+    let (stem, suffix) = name
+        .rsplit_once('.')
+        .map_or((name.as_str(), String::new()), |(stem, suffix)| {
+            (stem, format!(".{suffix}"))
+        });
+    let numbered = |number: u32| folder.join(format!("{stem} ({number}){suffix}"));
+    let read = |path: &Path| {
+        std::fs::read_to_string(path).unwrap_or_else(|error| panic!("{}", said(&error)))
+    };
+    let write = |path: &Path| {
+        std::fs::write(path, "older\n").unwrap_or_else(|error| panic!("{}", said(&error)));
+    };
+    let remove = |path: &Path| {
+        std::fs::remove_file(path).unwrap_or_else(|error| panic!("{}", said(&error)));
+    };
+
+    // Every name taken: said, and the page stays.
+    write(&folder.join(&name));
+    for number in 2..=100 {
+        write(&numbered(number));
+    }
+    activate(&window, "win.close-current-page");
+    respond_with(&alert_headed(messages::SAVE_CHANGES), messages::SAVE);
+    respond_with(&alert_headed(messages::SAVE_FAILED), messages::CLOSE);
+    assert_eq!(window.pages(), vec![draft.clone()]);
+    assert!(draft.is_modified(), "the changes were lost");
+
+    // A folder that cannot be asked: said, and the page stays.
+    for number in 2..=100 {
+        remove(&numbered(number));
+    }
+    let mode = |mode: u32| {
+        std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(mode))
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+    };
+    let before = std::fs::metadata(&folder)
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+        .permissions()
+        .mode();
+    mode(0o600);
+    activate(&window, "win.close-current-page");
+    respond_with(&alert_headed(messages::SAVE_CHANGES), messages::SAVE);
+    respond_with(&alert_headed(messages::SAVE_FAILED), messages::CLOSE);
+    mode(before);
+    assert_eq!(window.pages(), vec![draft.clone()]);
+    assert!(draft.is_modified(), "the changes were lost");
+
+    // The next free name: the older file is left as it was.
+    activate(&window, "win.close-current-page");
+    respond_with(&alert_headed(messages::SAVE_CHANGES), messages::SAVE);
+    until("the saved draft closing", || window.pages().is_empty());
+    assert_eq!(read(&folder.join(&name)), "older\n");
+    assert_eq!(read(&numbered(2)), "Closing words\n");
+    remove(&folder.join(&name));
+    remove(&numbered(2));
+    window.destroy();
+}
+
+/// A draft whose first words make a name longer than a file's name may be
+/// is not saved on closing: the Documents folder cannot be asked about the
+/// name, which is said, and the page stays with its changes.
+fn draft_name_too_long() {
+    let window = window();
+    let draft = page(&window);
+    // A hundred characters of three bytes each: past the 255 bytes of a
+    // file's name.
+    draft.document().insert_at_cursor(&"\u{8a9e}".repeat(100));
+    settled();
+    assert!(draft.document().suggested_name().len() > 255);
+    activate(&window, "win.close-current-page");
+    respond_with(&alert_headed(messages::SAVE_CHANGES), messages::SAVE);
+    respond_with(&alert_headed(messages::SAVE_FAILED), messages::CLOSE);
+    assert_eq!(window.pages(), vec![draft.clone()]);
+    assert!(draft.is_modified(), "the changes were lost");
+    draft.document().set_modified(false);
+    window.destroy();
+}
+
+/// A window made outside any session and application holds pages but makes
+/// no draft, window, preferences or reopening, takes no drop, and closes.
+fn sessionless() {
+    let scratch = scratch();
+    let settings = fresh_settings();
+    let window = glib::Object::new::<Window>();
+    window.set_default_size(800, 600);
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert!(window.session().is_none());
+    let alone = Page::new(&Document::new(scratch.path()), &settings);
+    window.add_page(&alone, true);
+    settled();
+    activate(&window, "session.new-draft");
+    activate(&window, "win.undo-close-page");
+    window.show_preferences();
+    assert_eq!(window.pages(), vec![alone.clone()]);
+    assert!(window.visible_dialog().is_none());
+    let second = Page::new(&Document::new(scratch.path()), &settings);
+    window.add_page(&second, true);
+    window.raise(&second);
+    settled();
+    activate(&window, "page.move-to-new-window");
+    assert_eq!(window.pages(), vec![alone.clone(), second.clone()]);
+    assert!(
+        window
+            .tab_view()
+            .emit_by_name::<Option<adw::TabView>>("create-window", &[])
+            .is_none()
+    );
+    let path = scratch.path().join("refused.txt");
+    std::fs::write(&path, "refused\n").unwrap_or_else(|error| panic!("{}", said(&error)));
+    let files = gtk::gdk::FileList::from_array(&[gio::File::for_path(&path)]);
+    assert!(!dropped_on(&drop_target(&window), files.to_value()));
+    second.document().insert_at_cursor("held");
+    settled();
+    assert!(second.is_modified());
+    second.document().set_modified(false);
+    activate(&window, "win.close-current-page");
+    until("the page closing", || window.pages().len() == 1);
+    window.close();
+    until("the window closing", || !window.is_visible());
+}
+
+/// What the stand-in session manager was asked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Asked {
+    /// To hold the logout off.
+    Inhibit {
+        /// The application asking.
+        application: String,
+        /// Why.
+        reason: String,
+        /// What is held off.
+        flags: u32,
+        /// The cookie answered.
+        cookie: u32,
+    },
+    /// To let go of the hold of a cookie.
+    Uninhibit(u32),
+}
+
+/// The session manager's interface, as much of it as GTK asks.
+const SESSION_MANAGER: &str = r#"<node>
+  <interface name="org.gnome.SessionManager">
+    <method name="Inhibit">
+      <arg type="s" name="app_id" direction="in"/>
+      <arg type="u" name="toplevel_xid" direction="in"/>
+      <arg type="s" name="reason" direction="in"/>
+      <arg type="u" name="flags" direction="in"/>
+      <arg type="u" name="inhibit_cookie" direction="out"/>
+    </method>
+    <method name="Uninhibit">
+      <arg type="u" name="inhibit_cookie" direction="in"/>
+    </method>
+  </interface>
+</node>"#;
+
+/// The session manager's bus name, and its object.
+const MANAGER: (&str, &str) = ("org.gnome.SessionManager", "/org/gnome/SessionManager");
+
+/// A stand-in for the desktop's session manager on the test's bus, served
+/// from a thread of its own, since GTK asks it synchronously.
+struct Manager {
+    /// What it was asked.
+    asked: Arc<Mutex<Vec<Asked>>>,
+    /// Whether it answers a hold with no cookie, holding nothing.
+    refusing: Arc<AtomicBool>,
+    /// Whether it is to stop.
+    stop: Arc<AtomicBool>,
+    /// Its thread's context.
+    context: glib::MainContext,
+    /// Its thread.
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Manager {
+    /// Starts it, and returns once it owns its name.
+    fn start() -> Self {
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let refusing = Arc::new(AtomicBool::new(false));
+        let stop = Arc::new(AtomicBool::new(false));
+        let context = glib::MainContext::new();
+        let (ready, started) = std::sync::mpsc::channel();
+        let thread = {
+            let asked = asked.clone();
+            let refusing = refusing.clone();
+            let stop = stop.clone();
+            let context = context.clone();
+            std::thread::spawn(move || {
+                let served = context
+                    .with_thread_default(|| manage(&context, &asked, &refusing, &stop, &ready))
+                    .map_err(|error| said(&error))
+                    .and_then(|served| served.map_err(|error| said(&error)));
+                if let Err(error) = served {
+                    let _ = ready.send(Err(error));
+                }
+            })
+        };
+        let manager = Self {
+            asked,
+            refusing,
+            stop,
+            context,
+            thread: Some(thread),
+        };
+        match started.recv_timeout(Timeout::Answer.duration()) {
+            Ok(Ok(())) => manager,
+            Ok(Err(why)) => panic!("the session manager did not start: {why}"),
+            Err(error) => panic!("the session manager did not start: {}", said(&error)),
+        }
+    }
+
+    /// Answers each hold from now on with no cookie, where `refusing`.
+    fn refuse(&self, refusing: bool) {
+        self.refusing.store(refusing, Ordering::SeqCst);
+    }
+
+    /// What it was asked so far.
+    fn asked(&self) -> Vec<Asked> {
+        self.asked
+            .lock()
+            .map_or_else(|error| panic!("{}", said(&error)), |asked| asked.clone())
+    }
+}
+
+impl Drop for Manager {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+        self.context.wakeup();
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+/// The stand-in's thread: its own connection to the bus, the object, the
+/// name, and the loop until it is stopped.
+fn manage(
+    context: &glib::MainContext,
+    asked: &Arc<Mutex<Vec<Asked>>>,
+    refusing: &Arc<AtomicBool>,
+    stop: &AtomicBool,
+    ready: &Sender<Result<(), String>>,
+) -> Result<(), glib::Error> {
+    let address =
+        gio::dbus_address_get_for_bus_sync(gio::BusType::Session, gio::Cancellable::NONE)?;
+    let connection = gio::DBusConnection::for_address_sync(
+        &address,
+        gio::DBusConnectionFlags::AUTHENTICATION_CLIENT
+            | gio::DBusConnectionFlags::MESSAGE_BUS_CONNECTION,
+        None,
+        gio::Cancellable::NONE,
+    )?;
+    let node = gio::DBusNodeInfo::for_xml(SESSION_MANAGER)?;
+    let interface = node
+        .lookup_interface(MANAGER.0)
+        .ok_or_else(|| glib::Error::new(gio::IOErrorEnum::NotFound, "no interface"))?;
+    let recorded = asked.clone();
+    let refusing = refusing.clone();
+    let cookies = std::cell::Cell::new(0_u32);
+    let registration = connection
+        .register_object(MANAGER.1, &interface)
+        .method_call(move |_, _, _, _, method, parameters, invocation| {
+            let mut asked = recorded
+                .lock()
+                .unwrap_or_else(|error| panic!("{}", said(&error)));
+            match (method, parameters.get::<(String, u32, String, u32)>()) {
+                ("Inhibit", Some((application, _, reason, flags))) => {
+                    let cookie = if refusing.load(Ordering::SeqCst) {
+                        0
+                    } else {
+                        cookies.set(cookies.get() + 1);
+                        cookies.get()
+                    };
+                    asked.push(Asked::Inhibit {
+                        application,
+                        reason,
+                        flags,
+                        cookie,
+                    });
+                    invocation.return_value(Some(&(cookie,).to_variant()));
+                }
+                ("Uninhibit", _) => {
+                    let (cookie,) = parameters.get::<(u32,)>().unwrap_or_default();
+                    asked.push(Asked::Uninhibit(cookie));
+                    invocation.return_value(None);
+                }
+                _ => {
+                    invocation
+                        .return_dbus_error("org.freedesktop.DBus.Error.UnknownMethod", method);
+                }
+            }
+        })
+        .build()?;
+    connection.call_sync(
+        Some("org.freedesktop.DBus"),
+        "/org/freedesktop/DBus",
+        "org.freedesktop.DBus",
+        "RequestName",
+        Some(&(MANAGER.0, 4_u32).to_variant()),
+        None,
+        gio::DBusCallFlags::NONE,
+        answer_milliseconds(),
+        gio::Cancellable::NONE,
+    )?;
+    let _ = ready.send(Ok(()));
+    while !stop.load(Ordering::SeqCst) {
+        context.iteration(true);
+    }
+    connection
+        .unregister_object(registration)
+        .map_err(|error| glib::Error::new(gio::IOErrorEnum::Failed, &said(&error)))?;
+    connection.close_sync(gio::Cancellable::NONE)
+}
+
+/// An answer's bound in the milliseconds D-Bus counts in.
+fn answer_milliseconds() -> i32 {
+    i32::try_from(Timeout::Answer.duration().as_millis()).unwrap_or(i32::MAX)
+}
+
+/// While a page of a window is modified, the window asks the session
+/// manager to hold the logout off, once; it lets go when no page is
+/// modified, and when it goes away holding it. A hold answered with no
+/// cookie holds nothing: nothing is let go, and the next change asks again.
+fn inhibited() {
+    let manager = Manager::start();
+    let scratch = scratch();
+    // GTK looks for the session manager as the application starts: an
+    // application of its own, started while the stand-in runs.
+    let application = adw::Application::builder()
+        .application_id("de.ts13.atomos.TextEditor.Inhibiting")
+        .flags(gio::ApplicationFlags::NON_UNIQUE)
+        .build();
+    application
+        .register(gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let session = Session::new(&fresh_settings(), scratch.path());
+    session.set_application(&application);
+    let own = application::Windows::new(&session);
+    own.new_window();
+    settled();
+    let window = own
+        .list()
+        .pop()
+        .unwrap_or_else(|| panic!("no window was made"));
+    let held = |cookie| Asked::Inhibit {
+        application: "de.ts13.atomos.TextEditor.Inhibiting".to_owned(),
+        reason: translated(messages::UNSAVED_DOCUMENTS),
+        flags: gtk::ApplicationInhibitFlags::LOGOUT.bits(),
+        cookie,
+    };
+    let first = page(&window).document();
+    first.insert_at_cursor("one");
+    until("the logout held off", || manager.asked().len() == 1);
+    assert_eq!(manager.asked(), vec![held(1)]);
+    own.new_draft(&window);
+    settled();
+    let second = page(&window).document();
+    second.insert_at_cursor("two");
+    settled();
+    first.set_modified(false);
+    settled();
+    assert_eq!(manager.asked(), vec![held(1)], "held once, and on");
+    second.set_modified(false);
+    until("the logout let go", || manager.asked().len() == 2);
+    assert_eq!(manager.asked()[1], Asked::Uninhibit(1));
+    first.insert_at_cursor(" more");
+    until("the logout held off again", || manager.asked().len() == 3);
+    assert_eq!(manager.asked()[2], held(2));
+    first.set_modified(false);
+    until("the logout let go again", || manager.asked().len() == 4);
+    assert_eq!(manager.asked()[3], Asked::Uninhibit(2));
+    manager.refuse(true);
+    first.insert_at_cursor(" refused");
+    until("the hold refused", || manager.asked().len() == 5);
+    assert_eq!(manager.asked()[4], held(0));
+    first.set_modified(false);
+    first.insert_at_cursor(" asked again");
+    until("the hold asked again", || manager.asked().len() == 6);
+    assert_eq!(
+        manager.asked()[5],
+        held(0),
+        "a hold of no cookie was let go, or not asked again"
+    );
+    manager.refuse(false);
+    first.set_modified(false);
+    first.insert_at_cursor(" held");
+    until("the logout held off at last", || manager.asked().len() == 7);
+    assert_eq!(manager.asked()[6], held(3));
+    window.destroy();
+    drop(window);
+    until("the hold let go with the window", || {
+        manager.asked().len() == 8
+    });
+    assert_eq!(manager.asked()[7], Asked::Uninhibit(3));
+    first.set_modified(false);
+}
+
+/// The file chooser over `window`, once it is shown.
+fn chooser(window: &impl IsA<gtk::Window>) -> gtk::Window {
+    let shown = || {
+        gtk::Window::list_toplevels()
+            .into_iter()
+            .filter_map(|toplevel| toplevel.downcast::<gtk::Window>().ok())
+            .find(|toplevel| {
+                toplevel.is_visible()
+                    && toplevel.transient_for().as_ref() == Some(window.upcast_ref::<gtk::Window>())
+                    && toplevel.type_().name() == "GtkFileChooserDialog"
+            })
+    };
+    until("the file chooser", || shown().is_some());
+    shown().unwrap_or_else(|| panic!("no file chooser"))
+}
+
+/// Chooses `path` in the file chooser, and opens it.
+#[expect(
+    deprecated,
+    reason = "GTK's own file chooser, which the file dialog shows where no portal is, is chosen in only through its deprecated interface"
+)]
+fn choose_file(chooser: &gtk::Window, path: &Path) {
+    let chooser = chooser
+        .clone()
+        .downcast::<gtk::FileChooserDialog>()
+        .unwrap_or_else(|_| panic!("not GTK's file chooser"));
+    let file = gio::File::for_path(path);
+    chooser
+        .set_file(&file)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    until("the file selected", || {
+        let files = chooser.files();
+        files.n_items() == 1
+            && files
+                .item(0)
+                .and_downcast::<gio::File>()
+                .is_some_and(|chosen| chosen.equal(&file))
+    });
+    chooser.response(gtk::ResponseType::Accept);
+    until("the chooser closing", || !chooser.is_visible());
+}
+
+/// The file dialog starts beside the visible document; closed, it opens
+/// nothing; a file chosen opens in the window. A window outside any session
+/// opens nothing.
+fn file_dialog() {
+    let scratch = scratch();
+    let chosen = scratch.path().join("chosen.txt");
+    std::fs::write(&chosen, "chosen\n").unwrap_or_else(|error| panic!("{}", said(&error)));
+    let window = window();
+    opened(&window, scratch.path(), "beside.txt", b"beside\n");
+    activate(&window, "win.open");
+    let shown = chooser(&window);
+    shown.close();
+    until("the chooser closing", || !shown.is_visible());
+    assert_eq!(window.pages().len(), 1);
+    activate(&window, "win.open");
+    choose_file(&chooser(&window), &chosen);
+    let file = gio::File::for_path(&chosen);
+    until("the chosen file opening", || {
+        window.pages().iter().any(|page| {
+            page.document()
+                .file()
+                .is_some_and(|shown| shown.equal(&file))
+                && !page.document().busy()
+        })
+    });
+    window.destroy();
+    let alone = glib::Object::new::<Window>();
+    picture::presented(&alone).unwrap_or_else(|error| panic!("{}", said(&error)));
+    activate(&alone, "win.open");
+    choose_file(&chooser(&alone), &chosen);
+    settled();
+    assert_eq!(alone.pages(), Vec::<Page>::new());
+    alone.destroy();
+}
+
+/// A file reached as the administrator is marked with a warning in the
+/// header bar and as its tab's indicator, and its title's tooltip and its
+/// tab's name it by its address unescaped, having no path.
+fn administrator_marked() {
+    let address = "admin:///nowhere/marked%20%26%20held.txt";
+    let window = window();
+    windows().open(&window, &gio::File::for_uri(address), None);
+    until("the administrator's file tried", || {
+        window
+            .visible_page()
+            .is_some_and(|page| page.document().is_administrator() && !page.document().busy())
+    });
+    assert!(
+        all::<gtk::Image>(&window)
+            .iter()
+            .any(|image| image.is_visible()
+                && image.icon_name().as_deref() == Some(ADMINISTRATOR_ICON)),
+        "the administrator's file is not marked"
+    );
+    let tab = window.tab_view().page(&page(&window));
+    assert_eq!(
+        icon_named(tab.indicator_icon()),
+        Some(ADMINISTRATOR_ICON.to_owned()),
+        "the administrator's tab is not marked"
+    );
+    assert!(
+        tab.icon().is_none(),
+        "the administrator's unchanged file is marked modified"
+    );
+    let tip = "admin:///nowhere/marked & held.txt";
+    assert_eq!(label_tooltips(&window, tip), 2, "no title says {tip}");
+    assert_eq!(tooltip_shown(&window, &page(&window)), tip);
+    page(&window).document().set_modified(false);
+    window.destroy();
+    session().forget(address);
+    settled();
+}
+
+/// An activation shows the window there is; files handed over open in the
+/// current window, or a new one where the hint asks; `app.new-window` opens
+/// one.
+fn handed() {
+    let application = registered();
+    let window = window();
+    // Counted from here: a window an earlier test destroyed may still be
+    // held, hidden, by the session.
+    let before = windows().list().len();
+    application.activate();
+    assert_eq!(
+        windows().list().len(),
+        before,
+        "an activation made a window"
+    );
+    assert!(window.is_visible());
+    let scratch = scratch();
+    let file = |name: &str| {
+        let path = scratch.path().join(name);
+        std::fs::write(&path, format!("{name}\n"))
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        gio::File::for_path(path)
+    };
+    let shows = |shown: &Window, file: &gio::File| {
+        shown.pages().iter().any(|page| {
+            page.document()
+                .file()
+                .is_some_and(|opened| opened.equal(file))
+        })
+    };
+    let here = file("here.txt");
+    application.open(std::slice::from_ref(&here), "");
+    until("the file opening in the window", || shows(&window, &here));
+    assert_eq!(windows().list().len(), before);
+    let there = file("there.txt");
+    application.open(std::slice::from_ref(&there), "new-window");
+    until("the file opening in a new window", || {
+        windows().list().len() == before + 1
+            && windows()
+                .list()
+                .iter()
+                .any(|shown| *shown != window && shows(shown, &there))
+    });
+    application.activate_action("new-window", None);
+    until("a third window", || windows().list().len() == before + 2);
+    closed_all();
+}
+
+/// `app.remove-recent` forgets a document of the history; `app.clear-history`
+/// asks, and a cancel keeps the history, a clear empties it.
+fn forgotten_and_cleared() {
+    let application = registered();
+    let scratch = scratch();
+    let window = window();
+    let (_, file) = opened(&window, scratch.path(), "remembered.txt", b"remembered\n");
+    activate(&window, "win.close-current-page");
+    until("the page closing", || window.pages().is_empty());
+    let uri = file.uri().to_string();
+    until("the closed file listed", || key_listed(&uri));
+    application.activate_action("remove-recent", Some(&uri.to_variant()));
+    until("the file forgotten", || !key_listed(&uri));
+    let (_, other) = opened(&window, scratch.path(), "history.txt", b"history\n");
+    activate(&window, "win.close-current-page");
+    let other = other.uri().to_string();
+    until("the other file listed", || key_listed(&other));
+    assert!(
+        application
+            .lookup_action("clear-history")
+            .is_some_and(|action| action.is_enabled())
+    );
+    application.activate_action("clear-history", None);
+    respond_with(&alert_headed(messages::CLEAR_HISTORY), messages::CANCEL);
+    assert!(key_listed(&other), "a cancel cleared the history");
+    application.activate_action("clear-history", None);
+    respond_with(&alert_headed(messages::CLEAR_HISTORY), messages::CLEAR_ALL);
+    until("the history cleared", || !key_listed(&other));
+    window.destroy();
+}
+
+/// A directory the C library cannot take leaves the messages as written.
+fn untranslated_stays_english() {
+    application::translate_from(Path::new("in\0valid"));
+    assert_eq!(translated(messages::TEXT_EDITOR), "Text Editor");
+    application::translate_from(Path::new(program::LOCALE_DIRECTORY));
+}
+
+/// The texts of the labels under `widget`.
+fn texts(widget: &impl IsA<gtk::Widget>) -> Vec<String> {
+    all::<gtk::Label>(widget)
+        .iter()
+        .map(|label| label.label().to_string())
+        .collect()
+}
+
+/// A selection over lines counts the lines past its first; a status bar
+/// whose page has gone shows what it showed.
+fn statusbar() {
+    let window = window();
+    let bar = first_named::<Statusbar>(&window, "status bar");
+    let document = page(&window).document();
+    document.set_text("one\ntwo\nthree");
+    let start = document.start_iter();
+    let mut end = start;
+    end.forward_lines(2);
+    end.forward_char();
+    document.select_range(&start, &end);
+    settled();
+    assert!(
+        texts(&bar).iter().any(|text| text == "2"),
+        "{:?}",
+        texts(&bar)
+    );
+    document.set_modified(false);
+    window.destroy();
+    let scratch = scratch();
+    let alone = glib::Object::new::<Statusbar>();
+    let document = Document::new(scratch.path());
+    let shown = Page::new(&document, &fresh_settings());
+    alone.bind_page(Some(&shown));
+    let before = texts(&alone);
+    let gone = shown.downgrade();
+    drop(shown);
+    until("the page gone", || gone.upgrade().is_none());
+    document.insert_at_cursor("moved");
+    settled();
+    assert_eq!(texts(&alone), before);
+    document.set_modified(false);
+}
+
+/// A directory whose name is not UTF-8 adds no schemes; the desktop's
+/// monospace font is the system font, and none is the fallback's.
+fn schemes_and_font() {
+    registered();
+    let manager = sourceview5::StyleSchemeManager::default();
+    let path = manager.search_path();
+    style::add_schemes(Path::new(OsStr::from_bytes(b"/nowhere/\xff")));
+    assert_eq!(manager.search_path(), path);
+    let interface = gio::Settings::new("org.gnome.desktop.interface");
+    interface
+        .set_string("monospace-font-name", "Hack 13")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    until("the desktop's font", || style::system_font() == "Hack 13");
+    interface
+        .set_string("monospace-font-name", "")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    until("the fallback font", || {
+        style::system_font() == style::FALLBACK_FONT
+    });
+    interface.reset("monospace-font-name");
+    settled();
+}
+
+/// The program's binary.
+const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-text-editor");
+
+/// `--help` lists the options in the user's language and ends; with
+/// `--standalone`, `--version` still prints the version.
+fn help() {
+    let output = Run::new(PROGRAM)
+        .args(["--help"])
+        .output()
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let shown = String::from_utf8_lossy(&output.stdout);
+    for expected in [
+        "--ignore-session".to_owned(),
+        "--new-window".to_owned(),
+        "--standalone".to_owned(),
+        translated(messages::OPTION_IGNORE_SESSION),
+        translated(messages::OPTION_STANDALONE),
+        translated(messages::OPTION_FILES),
+    ] {
+        assert!(shown.contains(&expected), "{expected} missing: {shown}");
+    }
+    let output = Run::new(PROGRAM)
+        .args(["--standalone", "--version"])
+        .output()
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    assert!(
+        String::from_utf8_lossy(&output.stdout).starts_with("atomos-text-editor "),
+        "{output:?}"
+    );
+}
+
+/// The program without its schema says so and fails, before any window.
+fn without_schema() {
+    let empty = scratch();
+    let output = Run::new(PROGRAM)
+        .env("GSETTINGS_SCHEMA_DIR", empty.path())
+        .output()
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert_eq!(output.stdout, b"");
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains(SCHEMA),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+/// The test's own connection to the bus.
+fn bus() -> gio::DBusConnection {
+    gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+}
+
+/// Calls the bus daemon's `method`.
+fn daemon(method: &str, parameters: &glib::Variant) -> Option<glib::Variant> {
+    bus()
+        .call_sync(
+            Some("org.freedesktop.DBus"),
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus",
+            method,
+            Some(parameters),
+            None,
+            gio::DBusCallFlags::NONE,
+            answer_milliseconds(),
+            gio::Cancellable::NONE,
+        )
+        .ok()
+}
+
+/// The unique bus name of the process `pid`, once it has one.
+fn name_of(pid: u32) -> Option<String> {
+    let names = daemon("ListNames", &().to_variant())?
+        .get::<(Vec<String>,)>()?
+        .0;
+    names
+        .into_iter()
+        .filter(|name| name.starts_with(':'))
+        .find(|name| {
+            daemon("GetConnectionUnixProcessID", &(name.as_str(),).to_variant())
+                .and_then(|answer| answer.get::<(u32,)>())
+                .is_some_and(|(owner,)| owner == pid)
+        })
+}
+
+/// Calls `org.gtk.Actions` `method` of the program at `name` on `path`.
+fn actions(name: &str, path: &str, method: &str, parameters: &glib::Variant) -> bool {
+    bus()
+        .call_sync(
+            Some(name),
+            path,
+            "org.gtk.Actions",
+            method,
+            Some(parameters),
+            None,
+            gio::DBusCallFlags::NONE,
+            answer_milliseconds(),
+            gio::Cancellable::NONE,
+        )
+        .is_ok()
+}
+
+/// Activates the program's application action `action` over the bus.
+fn activate_remotely(name: &str, action: &str) {
+    let parameters = glib::Variant::tuple_from_iter([
+        action.to_variant(),
+        Vec::<glib::Variant>::new().to_variant(),
+        HashMap::<String, glib::Variant>::new().to_variant(),
+    ]);
+    assert!(
+        actions(name, "/de/ts13/atomos/TextEditor", "Activate", &parameters),
+        "{action} could not be activated"
+    );
+}
+
+/// Whether the program at `name` shows its first window: the window's
+/// actions are on the bus.
+fn shows_a_window(name: &str) -> bool {
+    actions(
+        name,
+        "/de/ts13/atomos/TextEditor/window/1",
+        "List",
+        &().to_variant(),
+    )
+}
+
+/// A launch of the program from `directory`, its data under `home`, its
+/// standard error into `error`.
+fn launch(directory: &Path, home: &Path, error: &Path, arguments: &[&str]) -> Command {
+    let mut command = Command::new(PROGRAM);
+    command
+        .args(arguments)
+        .current_dir(directory)
+        .env("XDG_DATA_HOME", home)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(std::fs::File::create(error).unwrap_or_else(|error| panic!("{}", said(&error))));
+    command
+}
+
+/// A process of the program the test started: stopped, should the test
+/// fail before it ends.
+struct Launched {
+    /// The process.
+    child: RefCell<Child>,
+    /// Where its standard error is written.
+    errors: PathBuf,
+}
+
+impl Launched {
+    /// Starts `command`, whose standard error goes to `errors`.
+    fn start(command: &mut Command, errors: &Path) -> Self {
+        Self {
+            child: RefCell::new(
+                command
+                    .spawn()
+                    .unwrap_or_else(|error| panic!("{}", said(&error))),
+            ),
+            errors: errors.to_owned(),
+        }
+    }
+
+    /// The process's identifier.
+    fn id(&self) -> u32 {
+        self.child.borrow().id()
+    }
+
+    /// How it ended, once it has.
+    fn exit(&self) -> Option<std::process::ExitStatus> {
+        self.child
+            .borrow_mut()
+            .try_wait()
+            .unwrap_or_else(|error| panic!("{}", said(&error)))
+    }
+
+    /// Holds that it still runs.
+    fn running(&self) {
+        assert!(
+            self.exit().is_none(),
+            "the program ended: {}",
+            read(&self.errors)
+        );
+    }
+
+    /// Waits for it to end, within an answer's bound, and returns its exit
+    /// code.
+    fn ended(&self, what: &str) -> Option<i32> {
+        let finished = run::ended(&self.child.borrow(), Timeout::Answer)
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        assert!(finished, "{what} did not end: {}", read(&self.errors));
+        self.exit().and_then(|status| status.code())
+    }
+}
+
+impl Drop for Launched {
+    fn drop(&mut self) {
+        let child = self.child.get_mut();
+        if child.try_wait().ok().flatten().is_none() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+/// The text of a file, or nothing where it cannot be read.
+fn read(path: &Path) -> String {
+    std::fs::read_to_string(path).unwrap_or_default()
+}
+
+/// No GLib or GTK warning or critical message in a process's errors.
+fn quiet(errors: &str) {
+    assert!(
+        !errors.contains("-CRITICAL **") && !errors.contains("-WARNING **"),
+        "{errors}"
+    );
+}
+
+/// The first launch opens its file and owns the program's name; a later
+/// launch hands it a file for a new window, another standard input given
+/// twice, which it says; the window with the modified document holds the
+/// logout off; `app.quit` keeps the session and the draft, and the program
+/// ends.
+fn served() {
+    let manager = Manager::start();
+    let scratch = scratch();
+    let home = scratch.path().join("data");
+    std::fs::create_dir(&home).unwrap_or_else(|error| panic!("{}", said(&error)));
+    for name in ["first.txt", "second.txt"] {
+        std::fs::write(scratch.path().join(name), format!("{name}\n"))
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+    }
+    let uri = |name: &str| {
+        gio::File::for_path(scratch.path().join(name))
+            .uri()
+            .to_string()
+    };
+    let errors = |name: &str| scratch.path().join(format!("{name}.errors"));
+    let primary = Launched::start(
+        &mut launch(scratch.path(), &home, &errors("primary"), &["first.txt"]),
+        &errors("primary"),
+    );
+    until("the first launch owning the name", || {
+        primary.running();
+        daemon("NameHasOwner", &(SCHEMA,).to_variant())
+            .and_then(|answer| answer.get::<(bool,)>())
+            .is_some_and(|(owned,)| owned)
+    });
+    let second = Launched::start(
+        &mut launch(
+            scratch.path(),
+            &home,
+            &errors("second"),
+            &["--new-window", "+2", "second.txt"],
+        ),
+        &errors("second"),
+    );
+    assert_eq!(second.ended("the second launch"), Some(0));
+    let third = Launched::start(
+        launch(scratch.path(), &home, &errors("third"), &["-", "-"]).stdin(Stdio::piped()),
+        &errors("third"),
+    );
+    let input = third.child.borrow_mut().stdin.take();
+    if let Some(mut input) = input {
+        std::io::Write::write_all(&mut input, b"piped text\n")
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+    }
+    assert_eq!(third.ended("the third launch"), Some(0));
+    let said_twice = read(&errors("third"));
+    assert!(
+        said_twice.contains(&translated(messages::STANDARD_INPUT_TWICE)),
+        "{said_twice}"
+    );
+    let state = home.join(SCHEMA).join(model::FILE_NAME);
+    until("the session naming both files", || {
+        let kept = read(&state);
+        kept.contains(&uri("first.txt")) && kept.contains(&uri("second.txt"))
+    });
+    until("the logout held off for the piped text", || {
+        manager.asked().iter().any(|asked| {
+            matches!(asked, Asked::Inhibit { reason, flags: 1, .. }
+                if *reason == translated(messages::UNSAVED_DOCUMENTS))
+        })
+    });
+    activate_remotely(SCHEMA, "quit");
+    assert_eq!(primary.ended("the first launch"), Some(0));
+    let kept = read(&state);
+    assert!(kept.contains(&uri("first.txt")), "{kept}");
+    assert!(kept.contains(&uri("second.txt")), "{kept}");
+    let drafts = std::fs::read_dir(home.join(SCHEMA).join(model::DRAFTS_DIRECTORY))
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+        .filter_map(Result::ok)
+        .map(|entry| read(&entry.path()))
+        .collect::<Vec<_>>();
+    assert!(
+        drafts.iter().any(|draft| draft.starts_with("piped text")),
+        "{drafts:?}"
+    );
+    for name in ["primary", "second", "third"] {
+        quiet(&read(&errors(name)));
+    }
+}
+
+/// A standalone process starts beside any other, owns no name, and, quit,
+/// closes its windows and ends without keeping a session.
+fn standalone() {
+    let scratch = scratch();
+    let home: PathBuf = scratch.path().join("data");
+    std::fs::create_dir(&home).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let errors = scratch.path().join("standalone.errors");
+    let child = Launched::start(
+        &mut launch(scratch.path(), &home, &errors, &["--standalone"]),
+        &errors,
+    );
+    let name = RefCell::new(None);
+    until("the standalone process's window", || {
+        child.running();
+        if name.borrow().is_none() {
+            name.replace(name_of(child.id()));
+        }
+        name.borrow().as_deref().is_some_and(shows_a_window)
+    });
+    assert!(
+        !daemon("NameHasOwner", &(SCHEMA,).to_variant())
+            .and_then(|answer| answer.get::<(bool,)>())
+            .is_some_and(|(owned,)| owned),
+        "a standalone process owns the program's name"
+    );
+    let name = name
+        .into_inner()
+        .unwrap_or_else(|| panic!("the process is not on the bus"));
+    activate_remotely(&name, "quit");
+    assert_eq!(child.ended("the standalone process"), Some(0));
+    assert!(
+        !home.join(SCHEMA).join(model::FILE_NAME).exists(),
+        "a standalone process kept the session"
+    );
+    quiet(&read(&errors));
+}
+
+/// What `future` gives, run on the main loop until it ends.
+fn awaited<T: 'static>(what: &str, future: impl Future<Output = T> + 'static) -> T {
+    let slot: Rc<RefCell<Option<T>>> = Rc::default();
+    let given = slot.clone();
+    glib::spawn_future_local(async move {
+        let value = future.await;
+        given.replace(Some(value));
+    });
+    until(what, || slot.borrow().is_some());
+    slot.take().unwrap_or_else(|| panic!("{what} gave nothing"))
+}
+
+/// A draft's name in the Documents folder is reserved by an empty file
+/// before the draft is saved there, so that the save replaces nothing but
+/// it: the name a reservation holds is passed over by the next, as is one
+/// a file took meanwhile. A reservation let go unused -- dropped, or
+/// released -- or released after a save that failed, goes again, without
+/// blocking the main loop; one written to some other way, or the draft was
+/// saved to, stays, with its text.
+fn reserved_names() {
+    let scratch = scratch();
+    let folder = save_changes::documents_folder();
+    let draft = Document::new(&scratch.path().join("drafts"));
+    draft.insert_at_cursor("Reserved words");
+    let name = draft.suggested_name();
+    let (stem, suffix) = name
+        .rsplit_once('.')
+        .map_or((name.as_str(), String::new()), |(stem, suffix)| {
+            (stem, format!(".{suffix}"))
+        });
+    let numbered = |number: u32| folder.join(format!("{stem} ({number}){suffix}"));
+    let reserve = |draft: &Document| {
+        let draft = draft.clone();
+        awaited("the reservation", async move {
+            save_changes::target(&draft).await
+        })
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+    };
+    let path_of = |file: &gio::File| file.path().unwrap_or_else(|| panic!("no path"));
+    let read = |path: &Path| std::fs::read(path).unwrap_or_else(|error| panic!("{}", said(&error)));
+
+    // The name reserved before the save, and passed over by the next.
+    let first = reserve(&draft);
+    assert_eq!(path_of(&first), folder.join(&name));
+    assert_eq!(read(&folder.join(&name)), b"");
+    let second = reserve(&draft);
+    assert_eq!(path_of(&second), numbered(2));
+    std::fs::write(numbered(3), "taken meanwhile\n")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let third = reserve(&draft);
+    assert_eq!(path_of(&third), numbered(4));
+    assert_eq!(read(&numbered(3)), b"taken meanwhile\n");
+    std::fs::remove_file(numbered(3)).unwrap_or_else(|error| panic!("{}", said(&error)));
+
+    // Let go unused: the empty file goes, in the background where dropped,
+    // awaited where released; one written to some other way stays with
+    // what was written.
+    let release = |reservation: save_changes::Reservation| {
+        awaited("the release", async move { reservation.release().await });
+    };
+    drop(second);
+    until("the unused reservation gone", || !numbered(2).exists());
+    let unused = reserve(&draft);
+    assert_eq!(path_of(&unused), numbered(2));
+    release(unused);
+    assert!(!numbered(2).exists(), "a released reservation stayed");
+    let written = reserve(&draft);
+    assert_eq!(path_of(&written), numbered(2));
+    std::fs::write(numbered(2), "written otherwise\n")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    release(written);
+    assert_eq!(read(&numbered(2)), b"written otherwise\n");
+    std::fs::remove_file(numbered(2)).unwrap_or_else(|error| panic!("{}", said(&error)));
+
+    // A save that fails: the reservation goes with it.
+    let mode = |path: &Path, mode: u32| {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+    };
+    let before = std::fs::metadata(&folder)
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+        .permissions()
+        .mode();
+    mode(&numbered(4), 0o400);
+    mode(&folder, 0o500);
+    let failing = draft.clone();
+    let reserved: gio::File = (*third).clone();
+    let failed = awaited("the failing save", async move {
+        failing.save(Some(&reserved)).await.err()
+    });
+    mode(&folder, before);
+    assert!(
+        failed.is_some(),
+        "the save into a closed folder was written"
+    );
+    assert!(numbered(4).exists());
+    release(third);
+    assert!(
+        !numbered(4).exists(),
+        "the reservation of a failed save stayed"
+    );
+    assert!(draft.file().is_none());
+
+    // Saved to: it stays, with the text.
+    let saving = draft.clone();
+    let reservation: gio::File = (*first).clone();
+    awaited(
+        "the save",
+        async move { saving.save(Some(&reservation)).await },
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    release(first);
+    assert_eq!(read(&folder.join(&name)), b"Reserved words\n");
+    assert!(
+        draft
+            .file()
+            .is_some_and(|file| path_of(&file) == folder.join(&name))
+    );
+    std::fs::remove_file(folder.join(&name)).unwrap_or_else(|error| panic!("{}", said(&error)));
+}
+
+/// A reservation released after another program put an empty file of its
+/// own in the reserved file's place -- of another time, so of another
+/// entity tag -- leaves that file: only the file made for the draft goes.
+fn reservation_replaced() {
+    let scratch = scratch();
+    let draft = Document::new(&scratch.path().join("drafts"));
+    draft.insert_at_cursor("Replaced words");
+    let reserving = draft.clone();
+    let reserved = awaited("the reservation", async move {
+        save_changes::target(&reserving).await
+    })
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let path = reserved.path().unwrap_or_else(|| panic!("no path"));
+    std::fs::remove_file(&path).unwrap_or_else(|error| panic!("{}", said(&error)));
+    std::fs::File::create(&path)
+        .and_then(|other| other.set_modified(std::time::SystemTime::UNIX_EPOCH))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    awaited("the release", async move { reserved.release().await });
+    assert!(
+        path.exists(),
+        "another program's empty file in the reservation's place was deleted"
+    );
+    std::fs::remove_file(&path).unwrap_or_else(|error| panic!("{}", said(&error)));
+    draft.set_modified(false);
+}
+
+/// A page of a document restored from a draft of `text`, of `file` where
+/// given: added to `window`, read, and shown with its info bar revealed.
+fn restored_page(window: &Window, drafts: &Path, text: &str, file: Option<&gio::File>) -> Page {
+    std::fs::create_dir_all(drafts).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let id = glib::uuid_string_random().to_string();
+    std::fs::write(drafts.join(&id), text).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let document = Document::restored(drafts, &id, file);
+    let page = Page::new(&document, &session().settings());
+    window.add_page(&page, false);
+    window.raise(&page);
+    let reading = document.clone();
+    awaited("the restored draft read", async move {
+        reading.load(None).await.map(|_| ())
+    })
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let revealer = all::<gtk::Revealer>(&page)
+        .into_iter()
+        .find(|revealer| {
+            revealer
+                .child()
+                .and_downcast::<gtk::Stack>()
+                .is_some_and(|stack| stack.child_by_name("failed").is_some())
+        })
+        .unwrap_or_else(|| panic!("the page has no info bar"));
+    until("the info bar revealed", || revealer.is_child_revealed());
+    page
+}
+
+/// The info bar of a restored draft, and that of a file's restored
+/// changes, name every control they show: the button that closes each is
+/// named, not merely given a tooltip, which names nothing.
+fn info_bar_named() {
+    let scratch = scratch();
+    let drafts = scratch.path().join("drafts");
+    let window = window();
+    let draft = restored_page(&window, &drafts, "kept words\n", None);
+    named(&draft, "restored-draft");
+    let path = scratch.path().join("kept.txt");
+    std::fs::write(&path, "on disk\n").unwrap_or_else(|error| panic!("{}", said(&error)));
+    let changes = restored_page(
+        &window,
+        &drafts,
+        "draft text\n",
+        Some(&gio::File::for_path(&path)),
+    );
+    assert_eq!(accessibility::unnamed(&changes), Vec::<String>::new());
+    for page in [draft, changes] {
+        page.document().set_modified(false);
+    }
+    window.destroy();
+}
+
+/// The text a tab's tooltip shows for `page`, its markup read as GTK
+/// reads it.
+fn tooltip_shown(window: &Window, page: &Page) -> String {
+    let markup = window.tab_view().page(page).tooltip().unwrap_or_default();
+    let (_, text, _) = gtk::pango::parse_markup(&markup, '\0')
+        .unwrap_or_else(|error| panic!("{markup}: {}", said(&error)));
+    text.to_string()
+}
+
+/// How many labels of `window` have `tip` as their tooltip.
+fn label_tooltips(window: &Window, tip: &str) -> usize {
+    all::<gtk::Label>(window)
+        .iter()
+        .filter(|label| label.tooltip_text().as_deref() == Some(tip))
+        .count()
+}
+
+/// A tab's tooltip is Pango markup: a file whose name holds `&` and `<`
+/// is shown by its path as it is, and the title and subtitle by the same
+/// path as plain text; a draft's tab shows its title -- its words, which
+/// hold no markup -- and its title has no tooltip; saved to a name of such
+/// characters, the draft's tab shows where it now lies, as it is.
+fn tooltips_escaped() {
+    let scratch = scratch();
+    let window = window();
+    let name = "Fish & <Chips>.txt";
+    let (file_page, _) = opened(&window, scratch.path(), name, b"fried\n");
+    let path = scratch.path().join(name).to_string_lossy().into_owned();
+    assert_eq!(tooltip_shown(&window, &file_page), path);
+    assert_eq!(label_tooltips(&window, &path), 2);
+    windows().new_draft(&window);
+    settled();
+    let draft = page(&window);
+    draft.document().insert_at_cursor("Salt & <Vinegar>");
+    settled();
+    assert_eq!(draft.title(), "Salt Vinegar");
+    assert_eq!(tooltip_shown(&window, &draft), "Salt Vinegar");
+    assert_eq!(
+        label_tooltips(&window, &path),
+        0,
+        "the file's tooltip stayed"
+    );
+    assert!(
+        all::<gtk::Label>(&window)
+            .iter()
+            .all(|label| label.tooltip_text().is_none_or(|tip| !tip.contains("Salt"))),
+        "a draft's title has a tooltip"
+    );
+    let saved = scratch.path().join("Salt & <Vinegar>.txt");
+    let target = gio::File::for_path(&saved);
+    let saving = draft.document();
+    awaited("the draft saved", async move {
+        saving.save(Some(&target)).await
+    })
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    settled();
+    assert_eq!(
+        tooltip_shown(&window, &draft),
+        saved.to_string_lossy().into_owned()
+    );
+    window.destroy();
+}

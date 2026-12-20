@@ -27,6 +27,14 @@ fn main() -> ExitCode {
         Test::new("a_primary_button_of_another_look_is_said", menu_button),
         Test::new("every_broken_rule_of_a_menu_is_said", menu_broken),
         Test::new("a_menu_too_large_is_said", menu_large),
+        Test::new(
+            "a_view_row_is_the_first_group_alone_and_no_counted_item",
+            menu_view_row,
+        ),
+        Test::new(
+            "a_tab_overview_s_own_button_shows_the_primary_menu_or_none",
+            menu_tab_overview,
+        ),
         Test::new("a_key_table_that_keeps_the_rules_is_passed", keys_kept),
         Test::new("every_broken_rule_of_a_key_table_is_said", keys_broken),
         Test::new("breakpoints_at_other_widths_are_said", conditions),
@@ -314,6 +322,85 @@ fn menu_large() {
             "the primary menu has 0 items, and between 3 and 12",
             "the primary menu's last group is [], and is the standard group [\"app.shortcuts\", \"app.help\", \"app.about\"], Preferences first where the app has any",
         ]
+    );
+    window.destroy();
+}
+
+/// A row of controls drawn in a menu, named `name` (`custom`).
+fn row(name: &str) -> gtk::gio::Menu {
+    let group = gtk::gio::Menu::new();
+    let item = gtk::gio::MenuItem::new(None, None);
+    item.set_attribute_value("custom", Some(&name.to_variant()));
+    group.append_item(&item);
+    group
+}
+
+fn menu_view_row() {
+    // The zoom row, then twelve items: the row is no item of the count,
+    // and has no label to hold an access key.
+    let menu = gtk::gio::Menu::new();
+    menu.append_section(None, &row("zoom"));
+    menu.append_section(
+        None,
+        &group(&[
+            ("_New Window", "app.new-window"),
+            ("New _Tab", "win.new-tab"),
+        ]),
+    );
+    let actions: Vec<String> = (0..6).map(|index| format!("win.item-{index}")).collect();
+    let items: Vec<(&str, &str)> = actions
+        .iter()
+        .map(|action| ("_Item", action.as_str()))
+        .collect();
+    menu.append_section(None, &group(&items));
+    menu.append_section(None, &standard(false));
+    let window = window_with(&primary(&menu));
+    assert_eq!(menu::violations(&window), Vec::<String>::new());
+    // A row anywhere else, or beside an item, is said; neither is counted.
+    let elsewhere = gtk::gio::Menu::new();
+    let beside = row("theme");
+    beside.append(Some("_New Window"), Some("app.new-window"));
+    elsewhere.append_section(None, &beside);
+    elsewhere.append_section(None, &row("zoom"));
+    elsewhere.append_section(None, &standard(false));
+    window.set_content(Some(&primary(&elsewhere)));
+    assert_eq!(
+        menu::violations(&window),
+        [
+            "the row \"theme\" is drawn in the menu, which only the first group's one item, the view row, is",
+            "the row \"zoom\" is drawn in the menu, which only the first group's one item, the view row, is",
+        ]
+    );
+    window.destroy();
+}
+
+fn menu_tab_overview() {
+    let menu = gtk::gio::Menu::new();
+    menu.append_section(None, &group(&[("_New Window", "app.new-window")]));
+    menu.append_section(None, &standard(false));
+    let header = adw::HeaderBar::new();
+    header.pack_end(&primary(&menu));
+    let content = adw::ToolbarView::new();
+    content.add_top_bar(&header);
+    let tabs = adw::TabView::new();
+    content.set_content(Some(&tabs));
+    let overview = adw::TabOverview::builder()
+        .view(&tabs)
+        .child(&content)
+        .build();
+    let window = adw::ApplicationWindow::builder()
+        .application(&application())
+        .content(&overview)
+        .build();
+    // The overview's own button, without a menu or with the window's, is
+    // the overview's: the window still has one primary menu.
+    assert_eq!(menu::violations(&window), Vec::<String>::new());
+    overview.set_secondary_menu(Some(&menu));
+    assert_eq!(menu::violations(&window), Vec::<String>::new());
+    overview.set_secondary_menu(Some(&gtk::gio::Menu::new()));
+    assert_eq!(
+        menu::violations(&window),
+        ["the tab overview shows a menu other than the primary menu"]
     );
     window.destroy();
 }

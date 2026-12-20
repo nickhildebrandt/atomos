@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! A row of the open popover: a recent document's title and directory, how
+//! long ago it was used, a dot where it has unsaved changes, and a button
+//! that forgets it (GNOME Text Editor 51.0's `EditorSidebarRow`,
+//! `src/editor-sidebar-row.c`).
+//!
+//! What the row shows is bound to its [`Recent`] in the template; the
+//! remove button names `app.remove-recent` with the item's key as its
+//! target. The highlight of the search in the title and the directory is
+//! the one value written in code (see `RecentRow::highlight`).
+
+mod imp;
+
+use atomos_text_editor_model::fuzzy::{casefold, fuzzy_match};
+use gtk::prelude::*;
+use gtk::subclass::prelude::*;
+
+use crate::recent::Recent;
+
+glib::wrapper! {
+    /// A row of the open popover.
+    pub struct RecentRow(ObjectSubclass<imp::RecentRow>)
+        @extends adw::Bin, gtk::Widget,
+        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
+}
+
+impl Default for RecentRow {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[gtk::template_callbacks(functions)]
+impl RecentRow {
+    /// An empty row, which a list's factory gives an item.
+    #[must_use]
+    pub fn new() -> Self {
+        glib::Object::new()
+    }
+
+    /// Notes the list's item that holds the row.
+    pub fn set_list_item(&self, list_item: Option<&gtk::ListItem>) {
+        self.imp().list_item.set(list_item);
+    }
+
+    /// The row's position in its list, where it is in one.
+    #[must_use]
+    pub fn position(&self) -> Option<u32> {
+        self.imp()
+            .list_item
+            .upgrade()
+            .map(|list_item| list_item.position())
+            .filter(|&position| position != gtk::INVALID_LIST_POSITION)
+    }
+
+    /// Highlights the search in `item`'s title again whenever it changes.
+    fn follow_title(&self, item: &Recent) -> glib::SignalHandlerId {
+        item.connect_title_notify(glib::clone!(
+            #[weak(rename_to = row)]
+            self,
+            move |_| row.highlight()
+        ))
+    }
+
+    /// Highlights the search in the title and in the directory, each where
+    /// the search matches it on its own.
+    //
+    // A mirror function (R4.5): the search is the popover's, one per
+    // window, and the highlight is Pango attributes made from it and the
+    // item's text together, which no binding can join.
+    fn highlight(&self) {
+        let imp = self.imp();
+        let query = imp.query.borrow();
+        let item = imp.item.borrow();
+        let highlighted = |text: &str| -> Option<gtk::pango::AttrList> {
+            if query.is_empty() || fuzzy_match(&casefold(text), &query).is_none() {
+                return None;
+            }
+            sourceview5::Completion::fuzzy_highlight(text, &query)
+        };
+        let (title, directory) = item.as_ref().map_or((None, None), |item: &Recent| {
+            (highlighted(&item.title()), highlighted(&item.directory()))
+        });
+        imp.title.set_attributes(title.as_ref());
+        imp.subtitle.set_attributes(directory.as_ref());
+    }
+
+    /// The child of the row's mark that shows whether the document has
+    /// unsaved changes.
+    #[template_callback]
+    fn modified_child(is_modified: bool) -> String {
+        if is_modified {
+            "modified"
+        } else {
+            "unmodified"
+        }
+        .to_owned()
+    }
+
+    /// The target of the remove button's action: the item's key.
+    #[template_callback]
+    fn removal_target(key: &str) -> glib::Variant {
+        key.to_variant()
+    }
+}

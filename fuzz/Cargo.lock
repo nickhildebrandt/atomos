@@ -260,6 +260,7 @@ dependencies = [
  "atomos-template",
  "atomos-testd",
  "atomos-testkit",
+ "atomos-text-editor-model",
  "atomos-update",
  "atomos-vault",
  "atomos-wayland",
@@ -585,6 +586,15 @@ dependencies = [
  "atomos-syscall",
  "thiserror",
  "tracing",
+]
+
+[[package]]
+name = "atomos-text-editor-model"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror",
 ]
 
 [[package]]

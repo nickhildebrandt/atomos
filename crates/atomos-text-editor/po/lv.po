@@ -1,0 +1,945 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-text-editor\n"
+"PO-Revision-Date: 2024-09-11 22:53+0300\n"
+"Last-Translator: Rūdolfs Mazurs\n"
+"Language-Team: Latvian\n"
+"Language: lv\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n != 0 ? 1 : 2);\n"
+
+msgid "Change Encoding"
+msgstr ""
+
+msgid "Search encodings"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "Nav atrastu rezultātu"
+
+msgid "Try a different search"
+msgstr "Mēģiniet ar citu meklējamo vārdu"
+
+msgid "Document Type"
+msgstr "Dokumenta tips"
+
+msgid "Search"
+msgstr ""
+
+msgid "Search documents"
+msgstr "Meklēt dokumentus"
+
+msgid "Open New Document"
+msgstr "Atvērt jaunu dokumentu"
+
+msgid "No Recent Documents"
+msgstr "Nav neseno dokumentu"
+
+msgid "Recently Used Documents"
+msgstr "Nesenie dokumenti"
+
+msgid "Could Not Open File"
+msgstr "Nevarēja atvērt datni"
+
+msgid "_Retry"
+msgstr "Vēl_reiz"
+
+msgid "Open As _Administrator"
+msgstr "_Atvērt kā administratoram"
+
+msgid "Invalid Characters Detected"
+msgstr ""
+
+msgid "There was an encoding conversion error so a fallback character was used."
+msgstr ""
+
+msgid "Change _Encoding…"
+msgstr ""
+
+msgid "File Has Changed on Disk"
+msgstr "Datne ir mainījusies uz diska"
+
+msgid "The file has been changed by another program."
+msgstr "Cita programma ir mainījusi datni."
+
+msgid "_Discard Changes and Reload"
+msgstr "Atmest izmaiņas un pārlā_dēt"
+
+msgid "Document Restored"
+msgstr "Dokuments ir atjaunots"
+
+msgid "Unsaved document has been restored."
+msgstr "Nesaglabātais dokuments tika atjaunots."
+
+msgid "Save _As…"
+msgstr "S_aglabāt kā…"
+
+msgid "Close"
+msgstr ""
+
+msgid "Draft Changes Restored"
+msgstr "Melnraksta izmaiņas ir atjaunotas"
+
+msgid "Unsaved changes to the document have been restored."
+msgstr "Dokumentā nesaglabātās izmaiņās tika atjaunotas."
+
+msgid "_Discard…"
+msgstr "Nesa_glabāt…"
+
+msgid "_Save…"
+msgstr "_Saglabāt…"
+
+msgid "Loading"
+msgstr ""
+
+msgid "Go to Line"
+msgstr "Iet uz rindu"
+
+msgid "Go"
+msgstr "Iet"
+
+#. translators: Ln is short for "Line Number"
+msgid "Ln"
+msgstr "Rin"
+
+#. translators: Col is short for "Column"
+msgid "Col"
+msgstr "Kol"
+
+msgid "Appearance"
+msgstr "Izskats"
+
+msgid "Custom _Font"
+msgstr "Pielāgots _fonts"
+
+msgid "Display _Line Numbers"
+msgstr ""
+
+msgid "_Highlight Current Line"
+msgstr "_Izcelt aktīvo rindu"
+
+msgid "Display _Overview Map"
+msgstr "Rādīt _pārskata karti"
+
+msgid "Line Wrap"
+msgstr ""
+
+msgid "Show _Right Margin"
+msgstr "Rādīt _labo malu"
+
+msgid "_Margin Position"
+msgstr "_Malas pozīcija"
+
+msgid "_Wrap Lines Automatically (Alt+W)"
+msgstr ""
+
+msgid "Indentation"
+msgstr "Atkāpju veidošana"
+
+msgid "A_uto Indentation"
+msgstr ""
+
+msgid "_Character"
+msgstr ""
+
+msgid "Spaces Per _Tab"
+msgstr ""
+
+msgid "Spaces Per _Indent"
+msgstr ""
+
+msgid "Behavior"
+msgstr "Uzvedība"
+
+msgid "_Discover Document Settings"
+msgstr "Atklāt _dokumenta iestatījumus"
+
+msgid "Apply settings using modelines, editorconfig, or sensible defaults"
+msgstr "Pielietot iestatījumus, izmantojot modelines, editorconfig vai saprātīgus noklusējumus"
+
+msgid "_Restore Session"
+msgstr "_Atjaunot sesiju"
+
+msgid "Return to your previous session when Text Editor is started"
+msgstr "Atgriezties uz iepriekšējo sesiju, kad ir palaista teksta redaktora lietotne"
+
+msgid "_Clear History"
+msgstr "_Attīrīt vēsturi"
+
+msgid "File Name"
+msgstr ""
+
+msgid "Location"
+msgstr "Vieta"
+
+msgid "Open in File Manager"
+msgstr "Atvērt datņu pārvaldniekā"
+
+msgid "_Document Type"
+msgstr ""
+
+msgid "Change Document Type"
+msgstr ""
+
+msgid "_Encoding"
+msgstr ""
+
+msgid "_Line Feed"
+msgstr ""
+
+msgid "Statistics"
+msgstr "Statistika"
+
+msgid "Lines"
+msgstr "Rindas"
+
+msgid "Words"
+msgstr "Vārdi"
+
+msgid "Characters, No Spaces"
+msgstr "Rakstzīmes, bez atstarpēm"
+
+msgid "All Characters"
+msgstr "Visas rakstzīmes"
+
+msgid "Remove"
+msgstr "Izņemt"
+
+msgid "Replace"
+msgstr "Aizstāt"
+
+msgid "Previous Match"
+msgstr "Iepriekšējā atbilsme"
+
+msgid "Next Match"
+msgstr "Nākamā atbilsme"
+
+msgid "Search & Replace"
+msgstr "Meklēt un aizstāt"
+
+msgid "Search Options"
+msgstr "Meklēšanas opcijas"
+
+msgid "Close Search"
+msgstr "Aizvērt meklēšanu"
+
+msgid "_Replace"
+msgstr "_Aizstāt"
+
+msgid "Replace _All"
+msgstr "Aizstāt _visus"
+
+msgid "Re_gular Expressions"
+msgstr ""
+
+msgid "_Case Sensitive"
+msgstr ""
+
+msgid "Match Whole _Word Only"
+msgstr ""
+
+msgid "Clear Entry"
+msgstr ""
+
+msgid "Open a Document"
+msgstr ""
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr ""
+
+msgid "_New Empty File"
+msgstr ""
+
+msgid "Document Modified"
+msgstr ""
+
+msgid "_Open"
+msgstr "_Atvērt"
+
+msgid "New Tab"
+msgstr "Jauna cilne"
+
+msgid "Leave Fullscreen"
+msgstr ""
+
+msgid "Main Menu"
+msgstr "Galvenā izvēlne"
+
+msgid "Document Properties"
+msgstr ""
+
+msgid "_New Window"
+msgstr "Jau_ns logs"
+
+msgid "New _Tab"
+msgstr ""
+
+msgid "_Save"
+msgstr "_Saglabāt"
+
+msgid "_Discard Changes…"
+msgstr ""
+
+msgid "_Find/Replace…"
+msgstr "_Meklēt/aizstāt…"
+
+msgid "_Print…"
+msgstr "_Drukāt…"
+
+msgid "F_ullscreen"
+msgstr ""
+
+msgid "_Move to New Window"
+msgstr "_Pārvietot uz jaunu logu"
+
+msgid "Close _Other Tabs"
+msgstr "Aizvērt _citas cilnes"
+
+msgid "_Close"
+msgstr "_Aizvērt"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "Rūdolfs Mazurs <rudolfs.mazurs@gmail.com>"
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Tastatūras īsinājumtaustiņi"
+
+msgid "_Help"
+msgstr ""
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+#. translators: the first %s is replaced with the title, the second %s is replaced with the subtitle
+msgid "%s (%s) - Text Editor"
+msgstr "%s (%s) - Teksta redaktors"
+
+#. translators: %s is replaced with the path on the filesystem
+msgid "%s (Administrator)"
+msgstr "%s (administrators)"
+
+#. translators: %s is replaced with the name the document will be saved as
+msgid "%s (new)"
+msgstr "%s (jauns)"
+
+#. translators: the first %u is replaced with the current position, the second with the number of search results
+msgid "%u of %u"
+msgstr "%u no %u"
+
+msgid "A_bout Text Editor"
+msgstr "_Par teksta redaktoru"
+
+#. translators: %u is the number of years
+msgid "About %u year ago"
+msgid_plural "About %u years ago"
+msgstr[0] "Apmēram pirms %u gada"
+msgstr[1] "Apmēram pirms %u gadiem"
+msgstr[2] "Apmēram pirms %u gadiem"
+
+msgid "About a year ago"
+msgstr "Apmēram pirms gada"
+
+msgid "An hour ago"
+msgstr "Pirms stundas"
+
+msgid "Clear File History?"
+msgstr ""
+
+#. translators: %s is replaced with the document title
+msgid "Discard Changes to “%s”?"
+msgstr "Nesaglabāt izmaiņas dokumentā “%s”?"
+
+msgid "Do not restore session at startup"
+msgstr "Palaižot neatjaunot sesiju"
+
+msgid "Draft"
+msgstr "Melnraksts"
+
+#. translators: %s is replaced with the title of the draft
+msgid "Draft: %s"
+msgstr "Melnraksts: %s"
+
+msgid "Failed to save document"
+msgstr "Neizdevās saglabāt dokumentu"
+
+#. translators: %s is replaced with the name of the file
+msgid "File: %s"
+msgstr "Datne: %s"
+
+msgid "Fullscreen"
+msgstr ""
+
+msgid "Just now"
+msgstr "Tikko"
+
+#. translators: the first %u is the line, the second %u the column
+msgid "Ln %u, Col %u"
+msgstr "Rin %u, Kol %u"
+
+msgid "Mac OS Classic (CR)"
+msgstr "Mac OS Classic (CR)"
+
+msgid "New Document"
+msgstr "Jauns dokuments"
+
+msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
+msgstr "Atvērtie dokumenti satur nesaglabātās izmaiņas. Šīs izmaiņas tiks neatgriezeniski zaudētas."
+
+msgid "Open provided files in a new window"
+msgstr "Atvērt sniegtās datnes jaunā logā"
+
+msgid "Other Document Types"
+msgstr ""
+
+#. Translators: %N is the current page number, %Q is the total
+#. number of pages (ex. Page 2 of 10)
+msgid "Page %N of %Q"
+msgstr "Lappuse %N no %Q"
+
+msgid "Plain Text"
+msgstr "Vienkāršs teksts"
+
+msgid "Print settings not kept"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr "Parādīt informāciju par versiju un iziet"
+
+msgid "Reset Zoom"
+msgstr ""
+
+msgid "Run a new instance of Text Editor (implies --ignore-session)"
+msgstr "Palaist jaunu teksta redaktora instanci (ietver --ignore-session)"
+
+#. translators: %s is replaced with the document title
+msgid "Save Changes to “%s”?"
+msgstr "Saglabāt izmaiņas dokumentā “%s”?"
+
+msgid "Save Changes?"
+msgstr "Saglabāt izmaiņas?"
+
+msgid "Space"
+msgstr ""
+
+msgid "Standard input was requested multiple times. Ignoring request."
+msgstr "Standarta ievade tika pieprasīta vairākas reizes. Ignorē pieprasījumu."
+
+msgid "Tab"
+msgstr ""
+
+msgid "Text Editor"
+msgstr "Teksta redaktors"
+
+msgid "The document could not be printed"
+msgstr ""
+
+#. translators: %s is replaced with why the settings could not be written
+msgid "The document was printed, but its print settings could not be kept: %s"
+msgstr ""
+
+msgid "The folder could not be opened"
+msgstr ""
+
+msgid "The printing system gave no reason"
+msgstr ""
+
+msgid "The session could not be saved"
+msgstr ""
+
+#. translators: the first %s is replaced with the document title, the second %s with why its changes could not be written
+msgid "The unsaved changes of “%s” could not be kept: %s"
+msgstr ""
+
+msgid "There are unsaved documents"
+msgstr "Ir nesaglabāti dokumenti"
+
+msgid "This action cannot be undone"
+msgstr ""
+
+msgid "Today"
+msgstr ""
+
+msgid "Unix/Linux (LF)"
+msgstr "Unix/Linux (LF)"
+
+msgid "Unsaved changes will be permanently lost."
+msgstr "Nesaglabātās izmaiņas tiks neatgriezeniski zaudētas."
+
+msgid "View and edit text files"
+msgstr "Skatīt un rediģēt testa datnes"
+
+msgid "Windows (CR+LF)"
+msgstr "Windows (CR+LF)"
+
+msgid "Yesterday"
+msgstr "Vakar"
+
+msgid "Zoom In"
+msgstr "Tuvināt"
+
+msgid "Zoom Out"
+msgstr "Tālināt"
+
+msgid "Zoom in"
+msgstr "Tuvināt"
+
+msgid "Zoom out"
+msgstr "Tālināt"
+
+msgid "[FILES…]"
+msgstr "[DATNES…]"
+
+msgid "_Cancel"
+msgstr "At_celt"
+
+msgid "_Clear All"
+msgstr ""
+
+msgid "_Discard"
+msgstr "Nesa_glabāt"
+
+msgid "_Discard All"
+msgstr "Nesa_glabāt visu"
+
+#. translators: why a document's unsaved changes could not be kept, said after the colon of the message that names the document
+msgid "the list of drafts is full; save or discard other unsaved documents"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Browse to open document"
+msgstr "Pārlūkot, lai atvērtu dokumentu"
+
+msgctxt "shortcut window"
+msgid "Close document"
+msgstr "Aizvērt dokumentu"
+
+msgctxt "shortcut window"
+msgid "Copy all to clipboard"
+msgstr "Kopēt visu uz starpliktuvi"
+
+msgctxt "shortcut window"
+msgid "Copy and Paste"
+msgstr "Kopēt un ielīmēt"
+
+msgctxt "shortcut window"
+msgid "Copy current line down"
+msgstr "Kopēt aktīvo rindu"
+
+msgctxt "shortcut window"
+msgid "Copy selected text to clipboard"
+msgstr "Kopēt atlasīto tekstu starpliktuvē"
+
+msgctxt "shortcut window"
+msgid "Cut selected text to clipboard"
+msgstr "Izgriezt atlasīto tekstu starpliktuvē"
+
+msgctxt "shortcut window"
+msgid "Decrement number at cursor"
+msgstr "Samazināt skaitli pie kursora"
+
+msgctxt "shortcut window"
+msgid "Delete from cursor to paragraph end"
+msgstr "Dzēst no kursora līdz rindkopas beigām"
+
+msgctxt "shortcut window"
+msgid "Delete from cursor to paragraph start"
+msgstr "Dzēst no kursora līdz rindkopas sākumam"
+
+msgctxt "shortcut window"
+msgid "Delete from cursor to word end"
+msgstr "Dzēst no kursora līdz vārda beigām"
+
+msgctxt "shortcut window"
+msgid "Delete from cursor to word start"
+msgstr "Dzēst no kursora līdz vārda sākumam"
+
+msgctxt "shortcut window"
+msgid "Delete the current line"
+msgstr "Dzēst aktīvo rindu"
+
+msgctxt "shortcut window"
+msgid "Deletion"
+msgstr "Dzēšana"
+
+msgctxt "shortcut window"
+msgid "Documents"
+msgstr "Dokumenti"
+
+msgctxt "shortcut window"
+msgid "Editing"
+msgstr "Rediģēšana"
+
+msgctxt "shortcut window"
+msgid "Find document by name"
+msgstr "Atrast dokumentu pēc nosaukuma"
+
+msgctxt "shortcut window"
+msgid "Find/Replace"
+msgstr "Meklēt/aizstāt"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Vispārīgi"
+
+msgctxt "shortcut window"
+msgid "Go to line"
+msgstr "Iet uz rindu"
+
+msgctxt "shortcut window"
+msgid "Increment number at cursor"
+msgstr "Palielināt skaitli pie kursora"
+
+msgctxt "shortcut window"
+msgid "Insert emoji into document"
+msgstr "Ievietot emocijzīmi dokumentā"
+
+msgctxt "shortcut window"
+msgid "Move current or selected lines down"
+msgstr "Pārvietot aktīvo vai atlasītās rindas uz leju"
+
+msgctxt "shortcut window"
+msgid "Move current or selected lines up"
+msgstr "Pārvietot aktīvo vai atlasītās rindas uz augšu"
+
+msgctxt "shortcut window"
+msgid "Move document to new window"
+msgstr "Pārvietot dokumentu uz jaunu logu"
+
+msgctxt "shortcut window"
+msgid "Move to beginning of document"
+msgstr "Pāriet uz dokumenta sākumu"
+
+msgctxt "shortcut window"
+msgid "Move to end of document"
+msgstr "Pāriet uz dokumenta beigām"
+
+msgctxt "shortcut window"
+msgid "Move to end of next paragraph"
+msgstr "Pārvietot uz nākamās rindkopas beigām"
+
+msgctxt "shortcut window"
+msgid "Move to next tab"
+msgstr "Pārvietot uz nākamo cilni"
+
+msgctxt "shortcut window"
+msgid "Move to previous tab"
+msgstr "Pārvietot uz iepriekšējo cilni"
+
+msgctxt "shortcut window"
+msgid "Move to start of previous paragraph"
+msgstr "Pārvietot uz iepriekšējās rindkopas sākumu"
+
+msgctxt "shortcut window"
+msgid "Move to tab by its number"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Movements"
+msgstr "Pārvietošanās"
+
+msgctxt "shortcut window"
+msgid "New document"
+msgstr "Jauns dokuments"
+
+msgctxt "shortcut window"
+msgid "New window"
+msgstr "Jauns logs"
+
+msgctxt "shortcut window"
+msgid "Open document properties"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Paste text from clipboard"
+msgstr "Ielīmēt tekstu no starpliktuves"
+
+msgctxt "shortcut window"
+msgid "Print"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Redo previous command"
+msgstr "Atcelt iepriekšējās komandas atsaukšanu"
+
+msgctxt "shortcut window"
+msgid "Reorder after next tab"
+msgstr "Mainīt secību pēc nākamās cilnes"
+
+msgctxt "shortcut window"
+msgid "Reorder before previous tab"
+msgstr "Mainīt secību pirms iepriekšējās cilnes"
+
+msgctxt "shortcut window"
+msgid "Reset Zoom"
+msgstr "Atstatīt mērogu"
+
+msgctxt "shortcut window"
+msgid "Restore previously closed tab"
+msgstr "Atjaunot iepriekš atvērto cilni"
+
+msgctxt "shortcut window"
+msgid "Save"
+msgstr "Saglabāt"
+
+msgctxt "shortcut window"
+msgid "Save As"
+msgstr "Saglabāt kā"
+
+msgctxt "shortcut window"
+msgid "Search and replace within the document"
+msgstr "Meklēt un aizstāt dokumentā"
+
+msgctxt "shortcut window"
+msgid "Search within the document"
+msgstr "Meklēt dokumentā"
+
+msgctxt "shortcut window"
+msgid "Select all"
+msgstr "Atlasīt visu"
+
+msgctxt "shortcut window"
+msgid "Select current line"
+msgstr "Atlasīt aktīvo rindu"
+
+msgctxt "shortcut window"
+msgid "Selections"
+msgstr "Atlases"
+
+msgctxt "shortcut window"
+msgid "Show help"
+msgstr "Rādīt palīdzību"
+
+msgctxt "shortcut window"
+msgid "Show keyboard shortcuts"
+msgstr "Rādīt tastatūras saīsnes"
+
+msgctxt "shortcut window"
+msgid "Show preferences"
+msgstr "Rādīt iestatījumus"
+
+msgctxt "shortcut window"
+msgid "Toggle overwrite"
+msgstr "Pārslēgt “pārrakstīt”"
+
+msgctxt "shortcut window"
+msgid "Toggle text wrapping"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Toggle visibility of insertion caret"
+msgstr "Pārslēgt ievietošanas kursora redzamību"
+
+msgctxt "shortcut window"
+msgid "Undo and Redo"
+msgstr "Atsaukt un atcelt atsaukšanu"
+
+msgctxt "shortcut window"
+msgid "Undo previous command"
+msgstr "Atsaukt iepriekšējo komandu"
+
+msgctxt "shortcut window"
+msgid "Windows"
+msgstr "Logi"
+
+msgctxt "shortcut window"
+msgid "Zoom"
+msgstr "Tālummaiņa"
+
+msgctxt "shortcut window"
+msgid "Zoom In"
+msgstr "Tuvināt"
+
+msgctxt "shortcut window"
+msgid "Zoom Out"
+msgstr "Tālināt"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "write;notepad;"
+msgstr "rakstīt;notepad;"
+
+msgid "New Window"
+msgstr "Jauns logs"
+
+msgid "Edit text files"
+msgstr "Rediģēt teksta datnes"
+
+msgid "Text Editor is a simple text editor focused on a pleasing default experience."
+msgstr ""
+
+msgid "Auto Save Delay"
+msgstr "Automātiskā saglabāšanas noildze"
+
+msgid "The delay in seconds to wait before auto-saving a draft."
+msgstr "Laiks sekundēs, ko gaidīt starp melnrakstu automātisku saglabāšanu."
+
+msgid "Indentation Style"
+msgstr "Atkāpju stils"
+
+msgid "Whether the editor should insert multiple spaces characters instead of tabs."
+msgstr "Vai redaktoram tabulācijas vietā vajadzētu ievietot vairākas atstarpes."
+
+msgid "Auto Indent"
+msgstr "Automātiski veidot atkāpi"
+
+msgid "Automatically indent new lines copying the previous line's indentation."
+msgstr "Automātiski veidot atkāpes jaunās rindās, kopējot iepriekšējo rindu atkāpes."
+
+msgid "Tab Width"
+msgstr "Tabulācijas platums"
+
+msgid "The number of spaces represented by a tab."
+msgstr "Atstarpju skaits, kas reprezentē tabulāciju."
+
+msgid "Indent Width"
+msgstr "Atkāpes platums"
+
+msgid "The number of spaces to indent or -1 to use tab-width."
+msgstr "Atstarpju skaits atkāpē vai -1, lai izmantotu tab-width."
+
+msgid "Show Line Numbers"
+msgstr "Rādīt rindu numurus"
+
+msgid "Whether line numbers should be displayed next to each line."
+msgstr "Vai rindas numuru vajadzētu attēlot pie katras rindas."
+
+msgid "Show Right Margin"
+msgstr "Rādīt labo malu"
+
+msgid "Whether a margin line should be displayed on the right of the editor."
+msgstr "Vai malas līnija ir jāattēlo redaktora labajā pusē."
+
+msgid "Right Margin Position"
+msgstr "Labās malas pozīcija"
+
+msgid "The position in characters at which the right margin should be displayed."
+msgstr "Kurā pozīcijā būtu jāattēlo mala, izteikts rakstzīmēs."
+
+msgid "Show Overview Map"
+msgstr "Rādīt pārskata karti"
+
+msgid "If enabled, an overview map of the file will be displayed to the side of the editor."
+msgstr "Ja ieslēgts, redaktora sānā tiks parādīta datnes pārskata karte."
+
+msgid "Highlight current line"
+msgstr "Izcelt aktīvo rindu"
+
+msgid "If enabled, the current line will be highlighted."
+msgstr "Ja ieslēgts, aktīvā rinda tiks izcelta."
+
+msgid "Text Wrapping"
+msgstr "Teksta aplaušana"
+
+msgid "Whether text should be wrapped."
+msgstr "Vai tekstu vajadzētu aplauzt."
+
+msgid "Use System Font"
+msgstr "Izmantot sistēmas fontu"
+
+msgid "Whether the default system monospace font should be used."
+msgstr "Vai vajadzētu izmantot sistēmas noklusējuma vienplatuma fontu."
+
+msgid "Custom Font"
+msgstr "Pielāgots fonts"
+
+msgid "A custom font to use in the editor."
+msgstr "Pielāgotais fonts, ko izmantot redaktorā."
+
+msgid "Discover File Settings"
+msgstr "Atklāt datņu iestatījumus"
+
+msgid "If enabled, then Text Editor will try to discover file settings from modelines, editorconfig, or per-language defaults."
+msgstr "Ja ieslēgts, teksta redaktora lietotne mēģinās atklāt datņu iestatījumus no modelines, editorconfig vai valodas noklusējumiem."
+
+msgid "Restore session"
+msgstr "Atjaunot sesiju"
+
+msgid "When Text Editor is running, restore the previous session."
+msgstr "Kad teksta redaktors ir palaists, tas atjaunos iepriekšējo sesiju."
+
+msgid "Keybindings"
+msgstr "Taustiņu sasaistes"
+
+msgid "The keybindings to use within Text Editor."
+msgstr "Tastatūras taustiņu sasaiste, ko izmantot teksta redaktora lietotnē."
+
+msgid "Last Save Directory"
+msgstr "Pēdējais saglabāšanas direktorijs"
+
+msgid "The directory last used in a save or save-as dialog."
+msgstr "Direktorijs, ko pēdējo reizi izmantoja saglabāšanas dialoglodziņš."
+
+msgid "Draw Spaces"
+msgstr "Zīmēt atstarpes"
+
+msgid "The various types of spaces to draw in the editor."
+msgstr "Dažāda veida atstarpes, ko zīmēt redaktorā."
+
+msgid "Enable Snippets"
+msgstr "Ieslēgt fragmentus"
+
+msgid "Enable the use of snippets registered with GtkSourceView from within the editor."
+msgstr "Ieslēgts fragmentu reģistrēšanu redaktorā ar GtkSourceView."
+
+msgid "Line Height"
+msgstr "Rindu augstums"
+
+msgid "The line height to use for the selected font."
+msgstr "Rindu augstums, ko izmantot izvēlētajam fontam."
+
+msgid "Highlight Matching Brackets"
+msgstr "Izcelt atbilstošās iekavas"
+
+msgid "Highlight matching brackets and braces."
+msgstr "Izcelt atbilstošās iekavas."

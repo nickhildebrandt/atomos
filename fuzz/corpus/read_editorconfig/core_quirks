@@ -1,0 +1,10 @@
+root = TrUe
+ignore = false
+
+[*.a]
+child = true
+[{a,{b,{c,{d,{e,f}}}}}*]
+KEY = Value ; not a comment
+[ab[e/]cd.i]
+slash_inside = true
+; ab[e/]cd.i

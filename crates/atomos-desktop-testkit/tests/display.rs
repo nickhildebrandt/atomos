@@ -26,6 +26,9 @@ const OUTCOME: &str = "ATOMOS_DESKTOP_TEST_OUTCOME";
 /// directory its display made, after this.
 const RUNTIME: &str = "runtime directory ";
 
+/// The cache directory this target names in place of the display's.
+const CACHE: &str = concat!(env!("CARGO_TARGET_TMPDIR"), "/display-cache");
+
 fn main() -> ExitCode {
     let tests = vec![
         Test::new("the_tests_draw_on_the_headless_display", headless),
@@ -46,8 +49,13 @@ fn main() -> ExitCode {
         Test::new("a_catalogue_that_cannot_be_compiled_is_said", uncompiled),
         Test::new("the_bus_starts_no_program_of_the_machine", unactivated),
         Test::new("a_run_leaves_no_display_behind", nothing_left),
+        Test::new(
+            "a_variable_the_target_names_replaces_the_display_s",
+            environment,
+        ),
     ];
     Harness::new(tests)
+        .environment("XDG_CACHE_HOME", CACHE)
         .run()
         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
 }
@@ -549,4 +557,13 @@ fn nothing_left() {
             .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
         assert!(left.is_empty(), "{outcome}: left {left:?}: {written}");
     }
+}
+
+/// A variable the target names is the tests' process's, in place of the
+/// display's own of the name.
+fn environment() {
+    assert_eq!(
+        std::env::var_os("XDG_CACHE_HOME"),
+        Some(std::ffi::OsString::from(CACHE))
+    );
 }

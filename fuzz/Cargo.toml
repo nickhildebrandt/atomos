@@ -130,6 +130,10 @@ atomos-wayland = { path = "../crates/atomos-wayland" }
 # The machine's keyboard layout and the theme's pointer image, as the
 # compositor reads them (`read_keyboard_layout`, `read_cursor`).
 atomos-compositor = { path = "../crates/atomos-compositor" }
+# A document's modelines and EditorConfig files, and the Text Editor's
+# session file, and the places a person names (`scan_modeline`,
+# `read_editorconfig`, `read_session`, `read_position`).
+atomos-text-editor-model = { path = "../crates/atomos-text-editor-model" }
 atomos-update = { path = "../crates/atomos-update" }
 atomos-vault = { path = "../crates/atomos-vault" }
 # The world file the prober is handed, as both its readers read it
@@ -588,6 +592,22 @@ path = "targets/read_public_suffix_list.rs"
 [[bin]]
 name = "drive_dhcp4_client"
 path = "targets/drive_dhcp4_client.rs"
+
+[[bin]]
+name = "scan_modeline"
+path = "targets/scan_modeline.rs"
+
+[[bin]]
+name = "read_editorconfig"
+path = "targets/read_editorconfig.rs"
+
+[[bin]]
+name = "read_session"
+path = "targets/read_session.rs"
+
+[[bin]]
+name = "read_position"
+path = "targets/read_position.rs"
 
 # The workspace's calloop, forked by one line of its manifest (decision 0112):
 # fuzz/ resolves its own graph, so it names the fork again.

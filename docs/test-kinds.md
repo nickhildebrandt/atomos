@@ -31,6 +31,8 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-sound-recorder | yes | yes | no -- the one file it reads itself, the waveform cache, is the model's to read, held by the model's property tests; its media are GStreamer's to read | yes |
 | atomos-sound-recorder-model | yes | yes | yes | yes |
 | atomos-compositor | yes | yes | yes | yes |
+| atomos-text-editor | yes | yes | no -- what a person or a file hands it is the model's to read, held by the model's property tests | yes |
+| atomos-text-editor-model | yes | yes | yes | yes |
 | atomos-desktop-kit | yes | yes | no -- it reads nothing a person or a file hands it: its schemas are GLib's to read, its catalogues the C library's | no -- likewise |
 | atomos-desktop-testkit | yes | yes | no -- test machinery, reads what its own runs draw and write | no -- likewise |
 | atomos-cli | yes | yes | yes | no -- its arguments are clap's to read |

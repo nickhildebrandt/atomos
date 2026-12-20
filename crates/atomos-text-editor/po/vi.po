@@ -1,0 +1,943 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-text-editor\n"
+"PO-Revision-Date: 2025-03-29 11:03+0700\n"
+"Last-Translator: Cas Pascal\n"
+"Language-Team: Vietnamese\n"
+"Language: vi\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Change Encoding"
+msgstr "Thay đổi Mã hoá Kí tự "
+
+msgid "Search encodings"
+msgstr "Tìm kiếm bảng mã"
+
+msgid "No Results Found"
+msgstr "Không tìm thấy kết quả nào"
+
+msgid "Try a different search"
+msgstr "Thử tìm kiếm một cái khác"
+
+msgid "Document Type"
+msgstr "Kiểu tài liệu"
+
+msgid "Search"
+msgstr "Tìm kiếm"
+
+msgid "Search documents"
+msgstr "Tìm kiếm tài liệu"
+
+msgid "Open New Document"
+msgstr "Mở Tài liệu Mới"
+
+msgid "No Recent Documents"
+msgstr "Không có tài liệu mới dùng nào"
+
+msgid "Recently Used Documents"
+msgstr "Tài liệu Mở Gần đây"
+
+msgid "Could Not Open File"
+msgstr "Không thể mở tập tin"
+
+msgid "_Retry"
+msgstr "Thử _lại"
+
+msgid "Open As _Administrator"
+msgstr "Mở với tư cách _Quản trị viên"
+
+msgid "Invalid Characters Detected"
+msgstr "Phát hiện Kí tự không Hợp lệ"
+
+msgid "There was an encoding conversion error so a fallback character was used."
+msgstr "Gặp lỗi khi chuyển mã hoá nên một kí tự dự phòng đã được sử dụng."
+
+msgid "Change _Encoding…"
+msgstr "Thay đổi Mã hoá…"
+
+msgid "File Has Changed on Disk"
+msgstr "Tập tin trên đĩa đã bị thay đổi"
+
+msgid "The file has been changed by another program."
+msgstr "Tập tin mở đã bị thay đổi do chương trình khác."
+
+msgid "_Discard Changes and Reload"
+msgstr "Hủ_y thay đổi và Tải lại"
+
+msgid "Document Restored"
+msgstr "Tài liệu đã được phục hồi"
+
+msgid "Unsaved document has been restored."
+msgstr "Tài liệu chưa được lưu đã được phục hồi."
+
+msgid "Save _As…"
+msgstr "Lư_u thành…"
+
+msgid "Close"
+msgstr ""
+
+msgid "Draft Changes Restored"
+msgstr "Các thay đổi nháp đã được phục hồi"
+
+msgid "Unsaved changes to the document have been restored."
+msgstr "Các thay đổi đối với tài liệu chưa được lưu đã được phục hồi."
+
+msgid "_Discard…"
+msgstr "_Bãi bỏ…"
+
+msgid "_Save…"
+msgstr "_Lưu…"
+
+msgid "Loading"
+msgstr ""
+
+msgid "Go to Line"
+msgstr "Nhảy tới dòng"
+
+msgid "Go"
+msgstr "Tới"
+
+#. translators: Ln is short for "Line Number"
+msgid "Ln"
+msgstr "Dg"
+
+#. translators: Col is short for "Column"
+msgid "Col"
+msgstr "Cột"
+
+msgid "Appearance"
+msgstr "Diện mạo"
+
+msgid "Custom _Font"
+msgstr "Phông chữ Tự chọn"
+
+msgid "Display _Line Numbers"
+msgstr "Hiện Số _dòng"
+
+msgid "_Highlight Current Line"
+msgstr "Tô sáng Dòng Hiện tại"
+
+msgid "Display _Overview Map"
+msgstr "Hiện Sơ đồ Tổng thể"
+
+msgid "Line Wrap"
+msgstr "Ngắt Dòng"
+
+msgid "Show _Right Margin"
+msgstr "Hiện Lề bên Phải"
+
+msgid "_Margin Position"
+msgstr "Vị trí Lề"
+
+msgid "_Wrap Lines Automatically (Alt+W)"
+msgstr "Tự động Ngắt dòng (Alt+W)"
+
+msgid "Indentation"
+msgstr "Thụt lề"
+
+msgid "A_uto Indentation"
+msgstr "Tự động Thụt lề"
+
+msgid "_Character"
+msgstr "Kí tự"
+
+msgid "Spaces Per _Tab"
+msgstr "Khoảng trắng _Mỗi Tab"
+
+msgid "Spaces Per _Indent"
+msgstr "Khảng trắng mỗi Thụt Đầu dòng"
+
+msgid "Behavior"
+msgstr "Ứng xử"
+
+msgid "_Discover Document Settings"
+msgstr "Khám phá Cấu hình của Tài liệu"
+
+msgid "Apply settings using modelines, editorconfig, or sensible defaults"
+msgstr "Áp dụng các cài đặt sử dụng modelines, editorconfig, hay các mặc định nhạy cảm"
+
+msgid "_Restore Session"
+msgstr "Phục hồi Phiên làm việc"
+
+msgid "Return to your previous session when Text Editor is started"
+msgstr "Trở lại với phiên làm việc trước đây của bạn khi Trình soạn thảo văn bản khởi chạy"
+
+msgid "_Clear History"
+msgstr "_Xóa sạch lược sử"
+
+msgid "File Name"
+msgstr "Tên Tập tin"
+
+msgid "Location"
+msgstr "Vị trí"
+
+msgid "Open in File Manager"
+msgstr "Mở trong Tập tin"
+
+msgid "_Document Type"
+msgstr "Kiểu tài liệ_u"
+
+msgid "Change Document Type"
+msgstr "Thay đổi Kiểu Tài liệu"
+
+msgid "_Encoding"
+msgstr "Mã hoá"
+
+msgid "_Line Feed"
+msgstr "_Line Feed"
+
+msgid "Statistics"
+msgstr "Thống kê"
+
+msgid "Lines"
+msgstr "Dòng"
+
+msgid "Words"
+msgstr "Từ"
+
+msgid "Characters, No Spaces"
+msgstr "Ký tự, không tính khoảng trắng"
+
+msgid "All Characters"
+msgstr "Mọi ký tự"
+
+msgid "Remove"
+msgstr "Xoá"
+
+msgid "Replace"
+msgstr "Thay thế"
+
+msgid "Previous Match"
+msgstr "Kết quả Trước"
+
+msgid "Next Match"
+msgstr "Kết quả Sau"
+
+msgid "Search & Replace"
+msgstr "Tìm kiếm & Thay thế"
+
+msgid "Search Options"
+msgstr "Tuỳ chọn Tìm kiếm"
+
+msgid "Close Search"
+msgstr "Đóng Tìm kiếm"
+
+msgid "_Replace"
+msgstr "Tha_y thế"
+
+msgid "Replace _All"
+msgstr "Tha_y thế hết"
+
+msgid "Re_gular Expressions"
+msgstr "Biểu thức Chính qu_y"
+
+msgid "_Case Sensitive"
+msgstr "Phân biệt _HOA/thường"
+
+msgid "Match Whole _Word Only"
+msgstr "Khớp T_oàn Từ"
+
+msgid "Clear Entry"
+msgstr "Xoá Entry"
+
+msgid "Open a Document"
+msgstr "Mở một Tài liệu"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Tạo một tài liệu mới (Ctrl+N), hoặc mở một tài liệu có sẵn (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "_Tạo Tập tin Trống"
+
+msgid "Document Modified"
+msgstr ""
+
+msgid "_Open"
+msgstr "_Mở"
+
+msgid "New Tab"
+msgstr "Thẻ Mới"
+
+msgid "Leave Fullscreen"
+msgstr "Thoát Toàn màn hình"
+
+msgid "Main Menu"
+msgstr "Trình đơn"
+
+msgid "Document Properties"
+msgstr "Thuộc tính Tài liệu"
+
+msgid "_New Window"
+msgstr "_Cửa sổ mới"
+
+msgid "New _Tab"
+msgstr ""
+
+msgid "_Save"
+msgstr "_Lưu"
+
+msgid "_Discard Changes…"
+msgstr "Hủ_y thay đổi…"
+
+msgid "_Find/Replace…"
+msgstr "Tì_m/Thay thế…"
+
+msgid "_Print…"
+msgstr "_In…"
+
+msgid "F_ullscreen"
+msgstr ""
+
+msgid "_Move to New Window"
+msgstr "Chu_yển vào cửa sổ mới"
+
+msgid "Close _Other Tabs"
+msgstr "Đóng những thẻ _khác"
+
+msgid "_Close"
+msgstr "Đó_ng"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "Nhóm Việt hóa GNOME <gnome-vi-list@gnome.org>"
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Phím tắt bàn phím"
+
+msgid "_Help"
+msgstr "Trợ giú_p"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+#. translators: the first %s is replaced with the title, the second %s is replaced with the subtitle
+msgid "%s (%s) - Text Editor"
+msgstr "%s (%s) - Trình soạn thảo văn bản"
+
+#. translators: %s is replaced with the path on the filesystem
+msgid "%s (Administrator)"
+msgstr "%s (Người quản trị)"
+
+#. translators: %s is replaced with the name the document will be saved as
+msgid "%s (new)"
+msgstr "%s (mới)"
+
+#. translators: the first %u is replaced with the current position, the second with the number of search results
+msgid "%u of %u"
+msgstr "%u trên %u"
+
+msgid "A_bout Text Editor"
+msgstr "Giới thiệu Phần mềm soạn thảo văn bản"
+
+#. translators: %u is the number of years
+msgid "About %u year ago"
+msgid_plural "About %u years ago"
+msgstr[0] "Khoảng %u năm trước"
+
+msgid "About a year ago"
+msgstr "Khoảng một năm trước"
+
+msgid "An hour ago"
+msgstr "Một giờ trước"
+
+msgid "Clear File History?"
+msgstr "Xóa Lịch sử?"
+
+#. translators: %s is replaced with the document title
+msgid "Discard Changes to “%s”?"
+msgstr "Hủy thay đổi với “%s”?"
+
+msgid "Do not restore session at startup"
+msgstr "Không khôi phục phiên làm việc khi khởi chạy"
+
+msgid "Draft"
+msgstr "Nháp"
+
+#. translators: %s is replaced with the title of the draft
+msgid "Draft: %s"
+msgstr "Bản nháp: %s"
+
+msgid "Failed to save document"
+msgstr "Gặp lỗi khi lưu tài liệu"
+
+#. translators: %s is replaced with the name of the file
+msgid "File: %s"
+msgstr "Tập tin: %s"
+
+msgid "Fullscreen"
+msgstr "Toàn Màn hình"
+
+msgid "Just now"
+msgstr "Vừa xong"
+
+#. translators: the first %u is the line, the second %u the column
+msgid "Ln %u, Col %u"
+msgstr "Dg %u, Cột %u"
+
+msgid "Mac OS Classic (CR)"
+msgstr "Mac OS Cổ điển (CR)"
+
+msgid "New Document"
+msgstr "Tài liệu mới"
+
+msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
+msgstr "Mở tài liệu có chứa các thay đổi chưa được lưu lại. Các thay đổi mà chưa được lưu sẽ bị mất vĩnh viễn."
+
+msgid "Open provided files in a new window"
+msgstr "Mở các tập tin đã cung cấp trong cửa sổ mới"
+
+msgid "Other Document Types"
+msgstr "Kiểu Tài liệu Khác"
+
+#. Translators: %N is the current page number, %Q is the total
+#. number of pages (ex. Page 2 of 10)
+msgid "Page %N of %Q"
+msgstr "Trang %N trên %Q"
+
+msgid "Plain Text"
+msgstr "Văn bản Thường"
+
+msgid "Print settings not kept"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr "In thông tin về phiên bản và thoát"
+
+msgid "Reset Zoom"
+msgstr "Đặt lại mức phóng to"
+
+msgid "Run a new instance of Text Editor (implies --ignore-session)"
+msgstr "Chạy một minh dụ mới của Trình soạn thảo văn bản (ý là --ignore-session)"
+
+#. translators: %s is replaced with the document title
+msgid "Save Changes to “%s”?"
+msgstr "Lưu các thay đổi vào “%s” không?"
+
+msgid "Save Changes?"
+msgstr "Lưu thay đổi?"
+
+msgid "Space"
+msgstr "Dấu cách"
+
+msgid "Standard input was requested multiple times. Ignoring request."
+msgstr "Đầu vào tiêu chuẩn đã bị yêu cầu nhiều lần. Nên bỏ qua yêu cầu."
+
+msgid "Tab"
+msgstr "Thẻ"
+
+msgid "Text Editor"
+msgstr "Soạn thảo văn bản"
+
+msgid "The document could not be printed"
+msgstr ""
+
+#. translators: %s is replaced with why the settings could not be written
+msgid "The document was printed, but its print settings could not be kept: %s"
+msgstr ""
+
+msgid "The folder could not be opened"
+msgstr ""
+
+msgid "The printing system gave no reason"
+msgstr ""
+
+msgid "The session could not be saved"
+msgstr ""
+
+#. translators: the first %s is replaced with the document title, the second %s with why its changes could not be written
+msgid "The unsaved changes of “%s” could not be kept: %s"
+msgstr ""
+
+msgid "There are unsaved documents"
+msgstr "Có tạo tài liệu chưa được ghi lại"
+
+msgid "This action cannot be undone"
+msgstr "Việc này không thể hoàn tác"
+
+msgid "Today"
+msgstr ""
+
+msgid "Unix/Linux (LF)"
+msgstr "Unix/Linux (LF)"
+
+msgid "Unsaved changes will be permanently lost."
+msgstr "Các thay đổi chưa được lưu lại sẽ bị mất hoàn toàn."
+
+msgid "View and edit text files"
+msgstr "Xem và chỉnh sửa tập tin dạng chữ"
+
+msgid "Windows (CR+LF)"
+msgstr "Windows (CR+LF)"
+
+msgid "Yesterday"
+msgstr "Hôm qua"
+
+msgid "Zoom In"
+msgstr "Phóng to"
+
+msgid "Zoom Out"
+msgstr "Thu nhỏ"
+
+msgid "Zoom in"
+msgstr "Phóng to"
+
+msgid "Zoom out"
+msgstr "Thu nhỏ"
+
+msgid "[FILES…]"
+msgstr "[TẬP_TIN…]"
+
+msgid "_Cancel"
+msgstr "_Hủy"
+
+msgid "_Clear All"
+msgstr "Xoá Tất cả"
+
+msgid "_Discard"
+msgstr "_Bãi bỏ"
+
+msgid "_Discard All"
+msgstr "Hủy _tất cả"
+
+#. translators: why a document's unsaved changes could not be kept, said after the colon of the message that names the document
+msgid "the list of drafts is full; save or discard other unsaved documents"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Browse to open document"
+msgstr "Duyệt để mở một tài liệu"
+
+msgctxt "shortcut window"
+msgid "Close document"
+msgstr "Đóng tài liệu"
+
+msgctxt "shortcut window"
+msgid "Copy all to clipboard"
+msgstr "Chép tất cả vào clipboard"
+
+msgctxt "shortcut window"
+msgid "Copy and Paste"
+msgstr "Chép và Dán"
+
+msgctxt "shortcut window"
+msgid "Copy current line down"
+msgstr "Nhân đôi dòng hiện tại"
+
+msgctxt "shortcut window"
+msgid "Copy selected text to clipboard"
+msgstr "Chép chữ đã chọn vào clipboard"
+
+msgctxt "shortcut window"
+msgid "Cut selected text to clipboard"
+msgstr "Cắt chữ đã chọn vào clipboard"
+
+msgctxt "shortcut window"
+msgid "Decrement number at cursor"
+msgstr "Giảm số tại con trỏ"
+
+msgctxt "shortcut window"
+msgid "Delete from cursor to paragraph end"
+msgstr "Xóa từ vị trí con trỏ ngược tới cuối đoạn"
+
+msgctxt "shortcut window"
+msgid "Delete from cursor to paragraph start"
+msgstr "Xóa từ vị trí con trỏ ngược tới đầu đoạn"
+
+msgctxt "shortcut window"
+msgid "Delete from cursor to word end"
+msgstr "Xóa từ vị trí con trỏ đến cuối từ"
+
+msgctxt "shortcut window"
+msgid "Delete from cursor to word start"
+msgstr "Xóa từ vị trí con trỏ ngược tới đầu từ"
+
+msgctxt "shortcut window"
+msgid "Delete the current line"
+msgstr "Xóa dòng hiện tại"
+
+msgctxt "shortcut window"
+msgid "Deletion"
+msgstr "Xóa"
+
+msgctxt "shortcut window"
+msgid "Documents"
+msgstr "Tài liệu"
+
+msgctxt "shortcut window"
+msgid "Editing"
+msgstr "Sửa"
+
+msgctxt "shortcut window"
+msgid "Find document by name"
+msgstr "Tìm tài liệu theo tên"
+
+msgctxt "shortcut window"
+msgid "Find/Replace"
+msgstr "Tìm/Thay Thế"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Chung"
+
+msgctxt "shortcut window"
+msgid "Go to line"
+msgstr "Nhảy tới dòng"
+
+msgctxt "shortcut window"
+msgid "Increment number at cursor"
+msgstr "Gia số tại con trỏ"
+
+msgctxt "shortcut window"
+msgid "Insert emoji into document"
+msgstr "Chèn emoji vào tài liệu"
+
+msgctxt "shortcut window"
+msgid "Move current or selected lines down"
+msgstr "Chuyển dòng hiện tại hoặc đã chọn xuống dưới"
+
+msgctxt "shortcut window"
+msgid "Move current or selected lines up"
+msgstr "Chuyển dòng hiện tại hoặc đã chọn lên trên"
+
+msgctxt "shortcut window"
+msgid "Move document to new window"
+msgstr "Chuyển tài liệu vào cửa sổ mới"
+
+msgctxt "shortcut window"
+msgid "Move to beginning of document"
+msgstr "Di chuyển lên đầu tài liệu"
+
+msgctxt "shortcut window"
+msgid "Move to end of document"
+msgstr "Di chuyển đến cuối tài liệu"
+
+msgctxt "shortcut window"
+msgid "Move to end of next paragraph"
+msgstr "Di chuyển đến cuối đoạn"
+
+msgctxt "shortcut window"
+msgid "Move to next tab"
+msgstr "Chuyển sang thẻ kế tiếp"
+
+msgctxt "shortcut window"
+msgid "Move to previous tab"
+msgstr "Chuyển sang thẻ kế trước"
+
+msgctxt "shortcut window"
+msgid "Move to start of previous paragraph"
+msgstr "Di chuyển đến đầu của đoạn kế trước"
+
+msgctxt "shortcut window"
+msgid "Move to tab by its number"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Movements"
+msgstr "Di chuyển"
+
+msgctxt "shortcut window"
+msgid "New document"
+msgstr "Tài liệu mới"
+
+msgctxt "shortcut window"
+msgid "New window"
+msgstr "Cửa sổ mới"
+
+msgctxt "shortcut window"
+msgid "Open document properties"
+msgstr "Mở Thuộc tính Tài liệu"
+
+msgctxt "shortcut window"
+msgid "Paste text from clipboard"
+msgstr "Dán chữ từ clipboard"
+
+msgctxt "shortcut window"
+msgid "Print"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Redo previous command"
+msgstr "Làm lại lệnh trước đó"
+
+msgctxt "shortcut window"
+msgid "Reorder after next tab"
+msgstr "Sắp xếp lại sau thẻ kế tiếp"
+
+msgctxt "shortcut window"
+msgid "Reorder before previous tab"
+msgstr "Sắp xếp lại trước thẻ kế trước"
+
+msgctxt "shortcut window"
+msgid "Reset Zoom"
+msgstr "Đặt lại mức phóng to"
+
+msgctxt "shortcut window"
+msgid "Restore previously closed tab"
+msgstr "Mở lại thẻ đã đóng kế trước"
+
+msgctxt "shortcut window"
+msgid "Save"
+msgstr "Lưu"
+
+msgctxt "shortcut window"
+msgid "Save As"
+msgstr "Lưu thành"
+
+msgctxt "shortcut window"
+msgid "Search and replace within the document"
+msgstr "Tìm và thay thế trong tài liệu"
+
+msgctxt "shortcut window"
+msgid "Search within the document"
+msgstr "Tìm kiếm trong tài liệu"
+
+msgctxt "shortcut window"
+msgid "Select all"
+msgstr "Chọn hết"
+
+msgctxt "shortcut window"
+msgid "Select current line"
+msgstr "Chọn dòng hiện tại"
+
+msgctxt "shortcut window"
+msgid "Selections"
+msgstr "Chọn"
+
+msgctxt "shortcut window"
+msgid "Show help"
+msgstr "Xem Trợ giúp"
+
+msgctxt "shortcut window"
+msgid "Show keyboard shortcuts"
+msgstr "Xem Phím tắt Bàn phím"
+
+msgctxt "shortcut window"
+msgid "Show preferences"
+msgstr "Xem Tùy thích"
+
+msgctxt "shortcut window"
+msgid "Toggle overwrite"
+msgstr "Bật/Tắt Ghi đè"
+
+msgctxt "shortcut window"
+msgid "Toggle text wrapping"
+msgstr "Bật/tắt ngắt dòng"
+
+msgctxt "shortcut window"
+msgid "Toggle visibility of insertion caret"
+msgstr "Bật/tắt hiển thi con nháy chèn"
+
+msgctxt "shortcut window"
+msgid "Undo and Redo"
+msgstr "Hoàn tác và Làm lại"
+
+msgctxt "shortcut window"
+msgid "Undo previous command"
+msgstr "Hoàn lại lệnh trước đó"
+
+msgctxt "shortcut window"
+msgid "Windows"
+msgstr "Cửa sổ"
+
+msgctxt "shortcut window"
+msgid "Zoom"
+msgstr "Thu/Phóng"
+
+msgctxt "shortcut window"
+msgid "Zoom In"
+msgstr "Phóng to"
+
+msgctxt "shortcut window"
+msgid "Zoom Out"
+msgstr "Thu nhỏ"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "write;notepad;"
+msgstr "write;notepad;ghi;notepad;văn bản;van ban;"
+
+msgid "New Window"
+msgstr "Cửa sổ Mới"
+
+msgid "Edit text files"
+msgstr "Chỉnh sửa tập tin văn bản"
+
+msgid "Text Editor is a simple text editor focused on a pleasing default experience."
+msgstr ""
+
+msgid "Auto Save Delay"
+msgstr "Độ trễ tự động lưu"
+
+msgid "The delay in seconds to wait before auto-saving a draft."
+msgstr "Thời gian chờ tính bằng giây giữa các lần tự lưu một bản nháp."
+
+msgid "Indentation Style"
+msgstr "Kiểu thụt lề"
+
+msgid "Whether the editor should insert multiple spaces characters instead of tabs."
+msgstr "Việc trình soạn thảo văn bản nên chèn nhiều ký tự dấu cách thay cho các tab."
+
+msgid "Auto Indent"
+msgstr "Tự động thụt lề"
+
+msgid "Automatically indent new lines copying the previous line's indentation."
+msgstr "Tự động thụt lề dòng mới bằng cách sao chép thụt lề của dòng kế trước."
+
+msgid "Tab Width"
+msgstr "Chiều rộng tab"
+
+msgid "The number of spaces represented by a tab."
+msgstr "Số lượng khoảng trắng đại diện cho một tab."
+
+msgid "Indent Width"
+msgstr "Khoảng thụt lề"
+
+msgid "The number of spaces to indent or -1 to use tab-width."
+msgstr "Số lượng khoảng trắng để thụt đầu dòng hoặc -1 để sử dụng độ-rộng-tab."
+
+msgid "Show Line Numbers"
+msgstr "Hiện số thứ tự dòng"
+
+msgid "Whether line numbers should be displayed next to each line."
+msgstr "Việc nên hiển thị số thứ tự dòng."
+
+msgid "Show Right Margin"
+msgstr "Hiện lề bên phải"
+
+msgid "Whether a margin line should be displayed on the right of the editor."
+msgstr "Việc dòng lề nên được hiển thị bên phải phần soạn thảo."
+
+msgid "Right Margin Position"
+msgstr "Vị trí lề phải"
+
+msgid "The position in characters at which the right margin should be displayed."
+msgstr "Vị trí trong các ký tự tại nơi mà lề phải nên được hiển thị."
+
+msgid "Show Overview Map"
+msgstr "Hiện sơ đồ tổng thể"
+
+msgid "If enabled, an overview map of the file will be displayed to the side of the editor."
+msgstr "Nếu bật, sơ đồ tổng thể của tập tin sẽ được hiển thị ở bên cạnh của phần soạn thảo."
+
+msgid "Highlight current line"
+msgstr "Tô sáng dòng hiện tại"
+
+msgid "If enabled, the current line will be highlighted."
+msgstr "Nếu bật, dòng hiện tại sẽ được tô sáng."
+
+msgid "Text Wrapping"
+msgstr "Ngắt dòng dài"
+
+msgid "Whether text should be wrapped."
+msgstr "Việc chữ nên được ngắt dòng nếu quá dài."
+
+msgid "Use System Font"
+msgstr "Sử dụng Phông chữ Hệ thốngs"
+
+msgid "Whether the default system monospace font should be used."
+msgstr "Nên dùng phông Monospace hệ thống mặc định hay không."
+
+msgid "Custom Font"
+msgstr "Phông chữ tự chọn"
+
+msgid "A custom font to use in the editor."
+msgstr "Một phông chữ tự chọn trong trình soạn thảo."
+
+msgid "Discover File Settings"
+msgstr "Khám phá các cài đặt tập tin"
+
+msgid "If enabled, then Text Editor will try to discover file settings from modelines, editorconfig, or per-language defaults."
+msgstr "Nếu bật thì Trình soạn thảo văn bản sẽ nhận ra các cài đặt tập tin từ modelines, editorconfig, hoặc mặc định tuỳ-ngôn-ngữ."
+
+msgid "Restore session"
+msgstr "Phục hồi phiên làm việc"
+
+msgid "When Text Editor is running, restore the previous session."
+msgstr "Khi Trình soạn thảo văn bản chạy, khôi phục lại phiên làm việc trước đây."
+
+msgid "Keybindings"
+msgstr "Tổ hợp phím"
+
+msgid "The keybindings to use within Text Editor."
+msgstr "Tổ hợp phím tắt được sử dụng trong trình soạn thảo."
+
+msgid "Last Save Directory"
+msgstr "Thư mục lưu lần cuối"
+
+msgid "The directory last used in a save or save-as dialog."
+msgstr "Thư mục đã dùng lần cuối của hộp thoại lưu hoặc lưu bằng tên mới."
+
+msgid "Draw Spaces"
+msgstr "Vẽ khoảng trắng"
+
+msgid "The various types of spaces to draw in the editor."
+msgstr "Các kiểu khoảng trắng khác nhau để vẽ trong phần soạn thảo."
+
+msgid "Enable Snippets"
+msgstr "Bật Snippets"
+
+msgid "Enable the use of snippets registered with GtkSourceView from within the editor."
+msgstr "Bật sử dụng các snippets đã đăng ký với GtkSourceView từ bên trong phần soạn thảo."
+
+msgid "Line Height"
+msgstr "Chiều cao dòng"
+
+msgid "The line height to use for the selected font."
+msgstr "Chiều cao dòng được dùng cho phông chữ được chọn."
+
+msgid "Highlight Matching Brackets"
+msgstr "Làm nổi các Kí tự Ngoặc"
+
+msgid "Highlight matching brackets and braces."
+msgstr "Làm nổi các dấu ngoặc khớp với nhau."

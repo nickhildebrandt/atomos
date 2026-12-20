@@ -1,0 +1,227 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Converted from GNOME Text Editor 51.0's src/editor-preferences-dialog.ui;
+     its rows of their own (EditorPreferencesSwitch, -Spin, -Font) are
+     libadwaita's switch and spin rows and an action row. The spell-checking
+     row is not ported (docs/desktop/ports/text-editor.md). -->
+<interface domain="atomos-text-editor">
+  <requires lib="gtk" version="4.18"/>
+  <requires lib="Adw" version="1.7"/>
+  <requires lib="GtkSource" version="5.16"/>
+  <template class="AtomosTextEditorPreferences" parent="AdwPreferencesDialog">
+    <style>
+      <class name="preferences"/>
+    </style>
+    <child>
+      <object class="AdwPreferencesPage">
+        <child>
+          <object class="AdwPreferencesGroup">
+            <property name="title" translatable="yes">Appearance</property>
+            <child>
+              <object class="GtkSourceView" id="source_view">
+                <!-- A sample of the font chosen, in the pages' scheme, which
+                     the person reads but neither edits nor reaches by key. -->
+                <property name="accessible-role">presentation</property>
+                <property name="can-focus">false</property>
+                <property name="editable">false</property>
+                <property name="cursor-visible">false</property>
+                <property name="top-margin">8</property>
+                <property name="bottom-margin">8</property>
+                <property name="left-margin">12</property>
+                <property name="right-margin">12</property>
+                <property name="right-margin-position">30</property>
+                <property name="monospace">true</property>
+                <property name="show-line-numbers">true</property>
+                <property name="margin-bottom">24</property>
+                <property name="buffer">
+                  <object class="GtkSourceBuffer" id="buffer"/>
+                </property>
+                <style>
+                  <class name="preview"/>
+                  <class name="card"/>
+                  <class name="font-preview"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="AdwPreferencesGroup">
+            <child>
+              <object class="AdwExpanderRow" id="custom_font_row">
+                <property name="title" translatable="yes">Custom _Font</property>
+                <property name="use-underline">true</property>
+                <property name="expanded" bind-source="use_custom_font" bind-property="active" bind-flags="sync-create|bidirectional"/>
+                <child type="suffix">
+                  <object class="GtkSwitch" id="use_custom_font">
+                    <property name="halign">end</property>
+                    <property name="valign">center</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwActionRow" id="custom_font">
+                    <property name="activatable">true</property>
+                    <property name="sensitive" bind-source="use_custom_font" bind-property="active" bind-flags="sync-create"/>
+                    <signal name="activated" handler="choose_font" swapped="true"/>
+                    <child type="suffix">
+                      <object class="GtkImage">
+                        <property name="icon-name">go-next-symbolic</property>
+                        <property name="accessible-role">presentation</property>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="AdwPreferencesGroup">
+            <child>
+              <object class="AdwSwitchRow" id="show_line_numbers">
+                <property name="title" translatable="yes">Display _Line Numbers</property>
+                <property name="use-underline">true</property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwSwitchRow" id="highlight_current_line">
+                <property name="title" translatable="yes">_Highlight Current Line</property>
+                <property name="use-underline">true</property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwSwitchRow" id="show_map">
+                <property name="title" translatable="yes">Display _Overview Map</property>
+                <property name="use-underline">true</property>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="AdwPreferencesGroup">
+            <property name="title" translatable="yes">Line Wrap</property>
+            <child>
+              <object class="AdwSwitchRow" id="show_right_margin">
+                <property name="title" translatable="yes">Show _Right Margin</property>
+                <property name="use-underline">true</property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwSpinRow" id="right_margin">
+                <property name="title" translatable="yes">_Margin Position</property>
+                <property name="use-underline">true</property>
+                <property name="climb-rate">1</property>
+                <property name="digits">0</property>
+                <property name="numeric">true</property>
+                <property name="adjustment">
+                  <object class="GtkAdjustment">
+                    <property name="lower">1</property>
+                    <property name="upper">1000</property>
+                    <property name="value">80</property>
+                    <property name="step-increment">1</property>
+                    <property name="page-increment">10</property>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwSwitchRow" id="wrap_text">
+                <property name="title" translatable="yes">_Wrap Lines Automatically (Alt+W)</property>
+                <property name="use-underline">true</property>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="AdwPreferencesGroup">
+            <property name="title" translatable="yes">Indentation</property>
+            <child>
+              <object class="AdwSwitchRow" id="auto_indent">
+                <property name="title" translatable="yes">A_uto Indentation</property>
+                <property name="use-underline">true</property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwComboRow" id="character_row">
+                <property name="title" translatable="yes">_Character</property>
+                <property name="use-underline">true</property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwSpinRow" id="tab_width">
+                <property name="title" translatable="yes">Spaces Per _Tab</property>
+                <property name="use-underline">true</property>
+                <property name="climb-rate">1</property>
+                <property name="digits">0</property>
+                <property name="numeric">true</property>
+                <property name="adjustment">
+                  <object class="GtkAdjustment">
+                    <property name="lower">1</property>
+                    <property name="upper">32</property>
+                    <property name="value">8</property>
+                    <property name="step-increment">1</property>
+                    <property name="page-increment">4</property>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwSpinRow" id="indent_width">
+                <property name="title" translatable="yes">Spaces Per _Indent</property>
+                <property name="use-underline">true</property>
+                <property name="climb-rate">1</property>
+                <property name="digits">0</property>
+                <property name="numeric">true</property>
+                <property name="adjustment">
+                  <object class="GtkAdjustment">
+                    <property name="lower">1</property>
+                    <property name="upper">32</property>
+                    <property name="value">8</property>
+                    <property name="step-increment">1</property>
+                    <property name="page-increment">4</property>
+                  </object>
+                </property>
+                <signal name="notify::value" handler="indent_width_changed" swapped="true"/>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="AdwPreferencesGroup">
+            <property name="title" translatable="yes">Behavior</property>
+            <child>
+              <object class="AdwSwitchRow" id="discover_settings">
+                <property name="title" translatable="yes">_Discover Document Settings</property>
+                <property name="use-underline">true</property>
+                <property name="subtitle" translatable="yes">Apply settings using modelines, editorconfig, or sensible defaults</property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwSwitchRow" id="restore_session">
+                <property name="title" translatable="yes">_Restore Session</property>
+                <property name="use-underline">true</property>
+                <property name="subtitle" translatable="yes">Return to your previous session when Text Editor is started</property>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="AdwPreferencesGroup" id="clear_history_group">
+            <property name="sensitive" bind-source="restore_session" bind-property="active" bind-flags="sync-create"/>
+            <child>
+              <object class="AdwButtonRow">
+                <property name="action-name">app.clear-history</property>
+                <property name="focus-on-click">false</property>
+                <property name="title" translatable="yes">_Clear History</property>
+                <property name="use-underline">true</property>
+                <style>
+                  <class name="destructive-action"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
+  </template>
+</interface>
