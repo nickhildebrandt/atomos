@@ -51,10 +51,10 @@ use std::os::unix::fs::FileExt;
 use std::sync::Mutex;
 
 use atomos_syscall::fs::FileType;
+use atomos_wayland_protocols::wayland::server::wl_buffer::WlBuffer;
+use atomos_wayland_protocols::wayland::server::wl_shm::{self, WlShm};
+use atomos_wayland_protocols::wayland::server::wl_shm_pool::{self, WlShmPool};
 use wayland_server::backend::GlobalId;
-use wayland_server::protocol::wl_buffer::WlBuffer;
-use wayland_server::protocol::wl_shm::{self, WlShm};
-use wayland_server::protocol::wl_shm_pool::{self, WlShmPool};
 use wayland_server::{
     Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource, WEnum,
 };
@@ -471,8 +471,8 @@ where
                     }
                 }
             }
-            // Destroy: buffers made from the pool keep it.
-            _ => {}
+            // Buffers made from the pool keep it.
+            wl_shm_pool::Request::Destroy => {}
         }
     }
 }
@@ -527,10 +527,10 @@ fn holds(length: std::io::Result<u64>, size: u64) -> Result<(), Unheld> {
 #[macro_export]
 macro_rules! delegate_shm {
     ($state:ty) => {
-        wayland_server::delegate_global_dispatch!($state: [wayland_server::protocol::wl_shm::WlShm: ()] => $crate::shm::ShmState);
-        wayland_server::delegate_dispatch!($state: [wayland_server::protocol::wl_shm::WlShm: ()] => $crate::shm::ShmState);
-        wayland_server::delegate_dispatch!($state: [wayland_server::protocol::wl_shm_pool::WlShmPool: std::sync::Arc<$crate::shm::PoolData>] => $crate::shm::ShmState);
-        wayland_server::delegate_dispatch!($state: [wayland_server::protocol::wl_buffer::WlBuffer: $crate::shm::BufferData] => $crate::compositor::Inert);
+        wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_shm::WlShm: ()] => $crate::shm::ShmState);
+        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_shm::WlShm: ()] => $crate::shm::ShmState);
+        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_shm_pool::WlShmPool: std::sync::Arc<$crate::shm::PoolData>] => $crate::shm::ShmState);
+        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_buffer::WlBuffer: $crate::shm::BufferData] => $crate::compositor::Inert);
     };
 }
 

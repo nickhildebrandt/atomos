@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The Wayland protocols the atomos Desktop speaks, as Rust generated from
+//! their XML and checked in (roadmap M22.74, the owner's decision of
+//! 2026-12-21).
+//!
+//! Everything under `src/generated/` is written by `cargo xtask wayland
+//! regenerate` from the XML in `protocols/`, each file pinned by its
+//! SHA-256 in `protocols/pins.yaml`, and is never edited by hand: a
+//! change the atomos Desktop needs is made in a thin layer of its own above
+//! it -- `atomos-wayland`'s modules for a compositor -- or in the generator,
+//! `atomos-wayland-scanner`. The contract stage generates the code again
+//! from the pinned XML and holds every file to it byte for byte
+//! (`cargo xtask wayland check`).
+//!
+//! Each protocol is a module of its name: `interfaces` holds each
+//! interface's table, which `wayland-backend` reads its messages by;
+//! `server`, with the feature `server`, holds each interface's server side
+//! on `wayland-server`; `client`, with the feature `client`, its client side
+//! on `wayland-client`. The core protocol's client side is not generated:
+//! `wayland-client` holds it itself, for the display and the registry its
+//! connection hands out (`wayland_client::protocol`).
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+// Generated, and formatted by the generator: rustfmt leaves it as it is
+// written, so that the files are byte for byte what the generator writes.
+#[rustfmt::skip]
+mod generated;
+
+pub use generated::*;

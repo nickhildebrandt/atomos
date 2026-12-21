@@ -146,7 +146,8 @@ fn a_change_describes_the_output_again_to_every_instance() {
 fn a_released_instance_is_forgotten_and_told_nothing_more() {
     let mut world = World::new();
     let output: WlOutput = world.bind(4);
-    let held: wayland_server::protocol::wl_output::WlOutput = world.on_server(&output);
+    let held: atomos_wayland_protocols::wayland::server::wl_output::WlOutput =
+        world.on_server(&output);
     assert!(world.server.output.owns(&held));
     output.release();
     world.pump();

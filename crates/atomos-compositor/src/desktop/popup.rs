@@ -29,12 +29,12 @@
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland::serial::Serial;
 use atomos_wayland::xdg::{PopupSurface, Positioner};
-use wayland_protocols::xdg::shell::server::xdg_positioner::{
+use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
+use atomos_wayland_protocols::xdg_shell::server::xdg_positioner::{
     Anchor, ConstraintAdjustment, Gravity,
 };
 use wayland_server::Resource;
 use wayland_server::backend::ClientId;
-use wayland_server::protocol::wl_surface::WlSurface;
 
 use super::Desktop;
 
@@ -261,7 +261,7 @@ fn unconstrained(positioner: &Positioner, bounds: Rectangle<Logical>) -> Rectang
         start >= low && start.saturating_add(length) <= high
     };
     if !fits(placed.location.x, placed.size.width, left, right)
-        && allowed.contains(ConstraintAdjustment::FlipX)
+        && allowed.contains(ConstraintAdjustment::FLIP_X)
     {
         let flipped = Positioner {
             anchor: flip_anchor(positioner.anchor, true),
@@ -275,7 +275,7 @@ fn unconstrained(positioner: &Positioner, bounds: Rectangle<Logical>) -> Rectang
         }
     }
     if !fits(placed.location.y, placed.size.height, top, bottom)
-        && allowed.contains(ConstraintAdjustment::FlipY)
+        && allowed.contains(ConstraintAdjustment::FLIP_Y)
     {
         let flipped = Positioner {
             anchor: flip_anchor(positioner.anchor, false),
@@ -288,17 +288,17 @@ fn unconstrained(positioner: &Positioner, bounds: Rectangle<Logical>) -> Rectang
             placed.location.y = flipped.location.y;
         }
     }
-    if allowed.contains(ConstraintAdjustment::SlideX) {
+    if allowed.contains(ConstraintAdjustment::SLIDE_X) {
         placed.location.x = slid(placed.location.x, placed.size.width, left, right);
     }
-    if allowed.contains(ConstraintAdjustment::SlideY) {
+    if allowed.contains(ConstraintAdjustment::SLIDE_Y) {
         placed.location.y = slid(placed.location.y, placed.size.height, top, bottom);
     }
-    if allowed.contains(ConstraintAdjustment::ResizeX) {
+    if allowed.contains(ConstraintAdjustment::RESIZE_X) {
         (placed.location.x, placed.size.width) =
             cut(placed.location.x, placed.size.width, left, right);
     }
-    if allowed.contains(ConstraintAdjustment::ResizeY) {
+    if allowed.contains(ConstraintAdjustment::RESIZE_Y) {
         (placed.location.y, placed.size.height) =
             cut(placed.location.y, placed.size.height, top, bottom);
     }
@@ -378,7 +378,7 @@ fn mirrored<T: Copy + PartialEq>(value: T, pairs: &[(T, T)]) -> T {
 mod tests {
     use atomos_wayland::geometry::{Point, Rectangle, Size};
     use atomos_wayland::xdg::Positioner;
-    use wayland_protocols::xdg::shell::server::xdg_positioner::{
+    use atomos_wayland_protocols::xdg_shell::server::xdg_positioner::{
         Anchor, ConstraintAdjustment, Gravity,
     };
 
@@ -411,15 +411,15 @@ mod tests {
 
     #[test]
     fn a_popup_past_the_bottom_flips_above_its_anchor() {
-        let placed = unconstrained(&menu(10, 250, ConstraintAdjustment::FlipY), screen());
+        let placed = unconstrained(&menu(10, 250, ConstraintAdjustment::FLIP_Y), screen());
         assert_eq!(placed.location, Point::new(10, 50));
     }
 
     #[test]
     fn a_popup_past_the_right_edge_flips_or_slides_back() {
-        let flipped = unconstrained(&menu(350, 10, ConstraintAdjustment::FlipX), screen());
+        let flipped = unconstrained(&menu(350, 10, ConstraintAdjustment::FLIP_X), screen());
         assert_eq!(flipped.location.x, 270);
-        let slid = unconstrained(&menu(350, 10, ConstraintAdjustment::SlideX), screen());
+        let slid = unconstrained(&menu(350, 10, ConstraintAdjustment::SLIDE_X), screen());
         assert_eq!(slid.location.x, 300);
         let left_alone = unconstrained(&menu(350, 10, ConstraintAdjustment::empty()), screen());
         assert_eq!(left_alone.location.x, 350);
@@ -433,20 +433,20 @@ mod tests {
             ..menu(
                 10,
                 150,
-                ConstraintAdjustment::FlipY | ConstraintAdjustment::SlideY,
+                ConstraintAdjustment::FLIP_Y | ConstraintAdjustment::SLIDE_Y,
             )
         };
         let placed = unconstrained(&tall, screen());
         assert_eq!(placed.location.y, 10);
         let no_slide = Positioner {
-            constraint_adjustment: ConstraintAdjustment::FlipY,
+            constraint_adjustment: ConstraintAdjustment::FLIP_Y,
             ..tall
         };
         assert_eq!(unconstrained(&no_slide, screen()).location.y, 160);
         // The same horizontally.
         let wide = Positioner {
             size: Size::new(390, 10),
-            ..menu(200, 10, ConstraintAdjustment::FlipX)
+            ..menu(200, 10, ConstraintAdjustment::FLIP_X)
         };
         assert_eq!(unconstrained(&wide, screen()).location.x, 200);
     }
@@ -458,7 +458,7 @@ mod tests {
             ..menu(
                 -50,
                 -50,
-                ConstraintAdjustment::ResizeX | ConstraintAdjustment::ResizeY,
+                ConstraintAdjustment::RESIZE_X | ConstraintAdjustment::RESIZE_Y,
             )
         };
         let placed = unconstrained(&huge, screen());
@@ -521,10 +521,10 @@ mod tests {
 
         use atomos_wayland::geometry::{Point, Rectangle, Size};
         use atomos_wayland::xdg::Positioner;
-        use proptest::prelude::*;
-        use wayland_protocols::xdg::shell::server::xdg_positioner::{
+        use atomos_wayland_protocols::xdg_shell::server::xdg_positioner::{
             Anchor, ConstraintAdjustment, Gravity,
         };
+        use proptest::prelude::*;
 
         use super::super::unconstrained;
 
@@ -539,9 +539,9 @@ mod tests {
                 offset_y in -500i32..500,
                 flips in any::<bool>(),
             ) {
-                let mut allowed = ConstraintAdjustment::SlideX | ConstraintAdjustment::SlideY;
+                let mut allowed = ConstraintAdjustment::SLIDE_X | ConstraintAdjustment::SLIDE_Y;
                 if flips {
-                    allowed |= ConstraintAdjustment::FlipX | ConstraintAdjustment::FlipY;
+                    allowed |= ConstraintAdjustment::FLIP_X | ConstraintAdjustment::FLIP_Y;
                 }
                 let positioner = Positioner {
                     size: Size::new(width, height),

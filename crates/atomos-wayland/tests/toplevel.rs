@@ -11,12 +11,12 @@ use atomos_wayland::geometry::Size;
 use atomos_wayland::quota;
 use atomos_wayland::serial::Serial;
 use atomos_wayland::xdg::{ToplevelConfigure, WindowRequest, XdgShellHandler};
+use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
+use atomos_wayland_protocols::xdg_shell::client::xdg_toplevel::{self, XdgToplevel};
+use atomos_wayland_protocols::xdg_shell::client::xdg_wm_base::XdgWmBase;
+use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel::{ResizeEdge, State};
 use wayland_client::Proxy;
 use wayland_client::backend::protocol::Argument;
-use wayland_protocols::xdg::shell::client::xdg_toplevel::{self, XdgToplevel};
-use wayland_protocols::xdg::shell::client::xdg_wm_base::XdgWmBase;
-use wayland_protocols::xdg::shell::server::xdg_toplevel::{ResizeEdge, State};
-use wayland_server::protocol::wl_surface::WlSurface;
 
 use common::World;
 use common::client::Event;
@@ -58,7 +58,7 @@ fn window_heard(events: &[Event], toplevel: &XdgToplevel) -> Vec<String> {
                 xdg_toplevel::Event::WmCapabilities { capabilities } => {
                     format!("capabilities {capabilities:?}")
                 }
-                other => format!("{other:?}"),
+                xdg_toplevel::Event::Close => "Close".to_owned(),
             }),
             _ => None,
         })
@@ -392,7 +392,7 @@ fn what_a_window_asks_for_reaches_the_compositor() {
     toplevel.set_fullscreen(None);
     toplevel.unset_fullscreen();
     toplevel.set_minimized();
-    toplevel._move(&world.seat, 5);
+    toplevel.move_(&world.seat, 5);
     toplevel.resize(&world.seat, 6, xdg_toplevel::ResizeEdge::BottomRight);
     toplevel.show_window_menu(&world.seat, 7, 1, 2);
     world.pump();

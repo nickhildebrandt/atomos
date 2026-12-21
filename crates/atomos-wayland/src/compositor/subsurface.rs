@@ -16,10 +16,10 @@
 //! `get_subsurface`, which walks the trees it joins, and each frame, which
 //! draws a whole tree, bounded in work.
 
+use atomos_wayland_protocols::wayland::server::wl_subcompositor::{self, WlSubcompositor};
+use atomos_wayland_protocols::wayland::server::wl_subsurface::{self, WlSubsurface};
+use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use wayland_server::backend::ClientId;
-use wayland_server::protocol::wl_subcompositor::{self, WlSubcompositor};
-use wayland_server::protocol::wl_subsurface::{self, WlSubsurface};
-use wayland_server::protocol::wl_surface::WlSurface;
 use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
 
 use crate::compositor::surface::is_ours;
@@ -193,8 +193,8 @@ where
                 // stays pending until the surface's own commit.
                 apply_cached(surface, |applied| state.commit(applied));
             }
-            // Destroy: the destructor below does the work.
-            _ => {}
+            // The destructor below does the work.
+            wl_subsurface::Request::Destroy => {}
         }
     }
 

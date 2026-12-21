@@ -492,13 +492,13 @@ named exception of this section (Q-500).
 
 ## §5 Workspace and dependency direction
 
-All seventy-four crates are created on day one, even while empty. Cutting a grown
+All seventy-six crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
 The list grew from twelve to thirteen, then fourteen, then sixteen, then
 seventeen, then nineteen, then twenty, then twenty-one, then twenty-two, then
-twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, then sixty-seven, then seventy, then seventy-one, then seventy-two, and back to seventy-one, then seventy-two, then seventy-four, each time deliberately and with the reason written down
+twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, then sixty-seven, then seventy, then seventy-one, then seventy-two, and back to seventy-one, then seventy-two, then seventy-four, then seventy-six, each time deliberately and with the reason written down
 (`Q-015`, `Q-019`, `Q-054`,
 the owner's order of 2026-10-10 that put showing and asking each in a crate of
 its own, §6b, that of 2026-10-11 that made the template engine atomos's own,
@@ -609,7 +609,13 @@ place of GeoClue: one process that holds the access points, the lookup's
 key and the true position, and hands an application only what its grant
 allows; and [decision 0216](docs/decisions/0216-a-peer-s-identity-by-its-pidfd.md),
 which made the judgment of a caller by its pidfd a crate of its own,
-`atomos-peer`, so that every service that judges one judges it one way).
+`atomos-peer`, so that every service that judges one judges it one way);
+and the owner's decision of 2026-12-21 (roadmap M22.74) that the Wayland
+protocols' code is generated once into files the repository checks in,
+never at build time by a macro, which made the generator -- wayland-scanner
+adopted, its reader fuzzed -- and the generated code each a crate of its
+own: the generator a library the CI's command and the byte-for-byte test
+share, the code a leaf every compositor and client of atomos's builds on).
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -670,7 +676,7 @@ can test.
 | `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the files under a place, in a fixed order, the crates a manifest links and the versions the lock pins them at, and FNV-1a over their bytes |
 | `atomos-version` | The exact atomos a program is: the workspace's version and the commit it was built from, said one way by every program |
 | `atomos-revision` | The revision a build is made from, as the tooling states it from Git: the commit, whether the tree was not shown to be it, and the day it was committed, read and their form checked for the build script of atomos-version |
-| `atomos-xtask` | The workspace's own tasks, run as `cargo xtask`: the manual built and checked; the website built with it; the Debian packages the oracles ask pinned and laid out; never shipped |
+| `atomos-xtask` | The workspace's own tasks, run as `cargo xtask`: the manual built and checked; the website built with it; the Debian packages the oracles ask pinned and laid out; the Wayland protocols' code generated, checked and updated; never shipped |
 | `atomos-cryptography` | The one place atomos's own code chooses cryptography (decision 0074): the policy as data, and the digests, randomness, secrets, seals, password and key derivation, MACs and TLS every other crate asks it for -- with the socket TLS is made over, which every socket given a timeout is read through (§5d rule 38) |
 | `atomos-brake` | The velocity brake (decision 0097): security-critical acts counted per actor and class over an hour and a day from the executor's chained ledger, alerted at half a limit and blocked at it, and released or planned by approvals administrators sign |
 | `atomos-replication` | The decisions of atomos's own replication of the volumes that do not replicate themselves (decision 0127): the fencing token, the node agent's Lease held on the boot clock with its self-fence, the takeover and the drain's handover, whom a copy is pulled from and how, the snapshots' thinning grid and the interval a recovery point asks; model-checked against every fault of three machines |
@@ -694,6 +700,8 @@ can test.
 | `atomos-confinement` | The confinement of the atomos Desktop's helpers: a helper started with an explicit map of descriptors, the layers it confines itself by before its work -- limits, no new privileges, a Landlock domain without paths and a seccomp allow-list -- and the trace its allow-list is made from |
 | `atomos-graphics` | The one place atomos talks to Mesa: EGL displays and contexts, GLES textures, frames and their pixels read back, and GBM surfaces for scanout, behind a safe interface |
 | `atomos-wayland` | The Wayland protocol as the atomos compositor serves it: atomos's own trimmed fork of Smithay's protocol frontend |
+| `atomos-wayland-scanner` | Rust code generated from the XML of Wayland protocols, read strictly and laid out as one file an interface and side: wayland-scanner adopted, run by cargo xtask, never at build time |
+| `atomos-wayland-protocols` | The Wayland protocols the atomos Desktop speaks, as Rust generated from their pinned XML and checked in: each interface's table, and its server and client side behind the feature of the side's name |
 | `atomos-compositor` | The atomos Desktop's compositor: one program for the desktop, the login screen and the kiosk, drawing on the GPU |
 | `atomos-cyclonedx` | A bill of materials held to CycloneDX's own JSON Schema: the schema as CycloneDX published it, pinned by its hashes, and the part of JSON Schema draft 7 it uses, every other keyword refused |
 | `atomos-textdomain` | The C library's message domains: a domain bound to the directory its catalogues are under and its messages to UTF-8, by bindtextdomain(3) and bind_textdomain_codeset(3) behind a safe interface |
@@ -2460,7 +2468,13 @@ Two rules govern them, and the second is the one that gets forgotten:
   count the lines of code that is gone as uncovered. A breaker runs first and
   plants such a program; a measurement that reads it is not taken. The core -- planner, cache-key derivation, composer
   expansion, configuration validation, unit rendering, UKI section layout --
-  is on neither list. A line is covered by a test that claims something of
+  is on neither list. Generated code is not measured:
+  `crates/atomos-wayland-protocols/src/generated/` holds only a generator's
+  output, never edited by hand (roadmap M22.74, the Wayland protocols'
+  code), held byte for byte to its generator by the contract stage
+  (`check_protocol_code_generated`), while the generator is measured as all
+  code is. That directory alone: the same check refuses a `src/generated/`
+  in any other crate, which coverage would measure. A line is covered by a test that claims something of
   what it does, never by rewriting it out of sight: an arm folded into one
   line with another runs untested. A state that cannot occur is made
   unrepresentable, or where it stands says why it cannot; one a raw read can

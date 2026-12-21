@@ -10,7 +10,7 @@
 //! read. Its handler is here alone, as no test can reach it
 //! (`ci/coverage-exceptions.tsv`).
 
-use wayland_server::protocol::wl_touch::{self, WlTouch};
+use atomos_wayland_protocols::wayland::server::wl_touch::{self, WlTouch};
 use wayland_server::{Client, DataInit, Dispatch, DisplayHandle};
 
 use super::SeatState;

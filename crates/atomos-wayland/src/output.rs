@@ -10,8 +10,8 @@
 
 use std::sync::{Arc, Mutex};
 
+use atomos_wayland_protocols::wayland::server::wl_output::{self, Subpixel, WlOutput};
 use wayland_server::backend::{ClientId, GlobalId};
-use wayland_server::protocol::wl_output::{self, Subpixel, WlOutput};
 use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
 
 use crate::geometry::{Logical, Physical, Point, Size, Transform};
@@ -146,21 +146,21 @@ fn describe(instance: &WlOutput, identity: &Identity, state: &State) {
         state.transform.into(),
     );
     instance.mode(
-        wl_output::Mode::Current | wl_output::Mode::Preferred,
+        wl_output::Mode::CURRENT | wl_output::Mode::PREFERRED,
         state.mode.size.width,
         state.mode.size.height,
         state.mode.refresh,
     );
-    if version >= wl_output::EVT_SCALE_SINCE {
+    if version >= wl_output::EVENT_SCALE_SINCE {
         instance.scale(state.scale);
     }
-    if version >= wl_output::EVT_NAME_SINCE {
+    if version >= wl_output::EVENT_NAME_SINCE {
         instance.name(identity.name.clone());
     }
-    if version >= wl_output::EVT_DESCRIPTION_SINCE {
+    if version >= wl_output::EVENT_DESCRIPTION_SINCE {
         instance.description(identity.description.clone());
     }
-    if version >= wl_output::EVT_DONE_SINCE {
+    if version >= wl_output::EVENT_DONE_SINCE {
         instance.done();
     }
 }
@@ -212,7 +212,7 @@ where
 #[macro_export]
 macro_rules! delegate_output {
     ($state:ty) => {
-        wayland_server::delegate_global_dispatch!($state: [wayland_server::protocol::wl_output::WlOutput: $crate::output::Output] => $crate::output::Output);
-        wayland_server::delegate_dispatch!($state: [wayland_server::protocol::wl_output::WlOutput: $crate::output::Output] => $crate::output::Output);
+        wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_output::WlOutput: $crate::output::Output] => $crate::output::Output);
+        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_output::WlOutput: $crate::output::Output] => $crate::output::Output);
     };
 }

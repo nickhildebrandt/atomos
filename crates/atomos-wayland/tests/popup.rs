@@ -8,11 +8,11 @@ mod common;
 use atomos_wayland::geometry::{Point, Rectangle, Size};
 use atomos_wayland::serial::Serial;
 use atomos_wayland::xdg::{PopupConfigure, XdgShellHandler};
+use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
+use atomos_wayland_protocols::xdg_shell::client::xdg_popup::{self, XdgPopup};
+use atomos_wayland_protocols::xdg_shell::client::xdg_positioner;
+use atomos_wayland_protocols::xdg_shell::client::xdg_wm_base::XdgWmBase;
 use wayland_client::Proxy;
-use wayland_protocols::xdg::shell::client::xdg_popup::{self, XdgPopup};
-use wayland_protocols::xdg::shell::client::xdg_positioner;
-use wayland_protocols::xdg::shell::client::xdg_wm_base::XdgWmBase;
-use wayland_server::protocol::wl_surface::WlSurface;
 
 use common::World;
 use common::client::Event;
@@ -47,7 +47,7 @@ fn popup_heard(events: &[Event], popup: &XdgPopup) -> Vec<String> {
                     height,
                 } => format!("configure {x},{y} {width}x{height}"),
                 xdg_popup::Event::Repositioned { token } => format!("repositioned {token}"),
-                other => format!("{other:?}"),
+                xdg_popup::Event::PopupDone => "PopupDone".to_owned(),
             }),
             _ => None,
         })

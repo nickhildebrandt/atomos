@@ -4,17 +4,19 @@
 //! as the alias in `.cargo/config.toml` says, so that no script of another
 //! language and no tool beyond the toolchain is needed for them.
 //!
-//! Three tasks: the atomos Manual (decision 0070), built from `manual/` and
+//! Five tasks: the atomos Manual (decision 0070), built from `manual/` and
 //! checked, its command reference rendered from the command line's own
 //! grammar; the atomos Desktop as a release lays it beside `atomos` (M12.1):
 //! its programs with their desktop entries, catalogues, icons and schemas;
-//! the website, built from `site/` with the manual (roadmap M14.47); and
-//! the Debian programs the oracle tests ask, pinned and laid out (decision
-//! 0077). Nothing here is shipped, and nothing here runs another program
-//! (§3): the manual is built by mdBook as a library, the desktop's entries
-//! and catalogues by `atomos-gettext`, the website's pages by
-//! `atomos-jinja`, and the packages are fetched, checked and unpacked by
-//! atomos's own engine.
+//! the website, built from `site/` with the manual (roadmap M14.47); the
+//! Debian programs the oracle tests ask, pinned and laid out (decision
+//! 0077); and the Wayland protocols' checked-in code, generated again,
+//! checked and updated to upstream's newest releases (roadmap M22.74).
+//! Nothing here is shipped, and nothing here runs another program (§3): the
+//! manual is built by mdBook as a library, the desktop's entries and
+//! catalogues by `atomos-gettext`, the website's pages by `atomos-jinja`,
+//! the packages are fetched, checked and unpacked by atomos's own engine,
+//! and the protocols' code is generated and formatted by libraries.
 //! Output goes into the target directory cargo built this program into,
 //! where it is not told otherwise, and a task empties nothing outside it
 //! that it did not make.
@@ -26,6 +28,7 @@ mod desktop;
 mod manual;
 mod oracles;
 mod site;
+mod wayland;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -74,6 +77,35 @@ enum Task {
         /// What to do with them.
         #[command(subcommand)]
         what: OraclesTask,
+    },
+    /// The Wayland protocols' code, checked in under
+    /// `crates/atomos-wayland-protocols/src/generated`.
+    Wayland {
+        /// What to do with it.
+        #[command(subcommand)]
+        what: WaylandTask,
+    },
+}
+
+/// What can be done with the Wayland protocols' code.
+#[derive(Debug, Subcommand)]
+enum WaylandTask {
+    /// Generate the code again from the XML `protocols/pins.yaml` pins,
+    /// each file held to its SHA-256: the files that differ written, the
+    /// ones no longer generated removed.
+    Regenerate,
+    /// Pin each upstream release's newest version -- its tarball fetched
+    /// from freedesktop.org and its signature held to the keys pinned --
+    /// take each protocol's XML from it, and generate the code again.
+    Update,
+    /// Compare the checked-in code with what the pins generate, byte for
+    /// byte, and write nothing: each file that differs named, and a failure
+    /// where any does.
+    Check {
+        /// The protocols' crate to compare: the workspace's own where none
+        /// is given.
+        #[arg(long = "crate")]
+        protocols: Option<PathBuf>,
     },
 }
 
@@ -174,6 +206,9 @@ enum Error {
     /// The website's.
     #[error(transparent)]
     Site(#[from] site::Error),
+    /// The Wayland protocols' code's.
+    #[error(transparent)]
+    Wayland(#[from] wayland::Error),
 }
 
 /// What can be done with the manual.
@@ -386,7 +421,54 @@ fn run(
             }
             Ok(())
         }
+        Task::Wayland { what } => wayland_task(
+            what,
+            &plain(&source.join("..").join(wayland::CRATE)),
+            output,
+            download,
+        ),
     }
+}
+
+/// `what` done with the Wayland protocols' code of the crate at `root`,
+/// the workspace's own.
+fn wayland_task(
+    what: &WaylandTask,
+    root: &Path,
+    output: &Output,
+    download: oracles::Download<'_>,
+) -> Result<(), Error> {
+    match what {
+        WaylandTask::Check { protocols } => {
+            let root = protocols.as_deref().unwrap_or(root);
+            wayland::check(root)?;
+            output.note(&format!(
+                "{} is what the pins generate, byte for byte",
+                root.join(atomos_wayland_scanner::pins::GENERATED).display()
+            ));
+        }
+        WaylandTask::Regenerate => {
+            let differences = wayland::regenerate(root)?;
+            output.note(&format!(
+                "{} files of {} changed",
+                differences.len(),
+                root.join(atomos_wayland_scanner::pins::GENERATED).display()
+            ));
+        }
+        WaylandTask::Update => {
+            let updated = wayland::update(root, download, std::time::SystemTime::now())?;
+            for release in &updated {
+                output.note(&format!(
+                    "{} {} pinned, was {}",
+                    release.project, release.to, release.from
+                ));
+            }
+            if updated.is_empty() {
+                output.note("every release pinned is the newest");
+            }
+        }
+    }
+    Ok(())
 }
 
 /// A path with its `..` folded away, as a person reads it:
@@ -410,8 +492,10 @@ mod tests {
 
     use atomos_output::Output;
 
-    use super::{Error, LOCK, ManualTask, OraclesTask, SiteTask, Task, plain, run, target_of};
-    use crate::{desktop, manual, oracles, site};
+    use super::{
+        Error, LOCK, ManualTask, OraclesTask, SiteTask, Task, WaylandTask, plain, run, target_of,
+    };
+    use crate::{desktop, manual, oracles, site, wayland};
 
     /// What a task fetches where it is to fetch nothing.
     fn nothing(url: &str, _: u64) -> Result<Vec<u8>, atomos_engine::upstream::Unfetched> {
@@ -755,6 +839,68 @@ mod tests {
         assert!(matches!(
             run(&lay(None, None), places, &output, (&installing, &archive)),
             Err(Error::Oracles(oracles::Error::File { .. }))
+        ));
+    }
+
+    #[test]
+    fn the_wayland_code_is_regenerated_and_updated_in_the_workspace_above_the_manual() {
+        let workspace = tempfile::tempdir().expect("a directory of the test's own");
+        let source = workspace.path().join("manual");
+        let root = workspace.path().join(wayland::CRATE);
+        wayland::tests::protocols_crate(&root, "9.0.0");
+        let target = tempfile::tempdir().expect("a directory of the test's own");
+        let output = Output::new(false);
+        let registry = oracles::tests::registry(false);
+        let places = (source.as_path(), target.path());
+        let task = |what| Task::Wayland { what };
+        run(
+            &task(WaylandTask::Regenerate),
+            places,
+            &output,
+            (&registry, &nothing),
+        )
+        .expect("regenerated");
+        assert!(root.join("src/generated/mod.rs").is_file());
+        let checked = |protocols: Option<PathBuf>| {
+            run(
+                &task(WaylandTask::Check { protocols }),
+                places,
+                &output,
+                (&registry, &nothing),
+            )
+        };
+        checked(None).expect("the workspace's own, as generated");
+        checked(Some(root.clone())).expect("the crate named, as generated");
+        std::fs::write(root.join("src/generated/mod.rs"), "").expect("written");
+        assert!(matches!(
+            checked(None),
+            Err(Error::Wayland(wayland::Error::Differs { .. }))
+        ));
+        let download = wayland::tests::serving(wayland::tests::LISTING);
+        for _ in 0..2 {
+            // Once to the newest release, and once finding it pinned.
+            run(
+                &task(WaylandTask::Update),
+                places,
+                &output,
+                (&registry, &download),
+            )
+            .expect("updated");
+        }
+        assert!(
+            std::fs::read_to_string(root.join("protocols/pins.yaml"))
+                .expect("written")
+                .contains("version: 9.1.0\n")
+        );
+        std::fs::remove_file(root.join("protocols/pins.yaml")).expect("removed");
+        assert!(matches!(
+            run(
+                &task(WaylandTask::Regenerate),
+                places,
+                &output,
+                (&registry, &nothing)
+            ),
+            Err(Error::Wayland(_))
         ));
     }
 

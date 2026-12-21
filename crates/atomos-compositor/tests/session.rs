@@ -372,6 +372,25 @@ fn a_buffer_of_another_size_is_drawn_whole_whatever_was_damaged() {
 }
 
 #[test]
+fn a_release_callback_is_answered_once_a_frame_has_read_its_buffer() {
+    let mut world = World::new(60_000);
+    world.until(|_| true, "the first frame");
+    let window = world.window();
+    let handle = world.handle();
+    let buffer = world.buffer(100, 60, 0xff33_66cc);
+    window.surface.attach(Some(&buffer), 0, 0);
+    let _release = window.surface.get_release(&handle, ());
+    window.surface.commit();
+    world.until(
+        |told| told.released > 0 && !told.done.is_empty(),
+        "the buffer's release and its callback",
+    );
+    assert_eq!(world.told.released, 1);
+    assert_eq!(world.told.done, [0], "a release callback's data is nought");
+    assert!(!world.told.ended);
+}
+
+#[test]
 fn a_destroyed_surface_releases_the_buffer_it_never_read() {
     let mut world = World::new(60_000);
     let window = world.window();
@@ -390,7 +409,7 @@ fn asking_to_be_maximised_before_the_first_commit_is_answered_by_the_first_confi
     let mut world = World::new(60_000);
     let compositor: wayland_client::protocol::wl_compositor::WlCompositor =
         world.bind("wl_compositor", 6);
-    let wm_base: wayland_protocols::xdg::shell::client::xdg_wm_base::XdgWmBase =
+    let wm_base: atomos_wayland_protocols::xdg_shell::client::xdg_wm_base::XdgWmBase =
         world.bind("xdg_wm_base", 6);
     let handle = world.handle();
     let surface = compositor.create_surface(&handle, ());
@@ -415,7 +434,7 @@ fn an_initial_commit_with_no_buffer_attached_is_configured() {
     let mut world = World::new(60_000);
     let compositor: wayland_client::protocol::wl_compositor::WlCompositor =
         world.bind("wl_compositor", 6);
-    let wm_base: wayland_protocols::xdg::shell::client::xdg_wm_base::XdgWmBase =
+    let wm_base: atomos_wayland_protocols::xdg_shell::client::xdg_wm_base::XdgWmBase =
         world.bind("xdg_wm_base", 6);
     let handle = world.handle();
     let surface = compositor.create_surface(&handle, ());
@@ -711,7 +730,7 @@ fn a_popup_is_configured_at_its_first_commit() {
     let parent = world.window();
     let compositor: wayland_client::protocol::wl_compositor::WlCompositor =
         world.bind("wl_compositor", 6);
-    let wm_base: wayland_protocols::xdg::shell::client::xdg_wm_base::XdgWmBase =
+    let wm_base: atomos_wayland_protocols::xdg_shell::client::xdg_wm_base::XdgWmBase =
         world.bind("xdg_wm_base", 6);
     let handle = world.handle();
     let positioner = wm_base.create_positioner(&handle, ());

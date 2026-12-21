@@ -23,9 +23,9 @@ use atomos_wayland::compositor::{Role, parent, role, surface_tree, with_state};
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland::seat::{AxisFrame, CursorImage};
 use atomos_wayland::serial::Serial;
+use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use wayland_server::Resource;
 use wayland_server::backend::{ClientId, ObjectId};
-use wayland_server::protocol::wl_surface::WlSurface;
 
 use super::{Desktop, Press};
 use crate::cursor;

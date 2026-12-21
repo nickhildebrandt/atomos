@@ -11,13 +11,13 @@
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
-use wayland_protocols::xdg::shell::server::xdg_popup::XdgPopup;
-use wayland_protocols::xdg::shell::server::xdg_positioner::XdgPositioner;
-use wayland_protocols::xdg::shell::server::xdg_surface::{self, XdgSurface};
-use wayland_protocols::xdg::shell::server::xdg_toplevel::XdgToplevel;
-use wayland_protocols::xdg::shell::server::xdg_wm_base::{self, XdgWmBase};
+use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
+use atomos_wayland_protocols::xdg_shell::server::xdg_popup::XdgPopup;
+use atomos_wayland_protocols::xdg_shell::server::xdg_positioner::XdgPositioner;
+use atomos_wayland_protocols::xdg_shell::server::xdg_surface::{self, XdgSurface};
+use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel::XdgToplevel;
+use atomos_wayland_protocols::xdg_shell::server::xdg_wm_base::{self, XdgWmBase};
 use wayland_server::backend::ClientId;
-use wayland_server::protocol::wl_surface::WlSurface;
 use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, New, Resource};
 
 use crate::compositor::{Role, give_role, with_inner};
@@ -143,8 +143,8 @@ fn requested<D>(
         xdg_surface::Request::AckConfigure { serial } => {
             acknowledge(&role, xdg_surface, Serial::from(serial));
         }
-        _ => {
-            // Destroy: only once the role object is gone.
+        xdg_surface::Request::Destroy => {
+            // Only once the role object is gone.
             let role_alive = match &locked(&role.inner).kind {
                 Kind::Toplevel(toplevel) => toplevel.resource.is_some(),
                 Kind::Popup(popup) => popup.resource.is_some(),

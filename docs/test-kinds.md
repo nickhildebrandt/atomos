@@ -90,6 +90,8 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-version | yes | no -- three constants and a line, held by its unit tests and by every program's own test of what it says to `--version` | no -- reads nothing; the revision stated is read by `atomos-revision`, which has them | no -- reads nothing |
 | atomos-wake | yes | yes | yes | yes |
 | atomos-wayland | yes | yes | yes | yes |
+| atomos-wayland-protocols | no -- its source is generated code alone, held byte for byte to the generator by the contract stage, whose unit tests are the scanner's | yes | no -- what varies is the XML, which the scanner's property tests and fuzz target hold | no -- its readers take messages wayland-backend has already read by the interface's table, every argument of the kind it names; the compositor's protocol tests drive them over a socket pair, and the generator's reader is fuzzed (`read_wayland_protocol`) |
+| atomos-wayland-scanner | yes | yes | yes | yes |
 | atomos-world | yes | no -- one format, held by its unit tests and by both its readers' tests of what the build writes | yes | yes |
 | atomos-xtask | yes | yes | yes | no -- reads only the repository's own manual and the grammar compiled into it, never what a user hands it; its readers are held by property tests |
 | atomos-yaml | yes | yes | yes | yes |

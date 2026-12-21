@@ -20,14 +20,16 @@ use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::geometry::Point;
 use atomos_wayland::seat::{AxisFrame, AxisValue};
+use atomos_wayland_protocols::wayland::server::wl_pointer::AxisSource;
+use atomos_wayland_protocols::xdg_shell::client::{
+    xdg_popup, xdg_positioner, xdg_surface, xdg_wm_base,
+};
 use calloop::EventLoop;
 use wayland_client::Proxy as _;
 use wayland_client::protocol::wl_compositor;
 use wayland_client::protocol::wl_surface::WlSurface;
-use wayland_protocols::xdg::shell::client::{xdg_popup, xdg_positioner, xdg_surface, xdg_wm_base};
 use wayland_server::Resource as _;
 use wayland_server::backend::ObjectId;
-use wayland_server::protocol::wl_pointer::AxisSource;
 
 use common::devices::{FakeDevices, Queued};
 use common::keyboard::{de, us};
@@ -673,10 +675,10 @@ fn a_window_follows_the_pointer_for_its_client_s_press_and_with_super() {
     world.button(BTN_LEFT, true);
     let serial = world.told.pressed.expect("the press told");
     // Another serial than the press's is not followed.
-    window.toplevel._move(&seated.seat, serial.wrapping_add(1));
+    window.toplevel.move_(&seated.seat, serial.wrapping_add(1));
     world.point(71.0, 50.0);
     assert_eq!(location(&world, &window), Some((60, 40)));
-    window.toplevel._move(&seated.seat, serial);
+    window.toplevel.move_(&seated.seat, serial);
     world.told.take_heard();
     world.pump();
     assert_eq!(
@@ -711,7 +713,7 @@ fn a_window_follows_the_pointer_for_its_client_s_press_and_with_super() {
         ]
     );
     // Let go, the press is no longer held: no move.
-    window.toplevel._move(&seated.seat, serial);
+    window.toplevel.move_(&seated.seat, serial);
     world.pump();
     world.point(90.0, 60.0);
     assert_eq!(location(&world, &window), Some((70, 45)));
@@ -1664,11 +1666,11 @@ fn a_move_ends_where_its_window_goes_and_waits_for_no_repick() {
     world.button(BTN_LEFT, true);
     let serial = world.told.pressed.expect("the press told");
     // A window not shown does not follow, for a press its client was told.
-    hidden.toplevel._move(&seated.seat, serial);
+    hidden.toplevel.move_(&seated.seat, serial);
     world.pump();
     world.point(75.0, 55.0);
     assert_eq!(location(&world, &window), Some((60, 40)));
-    window.toplevel._move(&seated.seat, serial);
+    window.toplevel.move_(&seated.seat, serial);
     world.pump();
     // A commit while it moves changes nothing under the pointer.
     drawn(&mut world, &window.surface);

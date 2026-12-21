@@ -1,0 +1,5 @@
+<protocol name="p">
+  <interface name="i" version="1">
+    <description summary="s">a&#13;b</description>
+  </interface>
+</protocol>

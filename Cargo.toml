@@ -1,4 +1,4 @@
-# The seventy-four crates of CONTRIBUTING.md §5, each added deliberately and
+# The seventy-six crates of CONTRIBUTING.md §5, each added deliberately and
 # with its reason written down. Cutting a grown monolith into crates afterwards
 # does not work: by the time you try, everything depends on everything.
 
@@ -62,6 +62,8 @@ members = [
     "crates/atomos-archive-manager",
     "crates/atomos-graphics",
     "crates/atomos-wayland",
+    "crates/atomos-wayland-protocols",
+    "crates/atomos-wayland-scanner",
     "crates/atomos-compositor",
     "crates/atomos-cyclonedx",
     "crates/atomos-textdomain",
@@ -179,7 +181,14 @@ mdbook-driver = { version = "0.5.4", features = ["search"] }
 mdbook-markdown = "0.5.4"
 mdbook-preprocessor = "0.5.4"
 openssl = "0.10.81"
+# The generated Wayland protocol code formatted as a library, not by a
+# program (atomos-wayland-scanner, roadmap M22.74).
+prettyplease = "0.3.0"
+proc-macro2 = "1.0.107"
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }
+# A Wayland protocol's XML, read by atomos-wayland-scanner (roadmap M22.74).
+quick-xml = "0.41.0"
+quote = "1.0.47"
 pulldown-cmark = { version = "0.13.6", default-features = false }
 roff = "1.1.1"
 # rustix is no member's dependency (decision 0125): Wayland, calloop,
@@ -203,10 +212,12 @@ tracing-subscriber = { version = "0.3.23", default-features = false }
 # place's name with (decision 0108).
 unicode-normalization = { version = "0.1.26", default-features = false, features = ["std"] }
 ureq = { version = "3.4.2", default-features = false }
-# A Wayland client, for the compositor's tests alone (decision 0112).
+# The wire's types the generated protocol code is written in, for a server
+# and a client alike (atomos-wayland-protocols, roadmap M22.74).
+wayland-backend = "0.3.17"
+# A Wayland client: the core protocol's client side, which the generated
+# client code builds on, and the compositor's tests (decision 0112).
 wayland-client = "0.31.15"
-# The protocols beyond the core the compositor serves (decision 0112).
-wayland-protocols = { version = "0.32.13", default-features = false, features = ["server"] }
 # The Wayland server on the pure-Rust backend (decision 0112; desktop-quality
 # ST-8: no libwayland).
 wayland-server = "0.31.14"
@@ -286,6 +297,8 @@ atomos-vault = { path = "crates/atomos-vault", version = "0.1.0" }
 atomos-version = { path = "crates/atomos-version", version = "0.1.0" }
 atomos-wake = { path = "crates/atomos-wake", version = "0.1.0" }
 atomos-wayland = { path = "crates/atomos-wayland", version = "0.1.0" }
+atomos-wayland-protocols = { path = "crates/atomos-wayland-protocols", version = "0.1.0", default-features = false }
+atomos-wayland-scanner = { path = "crates/atomos-wayland-scanner", version = "0.1.0" }
 atomos-world = { path = "crates/atomos-world", version = "0.1.0" }
 
 # Lints live here so that a crate cannot quietly opt out of them. Each crate

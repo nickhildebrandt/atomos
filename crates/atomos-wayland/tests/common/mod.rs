@@ -20,6 +20,12 @@ use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 
 use atomos_syscall::fs::MemfdFlags;
+use atomos_wayland::compositor;
+use atomos_wayland_protocols::xdg_shell::client::xdg_popup::XdgPopup;
+use atomos_wayland_protocols::xdg_shell::client::xdg_positioner::XdgPositioner;
+use atomos_wayland_protocols::xdg_shell::client::xdg_surface::XdgSurface;
+use atomos_wayland_protocols::xdg_shell::client::xdg_toplevel::XdgToplevel;
+use atomos_wayland_protocols::xdg_shell::client::xdg_wm_base::XdgWmBase;
 use wayland_client::backend::ObjectId;
 use wayland_client::backend::protocol::{Argument, Message, ProtocolError};
 use wayland_client::protocol::wl_buffer::WlBuffer;
@@ -35,11 +41,6 @@ use wayland_client::protocol::wl_subcompositor::WlSubcompositor;
 use wayland_client::protocol::wl_subsurface::WlSubsurface;
 use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle};
-use wayland_protocols::xdg::shell::client::xdg_popup::XdgPopup;
-use wayland_protocols::xdg::shell::client::xdg_positioner::XdgPositioner;
-use wayland_protocols::xdg::shell::client::xdg_surface::XdgSurface;
-use wayland_protocols::xdg::shell::client::xdg_toplevel::XdgToplevel;
-use wayland_protocols::xdg::shell::client::xdg_wm_base::XdgWmBase;
 use wayland_server::{Client, Display, DisplayHandle, Resource};
 
 use client::{Event, Heard};
@@ -112,7 +113,7 @@ pub(crate) struct Seated {
     pub(crate) neighbour: Neighbour,
     pub(crate) surface: WlSurface,
     /// The surface, as the server holds it.
-    pub(crate) surface_on_server: wayland_server::protocol::wl_surface::WlSurface,
+    pub(crate) surface_on_server: atomos_wayland_protocols::wayland::server::wl_surface::WlSurface,
     pub(crate) keyboard: WlKeyboard,
     pub(crate) pointer: WlPointer,
 }
@@ -196,7 +197,7 @@ impl<S: Served> World<S> {
             &mut queue,
             &mut heard,
         );
-        let compositor = bound(&heard, &registry, &handle, 6);
+        let compositor = bound(&heard, &registry, &handle, compositor::COMPOSITOR_VERSION);
         let subcompositor = bound(&heard, &registry, &handle, 1);
         let shm = bound(&heard, &registry, &handle, 2);
         let wm_base = bound(&heard, &registry, &handle, 6);
@@ -284,7 +285,12 @@ impl<S: Served> World<S> {
         let handle = neighbour.queue.handle();
         let registry = neighbour.connection.display().get_registry(&handle, ());
         self.neighbour_heard(&mut neighbour);
-        let compositor: WlCompositor = bound(&neighbour.heard, &registry, &handle, 6);
+        let compositor: WlCompositor = bound(
+            &neighbour.heard,
+            &registry,
+            &handle,
+            compositor::COMPOSITOR_VERSION,
+        );
         let seat: WlSeat = bound(&neighbour.heard, &registry, &handle, 9);
         let surface = compositor.create_surface(&handle, ());
         let keyboard = seat.get_keyboard(&handle, ());

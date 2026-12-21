@@ -29,11 +29,13 @@
 
 use std::sync::Mutex;
 
+use atomos_wayland_protocols::wayland::server::wl_data_device::{self, WlDataDevice};
+use atomos_wayland_protocols::wayland::server::wl_data_device_manager::{
+    self, DndAction, WlDataDeviceManager,
+};
+use atomos_wayland_protocols::wayland::server::wl_data_source::{self, WlDataSource};
+use atomos_wayland_protocols::wayland::server::wl_seat::WlSeat;
 use wayland_server::backend::GlobalId;
-use wayland_server::protocol::wl_data_device::{self, WlDataDevice};
-use wayland_server::protocol::wl_data_device_manager::{self, DndAction, WlDataDeviceManager};
-use wayland_server::protocol::wl_data_source::{self, WlDataSource};
-use wayland_server::protocol::wl_seat::WlSeat;
 use wayland_server::{
     Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource, WEnum,
 };
@@ -42,9 +44,9 @@ use crate::compositor::exhausted;
 use crate::locking::locked;
 use crate::quota;
 
-/// The version of `wl_data_device_manager` served: 3, with drag-and-drop
-/// actions.
-pub const DATA_DEVICE_MANAGER_VERSION: u32 = 3;
+/// The version of `wl_data_device_manager` served: 4, with drag-and-drop
+/// actions and the manager's release.
+pub const DATA_DEVICE_MANAGER_VERSION: u32 = 4;
 
 /// The `wl_data_device_manager` global.
 #[derive(Debug)]
@@ -162,9 +164,8 @@ where
             wl_data_device_manager::Request::GetDataDevice { id, seat } => {
                 data_init.init(id, DataDeviceData { seat });
             }
-            // The protocol's two requests are matched; the enumeration is
-            // open to what a newer one may add.
-            _ => {}
+            // The destructor: the backend forgets the object.
+            wl_data_device_manager::Request::Release => {}
         }
     }
 }
@@ -218,8 +219,8 @@ where
                     ),
                 }
             }
-            // Destroy: what the source said goes with it.
-            _ => {}
+            // What the source said goes with it.
+            wl_data_source::Request::Destroy => {}
         }
     }
 }
@@ -264,9 +265,9 @@ fn is_drag_source(source: &WlDataSource) -> bool {
 #[macro_export]
 macro_rules! delegate_data_device {
     ($state:ty) => {
-        wayland_server::delegate_global_dispatch!($state: [wayland_server::protocol::wl_data_device_manager::WlDataDeviceManager: ()] => $crate::data_device::DataDeviceState);
-        wayland_server::delegate_dispatch!($state: [wayland_server::protocol::wl_data_device_manager::WlDataDeviceManager: ()] => $crate::data_device::DataDeviceState);
-        wayland_server::delegate_dispatch!($state: [wayland_server::protocol::wl_data_source::WlDataSource: $crate::data_device::DataSourceData] => $crate::data_device::DataDeviceState);
-        wayland_server::delegate_dispatch!($state: [wayland_server::protocol::wl_data_device::WlDataDevice: $crate::data_device::DataDeviceData] => $crate::data_device::DataDeviceState);
+        wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_data_device_manager::WlDataDeviceManager: ()] => $crate::data_device::DataDeviceState);
+        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_data_device_manager::WlDataDeviceManager: ()] => $crate::data_device::DataDeviceState);
+        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_data_source::WlDataSource: $crate::data_device::DataSourceData] => $crate::data_device::DataDeviceState);
+        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_data_device::WlDataDevice: $crate::data_device::DataDeviceData] => $crate::data_device::DataDeviceState);
     };
 }

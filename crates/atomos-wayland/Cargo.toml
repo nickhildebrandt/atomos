@@ -17,22 +17,24 @@ atomos-journal = { workspace = true }
 # lowered so that accept(2) fails as a client that filled the
 # compositor's descriptors makes it fail.
 atomos-syscall = { workspace = true }
+# The protocols' server side, generated from their XML and checked in
+# (roadmap M22.74).
+atomos-wayland-protocols = { workspace = true, features = ["server"] }
 calloop = { workspace = true }
 thiserror = { workspace = true }
-wayland-protocols = { workspace = true }
 wayland-server = { workspace = true }
 
 [dev-dependencies]
 # How long a test waits for the event loop: one of the named categories
 # (§5d rule 35).
 atomos-testkit = { workspace = true }
+# xdg-shell's client side, for the tests' client.
+atomos-wayland-protocols = { workspace = true, features = ["client"] }
 proptest = { workspace = true }
 tempfile = { workspace = true }
 # The client side of the tests: a client speaking to the server over a
 # socket pair, as a real one would.
 wayland-client = { workspace = true }
-# xdg-shell's client side, for the tests' client.
-wayland-protocols = { workspace = true, features = ["client"] }
 
 [lints]
 workspace = true

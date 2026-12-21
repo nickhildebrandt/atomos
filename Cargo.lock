@@ -325,6 +325,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-testkit",
  "atomos-wayland",
+ "atomos-wayland-protocols",
  "calloop",
  "gtk4",
  "input",
@@ -333,7 +334,6 @@ dependencies = [
  "tempfile",
  "thiserror",
  "wayland-client",
- "wayland-protocols",
  "wayland-server",
  "xcursor",
  "xkbcommon",
@@ -1205,13 +1205,43 @@ dependencies = [
  "atomos-journal",
  "atomos-syscall",
  "atomos-testkit",
+ "atomos-wayland-protocols",
  "calloop",
  "proptest",
  "tempfile",
  "thiserror",
  "wayland-client",
- "wayland-protocols",
  "wayland-server",
+]
+
+[[package]]
+name = "atomos-wayland-protocols"
+version = "0.1.0"
+dependencies = [
+ "atomos-journal",
+ "atomos-wayland-scanner",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-server",
+]
+
+[[package]]
+name = "atomos-wayland-scanner"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-journal",
+ "atomos-yaml",
+ "hex",
+ "prettyplease",
+ "proc-macro2",
+ "proptest",
+ "quick-xml",
+ "quote",
+ "serde",
+ "syn 3.0.10",
+ "tempfile",
+ "thiserror",
 ]
 
 [[package]]
@@ -1226,6 +1256,7 @@ dependencies = [
 name = "atomos-xtask"
 version = "0.1.0"
 dependencies = [
+ "atomos-archive",
  "atomos-cli",
  "atomos-config",
  "atomos-cryptography",
@@ -1239,17 +1270,20 @@ dependencies = [
  "atomos-output",
  "atomos-removal",
  "atomos-testkit",
+ "atomos-wayland-scanner",
  "atomos-yaml",
  "clap",
  "flate2",
  "hex",
  "html5ever",
  "image-webp",
+ "liblzma",
  "mdbook-driver",
  "mdbook-markdown",
  "mdbook-preprocessor",
  "proptest",
  "serde",
+ "serde_json",
  "tempfile",
  "thiserror",
 ]
@@ -3110,6 +3144,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "925383efa346730478fb4838dbe9137d2a47675ad789c546d150a6e1dd4ab31c"
 
 [[package]]
+name = "prettyplease"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2bfe0f4c752e450fc2faf62654f1c134747922825d5b04ca717b8874f41a40c0"
+dependencies = [
+ "proc-macro2",
+ "syn 3.0.10",
+]
+
+[[package]]
 name = "proc-macro-crate"
 version = "3.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3818,19 +3862,6 @@ dependencies = [
  "rustix",
  "wayland-backend",
  "wayland-scanner",
-]
-
-[[package]]
-name = "wayland-protocols"
-version = "0.32.13"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "23d0c813de3daa2ed6520af85a3bd49b0e722a3078506899aa9686fea58dc4b6"
-dependencies = [
- "bitflags",
- "wayland-backend",
- "wayland-client",
- "wayland-scanner",
- "wayland-server",
 ]
 
 [[package]]

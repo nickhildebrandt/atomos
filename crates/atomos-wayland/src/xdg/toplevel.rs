@@ -9,9 +9,9 @@
 
 use std::sync::Arc;
 
-use wayland_protocols::xdg::shell::server::xdg_toplevel::{self, XdgToplevel};
+use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
+use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel::{self, XdgToplevel};
 use wayland_server::backend::ClientId;
-use wayland_server::protocol::wl_surface::WlSurface;
 use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, Resource, WEnum};
 
 use crate::compositor::with_inner;
@@ -118,8 +118,8 @@ where
             xdg_toplevel::Request::SetFullscreen { .. } => WindowRequest::Fullscreen,
             xdg_toplevel::Request::UnsetFullscreen => WindowRequest::Unfullscreen,
             xdg_toplevel::Request::SetMinimized => WindowRequest::Minimise,
-            // Destroy: the destructor below does the work.
-            _ => return,
+            // The destructor below does the work.
+            xdg_toplevel::Request::Destroy => return,
         };
         let handle = data.handle(state.xdg_shell_state());
         state.window_request(handle, window_request);
@@ -175,8 +175,8 @@ fn would_loop(window: &WlSurface, parent: &WlSurface) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
     use wayland_server::backend::ObjectId;
-    use wayland_server::protocol::wl_surface::WlSurface;
     use wayland_server::{Display, Resource};
 
     use crate::xdg::ToplevelData;

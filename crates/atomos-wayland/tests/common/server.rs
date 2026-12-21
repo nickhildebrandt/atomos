@@ -16,10 +16,10 @@ use atomos_wayland::shm::ShmState;
 use atomos_wayland::xdg::{
     PopupSurface, ToplevelSurface, WindowRequest, XdgShellHandler, XdgShellState,
 };
+use atomos_wayland_protocols::wayland::server::wl_data_source::WlDataSource;
+use atomos_wayland_protocols::wayland::server::wl_seat::WlSeat;
+use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use wayland_server::backend::{ClientData, ClientId, DisconnectReason};
-use wayland_server::protocol::wl_data_source::WlDataSource;
-use wayland_server::protocol::wl_seat::WlSeat;
-use wayland_server::protocol::wl_surface::WlSurface;
 use wayland_server::{DisplayHandle, GlobalDispatch};
 
 /// The keymap of the tests' seat: a text no client of the tests compiles,

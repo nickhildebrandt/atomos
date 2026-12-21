@@ -40,8 +40,8 @@ use std::sync::Arc;
 use atomos_graphics::{Format, Rect, Renderer, Texture};
 use atomos_journal::Priority;
 use atomos_wayland::compositor::{
-    BufferAssignment, CompositorHandler, CompositorState, Damage, Role, layers, role, surface_tree,
-    with_state,
+    Attached, BufferAssignment, CompositorHandler, CompositorState, Damage, Role, layers, role,
+    surface_tree, with_state,
 };
 use atomos_wayland::data_device::{DataDeviceHandler, DataDeviceState};
 use atomos_wayland::geometry::{Buffer, Logical, Point, Rectangle, Size};
@@ -56,10 +56,10 @@ use atomos_wayland::{
     delegate_compositor, delegate_data_device, delegate_output, delegate_seat, delegate_shm,
     delegate_xdg_shell,
 };
+use atomos_wayland_protocols::wayland::server::wl_buffer::WlBuffer;
+use atomos_wayland_protocols::wayland::server::wl_callback::WlCallback;
+use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use wayland_server::backend::{ClientId, ObjectId};
-use wayland_server::protocol::wl_buffer::WlBuffer;
-use wayland_server::protocol::wl_callback::WlCallback;
-use wayland_server::protocol::wl_surface::WlSurface;
 use wayland_server::{DisplayHandle, Resource};
 
 use crate::cursor;
@@ -124,7 +124,9 @@ pub struct Window {
 /// damage since the last read, and the texture the frame draws.
 #[derive(Debug, Default)]
 struct Content {
-    pending: Option<WlBuffer>,
+    /// The buffer its last commit attached, not yet read, with the
+    /// commit's release callbacks.
+    pending: Option<Attached>,
     damage: Option<Rectangle<Buffer>>,
     texture: Option<Texture>,
     size: Size<Buffer>,
@@ -353,7 +355,14 @@ impl Desktop {
             // The pointer picks by what is drawn: a surface's new size is
             // under it from this frame on.
             self.pointer.stale = true;
-            match refresh(renderer, content, &buffer, damage, &mut rows, holding) {
+            match refresh(
+                renderer,
+                content,
+                buffer.buffer(),
+                damage,
+                &mut rows,
+                holding,
+            ) {
                 Ok(()) => content.refused = None,
                 Err(why) => {
                     let line = format!("a surface's buffer was not shown: {why}");
@@ -665,9 +674,10 @@ impl CompositorHandler for Desktop {
     fn commit(&mut self, surface: &WlSurface) {
         // A surface is always the compositor's own here: the module calls
         // this for its own surfaces alone.
-        let (buffer, damage, scale, mut callbacks) = with_state(surface, |state| {
+        let (buffer, releases, damage, scale, mut callbacks) = with_state(surface, |state| {
             (
                 state.buffer.take(),
+                mem::take(&mut state.release_callbacks),
                 mem::take(&mut state.damage),
                 state.buffer_scale,
                 mem::take(&mut state.frame_callbacks),
@@ -718,12 +728,12 @@ impl CompositorHandler for Desktop {
                     Some(Rectangle::from_size(size))
                 };
                 content.size = size;
-                if let Some(replaced) = content.pending.replace(buffer.clone())
-                    && replaced != buffer
-                {
-                    // Never read: its client may reuse it.
-                    replaced.release();
+                // Never read for its commit: done with, and released where
+                // this commit attached another buffer.
+                if let Some(replaced) = content.pending.take() {
+                    replaced.superseded_by(Some(&buffer));
                 }
+                content.pending = Some(Attached::new(buffer, releases));
                 self.damaged = true;
             }
             Some(BufferAssignment::Removed) => {

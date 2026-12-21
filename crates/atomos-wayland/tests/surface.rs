@@ -7,18 +7,18 @@
 mod common;
 
 use atomos_wayland::compositor::{
-    self, BufferAssignment, Damage, Operation, Region, Role, RoleTaken, SurfaceState,
+    self, Attached, BufferAssignment, Damage, Operation, Region, Role, RoleTaken, SurfaceState,
 };
 use atomos_wayland::geometry::{Buffer, Logical, Point, Rectangle, Size, Transform};
 use atomos_wayland::quota;
+use atomos_wayland_protocols::wayland::server::wl_buffer::WlBuffer;
+use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use wayland_client::Proxy;
 use wayland_client::backend::protocol::Argument;
 use wayland_client::protocol::wl_compositor::WlCompositor;
 use wayland_client::protocol::wl_output;
 use wayland_server::Resource;
 use wayland_server::backend::ObjectId;
-use wayland_server::protocol::wl_buffer::WlBuffer;
-use wayland_server::protocol::wl_surface::WlSurface;
 
 use common::World;
 use common::client::Event;
@@ -31,6 +31,9 @@ const SET_BUFFER_TRANSFORM: u16 = 7;
 const INVALID_SCALE: u32 = 0;
 const INVALID_TRANSFORM: u32 = 1;
 const INVALID_OFFSET: u32 = 3;
+
+/// `wl_surface.error.no_buffer`.
+const NO_BUFFER: u32 = 5;
 
 /// `wl_display.error.no_memory`.
 const NO_MEMORY: u32 = 2;
@@ -334,6 +337,152 @@ fn a_buffer_replaced_before_the_compositor_took_it_is_released() {
     surface.attach(Some(&first), 0, 0);
     surface.commit();
     assert_eq!(world.heard().len(), 0);
+}
+
+/// What the compositor takes of `surface`'s current state: the buffer its
+/// commit attached, with the commit's release callbacks.
+fn taken(world: &World, surface: &wayland_client::protocol::wl_surface::WlSurface) -> Attached {
+    let held: WlSurface = world.on_server(surface);
+    let (buffer, releases) = compositor::with_state(&held, |state| {
+        (
+            state.buffer.take(),
+            std::mem::take(&mut state.release_callbacks),
+        )
+    })
+    .expect("a surface of the crate's");
+    match buffer {
+        Some(BufferAssignment::New(buffer)) => Attached::new(buffer, releases),
+        other => panic!("no buffer attached: {other:?}"),
+    }
+}
+
+#[test]
+fn a_release_callback_is_answered_when_the_compositor_is_done_with_its_buffer() {
+    let mut world = World::new();
+    let surface = world.surface();
+    let buffer = world.buffer(4, 4);
+    surface.attach(Some(&buffer), 0, 0);
+    let callback = surface.get_release(&world.queue(), ());
+    surface.commit();
+    world.pump();
+    let attached = taken(&world, &surface);
+    assert_eq!(attached.buffer(), &world.on_server::<WlBuffer>(&buffer));
+    assert_eq!(world.heard().len(), 0, "held until the compositor is done");
+    attached.release();
+    let heard = world.heard();
+    assert!(
+        matches!(
+            heard.as_slice(),
+            [Event::Release(released), Event::Done(answered, 0)]
+                if *released == buffer.id() && *answered == callback.id()
+        ),
+        "{heard:?}"
+    );
+    world.assert_served();
+}
+
+#[test]
+fn a_commit_superseded_answers_its_release_callbacks_and_keeps_a_buffer_still_attached() {
+    let mut world = World::new();
+    let surface = world.surface();
+    let buffer = world.buffer(4, 4);
+    surface.attach(Some(&buffer), 0, 0);
+    let first = surface.get_release(&world.queue(), ());
+    surface.commit();
+    // The same buffer again: the first commit is done with it, the second
+    // still holds it.
+    surface.attach(Some(&buffer), 0, 0);
+    let second = surface.get_release(&world.queue(), ());
+    surface.commit();
+    let heard = world.heard();
+    assert!(
+        matches!(heard.as_slice(), [Event::Done(answered, 0)] if *answered == first.id()),
+        "{heard:?}"
+    );
+    // Another buffer: the first is released, with the second commit's
+    // callback.
+    let other = world.buffer(4, 4);
+    surface.attach(Some(&other), 0, 0);
+    surface.commit();
+    let heard = world.heard();
+    assert!(
+        matches!(
+            heard.as_slice(),
+            [Event::Release(released), Event::Done(answered, 0)]
+                if *released == buffer.id() && *answered == second.id()
+        ),
+        "{heard:?}"
+    );
+    // The buffer taken away: the other released, with no callback asked.
+    surface.attach(None, 0, 0);
+    surface.commit();
+    let heard = world.heard();
+    assert!(
+        matches!(heard.as_slice(), [Event::Release(released)] if *released == other.id()),
+        "{heard:?}"
+    );
+    // And the compositor's own: a later commit of the buffer it holds
+    // answers the earlier commit's callbacks alone.
+    surface.attach(Some(&buffer), 0, 0);
+    let held = surface.get_release(&world.queue(), ());
+    surface.commit();
+    world.pump();
+    taken(&world, &surface).superseded_by(Some(&world.on_server::<WlBuffer>(&buffer)));
+    let heard = world.heard();
+    assert!(
+        matches!(heard.as_slice(), [Event::Done(answered, 0)] if *answered == held.id()),
+        "{heard:?}"
+    );
+    world.assert_served();
+}
+
+#[test]
+fn a_release_callback_with_no_buffer_attached_is_no_buffer() {
+    let mut world = World::new();
+    let surface = world.surface();
+    let _ = surface.get_release(&world.queue(), ());
+    surface.commit();
+    world.assert_refused("wl_surface", NO_BUFFER);
+    // Nothing attached is no buffer either.
+    let mut world = World::new();
+    let surface = world.surface();
+    surface.attach(None, 0, 0);
+    let _ = surface.get_release(&world.queue(), ());
+    surface.commit();
+    world.assert_refused("wl_surface", NO_BUFFER);
+}
+
+#[test]
+fn more_release_callbacks_than_the_bound_end_the_client_with_no_memory() {
+    let mut world = World::new();
+    let surface = world.surface();
+    for _ in 0..quota::RELEASE_CALLBACKS {
+        let _ = surface.get_release(&world.queue(), ());
+    }
+    world.assert_served();
+    let _ = surface.get_release(&world.queue(), ());
+    let message = world.assert_refused("wl_display", NO_MEMORY);
+    assert_eq!(
+        message,
+        "a surface may ask for 64 release callbacks in one commit"
+    );
+}
+
+#[test]
+fn a_released_compositor_is_forgotten_and_what_it_made_lives_on() {
+    let mut world = World::new();
+    let compositor: WlCompositor = world.bind(compositor::COMPOSITOR_VERSION);
+    let surface = compositor.create_surface(&world.queue(), ());
+    compositor.release();
+    let buffer = world.buffer(4, 4);
+    surface.attach(Some(&buffer), 0, 0);
+    surface.commit();
+    world.pump();
+    assert_eq!(
+        current(&world, &surface).buffer,
+        Some(BufferAssignment::New(world.on_server(&buffer)))
+    );
+    world.assert_served();
 }
 
 #[test]
