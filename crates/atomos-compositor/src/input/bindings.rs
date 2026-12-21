@@ -11,8 +11,20 @@
 //! | Alt+`Above_Tab`, Super+`Above_Tab` | switch between one application's windows | `switch-group` |
 //! | Alt+Escape | raise the next window at once | `cycle-windows` |
 //! | Ctrl+Alt+F1 to F12 | switch to that virtual terminal | `switch-to-session-1` to `-12` |
+//! | Super+Up | maximise | `maximize` |
+//! | Super+Down, Alt+F5 | float again | `unmaximize` |
+//! | Alt+F10 | maximise, or float again | `toggle-maximized` |
+//! | Super+Left, Super+Right | tile to that half, or float again | `toggle-tiled-left`, `-right` |
+//! | Super+H | minimise | `minimize` |
+//! | Alt+F4 | close | `close` |
+//! | Super+Page Up, Super+Alt+Left, Ctrl+Alt+Left | the workspace to the left | `switch-to-workspace-left` |
+//! | Super+Page Down, Super+Alt+Right, Ctrl+Alt+Right | the workspace to the right | `switch-to-workspace-right` |
+//! | Super+Home, Super+End | the first workspace, the last | `switch-to-workspace-1`, `-last` |
+//! | each of these with Shift | move the window there, and follow it | `move-to-workspace-*` |
 //!
-//! Each with Shift goes the other way. A binding is named by the key's
+//! The switchers' keys with Shift go the other way. The Super key pressed
+//! and let go alone opens or leaves the activities overview (`overlay-key`);
+//! that is read by the input, not here, as no binding is a modifier alone. A binding is named by the key's
 //! symbol at its first level, and `Above_Tab` by the key above Tab, whatever
 //! its symbol in the layout, as Mutter resolves it.
 //!
@@ -25,6 +37,7 @@
 use xkbcommon::xkb::{self, Keysym};
 
 use super::keyboard::Held;
+use crate::desktop::Side;
 
 /// The kernel's number of the key above Tab (`KEY_GRAVE`): GNOME's
 /// `Above_Tab`.
@@ -50,6 +63,46 @@ pub enum Action {
     },
     /// Switches to the virtual terminal of this number.
     SwitchToTerminal(u32),
+    /// Acts on the focused window.
+    Window(WindowAction),
+    /// Shows a workspace; with `carry`, the focused window is moved there
+    /// first.
+    Workspace {
+        /// Which.
+        to: WorkspaceTarget,
+        /// Whether the focused window goes along.
+        carry: bool,
+    },
+}
+
+/// What a binding does to the focused window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WindowAction {
+    /// Maximises it.
+    Maximise,
+    /// Floats it again.
+    Unmaximise,
+    /// Maximises it, or floats it again.
+    ToggleMaximised,
+    /// Tiles it to a half, or floats it again where it is tiled there.
+    ToggleTiled(Side),
+    /// Minimises it.
+    Minimise,
+    /// Asks its client to close it.
+    Close,
+}
+
+/// A workspace a key goes to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkspaceTarget {
+    /// The one to the left of the one shown.
+    Left,
+    /// The one to the right.
+    Right,
+    /// The first.
+    First,
+    /// The last, the empty one.
+    Last,
 }
 
 /// The binding the key `code`, whose symbol at its first level is
@@ -75,14 +128,51 @@ pub fn binding(code: u32, symbol: Keysym, held: Held) -> Option<Action> {
     {
         return Some(Action::SwitchToTerminal(raw - xkb::keysyms::KEY_F1 + 1));
     }
-    None
+    window_binding(raw, held).or_else(|| workspace_binding(raw, held))
+}
+
+/// The bindings on the focused window.
+fn window_binding(raw: u32, held: Held) -> Option<Action> {
+    let super_alone = held.logo && !held.alt && !held.control && !held.shift;
+    let alt_alone = held.alt && !held.logo && !held.control && !held.shift;
+    let action = match raw {
+        xkb::keysyms::KEY_Up if super_alone => WindowAction::Maximise,
+        xkb::keysyms::KEY_Down if super_alone => WindowAction::Unmaximise,
+        xkb::keysyms::KEY_F5 if alt_alone => WindowAction::Unmaximise,
+        xkb::keysyms::KEY_F10 if alt_alone => WindowAction::ToggleMaximised,
+        xkb::keysyms::KEY_Left if super_alone => WindowAction::ToggleTiled(Side::Left),
+        xkb::keysyms::KEY_Right if super_alone => WindowAction::ToggleTiled(Side::Right),
+        xkb::keysyms::KEY_h if super_alone => WindowAction::Minimise,
+        xkb::keysyms::KEY_F4 if alt_alone => WindowAction::Close,
+        _ => return None,
+    };
+    Some(Action::Window(action))
+}
+
+/// The bindings on the workspaces, with Shift carrying the focused window.
+fn workspace_binding(raw: u32, held: Held) -> Option<Action> {
+    let carry = held.shift;
+    let super_only = held.logo && !held.alt && !held.control;
+    let super_alt = held.logo && held.alt && !held.control;
+    let control_alt = held.control && held.alt && !held.logo;
+    let to = match raw {
+        xkb::keysyms::KEY_Page_Up if super_only => WorkspaceTarget::Left,
+        xkb::keysyms::KEY_Page_Down if super_only => WorkspaceTarget::Right,
+        xkb::keysyms::KEY_Left if super_alt || control_alt => WorkspaceTarget::Left,
+        xkb::keysyms::KEY_Right if super_alt || control_alt => WorkspaceTarget::Right,
+        xkb::keysyms::KEY_Home if super_only => WorkspaceTarget::First,
+        xkb::keysyms::KEY_End if super_only => WorkspaceTarget::Last,
+        _ => return None,
+    };
+    Some(Action::Workspace { to, carry })
 }
 
 #[cfg(test)]
 mod tests {
     use xkbcommon::xkb::{self, Keysym};
 
-    use super::{ABOVE_TAB, Action, binding};
+    use super::{ABOVE_TAB, Action, WindowAction, WorkspaceTarget, binding};
+    use crate::desktop::Side;
     use crate::input::keyboard::Held;
 
     const ALT: Held = Held {
@@ -170,5 +260,109 @@ mod tests {
         };
         assert_eq!(binding(59, symbol(xkb::keysyms::KEY_F1), logo), None);
         assert_eq!(binding(30, symbol(xkb::keysyms::KEY_a), control_alt), None);
+    }
+
+    const SUPER: Held = Held {
+        shift: false,
+        control: false,
+        alt: false,
+        logo: true,
+    };
+
+    #[test]
+    fn super_with_the_arrows_maximises_floats_and_tiles() {
+        let key = |raw| binding(0, symbol(raw), SUPER);
+        assert_eq!(
+            key(xkb::keysyms::KEY_Up),
+            Some(Action::Window(WindowAction::Maximise))
+        );
+        assert_eq!(
+            key(xkb::keysyms::KEY_Down),
+            Some(Action::Window(WindowAction::Unmaximise))
+        );
+        assert_eq!(
+            key(xkb::keysyms::KEY_Left),
+            Some(Action::Window(WindowAction::ToggleTiled(Side::Left)))
+        );
+        assert_eq!(
+            key(xkb::keysyms::KEY_Right),
+            Some(Action::Window(WindowAction::ToggleTiled(Side::Right)))
+        );
+        assert_eq!(
+            key(xkb::keysyms::KEY_h),
+            Some(Action::Window(WindowAction::Minimise))
+        );
+        let alt = |raw| binding(0, symbol(raw), ALT);
+        assert_eq!(
+            alt(xkb::keysyms::KEY_F4),
+            Some(Action::Window(WindowAction::Close))
+        );
+        assert_eq!(
+            alt(xkb::keysyms::KEY_F5),
+            Some(Action::Window(WindowAction::Unmaximise))
+        );
+        assert_eq!(
+            alt(xkb::keysyms::KEY_F10),
+            Some(Action::Window(WindowAction::ToggleMaximised))
+        );
+        // Arrows alone, and Super with Control, are the clients'.
+        assert_eq!(
+            binding(0, symbol(xkb::keysyms::KEY_Up), Held::default()),
+            None
+        );
+        let control = Held {
+            control: true,
+            ..SUPER
+        };
+        assert_eq!(binding(0, symbol(xkb::keysyms::KEY_Up), control), None);
+        assert_eq!(binding(0, symbol(xkb::keysyms::KEY_a), SUPER), None);
+    }
+
+    #[test]
+    fn the_workspace_keys_show_one_and_with_shift_carry_the_window() {
+        let workspace = |to, carry| Some(Action::Workspace { to, carry });
+        assert_eq!(
+            binding(0, symbol(xkb::keysyms::KEY_Page_Up), SUPER),
+            workspace(WorkspaceTarget::Left, false)
+        );
+        assert_eq!(
+            binding(0, symbol(xkb::keysyms::KEY_Page_Down), SUPER),
+            workspace(WorkspaceTarget::Right, false)
+        );
+        assert_eq!(
+            binding(0, symbol(xkb::keysyms::KEY_Home), SUPER),
+            workspace(WorkspaceTarget::First, false)
+        );
+        let shifted = Held {
+            shift: true,
+            ..SUPER
+        };
+        assert_eq!(
+            binding(0, symbol(xkb::keysyms::KEY_End), shifted),
+            workspace(WorkspaceTarget::Last, true)
+        );
+        let control_alt = Held {
+            control: true,
+            ..ALT
+        };
+        assert_eq!(
+            binding(0, symbol(xkb::keysyms::KEY_Left), control_alt),
+            workspace(WorkspaceTarget::Left, false)
+        );
+        let super_alt = Held { alt: true, ..SUPER };
+        assert_eq!(
+            binding(0, symbol(xkb::keysyms::KEY_Right), super_alt),
+            workspace(WorkspaceTarget::Right, false)
+        );
+        // Shift with Super and the arrows carries the window too.
+        let shifted_super_alt = Held {
+            shift: true,
+            ..super_alt
+        };
+        assert_eq!(
+            binding(0, symbol(xkb::keysyms::KEY_Left), shifted_super_alt),
+            workspace(WorkspaceTarget::Left, true)
+        );
+        assert_eq!(binding(0, symbol(xkb::keysyms::KEY_Page_Up), ALT), None);
     }
 }

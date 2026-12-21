@@ -8,11 +8,16 @@
 //! `smart`, gives a Wayland window the focus, since none says when it was
 //! asked for). A window focused is told it is activated, and the one before
 //! it that it no longer is; a window of another client than the one whose
-//! popup holds a grab ends the grab. A window that goes hands the focus to its
-//! parent where that is shown, and to the window used most recently before
-//! it otherwise. The keyboard follows: to the topmost popup holding a grab,
-//! or the active window, or nowhere while the compositor holds it or the
-//! session is away from the front of its seat.
+//! popup holds a grab ends the grab. A window focused on another workspace
+//! shows that workspace, and a minimised one is shown again. A window that
+//! goes, is minimised or is moved to another workspace hands the focus to
+//! its parent where that is shown, and to the window used most recently
+//! before it on the workspace shown otherwise; a workspace shown focuses the
+//! window used most recently on it. The shell's own windows are never
+//! focused this way and are in no list of the recent. The keyboard follows:
+//! to the topmost popup holding a grab, or, while the overview shows, to
+//! the overview's component, or the active window, or nowhere while the
+//! compositor holds it or the session is away from the front of its seat.
 
 use atomos_wayland::seat::Modifiers;
 use wayland_protocols::xdg::shell::server::xdg_toplevel;
@@ -20,7 +25,32 @@ use wayland_server::Resource;
 use wayland_server::backend::ObjectId;
 use wayland_server::protocol::wl_surface::WlSurface;
 
-use super::{Desktop, Press};
+use super::{Desktop, Press, Window, WindowNumber};
+
+/// What is kept of a window no longer shown, to say it went: its surface,
+/// its number, and whether the shell was told of it.
+#[derive(Debug)]
+pub(super) struct Gone {
+    window: ObjectId,
+    number: WindowNumber,
+    told: bool,
+}
+
+impl Gone {
+    /// `window` going: the shell is told it closed, and again of it if it
+    /// is shown again, under the same number; it no longer takes a place
+    /// it was given.
+    pub(super) fn of(window: &mut Window) -> Self {
+        let gone = Self {
+            window: window.toplevel.wl_surface().id(),
+            number: window.number,
+            told: window.told.take().is_some(),
+        };
+        window.pending = None;
+        window.location = None;
+        gone
+    }
+}
 
 impl Desktop {
     /// The window with the focus, by its surface.
@@ -49,8 +79,23 @@ impl Desktop {
         let Some(index) = self.index_of(window) else {
             return;
         };
-        if self.windows[index].location.is_none() {
+        if self.windows[index].location.is_none() || self.windows[index].part.is_some() {
             return;
+        }
+        if self.windows[index].minimised {
+            self.windows[index].minimised = false;
+            self.damaged = true;
+            self.pointer.stale = true;
+        }
+        let workspace = self.windows[index].workspace;
+        if workspace != self.management.workspaces.active() {
+            self.management.workspaces.show(workspace);
+            self.damaged = true;
+            self.pointer.stale = true;
+            // Settling renumbers workspaces, never moves a window in the
+            // stack: `index` is still the window's.
+            self.settle_workspaces();
+            self.lay_out_overview();
         }
         // Another client's window focused ends a grab, as Mutter's focus
         // moving away from the grabbing client does.
@@ -84,6 +129,37 @@ impl Desktop {
             self.tell_activated(window, true);
         }
         self.focus_keyboard();
+        self.tell_focus();
+    }
+
+    /// No window has the focus any more: the one that had it is told it is
+    /// no longer activated.
+    pub(super) fn unfocus(&mut self) {
+        if let Some(old) = self.active.take() {
+            self.tell_activated(&old, false);
+        }
+        self.focus_keyboard();
+        self.tell_focus();
+    }
+
+    /// The window of `window`, which had the focus, no longer shows on the
+    /// workspace shown: the window used most recently before it there has
+    /// the focus, or none.
+    pub(super) fn focus_next_on_workspace(&mut self, window: &ObjectId) {
+        let active = self.management.workspaces.active();
+        let next = self
+            .recent
+            .iter()
+            .filter(|id| *id != window)
+            .find(|id| {
+                self.index_of(id)
+                    .is_some_and(|index| self.windows[index].is_shown_on(active))
+            })
+            .cloned();
+        match next {
+            Some(next) => self.activate(&next),
+            None => self.unfocus(),
+        }
     }
 
     /// Whether the compositor holds the keyboard: while it does, the client
@@ -157,31 +233,48 @@ impl Desktop {
     /// leaves the list of the recent, and where it had the focus, the
     /// focus goes to `parent`, where that is a window shown, or the window
     /// used before it.
-    pub(super) fn window_gone(&mut self, window: &ObjectId, parent: Option<&WlSurface>) {
+    pub(super) fn window_gone(&mut self, gone: &Gone, parent: Option<&WlSurface>) {
+        let window = &gone.window;
         self.dismiss_orphans();
         self.recent.retain(|id| id != window);
         if self.preview.as_ref() == Some(window) {
             self.preview = None;
         }
         self.pointer.stale = true;
+        self.end_grabs_of(window);
+        if gone.told {
+            self.record(super::ShellChange::WindowClosed(gone.number));
+        }
+        self.follow_work_area();
+        self.settle_workspaces();
+        self.lay_out_overview();
+        if self.management.switcher.is_some() {
+            // The switcher's entries without it, the choice kept.
+            let change = self.told_switcher();
+            self.record(change);
+        }
         if self.active.as_ref() != Some(window) {
+            self.focus_keyboard();
             return;
         }
         // Unmapped, it is told it is no longer activated by the configure
-        // of its next initial commit.
+        // of its next initial commit; gone, it is told nothing.
         self.tell_activated(window, false);
         self.active = None;
+        let workspace = self.management.workspaces.active();
         let shown = |id: &ObjectId| {
             self.index_of(id)
-                .is_some_and(|index| self.windows[index].location.is_some())
+                .is_some_and(|index| self.windows[index].is_shown_on(workspace))
         };
         let next = parent
             .map(Resource::id)
             .filter(|id| shown(id))
             .or_else(|| self.recent.iter().find(|id| shown(id)).cloned());
-        match next {
-            Some(next) => self.activate(&next),
-            None => self.focus_keyboard(),
+        if let Some(next) = next {
+            self.activate(&next);
+        } else {
+            self.focus_keyboard();
+            self.tell_focus();
         }
     }
 
@@ -198,6 +291,9 @@ impl Desktop {
                 .find(|popup| popup.grab.is_some() && popup.location.is_some())
                 .map(|popup| popup.popup.wl_surface().clone())
                 .or_else(|| {
+                    if self.management.overview.shown {
+                        return self.overview_surface();
+                    }
                     let index = self.index_of(self.active.as_ref()?)?;
                     Some(self.windows[index].toplevel.wl_surface().clone())
                 })

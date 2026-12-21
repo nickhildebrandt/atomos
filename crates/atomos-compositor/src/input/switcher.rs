@@ -9,8 +9,10 @@
 //! application used before. Each further press moves on, with Shift back;
 //! Escape cancels, and letting go of the modifier commits the choice. The
 //! group switcher does the same over the windows of the focused
-//! application. Until the shell draws the popup, the chosen window is shown
-//! above the others while the switch lasts, so that the choice is seen.
+//! application. The shell's switcher component is told the entries and the
+//! choice and draws the popup; while it is not shown, the chosen window is
+//! shown above the others while the switch lasts, so that the choice is
+//! seen.
 
 /// A choice among entries, one of them chosen.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,6 +49,12 @@ impl<T> Switcher<T> {
     #[must_use]
     pub fn chosen(&self) -> &T {
         &self.entries[self.chosen]
+    }
+
+    /// The entries, and the index of the one chosen.
+    #[must_use]
+    pub fn entries(&self) -> (&[T], usize) {
+        (&self.entries, self.chosen)
     }
 }
 
@@ -106,6 +114,7 @@ mod tests {
     fn the_first_press_chooses_the_application_used_before() {
         let mut switcher = Switcher::start(applications(&windows()), false).expect("a switcher");
         assert_eq!(*switcher.chosen(), 2);
+        assert_eq!(switcher.entries(), (&[1, 2, 4, 5][..], 1));
         switcher.step(false);
         assert_eq!(*switcher.chosen(), 4);
         switcher.step(false);

@@ -9,9 +9,9 @@ frontend (`atomos-wayland`). GNOME is named here as the origin only.
 
 ## Licence
 
-Mutter is licensed GPL-2.0-or-later. Clutter and mtk, the parts ported so
-far, are licensed LGPL-2.0-or-later, as their headers say. This crate is
-GPL-3.0-or-later, which both permit (decision 0103); the text is in
+Mutter and gnome-shell are licensed GPL-2.0-or-later. Clutter and mtk are
+licensed LGPL-2.0-or-later, as their headers say. This crate is
+GPL-3.0-or-later, which all of them permit (decision 0103); the text is in
 `LICENSES/GPL-3.0-or-later.txt`.
 
 ## What was ported, file by file
@@ -28,7 +28,7 @@ upstream writes them, and the module it became.
 The rest of the crate -- the desktop's state, painting, the headless and
 DRM screens and the session -- follows Mutter's design as the porting
 record maps it, and is written for atomos: no code of Mutter's is in it
-yet.
+beyond the files named in this list.
 
 Input (block D-3, decision 0116) follows these files of Mutter's `main`
 of 2026-12 in behaviour, read for it and not translated; no code of theirs
@@ -52,6 +52,41 @@ is in the crate:
   `src/core/constraints.c` -> `desktop::popup`: the grab, and placement
   kept on the output.
 - `src/backends/meta-cursor-sprite-xcursor.c` -> `cursor`.
+
+Window management (block M22.7, its first slice) ports these files: their
+logic and constants translated into Rust, each named in the module's
+documentation where it is followed.
+
+- `src/core/place.c` (Copyright (C) 2001 Havoc Pennington; Copyright (C)
+  2002, 2003 Red Hat, Inc.; Copyright (C) 2003 Rob Adams; Copyright (C)
+  2005 Elijah Newren) -> `desktop::place`: a new window centred on the
+  work area (`center-new-windows`), a window with a parent centred over
+  it a third of the way down, the cascade (`find_next_cascade`).
+- `src/core/window.c` (Copyright (C) 2001 Havoc Pennington, Anders
+  Carlsson; Copyright (C) 2002, 2003 Red Hat, Inc.; Copyright (C) 2003 Rob
+  Adams; Copyright (C) 2004-2006 Elijah Newren) -> `desktop::place`,
+  `desktop::window`: a window covering most of the work area maximised as
+  it shows, the size of a window floating again, what may be maximised
+  and tiled.
+- `src/compositor/meta-window-drag.c` (Copyright (C) 2022 Red Hat Inc.)
+  -> `desktop::pointer`: tiling and maximising by a drag to an edge, the
+  shake threshold, a window shaken loose, resizing from an edge.
+- gnome-shell 51 (repository <https://gitlab.gnome.org/GNOME/gnome-shell>,
+  `main` at commit `9f080c5995282071e9c42c5e1e44ff40330c0cde`), licensed
+  GPL-2.0-or-later as its `COPYING` says; its JavaScript files carry no
+  copyright lines of their own:
+  - `js/ui/windowManager.js`, `WorkspaceTracker` -> `desktop::workspace`:
+    the dynamic workspaces;
+  - `js/ui/workspace.js`, `UnalignedLayoutStrategy` and
+    `_createBestLayout` -> `desktop::expose`: the overview's layout of the
+    windows;
+  - `js/ui/overview.js`, `overviewControls.js`, `workspaceThumbnail.js`
+    and the theme's `data/theme/gnome-shell-sass` -> `desktop::overview`:
+    the passage's time and easing, the backdrop, the strip and its
+    colours.
+- gsettings-desktop-schemas' `org.gnome.desktop.wm.keybindings` and
+  Mutter's `org.gnome.mutter.keybindings` -> `input::bindings`: the keys
+  on windows and workspaces.
 
 ## What was left out, for now
 

@@ -334,6 +334,11 @@ impl<S: Screen> Session<S> {
         &self.desktop
     }
 
+    /// The desktop, to change: what the shell's components ask of it.
+    pub const fn desktop_mut(&mut self) -> &mut Desktop {
+        &mut self.desktop
+    }
+
     /// Input's state.
     #[must_use]
     pub const fn input_state(&self) -> &Input {
@@ -670,6 +675,9 @@ impl<S: Screen> Session<S> {
     fn frame(&mut self, target: Target, now_us: i64) -> Result<(), Error> {
         let callbacks = self.desktop.take_callbacks();
         let interval_us = self.clock.refresh_interval_us();
+        // Animations are drawn at the time the frame is shown.
+        self.desktop
+            .set_frame_time(target.presentation_time_us.unwrap_or(now_us + interval_us));
         if !self.desktop.is_damaged() {
             self.clock.notify_discarded(now_us);
             let at_us = target.presentation_time_us.unwrap_or(now_us + interval_us);

@@ -47,6 +47,9 @@ xkbcommon = { workspace = true }
 # The shadow test's client styled as every app of the desktop is, by
 # libadwaita's stylesheet, so that its shadows are the ones people see.
 adw = { workspace = true }
+# A screen held to its golden picture, blessed only by ATOMOS_BLESS=1 (§5d
+# rule 32).
+atomos-desktop-testkit = { workspace = true }
 # The categories a test waits by (§7, §5d rule 35).
 atomos-testkit = { workspace = true }
 # A GTK 4 window, shown on the compositor by a client process the test

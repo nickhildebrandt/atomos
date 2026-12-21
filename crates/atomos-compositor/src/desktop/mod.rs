@@ -12,11 +12,17 @@
 //! read per frame, not one per commit.
 //!
 //! Window management follows Mutter's: a new window is told the output's
-//! size as its bounds, is centred on the output when it maps (Mutter's
-//! `center-new-windows`), stacked above the others, given the focus and
-//! told it is activated; the window clicked is focused and raised, and a window
-//! that goes hands the focus to its parent or to the window used before it
-//! (`focus`). The pointer's focus is the surface under it, held by the
+//! size as its bounds, is placed when it maps -- over its parent, or
+//! centred and cascaded (`place`) -- on the workspace shown, stacked above
+//! the others, given the focus and told it is activated; one that covers
+//! most of the work area is maximised. A window is maximised, tiled to a
+//! half, made full screen, minimised and moved between GNOME's dynamic
+//! workspaces (`window`, `workspace`) by its client, by GNOME's keys and by
+//! a drag to an edge; the activities overview lays the windows out side by
+//! side (`overview`, `expose`), and the shell's components are told the
+//! windows, the focus and the workspaces (`shell`). The window clicked is
+//! focused and raised, and a window that goes hands the focus to its parent
+//! or to the window used before it on its workspace (`focus`). The pointer's focus is the surface under it, held by the
 //! surface a button was pressed on until the last button is let go, and a
 //! window moves with the pointer while its client asks or Super is held
 //! (`pointer`). While the session is away from the front of its seat, no
@@ -26,18 +32,24 @@
 //! configured with -- the shadow and the rounded corners a client draws
 //! there, as Mutter draws a popup -- but picked only inside it, and
 //! dismissed with a parent no longer shown; a popup that grabs is dismissed
-//! by a click outside its client (`popup`). Resizing and maximising come
-//! with the shell (`docs/desktop/ports/compositor.md`).
+//! by a click outside its client (`popup`). A window is resized from its
+//! edges when its client asks (`pointer`).
 
+mod expose;
 mod focus;
+mod overview;
+pub mod place;
 mod pointer;
 mod popup;
+mod shell;
+mod window;
+mod workspace;
 
 use std::collections::HashMap;
 use std::mem;
 use std::sync::Arc;
 
-use atomos_graphics::{Format, Rect, Renderer, Texture};
+use atomos_graphics::{Colour, Format, Rect, Renderer, Texture};
 use atomos_journal::Priority;
 use atomos_wayland::compositor::{
     BufferAssignment, CompositorHandler, CompositorState, Damage, Role, layers, role, surface_tree,
@@ -64,9 +76,14 @@ use wayland_server::{DisplayHandle, Resource};
 
 use crate::cursor;
 use crate::time::callback_time;
+use overview::{between, miniature, scaled};
 use pointer::Pointer;
 
+pub use overview::{ACCENT, ANIMATION_US, BACKDROP};
 pub use popup::Popup;
+pub use shell::{Classify, OutOfRange, ShellChange, ShellSurface, WindowNumber};
+pub use window::{Mode, Side, Snap, Window};
+pub use workspace::{MINIMUM as MINIMUM_WORKSPACES, Workspaces};
 
 /// How a held key repeats: GNOME's defaults, a delay of 500 ms and an
 /// interval of 30 ms (`org.gnome.desktop.peripherals.keyboard`), told to
@@ -109,16 +126,6 @@ pub const SHADOW: i32 = 32;
 /// frames: a 1920x1080 frame of four bytes a pixel. A larger read is given
 /// back once it is uploaded.
 const KEPT_ROWS: usize = 1920 * 1080 * 4;
-
-/// One window: its toplevel, and where its window geometry's corner is on
-/// the output, once it is mapped.
-#[derive(Debug)]
-pub struct Window {
-    /// The toplevel.
-    pub toplevel: ToplevelSurface,
-    /// Its place, once mapped.
-    pub location: Option<Point<Logical>>,
-}
 
 /// A surface's pixels: the buffer committed last and not read yet, the
 /// damage since the last read, and the texture the frame draws.
@@ -222,9 +229,57 @@ pub struct Desktop {
     /// popup's grab and a window's move are asked for, once.
     pressed: Option<Press>,
     pointer: Pointer,
+    /// What the window manager holds beyond the windows: the workspaces,
+    /// the overview, and what the shell is told.
+    management: window::Management,
     /// When the clients' requests now read were read, in microseconds of
     /// `CLOCK_MONOTONIC`: the time a frame callback answered at once says.
     pub(crate) dispatched_us: i64,
+}
+
+/// Something a frame shows, bottom to top: a surface's tree, or a colour.
+#[derive(Debug)]
+pub(crate) enum Placed {
+    /// A root surface: where its window geometry's corner is, the geometry
+    /// a popup was configured with, outside which nothing of it shows or
+    /// takes input, and, for a window laid out in the overview, the
+    /// rectangle its window geometry is drawn scaled into, where it takes
+    /// no input.
+    Surface {
+        root: WlSurface,
+        at: Point<Logical>,
+        clip: Option<Rectangle<Logical>>,
+        into: Option<Rectangle<Logical>>,
+    },
+    /// A rectangle of colour, blended over what is beneath.
+    Fill {
+        rect: Rectangle<Logical>,
+        colour: Colour,
+    },
+}
+
+/// Something to draw, bottom to top.
+#[derive(Debug)]
+pub enum Drawn<'a> {
+    /// A texture: where it goes on the output, and the part of the output
+    /// it may show on.
+    Texture {
+        /// The pixels.
+        texture: &'a Texture,
+        /// The part of the texture drawn, in its own pixels.
+        source: Rect,
+        /// Where they go, scaled to it.
+        place: Rectangle<Logical>,
+        /// The part of the output they may show on.
+        shown: Rectangle<Logical>,
+    },
+    /// A rectangle of colour, blended over what is beneath.
+    Fill {
+        /// Where.
+        rect: Rectangle<Logical>,
+        /// The colour, its channels premultiplied by its alpha.
+        colour: Colour,
+    },
 }
 
 impl Desktop {
@@ -277,6 +332,7 @@ impl Desktop {
                 f64::from(size.height) / 2.0,
                 image,
             ),
+            management: window::Management::default(),
             dispatched_us: 0,
         }
     }
@@ -329,7 +385,10 @@ impl Desktop {
         let shown: Vec<ObjectId> = self
             .placed()
             .into_iter()
-            .map(|(surface, ..)| surface)
+            .filter_map(|placed| match placed {
+                Placed::Surface { root, .. } => Some(root),
+                Placed::Fill { .. } => None,
+            })
             .chain(self.pointer.cursor_surface())
             .flat_map(|surface| surface_tree(&surface))
             .map(|(surface, _)| surface.id())
@@ -368,81 +427,264 @@ impl Desktop {
         rows.clear();
         rows.shrink_to(KEPT_ROWS);
         self.rows = rows;
-        self.damaged = false;
+        // While the overview opens or leaves, every frame is a new one.
+        self.damaged = self.overview_moving();
     }
 
-    /// Every root surface shown, bottom to top, with where its window
-    /// geometry's corner is and, for a popup, the geometry it was configured
-    /// with, outside which it takes no input: the windows
-    /// as they are stacked, the one the switcher chooses above them, each
-    /// directly followed by its popups, a child above its parent -- as
-    /// Mutter stacks a popup in its window's layer, so that a window above
-    /// covers its menus too.
-    fn placed(&self) -> Vec<(WlSurface, Point<Logical>, Option<Rectangle<Logical>>)> {
-        let previewed =
-            |window: &&Window| self.preview.as_ref() == Some(&window.toplevel.wl_surface().id());
+    /// Everything a frame shows, bottom to top.
+    pub(crate) fn placed(&self) -> Vec<Placed> {
+        self.placed_windows()
+    }
+
+    /// The windows shown, bottom to top: the applications' windows of the
+    /// workspace shown as they are stacked, the one the switcher chooses
+    /// above them, or, while the overview shows, laid out in it; then the
+    /// shell's own. Each window is directly followed by its popups, a child
+    /// above its parent -- as Mutter stacks a popup in its window's layer,
+    /// so that a window above covers its menus too.
+    pub(crate) fn placed_windows(&self) -> Vec<Placed> {
         let mut placed = Vec::new();
-        let windows = self
-            .windows
-            .iter()
-            .filter(|window| !previewed(window))
-            .chain(self.windows.iter().filter(previewed));
-        for window in windows {
-            let Some(at) = window.location else {
-                continue;
+        let progress = self.overview_progress();
+        if progress > 0.0 {
+            self.place_overview(progress, &mut placed);
+        } else {
+            self.place_desktop(&mut placed);
+        }
+        let fullscreen = self
+            .active
+            .as_ref()
+            .and_then(|id| self.index_of(id))
+            .is_some_and(|index| self.windows[index].fullscreen);
+        for part in [
+            ShellSurface::Overview,
+            ShellSurface::Panel,
+            ShellSurface::Notifications,
+            ShellSurface::Switcher,
+        ] {
+            let hidden = match part {
+                ShellSurface::Overview => !self.management.overview.shown,
+                ShellSurface::Panel => fullscreen && progress == 0.0,
+                ShellSurface::Notifications | ShellSurface::Switcher => false,
             };
-            let root = window.toplevel.wl_surface();
-            placed.push((root.clone(), at, None));
-            placed.extend(self.popups.iter().filter_map(|popup| {
-                let at = popup.location?;
-                (self.window_under(&popup.popup).as_ref() == Some(root)).then(|| {
-                    (
-                        popup.popup.wl_surface().clone(),
-                        at,
-                        Some(Rectangle::new(at, popup.size)),
-                    )
-                })
-            }));
+            if hidden {
+                continue;
+            }
+            for window in self
+                .windows
+                .iter()
+                .filter(|window| window.part == Some(part))
+            {
+                self.place_with_popups(window, &mut placed);
+            }
         }
         placed
     }
 
-    /// Every surface to draw, bottom to top, with its texture, where it
-    /// goes on the output in logical pixels, and the part of the output it
-    /// may show on: the output, or, for a popup, what of its configured
-    /// geometry grown by [`SHADOW`] is on it. What a client draws around a
-    /// popup's geometry -- its shadow, and the outside of its rounded
-    /// corners -- is drawn with it, as Mutter draws it: cut to the geometry,
-    /// a popover's shadow stopped at a hard edge, and each corner showed a
-    /// square of it (the live demo, 2026-12-21). Bounded, so that no
-    /// client's menu covers another window further than its shadow reaches
-    /// (D-8).
-    pub fn visible(
-        &self,
-    ) -> impl Iterator<Item = (&Texture, Rectangle<Logical>, Rectangle<Logical>)> {
-        let mode = self.output.state().mode.size;
-        let output = Rectangle::from_size(Size::new(mode.width, mode.height));
+    /// The applications' windows of the workspace shown, as stacked, the
+    /// one the switcher previews above them, and the place a dragged window
+    /// would go beneath it.
+    fn place_desktop(&self, placed: &mut Vec<Placed>) {
+        let active = self.management.workspaces.active();
+        // A switcher of the shell's shows the choice itself.
+        let switcher_shown = self
+            .windows
+            .iter()
+            .any(|window| window.part == Some(ShellSurface::Switcher) && window.location.is_some());
+        let preview = self.preview.as_ref().filter(|_| !switcher_shown);
+        let previewed = |window: &&Window| preview == Some(&window.toplevel.wl_surface().id());
+        let moving = self.moving_window();
+        let windows = self
+            .windows
+            .iter()
+            .filter(|window| window.is_shown_on(active) && !previewed(window))
+            .chain(self.windows.iter().filter(previewed));
+        for window in windows {
+            if moving.as_ref() == Some(&window.toplevel.wl_surface().id()) {
+                self.place_snap(placed);
+            }
+            self.place_with_popups(window, placed);
+        }
+    }
+
+    /// `window` and its popups.
+    fn place_with_popups(&self, window: &Window, placed: &mut Vec<Placed>) {
+        let Some(at) = window.location else {
+            return;
+        };
+        let root = window.toplevel.wl_surface();
+        placed.push(Placed::Surface {
+            root: root.clone(),
+            at,
+            clip: None,
+            into: None,
+        });
+        placed.extend(self.popups.iter().filter_map(|popup| {
+            let at = popup.location?;
+            (self.window_under(&popup.popup).as_ref() == Some(root)).then(|| Placed::Surface {
+                root: popup.popup.wl_surface().clone(),
+                at,
+                clip: Some(Rectangle::new(at, popup.size)),
+                into: None,
+            })
+        }));
+    }
+
+    /// Where a window dragged to an edge would go: the accent colour, half
+    /// seen through, with a border of it (`.tile-preview`).
+    fn place_snap(&self, placed: &mut Vec<Placed>) {
+        let Some(snap) = self.management.snap else {
+            return;
+        };
+        let work = self.work_area();
+        let half = work.size.width / 2;
+        let rect = match snap {
+            Snap::Maximise => work,
+            Snap::Tile(Side::Left) => {
+                Rectangle::new(work.location, Size::new(half, work.size.height))
+            }
+            Snap::Tile(Side::Right) => Rectangle::new(
+                Point::new(work.location.x.saturating_add(half), work.location.y),
+                Size::new(work.size.width - half, work.size.height),
+            ),
+        };
+        placed.push(Placed::Fill {
+            rect,
+            colour: translucent(ACCENT, 0.5),
+        });
+        placed.extend(border(rect, 1, ACCENT));
+    }
+
+    /// The overview at `progress`: its colour, the workspace shown with its
+    /// windows moving to their slots, and the strip of workspaces.
+    fn place_overview(&self, progress: f64, placed: &mut Vec<Placed>) {
+        let output = self.output_rect();
+        placed.push(Placed::Fill {
+            rect: output,
+            colour: translucent(BACKDROP, progress),
+        });
+        let card = between(output, self.overview_card(), progress);
+        placed.push(Placed::Fill {
+            rect: card,
+            colour: crate::paint::BACKGROUND,
+        });
+        let active = self.management.workspaces.active();
+        let windows = self
+            .windows
+            .iter()
+            .filter(|window| window.part.is_none() && window.workspace == active)
+            .filter_map(|window| Some((window, window.location?)));
+        for (window, at) in windows {
+            let root = window.toplevel.wl_surface();
+            let real = Rectangle::new(at, self.geometry(root).size);
+            let slot = self.slot_of(&root.id()).unwrap_or(real);
+            // A minimised window has no place of its own to move from.
+            let from = if window.minimised { slot } else { real };
+            placed.push(Placed::Surface {
+                root: root.clone(),
+                at,
+                clip: None,
+                into: Some(between(from, slot, progress)),
+            });
+        }
+        if progress < 1.0 {
+            return;
+        }
+        for (index, thumbnail) in self.thumbnails().into_iter().enumerate() {
+            // A workspace shows the background, as the desktop does.
+            placed.push(Placed::Fill {
+                rect: thumbnail,
+                colour: crate::paint::BACKGROUND,
+            });
+            let shown = self
+                .windows
+                .iter()
+                .filter(|window| window.is_shown_on(index))
+                .filter_map(|window| Some((window, window.location?)));
+            for (window, at) in shown {
+                let root = window.toplevel.wl_surface();
+                let real = Rectangle::new(at, self.geometry(root).size);
+                placed.push(Placed::Surface {
+                    root: root.clone(),
+                    at,
+                    clip: Some(thumbnail),
+                    into: Some(miniature(real, output, thumbnail)),
+                });
+            }
+            if index == active {
+                placed.extend(border(thumbnail, overview::INDICATOR_WIDTH, ACCENT));
+            }
+        }
+    }
+
+    /// Every surface and colour to draw, bottom to top: a surface with its
+    /// texture, where it goes on the output in logical pixels, scaled to
+    /// it, and the part of the output it may show on: the output, what of
+    /// an overview's slot or thumbnail is on it, or, for a popup, what of
+    /// its configured geometry grown by [`SHADOW`] is on it. What a client
+    /// draws around a popup's geometry -- its shadow, and the outside of its
+    /// rounded corners -- is drawn with it, as Mutter draws it: cut to the
+    /// geometry, a popover's shadow stopped at a hard edge, and each corner
+    /// showed a square of it (the live demo, 2026-12-21). Bounded, so that
+    /// no client's menu covers another window further than its shadow
+    /// reaches (D-8).
+    pub fn visible(&self) -> impl Iterator<Item = Drawn<'_>> {
+        let output = self.output_rect();
         self.placed()
             .into_iter()
-            .filter_map(move |(root, at, clip)| {
-                let shown = clip.map_or(Some(output), |clip| {
-                    grown(clip, SHADOW).intersection(output)
-                })?;
-                Some((root, at, shown))
+            .flat_map(move |placed| -> Vec<Drawn<'_>> {
+                match placed {
+                    Placed::Fill { rect, colour } => vec![Drawn::Fill { rect, colour }],
+                    Placed::Surface {
+                        root,
+                        at,
+                        clip,
+                        into,
+                    } => {
+                        let shown = match into {
+                            None => clip.map(|clip| grown(clip, SHADOW)),
+                            Some(into) => clip.or(Some(into)),
+                        };
+                        self.drawn_tree(&root, at, shown, into, output)
+                    }
+                }
             })
-            .flat_map(move |(root, at, shown)| {
-                let corner = self.geometry(&root).location;
-                let origin = Point::<Logical>::new(
-                    at.x.saturating_sub(corner.x),
-                    at.y.saturating_sub(corner.y),
-                );
-                surface_tree(&root)
-                    .into_iter()
-                    .filter_map(move |(surface, offset)| {
-                        let (texture, size) = self.drawn(&surface)?;
-                        Some((texture, Rectangle::new(origin.offset(offset), size), shown))
-                    })
+    }
+
+    /// The textures of `root`'s tree, its window geometry's corner at `at`,
+    /// shown inside `clip` on `output`, scaled so that the window geometry
+    /// fills `into` where there is one.
+    fn drawn_tree(
+        &self,
+        root: &WlSurface,
+        at: Point<Logical>,
+        clip: Option<Rectangle<Logical>>,
+        into: Option<Rectangle<Logical>>,
+        output: Rectangle<Logical>,
+    ) -> Vec<Drawn<'_>> {
+        // A clip off the output shows nothing: drawn into no room.
+        let shown = clip
+            .map_or(Some(output), |clip| clip.intersection(output))
+            .unwrap_or_default();
+        let geometry = self.geometry(root);
+        let origin = Point::<Logical>::new(
+            at.x.saturating_sub(geometry.location.x),
+            at.y.saturating_sub(geometry.location.y),
+        );
+        let window = Rectangle::new(at, geometry.size);
+        surface_tree(root)
+            .into_iter()
+            .filter_map(|(surface, offset)| {
+                let (texture, size) = self.drawn(&surface)?;
+                let natural = Rectangle::new(origin.offset(offset), size);
+                let place = into.map_or(natural, |into| scaled(natural, window, into));
+                Some(Drawn::Texture {
+                    texture,
+                    source: Rect::of(texture.size()),
+                    place,
+                    shown,
+                })
             })
+            .collect()
     }
 
     /// The pointer's image and where it goes, where it shows one: the
@@ -469,18 +711,25 @@ impl Desktop {
         ))
     }
 
-    /// The window geometry of `surface`: what the client set, or the
-    /// whole surface where it set none.
+    /// The window geometry of `surface`: what the client set, held to its
+    /// surfaces, or the whole surface where it set none.
     fn geometry(&self, surface: &WlSurface) -> Rectangle<Logical> {
-        with_state(surface, |state| state.window_geometry)
-            .flatten()
-            .unwrap_or_else(|| {
-                let size = self
-                    .contents
-                    .get(&surface.id())
-                    .map_or_else(Size::default, Content::logical_size);
-                Rectangle::from_size(size)
-            })
+        let size_of = |member: &WlSurface| {
+            self.contents
+                .get(&member.id())
+                .map_or_else(Size::default, Content::logical_size)
+        };
+        let Some(set) = with_state(surface, |state| state.window_geometry).flatten() else {
+            return Rectangle::from_size(size_of(surface));
+        };
+        // What the client set, held to its surfaces, as xdg-shell has it:
+        // "clamped to the bounding rectangle of the combined geometry of
+        // the surface of the xdg_surface and the associated subsurfaces".
+        let mut extent = Rectangle::from_size(size_of(surface));
+        for (member, offset) in surface_tree(surface) {
+            extent = extent.union(Rectangle::new(offset, size_of(&member)));
+        }
+        set.intersection(extent).unwrap_or(extent)
     }
 
     fn window_of(&self, surface: &WlSurface) -> Option<usize> {
@@ -488,27 +737,38 @@ impl Desktop {
             .iter()
             .position(|window| window.toplevel.wl_surface() == surface)
     }
+}
 
-    /// The first configure of a window: the output's size as its bounds.
-    /// It is told it is activated once it is shown and focused, as Mutter
-    /// tells a window that has the focus, not one that will.
-    fn configure_first(toplevel: &ToplevelSurface, bounds: Size<Logical>) {
-        toplevel.with_pending(|pending| {
-            pending.bounds = Some(bounds);
-        });
-        let _serial = toplevel.send_configure();
+/// `colour` at `alpha`, its channels premultiplied, as the renderer blends.
+#[must_use]
+pub fn translucent(colour: Colour, alpha: f64) -> Colour {
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "an alpha between 0 and 1, a channel's precision is enough"
+    )]
+    let alpha = alpha.clamp(0.0, 1.0) as f32;
+    Colour {
+        red: colour.red * alpha,
+        green: colour.green * alpha,
+        blue: colour.blue * alpha,
+        alpha: colour.alpha * alpha,
     }
+}
 
-    /// Centres the window at `index`, whose surface is `surface`, on the
-    /// output.
-    fn place(&mut self, index: usize, surface: &WlSurface) {
-        let mode = self.output.state().mode.size;
-        let geometry = self.geometry(surface);
-        self.windows[index].location = Some(Point::new(
-            (mode.width - geometry.size.width) / 2,
-            (mode.height - geometry.size.height) / 2,
-        ));
-    }
+/// A border `width` wide inside `rect`, of `colour`: four rectangles.
+fn border(rect: Rectangle<Logical>, width: i32, colour: Colour) -> [Placed; 4] {
+    let (x, y) = (rect.location.x, rect.location.y);
+    let (w, h) = (rect.size.width, rect.size.height);
+    let fill = |x, y, width, height| Placed::Fill {
+        rect: Rectangle::new(Point::new(x, y), Size::new(width, height)),
+        colour,
+    };
+    [
+        fill(x, y, w, width),
+        fill(x, y + h - width, w, width),
+        fill(x, y + width, width, h - 2 * width),
+        fill(x + w - width, y + width, width, h - 2 * width),
+    ]
 }
 
 /// `rectangle` grown by `margin` on every side.
@@ -745,20 +1005,18 @@ impl CompositorHandler for Desktop {
             if !toplevel.is_configure_sent() && !unmapping {
                 // A new window, or one that unmapped and starts again with
                 // the commit after the one that took its buffer away.
-                let mode = self.output.state().mode.size;
-                Self::configure_first(toplevel, Size::new(mode.width, mode.height));
+                self.configure_first(index);
             }
             let placed = self.windows[index].location.is_some();
             if mapped && !placed {
-                self.place(index, surface);
-                self.damaged = true;
-                // Mutter's `smart` focus gives a new window the focus.
-                self.activate(&surface.id());
+                self.window_mapped(index, &surface.id());
             } else if !mapped && placed {
-                self.windows[index].location = None;
                 self.damaged = true;
                 let parent = self.windows[index].toplevel.parent();
-                self.window_gone(&surface.id(), parent.as_ref());
+                let gone = focus::Gone::of(&mut self.windows[index]);
+                self.window_gone(&gone, parent.as_ref());
+            } else if mapped {
+                self.window_committed(index);
             }
         }
         match role(surface) {
@@ -801,10 +1059,8 @@ impl XdgShellHandler for Desktop {
     }
 
     fn new_toplevel(&mut self, toplevel: ToplevelSurface) {
-        self.windows.push(Window {
-            toplevel,
-            location: None,
-        });
+        let part = self.part_of(&toplevel);
+        self.windows.push(Window::new(toplevel, part));
     }
 
     fn new_popup(&mut self, popup: PopupSurface) {
@@ -824,31 +1080,51 @@ impl XdgShellHandler for Desktop {
     }
 
     fn window_request(&mut self, toplevel: ToplevelSurface, request: WindowRequest) {
-        // A request xdg-shell answers with a configure is answered with
-        // the window's state as it is: maximising, full screen and their
-        // undoing come with the shell. Minimising needs no answer, and
-        // resizing and the window menu come with the shell too.
-        // Before its first configure, the first configure answers it.
-        if let WindowRequest::Move(serial) = request {
-            self.start_move(toplevel.wl_surface(), serial);
-        } else if toplevel.is_configure_sent()
-            && matches!(
-                request,
-                WindowRequest::Maximise
-                    | WindowRequest::Unmaximise
-                    | WindowRequest::Fullscreen
-                    | WindowRequest::Unfullscreen
-            )
-        {
+        let id = toplevel.wl_surface().id();
+        let mode = self.index_of(&id).map(|index| self.windows[index].mode);
+        let laid_out = match request {
+            WindowRequest::Move(serial) => {
+                self.start_move(toplevel.wl_surface(), serial);
+                return;
+            }
+            WindowRequest::Resize(serial, edges) => {
+                self.start_resize(toplevel.wl_surface(), serial, edges);
+                return;
+            }
+            WindowRequest::Minimise => {
+                self.minimise(&id);
+                return;
+            }
+            // The window menu comes with the shell's own menu.
+            WindowRequest::WindowMenu(..) => return,
+            WindowRequest::Maximise => self.set_mode(&id, Mode::Maximised),
+            WindowRequest::Unmaximise => {
+                mode == Some(Mode::Maximised) && self.set_mode(&id, Mode::Floating)
+            }
+            WindowRequest::Fullscreen => self.set_fullscreen(&id, true),
+            WindowRequest::Unfullscreen => self.set_fullscreen(&id, false),
+        };
+        // A request xdg-shell answers with a configure that changes nothing
+        // is answered with the window's state as it is; before its first
+        // configure, the first configure answers it.
+        if !laid_out && toplevel.is_configure_sent() {
             let _serial = toplevel.send_configure();
         }
     }
 
     fn toplevel_destroyed(&mut self, toplevel: ToplevelSurface) {
-        let before = self.windows.len();
-        self.windows.retain(|window| window.toplevel != toplevel);
-        self.damaged |= self.windows.len() != before;
-        self.window_gone(&toplevel.wl_surface().id(), toplevel.parent().as_ref());
+        let mut gone = Vec::new();
+        self.windows.retain_mut(|window| {
+            let kept = window.toplevel != toplevel;
+            if !kept {
+                gone.push((window.location.is_some(), focus::Gone::of(window)));
+            }
+            kept
+        });
+        for (shown, gone) in gone {
+            self.damaged |= shown;
+            self.window_gone(&gone, toplevel.parent().as_ref());
+        }
     }
 }
 
