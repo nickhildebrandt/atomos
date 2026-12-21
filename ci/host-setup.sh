@@ -91,6 +91,22 @@ env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
     gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pulseaudio
 
+# The Camera (decision 0223): GTK's paintable sink, which every viewfinder
+# draws through, PipeWire's GStreamer elements -- the device provider and
+# the source the Camera reaches its cameras by -- and PipeWire itself, whose
+# daemon (and pw-link, of pipewire-bin) the window test of the PipeWire path
+# starts on a runtime directory of its own. Without recommends: no
+# WirePlumber, no session of PipeWire's. Where this setup brings PipeWire to
+# the machine, its user units are masked, as on the gate machines, so that
+# no test leans on a session daemon; a machine that had PipeWire before --
+# a desktop's sound -- keeps its session.
+pipewire_before=$(dpkg-query -W -f='${Status}' pipewire 2>/dev/null || true)
+env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    gstreamer1.0-gtk4 gstreamer1.0-pipewire pipewire
+if [ "$pipewire_before" != "install ok installed" ]; then
+    systemctl --global mask pipewire.socket pipewire.service
+fi
+
 # cargo-deb, which makes the release's Debian package, is not one of
 # Debian's: the version ci/release-package.sh is held to, from crates.io with
 # its own lock, into the user's cargo (decision 0069). Compiled in the

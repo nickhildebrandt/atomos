@@ -522,13 +522,13 @@ named exception of this section (Q-500).
 
 ## §5 Workspace and dependency direction
 
-All ninety-seven crates are created on day one, even while empty. Cutting a grown
+All ninety-nine crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
 The list grew from twelve to thirteen, then fourteen, then sixteen, then
 seventeen, then nineteen, then twenty, then twenty-one, then twenty-two, then
-twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, then sixty-seven, then seventy, then seventy-one, then seventy-two, and back to seventy-one, then seventy-two, then seventy-four, then seventy-five, then seventy-seven, then seventy-eight, then eighty, then eighty-two for the Settings and their model (decision 0217), then eighty-five, then eighty-six, then eighty-nine, then ninety-two, then ninety-four, then ninety-five, then ninety-seven, each time deliberately and with the reason written down
+twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, then sixty-seven, then seventy, then seventy-one, then seventy-two, and back to seventy-one, then seventy-two, then seventy-four, then seventy-five, then seventy-seven, then seventy-eight, then eighty, then eighty-two for the Settings and their model (decision 0217), then eighty-five, then eighty-six, then eighty-nine, then ninety-two, then ninety-four, then ninety-five, then ninety-seven, then ninety-nine, each time deliberately and with the reason written down
 (`Q-015`, `Q-019`, `Q-054`,
 the owner's order of 2026-10-10 that put showing and asking each in a crate of
 its own, §6b, that of 2026-10-11 that made the template engine atomos's own,
@@ -774,6 +774,8 @@ can test.
 | `atomos-files` | Files of the atomos Desktop: GNOME Files ported to Rust on GTK 4 and libadwaita |
 | `atomos-files-thumbnailer` | The helper that makes Files's thumbnails: an image it must not trust decoded and scaled in a confinement it lays before it reads a byte |
 | `atomos-crc` | The one CRC-32 of atomos: the reflected IEEE polynomial a GPT, a PNG and a ZIP check with, and Castagnoli's btrfs does, from tables made at compile time and read eight bytes a step |
+| `atomos-camera-model` | The Camera's model, without a screen: GNOME Camera's choice of a camera and its mode, the pictures' and videos' names and profiles, their orientation and the states of capture ported |
+| `atomos-camera` | The Camera of the atomos Desktop: GNOME Camera ported to Rust on GTK 4, libadwaita and GStreamer, reaching the camera through the Camera portal and PipeWire |
 | `atomos-scan` | The vulnerability scan (round 16): the feeds it reads -- Debian's security tracker, OSV, NVD, CISA's KEV and FIRST's EPSS -- fetched over `atomos-https`, held to their digests and kept; what an image's bill of materials names matched against them; and the findings, one model for every kind a scan reports |
 | `atomos-system-monitor-model` | The System Monitor's model, without a screen: GNOME System Monitor's processes, resources and file systems ported, the kernel's files under /proc read by pure parsers and signals sent through a process's pidfd |
 | `atomos-system-monitor` | The System Monitor of the atomos Desktop: GNOME System Monitor ported to Rust on GTK 4 and libadwaita |

@@ -1,0 +1,264 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-camera\n"
+"PO-Revision-Date: 2025-09-01 09:36+0800\n"
+"Last-Translator: lumingzh\n"
+"Language-Team: Chinese (China)\n"
+"Language: zh_CN\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Camera"
+msgstr "相机"
+
+msgid "Main Menu"
+msgstr "主菜单"
+
+msgid "Missing Camera Permission"
+msgstr "缺少摄像头权限"
+
+msgid "Allow camera usage in Settings"
+msgstr "在设置中允许摄像头使用"
+
+msgid "No Camera Found"
+msgstr "未找到摄像头"
+
+msgid "Connect a camera device"
+msgstr "连接摄像头设备"
+
+msgid "Could not play camera stream"
+msgstr "无法播放摄像头视频流"
+
+msgid "Viewfinder"
+msgstr ""
+
+msgid "Picture Mode"
+msgstr "照片模式"
+
+msgid "Recording Mode"
+msgstr "录制模式"
+
+msgid "Take Picture"
+msgstr "拍摄照片"
+
+msgid "Select Camera"
+msgstr "选择摄像头"
+
+#. TRANSLATORS Do NOT translate {date}. This will appear as, e.g. "Photo from 2023-05-21 11-05-59.12345" and it will be used as a file name.
+msgid "Photo from {date}"
+msgstr "拍摄于 {date} 的照片"
+
+#. TRANSLATORS Do NOT translate {date}. This will appear as, e.g. "Recording from 2023-05-21 11-05-59.12345" and it will be used as a file name.
+msgid "Recording from {date}"
+msgstr "录制于 {date} 的视频"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Boyuan Yang, 2023.\n"
+"Eni, 2023.\n"
+"lumingzh, 2023-2025."
+
+msgid "_Preferences"
+msgstr "首选项(_P)"
+
+msgid "_Keyboard Shortcuts"
+msgstr "键盘快捷键(_K)"
+
+msgid "_Help"
+msgstr ""
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] ""
+
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] ""
+
+msgid "_Keep Running"
+msgstr ""
+
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] ""
+
+msgid "_Back"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "Location"
+msgstr ""
+
+msgid "View Options"
+msgstr ""
+
+msgid "Take pictures and videos"
+msgstr "拍摄照片和视频"
+
+msgid "_About Camera"
+msgstr "关于相机(_A)"
+
+msgid "Start Recording"
+msgstr "开始录制"
+
+msgid "Stop Recording"
+msgstr "停止录制"
+
+msgid "Could not take picture"
+msgstr "无法拍摄照片"
+
+msgid "Could not record video"
+msgstr "无法录制视频"
+
+msgid "The camera portal is not available"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "常规"
+
+msgctxt "shortcut window"
+msgid "Show Shortcuts"
+msgstr "显示快捷键"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "主菜单"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "关闭窗口"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "退出"
+
+msgctxt "shortcut window"
+msgid "Camera"
+msgstr "相机"
+
+msgctxt "shortcut window"
+msgid "Picture Mode"
+msgstr "照片模式"
+
+msgctxt "shortcut window"
+msgid "Recording Mode"
+msgstr "录制模式"
+
+msgctxt "shortcut window"
+msgid "Take Picture or Start Recording"
+msgstr "拍摄照片或开始录制"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "picture;photos;camera;webcam;snapshot;"
+msgstr "picture;photos;camera;webcam;snapshot;图片;照片;相机;照相机;快照;摄像头;拍照;录制;录像;录音;"
+
+msgid "Take pictures and videos on your computer, tablet, or phone."
+msgstr "在你的计算机、平板设备或手机上拍摄照片和视频。"
+
+msgid "Capture mode"
+msgstr "拍摄模式"
+
+msgid "Whether to take pictures or videos"
+msgstr "拍摄照片还是视频"
+
+msgid "Last Camera Used ID"
+msgstr "上次使用的相机 ID"
+
+msgid "An ID representing the last used camera"
+msgstr "一个代表上次使用的相机 ID"
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

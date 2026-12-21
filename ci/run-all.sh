@@ -1492,6 +1492,7 @@ GPL_CRATES+=(atomos-system-settings atomos-system-settings-model)
 GPL_CRATES+=(atomos-files atomos-files-model atomos-files-thumbnailer)
 GPL_CRATES+=(atomos-console atomos-console-model atomos-console-host)
 GPL_CRATES+=(atomos-image-viewer-model)
+GPL_CRATES+=(atomos-camera atomos-camera-model)
 
 # The crates of the atomos Desktop that run on GLib's main loop (§14,
 # decision 0103): the apps, their kit and their harness, which alone may be
@@ -2288,6 +2289,10 @@ check_dependency_direction() {
         "atomos-console-model:"
         "atomos-console-host: atomos-console-model atomos-dbus atomos-journal atomos-syscall"
         "atomos-console: atomos-console-model atomos-desktop-kit atomos-gettext atomos-journal atomos-syscall atomos-version"
+        # The Camera: the model on the desktop's message type alone, the
+        # program GPL as it ports GNOME Camera, on the desktop kit.
+        "atomos-camera-model: atomos-gettext"
+        "atomos-camera: atomos-camera-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version"
     )
     # The edges as Cargo reads them (D6): a dependency renamed with
     # `package =`, one under [target.'cfg(...)'.dependencies], one inherited
@@ -9890,6 +9895,8 @@ oracle_groups() {
         # The Console's host service's unit, held under its exposure
         # ceiling by systemd's own score of it.
         "atomos-console-host:systemd-analyze:systemd_analyze_scores"
+        # The Camera's settings schema alike.
+        "atomos-camera:/usr/bin/glib-compile-schemas"
         # Debian's GLib, Pango and GtkSourceView 5, called through python3's
         # ctypes: every character folded, upper-cased and placed in a word
         # as they do it, and random texts and paths answered by them as by
@@ -10621,11 +10628,14 @@ stage_mechanism() {
     # And what the atomos Desktop's UI tests draw on (decision 0104): the
     # headless compositor and the bus daemon atomos-desktop-testkit starts,
     # the one font family a reference picture is drawn in, and the messages
-    # category of the C library's C.UTF-8, which the tests' own locale is.
+    # category of the C library's C.UTF-8, which the tests' own locale is;
+    # and what the Camera's window tests start (decision 0223): PipeWire's
+    # daemon and pw-link, on a runtime directory of the test's own.
     local needed
     for needed in /usr/bin/weston /usr/bin/dbus-daemon /usr/bin/setpriv \
                   /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf \
-                  /usr/lib/locale/C.utf8/LC_MESSAGES/SYS_LC_MESSAGES; do
+                  /usr/lib/locale/C.utf8/LC_MESSAGES/SYS_LC_MESSAGES \
+                  /usr/bin/pipewire /usr/bin/pw-link; do
         if [ ! -e "$needed" ]; then
             fail "L1-L2 tests: $needed is not installed, and the atomos Desktop's UI tests draw with it: run ci/host-setup.sh"
             return 1

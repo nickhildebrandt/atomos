@@ -182,6 +182,9 @@ atomos-console-host = { path = "../crates/atomos-console-host" }
 # through the allow-list (`read_image_viewer_draft`,
 # `read_picture_metadata`).
 atomos-image-viewer-model = { path = "../crates/atomos-image-viewer-model" }
+# The cameras PipeWire lists, as the Camera describes and chooses them
+# (`describe_camera`).
+atomos-camera-model = { path = "../crates/atomos-camera-model" }
 # An archive the Archive Manager opens, tests and extracts
 # (`extract_archive`).
 atomos-archive-manager-model = { path = "../crates/atomos-archive-manager-model" }
@@ -680,6 +683,10 @@ path = "targets/read_image_viewer_draft.rs"
 [[bin]]
 name = "read_picture_metadata"
 path = "targets/read_picture_metadata.rs"
+
+[[bin]]
+name = "describe_camera"
+path = "targets/describe_camera.rs"
 
 [[bin]]
 name = "extract_archive"

@@ -1,0 +1,265 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-camera\n"
+"PO-Revision-Date: 2024-07-27 13:55+0530\n"
+"Last-Translator: Scrambled777\n"
+"Language-Team: Hindi\n"
+"Language: hi\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Camera"
+msgstr "कैमरा"
+
+msgid "Main Menu"
+msgstr "मुख्य मेनू"
+
+msgid "Missing Camera Permission"
+msgstr "कैमरा अनुमति अनुपलब्ध"
+
+msgid "Allow camera usage in Settings"
+msgstr "सेटिंग्स में कैमरा उपयोग की अनुमति दें"
+
+msgid "No Camera Found"
+msgstr "कोई कैमरा नहीं मिला"
+
+msgid "Connect a camera device"
+msgstr "कैमरा उपकरण जोड़ें"
+
+msgid "Could not play camera stream"
+msgstr "कैमरा स्ट्रीम नहीं चलाया जा सका"
+
+msgid "Viewfinder"
+msgstr ""
+
+msgid "Picture Mode"
+msgstr "तस्वीर मोड"
+
+msgid "Recording Mode"
+msgstr "रिकॉर्डिंग मोड"
+
+msgid "Take Picture"
+msgstr "तस्वीर लें"
+
+msgid "Select Camera"
+msgstr "कैमरा चुनें"
+
+#. TRANSLATORS Do NOT translate {date}. This will appear as, e.g. "Photo from 2023-05-21 11-05-59.12345" and it will be used as a file name.
+msgid "Photo from {date}"
+msgstr "फोटो {date} से"
+
+#. TRANSLATORS Do NOT translate {date}. This will appear as, e.g. "Recording from 2023-05-21 11-05-59.12345" and it will be used as a file name.
+msgid "Recording from {date}"
+msgstr "{date} से रिकॉर्डिंग"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "Scrambled777"
+
+msgid "_Preferences"
+msgstr "प्राथमिकताएं (_P)"
+
+msgid "_Keyboard Shortcuts"
+msgstr "कीबोर्ड शॉर्टकट (_K)"
+
+msgid "_Help"
+msgstr ""
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "_Keep Running"
+msgstr ""
+
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "_Back"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "Location"
+msgstr ""
+
+msgid "View Options"
+msgstr ""
+
+msgid "Take pictures and videos"
+msgstr "तस्वीरें और वीडियो लें"
+
+msgid "_About Camera"
+msgstr "कैमरा के बारे में (_A)"
+
+msgid "Start Recording"
+msgstr "रिकॉर्डिंग प्रारंभ करें"
+
+msgid "Stop Recording"
+msgstr "रिकॉर्डिंग बंद करें"
+
+msgid "Could not take picture"
+msgstr "तस्वीर नहीं ले सके"
+
+msgid "Could not record video"
+msgstr "वीडियो रिकार्ड नहीं हो सका"
+
+msgid "The camera portal is not available"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "सामान्य"
+
+msgctxt "shortcut window"
+msgid "Show Shortcuts"
+msgstr "शॉर्टकट दिखाएं"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "मुख्य मेनू"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "छोड़ें"
+
+msgctxt "shortcut window"
+msgid "Camera"
+msgstr "कैमरा"
+
+msgctxt "shortcut window"
+msgid "Picture Mode"
+msgstr "तस्वीर मोड"
+
+msgctxt "shortcut window"
+msgid "Recording Mode"
+msgstr "रिकॉर्डिंग मोड"
+
+msgctxt "shortcut window"
+msgid "Take Picture or Start Recording"
+msgstr "तस्वीर लें या रिकॉर्डिंग प्रारंभ करें"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "picture;photos;camera;webcam;snapshot;"
+msgstr "तस्वीर;फोटो;कैमरा;वेबकैम;स्नैपशॉट;"
+
+msgid "Take pictures and videos on your computer, tablet, or phone."
+msgstr "अपने कंप्यूटर, टैबलेट या फोन पर तस्वीर और वीडियो लें।"
+
+msgid "Capture mode"
+msgstr "कैप्चर मोड"
+
+msgid "Whether to take pictures or videos"
+msgstr "चाहे तस्वीरें लेनी हों या वीडियो"
+
+msgid "Last Camera Used ID"
+msgstr "अंतिम उपयोग किए गए कैमरे की ID"
+
+msgid "An ID representing the last used camera"
+msgstr "अंतिम बार उपयोग किए गए कैमरे को दर्शाने वाली एक ID"
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

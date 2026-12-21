@@ -1,0 +1,261 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-camera\n"
+"PO-Revision-Date: 2025-09-06 14:03+0900\n"
+"Last-Translator: Seong-ho Cho\n"
+"Language-Team: Korean\n"
+"Language: ko\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Camera"
+msgstr "카메라"
+
+msgid "Main Menu"
+msgstr "주 메뉴"
+
+msgid "Missing Camera Permission"
+msgstr "카메라 권한 빠짐"
+
+msgid "Allow camera usage in Settings"
+msgstr "설정에서 카메라 사용 허용"
+
+msgid "No Camera Found"
+msgstr "카메라가 없습니다"
+
+msgid "Connect a camera device"
+msgstr "카메라 장치를 연결하십시오"
+
+msgid "Could not play camera stream"
+msgstr "카메라 스트림을 재생할 수 없습니다"
+
+msgid "Viewfinder"
+msgstr ""
+
+msgid "Picture Mode"
+msgstr "사진 모드"
+
+msgid "Recording Mode"
+msgstr "녹화 모드"
+
+msgid "Take Picture"
+msgstr "사진 촬영"
+
+msgid "Select Camera"
+msgstr "카메라 선택"
+
+#. TRANSLATORS Do NOT translate {date}. This will appear as, e.g. "Photo from 2023-05-21 11-05-59.12345" and it will be used as a file name.
+msgid "Photo from {date}"
+msgstr "{date} 사진"
+
+#. TRANSLATORS Do NOT translate {date}. This will appear as, e.g. "Recording from 2023-05-21 11-05-59.12345" and it will be used as a file name.
+msgid "Recording from {date}"
+msgstr "{date} 녹화"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "조성호, 2023-2025."
+
+msgid "_Preferences"
+msgstr "기본 설정(_P)"
+
+msgid "_Keyboard Shortcuts"
+msgstr "키보드 바로 가기 키(_K)"
+
+msgid "_Help"
+msgstr ""
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] ""
+
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] ""
+
+msgid "_Keep Running"
+msgstr ""
+
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] ""
+
+msgid "_Back"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "Location"
+msgstr ""
+
+msgid "View Options"
+msgstr ""
+
+msgid "Take pictures and videos"
+msgstr "사진 및 영상을 촬영합니다"
+
+msgid "_About Camera"
+msgstr "카메라 정보(_A)"
+
+msgid "Start Recording"
+msgstr "녹화 시작"
+
+msgid "Stop Recording"
+msgstr "녹화 정지"
+
+msgid "Could not take picture"
+msgstr "영상을 촬영할 수 없습니다"
+
+msgid "Could not record video"
+msgstr "동영상을 녹화할 수 없습니다"
+
+msgid "The camera portal is not available"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "일반"
+
+msgctxt "shortcut window"
+msgid "Show Shortcuts"
+msgstr "바로 가기 키 표시"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "주 메뉴"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "창 닫기"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "끝내기"
+
+msgctxt "shortcut window"
+msgid "Camera"
+msgstr "카메라"
+
+msgctxt "shortcut window"
+msgid "Picture Mode"
+msgstr "사진 모드"
+
+msgctxt "shortcut window"
+msgid "Recording Mode"
+msgstr "녹화 모드"
+
+msgctxt "shortcut window"
+msgid "Take Picture or Start Recording"
+msgstr "사진 촬영 또는 녹화 시작"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "picture;photos;camera;webcam;snapshot;"
+msgstr "picture;그림;photos;사진;camera;카메라;webcam;웹캠;snapshot;스냅샷;"
+
+msgid "Take pictures and videos on your computer, tablet, or phone."
+msgstr "사진과 영상을 컴퓨터, 태블릿, 모바일 전화기에 촬영합니다."
+
+msgid "Capture mode"
+msgstr "촬영 모드"
+
+msgid "Whether to take pictures or videos"
+msgstr "사진 또는 영상 촬영 여부"
+
+msgid "Last Camera Used ID"
+msgstr "최근 카메라 사용 ID"
+
+msgid "An ID representing the last used camera"
+msgstr "최근 사용한 카메라를 나타내는 ID입니다"
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

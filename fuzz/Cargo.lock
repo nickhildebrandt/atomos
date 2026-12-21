@@ -90,6 +90,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-camera-model"
+version = "0.1.0"
+dependencies = [
+ "atomos-gettext",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-clocks-model"
 version = "0.1.0"
 dependencies = [
@@ -323,6 +331,7 @@ dependencies = [
  "atomos-bus",
  "atomos-cache",
  "atomos-calculator-model",
+ "atomos-camera-model",
  "atomos-clocks-model",
  "atomos-compositor",
  "atomos-config",

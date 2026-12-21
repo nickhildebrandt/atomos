@@ -24,6 +24,7 @@ This part has a page for each app:
 | [Text Editor](text-editor.md) | Edits plain text files, with highlighting for code |
 | [System Monitor](system-monitor.md) | Shows the processes, the resources in use and the file systems; ends your own processes |
 | [Console](console.md) | Runs your shell in tabs, outside the app's confinement |
+| [Camera](camera.md) | Takes pictures and videos with the computer's cameras |
 
 ## Starting the desktop
 

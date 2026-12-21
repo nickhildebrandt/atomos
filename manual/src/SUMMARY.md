@@ -69,6 +69,7 @@
   - [System Monitor](desktop/system-monitor.md)
   - [Settings](desktop/settings.md)
   - [Console](desktop/console.md)
+  - [Camera](desktop/camera.md)
 
 # Foundations
 

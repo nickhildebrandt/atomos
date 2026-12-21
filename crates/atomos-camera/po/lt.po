@@ -1,0 +1,271 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-camera\n"
+"PO-Revision-Date: 2025-09-06 23:14+0300\n"
+"Last-Translator: \n"
+"Language-Team: Lithuanian\n"
+"Language: lt\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "Camera"
+msgstr "Kamera"
+
+msgid "Main Menu"
+msgstr "Pagrindinis meniu"
+
+msgid "Missing Camera Permission"
+msgstr "Trūksta kameros leidimo"
+
+msgid "Allow camera usage in Settings"
+msgstr "Leiskite naudoti kamerą Nustatymuose"
+
+msgid "No Camera Found"
+msgstr "Kamera nerasta"
+
+msgid "Connect a camera device"
+msgstr "Prijungti kameros įrenginį"
+
+msgid "Could not play camera stream"
+msgstr "Nepavyko groti kameros srauto"
+
+msgid "Viewfinder"
+msgstr ""
+
+msgid "Picture Mode"
+msgstr "Paveikslėlio veiksena"
+
+msgid "Recording Mode"
+msgstr "Filmavimo veiksena"
+
+msgid "Take Picture"
+msgstr "Fotografuoti"
+
+msgid "Select Camera"
+msgstr "Pasirinkti kamerą"
+
+#. TRANSLATORS Do NOT translate {date}. This will appear as, e.g. "Photo from 2023-05-21 11-05-59.12345" and it will be used as a file name.
+msgid "Photo from {date}"
+msgstr "Nuotrauka iš {date}"
+
+#. TRANSLATORS Do NOT translate {date}. This will appear as, e.g. "Recording from 2023-05-21 11-05-59.12345" and it will be used as a file name.
+msgid "Recording from {date}"
+msgstr "Filmuoti nuo {date}"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Išvertė:\n"
+"Aurimas Černius"
+
+msgid "_Preferences"
+msgstr "_Nuostatos"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Klaviatūros trumpiniai"
+
+msgid "_Help"
+msgstr ""
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "_Keep Running"
+msgstr ""
+
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "_Back"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "Location"
+msgstr ""
+
+msgid "View Options"
+msgstr ""
+
+msgid "Take pictures and videos"
+msgstr "Fotografuokite ir filmuokite"
+
+msgid "_About Camera"
+msgstr "_Apie kamerą"
+
+msgid "Start Recording"
+msgstr "Pradėti filmuoti"
+
+msgid "Stop Recording"
+msgstr "Stabdyti filmavimą"
+
+msgid "Could not take picture"
+msgstr "Nepavyko nufotografuoti"
+
+msgid "Could not record video"
+msgstr "Nepavyko įrašyti vaizdo"
+
+msgid "The camera portal is not available"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Esmė"
+
+msgctxt "shortcut window"
+msgid "Show Shortcuts"
+msgstr "Rodyti trumpinius"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Pagrindinis meniu"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Užverti langą"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Išeiti"
+
+msgctxt "shortcut window"
+msgid "Camera"
+msgstr "Kamera"
+
+msgctxt "shortcut window"
+msgid "Picture Mode"
+msgstr "Paveikslėlio veiksena"
+
+msgctxt "shortcut window"
+msgid "Recording Mode"
+msgstr "Filmavimo veiksena"
+
+msgctxt "shortcut window"
+msgid "Take Picture or Start Recording"
+msgstr "Fotografuoti ar pradėti filmuoti"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "picture;photos;camera;webcam;snapshot;"
+msgstr "paveikslėlis;nuotraukos;kamera;internetinė;"
+
+msgid "Take pictures and videos on your computer, tablet, or phone."
+msgstr "Fotografuokite ir filmuokite savo kompiuteriu, planšete ar telefonu."
+
+msgid "Capture mode"
+msgstr "Kameros veiksena"
+
+msgid "Whether to take pictures or videos"
+msgstr "Fotografuoti ar filmuoti"
+
+msgid "Last Camera Used ID"
+msgstr "Paskutinės naudotos kameros ID"
+
+msgid "An ID representing the last used camera"
+msgstr "ID, nusakantis paskutinę naudotą kamerą"
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

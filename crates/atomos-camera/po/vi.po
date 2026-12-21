@@ -1,0 +1,261 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-camera\n"
+"PO-Revision-Date: 2023-11-11 14:16+0700\n"
+"Last-Translator: Trần Ngọc Quân\n"
+"Language-Team: Vietnamese>\n"
+"Language: vi\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0\n"
+
+msgid "Camera"
+msgstr "Máy ảnh"
+
+msgid "Main Menu"
+msgstr "Trình đơn chính"
+
+msgid "Missing Camera Permission"
+msgstr ""
+
+msgid "Allow camera usage in Settings"
+msgstr ""
+
+msgid "No Camera Found"
+msgstr "Không tìm thấy máy ảnh nào"
+
+msgid "Connect a camera device"
+msgstr "Kết nối thiết bị máy ảnh"
+
+msgid "Could not play camera stream"
+msgstr "Không thể phát luồng máy ảnh"
+
+msgid "Viewfinder"
+msgstr ""
+
+msgid "Picture Mode"
+msgstr "Chế độ ảnh"
+
+msgid "Recording Mode"
+msgstr "Chế độ ghi"
+
+msgid "Take Picture"
+msgstr "Chụp ảnh"
+
+msgid "Select Camera"
+msgstr "Chọn máy ảnh"
+
+#. TRANSLATORS Do NOT translate {date}. This will appear as, e.g. "Photo from 2023-05-21 11-05-59.12345" and it will be used as a file name.
+msgid "Photo from {date}"
+msgstr "Ảnh chụp vào {date}"
+
+#. TRANSLATORS Do NOT translate {date}. This will appear as, e.g. "Recording from 2023-05-21 11-05-59.12345" and it will be used as a file name.
+msgid "Recording from {date}"
+msgstr "Ghi hình vào {date}"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "Nhóm Việt hóa GNOME"
+
+msgid "_Preferences"
+msgstr "lựa chọn ưu tiên"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Phím tắt bàn phím"
+
+msgid "_Help"
+msgstr ""
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] ""
+
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] ""
+
+msgid "_Keep Running"
+msgstr ""
+
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] ""
+
+msgid "_Back"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "Location"
+msgstr ""
+
+msgid "View Options"
+msgstr ""
+
+msgid "Take pictures and videos"
+msgstr "Chụp ảnh và quay phim"
+
+msgid "_About Camera"
+msgstr "_Về Máy ảnh"
+
+msgid "Start Recording"
+msgstr "Bắt đầu quay phim"
+
+msgid "Stop Recording"
+msgstr "Dừng quay phim"
+
+msgid "Could not take picture"
+msgstr "Không thể chụp ảnh"
+
+msgid "Could not record video"
+msgstr "Không thể quay phim"
+
+msgid "The camera portal is not available"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Chung"
+
+msgctxt "shortcut window"
+msgid "Show Shortcuts"
+msgstr "Hiện phím tắt"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Trình đơn chính"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Thoát"
+
+msgctxt "shortcut window"
+msgid "Camera"
+msgstr "Máy ảnh"
+
+msgctxt "shortcut window"
+msgid "Picture Mode"
+msgstr "Chế độ ảnh"
+
+msgctxt "shortcut window"
+msgid "Recording Mode"
+msgstr "Chế độ ghi"
+
+msgctxt "shortcut window"
+msgid "Take Picture or Start Recording"
+msgstr "Chụp hình hoặc bắt đầu quay"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "picture;photos;camera;webcam;snapshot;"
+msgstr ""
+
+msgid "Take pictures and videos on your computer, tablet, or phone."
+msgstr "Chụp ảnh và quay phim trên máy tính, máy tính bảng hoặc điện thoại của bạn."
+
+msgid "Capture mode"
+msgstr "Chế độ chụp"
+
+msgid "Whether to take pictures or videos"
+msgstr "Có nên chụp ảnh hoặc quay phim không"
+
+msgid "Last Camera Used ID"
+msgstr ""
+
+msgid "An ID representing the last used camera"
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

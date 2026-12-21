@@ -1,0 +1,10 @@
+Front Camera
+node.name=libcamera_input.front
+api.libcamera.location=front
+api.libcamera.rotation=90
+mode video/x-raw NV12 1280 720 30/1 15/1
+mode image/jpeg - 640 480 30/1
+
+Integrated IR Camera
+node.name=v4l2_input.ir
+mode video/x-raw GRAY8 640 360 15/1
