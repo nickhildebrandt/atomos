@@ -84,6 +84,66 @@ fn main() {
     );
     let out = PathBuf::from(std::env::var_os("OUT_DIR").expect("cargo sets OUT_DIR"));
     std::fs::write(out.join("epoch.rs"), generated).expect("a writable output directory");
+    println!("cargo:rerun-if-changed={RELEASE_PATHS}");
+    std::fs::write(out.join("release_paths.rs"), release_paths())
+        .expect("a writable output directory");
+}
+
+/// Where the programs a release ships are built, as they carry it: the one
+/// scheme `ci/release-flags.sh` reads too.
+const RELEASE_PATHS: &str = "data/release-paths";
+
+/// The places of [`RELEASE_PATHS`], each a constant: the file's name for it,
+/// and the constant's.
+const PLACES: [(&str, &str); 3] = [
+    ("checkout", "CHECKOUT"),
+    ("cargo-home", "CARGO_HOME"),
+    ("rustup-home", "RUSTUP_HOME"),
+];
+
+/// [`RELEASE_PATHS`] as Rust: a constant for each of [`PLACES`].
+///
+/// A file that does not say each place once, by an absolute path of
+/// lower-case letters and slashes, stops the build: a scheme read wrong here
+/// would build the programs where the shell does not remap to, and nothing
+/// would say so.
+fn release_paths() -> String {
+    // Part of this script, so that it cannot be missing when it runs.
+    let text = include_str!("data/release-paths");
+    let mut paths = std::collections::BTreeMap::new();
+    for line in text.lines() {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let (place, path) = line
+            .split_once(' ')
+            .unwrap_or_else(|| panic!("{RELEASE_PATHS}: {line:?} is no place and its path"));
+        let named = PLACES.iter().any(|(name, _)| *name == place);
+        let absolute = path.starts_with('/')
+            && path.len() > 1
+            && path
+                .bytes()
+                .all(|byte| byte == b'/' || byte.is_ascii_lowercase());
+        let first = paths.insert(place, path).is_none();
+        assert!(
+            named && absolute && first,
+            "{RELEASE_PATHS}: {line:?} is no place of {PLACES:?} said once by an absolute path of \
+             lower-case letters"
+        );
+    }
+    let mut generated = String::new();
+    for (name, constant) in PLACES {
+        use std::fmt::Write as _;
+        let path = paths
+            .get(name)
+            .unwrap_or_else(|| panic!("{RELEASE_PATHS} does not say where {name} is"));
+        // Writing into a String cannot fail.
+        let _ = write!(
+            generated,
+            "/// The `{name}` of `{RELEASE_PATHS}`.\npub(crate) const {constant}: &str = {path:?};\n"
+        );
+    }
+    generated
 }
 
 /// The hash of every file under these sources, and of the package version.

@@ -1,0 +1,20 @@
+manifest-version = "2"
+date = "2026-11-27"
+
+[pkg.rust]
+version = "1.100.1 (0000000 2026-11-27)"
+
+[pkg.cargo.target.x86_64-unknown-linux-gnu]
+available = true
+xz_url = "https://rust.test/dist/2026-11-27/cargo-1.100.1-x86_64-unknown-linux-gnu.tar.xz"
+xz_hash = "968d62fcd0b64fe6e05be4277b8047c7cc9f702ab8811ed246ef6daa2712dae7"
+
+[pkg.rustc.target.x86_64-unknown-linux-gnu]
+available = true
+xz_url = "https://rust.test/dist/2026-11-27/rustc-1.100.1-x86_64-unknown-linux-gnu.tar.xz"
+xz_hash = "bc618ef5d865f3763852cfe29bc6f1142795ee5f7c6527d034a67e44eb109879"
+
+[pkg.rust-std.target.x86_64-unknown-linux-gnu]
+available = true
+xz_url = "https://rust.test/dist/2026-11-27/rust-std-1.100.1-x86_64-unknown-linux-gnu.tar.xz"
+xz_hash = "2a36c36d64aeae48fa00fd009d3930a2a6e6c2bc9286c42a250206b5c6ddc515"

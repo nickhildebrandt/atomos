@@ -29,10 +29,45 @@
 # without it (found by ci/package-check.sh's second compile, 2026-12-13).
 # rustc takes the last prefix that matches, so this one comes after the
 # toolchain's home, which holds it.
+#
+# The neutral paths are crates/atomos-engine/data/release-paths, which the
+# build of the programs in their own environment (atomos_engine::programs)
+# reads too: it builds at those very paths, so that both ways of building
+# the release programs name their sources alike.
 release_build_config() {
     local checkout="$1"
     local cargo_home="${CARGO_HOME:-$HOME/.cargo}" rustup_home="${RUSTUP_HOME:-$HOME/.rustup}"
-    local sysroot commit stated line
+    local sysroot commit stated line place path
+    local neutral_checkout="" neutral_cargo="" neutral_rustup=""
+    # Read as the engine's build script reads it, and refused where that
+    # refuses: a place and its path split at one space, the path absolute
+    # and of lower-case letters and slashes, each place said once.
+    while IFS= read -r line; do
+        case "$line" in '' | '#'*) continue ;; esac
+        place="${line%% *}"
+        path="${line#* }"
+        if [ "$place" = "$line" ] || ! [[ "$path" =~ ^/[a-z/]+$ ]]; then
+            echo "release-paths: \"$line\" is no place and its absolute path of lower-case letters" >&2
+            return 1
+        fi
+        case "$place" in
+            checkout) [ -z "$neutral_checkout" ] && neutral_checkout="$path" || place="" ;;
+            cargo-home) [ -z "$neutral_cargo" ] && neutral_cargo="$path" || place="" ;;
+            rustup-home) [ -z "$neutral_rustup" ] && neutral_rustup="$path" || place="" ;;
+            *)
+                echo "release-paths: $place is no place this reads" >&2
+                return 1
+                ;;
+        esac
+        if [ -z "$place" ]; then
+            echo "release-paths: \"$line\" says a place a second time" >&2
+            return 1
+        fi
+    done <"$checkout/crates/atomos-engine/data/release-paths"
+    if [ -z "$neutral_checkout" ] || [ -z "$neutral_cargo" ] || [ -z "$neutral_rustup" ]; then
+        echo "release-paths: the checkout, cargo-home and rustup-home are each to be named" >&2
+        return 1
+    fi
     stated="$(python3 -I "$checkout/ci/revision.py" "$checkout")" || return 1
     while IFS= read -r line; do
         printf -- '--config\nenv.%s="%s"\n' "${line%%=*}" "${line#*=}"
@@ -40,8 +75,8 @@ release_build_config() {
     sysroot="$(cd "$checkout" && rustc --print sysroot)"
     commit="$(cd "$checkout" && rustc -vV | sed -n 's/^commit-hash: //p')"
     printf -- '--config\n'
-    printf 'target.x86_64-unknown-linux-gnu.rustflags=["--remap-path-prefix=%s=/atomos", "--remap-path-prefix=%s=/cargo", "--remap-path-prefix=%s=/rustup", "--remap-path-prefix=%s/lib/rustlib/src/rust=/rustc/%s"]\n' \
-        "$checkout" "$cargo_home" "$rustup_home" "$sysroot" "$commit"
+    printf 'target.x86_64-unknown-linux-gnu.rustflags=["--remap-path-prefix=%s=%s", "--remap-path-prefix=%s=%s", "--remap-path-prefix=%s=%s", "--remap-path-prefix=%s/lib/rustlib/src/rust=/rustc/%s"]\n' \
+        "$checkout" "$neutral_checkout" "$cargo_home" "$neutral_cargo" "$rustup_home" "$neutral_rustup" "$sysroot" "$commit"
 }
 
 # The programs a release ships, one a line: the package that builds each and

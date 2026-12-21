@@ -274,39 +274,7 @@ impl Installs {
     /// The root: the essential packages' files laid, an empty database, and
     /// dpkg over them and the rest.
     fn lay(&self, build: &mut Build<'_>) -> Result<(), Error> {
-        let refused = |refusal| Error::sandboxed(INSTALLS, "laying the root", refusal);
-        let packages = build
-            .sandbox
-            .packages()
-            .ok_or_else(|| refused(Refusal("no extractor".to_owned())))?;
-        let root = packages.root().map_err(refused)?;
-        let files: Vec<_> = root.all().map(|chosen| chosen.file.clone()).collect();
-        build.sandbox.fetch(&files).map_err(refused)?;
-        packages
-            .extract(build.image, &root.essential)
-            .map_err(refused)?;
-        build
-            .image
-            .write("/var/lib/dpkg/status", b"", 0o644)
-            .map_err(|source| Error::tree(INSTALLS, "dpkg's database", source))?;
-        let commands: Vec<Vec<String>> = if self.reference {
-            // One package a run, in the same order. Not `--unpack` each and
-            // `--configure` them after, as the reference with Debian's dpkg
-            // does (docs/measurements/0091): busybox's `--configure` writes
-            // back the database without the control fields of what it
-            // configured.
-            root.all()
-                .map(|chosen| dpkg(&["--force-depends"], std::slice::from_ref(chosen)))
-                .collect()
-        } else {
-            std::iter::once(dpkg(&["--force-depends"], &root.essential))
-                .chain(root.rest.iter().map(|batch| dpkg(&[], batch)))
-                .collect()
-        };
-        build
-            .sandbox
-            .run(build.image, &commands, &environment())
-            .map_err(refused)
+        lay(build, self.reference)
     }
 
     /// `names`, and what they need, into the root.
@@ -345,6 +313,47 @@ impl Installs {
             )))),
         }
     }
+}
+
+/// Lay the test archive's root into the tree `build` holds, as
+/// `atomos_modules::apt::lay` lays Debian's: the essential packages' files
+/// laid, an empty database, and dpkg over them and the rest -- one package a
+/// run, in the same order, where `reference` asks for the differential
+/// test's reference.
+pub(crate) fn lay(build: &mut Build<'_>, reference: bool) -> Result<(), Error> {
+    let refused = |refusal| Error::sandboxed(INSTALLS, "laying the root", refusal);
+    let packages = build
+        .sandbox
+        .packages()
+        .ok_or_else(|| refused(Refusal("no extractor".to_owned())))?;
+    let root = packages.root().map_err(refused)?;
+    let files: Vec<_> = root.all().map(|chosen| chosen.file.clone()).collect();
+    build.sandbox.fetch(&files).map_err(refused)?;
+    packages
+        .extract(build.image, &root.essential)
+        .map_err(refused)?;
+    build
+        .image
+        .write("/var/lib/dpkg/status", b"", 0o644)
+        .map_err(|source| Error::tree(INSTALLS, "dpkg's database", source))?;
+    let commands: Vec<Vec<String>> = if reference {
+        // One package a run, in the same order. Not `--unpack` each and
+        // `--configure` them after, as the reference with Debian's dpkg
+        // does (docs/measurements/0091): busybox's `--configure` writes
+        // back the database without the control fields of what it
+        // configured.
+        root.all()
+            .map(|chosen| dpkg(&["--force-depends"], std::slice::from_ref(chosen)))
+            .collect()
+    } else {
+        std::iter::once(dpkg(&["--force-depends"], &root.essential))
+            .chain(root.rest.iter().map(|batch| dpkg(&[], batch)))
+            .collect()
+    };
+    build
+        .sandbox
+        .run(build.image, &commands, &environment())
+        .map_err(refused)
 }
 
 /// What dpkg and the maintainer scripts run with.
