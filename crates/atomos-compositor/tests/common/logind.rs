@@ -225,6 +225,22 @@ fn changed(interface: &str, name: &str, value: Option<bool>) -> Message {
 /// waits.
 const FLOOD: usize = 20;
 
+/// logind's name taken on `connection`, not queued for
+/// (`DBUS_NAME_FLAG_DO_NOT_QUEUE`). The fake before it on the same bus may
+/// still hold it: the bus lets it go only once it has seen that
+/// connection close, and answers 3, the name exists, until then.
+fn own_name(connection: &mut Connection) {
+    let asked = Instant::now();
+    while connection
+        .request_name(logind::LOGIND, 4, PATIENCE)
+        .expect("logind's name")
+        != 1
+    {
+        assert!(asked.elapsed() < PATIENCE, "logind's name stayed taken");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 /// Plays logind on the bus at `address` until the test hangs up.
 fn play(
     address: &str,
@@ -234,13 +250,7 @@ fn play(
     ready: &mpsc::Sender<()>,
 ) {
     let mut connection = Connection::open(address, PATIENCE).expect("logind's connection");
-    // DBUS_NAME_FLAG_DO_NOT_QUEUE.
-    assert_eq!(
-        connection
-            .request_name(logind::LOGIND, 4, PATIENCE)
-            .expect("logind's name"),
-        1
-    );
+    own_name(&mut connection);
     let mut active = keeping.active;
     let mut compositor = None::<String>;
     ready.send(()).expect("the test waiting");

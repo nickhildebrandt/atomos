@@ -352,6 +352,22 @@ fn a_signal_from_anybody_but_logind_is_not_taken() {
 }
 
 #[test]
+fn a_logind_started_while_the_last_one_holds_its_name_takes_it_once_let_go() {
+    // The name is asked for while the first holds it, and answered "it
+    // exists"; it is the second's once the first's connection closed, as
+    // when a test starts a logind again right after dropping one.
+    let bus = Bus::start("compositor-logind");
+    let first = FakeLogind::start(&bus, Keeping::default());
+    std::thread::scope(|scope| {
+        let second = scope.spawn(|| FakeLogind::start(&bus, Keeping::default()));
+        std::thread::sleep(Duration::from_millis(50));
+        drop(first);
+        let _second = second.join().expect("the second logind started");
+        assert_eq!(session(&bus).seat(), "seat0");
+    });
+}
+
+#[test]
 fn the_terminal_is_switched_through_the_seat_where_the_session_has_one() {
     let bus = Bus::start("compositor-logind");
     let fake = FakeLogind::start(&bus, Keeping::default());
