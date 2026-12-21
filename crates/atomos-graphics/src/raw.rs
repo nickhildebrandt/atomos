@@ -176,6 +176,8 @@ pub(crate) const DMABUF_PLANE_ATTRIBUTES: [[i32; 5]; 4] = [
     [0x3278, 0x3279, 0x327A, 0x3447, 0x3448],
     [0x3440, 0x3441, 0x3442, 0x3449, 0x344A],
 ];
+/// `EGL_BUFFER_AGE_EXT` (`EGL_EXT_buffer_age`), for [`query_surface`].
+pub(crate) const EGL_BUFFER_AGE_EXT: i32 = 0x313D;
 
 /// `GL_NO_ERROR`.
 pub(crate) const GL_NO_ERROR: u32 = 0;
@@ -306,6 +308,12 @@ unsafe extern "C" {
         attributes: *const EglAttribute,
     ) -> EglPointer;
     fn eglDestroyImage(display: EglPointer, image: EglPointer) -> EglBoolean;
+    fn eglQuerySurface(
+        display: EglPointer,
+        surface: EglPointer,
+        attribute: EglInt,
+        value: *mut EglInt,
+    ) -> EglBoolean;
 }
 
 #[link(name = "GLESv2")]
@@ -986,6 +994,22 @@ pub(crate) fn destroy_surface(display: &DisplayHandle, surface: &SurfaceHandle) 
     unsafe { eglDestroySurface(display.0, surface.0) };
 }
 
+/// `eglQuerySurface`: the value of `attribute` of `surface`, as EGL says
+/// it; a surface of `None` is `EGL_NO_SURFACE`, which EGL refuses.
+pub(crate) fn query_surface(
+    display: &DisplayHandle,
+    surface: Option<&SurfaceHandle>,
+    attribute: i32,
+) -> Result<i32, Error> {
+    let surface = surface.map_or(ptr::null_mut(), |surface| surface.0);
+    let mut value: EglInt = 0;
+    // SAFETY: GR-1; the surface is null or was made on this display and is
+    // alive while its owner is; the out-pointer is to a local integer.
+    let queried = unsafe { eglQuerySurface(display.0, surface, attribute, &raw mut value) };
+    succeeded(queried, |code| Error::Query { code })?;
+    Ok(value)
+}
+
 /// `gbm_bo_get_handle(bo).u32`: the GEM handle of `buffer` on the DRM device
 /// its display was made on (GR-13).
 pub(crate) fn buffer_handle(buffer: &gbm::BufferObject<()>) -> u32 {
@@ -1522,12 +1546,13 @@ mod tests {
     use std::cell::Cell;
 
     use super::{
-        EGL_BAD_ATTRIBUTE, EGL_EXTENSIONS, EGL_NONE, EGL_PLATFORM_SURFACELESS_MESA,
-        EGL_RENDERABLE_TYPE, EGL_SURFACE_TYPE, GL_UNPACK_ALIGNMENT, GL_UNPACK_ROW_LENGTH,
-        GL_UNPACK_SKIP_PIXELS, GL_UNPACK_SKIP_ROWS, ImageAttributes, NativeDisplay, bytes_read,
-        choose_configs, config_attribute, config_count, covers, create_context, display,
-        dmabuf_queries, image_targets, pixel_store, proc_address, query_string, terminated,
-        texture_image, texture_sub_image, with_dmabuf_image,
+        EGL_BAD_ATTRIBUTE, EGL_BUFFER_AGE_EXT, EGL_EXTENSIONS, EGL_NONE,
+        EGL_PLATFORM_SURFACELESS_MESA, EGL_RENDERABLE_TYPE, EGL_SURFACE_TYPE, GL_UNPACK_ALIGNMENT,
+        GL_UNPACK_ROW_LENGTH, GL_UNPACK_SKIP_PIXELS, GL_UNPACK_SKIP_ROWS, ImageAttributes,
+        NativeDisplay, bytes_read, choose_configs, config_attribute, config_count, covers,
+        create_context, display, dmabuf_queries, image_targets, pixel_store, proc_address,
+        query_string, query_surface, terminated, texture_image, texture_sub_image,
+        with_dmabuf_image,
     };
     use crate::{Colour, Display, Error, Format, Rect, Renderer, Size};
 
@@ -1589,6 +1614,18 @@ mod tests {
         assert!(matches!(
             display(native),
             Err(Error::Display { code: 0x300C })
+        ));
+    }
+
+    #[test]
+    fn a_surface_egl_does_not_know_is_refused_when_asked_gr_1() {
+        // GR-1: EGL is asked of its own display; `EGL_NO_SURFACE` is no
+        // surface, and EGL says so rather than reading one.
+        let handle = surfaceless();
+        // EGL_BAD_SURFACE.
+        assert!(matches!(
+            query_surface(&handle, None, EGL_BUFFER_AGE_EXT),
+            Err(Error::Query { code: 0x300D })
         ));
     }
 

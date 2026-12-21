@@ -2,10 +2,15 @@
 
 //! A person's desktop session, booted under QEMU: a timer of the Clocks'
 //! alarm service waking the suspended machine at its end (decision 0138,
-//! measurement 0127), and sound played and recorded through a card under
-//! the sound services' confinement (decision 0220, measurement 0157).
+//! measurement 0127), sound played and recorded through a card under the
+//! sound services' confinement (decision 0220, measurement 0157), and the
+//! compositor's frames drawn by their damage, each held to the same frame
+//! drawn whole, and measured (roadmap M22.6, measurement 0155).
 
 use atomos_testkit::qemu::workspace;
+
+use crate::acceptance::desktop::a_desktop_machine;
+use crate::acceptance::frames::frames_of_a_session;
 
 #[test]
 fn a_desktop_session_s_timer_wakes_the_suspended_machine_at_its_end() {
@@ -61,4 +66,24 @@ fn a_desktop_session_plays_and_records_sound_through_its_card() {
     the_sound_services_run_confined(&desktop);
     no_player_autoplugs_the_refused_decoders(&desktop);
     a_killed_sound_server_comes_back(&desktop);
+}
+
+#[test]
+fn a_desktop_session_s_frames_drawn_by_their_damage_are_those_drawn_whole() {
+    // Roadmap M22.6: the compositor, its check switched on, holds every
+    // frame it draws by its damage to the same frame drawn whole, while the
+    // session's apps draw and a sentence is typed -- and none differs.
+    let at = workspace();
+    let (machine, port, key) = a_desktop_machine(&at);
+    frames_of_a_session(&machine, port, &key, true);
+}
+
+#[test]
+#[ignore = "a measurement: run it with --ignored when measurement 0155 is taken again"]
+fn a_desktop_session_s_frames_measured() {
+    // Measurement 0155: the same session unchecked, its frame statistics
+    // printed on lines that start with MEASURED 0155.
+    let at = workspace();
+    let (machine, port, key) = a_desktop_machine(&at);
+    frames_of_a_session(&machine, port, &key, false);
 }
