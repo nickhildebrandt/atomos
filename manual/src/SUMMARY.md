@@ -66,6 +66,7 @@
   - [Sound Recorder](desktop/sound-recorder.md)
   - [Archive Manager](desktop/archive-manager.md)
   - [Text Editor](desktop/text-editor.md)
+  - [System Monitor](desktop/system-monitor.md)
 
 # Concepts
 

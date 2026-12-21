@@ -1,0 +1,446 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-system-monitor\n"
+"PO-Revision-Date: 2026-09-03 12:03+0200\n"
+"Last-Translator: Balázs Úr\n"
+"Language-Team: Hungarian\n"
+"Language: hu\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Device"
+msgstr "Eszköz"
+
+msgid "Directory"
+msgstr "Könyvtár"
+
+msgid "Type"
+msgstr "Típus"
+
+msgid "Total"
+msgstr "Összesen"
+
+msgid "Available"
+msgstr "Elérhető"
+
+msgid "Used"
+msgstr "Használt"
+
+msgid "_Pause…"
+msgstr "_Szüneteltetés…"
+
+msgid "_Resume"
+msgstr "_Folytatás"
+
+msgid "_End…"
+msgstr "_Befejezés…"
+
+msgid "_Force Stop…"
+msgstr "_Kényszerített leállítás…"
+
+msgid "Search processes and users"
+msgstr "Folyamatok és felhasználók keresése"
+
+msgid "Name"
+msgstr "Név"
+
+msgid "CPU"
+msgstr "Processzor"
+
+msgid "ID"
+msgstr "Azonosító"
+
+msgid "Memory"
+msgstr "Memória"
+
+msgid "Disk Read"
+msgstr "Lemezolvasás"
+
+msgid "Disk Write"
+msgstr "Lemezírás"
+
+msgctxt "interface"
+msgid "_End Process…"
+msgstr "Folyamat _befejezése…"
+
+msgid "More Actions"
+msgstr "További műveletek"
+
+msgid "Memory and Swap"
+msgstr "Memória és cserehely"
+
+msgid "Swap"
+msgstr "Cserehely"
+
+msgid "Network"
+msgstr "Hálózat"
+
+msgid "Receiving"
+msgstr "Fogadás"
+
+msgid "Total Received"
+msgstr "Fogadva összesen"
+
+msgid "Sending"
+msgstr "Küldés"
+
+msgid "Total Sent"
+msgstr "Küldve összesen"
+
+msgid "Disk"
+msgstr "Lemez"
+
+msgid "Reading"
+msgstr "Olvasás"
+
+msgid "Total Read"
+msgstr "Olvasva összesen"
+
+msgid "Writing"
+msgstr "Írás"
+
+msgid "Total Written"
+msgstr "Írva összesen"
+
+msgid "Ac_tive Processes"
+msgstr "_Aktív folyamatok"
+
+msgid "All Pro_cesses"
+msgstr "Összes foly_amat"
+
+msgid "_My Processes"
+msgstr "_Saját folyamatok"
+
+msgid "_Refresh"
+msgstr "_Frissítés"
+
+msgid "System Monitor"
+msgstr "Rendszerfigyelő"
+
+msgid "Main Menu"
+msgstr "Főmenü"
+
+msgid "Search"
+msgstr "Keresés"
+
+msgid "_Resources"
+msgstr "_Erőforrások"
+
+msgid "_Processes"
+msgstr "_Folyamatok"
+
+msgid "_File Systems"
+msgstr "_Fájlrendszerek"
+
+msgid "Cannot Kill Process"
+msgstr "Nem lehet kilőni a folyamatot"
+
+msgid "Kill failed on %i: %s"
+msgstr "A kilövés sikertelen ezen: %i: %s"
+
+#. xgettext: primary alert message for killing single process
+msgid "Force Stop %s?"
+msgstr "Leállítja kényszerítetten a(z) %s folyamatot?"
+
+#. xgettext: primary alert message for ending single process
+msgid "End %s?"
+msgstr "Befejezi a(z) %s folyamatot?"
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping single process
+msgid "Temporarily Stop %s?"
+msgstr "Leállítja átmenetileg a(z) %s folyamatot?"
+
+#. xgettext: primary alert message for killing multiple processes
+msgid "Force Stop Selected Process?"
+msgid_plural "Force Stop %d Selected Processes?"
+msgstr[0] "Leállítja kényszerítetten a kiválasztott folyamatot?"
+msgstr[1] "Leállít kényszerítetten %d kiválasztott folyamatot?"
+
+#. xgettext: primary alert message for ending multiple processes
+msgid "End Selected Process?"
+msgid_plural "End %d Selected Processes?"
+msgstr[0] "Befejezi a kiválasztott folyamatot?"
+msgstr[1] "Befejez %d kiválasztott folyamatot?"
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping multiple processes
+msgid "Temporarily Stop Selected Process?"
+msgid_plural "Temporarily Stop %d Selected Processes?"
+msgstr[0] "Leállítja átmenetileg a kiválasztott folyamatot?"
+msgstr[1] "Leállít átmenetileg %d kiválasztott folyamatot?"
+
+#. xgettext: secondary alert message
+msgid "Force stopping processes can result in data loss, crashes, and system failures"
+msgstr "A folyamatok kényszerített leállítása adatvesztést, összeomlásokat és rendszerhibákat eredményezhet"
+
+msgid "_Force Stop"
+msgstr "_Kényszerített leállítás"
+
+#. xgettext: secondary alert message
+msgid "Ending processes can result in data loss, crashes, and system failures"
+msgstr "A folyamatok befejezése adatvesztést, összeomlásokat és rendszerhibákat eredményezhet"
+
+msgid "_End"
+msgstr "_Befejezés"
+
+#. SIGSTOP
+#. xgettext: secondary alert message
+msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
+msgstr "A folyamatok leállítása (szüneteltetése) adatvesztést, összeomlásokat és rendszerhibákat eredményezhet"
+
+msgid "_Pause"
+msgstr "_Szüneteltetés"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Dvornik László\n"
+"Kelemen Gábor\n"
+"Meskó Balázs\n"
+"Tímár András\n"
+"Úr Balázs\n"
+"Ványi Róbert"
+
+msgid "_Preferences"
+msgstr "_Beállítások"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Gyorsbillentyűk"
+
+msgid "_Help"
+msgstr "_Súgó"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Location"
+msgstr ""
+
+msgid "View Options"
+msgstr ""
+
+msgid "View current processes and monitor system state"
+msgstr "A jelenlegi folyamatok megtekintése és a rendszerállapot figyelése"
+
+msgid "_About System Monitor"
+msgstr "A Rendszerfigyelő _névjegye"
+
+msgid "Print version information and exit"
+msgstr ""
+
+#. Translators: %d is the number of a processor, counted from one.
+msgid "CPU%d"
+msgstr "%d. processzor"
+
+#. xgettext: rate, 10MiB/s or 10Mbit/s
+msgid "%s/s"
+msgstr "%s/s"
+
+#. Translators: %s is the size of the memory's cache.
+msgid "Cache %s"
+msgstr "%s gyorsítótárazása"
+
+msgid "not available"
+msgstr "nem érhető el"
+
+#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
+msgid "%1$s (%2$s%%) of %3$s"
+msgstr ""
+
+msgid "_Close"
+msgstr "_Bezárás"
+
+msgid "_Cancel"
+msgstr "_Mégse"
+
+msgid "The system's state could not be read"
+msgstr ""
+
+msgid "Not every process is listed: more run than the list holds"
+msgstr ""
+
+msgid "CPU History"
+msgstr ""
+
+msgid "Memory and Swap History"
+msgstr ""
+
+msgid "Network History"
+msgstr ""
+
+msgid "Disk History"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Processes"
+msgstr "Folyamatok"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "Keresés"
+
+msgctxt "shortcuts dialog"
+msgid "Refresh"
+msgstr "Frissítés"
+
+msgctxt "shortcuts dialog"
+msgid "Send Stop (Pause) Signal"
+msgstr "Leállítási (szüneteltetés) szignál küldése"
+
+msgctxt "shortcuts dialog"
+msgid "Send Continue (Resume) Signal"
+msgstr "Folytatási (folytatás) szignál küldése"
+
+msgctxt "shortcuts dialog"
+msgid "Send Terminate (End Process) Signal"
+msgstr "Befejezési (folyamat befejezése) szignál küldése"
+
+msgctxt "shortcuts dialog"
+msgid "Send Kill (Force Stop) Signal"
+msgstr "Kilövési (kényszerített leállítás) szignál küldése"
+
+msgctxt "shortcuts dialog"
+msgid "Views"
+msgstr "Nézetek"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Resources"
+msgstr "Váltás az erőforrásokra"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Processes"
+msgstr "Váltás a folyamatokra"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to File Systems"
+msgstr "Váltás a fájlrendszerekre"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr "Alkalmazás"
+
+msgctxt "shortcuts dialog"
+msgid "Open Menu"
+msgstr "Menü megnyitása"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Shortcuts"
+msgstr "Gyorsbillentyűk"
+
+msgctxt "shortcuts dialog"
+msgid "Help"
+msgstr "Súgó"
+
+msgctxt "shortcuts dialog"
+msgid "Close Window"
+msgstr "Ablak bezárása"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "Kilépés"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"
+msgstr "Figyelő;Rendszer;Folyamat;CPU;Processzor;Memória;Hálózat;Előzmények;Használat;Teljesítmény;Feladat;Kezelő;Tevékenység;"
+
+msgid "View and manage system resources"
+msgstr "Rendszer-erőforrások megjelenítése és kezelése"
+
+msgid "System Monitor is a process viewer and system monitor with an attractive, easy-to-use interface."
+msgstr "A Rendszerfigyelő egy folyamatmegjelenítő és rendszerfigyelő alkalmazás vonzó, egyszerűen használható felülettel."
+
+msgid "System Monitor can help you find out what applications are using the processor or the memory of your computer, can manage the running applications, force stop processes not responding, and change the state of existing processes."
+msgstr ""
+
+msgid "The resource graphs feature shows you a quick overview of what is going on with your computer displaying recent network, memory and processor usage."
+msgstr "A hálózat-, memória- és processzorhasználatot megjelenítő erőforrás-grafikonokon gyorsan áttekintheti, hogy mi történik a számítógépén."
+
+msgid "Saves the currently viewed tab"
+msgstr "Elmenti a jelenleg megjelenített lapot"
+
+msgid "Determines which processes to show."
+msgstr "Megadja, hogy alapértelmezésben mely folyamatok látszódjanak."
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

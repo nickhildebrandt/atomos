@@ -3,6 +3,7 @@ Debian
 QEMU
 Secure Boot
 Sound Recorder
+System Monitor
 TPM
 Text Editor
 [Aa]cknowledgement

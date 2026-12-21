@@ -1,0 +1,443 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-system-monitor\n"
+"PO-Revision-Date: 2024-08-03 23:14+0530\n"
+"Last-Translator: Scrambled777\n"
+"Language-Team: Hindi\n"
+"Language: hi\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Device"
+msgstr "उपकरण"
+
+msgid "Directory"
+msgstr "निर्देशिका"
+
+msgid "Type"
+msgstr "प्रकार"
+
+msgid "Total"
+msgstr "कुल"
+
+msgid "Available"
+msgstr "उपलब्ध"
+
+msgid "Used"
+msgstr "प्रयुक्त"
+
+msgid "_Pause…"
+msgstr ""
+
+msgid "_Resume"
+msgstr "पुनः आरंभ करें (_R)"
+
+msgid "_End…"
+msgstr ""
+
+msgid "_Force Stop…"
+msgstr "बलपूर्वक रोकें (_S)…"
+
+msgid "Search processes and users"
+msgstr "प्रक्रियाएं और उपयोक्ता खोजें"
+
+msgid "Name"
+msgstr "नाम"
+
+msgid "CPU"
+msgstr "CPU"
+
+msgid "ID"
+msgstr "आईडी"
+
+msgid "Memory"
+msgstr "मेमोरी"
+
+msgid "Disk Read"
+msgstr "डिस्क पठन"
+
+msgid "Disk Write"
+msgstr "डिस्क लेखन"
+
+msgctxt "interface"
+msgid "_End Process…"
+msgstr "प्रक्रिया समाप्त करें (_E)…"
+
+msgid "More Actions"
+msgstr "अधिक कार्रवाई"
+
+msgid "Memory and Swap"
+msgstr "मेमोरी और स्वैप"
+
+msgid "Swap"
+msgstr "स्वैप"
+
+msgid "Network"
+msgstr "संजाल"
+
+msgid "Receiving"
+msgstr "प्राप्त कर रहा है"
+
+msgid "Total Received"
+msgstr "कुल प्राप्त किया"
+
+msgid "Sending"
+msgstr "भेज रहा है"
+
+msgid "Total Sent"
+msgstr "कुल प्रेषित"
+
+msgid "Disk"
+msgstr "डिस्क"
+
+msgid "Reading"
+msgstr "पठन"
+
+msgid "Total Read"
+msgstr "कुल पठित"
+
+msgid "Writing"
+msgstr "लेखन"
+
+msgid "Total Written"
+msgstr "कुल लिखित"
+
+msgid "Ac_tive Processes"
+msgstr "सक्रिय प्रक्रियाएं (_t)"
+
+msgid "All Pro_cesses"
+msgstr "सभी प्रक्रियाएं (_c)"
+
+msgid "_My Processes"
+msgstr "मेरी प्रक्रियाएं (_M)"
+
+msgid "_Refresh"
+msgstr "ताज़ा करें (_R)"
+
+msgid "System Monitor"
+msgstr "सिस्टम मॉनीटर"
+
+msgid "Main Menu"
+msgstr "मुख्य मेनू"
+
+msgid "Search"
+msgstr "खोजें"
+
+msgid "_Resources"
+msgstr "संसाधन (_R)"
+
+msgid "_Processes"
+msgstr "प्रक्रियाएं (_P)"
+
+msgid "_File Systems"
+msgstr "फाइल सिस्टम (_F)"
+
+msgid "Cannot Kill Process"
+msgstr ""
+
+msgid "Kill failed on %i: %s"
+msgstr ""
+
+#. xgettext: primary alert message for killing single process
+msgid "Force Stop %s?"
+msgstr "%s को बलपूर्वक रोकें?"
+
+#. xgettext: primary alert message for ending single process
+msgid "End %s?"
+msgstr "%s समाप्त करें?"
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping single process
+msgid "Temporarily Stop %s?"
+msgstr ""
+
+#. xgettext: primary alert message for killing multiple processes
+msgid "Force Stop Selected Process?"
+msgid_plural "Force Stop %d Selected Processes?"
+msgstr[0] "चयनित प्रक्रिया को बलपूर्वक रोकें?"
+msgstr[1] "%d चयनित प्रक्रियाओं को बलपूर्वक रोकें?"
+
+#. xgettext: primary alert message for ending multiple processes
+msgid "End Selected Process?"
+msgid_plural "End %d Selected Processes?"
+msgstr[0] "चयनित प्रक्रिया समाप्त करें?"
+msgstr[1] "%d चयनित प्रक्रियाएं समाप्त करें?"
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping multiple processes
+msgid "Temporarily Stop Selected Process?"
+msgid_plural "Temporarily Stop %d Selected Processes?"
+msgstr[0] ""
+msgstr[1] ""
+
+#. xgettext: secondary alert message
+msgid "Force stopping processes can result in data loss, crashes, and system failures"
+msgstr "प्रक्रियाओं को बलपूर्वक रोकने से डेटा हानि, क्रैश और सिस्टम विफलता हो सकती है"
+
+msgid "_Force Stop"
+msgstr "बलपूर्वक रोकें (_S)"
+
+#. xgettext: secondary alert message
+msgid "Ending processes can result in data loss, crashes, and system failures"
+msgstr "प्रक्रियाओं को समाप्त करने से डेटा हानि, क्रैश और सिस्टम विफलता हो सकती है"
+
+msgid "_End"
+msgstr "अंत (_E)"
+
+#. SIGSTOP
+#. xgettext: secondary alert message
+msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
+msgstr ""
+
+msgid "_Pause"
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"राजेश रंजन\n"
+"चंदन कुमार\n"
+"Scrambled777"
+
+msgid "_Preferences"
+msgstr "प्राथमिकताएं (_P)"
+
+msgid "_Keyboard Shortcuts"
+msgstr "कीबोर्ड शॉर्टकट (_K)"
+
+msgid "_Help"
+msgstr "सहायता (_H)"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Location"
+msgstr ""
+
+msgid "View Options"
+msgstr ""
+
+msgid "View current processes and monitor system state"
+msgstr "वर्तमान प्रक्रिया दिखाता है और सिस्टम अवस्था मॉनीटर करता है"
+
+msgid "_About System Monitor"
+msgstr "सिस्टम मॉनीटर के बारे में (_A)"
+
+msgid "Print version information and exit"
+msgstr ""
+
+#. Translators: %d is the number of a processor, counted from one.
+msgid "CPU%d"
+msgstr "CPU%d"
+
+#. xgettext: rate, 10MiB/s or 10Mbit/s
+msgid "%s/s"
+msgstr "%s/s"
+
+#. Translators: %s is the size of the memory's cache.
+msgid "Cache %s"
+msgstr "कैशे %s"
+
+msgid "not available"
+msgstr "उपलब्ध नहीं"
+
+#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
+msgid "%1$s (%2$s%%) of %3$s"
+msgstr ""
+
+msgid "_Close"
+msgstr "बंद (_C)"
+
+msgid "_Cancel"
+msgstr "रद्द करें (_C)"
+
+msgid "The system's state could not be read"
+msgstr ""
+
+msgid "Not every process is listed: more run than the list holds"
+msgstr ""
+
+msgid "CPU History"
+msgstr ""
+
+msgid "Memory and Swap History"
+msgstr ""
+
+msgid "Network History"
+msgstr ""
+
+msgid "Disk History"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Processes"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Refresh"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Send Stop (Pause) Signal"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Send Continue (Resume) Signal"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Send Terminate (End Process) Signal"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Send Kill (Force Stop) Signal"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Views"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Resources"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Processes"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to File Systems"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open Menu"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Help"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"
+msgstr "निगरानी;प्रणाली;प्रक्रिया;CPU;मेमोरी;नेटवर्क;इतिहास;उपयोग;निष्पादन;काम;प्रबंधक;गतिविधि;"
+
+msgid "View and manage system resources"
+msgstr "सिस्टम संसाधन देखें और बदलें"
+
+msgid "System Monitor is a process viewer and system monitor with an attractive, easy-to-use interface."
+msgstr "सिस्टम मॉनिटर प्रक्रिया प्रदर्शक है और सिस्टम मॉनिटर एक आकर्षक और सुगम अंतरफलक से।"
+
+msgid "System Monitor can help you find out what applications are using the processor or the memory of your computer, can manage the running applications, force stop processes not responding, and change the state of existing processes."
+msgstr ""
+
+msgid "The resource graphs feature shows you a quick overview of what is going on with your computer displaying recent network, memory and processor usage."
+msgstr "संसाधन आलेख फीचर दिखाता है कि आपके कंप्यूटर के साथ क्या होने जा रहा है जो हालिया संजाल स्मृति और प्रोसेसर प्रयोग दिखाता है।"
+
+msgid "Saves the currently viewed tab"
+msgstr "मौजूदा देखे टैब को सहेजें"
+
+msgid "Determines which processes to show."
+msgstr "दिखाने के लिए कौन सी निर्धारित करनी है।"
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

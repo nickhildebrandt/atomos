@@ -1,0 +1,451 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-system-monitor\n"
+"PO-Revision-Date: 2026-10-12 22:31+0300\n"
+"Last-Translator: Antonio Marin\n"
+"Language-Team: Romanian\n"
+"Language: ro\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Device"
+msgstr "Dispozitiv"
+
+msgid "Directory"
+msgstr "Dosar"
+
+msgid "Type"
+msgstr "Tipul"
+
+msgid "Total"
+msgstr "Total"
+
+msgid "Available"
+msgstr "Disponibil"
+
+msgid "Used"
+msgstr "Utilizat"
+
+msgid "_Pause…"
+msgstr "_Pauză…"
+
+msgid "_Resume"
+msgstr "_Continuă"
+
+msgid "_End…"
+msgstr "_Termină…"
+
+msgid "_Force Stop…"
+msgstr "_Forțează oprirea…"
+
+msgid "Search processes and users"
+msgstr "Caută procesele și utilizatorii"
+
+msgid "Name"
+msgstr "Nume"
+
+msgid "CPU"
+msgstr "CPU"
+
+msgid "ID"
+msgstr "ID"
+
+msgid "Memory"
+msgstr "Memorie"
+
+msgid "Disk Read"
+msgstr "Citit de pe disc"
+
+msgid "Disk Write"
+msgstr "Scris pe disc"
+
+msgctxt "interface"
+msgid "_End Process…"
+msgstr "Termină proc_esul…"
+
+msgid "More Actions"
+msgstr "Alte acțiuni"
+
+msgid "Memory and Swap"
+msgstr "Memorie și Swap"
+
+msgid "Swap"
+msgstr "Swap"
+
+msgid "Network"
+msgstr "Rețea"
+
+msgid "Receiving"
+msgstr "Primire"
+
+msgid "Total Received"
+msgstr "Primiți în total"
+
+msgid "Sending"
+msgstr "Trimitere"
+
+msgid "Total Sent"
+msgstr "Trimiși în total"
+
+msgid "Disk"
+msgstr "Disc"
+
+msgid "Reading"
+msgstr "Citire"
+
+msgid "Total Read"
+msgstr "Citiți în total"
+
+msgid "Writing"
+msgstr "Scriere"
+
+msgid "Total Written"
+msgstr "Scriși în total"
+
+msgid "Ac_tive Processes"
+msgstr "Procese ac_tive"
+
+msgid "All Pro_cesses"
+msgstr "Toate p_rocesele"
+
+msgid "_My Processes"
+msgstr "Procesele _mele"
+
+msgid "_Refresh"
+msgstr "Act_ualizează"
+
+msgid "System Monitor"
+msgstr "Monitor de sistem"
+
+msgid "Main Menu"
+msgstr "Opțiuni"
+
+msgid "Search"
+msgstr "Caută"
+
+msgid "_Resources"
+msgstr "_Resurse"
+
+msgid "_Processes"
+msgstr "_Procese"
+
+msgid "_File Systems"
+msgstr "Sisteme de _fișiere"
+
+msgid "Cannot Kill Process"
+msgstr "Nu se poate termina forțat procesul"
+
+msgid "Kill failed on %i: %s"
+msgstr "Nu s-a putut termina forțat %i: %s"
+
+#. xgettext: primary alert message for killing single process
+msgid "Force Stop %s?"
+msgstr "Se oprește forțat %s?"
+
+#. xgettext: primary alert message for ending single process
+msgid "End %s?"
+msgstr "Se termină %s?"
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping single process
+msgid "Temporarily Stop %s?"
+msgstr "Se oprește temporar %s?"
+
+#. xgettext: primary alert message for killing multiple processes
+msgid "Force Stop Selected Process?"
+msgid_plural "Force Stop %d Selected Processes?"
+msgstr[0] "Se oprește forțat procesul ales?"
+msgstr[1] "Se opresc forțat cele %d procese alese?"
+msgstr[2] "Se opresc forțat cele %d de procese alese?"
+
+#. xgettext: primary alert message for ending multiple processes
+msgid "End Selected Process?"
+msgid_plural "End %d Selected Processes?"
+msgstr[0] "Se termină procesul?"
+msgstr[1] "Se termină cele %d procese alese?"
+msgstr[2] "Se termină cele %d de procese alese?"
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping multiple processes
+msgid "Temporarily Stop Selected Process?"
+msgid_plural "Temporarily Stop %d Selected Processes?"
+msgstr[0] "Se oprește temporar procesul ales?"
+msgstr[1] "Se opresc temporar cele %d procese alese?"
+msgstr[2] "Se opresc temporar cele %d de procese alese?"
+
+#. xgettext: secondary alert message
+msgid "Force stopping processes can result in data loss, crashes, and system failures"
+msgstr "Oprirea forțată a proceselor poate duce la pierderea datelor, blocări și defectări ale sistemului"
+
+msgid "_Force Stop"
+msgstr "_Forțează oprirea"
+
+#. xgettext: secondary alert message
+msgid "Ending processes can result in data loss, crashes, and system failures"
+msgstr "Terminarea proceselor poate duce la pierderea datelor, blocări și defectări ale sistemului"
+
+msgid "_End"
+msgstr "_Termină"
+
+#. SIGSTOP
+#. xgettext: secondary alert message
+msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
+msgstr "Oprirea (pauză) proceselor poate duce la pierderea datelor, blocări și defectări ale sistemului"
+
+msgid "_Pause"
+msgstr "_Pauză"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Dan Damian\n"
+"Mișu Moldovan\n"
+"Mugurel Tudor\n"
+"Adrian Gabor <raziel_theripper [at] yahoo [dot] com\n"
+"Pascariu Dragoș\n"
+"Lucian Adrian Grijincu\n"
+"Florentina Mușat\n"
+"Daniel Șerbănescu\n"
+"Antonio Marin"
+
+msgid "_Preferences"
+msgstr "_Preferințe"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Scurtături"
+
+msgid "_Help"
+msgstr "_Ajutor"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Location"
+msgstr ""
+
+msgid "View Options"
+msgstr ""
+
+msgid "View current processes and monitor system state"
+msgstr "Vizualizează procesele în curs și monitorizează starea sistemului"
+
+msgid "_About System Monitor"
+msgstr "_Despre Monitor de sistem"
+
+msgid "Print version information and exit"
+msgstr ""
+
+#. Translators: %d is the number of a processor, counted from one.
+msgid "CPU%d"
+msgstr "CPU%d"
+
+#. xgettext: rate, 10MiB/s or 10Mbit/s
+msgid "%s/s"
+msgstr "%s/s"
+
+#. Translators: %s is the size of the memory's cache.
+msgid "Cache %s"
+msgstr "Cache %s"
+
+msgid "not available"
+msgstr "indisponibil"
+
+#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
+msgid "%1$s (%2$s%%) of %3$s"
+msgstr ""
+
+msgid "_Close"
+msgstr "În_chide"
+
+msgid "_Cancel"
+msgstr "_Anulează"
+
+msgid "The system's state could not be read"
+msgstr ""
+
+msgid "Not every process is listed: more run than the list holds"
+msgstr ""
+
+msgid "CPU History"
+msgstr ""
+
+msgid "Memory and Swap History"
+msgstr ""
+
+msgid "Network History"
+msgstr ""
+
+msgid "Disk History"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Processes"
+msgstr "Procese"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "Caută"
+
+msgctxt "shortcuts dialog"
+msgid "Refresh"
+msgstr "Actualizează"
+
+msgctxt "shortcuts dialog"
+msgid "Send Stop (Pause) Signal"
+msgstr "Trimite semnal de oprire (Pauză)"
+
+msgctxt "shortcuts dialog"
+msgid "Send Continue (Resume) Signal"
+msgstr "Trimite semnal de continuare (Continuă)"
+
+msgctxt "shortcuts dialog"
+msgid "Send Terminate (End Process) Signal"
+msgstr "Trimite semnal de terminare (Termină procesul)"
+
+msgctxt "shortcuts dialog"
+msgid "Send Kill (Force Stop) Signal"
+msgstr "Trimite semnal „kill” (Forțează oprirea)"
+
+msgctxt "shortcuts dialog"
+msgid "Views"
+msgstr "Vizualizare"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Resources"
+msgstr "Arată resursele"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Processes"
+msgstr "Arată procesele"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to File Systems"
+msgstr "Arată sistemele de fișiere"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr "Aplicație"
+
+msgctxt "shortcuts dialog"
+msgid "Open Menu"
+msgstr "Deschide opțiunile"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Shortcuts"
+msgstr "Scurtături"
+
+msgctxt "shortcuts dialog"
+msgid "Help"
+msgstr "Ajutor"
+
+msgctxt "shortcuts dialog"
+msgid "Close Window"
+msgstr "Închide fereastra"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "Închide"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"
+msgstr "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;Monitor;Sistem;Proces;Memorie;Rețea;Cronologia;Istoric;Utilizare;Resurse;Performanță;Sarcină;Lucru;Administrator;Activitate;"
+
+msgid "View and manage system resources"
+msgstr "Vizualizează și administrează resursele de sistem"
+
+msgid "System Monitor is a process viewer and system monitor with an attractive, easy-to-use interface."
+msgstr "Monitor de sistem este o aplicați de afișat procese și un monitor de sistem cu o interfață atractivă, ușor de folosit."
+
+msgid "System Monitor can help you find out what applications are using the processor or the memory of your computer, can manage the running applications, force stop processes not responding, and change the state of existing processes."
+msgstr ""
+
+msgid "The resource graphs feature shows you a quick overview of what is going on with your computer displaying recent network, memory and processor usage."
+msgstr "Graficele resurselor arată o vedere de ansamblu rapidă a ceea ce se petrece cu calculatorul afișând rețeaua recentă, memoria și utilizarea procesorului."
+
+msgid "Saves the currently viewed tab"
+msgstr "Salvează fila actuală"
+
+msgid "Determines which processes to show."
+msgstr "Determină ce proces să fie arătat."
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

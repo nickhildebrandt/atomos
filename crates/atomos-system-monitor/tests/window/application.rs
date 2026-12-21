@@ -1,0 +1,264 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The application run as the program runs it: its command line, its
+//! window, its keys and shortcuts dialog, its about dialog and its
+//! schema.
+
+use std::cell::RefCell;
+use std::path::Path;
+use std::rc::Rc;
+
+use adw::prelude::*;
+use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::{accessibility, picture};
+use atomos_system_monitor::application;
+use atomos_system_monitor::keys;
+use atomos_system_monitor::settings;
+use atomos_system_monitor::window;
+
+use super::{fixture, golden, registered, said, scratch, scripted, settled, until};
+
+/// The tests of this module.
+pub(crate) fn application_tests() -> Vec<Test> {
+    vec![
+        Test::new(
+            "before_the_command_line_nothing_opens",
+            before_the_command_line,
+        ),
+        Test::new("the_application_opens_one_window_and_quits", runs),
+        Test::new("the_shortcuts_dialog_lists_every_key_set", shortcuts),
+        Test::new("the_about_dialog_names_the_system_monitor", about),
+        Test::new("the_keys_switch_the_pages", pages),
+        Test::new("a_started_window_reads_at_once", started),
+        Test::new("the_command_line_says_its_version", version),
+        Test::new(
+            "a_refused_translation_binding_keeps_english",
+            refused_translations,
+        ),
+        Test::new("the_machine_is_read_from_its_root", machine),
+        Test::new("the_command_line_without_settings_fails", without_settings),
+        Test::ignored(
+            "the_compiled_schema_fixture_is_glib_s",
+            "an oracle: needs glib-compile-schemas, and the mechanism stage runs it",
+            compiled_schema,
+        ),
+    ]
+}
+
+/// Before the command line is read, an activation opens no window.
+fn before_the_command_line() {
+    let application = registered();
+    let before = application.windows().len();
+    application.activate();
+    settled();
+    assert_eq!(application.windows().len(), before);
+}
+
+/// The application run as the program is: one window, which a second
+/// activation shows again; quitting closes it, and the run ends.
+fn runs() {
+    let application = registered();
+    let left: Vec<String> = application
+        .windows()
+        .iter()
+        .map(|window| format!("{} {:?}", window.type_().name(), window.title()))
+        .collect();
+    assert!(left.is_empty(), "windows left by earlier tests: {left:?}");
+    let seen = Rc::new(RefCell::new((0, 0)));
+    let held = seen.clone();
+    let body = RefCell::new(Some(move |application: &adw::Application| {
+        let first = application.windows().len();
+        application.activate();
+        settled();
+        held.replace((first, application.windows().len()));
+        application.activate_action("quit", None);
+    }));
+    let handler = application.connect_window_added(move |application, _| {
+        if let Some(body) = body.borrow_mut().take() {
+            let application = application.clone();
+            glib::idle_add_local_once(move || body(&application));
+        }
+    });
+    let code = application.run_with_args(&["atomos-system-monitor"]);
+    application.disconnect(handler);
+    assert_eq!(code, glib::ExitCode::SUCCESS);
+    assert_eq!(*seen.borrow(), (1, 1));
+}
+
+/// Every key of the table is in the shortcuts dialog, as GTK names it.
+fn shortcuts() {
+    let application = registered();
+    let window = scripted();
+    application.activate_action("shortcuts", None);
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let dialog = window
+        .visible_dialog()
+        .unwrap_or_else(|| panic!("no shortcuts dialog"));
+    let tree = accessibility::tree(&dialog);
+    accessibility::compare(&tree, &golden("shortcuts", "tree.txt"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    for row in &keys::TABLE {
+        let first = row
+            .keys
+            .first()
+            .unwrap_or_else(|| panic!("a row without keys"));
+        let (key, modifiers) =
+            gtk::accelerator_parse(*first).unwrap_or_else(|| panic!("{first} is no accelerator"));
+        let label = gtk::accelerator_get_label(key, modifiers);
+        assert!(
+            tree.contains(&label.escape_default().to_string()),
+            "{first} ({label}) is not in the dialog"
+        );
+    }
+    dialog.close();
+    settled();
+    window.destroy();
+}
+
+/// The about dialog is the kit's, with the System Monitor's icon, which
+/// the icon theme finds.
+fn about() {
+    let application = registered();
+    let window = scripted();
+    application.activate_action("about", None);
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let dialog = window
+        .visible_dialog()
+        .and_downcast::<adw::AboutDialog>()
+        .unwrap_or_else(|| panic!("no about dialog"));
+    assert_eq!(dialog.application_name(), "System Monitor");
+    assert_eq!(dialog.application_icon(), settings::SCHEMA);
+    let theme = gtk::IconTheme::for_display(&WidgetExt::display(&window));
+    for icon in [
+        settings::SCHEMA,
+        "de.ts13.atomos.SystemMonitor-processes-symbolic",
+        "de.ts13.atomos.SystemMonitor-resources-symbolic",
+    ] {
+        assert!(theme.has_icon(icon), "the icon theme finds {icon}");
+    }
+    dialog.close();
+    settled();
+    window.destroy();
+}
+
+/// Alt+1, Alt+2 and Alt+3 show the pages, as upstream's keys do, and the
+/// page shown is the setting's.
+fn pages() {
+    let window = scripted();
+    let application = registered();
+    for (key, page) in [
+        ("<Alt>2", "processes"),
+        ("<Alt>3", "disks"),
+        ("<Alt>1", "resources"),
+    ] {
+        let action = application
+            .actions_for_accel(key)
+            .first()
+            .map_or_else(|| panic!("{key} sets no action"), ToString::to_string);
+        let (name, target) = gio::Action::parse_detailed_name(&action)
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        WidgetExt::activate_action(&window, &name, target.as_ref())
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        assert_eq!(window.page(), page);
+        assert_eq!(window.settings().string("current-tab"), page);
+    }
+    window.destroy();
+}
+
+/// A window started as the application starts it reads at once and then
+/// each period; its timer goes with it.
+fn started() {
+    let window = window::Window::new(
+        &registered(),
+        &super::fresh_settings(),
+        Some(Box::new(super::source::Scripted::new())),
+    );
+    window.present();
+    window.start(window::PERIOD);
+    until("the first table is shown", || {
+        !window.processes_page().rows().is_empty()
+    });
+    window.start(window::PERIOD);
+    window.destroy();
+    settled();
+}
+
+/// Runs the program with `arguments` and the environment's schemas, or
+/// those under `schemas`.
+fn program(arguments: &[&str], schemas: Option<&Path>) -> std::process::Output {
+    let run = atomos_testkit::run::Run::new(env!("CARGO_BIN_EXE_atomos-system-monitor"))
+        .args(arguments)
+        .env_remove("DISPLAY")
+        .env_remove("WAYLAND_DISPLAY");
+    match schemas {
+        Some(schemas) => run.env("GSETTINGS_SCHEMA_DIR", schemas),
+        None => run,
+    }
+    .output()
+    .unwrap_or_else(|error| panic!("{}", said(&error)))
+}
+
+/// `--version` prints the program's name and version, and opens nothing.
+fn version() {
+    let output = program(&["--version"], None);
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stdout).starts_with("atomos-system-monitor "));
+}
+
+/// The program without its schema says so and fails, before any window.
+fn without_settings() {
+    let empty = scratch("schemas-");
+    let output = program(&[], Some(empty.path()));
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(output.stdout, b"");
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains(settings::SCHEMA),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+/// The committed compiled schema is what `glib-compile-schemas` makes of
+/// the schema.
+fn compiled_schema() {
+    let directory = scratch("schemas-");
+    let status = std::process::Command::new("/usr/bin/glib-compile-schemas")
+        .arg("--strict")
+        .arg("--targetdir")
+        .arg(directory.path())
+        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("data"))
+        .status()
+        .unwrap_or_else(|error| {
+            panic!(
+                "glib-compile-schemas could not be started: {}",
+                said(&error)
+            )
+        });
+    assert!(status.success(), "glib-compile-schemas: {status}");
+    let compiled = |path: &Path| {
+        std::fs::read(path).unwrap_or_else(|error| panic!("{}: {}", path.display(), said(&error)))
+    };
+    assert!(
+        compiled(&directory.path().join("gschemas.compiled"))
+            == compiled(&fixture("settings").join("gschemas.compiled")),
+        "the committed gschemas.compiled is not the schema's: run tests/fixtures/settings/make-fixtures.sh"
+    );
+}
+
+/// A directory the C library cannot take leaves the messages as written.
+fn refused_translations() {
+    application::translate_from(Path::new("in\0valid"));
+    assert_eq!(
+        atomos_system_monitor::messages::translated(
+            atomos_system_monitor::messages::SYSTEM_MONITOR
+        ),
+        "System Monitor"
+    );
+}
+
+/// The machine's own root reads; a root without `/proc` reads as none.
+fn machine() {
+    assert!(application::machine(Path::new("/")).is_some());
+    let empty = scratch("root-");
+    assert!(application::machine(empty.path()).is_none());
+}

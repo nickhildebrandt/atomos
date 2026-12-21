@@ -1,0 +1,449 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-system-monitor\n"
+"PO-Revision-Date: 2026-08-27 22:10+0300\n"
+"Last-Translator: Aurimas Černius\n"
+"Language-Team: Lietuvių\n"
+"Language: lt\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && (n%100=20) ? 1 : 2);\n"
+
+msgid "Device"
+msgstr "Įrenginys"
+
+msgid "Directory"
+msgstr "Aplankas"
+
+msgid "Type"
+msgstr "Tipas"
+
+msgid "Total"
+msgstr "Iš viso"
+
+msgid "Available"
+msgstr "Prieinama"
+
+msgid "Used"
+msgstr "Naudojama"
+
+msgid "_Pause…"
+msgstr "_Pristabdyti…"
+
+msgid "_Resume"
+msgstr "_Tęsti"
+
+msgid "_End…"
+msgstr "_Baigti…"
+
+msgid "_Force Stop…"
+msgstr "_Priverstinai sustabdyti…"
+
+msgid "Search processes and users"
+msgstr "Ieškoti procesų ir naudotojų"
+
+msgid "Name"
+msgstr "Pavadinimas"
+
+msgid "CPU"
+msgstr "CPU"
+
+msgid "ID"
+msgstr "ID"
+
+msgid "Memory"
+msgstr "Atmintis"
+
+msgid "Disk Read"
+msgstr "Disko skaitymas"
+
+msgid "Disk Write"
+msgstr "Disko rašymas"
+
+msgctxt "interface"
+msgid "_End Process…"
+msgstr "Baigti proc_esą…"
+
+msgid "More Actions"
+msgstr "Daugiau veiksmų"
+
+msgid "Memory and Swap"
+msgstr "Atmintis ir mainų sritis"
+
+msgid "Swap"
+msgstr "Mainų sritis"
+
+msgid "Network"
+msgstr "Tinklas"
+
+msgid "Receiving"
+msgstr "Gaunama"
+
+msgid "Total Received"
+msgstr "Iš viso gauta"
+
+msgid "Sending"
+msgstr "Siunčiama"
+
+msgid "Total Sent"
+msgstr "Iš viso išsiųsta"
+
+msgid "Disk"
+msgstr "Diskas"
+
+msgid "Reading"
+msgstr "Skaitoma"
+
+msgid "Total Read"
+msgstr "Iš viso nuskaityta"
+
+msgid "Writing"
+msgstr "Rašoma"
+
+msgid "Total Written"
+msgstr "Iš viso įrašyta"
+
+msgid "Ac_tive Processes"
+msgstr "Ak_tyvūs procesai"
+
+msgid "All Pro_cesses"
+msgstr "Visi pro_cesai"
+
+msgid "_My Processes"
+msgstr "_Mano procesai"
+
+msgid "_Refresh"
+msgstr "_Atnaujinti"
+
+msgid "System Monitor"
+msgstr "Sistemos monitorius"
+
+msgid "Main Menu"
+msgstr "Pagrindinis meniu"
+
+msgid "Search"
+msgstr "Ieškoti"
+
+msgid "_Resources"
+msgstr "Iš_tekliai"
+
+msgid "_Processes"
+msgstr "_Procesai"
+
+msgid "_File Systems"
+msgstr "_Failų sistemos"
+
+msgid "Cannot Kill Process"
+msgstr "Nepavyko nutraukti proceso"
+
+msgid "Kill failed on %i: %s"
+msgstr "Nepavyko nutraukti %i: %s"
+
+#. xgettext: primary alert message for killing single process
+msgid "Force Stop %s?"
+msgstr "Priverstinai nutraukti %s?"
+
+#. xgettext: primary alert message for ending single process
+msgid "End %s?"
+msgstr "Baigti %s?"
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping single process
+msgid "Temporarily Stop %s?"
+msgstr "Laikinai pristabdyti %s?"
+
+#. xgettext: primary alert message for killing multiple processes
+msgid "Force Stop Selected Process?"
+msgid_plural "Force Stop %d Selected Processes?"
+msgstr[0] "Priverstinai stabdyti %d pasirinktą procesą?"
+msgstr[1] "Priverstinai stabdyti %d pasirinktus procesus?"
+msgstr[2] "Priverstinai stabdyti %d pasirinktų procesų?"
+
+#. xgettext: primary alert message for ending multiple processes
+msgid "End Selected Process?"
+msgid_plural "End %d Selected Processes?"
+msgstr[0] "Baigti %d pasirinktą procesą?"
+msgstr[1] "Baigti %d pasirinktus procesus?"
+msgstr[2] "Baigti %d pasirinktų procesų?"
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping multiple processes
+msgid "Temporarily Stop Selected Process?"
+msgid_plural "Temporarily Stop %d Selected Processes?"
+msgstr[0] "Priverstinai pristabdyti %d pasirinktą procesą?"
+msgstr[1] "Priverstinai pristabdyti %d pasirinktus procesus?"
+msgstr[2] "Priverstinai pristabdyti %d pasirinktų procesų?"
+
+#. xgettext: secondary alert message
+msgid "Force stopping processes can result in data loss, crashes, and system failures"
+msgstr "Priverstinis procesų stabdymas gali sukelti duomenų praradimus, lūžimus bei sistemos klaidas"
+
+msgid "_Force Stop"
+msgstr "_Priverstinai stabdyti"
+
+#. xgettext: secondary alert message
+msgid "Ending processes can result in data loss, crashes, and system failures"
+msgstr "Procesų užbaigimas gali sukelti duomenų praradimus, lūžimus bei sistemos klaidas"
+
+msgid "_End"
+msgstr "_Baigti"
+
+#. SIGSTOP
+#. xgettext: secondary alert message
+msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
+msgstr "Procesų stabdymas (pauzė) gali sukelti duomenų praradimus, lūžimus bei sistemos klaidas"
+
+msgid "_Pause"
+msgstr "_Pristabdyti"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Žygimantas Beručka\n"
+"Justina Klingaitė\n"
+"Gintautas Miliauskas\n"
+"Tomas Kuliavas\n"
+"Aurimas Černius"
+
+msgid "_Preferences"
+msgstr "_Nuostatos"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Klaviatūros trumpiniai"
+
+msgid "_Help"
+msgstr "_Žinynas"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Location"
+msgstr ""
+
+msgid "View Options"
+msgstr ""
+
+msgid "View current processes and monitor system state"
+msgstr "Rodo šiuo metu paleistus procesus ir sistemos būseną"
+
+msgid "_About System Monitor"
+msgstr "_Apie sistemos monitorių"
+
+msgid "Print version information and exit"
+msgstr ""
+
+#. Translators: %d is the number of a processor, counted from one.
+msgid "CPU%d"
+msgstr "CPU%d"
+
+#. xgettext: rate, 10MiB/s or 10Mbit/s
+msgid "%s/s"
+msgstr "%s/s"
+
+#. Translators: %s is the size of the memory's cache.
+msgid "Cache %s"
+msgstr "Podėlis %s"
+
+msgid "not available"
+msgstr "neprieinama"
+
+#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
+msgid "%1$s (%2$s%%) of %3$s"
+msgstr ""
+
+msgid "_Close"
+msgstr "_Užverti"
+
+msgid "_Cancel"
+msgstr "_Atsisakyti"
+
+msgid "The system's state could not be read"
+msgstr ""
+
+msgid "Not every process is listed: more run than the list holds"
+msgstr ""
+
+msgid "CPU History"
+msgstr ""
+
+msgid "Memory and Swap History"
+msgstr ""
+
+msgid "Network History"
+msgstr ""
+
+msgid "Disk History"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Processes"
+msgstr "Procesai"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "Ieškoti"
+
+msgctxt "shortcuts dialog"
+msgid "Refresh"
+msgstr "Atnaujinti"
+
+msgctxt "shortcuts dialog"
+msgid "Send Stop (Pause) Signal"
+msgstr "Siųsti stop (pauzės) signalą"
+
+msgctxt "shortcuts dialog"
+msgid "Send Continue (Resume) Signal"
+msgstr "Siųsti pratęsimo signalą"
+
+msgctxt "shortcuts dialog"
+msgid "Send Terminate (End Process) Signal"
+msgstr "Siųsti užbaigimo (proceso pabaigos) signalą"
+
+msgctxt "shortcuts dialog"
+msgid "Send Kill (Force Stop) Signal"
+msgstr "Siųsti nutraukimo (priverstinio sustabdymo) signalą"
+
+msgctxt "shortcuts dialog"
+msgid "Views"
+msgstr "Rodiniai"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Resources"
+msgstr "Rodyti išteklius"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Processes"
+msgstr "Rodyti procesus"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to File Systems"
+msgstr "Rodyti failų sistemas"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr "Programa"
+
+msgctxt "shortcuts dialog"
+msgid "Open Menu"
+msgstr "Atverti meniu"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Shortcuts"
+msgstr "Klaviatūros trumpiniai"
+
+msgctxt "shortcuts dialog"
+msgid "Help"
+msgstr "Žinynas"
+
+msgctxt "shortcuts dialog"
+msgid "Close Window"
+msgstr "Užverti langą"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "Išeiti"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"
+msgstr "Monitorius;Sistema;Procesas;CPU;Atmintis;Tinklas;Retrospektyva;Naudojimas;Našumas;Užduotis;Tvarkytuvė;Veikla;"
+
+msgid "View and manage system resources"
+msgstr "Matyti ir tvarkyti sistemos išteklius"
+
+msgid "System Monitor is a process viewer and system monitor with an attractive, easy-to-use interface."
+msgstr "Sistemos monitorius yra procesų stebyklė bei sistemos monitorius su patrauklia ir paprasta naudoti sąsaja."
+
+msgid "System Monitor can help you find out what applications are using the processor or the memory of your computer, can manage the running applications, force stop processes not responding, and change the state of existing processes."
+msgstr ""
+
+msgid "The resource graphs feature shows you a quick overview of what is going on with your computer displaying recent network, memory and processor usage."
+msgstr "Išteklių grafikai parodo greitą apžvalgą, kas vysta jūsų kompiuteryje, pateikdami paskutinį tinklo, atminties ir procesoriaus naudojimą."
+
+msgid "Saves the currently viewed tab"
+msgstr "Išsaugo dabar žiūrimą kortelę"
+
+msgid "Determines which processes to show."
+msgstr "Nurodo, kuriuos procesus rodyti."
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

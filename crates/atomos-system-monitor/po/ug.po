@@ -1,0 +1,438 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-system-monitor\n"
+"PO-Revision-Date: 2026-08-18 12:02-0400\n"
+"Last-Translator: Abduqadir Abliz\n"
+"Language-Team: Gnome Uighur Translation Project\n"
+"Language: ug\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Device"
+msgstr "ئۈسكۈنە"
+
+msgid "Directory"
+msgstr "مۇندەرىجە"
+
+msgid "Type"
+msgstr "تۈرى"
+
+msgid "Total"
+msgstr "جەمئىي"
+
+msgid "Available"
+msgstr "ئىشلىتىلىشچان"
+
+msgid "Used"
+msgstr "ئىشلىتىلگىنى"
+
+msgid "_Pause…"
+msgstr "ۋاقىتلىق توختا(_P)…"
+
+msgid "_Resume"
+msgstr "داۋاملىق(_R)"
+
+msgid "_End…"
+msgstr "ئاخىرلاشتۇر(_E)…"
+
+msgid "_Force Stop…"
+msgstr "مەجبۇرىي توختات(_F)…"
+
+msgid "Search processes and users"
+msgstr "ئىزدەش جەريانى ۋە ئىشلەتكۈچى"
+
+msgid "Name"
+msgstr "ئاتى"
+
+msgid "CPU"
+msgstr "CPU"
+
+msgid "ID"
+msgstr "كىملىك"
+
+msgid "Memory"
+msgstr "ئەسلەك"
+
+msgid "Disk Read"
+msgstr "دىسكا ئوقۇش"
+
+msgid "Disk Write"
+msgstr "دىسكا يېزىش"
+
+msgctxt "interface"
+msgid "_End Process…"
+msgstr "جەرياننى ئاخىرلاشتۇر(_E)…"
+
+msgid "More Actions"
+msgstr "تېخىمۇ كۆپ مەشغۇلات"
+
+msgid "Memory and Swap"
+msgstr "ئەسلەك ۋە ئالماشتۇرۇش"
+
+msgid "Swap"
+msgstr "Swap"
+
+msgid "Network"
+msgstr "تور"
+
+msgid "Receiving"
+msgstr "قوبۇللاۋاتىدۇ"
+
+msgid "Total Received"
+msgstr "جەمئىي قوبۇللىغىنى"
+
+msgid "Sending"
+msgstr "يوللاۋاتىدۇ"
+
+msgid "Total Sent"
+msgstr "جەمئىي يوللىغىنى"
+
+msgid "Disk"
+msgstr "دىسكا"
+
+msgid "Reading"
+msgstr "ئوقۇۋاتىدۇ"
+
+msgid "Total Read"
+msgstr "جەمئىي ئوقۇلۇشى"
+
+msgid "Writing"
+msgstr "يېزىۋاتىدۇ"
+
+msgid "Total Written"
+msgstr "جەمئىي يازغىنى"
+
+msgid "Ac_tive Processes"
+msgstr "ئاكتىپ جەريان(_T)"
+
+msgid "All Pro_cesses"
+msgstr "بارلىق جەريان(_C)"
+
+msgid "_My Processes"
+msgstr "جەريانلىرىم(_M)"
+
+msgid "_Refresh"
+msgstr "يېڭىلا(_R)"
+
+msgid "System Monitor"
+msgstr "سىستېما كۆزەتكۈچ"
+
+msgid "Main Menu"
+msgstr "ئاساسىي تىزىملىك"
+
+msgid "Search"
+msgstr "ئىزدە"
+
+msgid "_Resources"
+msgstr "مەنبە(_R)"
+
+msgid "_Processes"
+msgstr "جەريان(_P)"
+
+msgid "_File Systems"
+msgstr "ھۆججەت سىستېمىسى(_F)"
+
+msgid "Cannot Kill Process"
+msgstr "جەرياننى ئاخىرلاشتۇرغىلى بولمايدۇ"
+
+msgid "Kill failed on %i: %s"
+msgstr "%i نى ئۆلتۈرەلمىدى: %s"
+
+#. xgettext: primary alert message for killing single process
+msgid "Force Stop %s?"
+msgstr "%s نى مەجبۇرىي توختىتامدۇ؟"
+
+#. xgettext: primary alert message for ending single process
+msgid "End %s?"
+msgstr "%s نى ئاخىرلاشتۇرامدۇ؟"
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping single process
+msgid "Temporarily Stop %s?"
+msgstr "%s نى ۋاقىتلىق توختىتامدۇ؟"
+
+#. xgettext: primary alert message for killing multiple processes
+msgid "Force Stop Selected Process?"
+msgid_plural "Force Stop %d Selected Processes?"
+msgstr[0] "تاللانغان %d جەرياننى مەجبۇرىي توختىتامدۇ؟"
+
+#. xgettext: primary alert message for ending multiple processes
+msgid "End Selected Process?"
+msgid_plural "End %d Selected Processes?"
+msgstr[0] "تاللانغان %d جەرياننى ئاخىرلاشتۇرامدۇ؟"
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping multiple processes
+msgid "Temporarily Stop Selected Process?"
+msgid_plural "Temporarily Stop %d Selected Processes?"
+msgstr[0] "تاللانغان %d جەرياننى ۋاقىتلىق توختىتامدۇ؟"
+
+#. xgettext: secondary alert message
+msgid "Force stopping processes can result in data loss, crashes, and system failures"
+msgstr "جەريان مەجبۇرىي توختىتىلسا سانلىق مەلۇمات يوقاپ كېتىش، يىمىرىلىش ۋە سىستېما خاتالىقىنى پەيدا قىلىشى مۇمكىن"
+
+msgid "_Force Stop"
+msgstr "مەجبۇرىي توختات(_F)"
+
+#. xgettext: secondary alert message
+msgid "Ending processes can result in data loss, crashes, and system failures"
+msgstr "جەريان ئاخىرلاشتۇرۇلسا سانلىق مەلۇمات يوقاپ كېتىش، يىمىرىلىش ۋە سىستېما خاتالىقىنى پەيدا قىلىشى مۇمكىن"
+
+msgid "_End"
+msgstr "ئاخىرلاشتۇر(_E)"
+
+#. SIGSTOP
+#. xgettext: secondary alert message
+msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
+msgstr "جەريان توختىتىش (ۋاقىتلىق توختىتىش) سانلىق مەلۇمات يوقاپ كېتىش، يىمىرىلىش ۋە سىستېما خاتالىقىنى پەيدا قىلىشى مۇمكىن"
+
+msgid "_Pause"
+msgstr "ۋاقىتلىق توختا(_P)"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"غەيرەت ت.كەنجى\n"
+"ئابدۇقادىر ئابلىز"
+
+msgid "_Preferences"
+msgstr "مايىللىق(_P)"
+
+msgid "_Keyboard Shortcuts"
+msgstr "ھەرپتاختا تېزلەتمىسى(_K)"
+
+msgid "_Help"
+msgstr "ياردەم(_H)"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Location"
+msgstr ""
+
+msgid "View Options"
+msgstr ""
+
+msgid "View current processes and monitor system state"
+msgstr "نۆۋەتتىكى جەرياننى كۆرسىتىپ ۋە سىستېما ھالىتىنى كۆزىتىدۇ"
+
+msgid "_About System Monitor"
+msgstr "سىستېما كۆزەتكۈچ ھەققىدە(_A)"
+
+msgid "Print version information and exit"
+msgstr ""
+
+#. Translators: %d is the number of a processor, counted from one.
+msgid "CPU%d"
+msgstr "CPU%d"
+
+#. xgettext: rate, 10MiB/s or 10Mbit/s
+msgid "%s/s"
+msgstr "%s/s"
+
+#. Translators: %s is the size of the memory's cache.
+msgid "Cache %s"
+msgstr "غەملەك %s"
+
+msgid "not available"
+msgstr "ئىشلەتكىلى بولمايدۇ"
+
+#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
+msgid "%1$s (%2$s%%) of %3$s"
+msgstr ""
+
+msgid "_Close"
+msgstr "ياپ(_C)"
+
+msgid "_Cancel"
+msgstr "ۋاز كەچ(_C)"
+
+msgid "The system's state could not be read"
+msgstr ""
+
+msgid "Not every process is listed: more run than the list holds"
+msgstr ""
+
+msgid "CPU History"
+msgstr ""
+
+msgid "Memory and Swap History"
+msgstr ""
+
+msgid "Network History"
+msgstr ""
+
+msgid "Disk History"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Processes"
+msgstr "جەريان"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "ئىزدە"
+
+msgctxt "shortcuts dialog"
+msgid "Refresh"
+msgstr "يېڭىلا"
+
+msgctxt "shortcuts dialog"
+msgid "Send Stop (Pause) Signal"
+msgstr "توختا (ۋاقىتلىق توختا) سىگنالى يوللايدۇ"
+
+msgctxt "shortcuts dialog"
+msgid "Send Continue (Resume) Signal"
+msgstr "داۋاملاشتۇر (داۋاملىق) سىگنالى يوللايدۇ"
+
+msgctxt "shortcuts dialog"
+msgid "Send Terminate (End Process) Signal"
+msgstr "ئاخىرلاشتۇر (جەرياننى ئاخىرلاشتۇر) سىگنالى يوللايدۇ"
+
+msgctxt "shortcuts dialog"
+msgid "Send Kill (Force Stop) Signal"
+msgstr "ئۆلتۈر (مەجبۇرىي توختات) سىگنالى يوللايدۇ"
+
+msgctxt "shortcuts dialog"
+msgid "Views"
+msgstr "كۆرۈنۈش"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Resources"
+msgstr "مەنبەگە ئالمىشىدۇ"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Processes"
+msgstr "جەريانغا ئالمىشىدۇ"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to File Systems"
+msgstr "ھۆججەت سىستېمىسىغا ئالمىشىدۇ"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr "ئەپ"
+
+msgctxt "shortcuts dialog"
+msgid "Open Menu"
+msgstr "تىزىملىك ئاچ"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Shortcuts"
+msgstr "ھەرپتاختا تېزلەتمىسى"
+
+msgctxt "shortcuts dialog"
+msgid "Help"
+msgstr "ياردەم"
+
+msgctxt "shortcuts dialog"
+msgid "Close Window"
+msgstr "كۆزنەك ياپ"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "چېكىن"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"
+msgstr "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;كۆزەتكۈچ;سىستېما;جەريان;CPU;ئەسلەك;تور;تارىخ;ئىشلىتىشى;ئۈنۈمى;ۋەزىپە;باشقۇرغۇچ;پائالىيەت;"
+
+msgid "View and manage system resources"
+msgstr "سىستېما مەنبەسىنى كۆرسىتىپ ۋە باشقۇرىدۇ"
+
+msgid "System Monitor is a process viewer and system monitor with an attractive, easy-to-use interface."
+msgstr "سىستېما كۆزەتكۈچ ئارايۈزىنى ئىشلىتىش ئاسان بولغان جەريان كۆرگۈچ ۋە سىستېما كۆزەتكۈچ."
+
+msgid "System Monitor can help you find out what applications are using the processor or the memory of your computer, can manage the running applications, force stop processes not responding, and change the state of existing processes."
+msgstr ""
+
+msgid "The resource graphs feature shows you a quick overview of what is going on with your computer displaying recent network, memory and processor usage."
+msgstr "مەنبە گىرافىك ئىقتىدارى كومپيۇتېرىڭىزنىڭ يېقىنقى تور، ئەسلەك ۋە مەركىزى بىر تەرەپ قىلغۇچنىڭ ئىشلىتىلىشىنىڭ تېز ئىخچام كۆرۈنۈشىنى كۆرسىتىدۇ."
+
+msgid "Saves the currently viewed tab"
+msgstr "نۆۋەتتە كۆرۈۋاتقان جەدۋەلنى ساقلايدۇ"
+
+msgid "Determines which processes to show."
+msgstr "قايسى جەرياننى كۆرسىتىشنى قارار قىلىدۇ."
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

@@ -1,0 +1,456 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-system-monitor\n"
+"PO-Revision-Date: 2026-09-05 20:19+0200\n"
+"Last-Translator: Марко Костић\n"
+"Language-Team: српски\n"
+"Language: sr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=4; plural=n==1? 3 : n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10=20) ? 1 : 2;\n"
+
+msgid "Device"
+msgstr "Уређај"
+
+msgid "Directory"
+msgstr "Директоријум"
+
+msgid "Type"
+msgstr "Врста"
+
+msgid "Total"
+msgstr "Укупно"
+
+msgid "Available"
+msgstr "Доступно"
+
+msgid "Used"
+msgstr "Заузето"
+
+msgid "_Pause…"
+msgstr "_Паузирај…"
+
+msgid "_Resume"
+msgstr "_Настави"
+
+msgid "_End…"
+msgstr "_Заврши…"
+
+msgid "_Force Stop…"
+msgstr "_Присилно заустави…"
+
+msgid "Search processes and users"
+msgstr "Претражи процесе и кориснике"
+
+msgid "Name"
+msgstr "Назив"
+
+msgid "CPU"
+msgstr "Процесор"
+
+msgid "ID"
+msgstr "ИД"
+
+msgid "Memory"
+msgstr "Меморија"
+
+msgid "Disk Read"
+msgstr "Читање диска"
+
+msgid "Disk Write"
+msgstr "Писање диска"
+
+msgctxt "interface"
+msgid "_End Process…"
+msgstr "_Окончај процес…"
+
+msgid "More Actions"
+msgstr "Више радњи"
+
+msgid "Memory and Swap"
+msgstr "Меморија и разменска меморија"
+
+msgid "Swap"
+msgstr "Размена"
+
+msgid "Network"
+msgstr "Мрежа"
+
+msgid "Receiving"
+msgstr "Примање"
+
+msgid "Total Received"
+msgstr "Укупно примљено"
+
+msgid "Sending"
+msgstr "Слање"
+
+msgid "Total Sent"
+msgstr "Укупно послато"
+
+msgid "Disk"
+msgstr "Диск"
+
+msgid "Reading"
+msgstr "Читање"
+
+msgid "Total Read"
+msgstr "Укупно прочитано"
+
+msgid "Writing"
+msgstr "Писање"
+
+msgid "Total Written"
+msgstr "Укупно уписано"
+
+msgid "Ac_tive Processes"
+msgstr "Ак_тивни процеси"
+
+msgid "All Pro_cesses"
+msgstr "Сви про_цеси"
+
+msgid "_My Processes"
+msgstr "_Моји процеси"
+
+msgid "_Refresh"
+msgstr "_Освежи"
+
+msgid "System Monitor"
+msgstr "Праћење система"
+
+msgid "Main Menu"
+msgstr "Главни мени"
+
+msgid "Search"
+msgstr "Претражи"
+
+msgid "_Resources"
+msgstr "_Ресурси"
+
+msgid "_Processes"
+msgstr "_Процеси"
+
+msgid "_File Systems"
+msgstr "_Системи датотека"
+
+msgid "Cannot Kill Process"
+msgstr "Не могу да убијем процес"
+
+msgid "Kill failed on %i: %s"
+msgstr "Није успело убијање %i: %s"
+
+#. xgettext: primary alert message for killing single process
+msgid "Force Stop %s?"
+msgstr "Присилно зауставити „%s“?"
+
+#. xgettext: primary alert message for ending single process
+msgid "End %s?"
+msgstr "Окончати „%s“?"
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping single process
+msgid "Temporarily Stop %s?"
+msgstr "Привремено зауставити „%s“?"
+
+#. xgettext: primary alert message for killing multiple processes
+msgid "Force Stop Selected Process?"
+msgid_plural "Force Stop %d Selected Processes?"
+msgstr[0] "Присилно зауставити %d изабрани процес?"
+msgstr[1] "Присилно зауставити %d изабрана процеса?"
+msgstr[2] "Присилно зауставити %d изабраних процеса?"
+msgstr[3] "Присилно зауставити %d изабрани процес?"
+
+#. xgettext: primary alert message for ending multiple processes
+msgid "End Selected Process?"
+msgid_plural "End %d Selected Processes?"
+msgstr[0] "Завршити %d изабрани процес?"
+msgstr[1] "Завршити %d изабрана процеса?"
+msgstr[2] "Завршити %d изабраних процеса?"
+msgstr[3] "Завршити %d изабрани процес?"
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping multiple processes
+msgid "Temporarily Stop Selected Process?"
+msgid_plural "Temporarily Stop %d Selected Processes?"
+msgstr[0] "Привремено зауставити %d изабрани процес?"
+msgstr[1] "Привремено зауставити %d изабрана процеса?"
+msgstr[2] "Привремено зауставити %d изабраних процеса?"
+msgstr[3] "Привремено зауставити %d изабрани процес?"
+
+#. xgettext: secondary alert message
+msgid "Force stopping processes can result in data loss, crashes, and system failures"
+msgstr "Присилно заустављање процеса може довести до губитка података, рушења и системских кварова"
+
+msgid "_Force Stop"
+msgstr "Присилно _заустави"
+
+#. xgettext: secondary alert message
+msgid "Ending processes can result in data loss, crashes, and system failures"
+msgstr "Окончање процеса може довести до губитка података, рушења и кварова система"
+
+msgid "_End"
+msgstr "_Окончај"
+
+#. SIGSTOP
+#. xgettext: secondary alert message
+msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
+msgstr "Заустављање (паузирање) процеса може довести до губитка података, рушења и кварова система"
+
+msgid "_Pause"
+msgstr "_Паузирај"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Душан Марјановић\n"
+"Данило Шеган\n"
+"Слободан Д. Средојевић\n"
+"Милош Поповић\n"
+"Бранко Кокановић\n"
+"Мирослав Николић\n"
+"Марко Костић\n"
+"Превод на српски језик"
+
+msgid "_Preferences"
+msgstr "_Поставке"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Пречице тастатуре"
+
+msgid "_Help"
+msgstr "_Помоћ"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Location"
+msgstr ""
+
+msgid "View Options"
+msgstr ""
+
+msgid "View current processes and monitor system state"
+msgstr "Прегледајте текуће процесе и пратите стање система"
+
+msgid "_About System Monitor"
+msgstr "О пр_аћењу система"
+
+msgid "Print version information and exit"
+msgstr ""
+
+#. Translators: %d is the number of a processor, counted from one.
+msgid "CPU%d"
+msgstr "Процесор %d"
+
+#. xgettext: rate, 10MiB/s or 10Mbit/s
+msgid "%s/s"
+msgstr "%s/s"
+
+#. Translators: %s is the size of the memory's cache.
+msgid "Cache %s"
+msgstr "Кеш %s"
+
+msgid "not available"
+msgstr "није доступан"
+
+#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
+msgid "%1$s (%2$s%%) of %3$s"
+msgstr ""
+
+msgid "_Close"
+msgstr "_Затвори"
+
+msgid "_Cancel"
+msgstr "_Откажи"
+
+msgid "The system's state could not be read"
+msgstr ""
+
+msgid "Not every process is listed: more run than the list holds"
+msgstr ""
+
+msgid "CPU History"
+msgstr ""
+
+msgid "Memory and Swap History"
+msgstr ""
+
+msgid "Network History"
+msgstr ""
+
+msgid "Disk History"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Processes"
+msgstr "Процеси"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "Претрага"
+
+msgctxt "shortcuts dialog"
+msgid "Refresh"
+msgstr "Освежи"
+
+msgctxt "shortcuts dialog"
+msgid "Send Stop (Pause) Signal"
+msgstr "Пошаљи сигнал за заустављање (паузирање)"
+
+msgctxt "shortcuts dialog"
+msgid "Send Continue (Resume) Signal"
+msgstr "Пошаљи сигнал за настављање (наставак)"
+
+msgctxt "shortcuts dialog"
+msgid "Send Terminate (End Process) Signal"
+msgstr "Пошаљи сигнал за окончање (окончај процес)"
+
+msgctxt "shortcuts dialog"
+msgid "Send Kill (Force Stop) Signal"
+msgstr "Пошаљи сигнал за убијање (присилно заустављање)"
+
+msgctxt "shortcuts dialog"
+msgid "Views"
+msgstr "Прегледи"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Resources"
+msgstr "Пребаци на ресурсе"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Processes"
+msgstr "Пребаци на процесе"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to File Systems"
+msgstr "Пребаци на системе датотека"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr "Програм"
+
+msgctxt "shortcuts dialog"
+msgid "Open Menu"
+msgstr "Отвори мени"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Shortcuts"
+msgstr "Пречице тастатуре"
+
+msgctxt "shortcuts dialog"
+msgid "Help"
+msgstr "Помоћ"
+
+msgctxt "shortcuts dialog"
+msgid "Close Window"
+msgstr "Затвори прозор"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "Изађи"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"
+msgstr "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;Монитор;Систем;Процес;Процесор;Меморија;Мрежа;Историјат;Употреба;Делотворност;Задатак;Управник;Активност;Sistem;Proces;Procesor;Memorija;Mreža;Istorijat;Upotreba;Delotvornost;Zadatak;Upravnik;Aktivnost;Mreza;"
+
+msgid "View and manage system resources"
+msgstr "Прегледајте и управљајте ресурсима система"
+
+msgid "System Monitor is a process viewer and system monitor with an attractive, easy-to-use interface."
+msgstr "Пратилац система је прегледач процеса и алат за надзор система са привлачним прочељем лаким за коришћење."
+
+msgid "System Monitor can help you find out what applications are using the processor or the memory of your computer, can manage the running applications, force stop processes not responding, and change the state of existing processes."
+msgstr ""
+
+msgid "The resource graphs feature shows you a quick overview of what is going on with your computer displaying recent network, memory and processor usage."
+msgstr "Функција графика ресурса вам показује брзи преглед дешавања на вашем рачунару приказујући недавно коришћење мреже, меморије и процесора."
+
+msgid "Saves the currently viewed tab"
+msgstr "Чува тренутно прегледани језичак"
+
+msgid "Determines which processes to show."
+msgstr "Одређује који ће процеси бити приказани."
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

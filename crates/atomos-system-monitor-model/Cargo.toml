@@ -1,0 +1,35 @@
+[package]
+name = "atomos-system-monitor-model"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The System Monitor's model, without a screen: GNOME System Monitor's processes, resources and file systems ported, the kernel's files under /proc read by pure parsers and signals sent through a process's pidfd"
+
+[dependencies]
+# The desktop's one message type and its one printf-style filler of a
+# message's placeholders, which the program names and fills translations
+# with too: Apache-licensed and GTK-free, so the model stays free of GTK.
+atomos-gettext = { workspace = true }
+# The kernel's mount table, read by the one parser of the workspace (§5d
+# rule 28): the file systems the File Systems page lists.
+atomos-mounts = { workspace = true }
+# The system calls: the files under /proc read through one descriptor of
+# the process's directory, a file system's usage, and a signal sent through
+# a pidfd, so that a process ID reused meanwhile is never signalled.
+atomos-syscall = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-journal = { workspace = true }
+# The bounds of the tests' waits for a signalled process (§5d rule 35).
+atomos-testkit = { workspace = true }
+proptest = { workspace = true }
+# The directories the tests lay a /proc of their own in (§5d rule 31).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

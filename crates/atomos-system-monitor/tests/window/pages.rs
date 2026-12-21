@@ -1,0 +1,227 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The three pages as a person and a screen reader meet them: drawn at
+//! the window's own size and at the smallest, in English, in German and in
+//! the dark and high-contrast styles; each named for a screen reader and
+//! reached by keyboard; and the window held to the rulebook's interaction
+//! patterns (§23).
+
+use std::path::Path;
+
+use adw::prelude::*;
+use atomos_desktop_kit::{help, program};
+use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::{accessibility, conformance, layout, picture, translations};
+use atomos_system_monitor::application::{self, PROGRAM};
+use atomos_system_monitor::keys;
+use atomos_system_monitor::window::Window;
+
+use super::{golden, registered, said, scripted_half_minute, settled, window};
+
+/// The tests of this module.
+pub(crate) fn pages_tests() -> Vec<Test> {
+    vec![
+        Test::new("every_page_is_drawn_and_named", every_page),
+        Test::new("every_page_fits_the_smallest_window", smallest),
+        Test::new("the_window_speaks_german", german),
+        Test::new("the_dark_style_is_drawn", dark),
+        Test::new("the_high_contrast_style_is_drawn", high_contrast),
+        Test::new("the_window_keeps_the_interaction_patterns", conforms),
+        Test::new("the_primary_menu_chooses_whose_processes", primary_menu),
+        Test::new("a_window_without_a_source_stays_empty", sourceless),
+    ]
+}
+
+/// The pages, in the order of the switcher.
+const PAGES: [&str; 3] = ["resources", "processes", "disks"];
+
+/// `window` on `page`, drawn and named, compared with the goldens of
+/// `topic`.
+fn compared(window: &Window, page: &str, topic: &str) {
+    WidgetExt::activate_action(window, "win.show-page", Some(&page.to_variant()))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    picture::presented(window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    settled();
+    let drawn = picture::rendered(window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    picture::compare(&drawn, &golden(topic, &format!("{page}.png")))
+        .unwrap_or_else(|error| panic!("{topic} {page}: {}", said(&error)));
+    let tree = accessibility::tree(window);
+    accessibility::compare(&tree, &golden(topic, &format!("{page}.txt")))
+        .unwrap_or_else(|error| panic!("{topic} {page}: {}", said(&error)));
+    assert_eq!(
+        accessibility::unnamed(window),
+        Vec::<String>::new(),
+        "{topic} {page}"
+    );
+}
+
+/// Every page, at the window's own size.
+fn every_page() {
+    let window = scripted_half_minute();
+    for page in PAGES {
+        compared(&window, page, "pages");
+        assert_eq!(window.page(), page);
+    }
+    window.destroy();
+}
+
+/// Every page works at the kit's smallest size: nothing drawn beyond it,
+/// nothing warned of, and the switcher at the bottom.
+fn smallest() {
+    let window = scripted_half_minute();
+    for page in PAGES {
+        WidgetExt::activate_action(&window, "win.show-page", Some(&page.to_variant()))
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        assert_eq!(
+            layout::fits(&window, 360, 294),
+            Vec::<String>::new(),
+            "{page}"
+        );
+        compared(&window, page, "narrow");
+    }
+    assert!(
+        window.processes_page().narrow(),
+        "the narrow window hides the disk columns"
+    );
+    window.destroy();
+}
+
+/// The Processes page and the Resources page in German.
+fn german() {
+    let compiled = translations::compiled(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("po/de.po"),
+        atomos_system_monitor::messages::DOMAIN,
+        Path::new(env!("CARGO_TARGET_TMPDIR")),
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    application::translate_from(compiled.path());
+    let window = scripted_half_minute();
+    // The messages go back to English whatever the comparison finds.
+    let compared_in_german = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        compared(&window, "processes", "german");
+        compared(&window, "resources", "german");
+    }));
+    window.destroy();
+    application::translate_from(Path::new(program::LOCALE_DIRECTORY));
+    if let Err(panic) = compared_in_german {
+        std::panic::resume_unwind(panic);
+    }
+}
+
+/// The dark style.
+fn dark() {
+    let styles = adw::StyleManager::default();
+    styles.set_color_scheme(adw::ColorScheme::ForceDark);
+    settled();
+    assert!(styles.is_dark());
+    let window = scripted_half_minute();
+    compared(&window, "resources", "dark");
+    window.destroy();
+    styles.set_color_scheme(adw::ColorScheme::Default);
+    settled();
+}
+
+/// The high contrast style.
+fn high_contrast() {
+    // Without a portal, libadwaita reads the desktop's own setting.
+    let settings = gio::Settings::new("org.gnome.desktop.a11y.interface");
+    settings
+        .set_boolean("high-contrast", true)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    settled();
+    assert!(adw::StyleManager::default().is_high_contrast());
+    let window = scripted_half_minute();
+    compared(&window, "resources", "high-contrast");
+    window.destroy();
+    settings.reset("high-contrast");
+    settled();
+}
+
+/// The System Monitor keeps every rule the test kit checks: its menu, its
+/// key table with every common key and F10, its widths, its page of the
+/// manual.
+fn conforms() {
+    let application = registered();
+    let window = scripted_half_minute();
+    assert_eq!(
+        conformance::violations(
+            &PROGRAM,
+            &application,
+            &window,
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+        ),
+        Vec::<String>::new()
+    );
+    assert!(
+        keys::TABLE
+            .iter()
+            .any(|row| row.action.is_none() && row.keys == ["F10"]),
+        "the table lists the primary menu's key"
+    );
+    assert_eq!(
+        help::page(Path::new(help::DIRECTORY), &PROGRAM),
+        Path::new("/usr/share/doc/atomos/html/desktop/system-monitor.html")
+    );
+    window.destroy();
+}
+
+/// The actions of each group of a menu.
+fn groups(menu: &gio::MenuModel) -> Vec<Vec<String>> {
+    (0..menu.n_items())
+        .filter_map(|index| menu.item_link(index, gio::MENU_LINK_SECTION))
+        .map(|group| {
+            (0..group.n_items())
+                .filter_map(|index| {
+                    group.item_attribute_value(index, gio::MENU_ATTRIBUTE_ACTION, None)
+                })
+                .filter_map(|action| action.get::<String>())
+                .collect()
+        })
+        .collect()
+}
+
+/// The primary menu is Refresh and the kit's standard group; whose
+/// processes are shown is a view option beside the content, the
+/// setting's, both ways.
+fn primary_menu() {
+    let window = scripted_half_minute();
+    let model = atomos_desktop_kit::menu::primary(&window)
+        .and_then(|button| button.menu_model())
+        .unwrap_or_else(|| panic!("no primary menu"));
+    assert_eq!(
+        groups(&model),
+        [
+            vec!["win.refresh"],
+            vec!["app.shortcuts", "app.help", "app.about"],
+        ]
+    );
+    let state = || {
+        window
+            .action_state("show-whose-processes")
+            .and_then(|state| state.get::<String>())
+    };
+    assert_eq!(state().as_deref(), Some("user"));
+    WidgetExt::activate_action(
+        &window,
+        "win.show-whose-processes",
+        Some(&"all".to_variant()),
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(window.settings().string("show-whose-processes"), "all");
+    window
+        .settings()
+        .set_string("show-whose-processes", "active")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(state().as_deref(), Some("active"));
+    window.destroy();
+}
+
+/// A window whose source could not be opened shows its pages empty, and
+/// a refresh reads nothing.
+fn sourceless() {
+    let window = window(None);
+    assert!(!window.is_reading());
+    assert_eq!(window.processes_page().rows().len(), 0);
+    assert_eq!(window.file_systems_page().rows().len(), 0);
+    window.destroy();
+}

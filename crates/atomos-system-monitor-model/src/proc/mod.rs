@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The kernel's text under `/proc`, read by pure parsers: one module a
+//! file, each `read` taking the bytes the kernel wrote and giving a value or
+//! [`Error::Malformed`], never a panic.
+//!
+//! GNOME System Monitor reads all of this through libgtop; the port reads
+//! the files themselves (proc(5)), as libgtop's Linux back end does, so
+//! that nothing between the kernel and the window is a library of C. Every
+//! file is text the kernel writes in a fixed layout, but a process's name
+//! (`comm`) and its command line are written by whoever runs it: they are
+//! taken as bytes and made text lossily, and nothing else is read from
+//! them. The files' bytes are read by [`crate::reader`], the one module that
+//! makes system calls.
+
+pub mod cmdline;
+pub mod cpu;
+pub mod diskstats;
+pub mod io;
+pub mod meminfo;
+pub mod net_dev;
+pub mod stat;
+pub mod statm;
+pub mod status;
+pub mod uptime;
+
+/// Why a file was not read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Error {
+    /// What the bytes say is not what the kernel writes in the file.
+    #[error("{file} is not as the kernel writes it: {why}")]
+    Malformed {
+        /// The file, as proc(5) names it: `/proc/<pid>/stat`.
+        file: &'static str,
+        /// What is wrong with it.
+        why: &'static str,
+    },
+}
+
+/// The fields of `line`, as the kernel separates them: by runs of spaces
+/// and tabs.
+pub(crate) fn fields(line: &[u8]) -> impl Iterator<Item = &[u8]> {
+    line.split(|byte| *byte == b' ' || *byte == b'\t')
+        .filter(|field| !field.is_empty())
+}
+
+/// The lines of `written`, an empty one passed over.
+pub(crate) fn lines(written: &[u8]) -> impl Iterator<Item = &[u8]> {
+    written
+        .split(|byte| *byte == b'\n')
+        .filter(|line| !line.is_empty())
+}
+
+/// A field of decimal digits as the number it says; nothing for a field
+/// with anything else in it, or one above the type.
+pub(crate) fn number<T: std::str::FromStr>(field: &[u8]) -> Option<T> {
+    if field.is_empty() || !field.iter().all(u8::is_ascii_digit) {
+        return None;
+    }
+    std::str::from_utf8(field).ok()?.parse().ok()
+}
+
+/// A `Key:  value kB` line's value in bytes, the unit optional.
+fn kilobytes(rest: &[u8]) -> Option<u64> {
+    let mut parts = fields(rest);
+    let value: u64 = number(parts.next()?)?;
+    match (parts.next(), parts.next()) {
+        (None, None) => Some(value),
+        (Some(b"kB"), None) => value.checked_mul(1024),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Error, fields, kilobytes, lines, number};
+
+    #[test]
+    fn fields_are_split_at_runs_of_spaces_and_tabs() {
+        let split: Vec<&[u8]> = fields(b" a \t b  c").collect();
+        assert_eq!(split, [b"a".as_slice(), b"b", b"c"]);
+        let split: Vec<&[u8]> = lines(b"a\n\nb\n").collect();
+        assert_eq!(split, [b"a".as_slice(), b"b"]);
+    }
+
+    #[test]
+    fn numbers_are_decimal_digits_within_their_type() {
+        assert_eq!(number::<u64>(b"123"), Some(123));
+        assert_eq!(number::<u64>(b""), None);
+        assert_eq!(number::<u64>(b"+1"), None);
+        assert_eq!(number::<u8>(b"256"), None);
+        assert_eq!(kilobytes(b"  16 kB"), Some(16 * 1024));
+        assert_eq!(kilobytes(b" 7"), Some(7));
+        assert_eq!(kilobytes(b" 7 MB"), None);
+        assert_eq!(kilobytes(b" 7 kB x"), None);
+        assert_eq!(kilobytes(b""), None);
+        assert_eq!(kilobytes(b" 18446744073709551615 kB"), None);
+    }
+
+    #[test]
+    fn an_error_names_the_file_and_what_is_wrong() {
+        let error = Error::Malformed {
+            file: "/proc/stat",
+            why: "it has no cpu line",
+        };
+        assert_eq!(
+            error.to_string(),
+            "/proc/stat is not as the kernel writes it: it has no cpu line"
+        );
+    }
+}

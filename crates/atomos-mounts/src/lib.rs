@@ -2,7 +2,7 @@
 
 //! The kernel's mount table, `/proc/self/mountinfo` (`proc_pid_mountinfo(5)`),
 //! read by one pure parser: each mount's device, where it is mounted, its
-//! options and its file system's type.
+//! options, its file system's type and its source.
 //!
 //! ## Why it is a crate of its own
 //!
@@ -40,6 +40,13 @@ pub struct Mount {
     pub options: Vec<String>,
     /// Its file system's type: `btrfs`, `overlay`, `vfat`.
     pub kind: String,
+    /// Its source, as the file system names it, unescaped: a device's path
+    /// (`/dev/nvme0n1p2`), a dataset (`rpool/home`), or a word of the
+    /// file system's own (`tmpfs`, `none`). Whoever mounts a FUSE file
+    /// system chooses it (`fsname=`), so it is made text lossily: it is
+    /// shown, never acted on, and a user's odd bytes in it must not keep
+    /// the table from every other reader.
+    pub source: String,
 }
 
 /// Why the mount table was not read.
@@ -126,6 +133,8 @@ fn mount(line: &[u8], number: usize) -> Result<Mount, Error> {
         &unescaped(field("it ends before its file system's type")?),
         "its file system's type is not text",
     )?;
+    let source =
+        String::from_utf8_lossy(&unescaped(field("it ends before its source")?)).into_owned();
     if device.is_empty() || point.as_os_str().is_empty() || kind.is_empty() {
         return Err(malformed("a field the kernel always fills is empty"));
     }
@@ -134,6 +143,7 @@ fn mount(line: &[u8], number: usize) -> Result<Mount, Error> {
         point,
         options: options.split(',').map(str::to_owned).collect(),
         kind,
+        source,
     })
 }
 
@@ -187,12 +197,14 @@ mod tests {
                     point: PathBuf::from("/"),
                     options: vec!["rw".to_owned(), "relatime".to_owned()],
                     kind: "btrfs".to_owned(),
+                    source: "/dev/nvme0n1p2".to_owned(),
                 },
                 Mount {
                     device: "8:17".to_owned(),
                     point: PathBuf::from("/media/stick"),
                     options: vec!["rw".to_owned(), "nosuid".to_owned()],
                     kind: "vfat".to_owned(),
+                    source: "/dev/sdb1".to_owned(),
                 },
             ]
         );
@@ -208,11 +220,16 @@ mod tests {
             b"/srv/a b\tc\\d\\x\\9\\777\\04"
         );
         assert_eq!(mounts[0].kind, "fuse x");
+        assert_eq!(mounts[0].source, "src");
+        let mounts = read(b"31 22 0:5 / /srv rw - fuse.portal a\\040b\\134 rw\n").expect("a table");
+        assert_eq!(mounts[0].source, "a b\\");
+        let mounts = read(b"31 22 0:5 / /srv rw - fuse.sshfs \xffme rw\n").expect("a table");
+        assert_eq!(mounts[0].source, "\u{fffd}me");
     }
 
     #[test]
     fn a_line_that_is_no_mount_is_refused_with_its_number() {
-        let refusals: [(&[u8], &str); 7] = [
+        let refusals: [(&[u8], &str); 8] = [
             (b"22 1", "it ends before its device"),
             (b"22 1 0:5 /", "it ends before its mount point"),
             (b"22 1 0:5 / /", "it ends before its options"),
@@ -221,6 +238,7 @@ mod tests {
                 b"22 1 0:5 / / rw -",
                 "it ends before its file system's type",
             ),
+            (b"22 1 0:5 / / rw - btrfs", "it ends before its source"),
             (b"22 1 \xff / / rw - btrfs x rw", "its device is not text"),
             (
                 b"22 1  / / rw - btrfs x rw",

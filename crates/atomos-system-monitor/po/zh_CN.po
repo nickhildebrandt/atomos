@@ -1,0 +1,451 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-system-monitor\n"
+"PO-Revision-Date: 2026-08-04 09:18+0800\n"
+"Last-Translator: lumingzh\n"
+"Language-Team: Chinese (China)\n"
+"Language: zh_CN\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Device"
+msgstr "设备"
+
+msgid "Directory"
+msgstr "目录"
+
+msgid "Type"
+msgstr "类型"
+
+msgid "Total"
+msgstr "总计"
+
+msgid "Available"
+msgstr "可用"
+
+msgid "Used"
+msgstr "已用"
+
+msgid "_Pause…"
+msgstr "暂停(_P)…"
+
+msgid "_Resume"
+msgstr "恢复(_R)"
+
+msgid "_End…"
+msgstr "结束(_E)…"
+
+msgid "_Force Stop…"
+msgstr "强制停止(_F)…"
+
+msgid "Search processes and users"
+msgstr "搜索进程和用户"
+
+msgid "Name"
+msgstr "名称"
+
+msgid "CPU"
+msgstr "CPU"
+
+msgid "ID"
+msgstr "ID"
+
+msgid "Memory"
+msgstr "内存"
+
+msgid "Disk Read"
+msgstr "磁盘读取"
+
+msgid "Disk Write"
+msgstr "磁盘写入"
+
+msgctxt "interface"
+msgid "_End Process…"
+msgstr "结束进程(_E)…"
+
+msgid "More Actions"
+msgstr "更多操作"
+
+msgid "Memory and Swap"
+msgstr "内存和交换空间"
+
+msgid "Swap"
+msgstr "交换空间"
+
+msgid "Network"
+msgstr "网络"
+
+msgid "Receiving"
+msgstr "正在接收"
+
+msgid "Total Received"
+msgstr "总计已接收"
+
+msgid "Sending"
+msgstr "正在发送"
+
+msgid "Total Sent"
+msgstr "总计已发送"
+
+msgid "Disk"
+msgstr "磁盘"
+
+msgid "Reading"
+msgstr "正在读取"
+
+msgid "Total Read"
+msgstr "总计已读取"
+
+msgid "Writing"
+msgstr "正在写入"
+
+msgid "Total Written"
+msgstr "总计已写入"
+
+msgid "Ac_tive Processes"
+msgstr "活动的进程(_T)"
+
+msgid "All Pro_cesses"
+msgstr "全部进程(_C)"
+
+msgid "_My Processes"
+msgstr "我的进程(_M)"
+
+msgid "_Refresh"
+msgstr "刷新(_R)"
+
+msgid "System Monitor"
+msgstr "系统监视器"
+
+msgid "Main Menu"
+msgstr "主菜单"
+
+msgid "Search"
+msgstr "搜索"
+
+msgid "_Resources"
+msgstr "资源(_R)"
+
+msgid "_Processes"
+msgstr "进程(_P)"
+
+msgid "_File Systems"
+msgstr "文件系统(_F)"
+
+msgid "Cannot Kill Process"
+msgstr "无法杀死进程"
+
+msgid "Kill failed on %i: %s"
+msgstr "杀死 %i 失败：%s"
+
+#. xgettext: primary alert message for killing single process
+msgid "Force Stop %s?"
+msgstr "强制停止 %s？"
+
+#. xgettext: primary alert message for ending single process
+msgid "End %s?"
+msgstr "结束 %s？"
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping single process
+msgid "Temporarily Stop %s?"
+msgstr "暂时停止 %s？"
+
+#. xgettext: primary alert message for killing multiple processes
+msgid "Force Stop Selected Process?"
+msgid_plural "Force Stop %d Selected Processes?"
+msgstr[0] "强制停止 %d 个选定的进程？"
+
+#. xgettext: primary alert message for ending multiple processes
+msgid "End Selected Process?"
+msgid_plural "End %d Selected Processes?"
+msgstr[0] "结束 %d 个选定的进程？"
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping multiple processes
+msgid "Temporarily Stop Selected Process?"
+msgid_plural "Temporarily Stop %d Selected Processes?"
+msgstr[0] "暂时停止 %d 个选定的进程？"
+
+#. xgettext: secondary alert message
+msgid "Force stopping processes can result in data loss, crashes, and system failures"
+msgstr "强制停止进程可能会导致数据丢失、崩溃或系统故障"
+
+msgid "_Force Stop"
+msgstr "强制停止(_F)"
+
+#. xgettext: secondary alert message
+msgid "Ending processes can result in data loss, crashes, and system failures"
+msgstr "结束进程可能会导致数据丢失、崩溃或系统故障"
+
+msgid "_End"
+msgstr "结束(_E)"
+
+#. SIGSTOP
+#. xgettext: secondary alert message
+msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
+msgstr "停止（暂停）进程可能会导致数据丢失、崩溃或系统故障"
+
+msgid "_Pause"
+msgstr "暂停(_P)"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"GNOME 简体中文翻译 .\n"
+"He Qiangqiang, 2002\n"
+"Funda Wang, 2003-2005\n"
+"Zhang Miao,2009\n"
+"Aron Xu, 2009\n"
+"Lele Long, 2011\n"
+"Wind He, 2011\n"
+"Mike Manilone, 2012\n"
+"YunQiang Su, 2012\n"
+"tuhaihe, 2012, 2013\n"
+"Mingcong Bai, 2015, 2017\n"
+"Dingzhong Chen, 2017, 2018, 2019\n"
+"王滋涵, 2020\n"
+"lumingzh, 2023-2026\n"
+"Luke Na, 2026."
+
+msgid "_Preferences"
+msgstr "首选项(_P)"
+
+msgid "_Keyboard Shortcuts"
+msgstr "键盘快捷键(_K)"
+
+msgid "_Help"
+msgstr "帮助(_H)"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Location"
+msgstr ""
+
+msgid "View Options"
+msgstr ""
+
+msgid "View current processes and monitor system state"
+msgstr "查看当前进程及监视系统状态"
+
+msgid "_About System Monitor"
+msgstr "关于系统监视器(_A)"
+
+msgid "Print version information and exit"
+msgstr ""
+
+#. Translators: %d is the number of a processor, counted from one.
+msgid "CPU%d"
+msgstr "CPU%d"
+
+#. xgettext: rate, 10MiB/s or 10Mbit/s
+msgid "%s/s"
+msgstr "%s/s"
+
+#. Translators: %s is the size of the memory's cache.
+msgid "Cache %s"
+msgstr "缓存 %s"
+
+msgid "not available"
+msgstr "不可用"
+
+#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
+msgid "%1$s (%2$s%%) of %3$s"
+msgstr ""
+
+msgid "_Close"
+msgstr "关闭(_C)"
+
+msgid "_Cancel"
+msgstr "取消(_C)"
+
+msgid "The system's state could not be read"
+msgstr ""
+
+msgid "Not every process is listed: more run than the list holds"
+msgstr ""
+
+msgid "CPU History"
+msgstr ""
+
+msgid "Memory and Swap History"
+msgstr ""
+
+msgid "Network History"
+msgstr ""
+
+msgid "Disk History"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Processes"
+msgstr "进程"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "搜索"
+
+msgctxt "shortcuts dialog"
+msgid "Refresh"
+msgstr "刷新"
+
+msgctxt "shortcuts dialog"
+msgid "Send Stop (Pause) Signal"
+msgstr "发送停止（暂停）信号"
+
+msgctxt "shortcuts dialog"
+msgid "Send Continue (Resume) Signal"
+msgstr "发送继续（恢复）信号"
+
+msgctxt "shortcuts dialog"
+msgid "Send Terminate (End Process) Signal"
+msgstr "发送终止（结束进程）信号"
+
+msgctxt "shortcuts dialog"
+msgid "Send Kill (Force Stop) Signal"
+msgstr "发送杀死（强制停止）信号"
+
+msgctxt "shortcuts dialog"
+msgid "Views"
+msgstr "视图"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Resources"
+msgstr "切换至资源"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Processes"
+msgstr "切换至进程"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to File Systems"
+msgstr "切换至文件系统"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr "应用"
+
+msgctxt "shortcuts dialog"
+msgid "Open Menu"
+msgstr "打开菜单"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Shortcuts"
+msgstr "键盘快捷键"
+
+msgctxt "shortcuts dialog"
+msgid "Help"
+msgstr "帮助"
+
+msgctxt "shortcuts dialog"
+msgid "Close Window"
+msgstr "关闭窗口"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "退出"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"
+msgstr "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;监视器;系统;进程;中央处理器;内存;网络;历史;用量;性能;任务;管理器;活动;"
+
+msgid "View and manage system resources"
+msgstr "查看和管理系统资源"
+
+msgid "System Monitor is a process viewer and system monitor with an attractive, easy-to-use interface."
+msgstr "系统监视器是一个界面易用的进程查看器和系统监视器。"
+
+msgid "System Monitor can help you find out what applications are using the processor or the memory of your computer, can manage the running applications, force stop processes not responding, and change the state of existing processes."
+msgstr ""
+
+msgid "The resource graphs feature shows you a quick overview of what is going on with your computer displaying recent network, memory and processor usage."
+msgstr "资源图表功能为您展示了计算机当前运行状态的快速预览，包括近期网络、内存和处理器使用情况。"
+
+msgid "Saves the currently viewed tab"
+msgstr "保存目前查看的标签页"
+
+msgid "Determines which processes to show."
+msgstr "决定显示哪个进程。"
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

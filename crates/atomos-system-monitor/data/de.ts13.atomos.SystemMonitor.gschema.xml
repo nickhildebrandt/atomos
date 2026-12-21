@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Ported from GNOME System Monitor's settings schema (src/org.gnome.gnome-system-monitor.gschema.xml.in,
+     main at d464bed8): its two keys the first slice reads, the page shown and whose processes
+     are listed, with upstream's choices, defaults and summaries. The window's size and maximised
+     state are the keys every app of the atomos Desktop keeps them in
+     (atomos_desktop_kit::window_state; the rulebook, R23.13), in place of upstream's
+     window-width, window-height and maximized. Upstream's other keys (the update intervals,
+     the graphs' colours and scales, the columns' widths, order and visibility, the kill dialog's
+     switch and the preferences) are not ported: no part of the port reads them
+     (docs/desktop/ports/system-monitor.md). -->
+<schemalist>
+  <schema id="de.ts13.atomos.SystemMonitor" path="/de/ts13/atomos/SystemMonitor/" gettext-domain="atomos-system-monitor">
+    <key name="current-tab" type="s">
+      <choices>
+        <choice value="resources"/>
+        <choice value="processes"/>
+        <choice value="disks"/>
+      </choices>
+      <default>'resources'</default>
+      <summary>Saves the currently viewed tab</summary>
+    </key>
+    <key name="show-whose-processes" type="s">
+      <choices>
+        <choice value="all"/>
+        <choice value="user"/>
+        <choice value="active"/>
+      </choices>
+      <default>'user'</default>
+      <summary>Determines which processes to show.</summary>
+    </key>
+    <key name="window-width" type="i">
+      <default>-1</default>
+      <summary>Window width</summary>
+      <description>The width of the main window when it was last closed, not maximised; -1 where it was never closed.</description>
+    </key>
+    <key name="window-height" type="i">
+      <default>-1</default>
+      <summary>Window height</summary>
+      <description>The height of the main window when it was last closed, not maximised; -1 where it was never closed.</description>
+    </key>
+    <key name="window-maximized" type="b">
+      <default>false</default>
+      <summary>Window maximized</summary>
+      <description>Whether the main window was maximised when it was last closed.</description>
+    </key>
+  </schema>
+</schemalist>

@@ -235,12 +235,14 @@ mod tests {
                 point: PathBuf::from("/boot/efi"),
                 options: Vec::new(),
                 kind: "vfat".to_owned(),
+                source: "/dev/sda1".to_owned(),
             },
             atomos_mounts::Mount {
                 device: "8:2".to_owned(),
                 point: PathBuf::from("/srv/work"),
                 options: Vec::new(),
                 kind: "btrfs".to_owned(),
+                source: "/dev/sda2".to_owned(),
             },
         ]
     }

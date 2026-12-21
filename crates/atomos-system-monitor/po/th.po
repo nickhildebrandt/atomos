@@ -1,0 +1,438 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-system-monitor\n"
+"PO-Revision-Date: 2025-10-11 01:56+0700\n"
+"Last-Translator: knight2000\n"
+"Language-Team: Thai\n"
+"Language: th\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Device"
+msgstr "อุปกรณ์"
+
+msgid "Directory"
+msgstr "ไดเรกทอรี"
+
+msgid "Type"
+msgstr "ชนิด"
+
+msgid "Total"
+msgstr "รวม"
+
+msgid "Available"
+msgstr "ใช้ได้"
+
+msgid "Used"
+msgstr "ใช้ไป"
+
+msgid "_Pause…"
+msgstr ""
+
+msgid "_Resume"
+msgstr "_ทำงานต่อ"
+
+msgid "_End…"
+msgstr ""
+
+msgid "_Force Stop…"
+msgstr "_บังคับให้หยุด…"
+
+msgid "Search processes and users"
+msgstr "ค้นหาโพรเซสและผู้ใช้"
+
+msgid "Name"
+msgstr "ชื่อ"
+
+msgid "CPU"
+msgstr "ซีพียู"
+
+msgid "ID"
+msgstr "ID"
+
+msgid "Memory"
+msgstr "หน่วยความจำ"
+
+msgid "Disk Read"
+msgstr "อ่านดิสก์"
+
+msgid "Disk Write"
+msgstr "เขียนดิสก์"
+
+msgctxt "interface"
+msgid "_End Process…"
+msgstr "_จบโพรเซส…"
+
+msgid "More Actions"
+msgstr "การกระทำเพิ่มเติม"
+
+msgid "Memory and Swap"
+msgstr "หน่วยความจำและพื้นที่สลับ"
+
+msgid "Swap"
+msgstr "พื้นที่สลับ"
+
+msgid "Network"
+msgstr "เครือข่าย"
+
+msgid "Receiving"
+msgstr "กำลังรับ"
+
+msgid "Total Received"
+msgstr "ได้รับทั้งหมด"
+
+msgid "Sending"
+msgstr "กำลังส่ง"
+
+msgid "Total Sent"
+msgstr "ส่งทั้งหมด"
+
+msgid "Disk"
+msgstr "ดิสก์"
+
+msgid "Reading"
+msgstr "กำลังอ่าน"
+
+msgid "Total Read"
+msgstr "อ่านทั้งหมด"
+
+msgid "Writing"
+msgstr "กำลังเขียน"
+
+msgid "Total Written"
+msgstr "เขียนทั้งหมด"
+
+msgid "Ac_tive Processes"
+msgstr "โพรเซสที่_กำลังทำงาน"
+
+msgid "All Pro_cesses"
+msgstr "_ทุกโพรเซส"
+
+msgid "_My Processes"
+msgstr "โพรเซสของ_ฉัน"
+
+msgid "_Refresh"
+msgstr "ป_รับข้อมูล"
+
+msgid "System Monitor"
+msgstr "เครื่องมือเฝ้าสังเกตระบบ"
+
+msgid "Main Menu"
+msgstr "เมนูหลัก"
+
+msgid "Search"
+msgstr "ค้นหา"
+
+msgid "_Resources"
+msgstr "_ทรัพยากร"
+
+msgid "_Processes"
+msgstr "โ_พรเซส"
+
+msgid "_File Systems"
+msgstr "_ระบบไฟล์"
+
+msgid "Cannot Kill Process"
+msgstr ""
+
+msgid "Kill failed on %i: %s"
+msgstr ""
+
+#. xgettext: primary alert message for killing single process
+msgid "Force Stop %s?"
+msgstr "จะบังคับ %s ให้หยุดหรือไม่?"
+
+#. xgettext: primary alert message for ending single process
+msgid "End %s?"
+msgstr "จะจบ %s หรือไม่?"
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping single process
+msgid "Temporarily Stop %s?"
+msgstr ""
+
+#. xgettext: primary alert message for killing multiple processes
+msgid "Force Stop Selected Process?"
+msgid_plural "Force Stop %d Selected Processes?"
+msgstr[0] "จะบังคับ %d โพรเซสที่เลือกให้หยุดหรือไม่?"
+
+#. xgettext: primary alert message for ending multiple processes
+msgid "End Selected Process?"
+msgid_plural "End %d Selected Processes?"
+msgstr[0] "จะจบ %d โพรเซสที่เลือกหรือไม่?"
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping multiple processes
+msgid "Temporarily Stop Selected Process?"
+msgid_plural "Temporarily Stop %d Selected Processes?"
+msgstr[0] ""
+
+#. xgettext: secondary alert message
+msgid "Force stopping processes can result in data loss, crashes, and system failures"
+msgstr "การบังคับหยุดโพรเซสอาจส่งผลให้เกิดข้อมูลสูญหาย การขัดข้อง และระบบทำงานล้มเหลวได้"
+
+msgid "_Force Stop"
+msgstr "_บังคับให้หยุด"
+
+#. xgettext: secondary alert message
+msgid "Ending processes can result in data loss, crashes, and system failures"
+msgstr "การจบโพรเซสอาจส่งผลให้เกิดข้อมูลสูญหาย การขัดข้อง และระบบทำงานล้มเหลวได้"
+
+msgid "_End"
+msgstr "_จบ"
+
+#. SIGSTOP
+#. xgettext: secondary alert message
+msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
+msgstr ""
+
+msgid "_Pause"
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Theppitak Karoonboonyanan\n"
+"Aefgh Threenine"
+
+msgid "_Preferences"
+msgstr "_ปรับแต่ง"
+
+msgid "_Keyboard Shortcuts"
+msgstr "ปุ่_มลัดแป้นพิมพ์"
+
+msgid "_Help"
+msgstr "_วิธีใช้"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Location"
+msgstr ""
+
+msgid "View Options"
+msgstr ""
+
+msgid "View current processes and monitor system state"
+msgstr "แสดงโพรเซสปัจจุบันและเฝ้าสังเกตสถานะของระบบ"
+
+msgid "_About System Monitor"
+msgstr "เ_กี่ยวกับ “เครื่องมือเฝ้าสังเกตระบบ”"
+
+msgid "Print version information and exit"
+msgstr ""
+
+#. Translators: %d is the number of a processor, counted from one.
+msgid "CPU%d"
+msgstr "ซีพียู %d"
+
+#. xgettext: rate, 10MiB/s or 10Mbit/s
+msgid "%s/s"
+msgstr "%s/วินาที"
+
+#. Translators: %s is the size of the memory's cache.
+msgid "Cache %s"
+msgstr "แคช %s"
+
+msgid "not available"
+msgstr "ไม่มีข้อมูล"
+
+#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
+msgid "%1$s (%2$s%%) of %3$s"
+msgstr ""
+
+msgid "_Close"
+msgstr "ปิ_ด"
+
+msgid "_Cancel"
+msgstr "_ยกเลิก"
+
+msgid "The system's state could not be read"
+msgstr ""
+
+msgid "Not every process is listed: more run than the list holds"
+msgstr ""
+
+msgid "CPU History"
+msgstr ""
+
+msgid "Memory and Swap History"
+msgstr ""
+
+msgid "Network History"
+msgstr ""
+
+msgid "Disk History"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Processes"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Refresh"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Send Stop (Pause) Signal"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Send Continue (Resume) Signal"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Send Terminate (End Process) Signal"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Send Kill (Force Stop) Signal"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Views"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Resources"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Processes"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to File Systems"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open Menu"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Help"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"
+msgstr "เฝ้าสังเกต;ระบบ;โพรเซส;ซีพียู;หน่วยความจำ;เครือข่าย;สถิติ;การใช้งาน;ประสิทธิภาพ;งาน;เครื่องมือจัดการ;กิจกรรม;"
+
+msgid "View and manage system resources"
+msgstr "ดูและจัดการทรัพยากรระบบ"
+
+msgid "System Monitor is a process viewer and system monitor with an attractive, easy-to-use interface."
+msgstr "เครื่องมือเฝ้าสังเกตระบบเป็นเครื่องมือสำหรับดูโพรเซสและเฝ้าสังเกตระบบ ที่หน้าตาดึงดูดและใช้ง่าย"
+
+msgid "System Monitor can help you find out what applications are using the processor or the memory of your computer, can manage the running applications, force stop processes not responding, and change the state of existing processes."
+msgstr ""
+
+msgid "The resource graphs feature shows you a quick overview of what is going on with your computer displaying recent network, memory and processor usage."
+msgstr "กราฟทรัพยากรจะช่วยแสดงให้คุณเห็นภาพรวมคร่าวๆ ของสิ่งที่เกิดขึ้นกับคอมพิวเตอร์ของคุณ โดยแสดงการใช้งานล่าสุดของเครือข่าย หน่วยความจำ และตัวประมวลผล"
+
+msgid "Saves the currently viewed tab"
+msgstr "เก็บแท็บที่ดู"
+
+msgid "Determines which processes to show."
+msgstr "กำหนดโพรเซสที่แสดง"
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

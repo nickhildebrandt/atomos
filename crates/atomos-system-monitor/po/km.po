@@ -1,0 +1,436 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-system-monitor\n"
+"PO-Revision-Date: 2014-04-09 14:40+0700\n"
+"Last-Translator: Sophea Sok\n"
+"Language-Team: Khmer\n"
+"Language: km\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Device"
+msgstr "ឧបករណ៍"
+
+msgid "Directory"
+msgstr "ថត"
+
+msgid "Type"
+msgstr "ប្រភេទ"
+
+msgid "Total"
+msgstr "សរុប"
+
+msgid "Available"
+msgstr "ដែល​អាច​ប្រើ​បាន"
+
+msgid "Used"
+msgstr "បាន​ប្រើ"
+
+msgid "_Pause…"
+msgstr ""
+
+msgid "_Resume"
+msgstr ""
+
+msgid "_End…"
+msgstr ""
+
+msgid "_Force Stop…"
+msgstr ""
+
+msgid "Search processes and users"
+msgstr ""
+
+msgid "Name"
+msgstr ""
+
+msgid "CPU"
+msgstr "ស៊ីភីយូ"
+
+msgid "ID"
+msgstr "លេខ​សម្គាល់"
+
+msgid "Memory"
+msgstr "អង្គ​ចងចាំ"
+
+msgid "Disk Read"
+msgstr ""
+
+msgid "Disk Write"
+msgstr ""
+
+msgctxt "interface"
+msgid "_End Process…"
+msgstr ""
+
+msgid "More Actions"
+msgstr ""
+
+msgid "Memory and Swap"
+msgstr ""
+
+msgid "Swap"
+msgstr "ស្វប"
+
+msgid "Network"
+msgstr ""
+
+msgid "Receiving"
+msgstr "ទទួល"
+
+msgid "Total Received"
+msgstr "ចំនួន​សរុប​ដែល​បាន​ទទួល"
+
+msgid "Sending"
+msgstr "ផ្ញើ"
+
+msgid "Total Sent"
+msgstr "ចំនួន​សរុប​ដែល​បាន​ផ្ញើ"
+
+msgid "Disk"
+msgstr ""
+
+msgid "Reading"
+msgstr ""
+
+msgid "Total Read"
+msgstr ""
+
+msgid "Writing"
+msgstr ""
+
+msgid "Total Written"
+msgstr ""
+
+msgid "Ac_tive Processes"
+msgstr ""
+
+msgid "All Pro_cesses"
+msgstr ""
+
+msgid "_My Processes"
+msgstr ""
+
+msgid "_Refresh"
+msgstr "ផ្ទុក​ឡើងវិញ"
+
+msgid "System Monitor"
+msgstr "កម្មវិធី​ត្រួត​​ពិនិត្យ​ប្រព័ន្ធ"
+
+msgid "Main Menu"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "_Resources"
+msgstr ""
+
+msgid "_Processes"
+msgstr ""
+
+msgid "_File Systems"
+msgstr ""
+
+msgid "Cannot Kill Process"
+msgstr ""
+
+msgid "Kill failed on %i: %s"
+msgstr ""
+
+#. xgettext: primary alert message for killing single process
+msgid "Force Stop %s?"
+msgstr ""
+
+#. xgettext: primary alert message for ending single process
+msgid "End %s?"
+msgstr ""
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping single process
+msgid "Temporarily Stop %s?"
+msgstr ""
+
+#. xgettext: primary alert message for killing multiple processes
+msgid "Force Stop Selected Process?"
+msgid_plural "Force Stop %d Selected Processes?"
+msgstr[0] ""
+
+#. xgettext: primary alert message for ending multiple processes
+msgid "End Selected Process?"
+msgid_plural "End %d Selected Processes?"
+msgstr[0] ""
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping multiple processes
+msgid "Temporarily Stop Selected Process?"
+msgid_plural "Temporarily Stop %d Selected Processes?"
+msgstr[0] ""
+
+#. xgettext: secondary alert message
+msgid "Force stopping processes can result in data loss, crashes, and system failures"
+msgstr ""
+
+msgid "_Force Stop"
+msgstr ""
+
+#. xgettext: secondary alert message
+msgid "Ending processes can result in data loss, crashes, and system failures"
+msgstr ""
+
+msgid "_End"
+msgstr "បញ្ចប់"
+
+#. SIGSTOP
+#. xgettext: secondary alert message
+msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
+msgstr ""
+
+msgid "_Pause"
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "ខឹម សុខែ, សេង សុត្ថា, សុខ សុភា"
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr ""
+
+msgid "_Help"
+msgstr ""
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Location"
+msgstr ""
+
+msgid "View Options"
+msgstr ""
+
+msgid "View current processes and monitor system state"
+msgstr "មើល​ដំណើរការ​បច្ចុប្បន្ន និង​ត្រួតពិនិត្យ​ស្ថានភាព​ប្រព័ន្ធ"
+
+msgid "_About System Monitor"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr ""
+
+#. Translators: %d is the number of a processor, counted from one.
+msgid "CPU%d"
+msgstr "ស៊ីភីយូ%d"
+
+#. xgettext: rate, 10MiB/s or 10Mbit/s
+msgid "%s/s"
+msgstr "%s/s"
+
+#. Translators: %s is the size of the memory's cache.
+msgid "Cache %s"
+msgstr ""
+
+msgid "not available"
+msgstr "មិន​អាច​ប្រើ​បាន"
+
+#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
+msgid "%1$s (%2$s%%) of %3$s"
+msgstr ""
+
+msgid "_Close"
+msgstr "បិទ"
+
+msgid "_Cancel"
+msgstr "បោះបង់"
+
+msgid "The system's state could not be read"
+msgstr ""
+
+msgid "Not every process is listed: more run than the list holds"
+msgstr ""
+
+msgid "CPU History"
+msgstr "ប្រវត្តិ​ស៊ីភីយូ"
+
+msgid "Memory and Swap History"
+msgstr "ប្រវត្តិ​អង្គ​ចងចាំ និង​ស្វប"
+
+msgid "Network History"
+msgstr "ប្រវត្តិ​បណ្ដាញ"
+
+msgid "Disk History"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Processes"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Refresh"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Send Stop (Pause) Signal"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Send Continue (Resume) Signal"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Send Terminate (End Process) Signal"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Send Kill (Force Stop) Signal"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Views"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Resources"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Processes"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to File Systems"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open Menu"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Help"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"
+msgstr ""
+
+msgid "View and manage system resources"
+msgstr "មើល និង​គ្រប់គ្រងធនធាន​ប្រព័ន្ធ"
+
+msgid "System Monitor is a process viewer and system monitor with an attractive, easy-to-use interface."
+msgstr "​កម្មវិធី​ត្រួត​ពិនិត្យ​ប្រព័ន្ធ​គឺ​ជា​ដំណើរការ​របស់​កម្មវិធី​មើល និង​ការ​ពិនិត្យ​ប្រព័ន្ធ​ដែល​មាន​ចំណុច​ប្រទាក់​ស្អាត និង​ងាយស្រួល​ប្រើ។"
+
+msgid "System Monitor can help you find out what applications are using the processor or the memory of your computer, can manage the running applications, force stop processes not responding, and change the state of existing processes."
+msgstr ""
+
+msgid "The resource graphs feature shows you a quick overview of what is going on with your computer displaying recent network, memory and processor usage."
+msgstr "លក្ខណ​ពិសេស​ក្រាហ្វិក​ធនធាន​គឺ​បង្ហាញ​ពី​ទិដ្ឋភាព​ទូទៅ​​រហ័ស​នៃ​អ្វី​ដែល​កំពុង​ដំណើរការ​លើ​កុំព្យូទ័រ​របស់​អ្នក បង្ហាញ​ពី​ការ​ប្រើប្រាស់​បណ្ដាញ អង្គ​ចងចាំ និង​ប្រព័ន្ធ​ដំណើរការ​បច្ចុប្បន្ន។"
+
+msgid "Saves the currently viewed tab"
+msgstr "រក្សាទុក​ផ្ទាំង​ដែល​បាន​មើល​ថ្មី​ៗ"
+
+msgid "Determines which processes to show."
+msgstr "កំណត់​ថាតើ​ត្រូវ​បង្ហាញ​ដំណើរការ​ណាមួយ។"
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

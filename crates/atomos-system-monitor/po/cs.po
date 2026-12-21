@@ -1,0 +1,451 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-system-monitor\n"
+"PO-Revision-Date: 2026-07-29 19:36+0200\n"
+"Last-Translator: Patrik Sivek\n"
+"Language-Team: Czech\n"
+"Language: cs\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n==1) ? 0 : (n>=2 && n<=4) ? 1 : 2;\n"
+
+msgid "Device"
+msgstr "Zařízení"
+
+msgid "Directory"
+msgstr "Složka"
+
+msgid "Type"
+msgstr "Typ"
+
+msgid "Total"
+msgstr "Celkem"
+
+msgid "Available"
+msgstr "K dispozici"
+
+msgid "Used"
+msgstr "Použito"
+
+msgid "_Pause…"
+msgstr "_Pozastavit…"
+
+msgid "_Resume"
+msgstr "_Pokračovat"
+
+msgid "_End…"
+msgstr "U_končit…"
+
+msgid "_Force Stop…"
+msgstr "_Vynutit zastavení…"
+
+msgid "Search processes and users"
+msgstr "hledat procesy a uživatele"
+
+msgid "Name"
+msgstr "Název"
+
+msgid "CPU"
+msgstr "CPU"
+
+msgid "ID"
+msgstr "ID"
+
+msgid "Memory"
+msgstr "Paměť"
+
+msgid "Disk Read"
+msgstr "Diskové čtení"
+
+msgid "Disk Write"
+msgstr "Diskový zápis"
+
+msgctxt "interface"
+msgid "_End Process…"
+msgstr "U_končit proces…"
+
+msgid "More Actions"
+msgstr "Další akce"
+
+msgid "Memory and Swap"
+msgstr "Paměť a odkládací prostor"
+
+msgid "Swap"
+msgstr "Odkládací prostor"
+
+msgid "Network"
+msgstr "Síť"
+
+msgid "Receiving"
+msgstr "Příjem"
+
+msgid "Total Received"
+msgstr "Celkem přijato"
+
+msgid "Sending"
+msgstr "Odesílání"
+
+msgid "Total Sent"
+msgstr "Celkem odesláno"
+
+msgid "Disk"
+msgstr "Disk"
+
+msgid "Reading"
+msgstr "Čtení"
+
+msgid "Total Read"
+msgstr "Celkem přečteno"
+
+msgid "Writing"
+msgstr "Zápis"
+
+msgid "Total Written"
+msgstr "Celkem zapsáno"
+
+msgid "Ac_tive Processes"
+msgstr "Ak_tivní procesy"
+
+msgid "All Pro_cesses"
+msgstr "Všechny pro_cesy"
+
+msgid "_My Processes"
+msgstr "_Moje procesy"
+
+msgid "_Refresh"
+msgstr "_Aktualizovat"
+
+msgid "System Monitor"
+msgstr "Sledování systému"
+
+msgid "Main Menu"
+msgstr "Hlavní nabídka"
+
+msgid "Search"
+msgstr "Hledat"
+
+msgid "_Resources"
+msgstr "P_rostředky"
+
+msgid "_Processes"
+msgstr "_Procesy"
+
+msgid "_File Systems"
+msgstr "_Souborové systémy"
+
+msgid "Cannot Kill Process"
+msgstr "Nelze zabít proces"
+
+msgid "Kill failed on %i: %s"
+msgstr "Zabití se nezdařilo na %i: %s"
+
+#. xgettext: primary alert message for killing single process
+msgid "Force Stop %s?"
+msgstr "Vynuceně zastavit %s?"
+
+#. xgettext: primary alert message for ending single process
+msgid "End %s?"
+msgstr "Ukončit %s?"
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping single process
+msgid "Temporarily Stop %s?"
+msgstr "Dočasně přerušit %s?"
+
+#. xgettext: primary alert message for killing multiple processes
+msgid "Force Stop Selected Process?"
+msgid_plural "Force Stop %d Selected Processes?"
+msgstr[0] "Vynuceně zastavit vybraný proces?"
+msgstr[1] "Vynuceně zastavit %d vybrané procesy?"
+msgstr[2] "Vynuceně zastavit %d vybraných procesů?"
+
+#. xgettext: primary alert message for ending multiple processes
+msgid "End Selected Process?"
+msgid_plural "End %d Selected Processes?"
+msgstr[0] "Ukončit vybraný proces?"
+msgstr[1] "Ukončit %d vybrané procesy?"
+msgstr[2] "Ukončit %d vybraných procesů?"
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping multiple processes
+msgid "Temporarily Stop Selected Process?"
+msgid_plural "Temporarily Stop %d Selected Processes?"
+msgstr[0] "Dočasně přerušit vybraný proces?"
+msgstr[1] "Dočasně přerušit %d vybrané procesy?"
+msgstr[2] "Dočasně přerušit %d vybraných procesů?"
+
+#. xgettext: secondary alert message
+msgid "Force stopping processes can result in data loss, crashes, and system failures"
+msgstr "Vynucené zastavení procesů může vést ke ztrátě dat, pádům a selháním systému"
+
+msgid "_Force Stop"
+msgstr "_Vynutit zastavení"
+
+#. xgettext: secondary alert message
+msgid "Ending processes can result in data loss, crashes, and system failures"
+msgstr "Ukončení procesů může vést ke ztrátě dat, pádům a selháním systému"
+
+msgid "_End"
+msgstr "U_končit"
+
+#. SIGSTOP
+#. xgettext: secondary alert message
+msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
+msgstr "Přerušení procesů může vést ke ztrátě dat, pádům a selháním systému"
+
+msgid "_Pause"
+msgstr "_Pozastavit"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Miloslav Trmač\n"
+"Petr Tomeš\n"
+"Jakub Friedl\n"
+"Petr Kovář\n"
+"Otakar Jašek\n"
+"Adam Matoušek\n"
+"Patrik Sivek"
+
+msgid "_Preferences"
+msgstr "_Předvolby"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Klávesové zkratky"
+
+msgid "_Help"
+msgstr "_Nápověda"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Location"
+msgstr ""
+
+msgid "View Options"
+msgstr ""
+
+msgid "View current processes and monitor system state"
+msgstr "Zobrazit aktuální procesy a sledovat stav systému"
+
+msgid "_About System Monitor"
+msgstr "O _aplikaci Sledování systému"
+
+msgid "Print version information and exit"
+msgstr ""
+
+#. Translators: %d is the number of a processor, counted from one.
+msgid "CPU%d"
+msgstr "CPU%d"
+
+#. xgettext: rate, 10MiB/s or 10Mbit/s
+msgid "%s/s"
+msgstr "%s/s"
+
+#. Translators: %s is the size of the memory's cache.
+msgid "Cache %s"
+msgstr "Mezipaměť %s"
+
+msgid "not available"
+msgstr "nedostupné"
+
+#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
+msgid "%1$s (%2$s%%) of %3$s"
+msgstr ""
+
+msgid "_Close"
+msgstr "_Zavřít"
+
+msgid "_Cancel"
+msgstr "_Zrušit"
+
+msgid "The system's state could not be read"
+msgstr ""
+
+msgid "Not every process is listed: more run than the list holds"
+msgstr ""
+
+msgid "CPU History"
+msgstr ""
+
+msgid "Memory and Swap History"
+msgstr ""
+
+msgid "Network History"
+msgstr ""
+
+msgid "Disk History"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Processes"
+msgstr "Procesy"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "Hledat"
+
+msgctxt "shortcuts dialog"
+msgid "Refresh"
+msgstr "Aktualizovat"
+
+msgctxt "shortcuts dialog"
+msgid "Send Stop (Pause) Signal"
+msgstr "Poslat signál „stop“ (pozastavit)"
+
+msgctxt "shortcuts dialog"
+msgid "Send Continue (Resume) Signal"
+msgstr "Poslat signál „pokračovat“"
+
+msgctxt "shortcuts dialog"
+msgid "Send Terminate (End Process) Signal"
+msgstr "Poslat signál „ukončit“"
+
+msgctxt "shortcuts dialog"
+msgid "Send Kill (Force Stop) Signal"
+msgstr "Poslat signál „zabít“ (vynutit ukončení)"
+
+msgctxt "shortcuts dialog"
+msgid "Views"
+msgstr "Zobrazení"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Resources"
+msgstr "Přepnout na prostředky"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Processes"
+msgstr "Přepnout na procesy"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to File Systems"
+msgstr "Přepnout na souborové systémy"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr "Aplikace"
+
+msgctxt "shortcuts dialog"
+msgid "Open Menu"
+msgstr "Otevřít nabídku"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Shortcuts"
+msgstr "Klávesové zkratky"
+
+msgctxt "shortcuts dialog"
+msgid "Help"
+msgstr "Nápověda"
+
+msgctxt "shortcuts dialog"
+msgid "Close Window"
+msgstr "Zavřít okno"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "Ukončit"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"
+msgstr "sledování;systém;proces;CPU;procesor;paměť;RAM;síť;historie;využití;zátěž;výkon;úloha;úlohy;správa;aktivita;činnost;"
+
+msgid "View and manage system resources"
+msgstr "Zobrazit a spravovat systémové prostředky"
+
+msgid "System Monitor is a process viewer and system monitor with an attractive, easy-to-use interface."
+msgstr "Sledování systému je prohlížeč procesů a sledování systému v přívětivém uživatelském rozhraní se snadnou obsluhou."
+
+msgid "System Monitor can help you find out what applications are using the processor or the memory of your computer, can manage the running applications, force stop processes not responding, and change the state of existing processes."
+msgstr ""
+
+msgid "The resource graphs feature shows you a quick overview of what is going on with your computer displaying recent network, memory and processor usage."
+msgstr "Na grafech využití prostředů, které zobrazují vytížení sítě, paměti a procesoru, získáte rychlý přehled, co se ve vašem počítači děje."
+
+msgid "Saves the currently viewed tab"
+msgstr "Uloží aktuálně zobrazovanou kartu"
+
+msgid "Determines which processes to show."
+msgstr "Určuje, které procesy se mají zobrazit."
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

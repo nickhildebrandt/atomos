@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! What the model says to a person: every message untranslated, as GNOME
+//! System Monitor wrote it, so that its translations apply unchanged.
+//!
+//! The model translates nothing. A message is the desktop's one message
+//! type, [`atomos_gettext::Message`] (CONTRIBUTING §5d rule 28): the `msgid`
+//! upstream hands `gettext(3)` -- byte for byte -- with its plural form
+//! where it is a plural. A [`Text`] is a message with the count that chooses
+//! its form and the arguments that fill its `printf` placeholders in the
+//! order they are written. The program looks the message up in its
+//! catalogue and then fills it; [`Text`]'s `Display` fills the English
+//! original, which is what a test or a person without a catalogue reads.
+//! [`messages`] lists every message the crate can return, which the
+//! program's tests hold against the translation template, and [`note`] the
+//! note upstream gives its translators.
+
+use std::fmt;
+
+use atomos_gettext::Message;
+
+use crate::signal;
+
+/// A message to show, with what fills it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Text {
+    /// The message, untranslated.
+    pub message: Message,
+    /// The count that chooses a plural message's form (`ngettext`'s `n`).
+    pub count: Option<u64>,
+    /// The arguments of the message's placeholders (`%s`, `%d`), in order.
+    pub arguments: Vec<String>,
+}
+
+impl Text {
+    /// `message` with nothing to fill.
+    #[must_use]
+    pub fn of(message: Message) -> Self {
+        Self::with(message, &[])
+    }
+
+    /// `message` with its placeholders' arguments.
+    #[must_use]
+    pub fn with(message: Message, arguments: &[&str]) -> Self {
+        Self {
+            message,
+            count: None,
+            arguments: arguments
+                .iter()
+                .map(|argument| (*argument).to_owned())
+                .collect(),
+        }
+    }
+
+    /// `message` in the form `count` chooses, its one placeholder (`%d`)
+    /// filled with the count.
+    #[must_use]
+    pub fn counting(message: Message, count: u64) -> Self {
+        Self {
+            message,
+            count: Some(count),
+            arguments: vec![count.to_string()],
+        }
+    }
+}
+
+impl fmt::Display for Text {
+    /// The English original -- the plural where the count is not one, as
+    /// English's catalogue chooses -- with its placeholders filled by the
+    /// desktop's one filler, as a translation is filled.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&atomos_gettext::filled(
+            self.message.english(self.count),
+            &self.arguments,
+        ))
+    }
+}
+
+/// Every message the crate can return: the confirmations and failures of
+/// a signal.
+#[must_use]
+pub fn messages() -> Vec<Message> {
+    signal::messages()
+}
+
+/// The note upstream gives its translators for `message`, where it gives
+/// one (its `/* xgettext: ... */` comments).
+#[must_use]
+pub fn note(message: Message) -> Option<&'static str> {
+    signal::note(message)
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_gettext::Message;
+
+    use super::{Text, messages, note};
+    use crate::signal;
+
+    #[test]
+    fn a_text_fills_the_english_form_its_count_chooses() {
+        assert_eq!(
+            Text::counting(signal::END_SELECTED, 1).to_string(),
+            "End Selected Process?"
+        );
+        assert_eq!(
+            Text::counting(signal::END_SELECTED, 3).to_string(),
+            "End 3 Selected Processes?"
+        );
+        assert_eq!(
+            Text::with(signal::END_ONE, &["bash"]).to_string(),
+            "End bash?"
+        );
+        assert_eq!(
+            Text::of(signal::CANNOT_KILL).to_string(),
+            "Cannot Kill Process"
+        );
+        let plain = Message::in_context("menu", "Quit");
+        assert_eq!(Text::of(plain).message.context, Some("menu"));
+    }
+
+    #[test]
+    fn the_listing_holds_every_message_once_and_the_notes_are_upstream_s() {
+        let all = messages();
+        let mut sorted = all.clone();
+        sorted.sort();
+        sorted.dedup();
+        assert_eq!(sorted.len(), all.len(), "a message is listed twice");
+        assert!(all.contains(&signal::CANNOT_KILL));
+        assert!(all.contains(&signal::KILL_FAILED));
+        assert_eq!(
+            note(signal::END_ONE),
+            Some("xgettext: primary alert message for ending single process")
+        );
+        assert_eq!(note(signal::CANNOT_KILL), None);
+    }
+}

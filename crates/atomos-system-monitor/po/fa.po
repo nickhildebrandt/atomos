@@ -1,0 +1,445 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-system-monitor\n"
+"PO-Revision-Date: 2026-08-06 01:30+0330\n"
+"Last-Translator: Danial Behzadi\n"
+"Language-Team: Persian\n"
+"Language: fa\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "Device"
+msgstr "افزاره"
+
+msgid "Directory"
+msgstr "شاخه"
+
+msgid "Type"
+msgstr "گونه"
+
+msgid "Total"
+msgstr "مجموع"
+
+msgid "Available"
+msgstr "موجود"
+
+msgid "Used"
+msgstr "استفاده شده"
+
+msgid "_Pause…"
+msgstr "_مکث…"
+
+msgid "_Resume"
+msgstr "از _سر گیری"
+
+msgid "_End…"
+msgstr "_پایان…"
+
+msgid "_Force Stop…"
+msgstr "_توقّف اجباری…"
+
+msgid "Search processes and users"
+msgstr "جست‌وجوی فرایندها و کاربران"
+
+msgid "Name"
+msgstr "نام"
+
+msgid "CPU"
+msgstr "پردازنده"
+
+msgid "ID"
+msgstr "شناسه"
+
+msgid "Memory"
+msgstr "حافظه"
+
+msgid "Disk Read"
+msgstr "خواندن دیسک"
+
+msgid "Disk Write"
+msgstr "نوشتن دیسک"
+
+msgctxt "interface"
+msgid "_End Process…"
+msgstr "_پایان فرایند…"
+
+msgid "More Actions"
+msgstr "کنش‌های بیش‌تر"
+
+msgid "Memory and Swap"
+msgstr "حافظه و مبادله"
+
+msgid "Swap"
+msgstr "مبادله"
+
+msgid "Network"
+msgstr "شبکه"
+
+msgid "Receiving"
+msgstr "دریافتی"
+
+msgid "Total Received"
+msgstr "کل دریافت"
+
+msgid "Sending"
+msgstr "ارسالی"
+
+msgid "Total Sent"
+msgstr "کل ارسال"
+
+msgid "Disk"
+msgstr "دیسک"
+
+msgid "Reading"
+msgstr "خواندن"
+
+msgid "Total Read"
+msgstr "کل خواندن"
+
+msgid "Writing"
+msgstr "نوشتن"
+
+msgid "Total Written"
+msgstr "کل نوشتن"
+
+msgid "Ac_tive Processes"
+msgstr "_فرایند‌های فعّال"
+
+msgid "All Pro_cesses"
+msgstr "_همهٔ فرایند‌ها"
+
+msgid "_My Processes"
+msgstr "فرایند‌های _من"
+
+msgid "_Refresh"
+msgstr "_تازه‌سازی"
+
+msgid "System Monitor"
+msgstr "پایشگر سامانه"
+
+msgid "Main Menu"
+msgstr "فهرست اصلی"
+
+msgid "Search"
+msgstr "جست‌وجو"
+
+msgid "_Resources"
+msgstr "_منابع"
+
+msgid "_Processes"
+msgstr "_فرایند‌ها"
+
+msgid "_File Systems"
+msgstr "_سامانه پرونده‌ها"
+
+msgid "Cannot Kill Process"
+msgstr "نمی‌توان فرایند را کشت"
+
+msgid "Kill failed on %i: %s"
+msgstr "شکست در کشتن %i‏: %s"
+
+#. xgettext: primary alert message for killing single process
+msgid "Force Stop %s?"
+msgstr "توقّف اجباری %s؟"
+
+#. xgettext: primary alert message for ending single process
+msgid "End %s?"
+msgstr "پایان دادن به %s؟"
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping single process
+msgid "Temporarily Stop %s?"
+msgstr "توقّف موقّتی %s؟"
+
+#. xgettext: primary alert message for killing multiple processes
+msgid "Force Stop Selected Process?"
+msgid_plural "Force Stop %d Selected Processes?"
+msgstr[0] "توقّف اجباری فرایند گزیده؟"
+msgstr[1] "توقّف اجباری %Id فرایند گزیده؟"
+
+#. xgettext: primary alert message for ending multiple processes
+msgid "End Selected Process?"
+msgid_plural "End %d Selected Processes?"
+msgstr[0] "پایان دادن به فرایند گزیده؟"
+msgstr[1] "پایان دادن به %Id فرایند گزیده؟"
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping multiple processes
+msgid "Temporarily Stop Selected Process?"
+msgid_plural "Temporarily Stop %d Selected Processes?"
+msgstr[0] "توقّف موقّتی فرایند گزیده؟"
+msgstr[1] "توقّف موقّتی %Id فرایند گزیده؟"
+
+#. xgettext: secondary alert message
+msgid "Force stopping processes can result in data loss, crashes, and system failures"
+msgstr "توقّف اجباری فرایندها می‌تواند منجر به از دست رفتن داده‌، فروپاشی و شکست‌های سامانه‌ای شود"
+
+msgid "_Force Stop"
+msgstr "_توقّف اجباری"
+
+#. xgettext: secondary alert message
+msgid "Ending processes can result in data loss, crashes, and system failures"
+msgstr "پایان دادن به فرایندها می‌تواند منجر به از دست رفتن داده‌، فروپاشی و شکست‌های سامانه‌ای شود"
+
+msgid "_End"
+msgstr "_پایان"
+
+#. SIGSTOP
+#. xgettext: secondary alert message
+msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
+msgstr "توقّف (مکث) فرایندها می‌تواند منجر به از دست رفتن داده‌، فروپاشی و شکست‌های سامانه‌ای شود"
+
+msgid "_Pause"
+msgstr "_مکث"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"آرش موسوی\n"
+"دانیال بهزادی\n"
+"گودرز جعفری\n"
+"مهیار مقیمی\n"
+"روزبه پورنادر"
+
+msgid "_Preferences"
+msgstr "_ترجیحات"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_میان‌برهای صفحه‌کلید"
+
+msgid "_Help"
+msgstr "_راهنما"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Location"
+msgstr ""
+
+msgid "View Options"
+msgstr ""
+
+msgid "View current processes and monitor system state"
+msgstr "دیدن فرایند‌های جاری و پایش حالت سامانه"
+
+msgid "_About System Monitor"
+msgstr "_دربارهٔ پایشگر سامانه"
+
+msgid "Print version information and exit"
+msgstr ""
+
+#. Translators: %d is the number of a processor, counted from one.
+msgid "CPU%d"
+msgstr "پردازندهٔ %Id"
+
+#. xgettext: rate, 10MiB/s or 10Mbit/s
+msgid "%s/s"
+msgstr "%s/ث"
+
+#. Translators: %s is the size of the memory's cache.
+msgid "Cache %s"
+msgstr "انباره %s"
+
+msgid "not available"
+msgstr "موجود نیست"
+
+#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
+msgid "%1$s (%2$s%%) of %3$s"
+msgstr ""
+
+msgid "_Close"
+msgstr "_بستن"
+
+msgid "_Cancel"
+msgstr "_لغو"
+
+msgid "The system's state could not be read"
+msgstr ""
+
+msgid "Not every process is listed: more run than the list holds"
+msgstr ""
+
+msgid "CPU History"
+msgstr ""
+
+msgid "Memory and Swap History"
+msgstr ""
+
+msgid "Network History"
+msgstr ""
+
+msgid "Disk History"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Processes"
+msgstr "فرآیندها"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "جست‌وجو"
+
+msgctxt "shortcuts dialog"
+msgid "Refresh"
+msgstr "تازه‌سازی"
+
+msgctxt "shortcuts dialog"
+msgid "Send Stop (Pause) Signal"
+msgstr "فرستادن پیام توقّف (مکث)"
+
+msgctxt "shortcuts dialog"
+msgid "Send Continue (Resume) Signal"
+msgstr "فرستادن پیام ادامه (از سرگیری)"
+
+msgctxt "shortcuts dialog"
+msgid "Send Terminate (End Process) Signal"
+msgstr "فرستادن پیام پایان دهی (پایان فرایند)"
+
+msgctxt "shortcuts dialog"
+msgid "Send Kill (Force Stop) Signal"
+msgstr "فرستادن پیام کشتن (توقّف اجباری)"
+
+msgctxt "shortcuts dialog"
+msgid "Views"
+msgstr "نماها"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Resources"
+msgstr "تعویض به منابع"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Processes"
+msgstr "تعویض به فرآیندها"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to File Systems"
+msgstr "تعویض به سامانه‌های پرونده"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr "کاره"
+
+msgctxt "shortcuts dialog"
+msgid "Open Menu"
+msgstr "گشودن فهرست"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Shortcuts"
+msgstr "میان‌برهای صفحه‌کلید"
+
+msgctxt "shortcuts dialog"
+msgid "Help"
+msgstr "راهنما"
+
+msgctxt "shortcuts dialog"
+msgid "Close Window"
+msgstr "بستن پنجره"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "خروج"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"
+msgstr "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;پایش;سامانه;پردازش;حافظه;شبکه;تاریخچه;استفاده;CPU;کارایی;مدیریت;وظایف;"
+
+msgid "View and manage system resources"
+msgstr "نمایش و مدیریت منابع سامانه"
+
+msgid "System Monitor is a process viewer and system monitor with an attractive, easy-to-use interface."
+msgstr "پایشگر سامانه، یک نمایشگر فرایندها و یک پایشگر سامانه، با یک واسط کاربری جذاب و ساده است."
+
+msgid "System Monitor can help you find out what applications are using the processor or the memory of your computer, can manage the running applications, force stop processes not responding, and change the state of existing processes."
+msgstr ""
+
+msgid "The resource graphs feature shows you a quick overview of what is going on with your computer displaying recent network, memory and processor usage."
+msgstr "امکان نمایش نمودار منابع‌، نمایی کلی از آن‌چه روی رایانه‌تان رخ می‌دهد را با نمایش میزان استفاده از شبکه، حافظه و پردازشگر، به شما می‌دهد."
+
+msgid "Saves the currently viewed tab"
+msgstr "زبانهٔ جاری را ذخیره می‌کند"
+
+msgid "Determines which processes to show."
+msgstr "تعیین می‌کند کدام فرایندها نشان داده شوند."
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

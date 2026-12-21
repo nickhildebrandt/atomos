@@ -1,0 +1,441 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-system-monitor\n"
+"PO-Revision-Date: 2026-11-11 02:23+0000\n"
+"Last-Translator: Herpiko Dwi Aguno\n"
+"Language-Team: Indonesian\n"
+"Language: id\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Device"
+msgstr "Peranti"
+
+msgid "Directory"
+msgstr "Direktori"
+
+msgid "Type"
+msgstr "Jenis"
+
+msgid "Total"
+msgstr "Total"
+
+msgid "Available"
+msgstr "Tersedia"
+
+msgid "Used"
+msgstr "Dipakai"
+
+msgid "_Pause…"
+msgstr "_Jeda"
+
+msgid "_Resume"
+msgstr "Lanjut_kan"
+
+msgid "_End…"
+msgstr "_Akhiri"
+
+msgid "_Force Stop…"
+msgstr "_Paksa Berhenti…"
+
+msgid "Search processes and users"
+msgstr "Cari proses dan pengguna"
+
+msgid "Name"
+msgstr "Nama"
+
+msgid "CPU"
+msgstr "CPU"
+
+msgid "ID"
+msgstr "ID"
+
+msgid "Memory"
+msgstr "Memori"
+
+msgid "Disk Read"
+msgstr "Baca Diska"
+
+msgid "Disk Write"
+msgstr "Tulis Diska"
+
+msgctxt "interface"
+msgid "_End Process…"
+msgstr "Akhiri Pros_es…"
+
+msgid "More Actions"
+msgstr "Tindakan Lainnya"
+
+msgid "Memory and Swap"
+msgstr "Memori dan Swap"
+
+msgid "Swap"
+msgstr "Swap"
+
+msgid "Network"
+msgstr "Jaringan"
+
+msgid "Receiving"
+msgstr "Diterima"
+
+msgid "Total Received"
+msgstr "Total Diterima"
+
+msgid "Sending"
+msgstr "Dikirim"
+
+msgid "Total Sent"
+msgstr "Total Dikirim"
+
+msgid "Disk"
+msgstr "Diska"
+
+msgid "Reading"
+msgstr "Membaca"
+
+msgid "Total Read"
+msgstr "Total Dibaca"
+
+msgid "Writing"
+msgstr "Menulis"
+
+msgid "Total Written"
+msgstr "Total Ditulis"
+
+msgid "Ac_tive Processes"
+msgstr "Proses Ak_tif"
+
+msgid "All Pro_cesses"
+msgstr "S_emua Proses"
+
+msgid "_My Processes"
+msgstr "Proses Sa_ya"
+
+msgid "_Refresh"
+msgstr "Sega_rkan"
+
+msgid "System Monitor"
+msgstr "Monitor Sistem"
+
+msgid "Main Menu"
+msgstr "Menu Utama"
+
+msgid "Search"
+msgstr "Cari"
+
+msgid "_Resources"
+msgstr "Sumbe_r Daya"
+
+msgid "_Processes"
+msgstr "_Proses"
+
+msgid "_File Systems"
+msgstr "_Sistem Berkas"
+
+msgid "Cannot Kill Process"
+msgstr "Tidak Bisa Meng-kill Proses"
+
+msgid "Kill failed on %i: %s"
+msgstr "Kill gagal padan %i: %s"
+
+#. xgettext: primary alert message for killing single process
+msgid "Force Stop %s?"
+msgstr "Paksa Berhenti %s?"
+
+#. xgettext: primary alert message for ending single process
+msgid "End %s?"
+msgstr "Akhiri %s?"
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping single process
+msgid "Temporarily Stop %s?"
+msgstr "Hentikan Sementara %s?"
+
+#. xgettext: primary alert message for killing multiple processes
+msgid "Force Stop Selected Process?"
+msgid_plural "Force Stop %d Selected Processes?"
+msgstr[0] "Paksa Berhenti Proses %d yang Dipilih?"
+
+#. xgettext: primary alert message for ending multiple processes
+msgid "End Selected Process?"
+msgid_plural "End %d Selected Processes?"
+msgstr[0] "Akhiri Proses %d yang Dipilih?"
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping multiple processes
+msgid "Temporarily Stop Selected Process?"
+msgid_plural "Temporarily Stop %d Selected Processes?"
+msgstr[0] "Hentikan Sementara Proses %d yang Dipilih?"
+
+#. xgettext: secondary alert message
+msgid "Force stopping processes can result in data loss, crashes, and system failures"
+msgstr "Memaksa menghentikan proses dapat mengakibatkan kehilangan data, crash, dan kegagalan sistem"
+
+msgid "_Force Stop"
+msgstr "_Paksa Berhenti"
+
+#. xgettext: secondary alert message
+msgid "Ending processes can result in data loss, crashes, and system failures"
+msgstr "Mengakhiri proses dapat menyebabkan kehilangan data, crash, dan kegagalan sistem"
+
+msgid "_End"
+msgstr "_Akhiri"
+
+#. SIGSTOP
+#. xgettext: secondary alert message
+msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
+msgstr "Menghentikan proses dapat mengakibatkan kehilangan data, crash, dan kegagalan sistem"
+
+msgid "_Pause"
+msgstr "_Jeda"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Mohammad DAMT, 2005\n"
+"Ahmad Riza H Nst, 2006\n"
+"Dirgita, 2011, 2012, 2013\n"
+"Andika Triwidada, 2011-2013, 2017, 2024-2026.\n"
+"Kukuh Syafaat, 2017-2021, 2023, 2024."
+
+msgid "_Preferences"
+msgstr "_Preferensi"
+
+msgid "_Keyboard Shortcuts"
+msgstr "Pintasan Papan Ti_k"
+
+msgid "_Help"
+msgstr "_Bantuan"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Location"
+msgstr ""
+
+msgid "View Options"
+msgstr ""
+
+msgid "View current processes and monitor system state"
+msgstr "Melihat proses yang sedang berjalan serta memantau keadaan sistem"
+
+msgid "_About System Monitor"
+msgstr "Tent_ang Pemantau Sistem"
+
+msgid "Print version information and exit"
+msgstr ""
+
+#. Translators: %d is the number of a processor, counted from one.
+msgid "CPU%d"
+msgstr "CPU%d"
+
+#. xgettext: rate, 10MiB/s or 10Mbit/s
+msgid "%s/s"
+msgstr "%s/s"
+
+#. Translators: %s is the size of the memory's cache.
+msgid "Cache %s"
+msgstr "Singgahan %s"
+
+msgid "not available"
+msgstr "tak tersedia"
+
+#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
+msgid "%1$s (%2$s%%) of %3$s"
+msgstr ""
+
+msgid "_Close"
+msgstr "_Tutup"
+
+msgid "_Cancel"
+msgstr "_Batal"
+
+msgid "The system's state could not be read"
+msgstr ""
+
+msgid "Not every process is listed: more run than the list holds"
+msgstr ""
+
+msgid "CPU History"
+msgstr ""
+
+msgid "Memory and Swap History"
+msgstr ""
+
+msgid "Network History"
+msgstr ""
+
+msgid "Disk History"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Processes"
+msgstr "Proses"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "Cari"
+
+msgctxt "shortcuts dialog"
+msgid "Refresh"
+msgstr "Segarkan"
+
+msgctxt "shortcuts dialog"
+msgid "Send Stop (Pause) Signal"
+msgstr "Kirim Sinyal Jeda"
+
+msgctxt "shortcuts dialog"
+msgid "Send Continue (Resume) Signal"
+msgstr "Kirim Sinyal Lanjutkan"
+
+msgctxt "shortcuts dialog"
+msgid "Send Terminate (End Process) Signal"
+msgstr "Kirim Sinyal untuk Menghentikan Proses"
+
+msgctxt "shortcuts dialog"
+msgid "Send Kill (Force Stop) Signal"
+msgstr "Kirim Sinyal Kill"
+
+msgctxt "shortcuts dialog"
+msgid "Views"
+msgstr "Tampilan"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Resources"
+msgstr "Beralih ke Sumber Daya"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Processes"
+msgstr "Beralih ke Proses"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to File Systems"
+msgstr "Beralih ke Sistem Berkas"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr "App"
+
+msgctxt "shortcuts dialog"
+msgid "Open Menu"
+msgstr "Buka Menu"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Shortcuts"
+msgstr "Pintasan Papan Tik"
+
+msgctxt "shortcuts dialog"
+msgid "Help"
+msgstr "Bantuan"
+
+msgctxt "shortcuts dialog"
+msgid "Close Window"
+msgstr "Tutup Jendela"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "Keluar"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"
+msgstr "Pemantauan;Sistem;Proses;CPU;Memori;Jaringan;Riwayat;Pemakaian;Kinerja;Tugas;Manajer;Aktivitas;"
+
+msgid "View and manage system resources"
+msgstr "Menampilkan dan mengelola sumber daya sistem"
+
+msgid "System Monitor is a process viewer and system monitor with an attractive, easy-to-use interface."
+msgstr "Monitor Sistem adalah aplikasi pemantau serta pengelola kinerja sistem dengan tampilan yang atraktif serta mudah dipakai."
+
+msgid "System Monitor can help you find out what applications are using the processor or the memory of your computer, can manage the running applications, force stop processes not responding, and change the state of existing processes."
+msgstr ""
+
+msgid "The resource graphs feature shows you a quick overview of what is going on with your computer displaying recent network, memory and processor usage."
+msgstr "Fitur grafik sumber daya menampilkan ikhtisar apa yang sedang terjadi pada komputer Anda, antaranya penggunaan jaringan, memori, serta prosesor."
+
+msgid "Saves the currently viewed tab"
+msgstr "Simpan tab yang sekarang ditampilkan"
+
+msgid "Determines which processes to show."
+msgstr "Menentukan proses mana yang ditampilkan."
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

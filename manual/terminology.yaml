@@ -150,3 +150,8 @@
   definition: The atomos Desktop's editor of plain text, rewritten in Rust from GNOME's.
   also: [GNOME Text Editor]
   exact: true
+
+- term: System Monitor
+  definition: The atomos Desktop's app that shows the processes, the use of the processor, memory, network and disks, and the file systems, rewritten in Rust from GNOME's.
+  also: [GNOME System Monitor]
+  exact: true

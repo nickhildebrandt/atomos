@@ -3,6 +3,8 @@
 //! What every app of the atomos Desktop is built on, so that each is built
 //! the one way ([the desktop's rulebook](../../../docs/desktop/rules.md)):
 //!
+//! - [`accessible`]: what GTK leaves a screen reader without, such as a
+//!   menu button's inner toggle's name;
 //! - [`program`]: what an app is -- its identifier, name, translation
 //!   domain, stylesheet, licence, origin, manual page, preferences and keys
 //!   -- and the `adw::Application` made of it, with the actions every app
@@ -19,6 +21,8 @@
 //! - [`layout`]: the smallest size and the three widths every window
 //!   rearranges at;
 //! - [`window_state`]: a window's size and maximised state, remembered;
+//! - [`numbers`]: a number written with the locale's radix, as
+//!   `printf(3)`'s `%.1f` writes it;
 //! - [`translation`]: the app's messages, looked up in its own domain by the
 //!   C library, as GtkBuilder looks up an interface definition's;
 //! - [`settings`]: the app's GSettings, opened without GLib's abort where a
@@ -47,11 +51,13 @@
 #![warn(missing_docs)]
 
 pub mod about;
+pub mod accessible;
 pub mod help;
 pub mod journal;
 pub mod layout;
 pub mod location;
 pub mod menu;
+pub mod numbers;
 pub mod operations;
 pub mod program;
 pub mod settings;
