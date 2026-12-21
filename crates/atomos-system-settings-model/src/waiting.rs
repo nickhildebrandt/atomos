@@ -75,11 +75,11 @@ mod tests {
 
     #[test]
     fn a_waiting_panel_says_it_is_not_available_yet() {
-        let shown = view(Panel::Bluetooth).unwrap_or_else(|| panic!("Bluetooth is served"));
+        let shown = view(Panel::Displays).unwrap_or_else(|| panic!("Displays is served"));
         let status = shown.status.unwrap_or_else(|| panic!("no status"));
-        assert_eq!(status.title, Text::of(Panel::Bluetooth.title()));
+        assert_eq!(status.title, Text::of(Panel::Displays.title()));
         assert_eq!(status.description, Text::of(NOT_YET));
-        assert_eq!(status.icon, "org.gnome.Settings-bluetooth-symbolic");
+        assert_eq!(status.icon, Panel::Displays.icon());
         assert_eq!(shown.groups, []);
     }
 

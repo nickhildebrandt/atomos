@@ -340,6 +340,32 @@ msgstr "_Имя"
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
+msgid "No Bluetooth Found"
+msgstr "Адаптеры Bluetooth не найдены"
+
+msgid "Plug in a dongle to use Bluetooth"
+msgstr "Для использования Bluetooth подключите адаптер"
+
+msgid "Bluetooth Turned Off"
+msgstr "Адаптер Bluetooth выключен"
+
+msgid "Turn on to connect devices"
+msgstr ""
+
+msgid "Devices"
+msgstr "Устройства"
+
+msgid "Searching for devices…"
+msgstr ""
+
+msgctxt "Bluetooth device"
+msgid "Disconnected"
+msgstr ""
+
+msgctxt "Bluetooth device"
+msgid "Not Set Up"
+msgstr ""
+
 msgid "This setting is not available yet."
 msgstr ""
 

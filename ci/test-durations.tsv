@@ -630,3 +630,13 @@ crates/atomos-time/tests/stopped.rs	Duration::from_millis(500)	the claim: the ro
 crates/atomos-ntp/src/system.rs	Duration::from_micros(15)	RFC 5905's PHI, the constant's value the test holds it to
 crates/atomos-compositor/tests/shell.rs	Duration::from_millis(10)	the longest one turn of the compositor's own loop waits for its sources, so that a quiet loop takes at most some twenty turns in the 200 ms it is watched and one woken without rest takes thousands: the test's subject, the room source's dispatch that forgets an ended component
 crates/atomos-compositor/tests/shell.rs	Duration::from_millis(200)	how long the loop is watched once the ended component is forgotten, its turns counted against those its 10 ms bound allows: the test's subject, a loop that never rests
+crates/atomos-compositor/tests/program.rs	Duration::from_secs(2)	the watchdog's time handed to the loop, WATCHDOG_USEC=2000000: two signs of life are never as far apart
+crates/atomos-bluetooth/tests/client.rs	Duration::from_millis(300)	the time one wait for the client's next event is given while a test's thread asks beside, and the time a wait must end in -- with a margin -- however much a stranger keeps sending: the subject of the test that streams signals
+crates/atomos-bluetooth/tests/client.rs	Duration::from_millis(999)	a discoverable time under a second, which the client refuses
+crates/atomos-bluetooth/tests/client.rs	Duration::from_secs(1)	the shortest discoverable time, and a second past the longest, handed to the client
+crates/atomos-bluetooth/tests/client.rs	Duration::from_secs(60)	the discoverable time asked for, which BlueZ is told as DiscoverableTimeout
+crates/atomos-cli/tests/acceptance/bluetooth.rs	Duration::from_millis(500)	one wait for the client's next event while the phone's script runs beside, or while the invitation's end is waited for: its end fails nothing, and the next wait follows
+crates/atomos-cli/tests/acceptance/bluetooth.rs	Duration::from_secs(2)	the invitation's time handed to the client, whose end the test expects the client and BlueZ to keep
+crates/atomos-cli/tests/acceptance/bluetooth.rs	Duration::from_secs(3)	the quiet after the phone's script ended with which the events of its pairing are taken as all said: its end is what the test expects
+crates/atomos-cli/tests/acceptance/bluetooth.rs	Duration::from_secs(60)	the invitation's time handed to the client, which BlueZ is told as DiscoverableTimeout
+crates/atomos-bluetooth/tests/service.rs	Duration::from_millis(20)	the most one round of the test's host waits in poll(2) before it looks again, as the settings daemon waits: its end fails nothing, and a round that came to nothing is followed by the next
