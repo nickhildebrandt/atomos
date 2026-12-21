@@ -24,7 +24,13 @@ including what a person sees and what a screen reader reads.
      libadwaita's types carry GTK 4.18's interfaces; the workspace names
      it `adw`, as its own documentation and every example do;
    - `glib` and `gio` 0.22 with `v2_84`;
-   - `sourceview5` 0.11 with `v5_16`.
+   - `sourceview5` 0.11 with `v5_16`;
+   - `vte4` 0.10 with `v0_80`, the Console's terminal (**added
+     2026-12-21**, M22.24): Debian 13's VTE 0.80.1, through gtk-rs's own
+     binding, the one Rust binding of VTE for GTK 4. The alternative, a
+     terminal emulator written anew in Rust, would have had to redo what
+     VTE already does and GNOME Console relies on: the escape parser, the
+     accessibility of the screen's text, and hyperlinks.
 
    They link Debian's libraries dynamically (decision 0039).
 2. **Translations through the C library**, the domain bound by

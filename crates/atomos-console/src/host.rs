@@ -1,0 +1,423 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The app's side of the host's service (`atomos-console-host`): the
+//! Console is confined like every app of the desktop, and a shell started
+//! inside its sandbox would be confined with it. The person's shell is the
+//! service's to start, outside, as the person's own user service; the app
+//! asks for one on the session bus and is handed the pseudo-terminal's
+//! controlling side, which VTE reads and writes (decision DQ-23).
+//!
+//! A name on the bus is no identity: the service ends when idle, and any
+//! program of the person's could take its name then and be handed every
+//! key typed into a terminal, a password among them. Before each `Open`
+//! the app asks who owns the name, reads the owner's process from the bus
+//! as a descriptor (`GetConnectionCredentials`' `ProcessFD`), has the
+//! person's service manager name the unit that process runs in
+//! (`GetUnitByPIDFD`) and describe it, and holds it to the service's own
+//! unit as the image installed it ([`atomos_console_model::unit::host`],
+//! R22.35). The call, and every later one about its shell, goes to that
+//! owner's unique name, which no other connection can ever take; an end of
+//! its shell is believed from that name alone, or from the name's owner
+//! once it is checked again -- the service ends when idle, and one started
+//! again has a name of its own.
+//!
+//! The calls are GDBus's, as in every GLib process (decision 0150), and
+//! asynchronous: a window is never held while systemd starts a unit.
+
+use std::os::fd::OwnedFd;
+use std::path::Path;
+
+use atomos_console_model::interface;
+use atomos_console_model::status::Status;
+use atomos_console_model::unit::{self, Unit};
+use atomos_desktop_kit::journal;
+use atomos_journal::Priority;
+use gio::prelude::*;
+
+/// The version of VTE a shell is told it runs in, `VTE_VERSION`: the
+/// least the program is built for (vte4's `v0_80`), which the VTE that
+/// runs it is at least. VTE's shell integration reads it as a threshold
+/// only, and reports the working directory where it is 3405 or more.
+pub const TERMINAL_VERSION: u32 = 8000;
+
+/// How long a call waits for the service, in milliseconds: the service
+/// waits ten seconds for systemd to start the shell's unit.
+const PATIENCE: i32 = 15_000;
+
+/// The bus's own name, path and interface.
+const BUS: &str = "org.freedesktop.DBus";
+
+/// The bus's own object.
+const BUS_PATH: &str = "/org/freedesktop/DBus";
+
+/// The person's service manager on the session bus.
+const SYSTEMD: &str = "org.freedesktop.systemd1";
+
+/// Its object.
+const SYSTEMD_PATH: &str = "/org/freedesktop/systemd1";
+
+/// Its interface.
+const MANAGER: &str = "org.freedesktop.systemd1.Manager";
+
+/// A unit's interface, whose properties describe it.
+const UNIT: &str = "org.freedesktop.systemd1.Unit";
+
+/// The interface of every object's properties.
+const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
+
+/// Why a shell was not opened, or its unit not inspected.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The bus, or the service, refused or failed.
+    #[error("the host's service did not answer")]
+    Call(#[from] glib::Error),
+    /// Its answer was not of the interface's form.
+    #[error("the host's service answered {0}, not of its interface's form")]
+    Answer(String),
+    /// The bus, or the service manager, answered about the name's owner in
+    /// a form not theirs.
+    #[error("the owner of the host's service's name could not be told: {0}")]
+    Owner(String),
+    /// The name's owner is not the image's service.
+    #[error("the owner of the host's service's name is not the image's service")]
+    Impostor(#[source] unit::Refusal),
+    /// The owner's process ended while it was checked: whatever holds its
+    /// connection now was never placed in a unit.
+    #[error("the owner of the host's service's name ended while it was checked")]
+    OwnerEnded,
+}
+
+/// What a terminal asks the service for.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Request<'a> {
+    /// The directory the shell starts in; the home where none.
+    pub directory: Option<&'a Path>,
+    /// The command to run in place of the shell.
+    pub command: Option<&'a [String]>,
+    /// Whether Ctrl+S and Ctrl+Q stop and resume the output.
+    pub flow_control: bool,
+}
+
+impl Request<'_> {
+    /// The options of `Open`, `a{sv}`. A directory whose name is no
+    /// UTF-8 cannot be said on the bus, nor to systemd, whose working
+    /// directory is a string: the shell starts in the home, and the journal
+    /// says why.
+    #[must_use]
+    pub fn options(&self) -> glib::Variant {
+        let options = glib::VariantDict::new(None);
+        if let Some(directory) = self.directory {
+            match directory.to_str() {
+                Some(directory) => options.insert(interface::DIRECTORY, directory),
+                None => journal::say(
+                    Priority::Notice,
+                    &format!(
+                        "the shell starts in the home: the directory {} is named in no UTF-8, which the service manager cannot be told",
+                        directory.display()
+                    ),
+                ),
+            }
+        }
+        if let Some(command) = self.command {
+            options.insert(interface::COMMAND, command.to_vec());
+        }
+        options.insert(interface::TERMINAL_VERSION, TERMINAL_VERSION);
+        options.insert(interface::FLOW_CONTROL, self.flow_control);
+        options.end()
+    }
+}
+
+/// A shell started: its terminal's controlling side and its unit.
+#[derive(Debug)]
+pub struct Opened {
+    /// The pseudo-terminal's controlling side.
+    pub terminal: OwnedFd,
+    /// The name of the shell's unit, which [`inspect`] asks about.
+    pub unit: String,
+}
+
+/// The unique name of the service's owner, once the person's service
+/// manager has placed its process in the service's own unit, as the image
+/// installed it; the service is started where none owns its name.
+///
+/// # Errors
+///
+/// [`Error`] where the bus or the manager refuses, answers in a form not
+/// theirs, or the owner runs anywhere but in the image's service.
+pub async fn owner(connection: &gio::DBusConnection) -> Result<String, Error> {
+    // Started where it does not run: a call to the name starts the
+    // service the bus knows by it, and `Ping` is every peer's.
+    connection
+        .call_future(
+            Some(interface::NAME),
+            interface::PATH,
+            interface::PEER,
+            interface::PING,
+            None,
+            None,
+            gio::DBusCallFlags::NONE,
+            PATIENCE,
+        )
+        .await?;
+    let reply = connection
+        .call_future(
+            Some(BUS),
+            BUS_PATH,
+            BUS,
+            "GetNameOwner",
+            Some(&(interface::NAME,).to_variant()),
+            None,
+            gio::DBusCallFlags::NONE,
+            PATIENCE,
+        )
+        .await?;
+    let (owner,) = read::<(String,)>(&reply)?;
+    let (reply, descriptors) = connection
+        .call_with_unix_fd_list_future(
+            Some(BUS),
+            BUS_PATH,
+            BUS,
+            "GetConnectionCredentials",
+            Some(&(owner.as_str(),).to_variant()),
+            None,
+            gio::DBusCallFlags::NONE,
+            PATIENCE,
+            None::<&gio::UnixFDList>,
+        )
+        .await?;
+    let process = process_of(&reply)?;
+    let process = descriptors
+        .unwrap_or_else(gio::UnixFDList::new)
+        .get(process.0)?;
+    let handed = gio::UnixFDList::new();
+    handed.append(&process)?;
+    let (reply, _) = connection
+        .call_with_unix_fd_list_future(
+            Some(SYSTEMD),
+            SYSTEMD_PATH,
+            MANAGER,
+            "GetUnitByPIDFD",
+            Some(&(glib::variant::Handle(0),).to_variant()),
+            None,
+            gio::DBusCallFlags::NONE,
+            PATIENCE,
+            Some(&handed),
+        )
+        .await?;
+    let (path, _, _) = read::<(glib::variant::ObjectPath, String, Vec<u8>)>(&reply)?;
+    let reply = connection
+        .call_future(
+            Some(SYSTEMD),
+            path.as_str(),
+            PROPERTIES,
+            "GetAll",
+            Some(&(UNIT,).to_variant()),
+            None,
+            gio::DBusCallFlags::NONE,
+            PATIENCE,
+        )
+        .await?;
+    let described = described(&reply).ok_or_else(|| Error::Owner(reply.print(true).to_string()))?;
+    unit::host(&described).map_err(Error::Impostor)?;
+    still_there(&process)?;
+    Ok(owner)
+}
+
+/// `reply`, the bus's or the manager's answer about the name's owner, as
+/// `T`, its method's form; the reply itself where it is of another.
+fn read<T: glib::variant::FromVariant>(reply: &glib::Variant) -> Result<T, Error> {
+    reply
+        .get::<T>()
+        .ok_or_else(|| Error::Owner(reply.print(true).to_string()))
+}
+
+/// The handle of the owner's pidfd in `GetConnectionCredentials`' `reply`
+/// (`ProcessFD`); the reply itself where it names none -- a bus that
+/// cannot hand one on.
+fn process_of(reply: &glib::Variant) -> Result<glib::variant::Handle, Error> {
+    let (credentials,) = read::<(glib::VariantDict,)>(reply)?;
+    credentials
+        .lookup::<glib::variant::Handle>("ProcessFD")
+        .ok()
+        .flatten()
+        .ok_or_else(|| Error::Owner(reply.print(true).to_string()))
+}
+
+/// Whether the owner's process, `process`, is still there after the check
+/// (R22.35).
+fn still_there(process: &OwnedFd) -> Result<(), Error> {
+    if atomos_syscall::process::pidfd_ended(process) == Ok(false) {
+        Ok(())
+    } else {
+        Err(Error::OwnerEnded)
+    }
+}
+
+/// The unit `GetAll`'s `reply` describes, where it holds every property
+/// read, each of its type.
+fn described(reply: &glib::Variant) -> Option<Unit> {
+    let properties = glib::VariantDict::new(Some(&reply.try_child_value(0)?));
+    Some(Unit {
+        id: properties.lookup::<String>("Id").ok()??,
+        transient: properties.lookup::<bool>("Transient").ok()??,
+        fragment: properties.lookup::<String>("FragmentPath").ok()??,
+        drop_ins: properties.lookup::<Vec<String>>("DropInPaths").ok()??,
+    })
+}
+
+/// Has the service `owner`, as [`owner`] checked it, start a shell as
+/// `request` asks.
+///
+/// # Errors
+///
+/// [`Error`] where the bus or the service refuses, or the answer is not of
+/// the interface's form.
+pub async fn open(
+    connection: &gio::DBusConnection,
+    owner: &str,
+    request: &Request<'_>,
+) -> Result<Opened, Error> {
+    let (reply, descriptors) = connection
+        .call_with_unix_fd_list_future(
+            Some(owner),
+            interface::PATH,
+            interface::INTERFACE,
+            interface::OPEN,
+            Some(&glib::Variant::tuple_from_iter([request.options()])),
+            // The answer's form is read below, where a wrong one is said.
+            None,
+            gio::DBusCallFlags::NONE,
+            PATIENCE,
+            None::<&gio::UnixFDList>,
+        )
+        .await?;
+    let (handle, unit) = reply
+        .get::<(glib::variant::Handle, String)>()
+        .ok_or_else(|| Error::Answer(reply.print(true).to_string()))?;
+    // An answer that brought no descriptor holds none at its handle.
+    let terminal = descriptors
+        .unwrap_or_else(gio::UnixFDList::new)
+        .get(handle.0)?;
+    Ok(Opened { terminal, unit })
+}
+
+/// What runs in the shell's `unit`, which the service `owner` started: the
+/// status it gives the terminal and the titles of the commands running
+/// beside the shell.
+///
+/// # Errors
+///
+/// [`Error`] where the bus or the service refuses, or the answer is not of
+/// the interface's form.
+pub async fn inspect(
+    connection: &gio::DBusConnection,
+    owner: &str,
+    unit: &str,
+) -> Result<(Status, Vec<String>), Error> {
+    let reply = connection
+        .call_future(
+            Some(owner),
+            interface::PATH,
+            interface::INTERFACE,
+            interface::INSPECT,
+            Some(&(unit,).to_variant()),
+            None,
+            gio::DBusCallFlags::NONE,
+            PATIENCE,
+        )
+        .await?;
+    let (bits, running) = reply
+        .get::<(u32, Vec<String>)>()
+        .ok_or_else(|| Error::Answer(reply.print(true).to_string()))?;
+    Ok((Status::from_bits(bits), running))
+}
+
+/// Has `ended` told each `Exited` ([`interface::EXITED_SIGNAL`]): its
+/// sender, the unit and its end. Heard from every sender -- a service
+/// started again has another unique name -- whom the listener holds to
+/// the owner [`owner`] checks; and listened for before [`open`] is called:
+/// a shell may end before its answer is read. Ends as the subscription is
+/// dropped.
+pub fn listen_for_ends(
+    connection: &gio::DBusConnection,
+    ended: impl Fn(&str, &str, i32, i32) + 'static,
+) -> gio::SignalSubscription {
+    connection.subscribe_to_signal(
+        None,
+        Some(interface::INTERFACE),
+        Some(interface::EXITED_SIGNAL),
+        Some(interface::PATH),
+        None,
+        gio::DBusSignalFlags::NONE,
+        move |signal| {
+            if let Some((unit, code, status)) = signal.parameters.get::<(String, i32, i32)>() {
+                ended(signal.sender_name, &unit, code, status);
+            }
+        },
+    )
+}
+
+/// Whether `error` says the service's unique name is gone: it ended, and
+/// another may own its name now.
+#[must_use]
+pub fn gone(error: &Error) -> bool {
+    matches!(error, Error::Call(error) if error.matches(gio::DBusError::ServiceUnknown)
+        || error.matches(gio::DBusError::NameHasNoOwner))
+}
+
+#[cfg(test)]
+mod tests {
+    use glib::prelude::*;
+
+    use super::{Error, process_of, read, still_there};
+
+    #[test]
+    fn a_reply_of_another_form_is_said_as_it_came() {
+        let reply = (7_u32,).to_variant();
+        let refused = read::<(String,)>(&reply).expect_err("of another form");
+        assert!(
+            matches!(&refused, Error::Owner(said) if said == "(uint32 7,)"),
+            "{refused:?}"
+        );
+        assert_eq!(
+            read::<(String,)>(&(":1.4",).to_variant()).expect("read").0,
+            ":1.4"
+        );
+    }
+
+    #[test]
+    fn credentials_that_name_no_pidfd_are_refused() {
+        let credentials = glib::VariantDict::new(None);
+        credentials.insert("ProcessID", 4_u32);
+        let refused =
+            process_of(&glib::Variant::tuple_from_iter([credentials.end()])).expect_err("no pidfd");
+        assert!(
+            matches!(&refused, Error::Owner(said) if said.contains("ProcessID")),
+            "{refused:?}"
+        );
+        credentials.insert("ProcessFD", glib::variant::Handle(2));
+        let named =
+            process_of(&glib::Variant::tuple_from_iter([credentials.end()])).expect("a pidfd");
+        assert_eq!(named.0, 2);
+        assert!(process_of(&(4_u32,).to_variant()).is_err());
+    }
+
+    #[test]
+    fn an_owner_is_there_until_its_process_ends() {
+        let mut child = std::process::Command::new("sleep")
+            .arg("30")
+            .spawn()
+            .expect("a process");
+        let pid = atomos_syscall::process::Pid::from_raw(
+            i32::try_from(child.id()).expect("a process ID"),
+        )
+        .expect("a process ID");
+        let process =
+            atomos_syscall::process::pidfd_open(pid, atomos_syscall::process::PidfdFlags::empty())
+                .expect("a pidfd");
+        assert!(still_there(&process).is_ok());
+        child.kill().expect("ended");
+        child.wait().expect("reaped");
+        assert!(matches!(still_there(&process), Err(Error::OwnerEnded)));
+    }
+}

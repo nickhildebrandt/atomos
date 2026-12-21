@@ -21,7 +21,7 @@
 use std::path::Path;
 
 use adw::prelude::*;
-use atomos_desktop_kit::program::{self, Licence, Origin, Program};
+use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_desktop_kit::{journal, settings, translation, window_state};
 use atomos_journal::Priority;
 use atomos_system_settings_model::panel::{ALL, Panel};
@@ -57,6 +57,7 @@ pub static PROGRAM: Program = Program {
     preferences: None,
     close: program::CLOSE_WINDOW,
     keys: &keys::TABLE,
+    keyboard: Keyboard::Application,
 };
 
 /// Runs the Settings with the process's arguments, and returns its exit

@@ -358,7 +358,16 @@ Model-View-ViewModel.)*
   the keys the GNOME HIG gives them -- `Ctrl+Q`, `Ctrl+?`, `F1`, `Ctrl+,`,
   and `Ctrl+W` for the program's close action -- which
   `Program::common_keys` lists. The kit sets them after the app's own
-  table, so that no table takes one away. An app never defines these
+  table, so that no table takes one away. A terminal's keys are written
+  otherwise (`Keyboard::Terminal`; the coordinator's decision of
+  2026-12-21 on the Console's review, told to the owner in the morning
+  list): every key a program in the terminal reads is the program's --
+  `Ctrl` with a letter a control character, `Ctrl+W` the shell's word
+  erase, `Ctrl+Q` its flow control, `F1` a program's help (`mc`, `htop`)
+  -- so quitting and closing take `Shift` as well, `Shift+Ctrl+Q` and
+  `Shift+Ctrl+W`, as GNOME Console's and GNOME Terminal's do, and Help
+  has no key: the primary menu's item opens the manual (R23.11). `Ctrl+?`
+  and `Ctrl+,` are no control character and keep their keys. An app never defines these
   again, with one exception: where upstream asks before it closes several
   windows (GNOME Calculator's "Close All?"), the app replaces `app.quit`'s
   handler, keeps its key, and quits through `program::quit` once the
@@ -1110,8 +1119,9 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   each privileged global belongs to exactly one role. Shell clients are
   started by the compositor on a pre-connected socket
   (DQ-23, decided in the confinement architecture, Q-576; the clause of
-  CONTRIBUTING §3 that lets the compositor and the host-spawn service
-  start these programs is written there when roadmap M22.3 builds them)
+  CONTRIBUTING §3 that lets the host-spawn service have the person's
+  service manager start a shell is written there with the service, roadmap
+  M22.24, and the compositor's is written when roadmap M22.3 builds it)
   (SE-16, SE-17).
 - **R22.35** A privileged D-Bus or Varlink method checks its caller through
   a pidfd: the unit, not transient, its fragment under `/usr`, the pidfd
@@ -1333,7 +1343,11 @@ own test.
   Archive Manager (the owner, 2026-12-20). In a tabbed app:
   - `Ctrl+T` opens a tab, `Shift+Ctrl+T` reopens the last closed, `Ctrl+W`
     closes the tab and the window with its last (R7.1),
-    `Ctrl+Page Up/Down` and `Alt+1`..`9` move between them;
+    `Ctrl+Page Up/Down` and `Alt+1`..`9` move between them. A terminal's
+    tabs take `Shift` as its other keys do (R7.1): `Shift+Ctrl+T` opens
+    one and `Shift+Ctrl+W` closes it, as GNOME Console's and GNOME
+    Terminal's do, and none is reopened -- a closed tab's shell has
+    ended;
   - below the narrow width the tab bar gives way to an `AdwTabButton` and
     `AdwTabOverview`;
   - a tab's menu follows the HIG: Move to New Window, Close last, and no
@@ -1506,7 +1520,9 @@ own test.
 - **R23.11 Help** (the owner, 2026-12-20). There is no Help app. The one
   atomos manual is the only documentation, and each app has its page,
   `manual/src/desktop/<app>.md`, named by `Program::manual`. F1 and the
-  menu's Help open that page of the manual installed on the machine,
+  menu's Help open that page of the manual installed on the machine (a
+  terminal's F1 is the program's in it, R7.1: there the menu's Help alone
+  opens it),
   `/usr/share/doc/atomos/html/<page>.html`, in the person's default browser
   -- offline, with the manual's own search -- through `GtkUriLauncher`,
   which goes through the OpenURI portal where the app is confined. The kit

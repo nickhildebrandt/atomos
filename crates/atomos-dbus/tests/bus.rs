@@ -236,6 +236,26 @@ fn a_signal_reaches_the_connection_whose_rule_matches_it_alone() {
     assert_eq!(arrived.body().expect("its body"), [Value::from("wanted")]);
     assert_eq!(arrived.sender(), Some(emitter.unique_name()));
     assert!(rule.matches(&arrived));
+    // Removed, the rule matches nothing more; removed again, it is refused.
+    listener.remove_match(&rule, PATIENCE).expect("removed");
+    emitter.send(&signal("wanted"), PATIENCE).expect("sent");
+    let marker = Message::method_call("/a", "Ping")
+        .and_then(|call| call.with_destination(listener.unique_name().as_ref()))
+        .expect("a call");
+    emitter.send(&marker, PATIENCE).expect("sent");
+    let next = listener
+        .receive(PATIENCE)
+        .expect("received")
+        .expect("in time");
+    assert_eq!(
+        next.member().map(AsRef::as_ref),
+        Some("Ping"),
+        "no signal before it"
+    );
+    assert!(matches!(
+        listener.remove_match(&rule, PATIENCE),
+        Err(atomos_dbus::connection::Error::Refused { .. })
+    ));
 }
 
 #[test]

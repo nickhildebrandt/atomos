@@ -44,7 +44,8 @@ who=${SUDO_USER:?run it through sudo, so it knows whose machine it is}
 # entry atomos writes beside another system
 # (decision 0061). The atomos Desktop (decisions 0103, 0104): GTK 4,
 # libadwaita and GtkSourceView to build against, MPFR, MPC and GMP for the
-# Calculator's numbers (decision 0106); Weston's headless compositor and a
+# Calculator's numbers (decision 0106), VTE for the Console's terminal
+# (roadmap M22.24); Weston's headless compositor and a
 # bus daemon its UI tests draw and register on, the one font family their
 # reference pictures are drawn in, and the Adwaita icons; msgfmt and
 # glib-compile-schemas, the oracles of atomos-gettext and of a compiled
@@ -65,7 +66,7 @@ who=${SUDO_USER:?run it through sudo, so it knows whose machine it is}
 # an image reads it (decision 0137). Linux-PAM, which the login daemon
 # authenticates through (DQ-12), to link against.
 env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-    libgtk-4-dev libadwaita-1-dev libgtksourceview-5-dev \
+    libgtk-4-dev libadwaita-1-dev libgtksourceview-5-dev libvte-2.91-gtk4-dev \
     libmpfr-dev libmpc-dev libgmp-dev \
     libegl-dev libgles-dev libgbm-dev libegl-mesa0 libgl1-mesa-dri valgrind \
     libinput-dev libudev-dev libxkbcommon-dev xkb-data linux-libc-dev libpam0g-dev \

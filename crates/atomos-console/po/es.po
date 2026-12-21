@@ -1,0 +1,506 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-console\n"
+"PO-Revision-Date: 2026-09-07 13:15+0200\n"
+"Last-Translator: Daniel Mustieles\n"
+"Language-Team: Spanish\n"
+"Language: es\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "General"
+msgstr "General"
+
+msgid "Font"
+msgstr "Tipografía"
+
+msgid "Use _System Default"
+msgstr "Usar la predeterminada del _sistema"
+
+msgid "Custom _Font"
+msgstr "_Tipografía personalizada"
+
+msgid "Behavior"
+msgstr "Comportamiento"
+
+msgid "_Unlimited Scrollback"
+msgstr "Desplazamiento hacia atrás _ilimitado"
+
+msgid "_Scrollback Lines"
+msgstr "Líneas de desplazamiento hacia atrás"
+
+msgid "Terminal Bell"
+msgstr "Campana de la terminal"
+
+msgid "Control how alerts are indicated"
+msgstr "Controlar cómo se indican las alertas"
+
+msgid "Play _Sound"
+msgstr "Reproducir un _sonido"
+
+msgid "_Visual Effects"
+msgstr "Efectos _visuales"
+
+msgid "Find text"
+msgstr "Buscar texto"
+
+msgid "Previous Match"
+msgstr "Coincidencia anterior"
+
+msgid "Next Match"
+msgstr "Siguiente coincidencia"
+
+msgid "_Open Link"
+msgstr "A_brir enlace"
+
+msgid "Copy _Link Address"
+msgstr "Copiar dirección del en_lace"
+
+msgid "_Copy"
+msgstr "C_opiar"
+
+msgid "_Paste"
+msgstr "_Pegar"
+
+msgid "_Select All"
+msgstr "Seleccionar _todo"
+
+msgid "Show in _Files"
+msgstr "Mostrar en _Archivos"
+
+msgid "_New Window"
+msgstr "Ventana _nueva"
+
+msgid "_Show All Tabs"
+msgstr "Mo_strar todas las pestañas"
+
+msgid "_Fullscreen"
+msgstr "Pantalla _completa"
+
+msgid "Leave _Fullscreen"
+msgstr "Salir de pantalla co_mpleta"
+
+msgid "Shrink Text"
+msgstr "Reducir texto"
+
+msgid "Reset Size"
+msgstr "Restaurar tamaño"
+
+msgid "Enlarge Text"
+msgstr "Alargar texto"
+
+msgid "Find in Terminal"
+msgstr "Buscar en la terminal"
+
+msgid "Main Menu"
+msgstr "Menú principal"
+
+msgid "New Tab"
+msgstr "Pestaña nueva"
+
+msgid "_Move to New Window"
+msgstr ""
+
+msgid "_Close"
+msgstr "_Cerrar"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "Daniel Mustieles, 2019 - 2025"
+
+msgid "_Preferences"
+msgstr "_Preferencias"
+
+msgid "_Keyboard Shortcuts"
+msgstr "Atajos del _teclado"
+
+msgid "_Help"
+msgstr ""
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "_Keep Running"
+msgstr ""
+
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "_Back"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "Location"
+msgstr ""
+
+msgid "View Options"
+msgstr ""
+
+msgid "Console"
+msgstr "Consola"
+
+msgid "Terminal Emulator"
+msgstr "Emulador de terminal"
+
+msgid "_About Console"
+msgstr "_Acerca de Consola"
+
+#. Translators: %i is the number of the tab, as in "Tab 3".
+msgid "Tab %i"
+msgstr "Pestaña %i"
+
+#. Translators: <b> </b> marks the text as bold, ensure they are matched please!
+msgid "<b>Read Only</b> — Command exited"
+msgstr "<b>Sólo lectura</b> — el comando ha terminado"
+
+#. Translators: <b> </b> marks the text as bold, ensure they are matched please! %i is the exit status the shell would give, as in "code 1".
+msgid "<b>Read Only</b> — Command exited with code %i"
+msgstr "<b>Sólo lectura</b> — el comando ha terminado con código %i"
+
+#. Translators: <b> </b> marks the text as bold, ensure they are matched please! %s is why the command could not be started.
+msgid "<b>Failed to start</b> — %s"
+msgstr "<b>Falló al iniciar</b> — %s"
+
+#. Translators: %s is the address of the link under the pointer.
+msgid ""
+"Ctrl-click to open:\n"
+"%s"
+msgstr ""
+"Ctrl-pulsación para abrir:\n"
+"%s"
+
+msgctxt "toast-message"
+msgid "Couldn't Open Link"
+msgstr "No se pudo abrir el enlace"
+
+msgctxt "toast-message"
+msgid "Couldn't Paste Text"
+msgstr "No se pudo pegar el texto"
+
+msgctxt "toast-message"
+msgid "Couldn't Open Folder"
+msgstr "No se pudo abrir la carpeta"
+
+msgid "You are pasting a command that runs as an administrator"
+msgstr "Está pegando un comando que se ejecuta como administrador"
+
+#. Translators: %s is the text being pasted.
+msgid ""
+"Make sure you know what the command does:\n"
+"%s"
+msgstr ""
+"Asegúrese de que sabe lo que hace el comando:\n"
+"%s"
+
+msgid "_Cancel"
+msgstr "C_ancelar"
+
+msgid "Close Window?"
+msgstr "¿Quiere cerrar la ventana?"
+
+msgid "A command is still running, closing this window will kill it and may lead to unexpected outcomes"
+msgid_plural "Some commands are still running, closing this window will kill them and may lead to unexpected outcomes"
+msgstr[0] "Un comando sigue en ejecución. Cerrar esta ventana lo matará y esto puede provocar comportamientos inesperados"
+msgstr[1] "Algunos comandos siguen en ejecución. Cerrar esta ventana los matará y esto puede provocar comportamientos inesperados"
+
+msgid "Close Tab?"
+msgstr "¿Quiere cerrar la pestaña?"
+
+msgid "A command is still running, closing this tab will kill it and may lead to unexpected outcomes"
+msgid_plural "Some commands are still running, closing this tab will kill them and may lead to unexpected outcomes"
+msgstr[0] "Un comando sigue en ejecución. Cerrar esta pestaña lo matará y esto puede provocar comportamientos inesperados"
+msgstr[1] "Algunos comandos siguen en ejecución. Cerrar esta pestaña los matará y esto puede provocar comportamientos inesperados"
+
+msgid "Process list"
+msgstr "Lista de procesos"
+
+msgid "C_lose"
+msgstr "C_errar"
+
+msgid "No Font Set"
+msgstr "No se ha establecido ninguna tipografía"
+
+#. Translators: %s is the text's size as a percentage, as in "120%".
+msgid "%s%%"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgid "Set the working directory"
+msgstr "Establecer la carpeta de trabajo"
+
+msgid "DIRNAME"
+msgstr "NOMBRE_CARPETA"
+
+msgid "Set the initial window title"
+msgstr "Establecer el título inicial de la ventana"
+
+msgid "TITLE"
+msgstr "TITULO"
+
+msgid "Open a tab in the window last used"
+msgstr ""
+
+msgid "Execute the argument to this option inside the terminal"
+msgstr "Ejecutar el argumento de esta opción en la terminal"
+
+msgid "COMMAND"
+msgstr "COMANDO"
+
+msgid "Missing argument for --command"
+msgstr "Falta un argumento para --command"
+
+msgid "Cannot use both --command and positional parameters"
+msgstr "No puede usar --command y parámetros posicionales a la vez"
+
+msgctxt "shortcut window"
+msgid "Application"
+msgstr "Aplicación"
+
+msgctxt "shortcut window"
+msgid "New Window"
+msgstr "Ventana nueva"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Terminal"
+msgstr "Terminal"
+
+msgctxt "shortcut window"
+msgid "Find"
+msgstr "Buscar"
+
+msgctxt "shortcut window"
+msgid "Copy"
+msgstr "Copiar"
+
+msgctxt "shortcut window"
+msgid "Paste"
+msgstr "Pegar"
+
+msgctxt "shortcut window"
+msgid "Enlarge Text"
+msgstr "Alargar texto"
+
+msgctxt "shortcut window"
+msgid "Shrink Text"
+msgstr "Reducir texto"
+
+msgctxt "shortcut window"
+msgid "Reset Size"
+msgstr "Restaurar tamaño"
+
+msgctxt "shortcut window"
+msgid "Tabs"
+msgstr "Pestañas"
+
+msgctxt "shortcut window"
+msgid "New Tab"
+msgstr "Pestaña nueva"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Cerrar pestaña"
+
+msgctxt "shortcut window"
+msgid "Show All Tabs"
+msgstr "Mostrar todas las pestañas"
+
+msgctxt "shortcut window"
+msgid "Next Tab"
+msgstr "Pestaña siguiente"
+
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr "Pestaña anterior"
+
+msgctxt "shortcut window"
+msgid "Move Tab Left"
+msgstr "Mover pestaña a la izquierda"
+
+msgctxt "shortcut window"
+msgid "Move Tab Right"
+msgstr "Mover pestaña a la derecha"
+
+msgctxt "shortcut window"
+msgid "Switch to Tab 1–9"
+msgstr "Cambiar a la pestaña 1-9"
+
+msgctxt "shortcut window"
+msgid "Switch to Tab 10"
+msgstr "Cambiar a la pestaña 10"
+
+msgctxt "shortcut window"
+msgid "Window"
+msgstr "Ventana"
+
+msgctxt "shortcut window"
+msgid "Fullscreen"
+msgstr "Pantalla completa"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "command;prompt;cmd;commandline;run;shell;terminal;kgx;kings cross;"
+msgstr "comando;prompt;cmd;línea;ejecutar;shell;terminal;kgx;kings cross;"
+
+msgid "New Window"
+msgstr "Ventana nueva"
+
+msgid "A simple user-friendly terminal emulator for the GNOME desktop."
+msgstr "Un emulador de terminal sencillo y amigable para el escritorio GNOME."
+
+msgid "Text size"
+msgstr ""
+
+msgid "The size of the terminal's text, as a factor of the font's, in steps of a tenth; every window and tab shares it."
+msgstr ""
+
+msgid "Custom font"
+msgstr ""
+
+msgid "A Pango font description, family and size, used where use-system-font is off."
+msgstr ""
+
+msgid "Use the system's monospace font"
+msgstr ""
+
+msgid "Whether the terminal uses the desktop's monospace font rather than custom-font."
+msgstr ""
+
+msgid "Unlimited scrollback"
+msgstr ""
+
+msgid "Whether the terminal keeps every line written, rather than scrollback-lines."
+msgstr ""
+
+msgid "Scrollback lines"
+msgstr ""
+
+msgid "How many lines the terminal keeps above its screen."
+msgstr ""
+
+msgid "Audible bell"
+msgstr ""
+
+msgid "Whether the terminal's bell plays the desktop's alert sound."
+msgstr ""
+
+msgid "Visual bell"
+msgstr ""
+
+msgid "Whether the terminal's bell flashes the header bar."
+msgstr ""
+
+msgid "Software flow control"
+msgstr ""
+
+msgid "Whether Ctrl+S and Ctrl+Q stop and resume a terminal's output (XON/XOFF), rather than reaching the programs in it."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the last window when it was closed, not maximised; -1 where none was closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the last window when it was closed, not maximised; -1 where none was closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the last window was maximised when it was closed."
+msgstr ""

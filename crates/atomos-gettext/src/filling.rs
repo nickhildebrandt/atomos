@@ -8,6 +8,9 @@
 //! already written in the reader's numbers, so `%s`, `%d`, `%i` and `%u`
 //! all take one. `%N$s` (and `d`, `i`, `u`) takes the `N`th, counted from
 //! one, which a translation uses to put the values in its language's order.
+//! The flag `I` before `d`, `i` or `u` -- glibc's request for the locale's
+//! own digits, which a Persian translation writes (`%Id`) -- is read and
+//! the value taken as it is: it is written in the reader's numbers already.
 //! `%%` is a percent sign. A placeholder with no value, or one this does not
 //! read (a width, a precision, `%f`), is left as written, so that a test sees
 //! it rather than a message that silently lost a word.
@@ -49,18 +52,15 @@ fn placeholder<'a, S: AsRef<str>>(
     let position = (digits > 0 && after[digits..].starts_with('$'))
         .then(|| after[..digits].parse::<usize>().ok())
         .flatten();
-    let mut conversion = position.map_or(0, |_| digits + 1);
-    // printf's `'` flag groups a number's thousands; the value arrives
-    // written already, so the flag only needs reading (GNOME Files's
-    // `%'d`).
-    if after[conversion..].starts_with('\'')
-        && matches!(
-            after[conversion + 1..].bytes().next(),
-            Some(b'd' | b'i' | b'u')
-        )
-    {
-        conversion += 1;
-    }
+    let flagged = position.map_or(0, |_| digits + 1);
+    // printf's `'` flag groups a number's thousands (GNOME Files's `%'d`),
+    // and glibc's `I` writes it in the locale's digits (a Persian
+    // catalogue's `%Id`); the value arrives written already, so either flag
+    // only needs reading, and only before an integer's conversion.
+    let conversion = match &after.as_bytes()[flagged..] {
+        [b'\'' | b'I', b'd' | b'i' | b'u', ..] => flagged + 1,
+        _ => flagged,
+    };
     if !matches!(
         after[conversion..].bytes().next(),
         Some(b's' | b'd' | b'i' | b'u')
@@ -85,7 +85,7 @@ mod tests {
 
     #[test]
     fn each_placeholder_takes_its_value() {
-        let rows: [(&str, &[&str], &str); 17] = [
+        let rows: [(&str, &[&str], &str); 22] = [
             (
                 "Function \u{201c}%s\u{201d} takes %d arguments",
                 &["f", "3"],
@@ -107,6 +107,14 @@ mod tests {
             ("Copying %'d files", &["1,024"], "Copying 1,024 files"),
             ("%2$'d of %1$s", &["a", "3"], "3 of a"),
             ("%'s", &["x"], "%'s"),
+            // glibc's flag of the locale's digits, as a Persian catalogue
+            // writes it; the value is written in the reader's numbers.
+            ("code %Ii", &["3"], "code 3"),
+            ("%Id of %Iu", &["1", "2"], "1 of 2"),
+            ("%2$Id, %1$s", &["a", "7"], "7, a"),
+            // The flag is glibc's for integers only.
+            ("%Is", &["x"], "%Is"),
+            ("%I", &["x"], "%I"),
         ];
         for (template, values, expected) in rows {
             assert_eq!(filled(template, values), expected, "{template}");

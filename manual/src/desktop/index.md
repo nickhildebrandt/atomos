@@ -23,6 +23,7 @@ This part has a page for each app:
 | [Files](files.md) | Shows your folders, opens files, and copies, moves and renames them |
 | [Text Editor](text-editor.md) | Edits plain text files, with highlighting for code |
 | [System Monitor](system-monitor.md) | Shows the processes, the resources in use and the file systems; ends your own processes |
+| [Console](console.md) | Runs your shell in tabs, outside the app's confinement |
 
 ## Starting the desktop
 

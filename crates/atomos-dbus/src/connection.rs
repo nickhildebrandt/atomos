@@ -341,6 +341,21 @@ impl Connection {
             .map(drop)
     }
 
+    /// Asks the bus to stop sending what `rule` matches, a rule added
+    /// before.
+    ///
+    /// # Errors
+    ///
+    /// As [`Connection::call`]: the bus refuses a rule it was not asked
+    /// for (`MatchRuleNotFound`).
+    pub fn remove_match(&mut self, rule: &MatchRule, within: Duration) -> Result<(), Error> {
+        self.call(
+            &driver("RemoveMatch", vec![rule.to_string().into()])?,
+            within,
+        )
+        .map(drop)
+    }
+
     /// Who holds `name` now: `None` where nobody does.
     ///
     /// # Errors

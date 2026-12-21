@@ -77,6 +77,9 @@ exceptions = [
     { crate = "atomos-files", allow = ["GPL-3.0-or-later"] },
     { crate = "atomos-files-model", allow = ["GPL-3.0-or-later"] },
     { crate = "atomos-files-thumbnailer", allow = ["GPL-3.0-or-later"] },
+    { crate = "atomos-console", allow = ["GPL-3.0-or-later"] },
+    { crate = "atomos-console-model", allow = ["GPL-3.0-or-later"] },
+    { crate = "atomos-console-host", allow = ["GPL-3.0-or-later"] },
     { crate = "atomos-fuzz", allow = ["GPL-3.0-or-later"] },
 ]
 
@@ -138,9 +141,14 @@ deny = [
 # 0.40, which aya reads the XDP program's object with in atomos-ingress
 # (decision 0086). The build script's runs on the build machine alone.
 #
-# And `system-deps` 7, which the build scripts of libadwaita-sys and
-# sourceview5-sys ask pkg-config through, beside the 9 of the rest of
+# And `system-deps` 7, which the build scripts of libadwaita-sys,
+# sourceview5-sys and vte4-sys ask pkg-config through, beside the 9 of the rest of
 # gtk-rs: a build dependency alone, in no binary (decision 0104).
+#
+# And `io-lifetimes` 1, udev 0.9's under input 0.10, the compositor's
+# libinput binding (decision 0116), beside the 2 vte4 0.10 takes in the
+# Console (decision 0104): a crate of descriptor traits and types, shipped,
+# but in two binaries that never share one, so the two cannot meet.
 #
 # The one that was in a shipped binary, `linux-raw-sys` 0.9 under drm-sys,
 # went with the drm crate (decision 0157).
@@ -150,10 +158,11 @@ deny = [
 # that `png`'s dependency on flate2's defaults brings under flate2 1.1. It
 # goes when `png` moves to 0.9 (decision 0235).
 skip = [
-    { crate = "system-deps@7", reason = "libadwaita-sys's and sourceview5-sys's build scripts, in no binary (decision 0104)" },
+    { crate = "system-deps@7", reason = "libadwaita-sys's, sourceview5-sys's and vte4-sys's build scripts, in no binary (decision 0104)" },
     { crate = "object@0.39", reason = "ar_archive_writer in psm's build script, under atomos-xtask's manual, in no shipped binary (decisions 0070, 0086)" },
     { crate = "syn@2", reason = "openssl-macros, compiled for the compiler and in no binary (decision 0040)" },
     { crate = "miniz_oxide@0.8", reason = "png 0.18.1's, the newest, in the Files thumbnailer, beside flate2 1.1's 0.9 (decision 0235)" },
+    { crate = "io-lifetimes@1", reason = "udev 0.9's under input 0.10 in the compositor, both the newest (decision 0116), beside vte4 0.10's io-lifetimes 2 in the Console (decision 0104); never in one binary" },
 ]
 
 [sources]

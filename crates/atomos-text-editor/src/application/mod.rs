@@ -20,7 +20,7 @@ use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
 use adw::prelude::*;
-use atomos_desktop_kit::program::{self, Library, Licence, Origin, Program};
+use atomos_desktop_kit::program::{self, Keyboard, Library, Licence, Origin, Program};
 use atomos_desktop_kit::{journal, settings, translation};
 use atomos_journal::Priority;
 use atomos_text_editor_model::arguments::{self, Arguments};
@@ -56,6 +56,7 @@ pub static PROGRAM: Program = Program {
     // the window with its last (R7.1, R23.3).
     close: "win.close-page-or-window",
     keys: &keys::PROGRAM_TABLE,
+    keyboard: Keyboard::Application,
 };
 
 /// GNOME Text Editor 51.0's developers, designers and documenters, as its

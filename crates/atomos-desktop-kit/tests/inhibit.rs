@@ -18,7 +18,7 @@ use std::process::ExitCode;
 
 use adw::prelude::*;
 use atomos_desktop_kit::inhibit::{Inhibitor, Reason};
-use atomos_desktop_kit::program::{self, Licence, Origin, Program};
+use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::session::{Answer, Inhibition, Services};
 
@@ -45,6 +45,7 @@ static PROGRAM: Program = Program {
     preferences: None,
     close: program::CLOSE_WINDOW,
     keys: &[],
+    keyboard: Keyboard::Application,
 };
 
 /// A program the tests make an app of and never register.

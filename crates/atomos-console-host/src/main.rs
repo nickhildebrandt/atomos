@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! `atomos-console-host`, the Console's host-spawn service: started by the
+//! session bus on the first call to `de.ts13.atomos.ConsoleHost`, as the
+//! person's user service `atomos-console-host.service`, and ended after a
+//! minute without one ([`atomos_console_host`]).
+
+#![forbid(unsafe_code)]
+
+use std::path::Path;
+use std::process::ExitCode;
+
+use atomos_console_host::inspect::Kernel;
+use atomos_console_host::manager;
+use atomos_console_host::service::{self, Settings};
+use atomos_console_host::shell;
+use atomos_dbus::connection::Connection;
+use atomos_journal::Priority;
+
+fn main() -> ExitCode {
+    let Some(address) = std::env::var_os("DBUS_SESSION_BUS_ADDRESS") else {
+        service::say(
+            Priority::Error,
+            "no session bus is named (DBUS_SESSION_BUS_ADDRESS)",
+        );
+        return ExitCode::FAILURE;
+    };
+    let settings = Settings {
+        shell: shell::login_shell(std::env::var_os("SHELL").as_deref().map(Path::new)),
+        kernel: Kernel::default(),
+        idle: service::IDLE,
+    };
+    let served = Connection::open(&address.to_string_lossy(), manager::PATIENCE)
+        .map_err(service::Error::from)
+        .and_then(|mut connection| service::run(&mut connection, &settings));
+    match served {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            service::say(Priority::Error, &atomos_journal::said(&error));
+            ExitCode::FAILURE
+        }
+    }
+}

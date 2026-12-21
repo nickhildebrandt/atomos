@@ -42,6 +42,9 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-system-monitor-model | yes | yes | yes | yes |
 | atomos-system-settings | yes | yes | no -- what the services and the machine's files hand it is the model's to read, held by the model's property tests and fuzz target | yes |
 | atomos-system-settings-model | yes | yes | yes | yes |
+| atomos-console | yes | yes | no -- what a program writes into the terminal is VTE's to frame and the model's to read, held by the model's property tests | yes |
+| atomos-console-model | no -- every module held through its public interface, by the tests of `tests/`, as the app, the host service and the fuzz targets use it | yes | yes | yes |
+| atomos-console-host | yes | yes | yes | yes |
 | atomos-desktop-kit | yes | yes | yes | no -- it reads nothing a person or a file hands it: its schemas are GLib's to read, its catalogues the C library's |
 | atomos-desktop-testkit | yes | yes | no -- test machinery, reads what its own runs draw and write | no -- likewise |
 | atomos-cli | yes | yes | yes | no -- its arguments are clap's to read |

@@ -240,6 +240,47 @@ fn a_listed_language_leaves_nothing_unlisted_untranslated() {
     );
 }
 
+#[test]
+fn every_translation_of_a_filled_message_leaves_no_placeholder() {
+    let filled_messages: Vec<Message> = atomos_desktop_kit::translation::MESSAGES
+        .into_iter()
+        .chain(atomos_calculator::messages::all())
+        .collect();
+    let values = ["1", "2", "3", "4", "5", "6"];
+    // A placeholder the filler does not read is left as written: as many
+    // percent signs in the filled translation as in the filled original
+    // means each was read, or written as the original writes one.
+    let percents = |text: &str| atomos_gettext::filled(text, &values).matches('%').count();
+    let mut failures = Vec::new();
+    for language in languages() {
+        for entry in &language.catalogue.entries {
+            let filled_message = filled_messages.iter().any(|message| {
+                message.context == entry.context.as_deref()
+                    && message.identifier == entry.identifier
+            });
+            if !filled_message || entry.fuzzy {
+                continue;
+            }
+            let expected = percents(&entry.identifier);
+            for translation in entry.translations.iter().filter(|text| !text.is_empty()) {
+                if percents(translation) != expected {
+                    failures.push(format!(
+                        "{}: {} is filled as {:?}",
+                        language.name,
+                        named(entry.context.as_deref(), &entry.identifier),
+                        atomos_gettext::filled(translation, &values)
+                    ));
+                }
+            }
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "a translation holds a placeholder the program does not fill:\n{}",
+        failures.join("\n")
+    );
+}
+
 /// Whether the test writes what it would otherwise compare.
 fn blessing() -> bool {
     std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1")

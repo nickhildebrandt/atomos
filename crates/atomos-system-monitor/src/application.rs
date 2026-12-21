@@ -20,7 +20,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use adw::prelude::*;
-use atomos_desktop_kit::program::{self, Licence, Origin, Program};
+use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_desktop_kit::{journal, settings, translation};
 use atomos_journal::Priority;
 use atomos_system_monitor_model::reader::Reader;
@@ -67,6 +67,7 @@ pub static PROGRAM: Program = Program {
     preferences: None,
     close: program::CLOSE_WINDOW,
     keys: &keys::TABLE,
+    keyboard: Keyboard::Application,
 };
 
 /// The settings, opened before the application starts.

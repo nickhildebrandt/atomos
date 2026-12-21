@@ -20,7 +20,7 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_clocks_interface::files;
-use atomos_desktop_kit::program::{self, Licence, Origin, Program};
+use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_desktop_kit::{journal, settings, translation};
 use atomos_journal::Priority;
 
@@ -59,6 +59,7 @@ pub static PROGRAM: Program = Program {
     preferences: None,
     close: program::CLOSE_WINDOW,
     keys: &keys::TABLE,
+    keyboard: Keyboard::Application,
 };
 
 /// GNOME Clocks 51.0's copyright, as its about dialog states it

@@ -27,7 +27,7 @@ use atomos_desktop_kit::inhibit::Reason;
 use atomos_desktop_kit::operations::{
     DELAY, Indicator, LINGER, Operation, Operations, Placement, Scope, State, closing, launcher,
 };
-use atomos_desktop_kit::program::{self, Licence, Origin, Program};
+use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_desktop_kit::translation;
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::session::{Inhibition, Services};
@@ -58,6 +58,7 @@ static PROGRAM: Program = Program {
     preferences: None,
     close: program::CLOSE_WINDOW,
     keys: &[],
+    keyboard: Keyboard::Application,
 };
 
 fn main() -> ExitCode {

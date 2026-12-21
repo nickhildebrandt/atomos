@@ -1,0 +1,500 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-console\n"
+"PO-Revision-Date: 2026-03-16 01:41+0000\n"
+"Last-Translator: FULL NAME\n"
+"Language-Team: Lao\n"
+"Language: lo\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "General"
+msgstr "ທົ່ວໄປ"
+
+msgid "Font"
+msgstr "ຟອນ"
+
+msgid "Use _System Default"
+msgstr "ໃຊ້ຄ່າ_ເລີ່ມຕົ້ນຂອງລະບົບ"
+
+msgid "Custom _Font"
+msgstr "ກຳນົດ_ຟອນເອງ"
+
+msgid "Behavior"
+msgstr "ພຶດຕິກຳ"
+
+msgid "_Unlimited Scrollback"
+msgstr "_ການເລື່ອນກັບແບບບໍ່ຈຳກັດ"
+
+msgid "_Scrollback Lines"
+msgstr "_ຈຳນວນແຖວການເລື່ອນກັບ"
+
+msgid "Terminal Bell"
+msgstr "ສຽງເຕືອນເທີມິນໍ"
+
+msgid "Control how alerts are indicated"
+msgstr "ຄວບຄຸມວິທີການສະແດງການແຈ້ງເຕືອນ"
+
+msgid "Play _Sound"
+msgstr "ຫຼິ້ນ_ສຽງ"
+
+msgid "_Visual Effects"
+msgstr "_ເອັບເຟັກການສະແດງຜົນ"
+
+msgid "Find text"
+msgstr "ຄົ້ນຫາຂໍ້ຄວາມ"
+
+msgid "Previous Match"
+msgstr "ຜົນທີ່ກົງກັນກ່ອນໜ້າ"
+
+msgid "Next Match"
+msgstr "ຜົນທີ່ກົງກັນຖັດໄປ"
+
+msgid "_Open Link"
+msgstr "_ເປີດລິ້ງ"
+
+msgid "Copy _Link Address"
+msgstr "ສຳເນົາທີ່ຢູ່_ລິ້ງ"
+
+msgid "_Copy"
+msgstr "_ສຳເນົາ"
+
+msgid "_Paste"
+msgstr "_ວາງ"
+
+msgid "_Select All"
+msgstr "_ເລືອກທັງໝົດ"
+
+msgid "Show in _Files"
+msgstr "ສະແດງໃນ_ໄຟລ໌"
+
+msgid "_New Window"
+msgstr "_ໜ້າຕ່າງໃໝ່"
+
+msgid "_Show All Tabs"
+msgstr "_ສະແດງທຸກແຖບ"
+
+msgid "_Fullscreen"
+msgstr "_ເຕັມຈໍ"
+
+msgid "Leave _Fullscreen"
+msgstr "ອອກຈາກ_ເຕັມຈໍ"
+
+msgid "Shrink Text"
+msgstr "ຫຍໍ້ຂໍ້ຄວາມ"
+
+msgid "Reset Size"
+msgstr "ຄືນຄ່າຂະໜາດ"
+
+msgid "Enlarge Text"
+msgstr "ຂະຫຍາຍຂໍ້ຄວາມ"
+
+msgid "Find in Terminal"
+msgstr "ຄົ້ນຫາໃນເທີມິນໍ"
+
+msgid "Main Menu"
+msgstr "ເມນູຫຼັກ"
+
+msgid "New Tab"
+msgstr "ແຖບໃໝ່"
+
+msgid "_Move to New Window"
+msgstr ""
+
+msgid "_Close"
+msgstr "_ປິດ"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "ຄະນະແປພາສາລາວ"
+
+msgid "_Preferences"
+msgstr "_ການຕັ້ງຄ່າ"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_ປຸ່ມລັດຄີບອດ"
+
+msgid "_Help"
+msgstr ""
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] ""
+
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] ""
+
+msgid "_Keep Running"
+msgstr ""
+
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] ""
+
+msgid "_Back"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "Location"
+msgstr ""
+
+msgid "View Options"
+msgstr ""
+
+msgid "Console"
+msgstr "ຄອນໂຊນ"
+
+msgid "Terminal Emulator"
+msgstr "ຕົວຈຳລອງເທີມິນໍ"
+
+msgid "_About Console"
+msgstr "_ກ່ຽວກັບຄອນໂຊນ"
+
+#. Translators: %i is the number of the tab, as in "Tab 3".
+msgid "Tab %i"
+msgstr "ແຖບ %i"
+
+#. Translators: <b> </b> marks the text as bold, ensure they are matched please!
+msgid "<b>Read Only</b> — Command exited"
+msgstr "<b>ອ່ານຢ່າງດຽວ</b> — ຄຳສັ່ງສິ້ນສຸດແລ້ວ"
+
+#. Translators: <b> </b> marks the text as bold, ensure they are matched please! %i is the exit status the shell would give, as in "code 1".
+msgid "<b>Read Only</b> — Command exited with code %i"
+msgstr "<b>ອ່ານຢ່າງດຽວ</b> — ຄຳສັ່ງສິ້ນສຸດດ້ວຍລະຫັດ %i"
+
+#. Translators: <b> </b> marks the text as bold, ensure they are matched please! %s is why the command could not be started.
+msgid "<b>Failed to start</b> — %s"
+msgstr "<b>ເລີ່ມຕົ້ນລົ້ມເຫຼວ</b> — %s"
+
+#. Translators: %s is the address of the link under the pointer.
+msgid ""
+"Ctrl-click to open:\n"
+"%s"
+msgstr ""
+"Ctrl-ຄລິກ ເພື່ອເປີດ:\n"
+"%s"
+
+msgctxt "toast-message"
+msgid "Couldn't Open Link"
+msgstr "ບໍ່ສາມາດເປີດລິ້ງໄດ້"
+
+msgctxt "toast-message"
+msgid "Couldn't Paste Text"
+msgstr "ບໍ່ສາມາດວາງຂໍ້ຄວາມໄດ້"
+
+msgctxt "toast-message"
+msgid "Couldn't Open Folder"
+msgstr "ບໍ່ສາມາດເປີດໂຟນເດີໄດ້"
+
+msgid "You are pasting a command that runs as an administrator"
+msgstr "ທ່ານກຳລັງວາງຄຳສັ່ງທີ່ຈະເຮັດວຽກໃນຖານະຜູ້ດູແລລະບົບ"
+
+#. Translators: %s is the text being pasted.
+msgid ""
+"Make sure you know what the command does:\n"
+"%s"
+msgstr ""
+"ໃຫ້ແນ່ໃຈວ່າທ່ານຮູ້ຈັກວ່າຄຳສັ່ງນີ້ໃຊ້ເຮັດຫຍັງ:\n"
+"%s"
+
+msgid "_Cancel"
+msgstr "_ຍົກເລີກ"
+
+msgid "Close Window?"
+msgstr "ປິດໜ້າຕ່າງບໍ?"
+
+msgid "A command is still running, closing this window will kill it and may lead to unexpected outcomes"
+msgid_plural "Some commands are still running, closing this window will kill them and may lead to unexpected outcomes"
+msgstr[0] "ມີຄຳສັ່ງທີ່ກຳລັງເຮັດວຽກຢູ່, ການປິດໜ້າຕ່າງນີ້ຈະຢຸດການເຮັດວຽກ ແລະ ອາດສົ່ງຜົນທີ່ບໍ່ຄາດຄິດ"
+
+msgid "Close Tab?"
+msgstr "ປິດແຖບບໍ?"
+
+msgid "A command is still running, closing this tab will kill it and may lead to unexpected outcomes"
+msgid_plural "Some commands are still running, closing this tab will kill them and may lead to unexpected outcomes"
+msgstr[0] "ມີຄຳສັ່ງທີ່ກຳລັງເຮັດວຽກຢູ່, ການປິດແຖບນີ້ຈະຢຸດການເຮັດວຽກ ແລະ ອາດສົ່ງຜົນທີ່ບໍ່ຄາດຄິດ"
+
+msgid "Process list"
+msgstr "ລາຍການຂະບວນການ"
+
+msgid "C_lose"
+msgstr "_ປິດ"
+
+msgid "No Font Set"
+msgstr "ບໍ່ໄດ້ຕັ້ງຄ່າຟອນ"
+
+#. Translators: %s is the text's size as a percentage, as in "120%".
+msgid "%s%%"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgid "Set the working directory"
+msgstr "ຕັ້ງຄ່າໄດເຣັກທໍຣີເຮັດວຽກ"
+
+msgid "DIRNAME"
+msgstr "ຊື່ໄດເຣັກທໍຣີ"
+
+msgid "Set the initial window title"
+msgstr "ຕັ້ງຄ່າຫົວຂໍ້ໜ້າຕ່າງເລີ່ມຕົ້ນ"
+
+msgid "TITLE"
+msgstr "ຫົວຂໍ້"
+
+msgid "Open a tab in the window last used"
+msgstr ""
+
+msgid "Execute the argument to this option inside the terminal"
+msgstr "ປະຕິບັດງານອາກິວເມັນຂອງຕົວເລືອກນີ້ພາຍໃນເທີມິນໍ"
+
+msgid "COMMAND"
+msgstr "ຄຳສັ່ງ"
+
+msgid "Missing argument for --command"
+msgstr "ຂາດອາກິວເມັນສຳລັບ --command"
+
+msgid "Cannot use both --command and positional parameters"
+msgstr "ບໍ່ສາມາດໃຊ້ທັງ --command ແລະ ພາລາມິເຕີຕຳແໜ່ງພ້ອມກັນໄດ້"
+
+msgctxt "shortcut window"
+msgid "Application"
+msgstr "ແອັບພລິເຄຊັນ"
+
+msgctxt "shortcut window"
+msgid "New Window"
+msgstr "ໜ້າຕ່າງໃໝ່"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Terminal"
+msgstr "ເທີມິນໍ"
+
+msgctxt "shortcut window"
+msgid "Find"
+msgstr "ຄົ້ນຫາ"
+
+msgctxt "shortcut window"
+msgid "Copy"
+msgstr "ສຳເນົາ"
+
+msgctxt "shortcut window"
+msgid "Paste"
+msgstr "ວາງ"
+
+msgctxt "shortcut window"
+msgid "Enlarge Text"
+msgstr "ຂະຫຍາຍຂໍ້ຄວາມ"
+
+msgctxt "shortcut window"
+msgid "Shrink Text"
+msgstr "ຫຍໍ້ຂໍ້ຄວາມ"
+
+msgctxt "shortcut window"
+msgid "Reset Size"
+msgstr "ຄືນຄ່າຂະໜາດ"
+
+msgctxt "shortcut window"
+msgid "Tabs"
+msgstr "ແຖບ"
+
+msgctxt "shortcut window"
+msgid "New Tab"
+msgstr "ແຖບໃໝ່"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "ປິດແຖບ"
+
+msgctxt "shortcut window"
+msgid "Show All Tabs"
+msgstr "ສະແດງທຸກແຖບ"
+
+msgctxt "shortcut window"
+msgid "Next Tab"
+msgstr "ແຖບຖັດໄປ"
+
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr "ແຖບກ່ອນໜ້າ"
+
+msgctxt "shortcut window"
+msgid "Move Tab Left"
+msgstr "ຍ້າຍແຖບໄປຊ້າຍ"
+
+msgctxt "shortcut window"
+msgid "Move Tab Right"
+msgstr "ຍ້າຍແຖບໄປຂວາ"
+
+msgctxt "shortcut window"
+msgid "Switch to Tab 1–9"
+msgstr "ສະຫຼັບໄປແຖບ 1–9"
+
+msgctxt "shortcut window"
+msgid "Switch to Tab 10"
+msgstr "ສະຫຼັບໄປແຖບ 10"
+
+msgctxt "shortcut window"
+msgid "Window"
+msgstr "ໜ້າຕ່າງ"
+
+msgctxt "shortcut window"
+msgid "Fullscreen"
+msgstr "ເຕັມຈໍ"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "command;prompt;cmd;commandline;run;shell;terminal;kgx;kings cross;"
+msgstr "ຄຳສັ່ງ;ພຣອມ;ຊີເອັມດີ;ສາຍຄຳສັ່ງ;ຮັນ;ເຊວ;ເທີມິນໍ;kgx;kings cross;"
+
+msgid "New Window"
+msgstr "ໜ້າຕ່າງໃໝ່"
+
+msgid "A simple user-friendly terminal emulator for the GNOME desktop."
+msgstr "ຕົວຈຳລອງເທີມິນໍທີ່ໃຊ້ງ່າຍສຳລັບເດັສທັອບ GNOME."
+
+msgid "Text size"
+msgstr ""
+
+msgid "The size of the terminal's text, as a factor of the font's, in steps of a tenth; every window and tab shares it."
+msgstr ""
+
+msgid "Custom font"
+msgstr ""
+
+msgid "A Pango font description, family and size, used where use-system-font is off."
+msgstr ""
+
+msgid "Use the system's monospace font"
+msgstr ""
+
+msgid "Whether the terminal uses the desktop's monospace font rather than custom-font."
+msgstr ""
+
+msgid "Unlimited scrollback"
+msgstr ""
+
+msgid "Whether the terminal keeps every line written, rather than scrollback-lines."
+msgstr ""
+
+msgid "Scrollback lines"
+msgstr ""
+
+msgid "How many lines the terminal keeps above its screen."
+msgstr ""
+
+msgid "Audible bell"
+msgstr ""
+
+msgid "Whether the terminal's bell plays the desktop's alert sound."
+msgstr ""
+
+msgid "Visual bell"
+msgstr ""
+
+msgid "Whether the terminal's bell flashes the header bar."
+msgstr ""
+
+msgid "Software flow control"
+msgstr ""
+
+msgid "Whether Ctrl+S and Ctrl+Q stop and resume a terminal's output (XON/XOFF), rather than reaching the programs in it."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the last window when it was closed, not maximised; -1 where none was closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the last window when it was closed, not maximised; -1 where none was closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the last window was maximised when it was closed."
+msgstr ""

@@ -68,6 +68,7 @@
   - [Text Editor](desktop/text-editor.md)
   - [System Monitor](desktop/system-monitor.md)
   - [Settings](desktop/settings.md)
+  - [Console](desktop/console.md)
 
 # Foundations
 

@@ -1,0 +1,509 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-console\n"
+"PO-Revision-Date: 2026-10-03 13:48+0300\n"
+"Last-Translator: Efstathios Iosifidis\n"
+"Language-Team: Greek\n"
+"Language: el\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "General"
+msgstr "Γενικά"
+
+msgid "Font"
+msgstr "Γραμματοσειρά"
+
+msgid "Use _System Default"
+msgstr "Χρή_ση προεπιλογών συστήματος"
+
+msgid "Custom _Font"
+msgstr "Προσαρμοσμένη _γραμματοσειρά"
+
+msgid "Behavior"
+msgstr "Συμπεριφορά"
+
+msgid "_Unlimited Scrollback"
+msgstr "_Απεριόριστη κύλιση"
+
+msgid "_Scrollback Lines"
+msgstr "Γραμμές αντίστρο_φης κύλισης"
+
+msgid "Terminal Bell"
+msgstr "Κουδούνι τερματικού"
+
+msgid "Control how alerts are indicated"
+msgstr "Ελέγξτε τον τρόπο εμφάνισης των ειδοποιήσεων"
+
+msgid "Play _Sound"
+msgstr "Αναπαραγωγή ή_χου"
+
+msgid "_Visual Effects"
+msgstr "_Οπτικά εφέ"
+
+msgid "Find text"
+msgstr "Εύρεση κειμένου"
+
+msgid "Previous Match"
+msgstr "Προηγούμενη αντιστοιχία"
+
+msgid "Next Match"
+msgstr "Επόμενη αντιστοιχία"
+
+msgid "_Open Link"
+msgstr "Άν_οιγμα συνδέσμου"
+
+msgid "Copy _Link Address"
+msgstr "Αντιγραφή διεύθυν_σης συνδέσμου"
+
+msgid "_Copy"
+msgstr "Αντιγρα_φή"
+
+msgid "_Paste"
+msgstr "_Επικόλληση"
+
+msgid "_Select All"
+msgstr "_Επιλογή όλων"
+
+msgid "Show in _Files"
+msgstr "Εμφάνιση στα _Αρχεία"
+
+msgid "_New Window"
+msgstr "_Νέο παράθυρο"
+
+msgid "_Show All Tabs"
+msgstr "_Εμφάνιση όλων των καρτελών"
+
+msgid "_Fullscreen"
+msgstr "_Πλήρης οθόνη"
+
+msgid "Leave _Fullscreen"
+msgstr "Έξοδος από _πλήρη οθόνη"
+
+msgid "Shrink Text"
+msgstr "Σμίκρυνση κειμένου"
+
+msgid "Reset Size"
+msgstr "Επαναφορά μεγέθους"
+
+msgid "Enlarge Text"
+msgstr "Μεγέθυνση κειμένου"
+
+msgid "Find in Terminal"
+msgstr "Εύρεση στο τερματικό"
+
+msgid "Main Menu"
+msgstr "Κύριο μενού"
+
+msgid "New Tab"
+msgstr "Νέα καρτέλα"
+
+msgid "_Move to New Window"
+msgstr ""
+
+msgid "_Close"
+msgstr "_Κλείσιμο"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Ομάδα ελληνικής μετάφρασης GNOME\n"
+"Ευστάθιος Ιωσηφίδης\n"
+"Δημήτριος Σπέντζος"
+
+msgid "_Preferences"
+msgstr "_Προτιμήσεις"
+
+msgid "_Keyboard Shortcuts"
+msgstr "Συντομεύσεις π_ληκτρολογίου"
+
+msgid "_Help"
+msgstr ""
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "_Keep Running"
+msgstr ""
+
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "_Back"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "Location"
+msgstr ""
+
+msgid "View Options"
+msgstr ""
+
+msgid "Console"
+msgstr "Κονσόλα"
+
+msgid "Terminal Emulator"
+msgstr "Εξομοίωση τερματικού"
+
+msgid "_About Console"
+msgstr "_Σχετικά με την Κονσόλα"
+
+#. Translators: %i is the number of the tab, as in "Tab 3".
+msgid "Tab %i"
+msgstr "Καρτέλα %i"
+
+#. Translators: <b> </b> marks the text as bold, ensure they are matched please!
+msgid "<b>Read Only</b> — Command exited"
+msgstr "<b>Μόνο ανάγνωση</b> — Η εντολή τερματίστηκε"
+
+#. Translators: <b> </b> marks the text as bold, ensure they are matched please! %i is the exit status the shell would give, as in "code 1".
+msgid "<b>Read Only</b> — Command exited with code %i"
+msgstr "<b>Μόνο ανάγνωση</b> — Η εντολή τερματίστηκε με κωδικό %i"
+
+#. Translators: <b> </b> marks the text as bold, ensure they are matched please! %s is why the command could not be started.
+msgid "<b>Failed to start</b> — %s"
+msgstr "<b>Αποτυχία εκκίνησης</b> — %s"
+
+#. Translators: %s is the address of the link under the pointer.
+msgid ""
+"Ctrl-click to open:\n"
+"%s"
+msgstr ""
+"Κάντε κλικ με πατημένο το πλήκτρο Ctrl για άνοιγμα:\n"
+"%s"
+
+msgctxt "toast-message"
+msgid "Couldn't Open Link"
+msgstr "Αδυναμία ανοίγματος συνδέσμου"
+
+msgctxt "toast-message"
+msgid "Couldn't Paste Text"
+msgstr "Αδυναμία επικόλλησης κειμένου"
+
+msgctxt "toast-message"
+msgid "Couldn't Open Folder"
+msgstr "Αδυναμία ανοίγματος φακέλου"
+
+msgid "You are pasting a command that runs as an administrator"
+msgstr "Κάνετε επικόλληση μιας εντολής που εκτελείται με δικαιώματα διαχειριστή"
+
+#. Translators: %s is the text being pasted.
+msgid ""
+"Make sure you know what the command does:\n"
+"%s"
+msgstr ""
+"Βεβαιωθείτε ότι γνωρίζετε τι κάνει η εντολή:\n"
+"%s"
+
+msgid "_Cancel"
+msgstr "_Aκύρωση"
+
+msgid "Close Window?"
+msgstr "Κλείσιμο παραθύρου;"
+
+msgid "A command is still running, closing this window will kill it and may lead to unexpected outcomes"
+msgid_plural "Some commands are still running, closing this window will kill them and may lead to unexpected outcomes"
+msgstr[0] "Μια εντολή εξακολουθεί να εκτελείται. Το κλείσιμο αυτού του παραθύρου θα την τερματίσει και ενδέχεται να οδηγήσει σε απρόσμενα αποτελέσματα"
+msgstr[1] "Ορισμένες εντολές εξακολουθούν να εκτελούνται. Το κλείσιμο αυτού του παραθύρου θα τις τερματίσει και ενδέχεται να οδηγήσει σε απρόσμενα αποτελέσματα"
+
+msgid "Close Tab?"
+msgstr "Κλείσιμο καρτέλας;"
+
+msgid "A command is still running, closing this tab will kill it and may lead to unexpected outcomes"
+msgid_plural "Some commands are still running, closing this tab will kill them and may lead to unexpected outcomes"
+msgstr[0] "Μια εντολή εξακολουθεί να εκτελείται. Το κλείσιμο αυτής της καρτέλας θα την τερματίσει και ενδέχεται να οδηγήσει σε απρόσμενα αποτελέσματα"
+msgstr[1] "Ορισμένες εντολές εξακολουθούν να εκτελούνται. Το κλείσιμο αυτής της καρτέλας θα τις τερματίσει και ενδέχεται να οδηγήσει σε απρόσμενα αποτελέσματα"
+
+msgid "Process list"
+msgstr "Λίστα διεργασιών"
+
+msgid "C_lose"
+msgstr "Κ_λείσιμο"
+
+msgid "No Font Set"
+msgstr "Δεν έχει οριστεί γραμματοσειρά"
+
+#. Translators: %s is the text's size as a percentage, as in "120%".
+msgid "%s%%"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgid "Set the working directory"
+msgstr "Ορισμός του καταλόγου εργασίας"
+
+msgid "DIRNAME"
+msgstr "ΟΝΟΜΑ ΚΑΤΑΛΟΓΟΥ"
+
+msgid "Set the initial window title"
+msgstr "Ορισμός του αρχικού τίτλου του παραθύρου"
+
+msgid "TITLE"
+msgstr "ΤΙΤΛΟΣ"
+
+msgid "Open a tab in the window last used"
+msgstr ""
+
+msgid "Execute the argument to this option inside the terminal"
+msgstr "Εκτέλεση του ορίσματος σε αυτήν την επιλογή μέσα στο τερματικό"
+
+msgid "COMMAND"
+msgstr "ΕΝΤΟΛΗ"
+
+msgid "Missing argument for --command"
+msgstr "Απουσία ορίσματος για το --command"
+
+msgid "Cannot use both --command and positional parameters"
+msgstr "Δεν είναι δυνατή η ταυτόχρονη χρήση του --command και των παραμέτρων θέσης"
+
+msgctxt "shortcut window"
+msgid "Application"
+msgstr "Εφαρμογή"
+
+msgctxt "shortcut window"
+msgid "New Window"
+msgstr "Νέο παράθυρο"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Terminal"
+msgstr "Τερματικό"
+
+msgctxt "shortcut window"
+msgid "Find"
+msgstr "Εύρεση"
+
+msgctxt "shortcut window"
+msgid "Copy"
+msgstr "Αντιγραφή"
+
+msgctxt "shortcut window"
+msgid "Paste"
+msgstr "Επικόλληση"
+
+msgctxt "shortcut window"
+msgid "Enlarge Text"
+msgstr "Μεγέθυνση κειμένου"
+
+msgctxt "shortcut window"
+msgid "Shrink Text"
+msgstr "Σμίκρυνση κειμένου"
+
+msgctxt "shortcut window"
+msgid "Reset Size"
+msgstr "Επαναφορά μεγέθους"
+
+msgctxt "shortcut window"
+msgid "Tabs"
+msgstr "Καρτέλες"
+
+msgctxt "shortcut window"
+msgid "New Tab"
+msgstr "Νέα καρτέλα"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Κλείσιμο καρτέλας"
+
+msgctxt "shortcut window"
+msgid "Show All Tabs"
+msgstr "Εμφάνιση όλων των καρτελών"
+
+msgctxt "shortcut window"
+msgid "Next Tab"
+msgstr "Επόμενη καρτέλα"
+
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr "Προηγούμενη καρτέλα"
+
+msgctxt "shortcut window"
+msgid "Move Tab Left"
+msgstr "Μετακίνηση καρτέλας αριστερά"
+
+msgctxt "shortcut window"
+msgid "Move Tab Right"
+msgstr "Μετακίνηση καρτέλας δεξιά"
+
+msgctxt "shortcut window"
+msgid "Switch to Tab 1–9"
+msgstr "Μετάβαση στην καρτέλα 1–9"
+
+msgctxt "shortcut window"
+msgid "Switch to Tab 10"
+msgstr "Μετάβαση στην καρτέλα 10"
+
+msgctxt "shortcut window"
+msgid "Window"
+msgstr "Παράθυρο"
+
+msgctxt "shortcut window"
+msgid "Fullscreen"
+msgstr "Πλήρης οθόνη"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "command;prompt;cmd;commandline;run;shell;terminal;kgx;kings cross;"
+msgstr "εντολή;γραμμή εντολών;τερματικό;προτροπή;εκτέλεση;κέλυφος;command;prompt;cmd;commandline;run;shell;terminal;kgx;kings cross;"
+
+msgid "New Window"
+msgstr "Νέο παράθυρο"
+
+msgid "A simple user-friendly terminal emulator for the GNOME desktop."
+msgstr "Μια απλή και εύχρηστη εφαρμογή εξομοίωσης τερματικού για το GNOME."
+
+msgid "Text size"
+msgstr ""
+
+msgid "The size of the terminal's text, as a factor of the font's, in steps of a tenth; every window and tab shares it."
+msgstr ""
+
+msgid "Custom font"
+msgstr ""
+
+msgid "A Pango font description, family and size, used where use-system-font is off."
+msgstr ""
+
+msgid "Use the system's monospace font"
+msgstr ""
+
+msgid "Whether the terminal uses the desktop's monospace font rather than custom-font."
+msgstr ""
+
+msgid "Unlimited scrollback"
+msgstr ""
+
+msgid "Whether the terminal keeps every line written, rather than scrollback-lines."
+msgstr ""
+
+msgid "Scrollback lines"
+msgstr ""
+
+msgid "How many lines the terminal keeps above its screen."
+msgstr ""
+
+msgid "Audible bell"
+msgstr ""
+
+msgid "Whether the terminal's bell plays the desktop's alert sound."
+msgstr ""
+
+msgid "Visual bell"
+msgstr ""
+
+msgid "Whether the terminal's bell flashes the header bar."
+msgstr ""
+
+msgid "Software flow control"
+msgstr ""
+
+msgid "Whether Ctrl+S and Ctrl+Q stop and resume a terminal's output (XON/XOFF), rather than reaching the programs in it."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the last window when it was closed, not maximised; -1 where none was closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the last window when it was closed, not maximised; -1 where none was closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the last window was maximised when it was closed."
+msgstr ""

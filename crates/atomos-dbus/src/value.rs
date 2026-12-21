@@ -134,14 +134,22 @@ impl Array {
         self.items
     }
 
+    /// Its dictionary entries, each its key and its value, in order: none
+    /// where it is no dictionary.
+    pub fn entries(&self) -> impl Iterator<Item = (&Value, &Value)> {
+        self.items.iter().filter_map(|item| match item {
+            Value::DictEntry(entry) => Some((&entry.0, &entry.1)),
+            _ => None,
+        })
+    }
+
     /// The value of the dictionary entry whose key is the text `key`: the
     /// first, where a sender wrote several.
     #[must_use]
     pub fn entry(&self, key: &str) -> Option<&Value> {
-        self.items.iter().find_map(|item| match item {
-            Value::DictEntry(entry) if entry.0.string() == Some(key) => Some(&entry.1),
-            _ => None,
-        })
+        self.entries()
+            .find(|(name, _)| name.string() == Some(key))
+            .map(|(_, value)| value)
     }
 }
 
@@ -205,6 +213,15 @@ impl Value {
     pub const fn boolean(&self) -> Option<bool> {
         match self {
             Self::Boolean(truth) => Some(*truth),
+            _ => None,
+        }
+    }
+
+    /// The number of an `i`.
+    #[must_use]
+    pub const fn int32(&self) -> Option<i32> {
+        match self {
+            Self::Int32(number) => Some(*number),
             _ => None,
         }
     }
@@ -425,6 +442,13 @@ mod tests {
         .expect("good");
         assert_eq!(numbered.entry("1"), None);
         assert_eq!(
+            numbered.entries().collect::<Vec<_>>(),
+            vec![(&Value::Uint32(1), &Value::Uint32(2))]
+        );
+        let listed = Array::new(Type::String, vec!["Active".into()]).expect("good");
+        assert_eq!(listed.entries().count(), 0, "a list has no entries");
+        assert_eq!(listed.entry("Active"), None);
+        assert_eq!(
             Array::dictionary(Type::Variant, Type::String, Vec::new()),
             Err(Error::Key {
                 key: "v".to_owned()
@@ -461,6 +485,8 @@ mod tests {
         assert_eq!(text.boolean(), None);
         assert_eq!(Value::Uint32(3).uint32(), Some(3));
         assert_eq!(text.uint32(), None);
+        assert_eq!(Value::Int32(-3).int32(), Some(-3));
+        assert_eq!(Value::Uint32(3).int32(), None);
         assert_eq!(Value::UnixFd(2).unix_fd(), Some(2));
         assert_eq!(text.unix_fd(), None);
         let array = Array::new(Type::Byte, Vec::new()).expect("empty");

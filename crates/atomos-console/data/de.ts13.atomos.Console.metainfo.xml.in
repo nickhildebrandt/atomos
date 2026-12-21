@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: CC0-1.0 -->
+<!-- Copyright 2019-2026 Zander Brown -->
+<!-- Ported from GNOME Console 51.0's AppStream metainfo; the releases and
+     the screenshot, which are upstream's, are not. -->
+<component type="desktop-application">
+  <id>de.ts13.atomos.Console</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Console</name>
+  <summary>Terminal Emulator</summary>
+  <description>
+    <p>
+      A simple user-friendly terminal emulator for the GNOME desktop.
+    </p>
+  </description>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+    <control>touch</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <developer id="de.ts13.atomos">
+    <name translate="no">atomos</name>
+  </developer>
+  <url type="homepage">https://atomos.ts13.de</url>
+  <url type="vcs-browser">https://github.com/nickhildebrandt/atomos</url>
+  <translation type="gettext">atomos-console</translation>
+  <launchable type="desktop-id">de.ts13.atomos.Console.desktop</launchable>
+  <provides>
+    <binary>atomos-console</binary>
+  </provides>
+  <content_rating type="oars-1.1" />
+  <custom>
+    <value key="Purism::form_factor">mobile</value>
+  </custom>
+</component>

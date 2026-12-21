@@ -1,0 +1,503 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-console\n"
+"PO-Revision-Date: 2026-03-03 17:59+0900\n"
+"Last-Translator: 小山田 純\n"
+"Language-Team: Japanese\n"
+"Language: ja\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "General"
+msgstr "全般"
+
+msgid "Font"
+msgstr "フォント"
+
+msgid "Use _System Default"
+msgstr "システムのデフォルトを使用"
+
+msgid "Custom _Font"
+msgstr "カスタムフォント(_F)"
+
+msgid "Behavior"
+msgstr "動作"
+
+msgid "_Unlimited Scrollback"
+msgstr "無制限にスクロールして遡れるようにする(_U)"
+
+msgid "_Scrollback Lines"
+msgstr "スクロールして遡ることができる行数(_S)"
+
+msgid "Terminal Bell"
+msgstr "ターミナルのベル音"
+
+msgid "Control how alerts are indicated"
+msgstr ""
+
+msgid "Play _Sound"
+msgstr "ベル音を鳴らす"
+
+msgid "_Visual Effects"
+msgstr "タブにベル音が鳴っていることを表示(_V)"
+
+msgid "Find text"
+msgstr "テキストを検索"
+
+msgid "Previous Match"
+msgstr "前の一致"
+
+msgid "Next Match"
+msgstr "次の一致"
+
+msgid "_Open Link"
+msgstr "リンクを開く(_O)"
+
+msgid "Copy _Link Address"
+msgstr "リンクをコピー(_L)"
+
+msgid "_Copy"
+msgstr "コピー(_C)"
+
+msgid "_Paste"
+msgstr "貼り付け(_P)"
+
+msgid "_Select All"
+msgstr "すべて選択(_S)"
+
+msgid "Show in _Files"
+msgstr "“ファイル”で表示(_F)"
+
+msgid "_New Window"
+msgstr "新しいウィンドウ(_N)"
+
+msgid "_Show All Tabs"
+msgstr "すべてのタブを表示(_S)"
+
+msgid "_Fullscreen"
+msgstr "全画面表示(_F)"
+
+msgid "Leave _Fullscreen"
+msgstr "全画面表示を解除(_F)"
+
+msgid "Shrink Text"
+msgstr "文字を縮小する"
+
+msgid "Reset Size"
+msgstr "サイズを元に戻す"
+
+msgid "Enlarge Text"
+msgstr "文字を拡大する"
+
+msgid "Find in Terminal"
+msgstr "端末内で検索する"
+
+msgid "Main Menu"
+msgstr "メインメニュー"
+
+msgid "New Tab"
+msgstr "新しいタブ"
+
+msgid "_Move to New Window"
+msgstr ""
+
+msgid "_Close"
+msgstr "閉じる(_C)"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"sicklylife\n"
+"TSUJI Kento\n"
+"小山田 純"
+
+msgid "_Preferences"
+msgstr "設定(_P)"
+
+msgid "_Keyboard Shortcuts"
+msgstr "キーボードショートカット(_K)"
+
+msgid "_Help"
+msgstr ""
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] ""
+
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] ""
+
+msgid "_Keep Running"
+msgstr ""
+
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] ""
+
+msgid "_Back"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "Location"
+msgstr ""
+
+msgid "View Options"
+msgstr ""
+
+msgid "Console"
+msgstr "コンソール"
+
+msgid "Terminal Emulator"
+msgstr "端末エミュレーター"
+
+msgid "_About Console"
+msgstr "“コンソール”について(_A)"
+
+#. Translators: %i is the number of the tab, as in "Tab 3".
+msgid "Tab %i"
+msgstr "タブ %i"
+
+#. Translators: <b> </b> marks the text as bold, ensure they are matched please!
+msgid "<b>Read Only</b> — Command exited"
+msgstr "<b>読み取り専用</b> — コマンドが終了しました"
+
+#. Translators: <b> </b> marks the text as bold, ensure they are matched please! %i is the exit status the shell would give, as in "code 1".
+msgid "<b>Read Only</b> — Command exited with code %i"
+msgstr "<b>読み取り専用</b> — コマンドがコード %i で終了しました"
+
+#. Translators: <b> </b> marks the text as bold, ensure they are matched please! %s is why the command could not be started.
+msgid "<b>Failed to start</b> — %s"
+msgstr "<b>起動に失敗しました</b> — %s"
+
+#. Translators: %s is the address of the link under the pointer.
+msgid ""
+"Ctrl-click to open:\n"
+"%s"
+msgstr ""
+"Ctrlを押しながらリンクをクリックすると開けます\n"
+"%s"
+
+msgctxt "toast-message"
+msgid "Couldn't Open Link"
+msgstr "リンクを開けません"
+
+msgctxt "toast-message"
+msgid "Couldn't Paste Text"
+msgstr "テキストを貼り付けられません"
+
+msgctxt "toast-message"
+msgid "Couldn't Open Folder"
+msgstr "フォルダーを開けません"
+
+msgid "You are pasting a command that runs as an administrator"
+msgstr "管理者として実行されるコマンドを貼り付けています"
+
+#. Translators: %s is the text being pasted.
+msgid ""
+"Make sure you know what the command does:\n"
+"%s"
+msgstr ""
+"何をするコマンドなのか必ず確認してください:\n"
+"%s"
+
+msgid "_Cancel"
+msgstr "キャンセル(_C)"
+
+msgid "Close Window?"
+msgstr "ウィンドウを閉じますか?"
+
+msgid "A command is still running, closing this window will kill it and may lead to unexpected outcomes"
+msgid_plural "Some commands are still running, closing this window will kill them and may lead to unexpected outcomes"
+msgstr[0] "このウィンドウを閉じると、まだ実行中のコマンドが強制終了され、想定外の結果につながる可能性があります"
+
+msgid "Close Tab?"
+msgstr "タブを閉じますか?"
+
+msgid "A command is still running, closing this tab will kill it and may lead to unexpected outcomes"
+msgid_plural "Some commands are still running, closing this tab will kill them and may lead to unexpected outcomes"
+msgstr[0] "このタブを閉じると、まだ実行中のコマンドが強制終了され、想定外の結果につながる可能性があります"
+
+msgid "Process list"
+msgstr "プロセス一覧"
+
+msgid "C_lose"
+msgstr "閉じる(_L)"
+
+msgid "No Font Set"
+msgstr "フォント未選択"
+
+#. Translators: %s is the text's size as a percentage, as in "120%".
+msgid "%s%%"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgid "Set the working directory"
+msgstr "作業用ディレクトリを設定する"
+
+msgid "DIRNAME"
+msgstr "DIRNAME"
+
+msgid "Set the initial window title"
+msgstr "ウィンドウの初期タイトルを設定する"
+
+msgid "TITLE"
+msgstr "タイトル"
+
+msgid "Open a tab in the window last used"
+msgstr ""
+
+msgid "Execute the argument to this option inside the terminal"
+msgstr "このオプションの引数を端末内で実行する"
+
+msgid "COMMAND"
+msgstr "コマンド"
+
+msgid "Missing argument for --command"
+msgstr "--command オプションに必要な引数が指定されていません"
+
+msgid "Cannot use both --command and positional parameters"
+msgstr "--command オプションと位置引数は同時には使えません"
+
+msgctxt "shortcut window"
+msgid "Application"
+msgstr "アプリケーション"
+
+msgctxt "shortcut window"
+msgid "New Window"
+msgstr "新しいウィンドウ"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Terminal"
+msgstr "端末"
+
+msgctxt "shortcut window"
+msgid "Find"
+msgstr "検索"
+
+msgctxt "shortcut window"
+msgid "Copy"
+msgstr "コピー"
+
+msgctxt "shortcut window"
+msgid "Paste"
+msgstr "貼り付け"
+
+msgctxt "shortcut window"
+msgid "Enlarge Text"
+msgstr "文字を拡大する"
+
+msgctxt "shortcut window"
+msgid "Shrink Text"
+msgstr "文字を縮小する"
+
+msgctxt "shortcut window"
+msgid "Reset Size"
+msgstr "サイズを元に戻す"
+
+msgctxt "shortcut window"
+msgid "Tabs"
+msgstr "タブ"
+
+msgctxt "shortcut window"
+msgid "New Tab"
+msgstr "新しいタブ"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "タブを閉じる"
+
+msgctxt "shortcut window"
+msgid "Show All Tabs"
+msgstr "すべてのタブを表示"
+
+msgctxt "shortcut window"
+msgid "Next Tab"
+msgstr "次のタブ"
+
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr "前のタブ"
+
+msgctxt "shortcut window"
+msgid "Move Tab Left"
+msgstr "タブを左に移動"
+
+msgctxt "shortcut window"
+msgid "Move Tab Right"
+msgstr "タブを右に移動"
+
+msgctxt "shortcut window"
+msgid "Switch to Tab 1–9"
+msgstr "タブ 1–9 に切り替える"
+
+msgctxt "shortcut window"
+msgid "Switch to Tab 10"
+msgstr "タブ 10 に切り替える"
+
+msgctxt "shortcut window"
+msgid "Window"
+msgstr "ウィンドウ"
+
+msgctxt "shortcut window"
+msgid "Fullscreen"
+msgstr "全画面表示"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "command;prompt;cmd;commandline;run;shell;terminal;kgx;kings cross;"
+msgstr "command;prompt;cmd;commandline;run;shell;terminal;kgx;kings cross;コマンド;プロンプト;コマンドライン;実行;シェル;ターミナル;端末;"
+
+msgid "New Window"
+msgstr "新しいウィンドウ"
+
+msgid "A simple user-friendly terminal emulator for the GNOME desktop."
+msgstr "GNOME デスクトップ向けのシンプルでユーザーフレンドリーな端末エミュレーターです。"
+
+msgid "Text size"
+msgstr ""
+
+msgid "The size of the terminal's text, as a factor of the font's, in steps of a tenth; every window and tab shares it."
+msgstr ""
+
+msgid "Custom font"
+msgstr ""
+
+msgid "A Pango font description, family and size, used where use-system-font is off."
+msgstr ""
+
+msgid "Use the system's monospace font"
+msgstr ""
+
+msgid "Whether the terminal uses the desktop's monospace font rather than custom-font."
+msgstr ""
+
+msgid "Unlimited scrollback"
+msgstr ""
+
+msgid "Whether the terminal keeps every line written, rather than scrollback-lines."
+msgstr ""
+
+msgid "Scrollback lines"
+msgstr ""
+
+msgid "How many lines the terminal keeps above its screen."
+msgstr ""
+
+msgid "Audible bell"
+msgstr ""
+
+msgid "Whether the terminal's bell plays the desktop's alert sound."
+msgstr ""
+
+msgid "Visual bell"
+msgstr ""
+
+msgid "Whether the terminal's bell flashes the header bar."
+msgstr ""
+
+msgid "Software flow control"
+msgstr ""
+
+msgid "Whether Ctrl+S and Ctrl+Q stop and resume a terminal's output (XON/XOFF), rather than reaching the programs in it."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the last window when it was closed, not maximised; -1 where none was closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the last window when it was closed, not maximised; -1 where none was closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the last window was maximised when it was closed."
+msgstr ""

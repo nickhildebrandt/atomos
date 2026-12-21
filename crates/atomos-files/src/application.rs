@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use adw::prelude::*;
-use atomos_desktop_kit::program::{self, Licence, Origin, Program};
+use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_desktop_kit::{journal, settings, translation};
 use atomos_files_model::location::Location;
 use atomos_journal::Priority;
@@ -79,6 +79,7 @@ pub static PROGRAM: Program = Program {
     preferences: None,
     close: program::CLOSE_WINDOW,
     keys: &keys::TABLE,
+    keyboard: Keyboard::Application,
 };
 
 /// What the launch knows: the settings opened before the application

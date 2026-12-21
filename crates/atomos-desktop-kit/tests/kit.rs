@@ -14,7 +14,7 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use adw::prelude::*;
-use atomos_desktop_kit::program::{self, Library, Licence, Origin, Program};
+use atomos_desktop_kit::program::{self, Keyboard, Library, Licence, Origin, Program};
 use atomos_desktop_kit::shortcuts::Shortcut;
 use atomos_desktop_kit::{about, help, layout, menu, settings, toast, translation, window_state};
 use atomos_desktop_testkit::harness::{Harness, Test};
@@ -82,6 +82,7 @@ static PROGRAM: Program = Program {
     preferences: Some(preferences),
     close: program::CLOSE_WINDOW,
     keys: &KEYS,
+    keyboard: Keyboard::Application,
 };
 
 /// The program without preferences.
@@ -98,6 +99,14 @@ static TABBED: Program = Program {
     ..PROGRAM
 };
 
+/// A terminal, whose keys every program in it may read but Shift+Ctrl's.
+static TERMINAL: Program = Program {
+    identifier: "de.ts13.atomos.KitTest.Terminal",
+    close: "win.close-tab",
+    keyboard: Keyboard::Terminal,
+    ..PROGRAM
+};
+
 /// The test app's preferences: an empty dialog over the window.
 fn preferences(window: &gtk::Window) {
     adw::PreferencesDialog::new().present(Some(window));
@@ -110,6 +119,10 @@ fn main() -> ExitCode {
             common_actions,
         ),
         Test::new("a_tabbed_app_s_ctrl_w_closes_its_tab", tabbed),
+        Test::new(
+            "a_terminal_leaves_control_keys_and_f1_to_its_programs",
+            terminal,
+        ),
         Test::new(
             "the_about_dialog_names_atomos_its_developer_and_the_origin",
             about_dialog,
@@ -245,6 +258,28 @@ fn tabbed() {
     );
     assert_eq!(
         application.accels_for_action(program::CLOSE_WINDOW),
+        Vec::<glib::GString>::new()
+    );
+}
+
+fn terminal() {
+    // Ctrl+Q, Ctrl+W and F1 are the programs'; Shift+Ctrl closes and
+    // quits, and Help keeps its menu item without a key.
+    let application = program::application(&TERMINAL, gio::ApplicationFlags::NON_UNIQUE);
+    assert_eq!(
+        TERMINAL.common_keys(),
+        [
+            ("app.quit", "<Shift><Control>q"),
+            ("win.close-tab", "<Shift><Control>w"),
+            ("app.shortcuts", "<Control>question"),
+            ("app.preferences", "<Control>comma"),
+        ]
+    );
+    for (action, key) in TERMINAL.common_keys() {
+        assert_eq!(application.accels_for_action(action), [key], "{action}");
+    }
+    assert_eq!(
+        application.accels_for_action("app.help"),
         Vec::<glib::GString>::new()
     );
 }

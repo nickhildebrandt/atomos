@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// The Console's shell, started outside the app (manual/src/desktop/console.md):
+// the confined app asks the session's service, which has systemd start the
+// shell as a unit of the user's own on a pseudo-terminal, and hands the app
+// only the terminal's controlling side.
+
+digraph "The Console's shell, started outside the app" {
+    subgraph cluster_app {
+        label="Confined, as every app";
+        console [label="Console\ndraws the terminal", class="accent"];
+    }
+
+    subgraph cluster_session {
+        label="Your session, outside the app";
+        host [label="atomos-console-host\nchecks the caller is Console"];
+        systemd [label="systemd --user"];
+        shell [label="Your shell\napp-atomos-console-shell-<id>.service"];
+        terminal [label="Pseudo-terminal"];
+    }
+
+    console -> host [label="Open"];
+    host -> terminal [label="opens"];
+    host -> systemd [label="starts a unit"];
+    systemd -> shell [label="starts"];
+    shell -> terminal [label="reads and writes"];
+    host -> console [label="the terminal's\ncontrolling side"];
+    console -> terminal [label="reads and writes"];
+}
