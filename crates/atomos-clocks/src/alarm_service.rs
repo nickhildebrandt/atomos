@@ -378,7 +378,7 @@ fn reached(bus: Result<gio::DBusConnection, glib::Error>) -> Option<gio::DBusCon
 
 #[cfg(test)]
 mod tests {
-    use std::cell::Cell;
+    use std::cell::RefCell;
     use std::rc::{Rc, Weak};
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -398,16 +398,20 @@ mod tests {
     #[test]
     fn the_boot_s_identity_is_read_and_told() {
         // On a context of the test's own, which the boot's read is spawned
-        // on and which the test turns until the listener hears it: the
-        // client lives as long as the read, every run (the line was
-        // reached only when a window test's client outlived it).
+        // on and which the test turns until the boot is kept: the client
+        // lives as long as the read, every run (the line was reached only
+        // when a window test's client outlived it). The listeners are told
+        // the boot once it is kept, never before: what each was told is
+        // what the client held then.
         let context = glib::MainContext::new();
         context
             .with_thread_default(|| {
                 let client = AlarmService::on(None, "org.example.Absent");
-                let told = Rc::new(Cell::new(false));
-                let heard = told.clone();
-                client.connect_changed(move |_| heard.set(true));
+                let seen = Rc::new(RefCell::new(Vec::new()));
+                client.connect_changed({
+                    let seen = Rc::clone(&seen);
+                    move |told| seen.borrow_mut().push(told.inner.boot.borrow().clone())
+                });
                 let late = Arc::new(AtomicBool::new(false));
                 let bound = late.clone();
                 let timeout = glib::timeout_source_new(
@@ -420,13 +424,18 @@ mod tests {
                     },
                 );
                 timeout.attach(Some(&context));
-                while !told.get() && !late.load(Ordering::Relaxed) {
+                while client.inner.boot.borrow().is_empty() && !late.load(Ordering::Relaxed) {
                     context.iteration(true);
                 }
                 timeout.destroy();
-                assert!(told.get(), "the boot was not told within its bound");
                 let read = std::fs::read(files::BOOT_ID).expect("the boot's identity");
-                assert_eq!(Some(client.inner.boot.borrow().clone()), files::boot(&read));
+                let boot = files::boot(&read);
+                assert_eq!(
+                    Some(client.inner.boot.borrow().clone()),
+                    boot,
+                    "the boot was not kept within its bound"
+                );
+                assert_eq!(seen.borrow().last().cloned(), boot, "told once it was kept");
             })
             .expect("the context");
     }

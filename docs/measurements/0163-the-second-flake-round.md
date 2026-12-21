@@ -351,9 +351,12 @@ the boot's identity is read -- for a client still alive then. No test kept
 one alive on purpose; a window test's client outlived the read in 2 of 8
 local runs, and kms2's coverage at about 09:56 found the line unreached. A
 unit test, `the_boot_s_identity_is_read_and_told`, now turns a context of
-its own until the listener hears the boot, within `Timeout::Answer`, and
-compares it with `/proc/sys/kernel/random/boot_id`: 30 runs of the
-library's tests, 30 passed.
+its own until the boot is kept, within `Timeout::Answer`, and compares it
+with `/proc/sys/kernel/random/boot_id`: 30 runs of the library's tests, 30
+passed. It holds as well that the listeners were told the boot once it was
+kept, the check of the gate-speed block's twin of it, which that block
+dropped for this one: a read that told them before it kept the boot passed
+the test without it.
 
 ## 6. An answer to a service that left (the coordinator's fifth)
 

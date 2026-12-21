@@ -9,7 +9,9 @@
 mod common;
 
 use std::path::Path;
-use std::time::Instant;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use atomos_sound_recorder::devices::Devices;
 use atomos_sound_recorder::microphones::{Captured, Microphones, RETRY};
@@ -51,6 +53,50 @@ fn awaited(context: &glib::MainContext, what: &str, done: impl Fn() -> bool) {
         assert!(Instant::now() < deadline, "{what} did not happen in time");
         context.iteration(true);
     }
+}
+
+/// How long a poll leaves the processor to others between two looks.
+const POLL: Duration = Duration::from_millis(5);
+
+/// Runs `context` until `done` holds, within an answer's bound, where
+/// what `done` waits for comes on a thread of the provider's, which wakes
+/// no context: it looks, runs what the context has ready, and where that
+/// was nothing leaves the processor to others for a poll's time -- a wait
+/// that only yielded took a processor of a loaded machine for as long as
+/// it waited. How often it looked.
+fn polled(context: &glib::MainContext, what: &str, done: impl Fn() -> bool) -> u128 {
+    let deadline = Instant::now() + Timeout::Answer.duration();
+    let mut looked = 0;
+    while !done() {
+        assert!(Instant::now() < deadline, "{what} did not happen in time");
+        looked += 1;
+        if !context.iteration(false) {
+            std::thread::sleep(POLL);
+        }
+    }
+    looked
+}
+
+#[test]
+fn a_wait_for_the_provider_s_thread_leaves_the_processor_between_looks() {
+    on_context(|context| {
+        let told = Arc::new(AtomicBool::new(false));
+        let telling = Arc::clone(&told);
+        let teller = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(50));
+            telling.store(true, Ordering::SeqCst);
+        });
+        let began = Instant::now();
+        let looked = polled(context, "the thread's word", || told.load(Ordering::SeqCst));
+        let elapsed = began.elapsed();
+        teller.join().unwrap_or_else(|_| panic!("the teller"));
+        // A poll's time at least between two looks, the context having
+        // nothing ready: never more looks than polls in the time waited.
+        assert!(
+            looked <= elapsed.as_millis() / POLL.as_millis() + 1,
+            "{looked} looks in {elapsed:?}: the wait took the processor"
+        );
+    });
 }
 
 /// A scratch directory under the target's.
@@ -871,6 +917,7 @@ fn nothing_listed(context: &glib::MainContext) {
     provider::plug(&[BUILT_IN]);
     let absent = Microphones::new();
     absent.start("atomosnosuchprovider");
+    polled(context, "the provider let go", || !provider::started());
     provider::refuse(true);
     let refused = Microphones::new();
     let changes = std::rc::Rc::new(std::cell::Cell::new(0));
@@ -879,10 +926,13 @@ fn nothing_listed(context: &glib::MainContext) {
         move |_| changes.set(changes.get() + 1)
     });
     refused.start(provider::NAME);
-    for _ in 0..100 {
-        context.iteration(false);
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+    // The start is made on a thread of its own, and its refusal told on
+    // this context: a pause before the provider may start again was
+    // outrun by a loaded machine, which started it after (the flake hunt,
+    // 2026-12-21). Waited for is the refusal as the microphones hold it.
+    polled(context, "the provider's refusal", || {
+        refused.unavailable() == Some(Unavailable::NoSoundServer)
+    });
     provider::refuse(false);
     assert_eq!(changes.get(), 1, "the refusal said once");
     // Started again, with a sound server now: the microphone is found, and
@@ -896,10 +946,9 @@ fn nothing_listed(context: &glib::MainContext) {
     let refused_again = Microphones::new();
     provider::refuse(true);
     refused_again.start(provider::NAME);
-    for _ in 0..100 {
-        context.iteration(false);
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+    polled(context, "the provider's second refusal", || {
+        refused_again.unavailable() == Some(Unavailable::NoSoundServer)
+    });
     provider::refuse(false);
     for microphones in [absent, refused_again] {
         assert_eq!(microphones.found(), Vec::new());
@@ -921,18 +970,6 @@ fn nothing_listed(context: &glib::MainContext) {
 fn ran_for(context: &glib::MainContext, long: std::time::Duration) {
     let until = Instant::now() + long;
     while Instant::now() < until {
-        context.iteration(false);
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
-}
-
-/// Runs `context` until `done` holds, within an answer's bound, never
-/// blocked waiting: what `done` waits for may be nothing else the context
-/// would wake for, and a wait that cannot end fails rather than hangs.
-fn polled(context: &glib::MainContext, what: &str, done: impl Fn() -> bool) {
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    while !done() {
-        assert!(Instant::now() < deadline, "{what} did not happen in time");
         context.iteration(false);
         std::thread::sleep(std::time::Duration::from_millis(5));
     }

@@ -201,9 +201,16 @@ mod tests {
 
     #[test]
     fn the_last_errno_is_the_one_the_failed_call_set() {
-        // A call that fails sets the thread's number, and `last` reads it.
-        let failed = std::fs::metadata("/nonexistent/atomos-syscall").expect_err("not there");
-        assert_eq!(failed.raw_os_error(), Some(libc::ENOENT));
+        // A call that fails sets the thread's number, and `last` reads it
+        // -- the C library's own call, which nothing runs after: the
+        // standard library's `metadata` was used here once, and after the
+        // first of its failures in a process it asks the kernel whether
+        // `statx` is there, with null pointers, which leaves EFAULT behind
+        // in the thread that met it -- this test's, whenever it was the
+        // first, as it is in every run of one thread (the flake hunt,
+        // 2026-12-21).
+        let failed = crate::raw::fs::statfs(c"/nonexistent/atomos-syscall").map(|_| ());
+        assert_eq!(failed, Err(Errno::NOENT));
         assert_eq!(Errno::last(), Errno::NOENT);
     }
 }

@@ -262,12 +262,22 @@ fn settled() {
 
 /// Runs the main context until `done`, within an answer's bound.
 fn until(what: &str, done: impl Fn() -> bool) {
-    let deadline = Instant::now() + Timeout::Answer.duration();
+    until_within(what, Timeout::Answer, done);
+}
+
+/// Runs the main context until `done`, within `bound`: a start's for what
+/// a program the test started does once it is up (§5d rule 35) -- an
+/// answer's half a minute ran out before the editor a test launched showed
+/// its window, six test binaries at once on four processors (the flake
+/// hunt, 2026-12-21).
+fn until_within(what: &str, bound: Timeout, done: impl Fn() -> bool) {
+    let deadline = Instant::now() + bound.duration();
     let context = glib::MainContext::default();
     while !done() {
         assert!(
             Instant::now() < deadline,
-            "{what} did not happen within an answer's bound"
+            "{what} did not happen within {:?}, {bound:?}'s bound",
+            bound.duration()
         );
         if !context.iteration(false) {
             std::thread::sleep(Duration::from_millis(5));

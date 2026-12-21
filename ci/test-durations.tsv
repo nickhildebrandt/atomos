@@ -11,7 +11,6 @@ crates/atomos-cache/tests/collection.rs	Duration::from_hours(48)	an entry's age,
 crates/atomos-cache/tests/store.rs	Duration::from_hours(48)	a file's age, set as its modification time
 crates/atomos-cli/src/scan.rs	Duration::from_hours(48)	a feed's age, set as its modification time
 crates/atomos-cli/src/testing/building.rs	Duration::from_hours(24)	a day, the age a kept run is set to and the clock is moved by
-crates/atomos-cli/src/testing/building.rs	Duration::from_millis(300)	a window: the second is not to take the lock within it
 crates/atomos-cli/src/testing/report.rs	Duration::from_millis(61_250)	how long a run took, which the report says
 crates/atomos-cli/src/testing/report.rs	Duration::from_secs(3)	how long a run took, which the report says
 crates/atomos-cli/src/testing/switch.rs	Duration::from_millis(300)	a window: no frame is to arrive within it
@@ -120,7 +119,6 @@ crates/atomos-testd/src/ingress/mod.rs	Duration::from_millis(1_500)	how long a r
 crates/atomos-testd/src/ingress/mod.rs	Duration::from_millis(500)	how long a run of frames took, which bounds the records it may make
 crates/atomos-testd/src/probe/starvation.rs	Duration::from_secs(1)	how long a flood lasts, how long the prober waits into it and a client is awaited: the subjects of the bound, of the pause asked and of a flood that is short
 crates/atomos-testd/src/probe/starvation.rs	Duration::from_millis(100)	how long a test's flood lasts and its offers are counted: what is asked of the flood
-crates/atomos-testd/src/probe/starvation.rs	Duration::from_millis(400)	how long the stand-in client answers, past the flood: what the flood is answered
 crates/atomos-testd/src/probe/starvation.rs	Duration::from_millis(50)	how long a client is awaited where none comes: the wait whose end is asked
 crates/atomos-cli/src/publish/mod.rs	Duration::from_millis(500)	a publication's patience with a machine of the test's own, the subject: how long a hop is waited for
 crates/atomos-cli/src/publish/mod.rs	Duration::from_millis(50)	a publication's patience with a machine of the test's own, the subject: how long a hop is waited for
@@ -174,6 +172,7 @@ crates/atomos-clocks/src/clock/mod.rs	Duration::from_secs(5)	a fixed clock's tim
 crates/atomos-clocks/src/clock/mod.rs	Duration::from_secs(1)	how far a fixed clock is moved while its time since boot is withheld
 crates/atomos-clocks/src/clock/mod.rs	Duration::from_secs(7)	the time since boot of a fixed clock's deadline, which its description says
 crates/atomos-clocks/src/clock/mod.rs	Duration::from_secs(6)	a fixed clock's time since boot once moved, which it says again
+crates/atomos-sound-recorder/tests/recorder.rs	Duration::from_millis(5)	a poll's time: how long a wait for a thread that wakes no context leaves the processor between two looks
 crates/atomos-sound-recorder/tests/window.rs	Duration::from_hours(24)	a day, by which a test recording is aged through its modification time
 crates/atomos-archive-manager-model/tests/archives.rs	Duration::from_hours(24)	a file a day newer than the archive's entry, set as its modification time
 crates/atomos-archive-manager-model/tests/failures.rs	Duration::from_hours(24 * 3650)	ten years before 1970, a time neither a DOS time nor a ZIP extended timestamp holds

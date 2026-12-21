@@ -46,13 +46,17 @@ const CHILD: &str = "ATOMOS_DESKTOP_TEST_CHILD";
 const POLL: Duration = Duration::from_millis(20);
 
 /// The variables of the parent's environment the child is given: those a
-/// run of tests is configured by, and none of a desktop session's.
-const KEPT: [&str; 5] = [
+/// run of tests is configured by, and none of a desktop session's -- the
+/// zone among them, which the flakes stage varies to find a test that
+/// depends on the machine's (CONTRIBUTING §5d rule 44): left out, every
+/// window test read the machine's zone, whatever the run was given.
+const KEPT: [&str; 6] = [
     "LLVM_PROFILE_FILE",
     "RUST_BACKTRACE",
     "RUST_LIB_BACKTRACE",
     "RUST_TEST_NOCAPTURE",
     "TMPDIR",
+    "TZ",
 ];
 
 /// The prefixes of the parent's variables the child is given as well: the
@@ -413,6 +417,22 @@ mod tests {
         assert_eq!(
             data_directories(&["/app/data".into(), "/fixture".into()], system),
             "/app/data:/fixture:/run/display/share"
+        );
+    }
+
+    #[test]
+    fn the_zone_the_run_is_given_is_the_child_s_and_a_session_s_variable_is_not() {
+        let environment = [
+            (OsString::from("TZ"), OsString::from("Pacific/Kiritimati")),
+            (OsString::from("DISPLAY"), OsString::from(":0")),
+            (OsString::from("TMPDIR"), OsString::from("/tmp/a")),
+        ];
+        assert_eq!(
+            kept(environment.into_iter()).collect::<Vec<_>>(),
+            [
+                (OsString::from("TZ"), OsString::from("Pacific/Kiritimati")),
+                (OsString::from("TMPDIR"), OsString::from("/tmp/a")),
+            ]
         );
     }
 

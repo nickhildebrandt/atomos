@@ -52,7 +52,7 @@ PIPELINE_ROOT="$REPO_ROOT"
 
 # Stages in execution order: cheap and fast first, so a typo fails in seconds
 # rather than after a QEMU boot.
-STAGES=(commit format lint unsafe deps secrets docs contract clippy docbuild affected mechanism coverage fuzz effect package readme outstanding mutation)
+STAGES=(commit format lint unsafe deps secrets docs contract clippy docbuild affected mechanism coverage flakes fuzz effect package readme outstanding mutation)
 
 # The three stages of the test strategy (decision 0059, Nick's of 2026-12-12),
 # and nothing besides. Each tier only adds to the one below it; the cheap checks
@@ -74,7 +74,9 @@ STAGES=(commit format lint unsafe deps secrets docs contract clippy docbuild aff
 #   ageing: a machine left to itself on the virtual clock, held to fixed
 #   bounds of growth against its first day, P3), and the release's Debian
 #   package, made twice, installed on a new Debian 13 and held to lintian
-#   (decision 0069), and the README's way to atomos -- built from source,
+#   (decision 0069), the tests of what changed since the last release run
+#   42 rounds under varied threads, zones, umasks and networks (the flakes stage,
+#   M0.100), and the README's way to atomos -- built from source,
 #   packaged and installed -- followed on a new Debian 13. Until 1.0 Debian 13 is the one system atomos supports
 #   and tests (the owner's decision of 2026-12-13); the stage that booted
 #   the other distributions is gone until then (roadmap M15.8).
@@ -91,7 +93,7 @@ stage_tiers() {
         affected) printf 'feature' ;;
         # Stage 3: every test of every crate, the images, the package, the
         # README followed.
-        mechanism|effect|package|readme|outstanding) printf 'release' ;;
+        mechanism|flakes|effect|package|readme|outstanding) printf 'release' ;;
         fuzz|mutation) printf 'none: the router VM runs it, by its name' ;;
     esac
 }
@@ -461,6 +463,8 @@ cargo_step() {
 # never asks is a breaker nothing runs, which check_breaker_list refuses.
 BREAKERS=(
     "skip|breaker_skip_unlisted|-|no row of ci/skips-allowed.tsv allows it: the breaker's check: python3 is not installed"
+    "flakes_rounds|breaker_flakes_silent|-|ci/flakes.py ended with status 3 and named no test"
+    "flakes_rounds|breaker_flakes_named|-|flakes: the breaker a test"
     "check_one_commit_message|breaker_message_unseen|LC_ALL=C|carries an invisible formatting character"
     "check_dropped_languages|breaker_languages_unnamed|-|drops fr from crates/atomos-alpha/po/LINGUAS"
     "check_dropped_languages|breaker_languages_staged|LC_ALL=C|drops fr from crates/atomos-alpha/po/LINGUAS"
@@ -6841,6 +6845,8 @@ stage_contract() {
         check_breaker_list \
         check_skips_allowed \
         check_host_tools
+    # The flakes stage's own breakers: it can fail, in every gate (§10).
+    flakes_rounds --breakers
 }
 
 # §8, the owner's of 2026-12-17: the README, the repository's front door,
@@ -10544,95 +10550,117 @@ oracle_tests() {
     # Each group is a step recorded among the caller's steps run together
     # (test_step_record), which runs and says them.
     oracle_groups
-    local oracle_crates=("${ORACLE_GROUPS[@]}")
     local group
-    for group in "${oracle_crates[@]}"; do
-        local crate="${group%%:*}" rest="${group#*:}"
-        [ $# -eq 0 ] || in_list "$crate" "$@" || continue
-        local needs="${rest%%:*}" only=""
-        [ "$rest" != "$needs" ] && only="${rest#*:}"
-        local missing=() tool features=() pinned=()
-        case " $needs " in
-            *" pinned "*)
-                if ! oracle_environment; then
-                    fail "$crate oracle tests${only:+ ($only)}: the packages ci/oracles/packages.lock pins could not be laid out"
-                    action "run \`cargo xtask oracles lay\` and read what it says"
-                    continue
-                fi
-                pinned=(env "ATOMOS_ORACLES=$ORACLE_ENVIRONMENT") ;;
-        esac
-        for tool in $needs; do
-            # In the pinned environment, where the group's tests run it.
-            if [ ${#pinned[@]} -gt 0 ] && [ "$tool" != pinned ]; then
-                case "$tool" in
-                    /*) [ -e "$ORACLE_ENVIRONMENT$tool" ] ;;
-                    *) [ -e "$ORACLE_ENVIRONMENT/usr/bin/$tool" ] \
-                           || [ -e "$ORACLE_ENVIRONMENT/usr/sbin/$tool" ] ;;
-                esac && continue
-            fi
-            case "$tool" in
-                network) features=(--features network) ;;
-                pinned) ;;
-                # python3/<module>: a Python module, which `command -v`
-                # cannot see, asked of python3 itself.
-                python3/*) python3 -c "import ${tool#python3/}" >/dev/null 2>&1 \
-                               || missing+=("python3's ${tool#python3/}") ;;
-                # file=<path>: a file a test reads, no program, which `command
-                # -v` cannot see either: systemd-boot-efi's stub.
-                file=*) [ -f "${tool#file=}" ] || missing+=("${tool#file=}") ;;
-                *) command -v "$tool" >/dev/null 2>&1 || missing+=("$tool") ;;
-            esac
-        done
-        if [ ${#missing[@]} -gt 0 ] && [ ${#pinned[@]} -gt 0 ]; then
-            fail "$crate oracle tests${only:+ ($only)}: ${missing[*]} neither in the pinned environment nor installed"
-            action "name its package in ci/oracles/packages, and run \`cargo xtask oracles pin\`"
-            continue
-        fi
-        if [ ${#missing[@]} -gt 0 ]; then
-            skip "$crate oracle tests${only:+ ($only)}: ${missing[*]} not installed"
-            continue
-        fi
-        # A crate's general group leaves out what a named group of the same
-        # crate claims: those need a tool the general group does not check for,
-        # and a machine without it should skip them by name rather than fail.
-        local skipping=() other
-        if [ -z "$only" ]; then
-            for other in "${oracle_crates[@]}"; do
-                [ "${other%%:*}" = "$crate" ] || continue
-                local other_rest="${other#*:}"
-                [ "$other_rest" != "${other_rest%%:*}" ] || continue
-                skipping+=(--skip "${other_rest#*:}")
-            done
-        fi
-        # A measurement is run by hand, with what it measures named (§5d rule
-        # 33): ignored with a reason that says so, it is in no group's run.
-        local measurement
-        while IFS= read -r measurement; do
-            skipping+=(--skip "$measurement")
-        done < <(measurements_of "$crate")
-        # A named group runs the crate's test targets that take a filter. A
-        # target with harness = false is a program of its own that runs
-        # whole whatever it is asked: in every named group it ran again, all
-        # of it, and its tests were counted as the group's. It runs once, in
-        # the crate's general group.
-        local targets=() named=0
-        if [ -n "$only" ]; then
-            # A group that names its tests and finds none names nothing any
-            # more: a test renamed, or moved where no target reads the filter.
-            named=1
-            mapfile -t targets < <(filtered_test_targets "$crate")
-            if [ ${#targets[@]} -eq 0 ]; then
-                fail "$crate oracle tests ($only): the crate has no test target that takes a filter"
-                action "name the group's tests in a target with the standard harness, or drop the group"
-                continue
-            fi
-        else
-            targets=(--tests)
-        fi
-        test_step_record "$named" "$crate oracle tests${only:+ ($only)}" \
-            "${only:+no ignored test is named $only any more}${only:-none are marked #[ignore] yet}" \
-            "${pinned[@]}" cargo test -p "$crate" "${features[@]}" "${targets[@]}" -- --ignored ${only:+"$only"} "${skipping[@]}"
+    for group in "${ORACLE_GROUPS[@]}"; do
+        [ $# -eq 0 ] || in_list "${group%%:*}" "$@" || continue
+        oracle_group_resolved "$group" || continue
+        test_step_record "$ORACLE_NAMED" "$ORACLE_LABEL" "$ORACLE_NONE" \
+            "${ORACLE_RUN_ENVIRONMENT[@]}" cargo test "${ORACLE_CARGO[@]}" -- "${ORACLE_ARGUMENTS[@]}"
     done
+}
+
+# One group of ORACLE_GROUPS, $1, resolved for a run, as oracle_tests runs
+# it and the flakes stage runs it again: what it is called in ORACLE_LABEL,
+# and what its run says where it ran nothing in ORACLE_NONE; in
+# ORACLE_NAMED, 1 where it names its tests, so that a run of none fails;
+# the environment its run is given, a command's
+# words (`env ATOMOS_ORACLES=...`) or none, in ORACLE_RUN_ENVIRONMENT; what
+# selects its binaries, for `cargo test`, in ORACLE_CARGO, and what they
+# are asked, in ORACLE_ARGUMENTS; and in ORACLE_NETWORK, 1 where its tests
+# reach the internet. Fails -- a tool missing is skipped by name, a pinned
+# one missing failed, as the group's rules say -- where the group does not
+# run.
+oracle_group_resolved() {
+    local group="$1"
+    local crate="${group%%:*}" rest="${group#*:}"
+    local needs="${rest%%:*}" only=""
+    [ "$rest" != "$needs" ] && only="${rest#*:}"
+    local missing=() tool features=() pinned=()
+    case " $needs " in
+        *" pinned "*)
+            if ! oracle_environment; then
+                fail "$crate oracle tests${only:+ ($only)}: the packages ci/oracles/packages.lock pins could not be laid out"
+                action "run \`cargo xtask oracles lay\` and read what it says"
+                return 1
+            fi
+            pinned=(env "ATOMOS_ORACLES=$ORACLE_ENVIRONMENT") ;;
+    esac
+    for tool in $needs; do
+        # In the pinned environment, where the group's tests run it.
+        if [ ${#pinned[@]} -gt 0 ] && [ "$tool" != pinned ]; then
+            case "$tool" in
+                /*) [ -e "$ORACLE_ENVIRONMENT$tool" ] ;;
+                *) [ -e "$ORACLE_ENVIRONMENT/usr/bin/$tool" ] \
+                       || [ -e "$ORACLE_ENVIRONMENT/usr/sbin/$tool" ] ;;
+            esac && continue
+        fi
+        case "$tool" in
+            network) features=(--features network) ;;
+            pinned) ;;
+            # python3/<module>: a Python module, which `command -v`
+            # cannot see, asked of python3 itself.
+            python3/*) python3 -c "import ${tool#python3/}" >/dev/null 2>&1 \
+                           || missing+=("python3's ${tool#python3/}") ;;
+            # file=<path>: a file a test reads, no program, which `command
+            # -v` cannot see either: systemd-boot-efi's stub.
+            file=*) [ -f "${tool#file=}" ] || missing+=("${tool#file=}") ;;
+            *) command -v "$tool" >/dev/null 2>&1 || missing+=("$tool") ;;
+        esac
+    done
+    if [ ${#missing[@]} -gt 0 ] && [ ${#pinned[@]} -gt 0 ]; then
+        fail "$crate oracle tests${only:+ ($only)}: ${missing[*]} neither in the pinned environment nor installed"
+        action "name its package in ci/oracles/packages, and run \`cargo xtask oracles pin\`"
+        return 1
+    fi
+    if [ ${#missing[@]} -gt 0 ]; then
+        skip "$crate oracle tests${only:+ ($only)}: ${missing[*]} not installed"
+        return 1
+    fi
+    # A crate's general group leaves out what a named group of the same
+    # crate claims: those need a tool the general group does not check for,
+    # and a machine without it should skip them by name rather than fail.
+    local skipping=() other
+    if [ -z "$only" ]; then
+        for other in "${ORACLE_GROUPS[@]}"; do
+            [ "${other%%:*}" = "$crate" ] || continue
+            local other_rest="${other#*:}"
+            [ "$other_rest" != "${other_rest%%:*}" ] || continue
+            skipping+=(--skip "${other_rest#*:}")
+        done
+    fi
+    # A measurement is run by hand, with what it measures named (§5d rule
+    # 33): ignored with a reason that says so, it is in no group's run.
+    local measurement
+    while IFS= read -r measurement; do
+        skipping+=(--skip "$measurement")
+    done < <(measurements_of "$crate")
+    # A named group runs the crate's test targets that take a filter. A
+    # target with harness = false is a program of its own that runs
+    # whole whatever it is asked: in every named group it ran again, all
+    # of it, and its tests were counted as the group's. It runs once, in
+    # the crate's general group.
+    local targets=() named=0
+    if [ -n "$only" ]; then
+        # A group that names its tests and finds none names nothing any
+        # more: a test renamed, or moved where no target reads the filter.
+        named=1
+        mapfile -t targets < <(filtered_test_targets "$crate")
+        if [ ${#targets[@]} -eq 0 ]; then
+            fail "$crate oracle tests ($only): the crate has no test target that takes a filter"
+            action "name the group's tests in a target with the standard harness, or drop the group"
+            return 1
+        fi
+    else
+        targets=(--tests)
+    fi
+    ORACLE_LABEL="$crate oracle tests${only:+ ($only)}"
+    ORACLE_NONE="${only:+no ignored test is named $only any more}${only:-none are marked #[ignore] yet}"
+    ORACLE_NAMED="$named"
+    ORACLE_RUN_ENVIRONMENT=("${pinned[@]}")
+    ORACLE_CARGO=(-p "$crate" "${features[@]}" "${targets[@]}")
+    ORACLE_ARGUMENTS=(--ignored ${only:+"$only"} "${skipping[@]}")
+    ORACLE_NETWORK=0
+    [ ${#features[@]} -eq 0 ] || ORACLE_NETWORK=1
 }
 
 # The environment of Debian's programs the pinned oracle groups ask
@@ -10724,13 +10752,16 @@ affected_base() {
     fi
 }
 
-stage_affected() {
-    if ! have_workspace; then skip "affected tests: no workspace yet"; return 0; fi
-    local base changed crates=()
-    base="$(affected_base)"
+# The crates a change since the base $2 is, as ci/affected.py decides, in
+# AFFECTED_CRATES -- `*` alone for every crate, none where no crate's test
+# reads what changed -- for the stage $1, whose base the variable $3 names.
+# Fails, saying why, where git or the helper could not answer.
+affected_crates() {
+    local what="$1" base="$2" named="$3" changed
+    AFFECTED_CRATES=()
     if ! changed="$(git -C "$REPO_ROOT" diff --name-only "$base" --)"; then
-        fail "affected tests: git cannot compare the tree with $base"
-        action "name a base that exists in ATOMOS_AFFECTED_BASE"
+        fail "$what: git cannot compare the tree with $base"
+        action "name a base that exists in $named"
         return 1
     fi
     # Each answer taken whole before it is read: a helper that failed and said
@@ -10738,24 +10769,53 @@ stage_affected() {
     # pass with no test run.
     local untracked said
     if ! untracked="$(git -C "$REPO_ROOT" ls-files --others --exclude-standard)"; then
-        fail "affected tests: git cannot list the files it does not track"
+        fail "$what: git cannot list the files it does not track"
         return 1
     fi
     changed+=$'\n'"$untracked"
     if ! said="$(python3 -I "$REPO_ROOT/ci/affected.py" "$REPO_ROOT" <<<"$changed")"; then
-        fail "affected tests: ci/affected.py failed; its error is above"
+        fail "$what: ci/affected.py failed; its error is above"
         action "run python3 -I ci/affected.py . with the changed paths on its standard input"
         return 1
     fi
-    [ -n "$said" ] && mapfile -t crates <<<"$said"
+    [ -n "$said" ] && mapfile -t AFFECTED_CRATES <<<"$said"
     local line wrong=0
-    for line in "${crates[@]}"; do
+    for line in "${AFFECTED_CRATES[@]}"; do
         if [[ "$line" == FAIL$'\t'* ]]; then fail "${line#FAIL$'\t'}"; wrong=1; fi
     done
     if [ "$wrong" -eq 1 ]; then
         action "ci/affected.py's FIXED cases say what it must answer; mend the rule, not the case"
         return 1
     fi
+}
+
+# The arguments that select the L1-L2 tests of the crates named, for `cargo
+# test`, in AFFECTED_SELECTION: the workspace less the crates left out,
+# rather than the crates by name -- cargo refuses --lib for a crate named
+# that has no library, and tolerates it across a workspace, as long as one
+# crate left has one. atomos-cli alone, a program and no library, is asked
+# without it.
+affected_selection() {
+    local crate targets=(--bins --tests)
+    AFFECTED_SELECTION=(--workspace)
+    while IFS= read -r crate; do
+        in_list "$crate" "$@" || AFFECTED_SELECTION+=(--exclude "$crate")
+    done < <(workspace_crates)
+    for crate in "$@"; do
+        if [ -f "$REPO_ROOT/crates/$crate/src/lib.rs" ]; then
+            targets=(--lib --bins --tests)
+            break
+        fi
+    done
+    AFFECTED_SELECTION+=("${targets[@]}")
+}
+
+stage_affected() {
+    if ! have_workspace; then skip "affected tests: no workspace yet"; return 0; fi
+    local base crates=()
+    base="$(affected_base)"
+    affected_crates "affected tests" "$base" ATOMOS_AFFECTED_BASE || return 1
+    crates=("${AFFECTED_CRATES[@]}")
     if [ ${#crates[@]} -eq 0 ]; then
         note "affected tests: nothing changed since $base that a crate's test reads"
         return 0
@@ -10771,28 +10831,155 @@ stage_affected() {
         return 0
     fi
     note "affected tests since $base: ${crates[*]}"
-    # The workspace less the crates left out, rather than the crates by name:
-    # cargo refuses --lib for a crate named that has no library, and tolerates
-    # it across a workspace -- as long as one crate left has one. atomos-cli
-    # alone, a program and no library, is asked without it.
-    local excluded=() crate targets=(--bins --tests)
-    while IFS= read -r crate; do
-        in_list "$crate" "${crates[@]}" || excluded+=(--exclude "$crate")
-    done < <(workspace_crates)
-    for crate in "${crates[@]}"; do
-        if [ -f "$REPO_ROOT/crates/$crate/src/lib.rs" ]; then
-            targets=(--lib --bins --tests)
-            break
-        fi
-    done
+    affected_selection "${crates[@]}"
     # Named for its crates, in order: its deadline is measured on the runs
     # of the same tests, never of another set as many.
     test_steps_begin || return 1
     test_step_record 0 "L1-L2 tests of $(printf '%s\n' "${crates[@]}" | sort | paste -sd' ')" \
         "none of them has a test yet" \
-        cargo test --workspace "${excluded[@]}" "${targets[@]}"
+        cargo test "${AFFECTED_SELECTION[@]}"
     oracle_tests "${crates[@]}"
     test_steps_finish
+}
+
+# The flakes stage (§10, roadmap M0.100, measurement 0154): the L1-L2 tests
+# of the crates changed since the last release -- since the tree parted
+# from FLAKES_BASE, `main`, which every release moves -- and of those
+# depending on them, and their oracle tests, run FLAKES_ROUNDS times, every
+# binary of a round beside others, each round under another row of
+# ci/flakes.py's conditions: the thread count, the zone, the umask, a
+# network of the binary's own with few ports. A test that fails in any
+# round fails the stage, named with the rounds, the conditions and the
+# processors' pressure it failed under, its log kept under target/flakes/.
+# A gate runs each test once, under one set of conditions; a test that
+# passes only now and then costs the block whose gate it fails in, which
+# changed nothing it reads -- three gate rounds of about 45 minutes each in
+# one night of 2026-12-20/21. The oracle groups that reach the internet are
+# left out, named: what fails there is the internet's as often as the
+# test's, and the stage varies nothing of it.
+FLAKES_BASE="${ATOMOS_FLAKES_BASE:-main}"
+FLAKES_ROUNDS="${ATOMOS_FLAKES_ROUNDS:-42}"
+# The rows a round may take, by number (ci/flakes.py's CONDITIONS): all of
+# them unless named -- one alone runs a failure's conditions again.
+FLAKES_ROWS="${ATOMOS_FLAKES_ROWS:-}"
+stage_flakes() {
+    if ! have_workspace; then skip "flakes: no workspace yet"; return 0; fi
+    # Since the two parted, as the mutation stage compares: what is on
+    # main alone is no change of this tree's.
+    local base
+    if ! base="$(git -C "$REPO_ROOT" merge-base "$FLAKES_BASE" HEAD)"; then
+        fail "flakes: git finds no commit $FLAKES_BASE and HEAD share"
+        action "name a base that exists in ATOMOS_FLAKES_BASE"
+        return 1
+    fi
+    affected_crates "flakes" "$base" ATOMOS_FLAKES_BASE || return 1
+    local crates=("${AFFECTED_CRATES[@]}")
+    if [ ${#crates[@]} -eq 0 ]; then
+        note "flakes: nothing changed since $FLAKES_BASE that a crate's test reads"
+        return 0
+    fi
+    if [ "${crates[*]}" = "*" ]; then
+        AFFECTED_SELECTION=(--workspace --lib --bins --tests)
+        note "flakes: a change since $FLAKES_BASE outside crates/ that tests read: every crate"
+    else
+        affected_selection "${crates[@]}"
+        note "flakes: the crates changed since $FLAKES_BASE and their dependents: ${crates[*]}"
+    fi
+    # The logs of the last runs are kept, four of them, and this one.
+    local out stamp kept
+    while IFS= read -r kept; do
+        rm -rf -- "$kept"
+    done < <(find "$REPO_ROOT/target/flakes" -mindepth 1 -maxdepth 1 -type d -name '20*Z' 2>/dev/null \
+        | sort | head -n -4)
+    stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+    out="$REPO_ROOT/target/flakes/$stamp"
+    mkdir -p "$out" || { fail "flakes: $out could not be made"; return 1; }
+    # The plan: the L1-L2 tests, then each oracle group of the scope, a line
+    # a set, as ci/flakes.py reads it.
+    local plan="$out/plan.tsv"
+    if ! cargo test "${AFFECTED_SELECTION[@]}" --no-run --message-format=json \
+            >"$out/tests.json" 2>>"$out/build.log"; then
+        cat "$out/build.log" >&2
+        fail "flakes: the tests could not be built"
+        return 1
+    fi
+    printf 'tests\t%s\t-\t\t-\n' "$out/tests.json" >"$plan"
+    local group number=0 words
+    oracle_groups
+    for group in "${ORACLE_GROUPS[@]}"; do
+        [ "${crates[*]}" = "*" ] || in_list "${group%%:*}" "${crates[@]}" || continue
+        oracle_group_resolved "$group" || continue
+        if [ "$ORACLE_NETWORK" -eq 1 ]; then
+            note "flakes: $ORACLE_LABEL left out: they reach the internet"
+            continue
+        fi
+        number=$((number + 1))
+        if ! "${ORACLE_RUN_ENVIRONMENT[@]}" cargo test "${ORACLE_CARGO[@]}" --no-run --message-format=json \
+                >"$out/oracles-$number.json" 2>>"$out/build.log"; then
+            cat "$out/build.log" >&2
+            fail "flakes: $ORACLE_LABEL could not be built"
+            return 1
+        fi
+        # The environment's assignments, `env` itself left out.
+        words="${ORACLE_RUN_ENVIRONMENT[*]:1}"
+        # A group that names its tests says so: its targets of harness =
+        # false run in the crate's general group alone, as oracle_tests runs
+        # them.
+        printf 'oracles-%d\t%s\t%s\t%s\t%s\n' "$number" "$out/oracles-$number.json" "${words:--}" \
+            "${ORACLE_ARGUMENTS[*]}" "$([ "$ORACLE_NAMED" -eq 0 ] && printf -- - || printf named)" >>"$plan"
+        note "flakes: oracles-$number is $ORACLE_LABEL"
+    done
+    # A quarter of the processors' binaries at once, as the hunt ran them:
+    # each with its own threads, the machine loaded by the others. The
+    # orders are drawn from the commit and the run's moment, which the logs'
+    # directory is named by: a run of the same commit again draws others.
+    local jobs=$(( $(nproc) / 4 ))
+    [ "$jobs" -ge 1 ] || jobs=1
+    if ! flakes_rounds --plan "$plan" --rounds "$FLAKES_ROUNDS" ${FLAKES_ROWS:+--rows "$FLAKES_ROWS"} --jobs "$jobs" \
+            --deadline "$STEP_UNMEASURED" --floor "$STEP_FLOOR" \
+            --seed "${ATOMOS_COMMIT:-unstated}/$stamp" --out "$out"; then
+        action "each test named passes only under some conditions or in some order: run it under the round's conditions (ci/flakes.py --rows), find what it depends on, and mend that -- never a retry or a longer wait. One marked under overload met a bound of the wall clock on a machine the stage overcommitted: a bound of what the program does is counted on its own time (§5d rule 35), never lengthened by a guess"
+        return 1
+    fi
+}
+
+# ci/flakes.py run with the arguments given, what it says read: each FAIL
+# line a failure, every other line a note. Its status on a last line of its
+# own: a helper that ended in an error and named no test must not read as
+# rounds that found nothing. The flakes stage runs its rounds so, and the
+# contract stage its breakers (`--breakers`), so that every block's gate
+# proves the stage can fail.
+flakes_rounds() {
+    ask_breakers flakes_rounds || return 1
+    local line found=0 status=""
+    while IFS= read -r line; do
+        if [[ "$line" == FAIL$'\t'* ]]; then
+            fail "flakes: ${line#FAIL$'\t'}"
+            found=1
+        elif [[ "$line" == "status "* ]]; then
+            status="${line#status }"
+        else
+            note "$line"
+        fi
+    done < <(python3 -I "$REPO_ROOT/ci/flakes.py" "$@"; echo "status $?")
+    if [ "$status" != 0 ] && [ "$found" -eq 0 ]; then
+        fail "flakes: ci/flakes.py ended with status ${status:-none} and named no test; its error is above"
+        return 1
+    fi
+    [ "$found" -eq 0 ]
+}
+
+# The breakers of the reading: a helper that fails and names nothing, and
+# one that names a failure.
+breaker_flakes_silent() {
+    mkdir -p "$1/ci"
+    printf 'raise SystemExit(3)\n' >"$1/ci/flakes.py"
+    flakes_rounds --breakers
+}
+breaker_flakes_named() {
+    mkdir -p "$1/ci"
+    printf 'print("FAIL\\tthe breaker a test")\nraise SystemExit(1)\n' >"$1/ci/flakes.py"
+    flakes_rounds --breakers
 }
 
 # The workspace crates' names, from their manifests.
@@ -12844,10 +13031,14 @@ usage() {
     printf '  --tier feature    stage 2, a block done: clippy, contract, the tests of what changed\n'
     printf '                    and what depends on it, coverage, the documentation built\n'
     printf '  --tier release    stage 3, on the test laptop: all of that over the whole tree, every\n'
-    printf '                    test, the images in QEMU with every variant and ageing, the\n'
+    printf '                    test, the tests of what changed run 42 rounds for flakes,\n'
+    printf '                    the images in QEMU with every variant and ageing, the\n'
     printf '                    Debian package, the README followed on a new Debian 13\n'
     printf '\nATOMOS_AFFECTED_BASE: what the commit and feature tiers compare with (default:\n'
     printf 'where HEAD parted from develop; on develop, HEAD for a tree with changes, else HEAD~1)\n'
+    printf 'ATOMOS_FLAKES_BASE, ATOMOS_FLAKES_ROUNDS, ATOMOS_FLAKES_ROWS: what the flakes stage\n'
+    printf 'compares with (default: main), how many rounds it runs (default: 42), and the rows of\n'
+    printf 'ci/flakes.py its rounds take, by number (default: all six)\n'
     printf '\nci/run-all.sh commit <file>   check a commit message against the staged change\n'
     printf 'ci/run-all.sh commit <range>  check every commit of a revision range\n'
     printf '\nexit: 0 all ran and passed, 2 passed with skips, 1 failed, 3 usage\n'

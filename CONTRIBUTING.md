@@ -2024,6 +2024,26 @@ groups, both by `ci/source-order.py`, whose `derives --fix` and `imports
     gate's held program for its own and left its own held: two cases
     failed 10 runs in 10 on a build machine where another gate's run held
     (2026-12-21).
+44. **A test holds what its result depends on, and waits for events, never
+    for a while.** Its files' modes are set, not left to the umask it runs
+    under; a zone it reads is named, or taken out of what it asks (a
+    caller's `TZ` was read as the machine's zone); it relies on nothing a
+    thread of the harness may have done before it (std's `statx` probe left
+    EFAULT in a thread's errno, which a test of one thread read). A datagram
+    it sends goes to a socket it holds for as long as it sends there, and a
+    socket that waits for one peer's datagrams is connected to it: a SYN a
+    test's flood sent to a port no socket of its own held reached another
+    test's client, which the kernel had given that port, and failed it
+    ("index 284 of 60"). What it asks about lives until it has asked -- a
+    program a claim looks for runs until the test ends it, never for a
+    while: a stand-in that slept 30 s had ended before a claim looking
+    through every process of a loaded machine came to it. And what it waits
+    for is an event the kernel or the code says -- a waiter the kernel lists
+    blocked on a lock, a message the thread sends -- never a pause: a
+    second locker given 300 ms had not asked yet under four test threads a
+    processor. The `flakes` stage of stage 3 runs the tests under varied
+    threads, zones, umasks and networks, beside each other (§10; the flake hunt,
+    [measurement 0154](docs/measurements/0154-the-flake-hunt.md)).
 
 **Enforcement:** `disallowed-methods` in `clippy.toml` for `std::env::temp_dir`
 everywhere -- a unit test makes its directory with `tempfile` too, and code
@@ -2134,7 +2154,9 @@ each place that takes a directory away whole, which stop its removal part
 of the way; whether the order of a listing reaches a result is beyond a
 reading of the source. Rule 43 is held by review: whether a test's reading
 of `/proc` finds a process by what it carries is beyond a reading of the
-source.
+source. Rule 44 is held by the `flakes` stage, which runs the tests under
+the conditions they might depend on, and by review; what a test depends
+on is beyond a reading of the source.
 
 ### The glossary
 
@@ -3459,6 +3481,7 @@ than after a QEMU boot, and the tiers that run each:
 | `affected` | the tests of the crates a block changed and of those depending on them | feature |
 | `mechanism` | every L1--L2 test | release |
 | `coverage` | §7's coverage; in the release tier with the machines of the tests `ci/coverage-machines.tsv` names, measured inside them | feature, release |
+| `flakes` | the L1--L2 tests and the oracles of the crates changed since the last release, and of those depending on them, run 42 rounds, every binary beside others, each round under another row of thread count, zone, umask and network (`ci/flakes.py`); a test that fails in any round fails the stage, named with its rounds, their conditions and the processors' pressure ([measurement 0154](docs/measurements/0154-the-flake-hunt.md)) | release |
 | `effect` | the acceptance tests, L3--L4, machines booted | release |
 | `package` | the release's Debian package: made of the effect stage's programs, made again from a second checkout compiled anew and compared byte for byte, its fields and files read, installed with `apt` on a new Debian 13, used and purged, lintian (decision 0069). Until 1.0 Debian 13 is the one system atomos supports and tests; the stage that booted the other distributions waits for 1.0 (roadmap M15.8) | release |
 | `readme` | the README's way to atomos followed on a new Debian 13 booted from Debian's cloud image: the source cloned, the host set up, the programs built, the package made and installed with `apt`, every command as the README writes it, and the atomos installed so held to the commit and an example (§8) | release |
@@ -3694,7 +3717,7 @@ stage repeats the one below it over its own scope.
 | --- | --- | --- |
 | **1, commit** | every commit, on the development machine; under a minute the aim, three the hard bound; compiles nothing, so a commit may hold unfinished code | `commit`, `format`, `lint`, `unsafe`, `deps`, a secrets scan, and `docs` for the documentation's structure: every link and heading jump, every module's page, every warning's page, every number unique |
 | **2, feature end** | a finished block, before `develop` moves to it (§9); on the development machine, which boots no virtual machine | stage 1 over the block; the build without a warning, `clippy`, `contract`; the tests of every crate the block changed and of every crate depending on one; coverage of new and changed code to 100 %, but for a named list of lines only a virtual machine reaches; every new module feature's checks for `atomos test`; `docs` built -- rustdoc, the YAML examples, the shown command outputs; every input that ever crashed a fuzz target, as a regression test. No virtual machine, no fuzzing, no mutation |
-| **3, release** | continuously against the newest `develop`; every virtual machine on the build VM, the release and the nightly builds on the release VM (`atomos-build4`), signed on the test laptop; one to two days a run; every green run a release candidate, and only a green run published | stages 1 and 2 over the whole code; the acceptance tests in QEMU; a library of example projects, each built and started; `atomos test`'s full arsenal against every image of it, penetration tests and the migration from the last release included; the command line end to end; the performance of atomos and of its images, the release before and the candidate measured in turn; reproducibility on two machines; `package`, the release's Debian package made of the tested programs, compared with a second compiled anew from another checkout, installed on a new Debian 13 and held to lintian (decision 0069); `readme`, the README's build, package and install followed as written on a new Debian 13 (§8); signed release artefacts with their bill of materials and provenance; the coverage the QEMU runs reach; and `outstanding`, which names as a skip each check the stage asks for and is not built yet |
+| **3, release** | continuously against the newest `develop`; every virtual machine on the build VM, the release and the nightly builds on the release VM (`atomos-build4`), signed on the test laptop; one to two days a run; every green run a release candidate, and only a green run published | stages 1 and 2 over the whole code; the acceptance tests in QEMU; a library of example projects, each built and started; `atomos test`'s full arsenal against every image of it, penetration tests and the migration from the last release included; the command line end to end; the performance of atomos and of its images, the release before and the candidate measured in turn; reproducibility on two machines; `flakes`, the tests of what changed since the last release run 42 rounds under varied conditions; `package`, the release's Debian package made of the tested programs, compared with a second compiled anew from another checkout, installed on a new Debian 13 and held to lintian (decision 0069); `readme`, the README's build, package and install followed as written on a new Debian 13 (§8); signed release artefacts with their bill of materials and provenance; the coverage the QEMU runs reach; and `outstanding`, which names as a skip each check the stage asks for and is not built yet |
 
 *(Decided 2026-12-20, lands with CI-5: Q-625, question 1.)* The owner
 decided on 2026-12-20, between about 21:40 and 22:19, that the about 45
@@ -3814,6 +3837,90 @@ the configuration now would be work thrown away.
 
 A check that exists only inside a CI provider is a check nobody runs before
 pushing. This one has nowhere else to live.
+
+### A test that passes now and then is found before it costs a gate
+
+A gate runs each test once, under one set of conditions -- the machine's
+thread count, its zone, its umask, its network, the load of that moment. A
+test that depends on any of them passes there and fails in another block's
+gate, which changed nothing it reads, and the block pays a gate round for
+it: three rounds of about 45 minutes each in the night of 2026-12-20/21. So
+stage 3 runs the `flakes` stage (roadmap M0.100): the L1--L2 test binaries
+of the crates changed since the last release (`ATOMOS_FLAKES_BASE`, `main`,
+which every release moves) and of those depending on them, and the oracle
+groups of those crates but the ones that reach the internet, built once and
+run 42 rounds (`ATOMOS_FLAKES_ROUNDS`), a quarter of the processors'
+binaries at once -- never one test target twice at once, as no gate runs one --
+in orders drawn from the commit, the run's moment and the round. A round takes the next row of `ci/flakes.py`'s conditions
+(`ATOMOS_FLAKES_ROWS` names some alone, to run a failure's again):
+
+| Row | Threads | Zone | umask | Network |
+|---|---|---|---|---|
+| 1 | libtest's own | UTC | 022 | the machine's |
+| 2 | one | Pacific/Kiritimati, UTC+14 | 002 | the machine's |
+| 3 | four a processor | Etc/GMT+12, UTC-12 | 022 | the machine's |
+| 4 | libtest's own | Asia/Kathmandu, UTC+5:45 | 002 | the machine's |
+| 5 | one | America/St_Johns, UTC-3:30 | 022 | the machine's |
+| 6 | libtest's own | Australia/Lord_Howe, UTC+10:30 or +11 | 002 | its own: a user and a network namespace, the loopback alone, 1,024 ephemeral ports |
+
+The atomos Desktop's harness runs its tests on one thread whatever it is
+given -- GTK's thread is its main thread -- so its tests meet the rows'
+zones, umasks, networks and load, not their threads; so do the harnesses of
+`harness = false`. In a user namespace the machine's other users are nobody
+and its set-user-ID programs no one's, and a network of a test's own has
+none of the machine's interfaces: a test that needs either is listed in
+`ci/flakes-machine-bound.tsv` with why -- a whole binary runs row 6 on the
+machine's network, a test of libtest's is left out of it -- and a test the
+list names that its binary does not list fails the stage.
+
+A binary's run is bounded by three times what it took the first time it
+passed under the same row, `STEP_FLOOR` at the least, and by
+`STEP_UNMEASURED` before that: one thread is the sum of what libtest's
+threads did side by side, and a bound learnt under one row holds no other.
+A test that fails in any round fails the stage, named once with every round
+it failed in, that round's conditions, and the most the processors'
+pressure stall information said while its binary ran (`some`, over ten
+seconds) with the load -- as does a binary cut off at its bound, with the
+test it was still running, ended by a signal, or failed naming no test. The
+logs of the last five runs are kept under `target/flakes/`. The contract
+stage runs the stage's breakers in every gate (`ci/flakes.py --breakers`):
+fixtures that each fail under one row alone, run past their bound, are
+deaf to SIGTERM there, are killed, fail two ways, run slower alone, hold
+that a test has no capability, or are bound to the machine, each of which
+the stage must name as it fails, and nothing else; the tool asks itself how
+it reads output, a plan and a pressure before every run; and the reading
+of what it says has breakers of its own.
+
+**The count.** A condition a test depends on fails it in the first round
+of that row, each row coming round seven times. A failure that is chance
+alone, at a probability p a round, is caught with 1 - (1 - p)^42: 88 % at
+one round in twenty, 57 % at one in fifty, 19 % at one in two hundred -- 90
+% at one in two hundred would take 460 rounds, more than a day. The rows
+make a rare failure common, and that is what the stage relies on: 64 ports
+of a network of its own made a stray datagram that a gate met once in
+hundreds of runs fail nine in two hundred, and eight binaries at once on
+four processors a probe that never failed alone fail 29 in 80. A round of
+the whole workspace with its oracles, 4,579 runs of binaries, took four to
+six minutes on a build VM's 64 processors with libtest's threads and six
+to eleven with one: 42 rounds take about four and a half hours, beside a tier
+of a day or two. The scope is what changed since the last release and what
+depends on it: a crate that did not change gets no round, and a test of it
+that fails now and then is met when it changes. A second run of the same
+commit draws other orders.
+
+**The noise.** The stage loads the machine itself -- a quarter of the
+processors' binaries, each with its own threads, four a processor in row 3
+-- and that load is one of its conditions; another's is not, which is why
+it runs on the release VM alone. A failure is a failure whatever the
+pressure. One marked "under overload" (90 % of the time some runnable task
+waited, or more) met a bound of the wall clock on a machine the stage
+overcommitted: §5d rule 35 counts a program's work on its own time, not the
+clock, so such a bound is mended to count what the program does, never
+lengthened by a guess. A failure the stage names is mended at its cause,
+never by a retry, a pause or a longer wait (§5d rule 44). The flakes it
+found and that are not mended yet each have a roadmap row (M0.105 to
+M0.110); until they land, the stage fails whenever their crates are in its
+scope.
 
 ### Nothing disables itself silently
 

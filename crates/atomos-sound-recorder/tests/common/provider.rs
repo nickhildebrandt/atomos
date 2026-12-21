@@ -74,6 +74,14 @@ pub(crate) fn refuse(refusing: bool) {
     REFUSING.store(refusing, Ordering::SeqCst);
 }
 
+/// Whether the provider is started -- by a test before, whose
+/// microphones let it go as their start comes back, which a loaded
+/// machine may not have done yet.
+pub(crate) fn started() -> bool {
+    registered();
+    gstreamer::DeviceProviderFactory::by_name(NAME).is_some_and(|provider| provider.is_started())
+}
+
 /// Registers the provider, once a process, `GStreamer` started.
 pub(crate) fn registered() {
     gstreamer::init().unwrap_or_else(|error| panic!("GStreamer: {}", atomos_journal::said(&error)));

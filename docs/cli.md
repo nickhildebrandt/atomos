@@ -573,6 +573,7 @@ warning[unbuilt-network-sockets]: networks is not built yet: a network without `
 warning[unbuilt-vault-at-boot] acknowledged: written for the TPM sealing the installer gains in M8.4, and its secrets are read once it does
 warning[unbuilt-ssh-host-key] acknowledged: written for the TPM sealing of M8.4, which keeps its host key from one boot to the next
 warning[unbuilt-journal-sealing] acknowledged: the journal is sealed once the keyring escrows its key, and is kept unsealed until then
+...
 ```
 
 **Decisions** are everything the configuration implies without saying so — a

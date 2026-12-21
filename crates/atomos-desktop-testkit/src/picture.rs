@@ -99,7 +99,17 @@ pub enum Unwritten {
 /// Presents a window and returns once it has settled: drawn, and drawn
 /// the same again. A frame lays out what the one before showed -- a
 /// dialog's content is drawn in the frame after the dialog -- so the
-/// window is drawn until two frames in a row draw the same.
+/// window is drawn until two frames in a row draw the same. Before each
+/// frame is compared, what the main loop has ready runs. Without that, the
+/// Text Editor's windows were drawn empty now and then on a loaded machine
+/// -- "the widget drew nothing of its own", the window mapped at 800 by
+/// 600 -- 6 runs of 240; with it, none of 408 (the flake hunt, 2026-12-21,
+/// measurement 0154). Why is not known. The reading that an idle source
+/// queuing a new layout (the Text Editor sets its view's overscroll from
+/// each new size in one) was outrun by frames due back to back, and GTK
+/// drew no widget whose allocation was not current, was not caught in a
+/// log, and a test that stopped this process right after the frame that
+/// queued such a source did not bring it about: the counts alone hold it.
 ///
 /// # Errors
 ///
@@ -120,7 +130,9 @@ pub fn presented_within(window: &impl IsA<gtk::Window>, bound: Duration) -> Resu
     let clock = window.frame_clock().ok_or(Error::Undrawn(bound))?;
     let deadline = Instant::now() + bound;
     let mut previous = None;
+    let context = glib::MainContext::default();
     while Instant::now() < deadline && painted(window, &clock, deadline) {
+        while Instant::now() < deadline && context.iteration(false) {}
         let drawn = gtk::WidgetPaintable::new(Some(window));
         let snapshot = gtk::Snapshot::new();
         drawn.snapshot(

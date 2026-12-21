@@ -42,7 +42,7 @@ use atomos_text_editor_model::session as model;
 
 use super::{
     activate, closed_all, descendants, fresh_settings, half_read, named, opened, page, registered,
-    said, scratch, session, settled, text_of, until, window, windows,
+    said, scratch, session, settled, text_of, until, until_within, window, windows,
 };
 
 /// The tests of this part.
@@ -2216,7 +2216,7 @@ fn served() {
         &mut launch(scratch.path(), &home, &errors("primary"), &["first.txt"]),
         &errors("primary"),
     );
-    until("the first launch owning the name", || {
+    until_within("the first launch owning the name", Timeout::Start, || {
         primary.running();
         daemon("NameHasOwner", &(SCHEMA,).to_variant())
             .and_then(|answer| answer.get::<(bool,)>())
@@ -2289,7 +2289,7 @@ fn standalone() {
         &errors,
     );
     let name = RefCell::new(None);
-    until("the standalone process's window", || {
+    until_within("the standalone process's window", Timeout::Start, || {
         child.running();
         if name.borrow().is_none() {
             name.replace(name_of(child.id()));

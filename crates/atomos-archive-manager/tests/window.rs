@@ -15,6 +15,7 @@
 //! bus could start, and this bus cannot -- each launch fails, as it is
 //! meant to be seen failing.
 
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Instant, SystemTime};
@@ -378,6 +379,15 @@ fn changed() -> SystemTime {
     SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(seconds)
 }
 
+/// The modes the project's files and folders are given, whatever the
+/// umask the test runs under: an archive keeps each member's mode, and a
+/// file made under umask 022 rather than 002 made the archive the
+/// Properties dialog sizes a byte longer than its golden (the flake hunt,
+/// 2026-12-21).
+const FILE_MODE: u32 = 0o664;
+/// The folders' mode, likewise.
+const FOLDER_MODE: u32 = 0o775;
+
 /// Lays out the project under `root` and returns its folder.
 fn laid_out(root: &Path) -> PathBuf {
     let project = root.join("project");
@@ -390,14 +400,20 @@ fn laid_out(root: &Path) -> PathBuf {
         std::fs::File::options()
             .write(true)
             .open(&path)
-            .and_then(|file| file.set_modified(changed()))
+            .and_then(|file| {
+                file.set_modified(changed())?;
+                file.set_permissions(std::fs::Permissions::from_mode(FILE_MODE))
+            })
             .unwrap_or_else(|error| panic!("{}", said(&error)));
     }
     // The folders too, deepest first, so that every archive of the
     // project is the same, byte for byte.
     for folder in ["docs/guide", "docs", "src", ""] {
         std::fs::File::open(project.join(folder))
-            .and_then(|opened| opened.set_modified(changed()))
+            .and_then(|opened| {
+                opened.set_modified(changed())?;
+                opened.set_permissions(std::fs::Permissions::from_mode(FOLDER_MODE))
+            })
             .unwrap_or_else(|error| panic!("{}", said(&error)));
     }
     project

@@ -1,0 +1,8 @@
+# The tests the flakes stage cannot run in a network of their own (ci/flakes.py, CONTRIBUTING §10, measurement 0154): <crate><TAB><target><TAB><a test of libtest's, or * for a whole binary of harness = false><TAB><why>. A user namespace makes the network: in it the machine's other users are nobody, a set-user-ID program is no one's, and the machine's interfaces are not there. A whole binary runs the stage's row on the machine's network; a test is left out of the row and runs in every other. A test named that its binary no longer lists fails the stage. The list holds what needs the machine itself, never a test that fails there now and then.
+atomos-engine	test/sandbox	*	the build sandbox maps the machine's subordinate IDs with the set-user-ID newuidmap, which a user namespace's process cannot use
+atomos-engine	test/offline	*	builds in the build sandbox, as above
+atomos-modules	test/policy	*	runs a module's steps in the build sandbox, as above
+atomos-engine	lib/atomos_engine	sandbox::system::tests::a_sys_of_its_own_mounts_where_the_machine_s_cannot_be_bound_or_shown	makes a sandbox with newuidmap, as above
+atomos-config	lib/atomos_config	expectations::updates::pushed::tests::the_receiver_s_sandbox_claims_hold_in_such_a_sandbox_and_bite_outside_it	holds a claim to bite on the machine's own network, whose interfaces a network of the test's own does not have
+atomos-syscall	lib/atomos_syscall	process::tests::a_process_made_undumpable_says_so_and_its_proc_entry_is_root_s	reads that a /proc entry is root's, and root is nobody in a user namespace
+atomos-testd	bin/atomos-testd	breaking::tests::an_access_control_list_is_taken_away_and_put_back	writes an access control list naming the machine's users, which are nobody in a user namespace

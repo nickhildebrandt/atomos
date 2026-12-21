@@ -13,6 +13,7 @@ use atomos_sound_recorder::places::Places;
 use atomos_sound_recorder::preferences::Preferences;
 use atomos_sound_recorder::settings::keys;
 use atomos_sound_recorder::window::Window;
+use atomos_sound_recorder_model::microphone::Unavailable;
 
 use super::recording::{finished, started};
 use super::{
@@ -158,14 +159,18 @@ fn microphones_offered() {
 /// A sound server that does not answer lists nothing: the default alone
 /// is offered.
 fn unanswered() {
+    // A started provider is not started again, and so never refuses.
+    until("the provider let go", || !provider::started());
     provider::refuse(true);
     fresh_settings();
     let root = scratch("unanswered-");
     let window = window_with(&places(root.path()), &[BUILT_IN]);
-    for _ in 0..50 {
-        settled();
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+    // The provider is started on a thread of its own: a pause of 250 ms
+    // was outrun by a loaded machine, which started it after the test
+    // looked (the flake hunt, 2026-12-21).
+    until("the provider's refusal", || {
+        window.unavailable() == Some(Unavailable::NoSoundServer)
+    });
     assert_eq!(window.microphones().found(), Vec::new());
     let preferences = preferences_shown(&window);
     assert_eq!(microphone_labels(&preferences), ["System Default"]);

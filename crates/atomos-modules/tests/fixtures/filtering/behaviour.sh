@@ -119,10 +119,15 @@ serve() {
 }
 # A flood of at least "$1" forged SYNs from the world to the public port,
 # past any threshold when this returns and lasting until `calm`: whatever
-# is asked between the two is asked under it, however slow the machine.
+# is asked between the two is asked under it, however slow the machine --
+# but for a SYN whose answer is read, which a pause of the flood's lets
+# through below the threshold: it is the flood's own, from "$2" at port
+# "$3", its answer in the file "$4" (packets.py).
 flood() {
     ready=$(mktemp)
-    $W python3 "$H/packets.py" flood "$ROUTER" 8080 "$1" "$ready" &
+    count=$1
+    shift
+    $W python3 "$H/packets.py" flood "$ROUTER" 8080 "$count" "$ready" "$@" &
     flooding=$!
     waited=0
     until [ -s "$ready" ]; do
@@ -145,8 +150,19 @@ synproxy)
     serve python3 "$H/listen.py" tcp "$ROUTER" 8080 30
     sleep 0.3
     $W python3 "$H/packets.py" synack "${GATEWAY:-5.1.0.1}" "$ROUTER" 8080
-    flood 30000
-    echo "flooded $($W python3 "$H/packets.py" synack "${GATEWAY:-5.1.0.1}" "$ROUTER" 8080 40001)"
+    answered=$(mktemp)
+    flood 30000 "${GATEWAY:-5.1.0.1}" 40001 "$answered"
+    waited=0
+    until [ -s "$answered" ]; do
+        waited=$((waited + 1))
+        if [ "$waited" -gt 1200 ]; then
+            echo "flooded synack: unsaid after 60 s"
+            exit 1
+        fi
+        sleep 0.05
+    done
+    echo "flooded $(cat "$answered")"
+    rm -f "$answered"
     $W python3 "$H/packets.py" connect "$ROUTER" 8080 10
     calm
     echo "tracked: $(cat /proc/sys/net/netfilter/nf_conntrack_count)"
