@@ -43,6 +43,7 @@ impl RowItem {
                         .collect(),
                 ),
                 Kind::Link { action, target } => ("link", action, target, "", Vec::new()),
+                Kind::Switch { action, target, .. } => ("switch", action, target, "", Vec::new()),
                 Kind::Notice => ("notice", "", "", "", Vec::new()),
                 Kind::Level { .. } => ("level", "", "", "", Vec::new()),
                 Kind::Picture(_) => ("picture", "", "", "", Vec::new()),
@@ -97,7 +98,10 @@ impl RowItem {
         if let Kind::Toggles { active, .. } | Kind::Choices { active, .. } = &row.kind {
             self.set_active(active.clone());
         }
-        if matches!(row.kind, Kind::Choices { .. }) {
+        if let Kind::Switch { on, .. } = &row.kind {
+            self.set_active(on.to_string());
+        }
+        if matches!(row.kind, Kind::Choices { .. } | Kind::Switch { .. }) {
             // Told though unchanged: a list a person chose another entry
             // in, which the service did not take, shows the service's again.
             self.notify_active();
@@ -115,6 +119,7 @@ impl RowItem {
             | Kind::Toggles { .. }
             | Kind::Choices { .. }
             | Kind::Link { .. }
+            | Kind::Switch { .. }
             | Kind::Notice => (String::new(), 0.0),
         };
         self.set_value(value);
