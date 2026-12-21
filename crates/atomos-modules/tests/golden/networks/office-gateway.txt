@@ -170,6 +170,7 @@ RestartMode=direct
 #
 # The unit is not atomos's -- a package's, or a generator's; this is the baseline
 # every unit of atomos's carries (§12), and what this daemon is granted on top of it.
+Slice=base-network.slice
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
@@ -219,6 +220,7 @@ After=atomos-ingress@private.service
 
 [Service]
 Type=simple
+Slice=base-network.slice
 ExecStart=/usr/sbin/kea-dhcp4 -c /etc/kea/kea-dhcp4-private.conf
 Restart=on-failure
 RestartSec=1s
@@ -275,6 +277,7 @@ After=unbound.service
 
 [Service]
 Type=simple
+Slice=base-network.slice
 ExecStart=/usr/lib/atomos/lease-names
 Restart=on-failure
 DynamicUser=yes
@@ -353,6 +356,7 @@ Environment=OPENSSL_CONF=/etc/unbound/openssl.cnf
 #
 # The unit is not atomos's -- a package's, or a generator's; this is the baseline
 # every unit of atomos's carries (§12), and what this daemon is granted on top of it.
+Slice=base-network.slice
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

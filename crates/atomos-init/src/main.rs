@@ -381,6 +381,11 @@ fn run() -> Result<(), Failure> {
     // And how many connections the kernel tracks, before systemd-sysctl
     // sizes its table (measurement 0097).
     connection_table(Path::new(MERGED));
+    // And the base's floor and the workload's bounds, on `/run` before
+    // systemd reads the slices (decision 0152).
+    if run.is_ok() {
+        layers_memory(Path::new(MERGED));
+    }
     carry_over_pseudo_filesystems()?;
     // Kept whole when the rescue shell was asked for: it lives here, for a
     // failure to enter the new root. Once that is entered, this lies under it
@@ -960,6 +965,56 @@ fn connection_table(root: &Path) {
         Err(why) => say(
             Priority::Warning,
             &format!("atomos-init: the connection table is the kernel's own size, as {why}\n"),
+        ),
+    }
+}
+
+/// The base's floor of memory and the workload's bounds on this machine,
+/// laid over the two slices under `root`'s `/run` where the image carries
+/// them ([`atomos_init::layers`]). Bounds that cannot be worked out are
+/// said, and the slices start without them -- the claims `layers:floor` and
+/// `layers:workload_bounded` fail there.
+fn layers_memory(root: &Path) {
+    use atomos_init::layers;
+    if !root.join(layers::BASE_MEMORY_TEXT).exists() {
+        return;
+    }
+    let worked = std::fs::read_to_string("/proc/meminfo")
+        .map_err(|error| format!("/proc/meminfo: {}", atomos_journal::said(&error)))
+        .and_then(|meminfo| layers::memory(&meminfo).map_err(|error| atomos_journal::said(&error)));
+    let laid = worked.and_then(|memory| {
+        for (path, text) in [
+            (layers::BASE_MEMORY, layers::BASE_MEMORY_TEXT),
+            (layers::WORKLOAD_MEMORY, layers::WORKLOAD_MEMORY_TEXT),
+        ] {
+            let text = root.join(text);
+            let filled = std::fs::read_to_string(&text)
+                .map_err(|error| format!("{}: {}", text.display(), atomos_journal::said(&error)))
+                .and_then(|written| {
+                    memory.filled(&written).map_err(|unfilled| {
+                        format!("{}: {}", text.display(), atomos_journal::said(&unfilled))
+                    })
+                })?;
+            let path = root.join(path);
+            path.parent()
+                .map_or(Ok(()), std::fs::create_dir_all)
+                .and_then(|()| std::fs::write(&path, filled))
+                .map_err(|error| format!("{}: {}", path.display(), atomos_journal::said(&error)))?;
+        }
+        Ok(memory)
+    });
+    match laid {
+        Ok(memory) => say(
+            Priority::Info,
+            &format!(
+                "atomos-init: the base keeps {} bytes of memory, and the workload is throttled \
+                 at {} and stopped at {} of {}\n",
+                memory.floor, memory.high, memory.most, memory.total
+            ),
+        ),
+        Err(why) => say(
+            Priority::Warning,
+            &format!("atomos-init: the layers' memory is unbounded, as {why}\n"),
         ),
     }
 }

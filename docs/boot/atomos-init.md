@@ -36,7 +36,11 @@ finds this, and runs it. What it does is short and in one order:
    share of the memory, `/etc/atomos/zfs-arc-share`, the most the ARC holds
    in bytes, of `/proc/meminfo`'s `MemTotal`, written to
    `/etc/modprobe.d/atomos-zfs.conf` as a plain `options` line before
-   anything loads ZFS ([storage](../modules/storage.md)); and its ESP mounted at
+   anything loads ZFS ([storage](../modules/storage.md)); where the image
+   carries the workload's slice, the base's floor of memory and the
+   workload's bounds, of `MemTotal`, laid over `base.slice` and
+   `workload.slice` under `/run/systemd/system` for this boot
+   ([layers](../modules/layers.md)); and its ESP mounted at
    `/efi`, and the version and the slot it booted from told the
    running machine ([below](#the-slot-it-booted-from)), and the image's
    signed PCR policy handed to systemd ([below](#the-signed-pcr-policy)).

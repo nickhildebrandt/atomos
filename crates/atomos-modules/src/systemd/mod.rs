@@ -36,6 +36,7 @@
 mod mounts;
 
 mod sayable;
+pub mod slices;
 // A person's own services, which their service manager runs.
 mod user;
 
@@ -43,6 +44,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use atomos_config::accounts::LEAVES_NOTHING;
+use atomos_config::layers;
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
@@ -1237,10 +1239,12 @@ fn streams(out: &mut String, service: &Service) {
     }
 }
 
-/// The part of `[Service]` the caller described.
+/// The part of `[Service]` the caller described, and the layer's slice,
+/// which protects the base or bounds it (decision 0152).
 fn what_it_does(out: &mut String, service: &Service) {
     let _ = writeln!(out, "\n[Service]");
     let _ = writeln!(out, "Type={}", service.kind.directive());
+    let _ = writeln!(out, "{}", slices::placing(&service.name));
     streams(out, service);
     if matches!(service.kind, Kind::Standing | Kind::Held) {
         let _ = writeln!(out, "RemainAfterExit=yes");
@@ -1828,6 +1832,9 @@ pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
         "#\n# The unit is not atomos's -- a package's, or a generator's; this is the baseline\n\
          # every unit of atomos's carries (§12), and what this daemon is granted on top of it."
     );
+    // The layer's slice, as every unit atomos writes is placed (decision
+    // 0152).
+    let _ = writeln!(out, "{}", layers::placing(daemon.unit));
     for (directive, value) in BASELINE {
         if daemon.lifted.iter().any(|(lifted, _)| lifted == directive) {
             continue;

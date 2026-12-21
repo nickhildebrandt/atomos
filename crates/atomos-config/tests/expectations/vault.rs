@@ -38,7 +38,9 @@ fn a_vault_that_opens_at_boot_is_claimed_open_by_its_one_way() {
             [
                 format!("vault:held_open/{unlock}"),
                 format!("vault:opened_by/{unlock}"),
-                format!("vault:not_opened_halts/{unlock}"),
+                format!("vault:not_opened_stops_itself/{unlock}"),
+                format!("vault:not_opened_falls_back/{unlock}"),
+                format!("vault:network_never_waits/{unlock}"),
                 "vault:known_to_networkmanager".to_owned(),
                 "vault:holds/isp".to_owned(),
                 "vault:holds_only".to_owned(),
@@ -48,12 +50,12 @@ fn a_vault_that_opens_at_boot_is_claimed_open_by_its_one_way() {
         // The entry it refers to is in the vault the image carries, asked by
         // its name, which the file keeps in the clear -- and, the machine one
         // of a project, nothing else.
-        assert_eq!(vault[4].origin.field, "networks.pppoe.password");
-        let Check::CommandSucceeds { argv } = &vault[4].check else {
-            panic!("{:?}", vault[4].check);
+        assert_eq!(vault[6].origin.field, "networks.pppoe.password");
+        let Check::CommandSucceeds { argv } = &vault[6].check else {
+            panic!("{:?}", vault[6].check);
         };
         assert_eq!(argv, &["grep", "-qP", "^isp\\t", "/usr/lib/atomos/vault"]);
-        for expectation in &vault[..3] {
+        for expectation in &vault[..5] {
             assert_eq!(
                 expectation.origin.field, "vault.unlock",
                 "{}",
@@ -62,10 +64,10 @@ fn a_vault_that_opens_at_boot_is_claimed_open_by_its_one_way() {
         }
         // NetworkManager took the keyring, which the keyring says once it did;
         // pointing at the secret it is there for.
-        assert_eq!(vault[3].origin.field, "networks.pppoe.password");
-        assert_eq!(vault[3].level, Level::Three);
-        let Check::CommandOutputContains { needle, .. } = &vault[3].check else {
-            panic!("{:?}", vault[3].check);
+        assert_eq!(vault[5].origin.field, "networks.pppoe.password");
+        assert_eq!(vault[5].level, Level::Three);
+        let Check::CommandOutputContains { needle, .. } = &vault[5].check else {
+            panic!("{:?}", vault[5].check);
         };
         assert_eq!(needle, "NetworkManager asks it for its networks' secrets");
         // Held open is what the running keyring says, not what a file says.
@@ -181,43 +183,66 @@ fn a_network_s_secret_is_claimed_given_by_the_vault_where_it_opens_at_boot() {
 }
 
 #[test]
-fn a_vault_not_opened_halts_the_machine_and_starts_it_again_on_trial_alone() {
+fn a_vault_not_opened_stops_nothing_below_it_and_falls_back_on_trial() {
+    // Each claim one property of the keyring's unit, and each one's breaker
+    // that property as decision 0031 had it: the claim decided with
+    // systemd's answer stood in for, healthy and as its own breaker leaves
+    // it, and the others' breakers leaving it whole.
+    use atomos_config::expectations::Breaker;
+    let fallback = atomos_config::schema::update::FALLBACK;
+    let healthy = [
+        ("FailureAction", "none"),
+        ("OnFailure", fallback),
+        ("Before", "multi-user.target shutdown.target"),
+    ];
+    let broken: [(&str, &str, (&str, &str), String); 3] = [
+        (
+            "not_opened_stops_itself",
+            "FailureAction=halt\n",
+            ("FailureAction", "halt"),
+            "atomos-keyring.service says FailureAction=halt: a vault that does not open stops \
+             the base with it\n"
+                .to_owned(),
+        ),
+        (
+            "not_opened_falls_back",
+            // A drop-in adds to a unit's dependencies and never takes one
+            // away: the unit's own line taken out of it.
+            "sed -i '/^OnFailure=/d' /etc/systemd/system/atomos-keyring.service",
+            ("OnFailure", ""),
+            format!(
+                "atomos-keyring.service does not start {fallback} where it fails: a version on \
+                 trial whose vault does not open is kept\n"
+            ),
+        ),
+        (
+            "network_never_waits",
+            "Before=NetworkManager.service\n",
+            ("Before", "nss-lookup.target NetworkManager.service"),
+            "atomos-keyring.service is ordered before NetworkManager.service: the network \
+             waits for the vault\n"
+                .to_owned(),
+        ),
+    ];
     let derived = derive(&vaulted("vm", "hypervisor"));
-    let claim = derived
-        .iter()
-        .find(|expectation| expectation.id == "vault:not_opened_halts/hypervisor")
-        .expect("claimed");
-    let Check::CommandSucceeds { argv } = &claim.check else {
-        panic!("{:?}", claim.check);
-    };
-    assert_eq!(argv[..2], ["sh", "-c"]);
-    // Decided with systemd's answer stood in for, and the runtime units
-    // under a directory of the test's own.
     let directory = tempfile::tempdir().expect("a directory");
-    let at = directory.path();
-    let bin = at.join("bin");
+    let bin = directory.path().join("bin");
     std::fs::create_dir_all(&bin).expect("made");
-    let units = at.join("units");
-    let script = argv[2].replace("/run/systemd/system", &units.display().to_string());
-    let decided = |action: &str, on_trial: bool| {
+    // `script` run where systemctl shows `shown` of each property.
+    let decided = |script: &str, shown: &[(&str, &str)]| {
+        let answers = shown
+            .iter()
+            .map(|(property, value)| format!("{property}) echo '{value}';;"))
+            .collect::<Vec<_>>()
+            .join(" ");
         atomos_testkit::executable::write(
             bin.join("systemctl"),
-            format!("#!/bin/sh\necho 'FailureAction={action}'\n"),
+            format!("#!/bin/sh\ncase \"$3\" in {answers} esac\n"),
             0o755,
         );
-        let _ = std::fs::remove_dir_all(&units);
-        if on_trial {
-            let dropped = units.join("atomos-keyring.service.d");
-            std::fs::create_dir_all(&dropped).expect("made");
-            std::fs::write(
-                dropped.join(atomos_config::schema::update::ON_TRIAL_NAMED),
-                "",
-            )
-            .expect("written");
-        }
         let ran = std::process::Command::new("sh")
             .arg("-c")
-            .arg(&script)
+            .arg(script)
             .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
             .output()
             .expect("sh runs");
@@ -226,24 +251,31 @@ fn a_vault_not_opened_halts_the_machine_and_starts_it_again_on_trial_alone() {
             String::from_utf8_lossy(&ran.stdout).into_owned(),
         )
     };
-    assert_eq!(decided("halt", false), (true, String::new()));
-    assert_eq!(decided("reboot", true), (true, String::new()));
-    assert_eq!(
-        decided("reboot", false),
-        (
-            false,
-            "atomos-keyring.service starts the machine again where the vault does not open, \
-             and the version is not on trial\n"
-                .to_owned()
-        )
-    );
-    assert_eq!(
-        decided("none", true),
-        (
-            false,
-            "atomos-keyring.service says FailureAction=none: a vault that does not open does \
-             not stop the machine\n"
-                .to_owned()
-        )
-    );
+    for (id, line, _, _) in &broken {
+        let claim = derived
+            .iter()
+            .find(|expectation| expectation.id == format!("vault:{id}/hypervisor"))
+            .unwrap_or_else(|| panic!("{id} claimed"));
+        let Check::CommandSucceeds { argv } = &claim.check else {
+            panic!("{:?}", claim.check);
+        };
+        assert_eq!(argv[..2], ["sh", "-c"]);
+        let Breaker::Commands { breaks, .. } = &claim.breaker else {
+            panic!("{id}: {:?}", claim.breaker);
+        };
+        assert!(breaks.contains(line), "{id}: {breaks}");
+        assert_eq!(decided(&argv[2], &healthy), (true, String::new()), "{id}");
+        for (other, _, (property, value), said) in &broken {
+            let shown: Vec<_> = healthy
+                .iter()
+                .map(|&(name, healthy)| (name, if name == *property { *value } else { healthy }))
+                .collect();
+            let ran = decided(&argv[2], &shown);
+            if other == id {
+                assert_eq!(ran, (false, said.clone()), "{id}");
+            } else {
+                assert_eq!(ran, (true, String::new()), "{id} under {other}'s breaker");
+            }
+        }
+    }
 }

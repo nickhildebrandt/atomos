@@ -285,6 +285,15 @@ const ROWS: &[Row] = &[
         faults: Tests(&["a_login_that_fills_memory_takes_itself_down_and_nothing_else"]),
     },
     Row {
+        id: "layers",
+        claims: Claimed::Ids(&["layers:", "exhaustion:"]),
+        oracle: Tests(&[
+            "systemd_reads_the_layers_slices_and_the_bounds_atomos_init_lays_over_them",
+        ]),
+        scenario: Tests(EVERY_IMAGE),
+        faults: Tests(BROKEN),
+    },
+    Row {
         id: "updates",
         claims: Claimed::Ids(&["updates:"]),
         oracle: Not(

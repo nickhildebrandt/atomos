@@ -59,6 +59,7 @@ ConditionVirtualization=kvm
 
 [Service]
 Type=oneshot
+Slice=base.slice
 RemainAfterExit=yes
 ExecStart=/bin/sh -c "tenth=0; while [ $$tenth -lt 100 ]; do [ -e /dev/ptp_kvm ] && exec ln -s /etc/chrony/atomos-ptp-kvm.conf /run/atomos-ptp-kvm/refclock.conf; sleep 0.1; tenth=$$((tenth + 1)); done; echo \'udev named no /dev/ptp_kvm in time: chrony keeps the clock without the hypervisor\' >&2; exit 1"
 Restart=no
@@ -123,6 +124,7 @@ RestartMode=direct
 #
 # The unit is not atomos's -- a package's, or a generator's; this is the baseline
 # every unit of atomos's carries (§12), and what this daemon is granted on top of it.
+Slice=base-network.slice
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

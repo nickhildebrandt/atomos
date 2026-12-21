@@ -18,7 +18,7 @@ use atomos_config::schema::update::{
 use atomos_config::schema::vault::GIVE;
 use atomos_hardware::inventory::RECORDED as HARDWARE_RECORDED;
 
-use super::KEYRING_UNIT;
+use super::vault::KEYRING_UNIT;
 
 /// What the writer is confined by beyond the rest: alone in a PID
 /// namespace of its own -- root, it could otherwise signal PID 1, which
@@ -119,7 +119,20 @@ pub(crate) fn updater_units(pushed: bool, settable: bool) -> Vec<(String, String
     units.extend(fallback_units());
     units.extend(floor_units(settable));
     units.push(hardware_unit());
-    units
+    units.into_iter().map(placed).collect()
+}
+
+/// A unit of the updater's, `name` and its `text`, its service placed in
+/// its layer's slice (decision 0152): the line after its `[Service]`
+/// header. A socket or a timer has none, and is as it was.
+fn placed((name, text): (String, String)) -> (String, String) {
+    let header = "\n[Service]\n";
+    let text = text.replacen(
+        header,
+        &format!("{header}{}\n", atomos_config::layers::placing(&name)),
+        1,
+    );
+    (name, text)
 }
 
 /// The unit each push's writer wants and starts after ([`CLOCK`]): chrony
@@ -402,7 +415,7 @@ pub(crate) fn check_falls_back() -> String {
 }
 
 /// What `atomos-init` lays over each unit of atomos's that stops the machine
-/// when it fails -- the vault's, the early key's -- where the boot is
+/// when it fails -- the early key's -- where the boot is
 /// counted ([`atomos_config::schema::update::ON_TRIAL`]).
 pub(crate) const ON_TRIAL: &str = "\
 # A version on trial (decision 0067): a unit that stops the machine when it
@@ -787,5 +800,23 @@ mod tests {
             format!("{}/root-hash", super::BOOTED),
             format!("/{}", atomos_init::slot::ROOT_HASH)
         );
+    }
+
+    #[test]
+    fn every_service_of_the_updater_s_is_the_agent_s_and_nothing_else_is_placed() {
+        for pushed in [true, false] {
+            for (name, text) in super::updater_units(pushed, true) {
+                let placed = text.matches("\nSlice=").count();
+                if name.ends_with(".service") {
+                    assert_eq!(placed, 1, "{name}:\n{text}");
+                    assert!(
+                        text.contains("\n[Service]\nSlice=base-agent.slice\n"),
+                        "{name}:\n{text}"
+                    );
+                } else {
+                    assert_eq!(placed, 0, "{name}:\n{text}");
+                }
+            }
+        }
     }
 }

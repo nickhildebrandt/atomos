@@ -62,6 +62,7 @@ After=getty@tty1.service systemd-user-sessions.service
 
 [Service]
 Type=notify
+Slice=workload.slice
 ExecStart=/usr/bin/env XDG_RUNTIME_DIR=/run/atomos-kiosk /usr/bin/weston --config=/etc/xdg/weston/weston.ini -- /usr/lib/chromium/chromium --kiosk --ozone-platform=wayland --no-first-run --no-default-browser-check --noerrdialogs --disable-background-networking --disable-component-update --disable-features=NetworkTimeServiceQuerying --password-store=basic https://intranet.example.com/lobby
 Restart=always
 User=kiosk

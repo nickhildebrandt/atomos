@@ -121,6 +121,7 @@ After=atomos-pool-import-backups.service
 
 [Service]
 Type=oneshot
+Slice=base-agent.slice
 RemainAfterExit=yes
 ExecStart=/usr/lib/atomos/delegate-the-backup hub backups
 Restart=no
@@ -173,6 +174,7 @@ After=network-online.target atomos-keyring.service atomos-backup-delegation.serv
 
 [Service]
 Type=simple
+Slice=base-agent.slice
 ExecStart=/usr/sbin/sshd -D -e -f /etc/atomos/backup/sshd_config
 Restart=on-failure
 User=atomos-backup
@@ -222,6 +224,7 @@ After=atomos-backup-delegation.service atomos-pool-import-backups.service networ
 
 [Service]
 Type=oneshot
+Slice=base-agent.slice
 ExecStart=/usr/lib/atomos/pull-a-backup files
 Restart=no
 User=atomos-receive-1
@@ -281,6 +284,7 @@ After=atomos-backup-delegation.service
 
 [Service]
 Type=oneshot
+Slice=base-agent.slice
 ExecStart=/usr/lib/atomos/thin-the-backups
 Restart=no
 User=atomos-thin

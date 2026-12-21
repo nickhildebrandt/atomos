@@ -19,6 +19,12 @@ Q-123 · **Plan:** [the vault at boot](../planning/the-vault-at-boot.md), piece 
 > alarm; this replaces the `FailureAction=halt` below, and the degraded
 > mode is held stable by claims and breakers in QEMU. The unit and its
 > confinement stand.
+>
+> **Superseded in part 2026-12-20** ([decision 0152](0152-layer-isolation.md),
+> roadmap M7.34, Q-499): the halt goes, on every machine. A vault that does
+> not open fails its unit, what needs a secret does not start, and the rest
+> of the machine runs on; a version on trial falls back. The keyring is
+> ordered before nothing, the network least of all.
 
 ## Context
 

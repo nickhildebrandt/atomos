@@ -54,10 +54,10 @@ use atomos_testkit::timeout::Timeout;
 
 use acceptance::atomos_test::{
     DIALLING_CONFIGURATION, FIREWALL_ANSWERS, KEPT_TESTS, LOSES_ITS_POWER, TESTED_CONFIGURATION,
-    atomos_test_run, atomos_test_told, broke_as_it_should, broken_and_mended, declined_for,
-    held_when_first_told, hung_up, its_mounts_held, names_in, provider_saw, release_tier,
-    tested_elsewhere_it_places_nothing, the_prober_held_its_own_claims,
-    zfs_loaded_under_secure_boot,
+    THE_FLAGSHIP_ATTACKS, THE_FLAGSHIP_BREAKS, atomos_test_run, atomos_test_told,
+    broke_as_it_should, broken_and_mended, declined_for, held_when_first_told, hung_up,
+    its_mounts_held, names_in, provider_saw, release_tier, tested_elsewhere_it_places_nothing,
+    the_prober_held_its_own_claims, zfs_loaded_under_secure_boot,
 };
 use acceptance::booted::{
     NOT_BUILT_YET, beside_its_own, every_claim_it_makes_about_itself, it_handed_over,
@@ -745,6 +745,10 @@ fn a_machine_joins_its_wlan_through_an_access_point_the_test_stands_for() {
             "dns",
             "--unbroken",
             FIREWALL_ANSWERS,
+            "--unbroken",
+            THE_FLAGSHIP_BREAKS,
+            "--leave-out",
+            THE_FLAGSHIP_ATTACKS,
         ],
         &[PASSPHRASE],
     );
@@ -1196,7 +1200,9 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     for claim in [
         "vault:held_open/passphrase",
         "vault:opened_by/passphrase",
-        "vault:not_opened_halts/passphrase",
+        "vault:not_opened_stops_itself/passphrase",
+        "vault:not_opened_falls_back/passphrase",
+        "vault:network_never_waits/passphrase",
     ] {
         assert!(
             reported(&said)
@@ -1958,7 +1964,19 @@ fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
         let (said, passed) = atomos_test_told(
             &configuration,
             &at,
-            &[&["--yes", "--unbroken", FIREWALL_ANSWERS], disturbed].concat(),
+            &[
+                &[
+                    "--yes",
+                    "--unbroken",
+                    FIREWALL_ANSWERS,
+                    "--unbroken",
+                    THE_FLAGSHIP_BREAKS,
+                    "--leave-out",
+                    THE_FLAGSHIP_ATTACKS,
+                ],
+                disturbed,
+            ]
+            .concat(),
             &[PASSPHRASE],
         );
         assert!(passed, "{unlock}: the claims did not all hold:\n{said}");
@@ -2138,6 +2156,10 @@ fn atomos_test_stands_a_provider_in_front_of_a_network_the_image_dials() {
             "disturbing",
             "--unbroken",
             FIREWALL_ANSWERS,
+            "--unbroken",
+            THE_FLAGSHIP_BREAKS,
+            "--leave-out",
+            THE_FLAGSHIP_ATTACKS,
         ],
         &[PASSPHRASE],
     );

@@ -1945,14 +1945,14 @@ check_hardening() {
     # file of it writes units.
     local writer="crates/atomos-modules/src/systemd/mod.rs" writers="crates/atomos-modules/src/systemd/"
     # The others: the keyring's units and the updater's, which the build
-    # writes -- the updater's in a file of their own -- because each is
+    # writes -- each in a file of their own -- because each is
     # root's and the unit module offers no root service (§12);
     # the test daemon's, in a test image's own layer, which the baseline would
     # stop from answering what it is asked; and the claims' breakers, which
     # lay a drop-in over a unit on a machine under test for a moment and take
     # it away again (Q-230), all of them written in one place -- no image
     # carries one.
-    local excepted=("crates/atomos-engine/src/build/mod.rs" "crates/atomos-engine/src/build/updater_units.rs" "crates/atomos-engine/src/deliver.rs" "crates/atomos-config/src/expectations/mod.rs")
+    local excepted=("crates/atomos-engine/src/build/vault.rs" "crates/atomos-engine/src/build/updater_units.rs" "crates/atomos-engine/src/deliver.rs" "crates/atomos-config/src/expectations/mod.rs")
     # What the baseline is, as a reader is told: the table on the unit module's
     # page. The code is held to it and it to the code, so a directive leaves
     # the baseline only in a diff that says so on the page as well.

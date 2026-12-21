@@ -724,6 +724,8 @@ impl Module for Firewall {
         // (Q-383).
         systemd::enable(build.image, UNIT, "multi-user.target")?;
         systemd::boot_critical(build.image, UNIT)?;
+        // The ruleset stands in the network's layer (decision 0152).
+        systemd::slices::place(build.image, UNIT)?;
 
         // And the network waits for it, and does not come up without it: a
         // ruleset that fails to load leaves the machine on no network, rather

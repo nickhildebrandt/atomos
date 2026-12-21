@@ -1,0 +1,82 @@
+== /etc/atomos/journal-recipients  file, 0644, 0:0
+# Written by atomos: whom the journal's verification key is escrowed to.
+# Changes here are replaced on the next build; change the configuration instead.
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBERERERERERERERERERERERERERERERERERERERERER
+== /etc/systemd/journald.conf.d/atomos.conf  file, 0644, 0:0
+# Written by atomos: journal.keep, and where the journal is kept.
+# Changes here are replaced on the next build; change the configuration instead.
+[Journal]
+# Kept on the pool data, in the dataset mounted here.
+Storage=persistent
+# Sealed (Q-439): verified with the key escrowed to the administrators,
+# and each epoch's seal written within the next.
+Seal=yes
+SyncIntervalSec=1m
+RuntimeMaxUse=64M
+Compress=yes
+MaxRetentionSec=90d
+== /etc/systemd/journald.conf.d/syslog.conf  file, 0644, 0:0
+# Written by atomos: an atomos machine has no syslog daemon.
+# Changes here are replaced on the next build; change the configuration instead.
+[Journal]
+# No syslog daemon to hand a line to: everything stays in the journal.
+# This file takes the place of Debian's of the same name.
+ForwardToSyslog=no
+== /etc/systemd/system/atomos-journal-seal.service  file, 0644, 0:0
+# Written by atomos: the atomos-journal-seal service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Make the journal's sealing key, and escrow the key that verifies it
+DefaultDependencies=no
+After=systemd-journald.service
+Before=systemd-journal-flush.service
+RequiresMountsFor=/var/log/journal /var/lib/atomos-journal-sealing
+ConditionPathExists=!/var/log/journal/%m/verification-key.vault
+
+[Service]
+Type=oneshot
+Slice=base-agent.slice
+StandardError=journal+console
+ExecStart=/bin/sh -c "set -o pipefail; directory=/var/log/journal/$$(cat /etc/machine-id) && mkdir -p \"$$directory\" && journalctl --setup-keys --force --interval=60s | /usr/lib/atomos/atomos-keyring escrow /etc/atomos/journal-recipients \"$$directory\" /var/lib/atomos-journal-sealing"
+Restart=no
+# As root (§12b): this unit makes the journal's sealing key, which journald reads and nobody else may: root's, never a user's of the moment, whose uid the next service is given.
+User=root
+Group=root
+PrivatePIDs=yes
+ReadWritePaths=/var/log/journal /var/lib/atomos-journal-sealing
+TimeoutStartSec=2min
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+# Excepted from the baseline (§12, §5a): this unit makes the journal's key pair once, at the machine's first start, and therefore has ProcSubset lifted, because journalctl --setup-keys reads the boot it is made in from /proc/sys/kernel/random/boot_id; it runs to its end, holds no socket, and /proc/sys stays read-only to it.
+X-AtomosWholeProc=a granted exception of CONTRIBUTING §15
+
+[Install]
+WantedBy=systemd-journal-flush.service
+== /etc/systemd/system/systemd-journal-flush.service.wants/atomos-journal-seal.service  link to ../atomos-journal-seal.service, 0777, 0:0

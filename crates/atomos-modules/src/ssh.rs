@@ -545,6 +545,8 @@ fn install_the_server(build: &mut Build<'_>, kept: bool) -> Result<(), Error> {
         keep_the_key(build.image)?;
     }
     systemd::enable(build.image, UNIT, "multi-user.target")?;
+    // The agent's way in, which stands in the base (decision 0152).
+    systemd::slices::place(build.image, UNIT)?;
     // The way its administrators reach the machine: a version without it is
     // one nobody mends from afar (Q-383).
     systemd::boot_critical(build.image, UNIT)

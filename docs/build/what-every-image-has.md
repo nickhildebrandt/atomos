@@ -65,6 +65,7 @@ is found by name meanwhile (Q-232).
 | `/etc/smartd.conf`, `/etc/default/smartmontools` | What `smartd` watches and when each disk tests itself, and that it keeps waiting where there is no disk | [`health`](../modules/health.md) |
 | `/etc/systemd/zram-generator.conf` | Half the memory as compressed swap, zstd | [`memory`](../modules/memory.md) |
 | `/etc/systemd/system/user.slice.d/20-atomos-logins.conf`, `/etc/systemd/system/session-.scope.d/20-atomos-login.conf` | Every login together holds a quarter of the memory and each a fifth, none of it in swap (Q-229) | [`memory`](../modules/memory.md) |
+| `/etc/systemd/system/base.slice`, `/etc/systemd/system/workload.slice` | The base's slice, under which every base layer's slice is, and the workload's, bounded in its processes, and each's share of a busy processor; `atomos-init` lays the base's floor of memory and the workload's bounds of memory and swap over them at every start, under `/run` | [`layers`](../modules/layers.md) |
 | `/usr/share/pam-configs/atomos-logins`, `/etc/security/namespace.conf` | `pam_namespace` in every login's session, and a `/tmp`, `/var/tmp` and `/dev/shm` of each login's own, a tenth of the memory each | [`memory`](../modules/memory.md) |
 | `/etc/systemd/journald.conf.d/` `syslog.conf`, `atomos.conf` | Everything in the journal, kept where and as long as decided | [`journal`](../modules/journal.md) |
 | `/etc/default/keyboard`, `/etc/vconsole.conf` | The keymap — `us` unless `keyboard` says | [`keyboard`](../modules/keyboard.md) |

@@ -1,40 +1,40 @@
 v0 target=vm networks:uplink=none networks:served=one networks:wifi=none dyndns=none vault=passphrase pools=none journal=recommended time=recommended dns=default users and ssh=none services=none kiosk=none hardware=none proprietary=recommended wireguard=none firewall=closed identity=recommended packages=none tests=none
-  built: 24 steps, 208 claims, warns: instance-root-not-made, state-in-memory
+  built: 25 steps, 219 claims, warns: instance-root-not-made, state-in-memory
 v1 target=vm networks:uplink=dhcp networks:served=none networks:wifi=joined dyndns=kept vault=hypervisor pools=one disk journal=kept time=servers dns=upstream users and ssh=a user services=a service kiosk=console hardware=audio proprietary=left out wireguard=a network of its own firewall=out identity=written packages=two tests=a port
-  built: 38 steps, 390 claims, warns: pool-without-integrity (acknowledged), proprietary-left-out (acknowledged), instance-root-not-made, unbuilt-journal-sealing
+  built: 39 steps, 402 claims, warns: pool-without-integrity (acknowledged), proprietary-left-out (acknowledged), instance-root-not-made, unbuilt-journal-sealing
 v2 target=vm networks:uplink=pppoe networks:served=two networks:wifi=none dyndns=kept vault=passphrase pools=one disk journal=recommended time=servers dns=unchecked users and ssh=ssh services=none kiosk=console hardware=graphics proprietary=recommended wireguard=a network of its own firewall=closed identity=written packages=none tests=a port
-  built: 39 steps, 391 claims, warns: pool-without-integrity (acknowledged), dns-without-dnssec (acknowledged), instance-root-not-made, unbuilt-journal-sealing
+  built: 40 steps, 403 claims, warns: pool-without-integrity (acknowledged), dns-without-dnssec (acknowledged), instance-root-not-made, unbuilt-journal-sealing
 v3 target=installation networks:uplink=none networks:served=none networks:wifi=none dyndns=none vault=tpm pools=two disks journal=kept time=recommended dns=default users and ssh=ssh services=a service kiosk=none hardware=graphics proprietary=left out wireguard=none firewall=out identity=recommended packages=two tests=none
-  built: 35 steps, 295 claims, warns: proprietary-left-out (acknowledged), unbuilt-vault-at-boot, unbuilt-ssh-host-key, unbuilt-journal-sealing
+  built: 36 steps, 305 claims, warns: proprietary-left-out (acknowledged), unbuilt-vault-at-boot, unbuilt-ssh-host-key, unbuilt-journal-sealing
 v4 target=installation networks:uplink=dhcp networks:served=one networks:wifi=joined dyndns=none vault=passphrase pools=two disks journal=recommended time=servers dns=upstream users and ssh=none services=none kiosk=console hardware=audio proprietary=recommended wireguard=none firewall=closed identity=recommended packages=two tests=a port
-  built: 31 steps, 325 claims, warns: instance-root-not-made, unbuilt-journal-sealing
+  built: 32 steps, 337 claims, warns: instance-root-not-made, unbuilt-journal-sealing
 v5 target=installation networks:uplink=pppoe networks:served=one networks:wifi=joined dyndns=kept vault=tpm pools=none journal=kept time=recommended dns=unchecked users and ssh=a user services=a service kiosk=none hardware=none proprietary=left out wireguard=a network of its own firewall=closed identity=written packages=none tests=none
-  built: 31 steps, 310 claims, warns: proprietary-left-out (acknowledged), dns-without-dnssec (acknowledged), state-in-memory, unbuilt-vault-at-boot
+  built: 32 steps, 319 claims, warns: proprietary-left-out (acknowledged), dns-without-dnssec (acknowledged), state-in-memory, unbuilt-vault-at-boot
 v6 target=installation networks:uplink=none networks:served=two networks:wifi=joined dyndns=none vault=tpm pools=one disk journal=recommended time=recommended dns=default users and ssh=a user services=none kiosk=console hardware=audio proprietary=left out wireguard=none firewall=out identity=written packages=none tests=none
-  built: 32 steps, 347 claims, warns: pool-without-integrity (acknowledged), proprietary-left-out (acknowledged), unbuilt-vault-at-boot, unbuilt-journal-sealing
+  built: 33 steps, 357 claims, warns: pool-without-integrity (acknowledged), proprietary-left-out (acknowledged), unbuilt-vault-at-boot, unbuilt-journal-sealing
 v7 target=vm networks:uplink=dhcp networks:served=two networks:wifi=none dyndns=none vault=hypervisor pools=none journal=recommended time=recommended dns=upstream users and ssh=ssh services=a service kiosk=none hardware=none proprietary=recommended wireguard=none firewall=out identity=recommended packages=none tests=a port
-  built: 32 steps, 303 claims, warns: instance-root-not-made, state-in-memory
+  built: 33 steps, 314 claims, warns: instance-root-not-made, state-in-memory
 v8 target=vm networks:uplink=pppoe networks:served=none networks:wifi=none dyndns=none vault=passphrase pools=none journal=recommended time=servers dns=default users and ssh=none services=a service kiosk=none hardware=audio proprietary=left out wireguard=a network of its own firewall=out identity=recommended packages=two tests=none
-  built: 31 steps, 298 claims, warns: proprietary-left-out (acknowledged), instance-root-not-made, state-in-memory
+  built: 32 steps, 309 claims, warns: proprietary-left-out (acknowledged), instance-root-not-made, state-in-memory
 v9 target=vm networks:uplink=none networks:served=one networks:wifi=joined dyndns=kept vault=hypervisor pools=one disk journal=recommended time=servers dns=default users and ssh=none services=none kiosk=none hardware=graphics proprietary=recommended wireguard=none firewall=closed identity=recommended packages=none tests=a port
-  built: 30 steps, 320 claims, warns: pool-without-integrity (acknowledged), instance-root-not-made, unbuilt-journal-sealing
+  built: 31 steps, 332 claims, warns: pool-without-integrity (acknowledged), instance-root-not-made, unbuilt-journal-sealing
 v10 target=installation networks:uplink=dhcp networks:served=one networks:wifi=none dyndns=none vault=tpm pools=none journal=recommended time=servers dns=default users and ssh=none services=none kiosk=console hardware=none proprietary=recommended wireguard=none firewall=closed identity=written packages=two tests=none
-  built: 28 steps, 249 claims, warns: state-in-memory, unbuilt-vault-at-boot
+  built: 29 steps, 258 claims, warns: state-in-memory, unbuilt-vault-at-boot
 v11 target=vm networks:uplink=pppoe networks:served=one networks:wifi=none dyndns=none vault=hypervisor pools=none journal=recommended time=recommended dns=upstream users and ssh=none services=none kiosk=none hardware=graphics proprietary=recommended wireguard=none firewall=closed identity=recommended packages=none tests=none
-  built: 26 steps, 251 claims, warns: instance-root-not-made, state-in-memory
+  built: 27 steps, 262 claims, warns: instance-root-not-made, state-in-memory
 v12 target=installation networks:uplink=pppoe networks:served=two networks:wifi=none dyndns=kept vault=passphrase pools=two disks journal=kept time=recommended dns=unchecked users and ssh=none services=none kiosk=none hardware=none proprietary=recommended wireguard=none firewall=out identity=recommended packages=two tests=none
-  built: 31 steps, 335 claims, warns: dns-without-dnssec (acknowledged), instance-root-not-made, unbuilt-journal-sealing
+  built: 32 steps, 347 claims, warns: dns-without-dnssec (acknowledged), instance-root-not-made, unbuilt-journal-sealing
 v13 target=vm networks:uplink=dhcp networks:served=none networks:wifi=none dyndns=none vault=hypervisor pools=one disk journal=recommended time=recommended dns=unchecked users and ssh=none services=none kiosk=none hardware=none proprietary=recommended wireguard=none firewall=closed identity=recommended packages=none tests=none
-  built: 27 steps, 279 claims, warns: pool-without-integrity (acknowledged), dns-without-dnssec (acknowledged), instance-root-not-made, unbuilt-journal-sealing
+  built: 28 steps, 291 claims, warns: pool-without-integrity (acknowledged), dns-without-dnssec (acknowledged), instance-root-not-made, unbuilt-journal-sealing
 v14 target=installation networks:uplink=dhcp networks:served=one networks:wifi=none dyndns=none vault=tpm pools=none journal=recommended time=recommended dns=upstream users and ssh=none services=none kiosk=none hardware=none proprietary=recommended wireguard=none firewall=closed identity=recommended packages=none tests=a port
-  built: 25 steps, 235 claims, warns: state-in-memory, unbuilt-vault-at-boot
+  built: 26 steps, 244 claims, warns: state-in-memory, unbuilt-vault-at-boot
 v15 target=vm networks:uplink=dhcp networks:served=one networks:wifi=joined dyndns=none vault=passphrase pools=none journal=recommended time=recommended dns=unchecked users and ssh=ssh services=none kiosk=none hardware=audio proprietary=recommended wireguard=none firewall=out identity=recommended packages=none tests=none
-  built: 30 steps, 292 claims, warns: dns-without-dnssec (acknowledged), instance-root-not-made, state-in-memory
+  built: 31 steps, 303 claims, warns: dns-without-dnssec (acknowledged), instance-root-not-made, state-in-memory
 v16 target=installation networks:uplink=dhcp networks:served=one networks:wifi=none dyndns=none vault=passphrase pools=two disks journal=recommended time=recommended dns=default users and ssh=a user services=none kiosk=none hardware=graphics proprietary=recommended wireguard=a network of its own firewall=closed identity=recommended packages=none tests=none
-  built: 31 steps, 316 claims, warns: instance-root-not-made, unbuilt-journal-sealing
+  built: 32 steps, 328 claims, warns: instance-root-not-made, unbuilt-journal-sealing
 v17 target=vm networks:uplink=none networks:served=one networks:wifi=none dyndns=none vault=passphrase pools=none journal=recommended time=recommended dns=default users and ssh=none services=none kiosk=none hardware=none proprietary=recommended wireguard=a network of its own firewall=closed identity=recommended packages=none tests=none
-  built: 27 steps, 272 claims, warns: instance-root-not-made, state-in-memory
+  built: 28 steps, 283 claims, warns: instance-root-not-made, state-in-memory
 v18 target=installation networks:uplink=none networks:served=one networks:wifi=none dyndns=none vault=passphrase pools=two disks journal=recommended time=recommended dns=default users and ssh=none services=none kiosk=none hardware=none proprietary=recommended wireguard=none firewall=closed identity=written packages=none tests=none
-  built: 26 steps, 244 claims, warns: instance-root-not-made, unbuilt-journal-sealing
+  built: 27 steps, 256 claims, warns: instance-root-not-made, unbuilt-journal-sealing
 v19 target=vm networks:uplink=none networks:served=none networks:wifi=none dyndns=none vault=passphrase pools=none journal=recommended time=recommended dns=default users and ssh=none services=none kiosk=none hardware=none proprietary=recommended wireguard=none firewall=closed identity=written packages=none tests=none
-  built: 18 steps, 144 claims, no warning
+  built: 19 steps, 153 claims, no warning
