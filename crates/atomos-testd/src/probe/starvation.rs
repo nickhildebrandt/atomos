@@ -571,6 +571,7 @@ mod tests {
     use atomos_dhcp::message::{self, Kind, Message};
     use atomos_dhcp::option;
     use atomos_syscall::net::AddressFamily;
+    use atomos_testd::segment::SYN_LENGTH;
 
     use super::super::tests::standing;
     use super::super::{Address, Internet, Network, Side, Stand};
@@ -1092,55 +1093,102 @@ mod tests {
         out
     }
 
+    /// A client on the loopback, connected to the flood's socket, answering
+    /// it until it is ended ([`client_answering`]).
+    struct Answering {
+        /// Where the client is: the card the flood learns.
+        at: std::net::SocketAddr,
+        /// Set to end the client.
+        ending: std::sync::Arc<std::sync::atomic::AtomicBool>,
+        /// The client, which says how many answers it sent.
+        client: std::thread::JoinHandle<u64>,
+    }
+
+    impl Answering {
+        /// The client ended, and how many answers it sent. It is ended
+        /// before the flood's socket closes, so that no answer of its is
+        /// sent to a port that may be another socket's by then.
+        fn ended(self) -> u64 {
+            self.ending
+                .store(true, std::sync::atomic::Ordering::Release);
+            self.client.join().expect("the client")
+        }
+    }
+
     /// A client on the loopback that sends its discovery to `flood`, then
     /// answers every discovery it is sent with an offer of the same
-    /// transaction and every request with an acknowledgement, for
-    /// `answering`.
-    fn client_answering(
-        flood: std::net::SocketAddr,
-        answering: Duration,
-    ) -> std::thread::JoinHandle<u64> {
+    /// transaction and every request with an acknowledgement, until it is
+    /// ended. It is connected to `flood`, so that the kernel hands it the
+    /// flood's datagrams alone: unconnected, it was handed a 60-byte SYN
+    /// that another test's flood sent to a port nobody held, which the
+    /// kernel had given this client, and the client failed on it (stage 2,
+    /// 2026-12-21: "index 284 of 60").
+    fn client_answering(flood: std::net::SocketAddr) -> Answering {
         let client = loopback();
+        client.connect(flood).expect("connected to the flood");
         client
-            .send_to(&discovery([0x02; 6], 1), flood)
+            .send(&discovery([0x02; 6], 1))
             .expect("the client's discovery");
         // What is no server's answer, which the flood passes over.
-        client.send_to(b"no answer", flood).expect("sent");
+        client.send(b"no answer").expect("sent");
         client.set_nonblocking(true).expect("not blocking");
-        std::thread::spawn(move || {
-            let until = std::time::Instant::now() + answering;
+        let at = client.local_addr().expect("its address");
+        let ending = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let told = std::sync::Arc::clone(&ending);
+        let client = std::thread::spawn(move || {
             let mut answered = 0;
             let mut frame = [0_u8; 1_500];
-            while std::time::Instant::now() < until {
+            while !told.load(std::sync::atomic::Ordering::Acquire) {
                 let Ok(length) = client.recv(&mut frame) else {
                     std::thread::sleep(Duration::from_millis(5));
                     continue;
                 };
                 let reply = answer_of(&frame[..length]);
-                answered += u64::from(client.send_to(&reply, flood).is_ok());
+                answered += u64::from(client.send(&reply).is_ok());
             }
             answered
-        })
+        });
+        Answering { at, ending, client }
     }
 
     #[test]
     fn a_flood_is_sent_to_the_client_s_card_and_its_offers_taken() {
-        let socket = loopback();
-        let at = socket.local_addr().expect("its address");
-        let answering = client_answering(at, Duration::from_millis(400));
-        let came = flooded(
-            &OwnedFd::from(socket),
-            std::io::repeat(0x5a),
-            &SHORT,
-            Flood::MadeUp,
-        )
-        .expect("a flood");
-        let answered = answering.join().expect("the client");
+        let socket = OwnedFd::from(loopback());
+        let at = local(&socket);
+        let answering = client_answering(at);
+        let came = flooded(&socket, std::io::repeat(0x5a), &SHORT, Flood::MadeUp).expect("a flood");
+        let answered = answering.ended();
+        drop(socket);
         assert!(came.sent > 0 && came.sent % 2 == 0, "{came:?}");
         assert!(
             came.offers > 0 && came.leases > 0 && came.offers + came.leases <= answered,
             "{came:?}, {answered}"
         );
+    }
+
+    #[test]
+    fn the_flood_s_client_hears_the_flood_alone() {
+        // A datagram of somebody else's sent to the client's port -- a
+        // forged SYN, sixty bytes, as another test's flood sent one to a
+        // port nobody held -- never reaches the client, which reads all it
+        // is handed as the flood's.
+        let socket = OwnedFd::from(loopback());
+        let answering = client_answering(local(&socket));
+        let stranger = loopback();
+        stranger
+            .send_to(&[0x45; SYN_LENGTH], answering.at)
+            .expect("sent");
+        let came = flooded(&socket, std::io::repeat(0x5a), &SHORT, Flood::MadeUp).expect("a flood");
+        let answered = answering.ended();
+        drop(socket);
+        assert!(came.offers > 0 && answered > 0, "{came:?}, {answered}");
+    }
+
+    /// The address of the loopback's socket `socket`.
+    fn local(socket: &OwnedFd) -> std::net::SocketAddr {
+        std::net::UdpSocket::from(socket.try_clone().expect("a second descriptor"))
+            .local_addr()
+            .expect("its address")
     }
 
     #[test]
@@ -1187,18 +1235,17 @@ mod tests {
 
     #[test]
     fn the_flood_said_is_its_counts_and_a_flood_that_failed_says_why() {
-        let socket = loopback();
-        let at = socket.local_addr().expect("its address");
-        let answering = client_answering(at, Duration::from_millis(400));
+        // The flood is handed a second descriptor of the socket, and the
+        // test keeps the first until its client has ended: the port is the
+        // test's for as long as the client answers at it.
+        let socket = OwnedFd::from(loopback());
+        let answering = client_answering(local(&socket));
         assert_eq!(
-            flood_discoveries(
-                &["made-up".to_owned()],
-                || Ok(OwnedFd::from(socket)),
-                &SHORT
-            ),
+            flood_discoveries(&["made-up".to_owned()], || socket.try_clone(), &SHORT),
             ExitCode::SUCCESS
         );
-        answering.join().expect("the client");
+        answering.ended();
+        drop(socket);
         let silent = loopback();
         let unseen = Starvation {
             awaited: Duration::from_millis(50),

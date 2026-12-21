@@ -234,14 +234,22 @@ mod tests {
     #[test]
     fn a_failed_result_is_the_errno_the_call_set() {
         // The number is read from the thread right after the call; here
-        // a failed call sets it, and each conversion reads it.
-        let _ = std::fs::metadata("/nonexistent/atomos-syscall");
+        // a failed call sets it, and each conversion reads it -- the C
+        // library's call, after which nothing runs: the standard library's
+        // `metadata` asks the kernel whether `statx` is there, with null
+        // pointers, after the first of its failures in a process, which
+        // leaves EFAULT behind in the thread that met it (the flake hunt,
+        // 2026-12-21).
+        let failed = || {
+            let _ = super::fs::statfs(c"/nonexistent/atomos-syscall");
+        };
+        failed();
         assert_eq!(checked(-1), Err(Errno::NOENT));
         assert_eq!(checked(3), Ok(3));
-        let _ = std::fs::metadata("/nonexistent/atomos-syscall");
+        failed();
         assert_eq!(counted(-1), Err(Errno::NOENT));
         assert_eq!(counted(7), Ok(7));
-        let _ = std::fs::metadata("/nonexistent/atomos-syscall");
+        failed();
         assert_eq!(checked_long(-1), Err(Errno::NOENT));
         // A descriptor number no `int` holds is no descriptor.
         assert_eq!(

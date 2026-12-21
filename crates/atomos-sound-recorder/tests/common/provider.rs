@@ -12,7 +12,7 @@
 //! is plugged in for the next test.
 
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use gstreamer::prelude::*;
 
@@ -69,9 +69,27 @@ static PLUGGED: Mutex<Vec<Plugged>> = Mutex::new(Vec::new());
 /// reach does.
 static REFUSING: AtomicBool = AtomicBool::new(false);
 
+/// How often the provider refused to start.
+static REFUSALS: AtomicUsize = AtomicUsize::new(0);
+
 /// Makes the provider refuse to start, or start again.
 pub(crate) fn refuse(refusing: bool) {
     REFUSING.store(refusing, Ordering::SeqCst);
+}
+
+/// Whether the provider is started -- by a test before, whose
+/// microphones let it go as their start comes back, which a loaded
+/// machine may not have done yet.
+pub(crate) fn started() -> bool {
+    registered();
+    gstreamer::DeviceProviderFactory::by_name(NAME).is_some_and(|provider| provider.is_started())
+}
+
+/// How often the provider has refused to start: a test that makes it
+/// refuse waits for the refusal before it lets the provider start again,
+/// as the start comes on a thread of its own, whenever that runs.
+pub(crate) fn refusals() -> usize {
+    REFUSALS.load(Ordering::SeqCst)
 }
 
 /// Registers the provider, once a process, `GStreamer` started.
@@ -211,6 +229,7 @@ mod imp {
         /// `stop` of its own could not take again.
         fn start(&self) -> Result<(), gstreamer::LoggableError> {
             if super::REFUSING.load(std::sync::atomic::Ordering::SeqCst) {
+                super::REFUSALS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 return Err(gstreamer::loggable_error!(
                     gstreamer::CAT_RUST,
                     "no sound server answers"

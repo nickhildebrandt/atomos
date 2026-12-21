@@ -4,9 +4,13 @@
 # not send them -- a forged source, flags no stack sends:
 #
 #   synack <source> <target> <port> [sport]  one SYN; the answer's flags, window and scale
-#   flood <target> <port> <count> <ready> SYNs from forged sources, at least <count>
+#   flood <target> <port> <count> <ready> [<source> <sport> <answered>]
+#                                        SYNs from forged sources, at least <count>
 #                                        and on until SIGTERM; `flooding` written
-#                                        to <ready> once a thousand are out
+#                                        to <ready> once a thousand are out --
+#                                        and then, where a source is named, one
+#                                        SYN from it, whose answer is written to
+#                                        <answered> as `synack` says it
 #   connect <target> <port> <times>      a client connecting, 0.3 s apart
 #   options <target> <port>              one connection; the options it agreed
 #   connect-from <source> <target> <port> one connection from that address
@@ -69,6 +73,27 @@ def raw():
 a = lambda text: socket.inet_aton(text)
 what = sys.argv[1]
 
+def answer(packet, port, sport):
+    """The answer `packet` is from <port> to <sport>, as `synack` says it,
+    or None where it is another's."""
+    segment = packet[(packet[0] & 15) * 4:]
+    source, destination, _, _, offset, flags, window = struct.unpack("!HHIIBBH", segment[:16])
+    if (source, destination) != (port, sport):
+        return None
+    options, scale, at = segment[20:(offset >> 4) * 4], "-", 0
+    while at < len(options):
+        kind = options[at]
+        if kind == 0:
+            break
+        if kind == 1:
+            at += 1
+            continue
+        if kind == 3:
+            scale = options[at + 2]
+        at += options[at + 1]
+    return "synack: flags %#x window %d scale %s" % (flags, window, scale)
+
+
 if what == "synack":
     source, target, port = sys.argv[2], sys.argv[3], int(sys.argv[4])
     sport = int(sys.argv[5]) if len(sys.argv) > 5 else 40000
@@ -78,24 +103,10 @@ if what == "synack":
                  (target, 0))
     try:
         while True:
-            packet = listening.recv(2048)
-            segment = packet[(packet[0] & 15) * 4:]
-            sport, dport, _, _, offset, flags, window = struct.unpack("!HHIIBBH", segment[:16])
-            if (sport, dport) != (port, int(sys.argv[5]) if len(sys.argv) > 5 else 40000):
-                continue
-            options, scale, at = segment[20:(offset >> 4) * 4], "-", 0
-            while at < len(options):
-                kind = options[at]
-                if kind == 0:
-                    break
-                if kind == 1:
-                    at += 1
-                    continue
-                if kind == 3:
-                    scale = options[at + 2]
-                at += options[at + 1]
-            print("synack: flags %#x window %d scale %s" % (flags, window, scale))
-            break
+            said = answer(listening.recv(2048), port, sport)
+            if said is not None:
+                print(said)
+                break
     except socket.timeout:
         print("synack: none")
 elif what == "flood":
@@ -104,12 +115,31 @@ elif what == "flood":
     # flood" may then be asked after it (stage 3 at 758cedc9). So the flood
     # says when it is past any threshold, and lasts until it is stopped:
     # whatever is asked between the two meets it, however slow the machine.
+    #
+    # A SYN asked "under the flood" is sent by the flood itself, right
+    # after the thousandth: the threshold is a token bucket, which a pause
+    # of the flood's of 15 ms fills again, and a SYN sent by another
+    # process meets the flood only where the scheduler ran both together --
+    # on a loaded machine the listener answered it itself, as below any
+    # threshold (the flake hunt, 2026-12-21: 12 of 24 runs, eight at once
+    # on four processors). Its answer is heard between the flood's SYNs.
+    # What is left is narrower, not gone: this process taken off its
+    # processor for more than 15 ms between the thousandth SYN and the
+    # probe refills the bucket all the same, and the probe is answered as
+    # below the threshold. No run of the hunt met it (0 of 80, eight at
+    # once on four processors); a failure of that kind names it.
     target, port, count, ready = sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5]
+    probe = sys.argv[6:9]
     stopped = []
     signal.signal(signal.SIGTERM, lambda *_: stopped.append(True))
     sending, destination = raw(), a(target)
+    hearing = None
+    if probe:
+        hearing = socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_TCP)
+        hearing.setblocking(False)
+    asked, said_it = None, False
     sent, deadline = 0, time.monotonic() + 60
-    while (sent < count or not stopped) and time.monotonic() < deadline:
+    while (sent < count or not stopped or (probe and not said_it)) and time.monotonic() < deadline:
         # Globally reachable sources only, so that it is the proxy that
         # stands between them and the table, not the filters before it.
         source = struct.pack("!I", random.randrange(0x0B000000, 0x64000000))
@@ -117,8 +147,25 @@ elif what == "flood":
                        (target, 0))
         sent += 1
         if sent == 1000:
+            if probe:
+                sending.sendto(tcp(a(probe[0]), destination, int(probe[1]), port, 0x02,
+                                   LINUX_SYN_OPTIONS), (target, 0))
+                asked = time.monotonic()
             with open(ready, "w") as said:
                 said.write("flooding\n")
+        if asked is not None and not said_it:
+            heard = None
+            try:
+                while heard is None:
+                    heard = answer(hearing.recv(2048), port, int(probe[1]))
+            except BlockingIOError:
+                pass
+            if heard is None and time.monotonic() - asked > 3:
+                heard = "synack: none"
+            if heard is not None:
+                with open(probe[2], "w") as said:
+                    said.write(heard + "\n")
+                said_it = True
 elif what == "connect":
     target, port, times = sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
     made = 0

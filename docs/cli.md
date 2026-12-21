@@ -569,6 +569,7 @@ warning[unbuilt-network-sockets]: networks is not built yet: a network without `
 warning[unbuilt-vault-at-boot]: vault: references is not built yet: the vault is not opened at boot: a TPM opens what the installer seals to it, and the installer is not built -- until then the clock is served over plain NTP, not NTS, as the internal CA's root is not read
 warning[unbuilt-ssh-host-key]: ssh: host key is not built yet: it is kept in the vault, which is not opened at boot: a TPM opens what the installer seals to it, and the installer is not built -- until then the machine makes a new host key at every boot
 warning[unbuilt-journal-sealing]: journal: sealing is not built yet: the verification key is escrowed by the keyring, which an image carries with a vault opened at boot -- until then the journal is kept unsealed
+...
 ```
 
 **Decisions** are everything the configuration implies without saying so — a

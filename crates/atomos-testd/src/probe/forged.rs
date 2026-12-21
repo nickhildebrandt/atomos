@@ -1027,7 +1027,9 @@ mod tests {
     use std::process::ExitCode;
     use std::time::Duration;
 
+    use atomos_cryptography::tls::Uninterrupted;
     use atomos_testd::segment::{self, ACK, RST, SYN, Segment};
+    use atomos_testkit::timeout::Timeout;
 
     use super::super::tests::standing;
     use super::super::{Address, Internet, Network, Prober, Side, Stand};
@@ -2011,6 +2013,60 @@ mod tests {
         (listener, at)
     }
 
+    /// A machine on the loopback that a flood is sent to: a port listened
+    /// on, for the flood's client, and the same port's datagrams held, for
+    /// its SYNs -- which a socket of the loopback's, standing in for a raw
+    /// one, sends as datagrams to the port the client connects to. A port's
+    /// datagrams nobody holds are another socket's as soon as the kernel
+    /// gives it the port: a test's client of this binary was handed such a
+    /// SYN and failed on it (stage 2, 2026-12-21: "index 284 of 60"). The
+    /// datagrams' socket is bound first, at a port the kernel chooses, and
+    /// the listener at the same number; where that port is a TCP socket's
+    /// already, both are given up unused and another is drawn.
+    fn machine() -> (TcpListener, UdpSocket, SocketAddrV4) {
+        let mut taken = Vec::new();
+        for _ in 0..MACHINE_ATTEMPTS {
+            let (datagrams, at) = datagrams();
+            match TcpListener::bind(at) {
+                Ok(listener) => return (listener, datagrams, at),
+                Err(error) if error.kind() == std::io::ErrorKind::AddrInUse => {
+                    taken.push(at.port());
+                }
+                Err(error) => panic!("listening at {at}: {}", atomos_journal::said(&error)),
+            }
+        }
+        panic!("every port the kernel gave a datagram socket was a TCP socket's: {taken:?}");
+    }
+
+    /// How many ports [`machine`] tries: each a port of the ephemeral range,
+    /// where a TCP socket of another's at the same number is rare.
+    const MACHINE_ATTEMPTS: usize = 16;
+
+    /// That `machine`'s datagrams' socket is handed a SYN for it: the
+    /// flood's SYNs reach the socket the test holds. What is none -- a
+    /// datagram of another test's, sent to a port it does not hold, which
+    /// may be this one's -- is passed over, all of it within an answer's
+    /// bound.
+    fn reached(datagrams: &UdpSocket, machine: SocketAddrV4) {
+        let mut datagram = [0_u8; 64];
+        let until = std::time::Instant::now() + Timeout::Answer.duration();
+        loop {
+            let left = until.saturating_duration_since(std::time::Instant::now());
+            assert!(
+                !left.is_zero(),
+                "no SYN for the machine within an answer's bound"
+            );
+            let length = Uninterrupted::new(datagrams, left)
+                .received(|socket| socket.recv(&mut datagram))
+                .expect("a SYN for the machine");
+            if segment::read(&datagram[..length])
+                .is_ok_and(|syn| syn.destination == machine && syn.flags == SYN)
+            {
+                return;
+            }
+        }
+    }
+
     /// A flood that sends one round of draws, while its client connects
     /// twice at once, and watches for nothing after it.
     const QUICK: Flood = Flood {
@@ -2080,7 +2136,7 @@ mod tests {
 
     #[test]
     fn what_answers_a_flood_is_counted_beside_it_and_a_failure_of_either_ends_it() {
-        let (listener, listening) = listening();
+        let (listener, machine_datagrams, listening) = machine();
         let (randomness, own, quick) = (drawn(), OWN, QUICK);
         let (sender, _) = datagrams();
         // What answers is counted from a socket of its own: what had come
@@ -2104,6 +2160,7 @@ mod tests {
         )
         .expect("flooded");
         assert_eq!((flooded.connected, flooded.sent), (2, 192));
+        reached(&machine_datagrams, listening);
         assert_eq!(
             flooded.answered,
             SynAcks {
@@ -2144,7 +2201,7 @@ mod tests {
             failed.map_err(|error| error.kind()),
             Err(std::io::ErrorKind::ConnectionRefused)
         );
-        drop((listener, refusing, third));
+        drop((listener, machine_datagrams, refusing, third));
     }
 
     #[test]
@@ -2315,8 +2372,8 @@ mod tests {
     #[test]
     fn flood_syns_floods_while_its_client_connects_and_says_how_it_is_called() {
         let failure = exit(ExitCode::FAILURE);
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let (listener, machine_datagrams, at) = machine();
+        let port = at.port();
         let quick = Flood {
             lasting: Duration::ZERO,
             rate: FLOOD.rate,
@@ -2330,6 +2387,7 @@ mod tests {
             exit(flood_syns(&flood, (loopback, loopback), &quick)),
             exit(ExitCode::SUCCESS)
         );
+        reached(&machine_datagrams, at);
         // Without either socket nothing is sent.
         assert_eq!(
             exit(flood_syns(&flood, (refused, loopback), &quick)),
@@ -2348,7 +2406,7 @@ mod tests {
             exit(flood_syns(&ownless, (loopback, loopback), &quick)),
             failure
         );
-        drop(listener);
+        drop((listener, machine_datagrams));
     }
 
     #[test]

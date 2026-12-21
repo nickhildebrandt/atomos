@@ -622,13 +622,8 @@ fn named(id: u32, database: &str, wanted: &str, path: &str, relation: &str) -> A
 /// `/etc/localtime` claim's to answer.
 fn in_this_zone(zone: &str) -> Answer {
     // The offset and the abbreviation, which together identify the zone's
-    // answer for this instant. Seconds are deliberately absent: the two runs
-    // are not simultaneous.
-    let format = "+%z %Z";
-    let (here, there) = (
-        Command::new("date").arg(format).output(),
-        Command::new("date").arg(format).env("TZ", zone).output(),
-    );
+    // answer for this instant.
+    let (here, there) = (dated(None).output(), dated(Some(zone)).output());
 
     let (Ok(here), Ok(there)) = (here, there) else {
         return Answer::Failed("date could not be run, so the zone is a guess".to_owned());
@@ -647,6 +642,22 @@ fn in_this_zone(zone: &str) -> Answer {
     Answer::Failed(format!(
         "this machine says {here:?} and {zone} is {there:?}"
     ))
+}
+
+/// `date` asked for the offset and the abbreviation of the zone `zone`
+/// names, or of the machine's own: `TZ` taken out of its environment, so
+/// that `/etc/localtime` answers whatever zone this program was started in
+/// -- a `TZ` of the caller's was taken for the machine's, and the claim
+/// failed in a test run under another zone (the flake hunt, 2026-12-21).
+fn dated(zone: Option<&str>) -> Command {
+    // Seconds are deliberately absent: the two runs are not simultaneous.
+    let mut date = Command::new("date");
+    date.arg("+%z %Z");
+    match zone {
+        Some(zone) => date.env("TZ", zone),
+        None => date.env_remove("TZ"),
+    };
+    date
 }
 
 /// Whether the machine runs with the ID `atomos-init` kept on the ESP it booted
@@ -2026,6 +2037,21 @@ mod tests {
             .expect("readable")
             .expect("the bundle's key is found");
         assert!(found.ends_with("site.pem"), "{found}");
+    }
+
+    #[test]
+    fn the_machine_s_zone_is_asked_without_the_caller_s() {
+        let named = |zone| {
+            super::dated(zone)
+                .get_envs()
+                .map(|(key, value)| (key.to_owned(), value.map(ToOwned::to_owned)))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(named(None), [("TZ".into(), None)]);
+        assert_eq!(
+            named(Some("Pacific/Kiritimati")),
+            [("TZ".into(), Some("Pacific/Kiritimati".into()))]
+        );
     }
 
     #[test]

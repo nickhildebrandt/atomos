@@ -73,6 +73,9 @@ pub struct SourceView {
     pub(super) padding_source: RefCell<Option<glib::SourceId>>,
     /// The pending jump to the cursor after the view is shown.
     pub(super) root_source: RefCell<Option<glib::SourceId>>,
+    /// Whether the view has been in a window: the jump is its first
+    /// window's alone.
+    pub(super) rooted: Cell<bool>,
 }
 
 impl Default for SourceView {
@@ -93,6 +96,7 @@ impl Default for SourceView {
             overscroll_source: RefCell::new(None),
             padding_source: RefCell::new(None),
             root_source: RefCell::new(None),
+            rooted: Cell::new(false),
         }
     }
 }
@@ -159,9 +163,14 @@ impl WidgetImpl for SourceView {
     fn root(&self) {
         self.parent_root();
         // Once the view is in a window, the cursor is scrolled into sight,
-        // after the window is laid out (upstream).
-        if let Some(source) = self.root_source.take() {
-            source.remove();
+        // after the window is laid out (upstream). In its first window
+        // alone: the window's layout moves the view at a breakpoint, which
+        // roots it again, and a jump then scrolled where the reader was --
+        // by as much as the line the new width wraps, as the jump came
+        // before GTK had laid the text out at that width or after (the
+        // flake hunt, 2026-12-21). A jump still pending stays.
+        if self.rooted.replace(true) {
+            return;
         }
         let source = glib::idle_add_local_full(
             glib::Priority::LOW,

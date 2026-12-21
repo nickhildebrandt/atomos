@@ -577,7 +577,6 @@ fn kept_for_a_test(root: &Path, image: &Path, name: &str) -> Result<Option<Vec<u
 #[cfg(test)]
 mod tests {
     use std::path::Path;
-    use std::time::Duration;
 
     use atomos_testkit::timeout::Timeout;
 
@@ -1397,29 +1396,62 @@ mod tests {
         let at = temporary.path();
         let lock = at.join("prober.lock");
         let first = taken(&lock, || panic!("nobody had it")).expect("taken");
+        // What the second says, in order: that it waits, once it found the
+        // lock held, and that it took it. The first lets go once the second
+        // said it waits -- an event, not a pause: a pause of 300 ms ran out
+        // before the second had asked, under four test threads a processor,
+        // and the second then took it without waiting (the flakes stage's
+        // first trial, 2026-12-21).
         let (told, heard) = std::sync::mpsc::channel();
         let second = std::thread::spawn({
             let lock = lock.clone();
             move || {
-                let waited = std::cell::Cell::new(false);
-                let held = taken(&lock, || waited.set(true)).expect("taken after the first");
-                told.send(()).expect("heard");
+                let waiting = told.clone();
+                let held = taken(&lock, move || waiting.send("waits").expect("heard"))
+                    .expect("taken after the first");
+                told.send("took").expect("heard");
                 drop(held);
-                waited.get()
             }
         });
-        assert!(
-            heard.recv_timeout(Duration::from_millis(300)).is_err(),
+        assert_eq!(
+            heard.recv_timeout(Timeout::Answer.duration()),
+            Ok("waits"),
+            "the second said it waits while the first held it"
+        );
+        // And it does wait: the kernel lists it blocked on the lock, and it
+        // has not taken it. A waiter's line names its process and the
+        // lock's inode; the device beside it is the file system's own, which
+        // is not the file's on Btrfs, so the process and the inode say it.
+        // Looked for a poll apart, leaving the processor to the waiter.
+        let inode =
+            std::os::unix::fs::MetadataExt::ino(&std::fs::metadata(&lock).expect("the lock"));
+        let (blocked, process) = (format!(":{inode} "), format!(" {} ", std::process::id()));
+        let until = std::time::Instant::now() + Timeout::Answer.duration();
+        while !std::fs::read_to_string("/proc/locks")
+            .expect("the kernel's locks")
+            .lines()
+            .any(|line| {
+                line.contains("-> FLOCK") && line.contains(&blocked) && line.contains(&process)
+            })
+        {
+            assert!(
+                std::time::Instant::now() < until,
+                "the second never blocked on the lock"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert_eq!(
+            heard.try_recv(),
+            Err(std::sync::mpsc::TryRecvError::Empty),
             "the second took it while the first held it"
         );
         drop(first);
-        heard
-            .recv_timeout(Timeout::Answer.duration())
-            .expect("the second took it once the first let go");
-        assert!(
-            second.join().expect("joined"),
-            "the second waited without saying so"
+        assert_eq!(
+            heard.recv_timeout(Timeout::Answer.duration()),
+            Ok("took"),
+            "the second took it once the first let go"
         );
+        second.join().expect("joined");
     }
 
     #[test]

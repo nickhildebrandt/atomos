@@ -1517,16 +1517,19 @@ fn gnu_tar_and_bsdtar_list_the_owners_the_writer_writes() {
         place.path(),
     );
     assert!(gnu.starts_with("-rw------- 3000000/4294967294 1 "), "{gnu}");
+    // The time in UTC, named: tar lists it in the zone it runs in, and the
+    // day 2^34 s is in UTC is the 29th of May west of UTC-1:53 (the flakes
+    // stage, 2026-12-21: its rounds at UTC-12 and UTC-3:30).
     let gnu = common::oracle::asked(
         &common::oracle::TAR,
-        &["--full-time", "-tvf", "owned.tar"],
+        &["--full-time", "--utc", "-tvf", "owned.tar"],
         place.path(),
     );
     assert!(
         gnu.contains("a-name-longer-than-thirty-one-bytes/staff"),
         "{gnu}"
     );
-    assert!(gnu.contains("2514-05-30"), "{gnu}");
+    assert!(gnu.contains("2514-05-30 01:53:04"), "{gnu}");
     let bsd = common::oracle::asked(
         &common::oracle::BSDTAR,
         &["--numeric-owner", "-tvf", "owned.tar"],

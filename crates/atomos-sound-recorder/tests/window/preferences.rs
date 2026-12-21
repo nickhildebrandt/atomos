@@ -159,14 +159,18 @@ fn microphones_offered() {
 /// is offered.
 fn unanswered() {
     provider::plug(&[BUILT_IN]);
+    // A started provider is not started again, and so never refuses.
+    until("the provider let go", || !provider::started());
+    let before = provider::refusals();
     provider::refuse(true);
     fresh_settings();
     let root = scratch("unanswered-");
     let window = window(&places(root.path()));
-    for _ in 0..50 {
-        settled();
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+    // The provider is started on a thread of its own: a pause of 250 ms
+    // before it may start again was outrun by a loaded machine, which
+    // started it after and listed the microphone (the flake hunt,
+    // 2026-12-21).
+    until("the provider's refusal", || provider::refusals() > before);
     provider::refuse(false);
     assert_eq!(window.microphones().found(), Vec::new());
     let preferences = preferences_shown(&window);

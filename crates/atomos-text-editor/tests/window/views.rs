@@ -53,6 +53,10 @@ pub(super) fn view_tests() -> Vec<Test> {
         ),
         Test::new("a_view_jumps_to_its_cursor_once_it_is_shown", jumps),
         Test::new(
+            "a_view_put_in_a_window_again_keeps_where_the_reader_is",
+            kept_in_place,
+        ),
+        Test::new(
             "a_context_menu_moves_the_cursor_where_it_is_asked_unless_text_is_selected",
             menu_placed,
         ),
@@ -583,6 +587,38 @@ fn jumps() {
         "the view went with its scroll pending"
     );
     settled();
+}
+
+/// A view taken out of its window and put in again -- as the window's
+/// layout moves it at a breakpoint -- stays where the reader scrolled it:
+/// the jump to the cursor is its first window's alone.
+fn kept_in_place() {
+    let view: SourceView = glib::Object::new();
+    let buffer = view.buffer();
+    buffer.set_text(&"line\n".repeat(300));
+    buffer.place_cursor(&buffer.start_iter());
+    let scroller = gtk::ScrolledWindow::new();
+    scroller.set_child(Some(&view));
+    let holder = gtk::Window::new();
+    holder.set_default_size(300, 200);
+    holder.set_child(Some(&scroller));
+    picture::presented(&holder).unwrap_or_else(|error| panic!("{}", said(&error)));
+    settled();
+    let Some(vertical) = view.vadjustment() else {
+        panic!("the view has no vertical adjustment");
+    };
+    vertical.set_value(1000.0);
+    settled();
+    holder.set_child(None::<&gtk::Widget>);
+    holder.set_child(Some(&scroller));
+    picture::presented(&holder).unwrap_or_else(|error| panic!("{}", said(&error)));
+    settled();
+    assert!(
+        (vertical.value() - 1000.0).abs() < 1.0,
+        "the view was scrolled to {}, not left where the reader was",
+        vertical.value()
+    );
+    holder.destroy();
 }
 
 /// A context menu asked for over the text moves the cursor to where it
