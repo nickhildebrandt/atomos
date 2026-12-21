@@ -179,7 +179,7 @@ unification read it), written with step 1 of the desktop unification.
 | About (R23.12) | `Adw.AboutDialog` with upstream's developers, documenters and an exchange-rate legal section | the kit's about dialog: atomos, Nick Hildebrandt, upstream's five developers credited by name (without Robert Roth's address), GNOME Calculator 51.1's GPL-3.0-or-later, and the libraries GMP, MPFR, MPC and GtkSourceView with their Debian copyright files; the exchange-rate section is gone with the currencies | fixed |
 | Keys (R7.3, R23.9) | AdwShortcutsDialog from `math-shortcuts.blp` | one table (`keys::TABLE`, the kit's `Shortcut`), which the kit sets and builds the dialog from; it lists every common key with the kit's key, Preferences' and F10, and F9 for the history pane (`win.show-history`, "Show History") | fixed |
 | Breakpoints (R23.7) | `max-width: 699px` on the advanced, financial and programming keypads | the kit's two-column width, `max-width: 720sp`, on the keypads as on the window: there the history pane, beside the keys above it, overlays them (`AdwOverlaySplitView` collapsed) and starts hidden. Only the last breakpoint that matches applies, so the window's narrow and compact ones (`max-width: 600sp`, `400sp`) collapse the pane too. A wide mode's default width is 740sp for the keys and 280sp for the pane, and the window's clamp lets the keys grow to 740, so that a wide mode opens with its keys in two columns beside the history, as upstream's 700 opened wider than its 699px | fixed |
-| Smallest size (R23.7) | `height-request` 616 | 360 by 294 in every mode: the keys scroll below the display, which stays in sight; the window opens at upstream's 616 | fixed, see below |
+| Smallest size (R23.7) | `height-request` 616 | 360 by 294 in every mode: the keys scroll below the display, which stays in sight; the window opens at its content's height, and takes each mode's while the person has not sized it | fixed, see below |
 | Window state (R23.13) | `window-size` (ii) and `window-maximized` | the kit's `window_state` with `window-width`, `window-height` and `window-maximized`, written when the window closes | fixed; the mode still sets the width, as upstream's does |
 | Search (R23.4) | none | a `GtkSearchBar` at the top of the history pane: typing while the pane has the focus starts it (`key-capture-widget`), and Escape ends it; once the history holds more than a screenful (eight calculations) the bar shows by itself and stays, Escape clearing the query, and shows without taking the focus from the display (GTK's search bar, revealed, gives its entry the focus); it keeps the calculations whose equation or answer holds the query, whatever the case, and says "No Results" in the list's place where none does | departure: no Ctrl+F and no `edit-find-symbolic` toggle. Ctrl+F is upstream's Factorize, kept; a search toggle beside the history's own would cut the mode's title ("Programming" needs 430 beside Redo and one toggle), and the search is of the pane, which has no header of its own |
 | History pane | the tape, a list box above the display: each solve a row, the equation and the answer side by side, a click on the equation putting it in the display and one on the answer inserting it | a utility pane at the end of the window, beside the keys: an `AdwOverlaySplitView` whose sidebar is the pane, under the header bar, which spans the window. Each calculation a row of a `GtkListView` over the window's list, newest first: the answer the title in tabular figures, the equation under it dimmed, the whole calculation, `equation = answer`, its tooltip and its accessible name. A click, Enter or Space inserts the answer at the cursor (`win.insert-answer`) and gives the display the focus; below the two-column width the pane then closes. Its menu (a secondary click, a long press, the Menu key, Shift+F10) has Copy Result and Copy Calculation, and Ctrl+C on a row with the focus copies its answer. The pane is open by default beside the keys; hiding it there is kept (`show-history`), the width hiding it is not: the split view is pinned and the window places the pane as the collapse changes, so that a pane hidden wide stays hidden after the window narrows and widens. The conversion mode has no pane, as upstream's tape was the display's and the mode has no display: the pane, its toggle, F9 and the insertion leave with the display, and the setting stays. Copy, Paste, Undo and Redo while a text entry has the focus (the search, a popover's name) are the entry's own, since GTK runs the application's keys before the entry's. The empty history is a status page, "No History", "Solved calculations appear here". The tape in the display is gone, so that the history lives in one place | added (the owner, 2026-12-20, "results to copy and reuse"); departure from the unification's design (§5.1), which named the kit's sidebar, K9: K9 is a navigation sidebar of single selection whose first item is chosen, and a sidebar moves the primary menu into its header (R23.1); a history is content subordinate to the keys, the HIG's utility pane, which leaves the header alone and sits at the end. Clicking a row no longer puts its equation in the display: Alt+Left does |
@@ -187,8 +187,9 @@ unification read it), written with step 1 of the desktop unification.
 | Tabs (R23.3) | none | none, by the owner's decision; New Window instead | kept |
 
 **The smallest size.** Every mode works at the kit's 360 by 294, the
-window's size request in every mode; choosing a mode never changes the
-window's height (the mode still sets its default width, as upstream's).
+window's size request in every mode; choosing a mode in a window the
+person has sized never changes its height (the mode still sets its default
+width, as upstream's).
 
 *Upstream.* GNOME Calculator 48.0 (`src/ui/math-window.ui`) and main
 (`src/ui/math-window.blp`) set the window's `height-request` to 616 and
@@ -208,7 +209,7 @@ The panel stack sits in a vertical `GtkScrolledWindow` (`keys` in
 `window.ui`) that propagates its natural height, its viewport giving the
 panel its natural height (`vscroll-policy` natural). Where the window has
 room, the keys are their natural height, as without the scrolled window:
-the pictures and the layout at the opening size and larger are unchanged,
+the scrolled window changes no picture or layout of a window with room,
 and only the accessibility trees gain the scrolled window and its viewport
 (two `Generic` nodes). Where it has not, the keys scroll, each at its full
 size; the viewport scrolls a key the focus reaches into view. The
@@ -216,7 +217,7 @@ reasons:
 
 - The expression and the result are the display, which never scrolls
   away, so that what a key does is always seen.
-- Every key keeps the size it has in a basic window of the opening size
+- Every key keeps the size it has in a basic window of upstream's 616
   (40px drawn, in the stylesheet's 44px rows): a compact keypad with fewer or
   smaller keys would fall below it, or need a height breakpoint, which the
   kit does not have (only `max-width: 400sp`, `600sp` and `720sp`).
@@ -232,9 +233,29 @@ The conversion mode keeps the converter's two values and their units in
 sight: upstream's 12px top padding and 36px between the two values, which
 CSS margins made fixed, are two `Gap` widgets (`crate::gap`) whose natural
 height is upstream's and whose minimum is none, so that a short window
-takes them before the keys, and a window of the opening size draws them as
+takes them before the keys, and a window of upstream's 616 draws them as
 upstream. At 294 high the conversion mode shows its first row of keys
 below the converter, and its others by scrolling.
+
+*The opening height: the content's.* Upstream's 616 is filled by its
+history tape, a scrolled list above the display that expands
+(`src/ui/history-view.blp`, `vexpand`). Here the history is the pane
+beside the keys, and a window of upstream's height was a quarter empty
+below the keys: about 250 pixels in the basic mode, seen on the
+demonstration desktop of 2026-12-21. The window therefore opens at its
+content's natural height, and takes each mode's content's height after a
+mode is chosen, while the person has not sized it
+(`Window::follow_content`): the header, the display or the converter,
+and the keys whole, nothing empty below them. The height is measured after
+every layout, since the clamp's size class, which sets the margins, and
+the panels' breakpoints follow the width only once the parts are laid out
+at it; the window is laid out at the content's height in the next frame.
+A window the person sized, and one that opened at its remembered size
+(R23.13), keeps its height through every mode, as above. The window test
+holds both (`a_window_not_sized_by_the_person_is_as_tall_as_its_content`);
+every mode's picture is drawn at its content's height. The preferences in
+a basic window, now shorter than they are, scroll, as in any window of
+that height.
 
 The window test holds this: every mode fits 360 by 294
 (`layout::fits`), with a picture at that size

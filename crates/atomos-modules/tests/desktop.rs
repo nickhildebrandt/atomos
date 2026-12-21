@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A desktop session's image: the browser, and the browser as what a page
-//! opens in (Q-465, M12.16).
+//! A desktop session's image: the person's session, the compositor in it
+//! under the baseline, the kit's apps in the person's service manager, their
+//! libraries, and the browser as what a page opens in (Q-465, M12.1,
+//! M12.16).
 //!
 //! What is written for it, run against an in-memory image with a stand-in
 //! for the sandbox. Whether a page opens in it on a running machine, and
@@ -78,7 +80,7 @@ fn the_browser_comes_with_its_languages_whatever_the_locale() {
 fn a_desktop_session_carries_the_alarm_service_and_the_broker_that_wakes_the_machine() {
     use atomos_modules::desktop::{ALARMS_BUS_FILE, ALARMS_ENTRY, ALARMS_PACKAGES, alarms_unit};
 
-    let (unit_file, wanted) = (alarms_unit().file(), alarms_unit().wanted());
+    let (unit_file, wanted) = (alarms_unit("ada").file(), alarms_unit("ada").wanted());
     assert_eq!(unit_file, "/etc/systemd/user/atomos-clocks-alarms.service");
     assert_eq!(
         wanted,
@@ -95,6 +97,9 @@ fn a_desktop_session_carries_the_alarm_service_and_the_broker_that_wakes_the_mac
     for line in [
         "Type=dbus\n",
         "BusName=de.ts13.atomos.Clocks.Alarms\n",
+        // Every service manager reads /etc/systemd/user -- root's at an SSH
+        // login, nobody's for a probe -- and the service is ada's alone.
+        "ConditionUser=ada\n",
         "ExecStart=/usr/lib/atomos/atomos-clocks-alarms\n",
         "Slice=session.slice\n",
         "WantedBy=graphical-session.target\n",
@@ -171,7 +176,7 @@ fn the_unit_the_broker_answers_is_the_one_the_desktop_writes() {
 
 #[test]
 fn a_user_service_a_unit_cannot_name_as_given_is_refused() {
-    let mut service = atomos_modules::desktop::alarms_unit();
+    let mut service = atomos_modules::desktop::alarms_unit("ada");
     service.slice = "session slice";
     let refused = atomos_modules::systemd::install_user(
         &mut atomos_modulekit::rootfs::Rootfs::new(),
@@ -195,9 +200,185 @@ fn a_user_service_a_unit_cannot_name_as_given_is_refused() {
     let said = atomos_journal::said(
         &atomos_modules::systemd::install_user(
             &mut blocked,
-            &atomos_modules::desktop::alarms_unit(),
+            &atomos_modules::desktop::alarms_unit("ada"),
         )
         .expect_err("not linked"),
     );
     assert!(said.contains("with graphical-session.target"), "{said}");
+}
+
+#[test]
+fn a_desktop_session_opens_at_boot_for_its_person_with_the_compositor_under_the_baseline() {
+    use atomos_config::schema::desktop::COMPOSITOR;
+
+    let image = build(&desktop(""), &Recording::default());
+    let unit = text(&image, "/etc/systemd/system/atomos-desktop.service");
+    for line in [
+        "Description=The atomos Desktop, ada's session\n",
+        "User=ada\n",
+        "PAMName=atomos-desktop\n",
+        "TTYPath=/dev/tty1\n",
+        &format!("ExecStart=/usr/bin/env XDG_RUNTIME_DIR=/run/atomos-desktop {COMPOSITOR}\n"),
+        "RuntimeDirectory=atomos-desktop\n",
+        "RuntimeDirectoryMode=0700\n",
+        "Restart=always\n",
+        "Environment=XDG_SESSION_CLASS=user\n",
+        "Environment=XDG_SESSION_DESKTOP=atomos\n",
+        "Environment=XDG_SESSION_TYPE=wayland\n",
+        // Mesa's software path that compiles nothing while it runs, so that
+        // MemoryDenyWriteExecute stays.
+        "Environment=GALLIUM_DRIVER=softpipe\n",
+        // Under the baseline, every line of it: nothing excepted.
+        "NoNewPrivileges=yes\n",
+        "ProtectHome=yes\n",
+        "SystemCallFilter=@system-service\n",
+        "MemoryDenyWriteExecute=yes\n",
+        // Its devices from logind alone: a /dev of its own with the console
+        // in it, and nothing of the seat's.
+        "PrivateDevices=yes\n",
+        "BindPaths=/dev/tty1\n",
+        // Its clients by its socket, and udev's word over netlink, in the
+        // machine's own network namespace, where udev says it.
+        "RestrictAddressFamilies=AF_NETLINK AF_UNIX\n",
+    ] {
+        assert!(unit.contains(line), "{line:?} in {unit}");
+    }
+    for absent in [
+        "/dev/dri",
+        "/dev/input",
+        "Excepted from the baseline",
+        "PrivateNetwork",
+    ] {
+        assert!(!unit.contains(absent), "{absent:?} in {unit}");
+    }
+    assert!(image.exists("/etc/systemd/system/multi-user.target.wants/atomos-desktop.service"));
+    let pam = text(&image, "/etc/pam.d/atomos-desktop");
+    assert!(
+        pam.ends_with(
+            "account  required  pam_unix.so\nsession  required  pam_unix.so\nsession  required  \
+             pam_systemd.so\n"
+        ),
+        "{pam}"
+    );
+}
+
+#[test]
+fn every_app_of_the_kit_starts_in_the_person_s_service_manager_once_the_compositor_serves() {
+    use atomos_config::schema::desktop::{APPS, SCHEMAS};
+
+    let image = build(&desktop(""), &Recording::default());
+    let environment = text(&image, "/etc/environment.d/60-atomos-desktop.conf");
+    assert!(
+        environment.ends_with(&format!(
+            "WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1\nXDG_SESSION_TYPE=wayland\n\
+             GSETTINGS_SCHEMA_DIR={SCHEMAS}\n"
+        )),
+        "{environment}"
+    );
+    let serving = text(&image, "/etc/systemd/user/atomos-desktop.path");
+    assert!(
+        serving.contains("PathExists=/run/atomos-desktop/wayland-1\nUnit=atomos-desktop.target\n"),
+        "{serving}"
+    );
+    // Every service manager reads /etc/systemd/user -- root's at an SSH
+    // login, nobody's for a probe -- and each unit is ada's alone.
+    assert!(serving.contains("ConditionUser=ada\n"), "{serving}");
+    assert!(image.exists("/etc/systemd/user/default.target.wants/atomos-desktop.path"));
+    let target = text(&image, "/etc/systemd/user/atomos-desktop.target");
+    assert!(
+        target.contains("BindsTo=graphical-session.target\n"),
+        "{target}"
+    );
+    assert!(target.contains("ConditionUser=ada\n"), "{target}");
+    // No order to the graphical session, on either side: the target is
+    // ordered after the apps it wants, and with an order to the graphical
+    // session as well, systemd breaks the cycle by dropping the apps.
+    assert!(!target.contains("Before="), "{target}");
+    for app in APPS {
+        let unit = format!("app-{}.service", app.identifier);
+        assert!(target.contains(&unit), "{unit} in {target}");
+        let service = text(&image, &format!("/etc/systemd/user/{unit}"));
+        for line in [
+            format!("ExecStart=/usr/bin/{}\n", app.program),
+            "ConditionUser=ada\n".to_owned(),
+            "PartOf=graphical-session.target\n".to_owned(),
+            "Slice=app.slice\n".to_owned(),
+            "Restart=always\nRestartSec=2s\n".to_owned(),
+        ] {
+            assert!(service.contains(&line), "{line:?} in {service}");
+        }
+        assert!(!service.contains("After="), "{service}");
+    }
+}
+
+#[test]
+fn a_desktop_session_installs_what_its_programs_link_and_load_and_its_person_s_bus() {
+    let sandbox = Recording::default();
+    let _ = build(&desktop(""), &sandbox);
+    let asked = sandbox.installed();
+    for package in atomos_modules::desktop::PACKAGES.iter().chain(&[
+        "dbus-user-session",
+        "libgtk-4-1",
+        "libgl1-mesa-dri",
+        "pipewire",
+    ]) {
+        assert!(
+            asked.iter().any(|word| word == package),
+            "{package}: {asked:?}"
+        );
+    }
+    // Wayland only: nothing of it is an X server, nor the GNOME session it
+    // takes the place of.
+    for absent in [
+        "xserver-xorg-core",
+        "xwayland",
+        "gnome-shell",
+        "mutter",
+        "gdm3",
+        "weston",
+    ] {
+        assert!(
+            !asked.iter().any(|word| word == absent),
+            "{absent}: {asked:?}"
+        );
+    }
+}
+
+#[test]
+fn a_session_whose_start_cannot_be_linked_is_refused_saying_so() {
+    use atomos_modulekit::module::Module as _;
+
+    // Where the link that starts the session with the person's service
+    // manager goes, a directory: the step says what it could not do.
+    let mut image = common::image();
+    image
+        .directory(
+            "/etc/systemd/user/default.target.wants/atomos-desktop.path",
+            0o755,
+            atomos_modulekit::rootfs::Owner::ROOT,
+        )
+        .expect("a directory");
+    let step = atomos_modulekit::step::Step::new(
+        "desktop",
+        "a desktop for ada",
+        atomos_modulekit::limit::Limit::minutes(1),
+    )
+    .with("person", "ada")
+    .with("packages", "");
+    let error = atomos_modules::desktop::Desktop
+        .run(
+            &step,
+            &mut atomos_modulekit::build::Build {
+                image: &mut image,
+                sources: &common::nothing_to_read(),
+                sandbox: &common::sandboxes::Nothing,
+                written: &atomos_modulekit::written::Written::default(),
+            },
+        )
+        .expect_err("the link's place is taken");
+    let said = atomos_journal::said(&error);
+    assert!(
+        said.contains("starting atomos-desktop.path with the person's service manager"),
+        "{said}"
+    );
 }

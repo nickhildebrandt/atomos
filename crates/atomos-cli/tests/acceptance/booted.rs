@@ -302,6 +302,36 @@ pub(crate) fn nothing_failed_to_start(said: &str) {
         failures.is_empty(),
         "something failed to start: {failures:?}"
     );
+    no_generator_failed(said);
+}
+
+/// How systemd 257 says that a program it waited for did not succeed
+/// (`src/basic/process-util.c`, `wait_for_terminate_and_check`): "%s failed
+/// with exit status %i.", "%s terminated by signal %s." and "%s failed due
+/// to unknown reason." -- a generator named by its path, as the demo of
+/// 2026-12-21 showed it: `(sd-exec-[219]:
+/// /usr/lib/systemd/system-generators/systemd-ssh-generator failed with exit
+/// status 1.`
+const UNSUCCESSFUL: [&str; 3] = [
+    " failed with exit status ",
+    " terminated by signal ",
+    " failed due to unknown reason.",
+];
+
+/// No generator failed at boot: what a generator would have made -- units,
+/// mounts, sockets -- is missing without any unit failing to start, so the
+/// line systemd says of it is the only trace. One of systemd's own that atomos
+/// does not use is masked (`hardening`'s `MASKED_GENERATORS`), never left to
+/// fail.
+pub(crate) fn no_generator_failed(said: &str) {
+    let failed: Vec<&str> = said
+        .lines()
+        .filter(|line| {
+            line.contains("/system-generators/")
+                && UNSUCCESSFUL.iter().any(|said| line.contains(said))
+        })
+        .collect();
+    assert!(failed.is_empty(), "a generator failed at boot: {failed:?}");
 }
 
 /// What systemd says of a mount that did not happen: its own wait ran out,

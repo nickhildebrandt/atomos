@@ -43,22 +43,9 @@ impl std::fmt::Debug for Manual {
 /// Why the manual could not be read.
 #[derive(Debug, thiserror::Error)]
 pub enum Unread {
-    /// A directory or a file of it could not be read.
-    #[error("reading {}", path.display())]
-    Io {
-        /// What could not be read.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// Something in it that is neither a file nor a directory, or a name
-    /// that is not UTF-8: a build of the manual makes neither.
-    #[error("{} is no file of the manual's: a build of it makes files and directories with UTF-8 names alone", path.display())]
-    Foreign {
-        /// What it is.
-        path: PathBuf,
-    },
+    /// The directory could not be read as a release lays it out.
+    #[error(transparent)]
+    Tree(#[from] crate::tree::Unread),
     /// A page every app's Help opens, missing: the manual is not this
     /// atomos's, or not whole.
     #[error("{} has no {page}, a page of its desktop part: it is no manual this atomos built", directory.display())]
@@ -71,53 +58,15 @@ pub enum Unread {
 }
 
 impl Manual {
-    /// The manual's HTML in `directory`, as its build laid it out: every
-    /// file, by its path under it -- links followed, as the package lays the
-    /// directory out as one -- and each page of its desktop part there. A
-    /// name that begins with a dot is none of what a reader loads, and is
-    /// left: mdBook's `.nojekyll`, for a website on GitHub's pages, and the
-    /// mark the task leaves where it built (decision 0070).
+    /// The manual's HTML in `directory`, as its build laid it out
+    /// (`tree::read`), and each page of its desktop part there.
     ///
     /// # Errors
     ///
-    /// [`Unread`]: what could not be read, what is no file of a manual's,
-    /// or the first page of the desktop part that is not there.
+    /// [`Unread`]: what could not be read, what is no file a release lays
+    /// out, or the first page of the desktop part that is not there.
     pub fn read(directory: &Path) -> Result<Self, Unread> {
-        let mut files = BTreeMap::new();
-        let mut pending = vec![(String::new(), directory.to_owned())];
-        while let Some((prefix, at)) = pending.pop() {
-            let unread = |source| Unread::Io {
-                path: at.clone(),
-                source,
-            };
-            for entry in std::fs::read_dir(&at).map_err(unread)? {
-                let path = entry.map_err(unread)?.path();
-                let foreign = || Unread::Foreign { path: path.clone() };
-                let name = path
-                    .file_name()
-                    .and_then(|name| name.to_str())
-                    .ok_or_else(foreign)?;
-                if name.starts_with('.') {
-                    continue;
-                }
-                let relative = format!("{prefix}{name}");
-                let kind = std::fs::metadata(&path).map_err(|source| Unread::Io {
-                    path: path.clone(),
-                    source,
-                })?;
-                if kind.is_dir() {
-                    pending.push((format!("{relative}/"), path));
-                } else if kind.is_file() {
-                    let contents = std::fs::read(&path).map_err(|source| Unread::Io {
-                        path: path.clone(),
-                        source,
-                    })?;
-                    files.insert(relative, contents);
-                } else {
-                    return Err(foreign());
-                }
-            }
-        }
+        let files = crate::tree::read(directory)?;
         if let Some(page) = pages().into_iter().find(|page| !files.contains_key(page)) {
             return Err(Unread::Unpaged {
                 directory: directory.to_owned(),
@@ -260,10 +209,13 @@ mod tests {
     }
 
     #[test]
-    fn a_manual_without_its_desktop_pages_or_with_what_no_build_makes_is_refused() {
+    fn a_manual_without_its_desktop_pages_or_unreadable_is_refused() {
         let directory = tempfile::tempdir().expect("a directory");
         let missing = Manual::read(&directory.path().join("nowhere")).expect_err("missing");
-        assert!(matches!(missing, Unread::Io { .. }), "{missing:?}");
+        assert!(
+            matches!(missing, Unread::Tree(crate::tree::Unread::Io { .. })),
+            "{missing:?}"
+        );
         let said = atomos_journal::said(&missing);
         assert!(said.starts_with("reading "), "{said}");
 
@@ -278,48 +230,5 @@ mod tests {
             )),
             "{said}"
         );
-        std::fs::write(directory.path().join(&page), "<p>back</p>").expect("written");
-
-        // A link is followed, as the package's directory is one; one that
-        // leads nowhere is what cannot be read.
-        std::os::unix::fs::symlink("nowhere", directory.path().join("dangling")).expect("linked");
-        let dangling = Manual::read(directory.path()).expect_err("dangling");
-        assert!(matches!(dangling, Unread::Io { .. }), "{dangling:?}");
-        std::fs::remove_file(directory.path().join("dangling")).expect("removed");
-        std::os::unix::fs::symlink("index.html", directory.path().join("linked.html"))
-            .expect("linked");
-        let manual = Manual::read(directory.path()).expect("read through a link");
-        assert_eq!(
-            manual.files.get("linked.html"),
-            manual.files.get("index.html")
-        );
-
-        // A file that cannot be read is said as what could not be read:
-        // the kernel's memory of this process, a file to `stat`, read at an
-        // address nothing is mapped at.
-        std::os::unix::fs::symlink("/proc/self/mem", directory.path().join("unread.html"))
-            .expect("linked");
-        let unread = Manual::read(directory.path()).expect_err("unread");
-        assert!(
-            matches!(&unread, Unread::Io { path, .. } if path.ends_with("unread.html")),
-            "{unread:?}"
-        );
-        std::fs::remove_file(directory.path().join("unread.html")).expect("removed");
-
-        // A socket is no file a build makes, nor a name that is not UTF-8.
-        let socket = directory.path().join("socket");
-        let listening = std::os::unix::net::UnixListener::bind(&socket).expect("a socket");
-        let foreign = Manual::read(directory.path()).expect_err("foreign");
-        assert!(matches!(foreign, Unread::Foreign { .. }), "{foreign:?}");
-        let said = atomos_journal::said(&foreign);
-        assert!(said.contains("no file of the manual's"), "{said}");
-        drop(listening);
-        std::fs::remove_file(&socket).expect("removed");
-        let unnamed = directory
-            .path()
-            .join(<std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(b"\xff"));
-        std::fs::write(&unnamed, "").expect("written");
-        let foreign = Manual::read(directory.path()).expect_err("foreign");
-        assert!(matches!(foreign, Unread::Foreign { .. }), "{foreign:?}");
     }
 }

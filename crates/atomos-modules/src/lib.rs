@@ -233,7 +233,6 @@ mod tests {
         &["account", "apt", "files", "system-file"],
         &[
             "bus",
-            "desktop",
             "hardening",
             "hostname",
             "identity",
@@ -269,7 +268,7 @@ mod tests {
             "unbound",
             "zfs",
         ],
-        &["kea", "kiosk", "storage", "threats"],
+        &["desktop", "kea", "kiosk", "storage", "threats"],
         &["networks"],
     ];
 

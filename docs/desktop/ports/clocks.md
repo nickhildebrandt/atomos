@@ -189,7 +189,7 @@ identifier libgweather looks them up with (decision 0108).
 | Window or dialog | Widgets | Actions and keys | CSS |
 |---|---|---|---|
 | Window (`AdwApplicationWindow`, hide on close) | `AdwToastOverlay`, `AdwNavigationView` with the main page (`AdwToolbarView`, `AdwHeaderBar`, `AdwViewSwitcher`, `AdwViewStack` of four faces, `AdwViewSwitcherBar` below 600 sp; below 400 sp also the stopwatch's time smaller), the standalone page, the ringing page; 360 by 294 at the least | `win.new` Ctrl+N, `win.navigate-forward` Ctrl+Alt+Page Down, `win.navigate-backward` Ctrl+Alt+Page Up, `win.set-page` Alt+1…4, Escape, F10, the kit's `app.help` F1, `app.quit` Ctrl+Q, `window.close` Ctrl+W, `app.shortcuts` Ctrl+?, `app.about` | |
-| World face | `AdwStatusPage` (empty), `GtkListBox.boxed-list` of rows | row activation opens the standalone page | `.clock-time` pill, `.none/.night/.astro/.naut/.civil/.day` |
+| World face | `AdwStatusPage` (empty: the machine's own time and weekday, §8), `GtkListBox.boxed-list` of rows | row activation opens the standalone page | `.clock-time` pill, `.none/.night/.astro/.naut/.civil/.day` |
 | World row (`AdwActionRow`) | title, subtitle, time pill, delete | delete | |
 | Standalone page (`AdwBreakpointBin`) | header with title and subtitle, the time large (small below 400 sp), the day, sunrise and sunset | Escape pops | `.clocks-standalone-label`, `-small`, `.clocks-secondary-standalone-label` |
 | Location dialog (`AdwDialog`) | search bar, three status pages, result rows | Escape keeps the search open; Enter on a row selects it | |
@@ -280,6 +280,15 @@ Upstream has none. The port's:
 - **The automatic "current location" clock** (`geocoding.vala`, GeoClue,
   geocode-glib, the `geolocation` key): the owner's R1.4, no location
   service. With it go upstream issues #152, #248, #318, #408 and #467.
+  Upstream's World page with no clock shows a globe and **Add World
+  Clock…** and nothing of the time (`world-face.ui`, read from GNOME
+  Clocks 48.0's resource as Debian ships it): the automatic clock was what
+  showed the time there. The machine's zone needs no location service, so
+  the port's empty page shows the machine's own time as its title and the
+  day of the week as its description, read anew at every tick, across a
+  change of zone and of the 12-hour setting -- a departure asked for by the
+  desktop machine's block (2026-12-21) after the live demonstration, whose
+  World page was hidden behind other windows and read as blank.
 - **The GNOME Shell search provider** (`search-provider.vala`, the
   `.search-provider.ini`) and **`org.gnome.Shell.ClocksIntegration`**
   (`world-shell-world-clocks.vala`), with `app.add-location`: there is no

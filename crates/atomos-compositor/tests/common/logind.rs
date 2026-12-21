@@ -6,11 +6,9 @@
 //! keeping every call it was made for the test to read. No machine's bus
 //! and no machine's logind is anywhere near.
 
-use std::cell::Cell;
 use std::fs::File;
 use std::os::fd::OwnedFd;
 use std::process::{Child, Command, Stdio};
-use std::rc::Rc;
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -19,13 +17,12 @@ use atomos_compositor::input::Devices;
 use atomos_compositor::logind::{self, DeviceNumber, Logind};
 use atomos_compositor::session::{Screen, Seat, Session};
 use atomos_compositor::time::now_us;
+use atomos_dbus::connection::{BUS, BUS_PATH, Connection, PROPERTIES};
+use atomos_dbus::message::{Kind, Message};
+use atomos_dbus::signature::Type;
+use atomos_dbus::value::{Array, Value};
 use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
-use dbus::Message;
-use dbus::arg::{PropMap, RefArg, Variant};
-use dbus::blocking::LocalConnection;
-use dbus::channel::{MatchingReceiver as _, Sender as _};
-use dbus::message::MatchRule;
 
 use super::devices::FakeDevices;
 
@@ -102,6 +99,32 @@ pub(crate) struct Keeping {
     pub(crate) refuses_control: bool,
     /// Whether the session is in front when the compositor starts.
     pub(crate) active: bool,
+    /// The method before whose answer the compositor is flooded, and by
+    /// whom: more messages than its connection keeps while a call waits,
+    /// sent to it by name, then logind's own word -- `/dev/null` given
+    /// back, and the session leaving the front -- then the answer.
+    pub(crate) floods_before: Option<(&'static str, Flooder)>,
+    /// The call answered with a body of no method's shape, and how: a
+    /// method's name, or `Get` and the property's.
+    pub(crate) misanswers: Option<(&'static str, Misanswer)>,
+}
+
+/// Who floods the compositor ([`Keeping::floods_before`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Flooder {
+    /// A stranger on the bus, from a connection of their own.
+    Stranger,
+    /// logind itself, which never does.
+    Logind,
+}
+
+/// How the test's logind answers a call of no method's shape.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Misanswer {
+    /// With nothing in the answer's body.
+    Empty,
+    /// With a property of no property's type: a structure of one byte.
+    WrongType,
 }
 
 impl Default for Keeping {
@@ -111,6 +134,8 @@ impl Default for Keeping {
             terminal: 2,
             refuses_control: false,
             active: true,
+            floods_before: None,
+            misanswers: None,
         }
     }
 }
@@ -194,7 +219,209 @@ impl Drop for FakeLogind {
 
 /// An answer of the error `name` to `call`.
 fn error(call: &Message, name: &str, text: &str) -> Message {
-    call.error(&name.into(), &std::ffi::CString::new(text).expect("a text"))
+    Message::error(call, name, text).expect("an error")
+}
+
+/// What the test's logind answers `call` with.
+fn reply(call: &Message, body: Vec<Value>) -> Message {
+    Message::method_return(call)
+        .and_then(|answer| answer.with_body(body))
+        .expect("an answer")
+}
+
+/// A call of the bus's own method `member` with `body`.
+fn driver(member: &str, body: Vec<Value>) -> Message {
+    Message::method_call(BUS_PATH, member)
+        .and_then(|call| call.with_interface(BUS))
+        .and_then(|call| call.with_destination(BUS))
+        .and_then(|call| call.with_body(body))
+        .expect("a call of the bus")
+}
+
+/// A signal on the test's session, of `interface`'s `member`, of `body`.
+fn signal(interface: &str, member: &str, body: Vec<Value>) -> Message {
+    Message::signal(SESSION, interface, member)
+        .and_then(|signal| signal.with_body(body))
+        .expect("a signal")
+}
+
+/// `PropertiesChanged` of `interface`: `name` changed to `value`, or said
+/// changed without its value.
+fn changed(interface: &str, name: &str, value: Option<bool>) -> Message {
+    let (changed, invalidated) = match value {
+        Some(value) => (
+            vec![(name.into(), Value::Variant(Box::new(value.into())))],
+            Vec::new(),
+        ),
+        None => (Vec::new(), vec![name.into()]),
+    };
+    signal(
+        PROPERTIES,
+        "PropertiesChanged",
+        vec![
+            interface.into(),
+            Array::dictionary(Type::String, Type::Variant, changed)
+                .expect("a dictionary")
+                .into(),
+            Array::new(Type::String, invalidated)
+                .expect("the names")
+                .into(),
+        ],
+    )
+}
+
+/// The flood [`Keeping::floods_before`] sends: signals of a mebibyte each
+/// by name, more bytes than the compositor's connection keeps while a call
+/// waits.
+const FLOOD: usize = 20;
+
+/// Plays logind on the bus at `address` until the test hangs up.
+fn play(
+    address: &str,
+    keeping: &Keeping,
+    calls: &Arc<Mutex<Vec<String>>>,
+    heard: &mpsc::Receiver<Say>,
+    ready: &mpsc::Sender<()>,
+) {
+    let mut connection = Connection::open(address, PATIENCE).expect("logind's connection");
+    // DBUS_NAME_FLAG_DO_NOT_QUEUE.
+    assert_eq!(
+        connection
+            .request_name(logind::LOGIND, 4, PATIENCE)
+            .expect("logind's name"),
+        1
+    );
+    let mut active = keeping.active;
+    let mut compositor = None::<String>;
+    ready.send(()).expect("the test waiting");
+    loop {
+        // The bus ended under it: the test that ends it reads what the
+        // compositor makes of that.
+        let Ok(received) = connection.receive(Duration::from_millis(5)) else {
+            return;
+        };
+        if let Some(call) = received.filter(|message| message.kind() == Kind::MethodCall) {
+            if let Some(sender) = call.sender() {
+                compositor = Some(sender.to_string());
+            }
+            if let Some((_, flooder)) = keeping
+                .floods_before
+                .filter(|(method, _)| call.member().is_some_and(|member| &**member == *method))
+            {
+                let to = compositor.as_deref().expect("the compositor known");
+                flooded_then_said(&mut connection, address, to, flooder);
+                active = false;
+            }
+            let answer = answer(&call, keeping, active, calls);
+            let _ = connection.send(&answer, PATIENCE);
+        }
+        // What the test asked to be said, after every call too: a
+        // compositor that calls without pause is told all the same.
+        let said = match heard.try_recv() {
+            Ok(said) => said,
+            Err(mpsc::TryRecvError::Empty) => continue,
+            Err(mpsc::TryRecvError::Disconnected) => {
+                // Let go before the thread ends, so that the next logind
+                // of the test finds the name free, not still held by a
+                // connection the bus has yet to see closed.
+                let _ = connection.call(
+                    &driver("ReleaseName", vec![logind::LOGIND.into()]),
+                    PATIENCE,
+                );
+                return;
+            }
+        };
+        let to = compositor.clone().expect("the compositor known");
+        let session = "org.freedesktop.login1.Session";
+        let null = || vec![NULL.major.into(), NULL.minor.into()];
+        let message = match said {
+            Say::Pause(kind) => {
+                let mut body = null();
+                body.push(kind.into());
+                signal(session, "PauseDevice", body)
+            }
+            Say::PauseMalformed => signal(session, "PauseDevice", vec!["pause".into()]),
+            Say::Resume => {
+                let mut body = null();
+                body.push(Value::UnixFd(0));
+                signal(session, "ResumeDevice", body).with_fds(vec![self::null()])
+            }
+            Say::ResumeMalformed => signal(session, "ResumeDevice", null()),
+            Say::Active(value, said) => {
+                active = value;
+                changed(session, "Active", said.then_some(value))
+            }
+            Say::OtherInterface => changed("org.freedesktop.login1.Seat", "Active", Some(false)),
+            Say::OtherProperty => changed(session, "IdleHint", None),
+            Say::PropertiesMalformed => signal(PROPERTIES, "PropertiesChanged", vec![7_u32.into()]),
+            Say::Lock => signal(session, "Lock", Vec::new())
+                .with_destination(&to)
+                .expect("addressed"),
+            Say::Call => Message::method_call(SESSION, "Hello")
+                .and_then(|call| call.with_interface("org.example"))
+                .and_then(|call| call.with_destination(&to))
+                .map(|call| call.with_flags(atomos_dbus::message::Flags::NO_REPLY_EXPECTED))
+                .expect("a call"),
+            Say::Leave => {
+                connection
+                    .call(
+                        &driver("ReleaseName", vec![logind::LOGIND.into()]),
+                        PATIENCE,
+                    )
+                    .expect("logind's name let go");
+                continue;
+            }
+            Say::ForgedOwner => Message::signal(BUS_PATH, BUS, "NameOwnerChanged")
+                .and_then(|forged| {
+                    forged.with_body(vec![logind::LOGIND.into(), "".into(), "".into()])
+                })
+                .and_then(|forged| forged.with_destination(&to))
+                .expect("a signal"),
+        };
+        connection
+            .send(&message, PATIENCE)
+            .expect("the signal sent");
+    }
+}
+
+/// The flood [`Keeping::floods_before`] asks for, sent to `to` by
+/// `flooder`, then logind's own word on `logind`: `/dev/null` given back,
+/// and the session leaving the front.
+fn flooded_then_said(logind: &mut Connection, address: &str, to: &str, flooder: Flooder) {
+    match flooder {
+        Flooder::Stranger => {
+            let mut stranger =
+                Connection::open(address, PATIENCE).expect("a stranger's connection");
+            flooded(&mut stranger, to);
+            // Every one delivered before logind's own goes: the bus keeps
+            // the order of each sender's messages, not across senders.
+            stranger
+                .call(&driver("GetId", Vec::new()), PATIENCE)
+                .expect("the bus answered after the flood");
+        }
+        Flooder::Logind => flooded(logind, to),
+    }
+    let mut resumed = vec![NULL.major.into(), NULL.minor.into()];
+    resumed.push(Value::UnixFd(0));
+    for word in [
+        signal("org.freedesktop.login1.Session", "ResumeDevice", resumed).with_fds(vec![null()]),
+        changed("org.freedesktop.login1.Session", "Active", Some(false)),
+    ] {
+        let _ = logind.send(&word, PATIENCE);
+    }
+}
+
+/// [`FLOOD`] signals of a mebibyte each, sent to `to` by name from
+/// `flooder`.
+fn flooded(flooder: &mut Connection, to: &str) {
+    let junk = "x".repeat(1 << 20);
+    for _ in 0..FLOOD {
+        let message = Message::signal("/org/example", "org.example", "Junk")
+            .and_then(|junk_signal| junk_signal.with_body(vec![junk.as_str().into()]))
+            .and_then(|junk_signal| junk_signal.with_destination(to))
+            .expect("a signal");
+        flooder.send(&message, PATIENCE).expect("sent");
+    }
 }
 
 /// The seat of the test's session on the logind of `bus`, with devices of
@@ -238,129 +465,19 @@ pub(crate) fn null() -> OwnedFd {
     OwnedFd::from(File::open("/dev/null").expect("/dev/null"))
 }
 
-/// Plays logind on the bus at `address` until the test hangs up.
-fn play(
-    address: &str,
-    keeping: &Keeping,
-    calls: &Arc<Mutex<Vec<String>>>,
-    heard: &mpsc::Receiver<Say>,
-    ready: &mpsc::Sender<()>,
-) {
-    let connection = LocalConnection::new_address(address).expect("logind's connection");
-    connection
-        .request_name(logind::LOGIND, false, true, true)
-        .expect("logind's name");
-    let active = Rc::new(Cell::new(keeping.active));
-    let compositor = Rc::new(std::cell::RefCell::new(None::<String>));
-    connection.start_receive(MatchRule::new_method_call(), {
-        let (keeping, calls) = (keeping.clone(), Arc::clone(calls));
-        let (active, compositor) = (Rc::clone(&active), Rc::clone(&compositor));
-        Box::new(move |call: Message, connection| {
-            if let Some(sender) = call.sender() {
-                *compositor.borrow_mut() = Some(sender.to_string());
-            }
-            let answer = answer(&call, &keeping, active.get(), &calls);
-            let _ = connection.send(answer);
-            true
-        })
-    });
-    ready.send(()).expect("the test waiting");
-    loop {
-        // The bus ended under it: the test that ends it reads what the
-        // compositor makes of that.
-        if connection.process(Duration::from_millis(5)).is_err() {
-            return;
-        }
-        let said = match heard.try_recv() {
-            Ok(said) => said,
-            Err(mpsc::TryRecvError::Empty) => continue,
-            Err(mpsc::TryRecvError::Disconnected) => return,
-        };
-        let to = compositor.borrow().clone().expect("the compositor known");
-        let session = |interface: &str, member: &str| {
-            Message::new_signal(SESSION, interface, member).expect("a signal")
-        };
-        let properties = "org.freedesktop.DBus.Properties";
-        let changed = |interface: &str, name: &str, value: Option<bool>| {
-            let mut changed = PropMap::new();
-            let mut invalidated = Vec::<String>::new();
-            match value {
-                Some(value) => {
-                    changed.insert(name.to_owned(), Variant(Box::new(value) as Box<dyn RefArg>));
-                }
-                None => invalidated.push(name.to_owned()),
-            }
-            session(properties, "PropertiesChanged").append3(interface, changed, invalidated)
-        };
-        let message = match said {
-            Say::Pause(kind) => session("org.freedesktop.login1.Session", "PauseDevice")
-                .append3(NULL.major, NULL.minor, kind),
-            Say::PauseMalformed => {
-                session("org.freedesktop.login1.Session", "PauseDevice").append1("pause")
-            }
-            Say::Resume => session("org.freedesktop.login1.Session", "ResumeDevice").append3(
-                NULL.major,
-                NULL.minor,
-                null(),
-            ),
-            Say::ResumeMalformed => session("org.freedesktop.login1.Session", "ResumeDevice")
-                .append2(NULL.major, NULL.minor),
-            Say::Active(value, said) => {
-                active.set(value);
-                changed(
-                    "org.freedesktop.login1.Session",
-                    "Active",
-                    said.then_some(value),
-                )
-            }
-            Say::OtherInterface => changed("org.freedesktop.login1.Seat", "Active", Some(false)),
-            Say::OtherProperty => changed("org.freedesktop.login1.Session", "IdleHint", None),
-            Say::PropertiesMalformed => session(properties, "PropertiesChanged").append1(7_u32),
-            Say::Lock => {
-                let mut lock = session("org.freedesktop.login1.Session", "Lock");
-                lock.set_destination(Some(to.into()));
-                lock
-            }
-            Say::Call => {
-                let mut call =
-                    Message::new_method_call(&to, SESSION, "org.example", "Hello").expect("a call");
-                call.set_no_reply(true);
-                call
-            }
-            Say::Leave => {
-                connection
-                    .release_name(logind::LOGIND)
-                    .expect("logind's name let go");
-                continue;
-            }
-            Say::ForgedOwner => {
-                let mut forged = Message::new_signal(
-                    "/org/freedesktop/DBus",
-                    "org.freedesktop.DBus",
-                    "NameOwnerChanged",
-                )
-                .expect("a signal")
-                .append3(logind::LOGIND, "", "");
-                forged.set_destination(Some(to.into()));
-                forged
-            }
-        };
-        connection.send(message).expect("the signal sent");
-    }
-}
-
 /// logind's answer to `call`, which is kept.
 fn answer(call: &Message, keeping: &Keeping, active: bool, calls: &Mutex<Vec<String>>) -> Message {
-    let member = call.member().map_or_default(|member| member.to_string());
-    let path = call.path().map_or_default(|path| path.to_string());
+    let member = call.member().map_or_default(ToString::to_string);
+    let path = call.path().map_or_default(ToString::to_string);
     let arguments: Vec<String> = call
-        .iter_init()
-        .map(|argument| {
-            argument
-                .as_str()
-                .map(str::to_owned)
-                .or_else(|| argument.as_u64().map(|number| number.to_string()))
-                .unwrap_or_default()
+        .body()
+        .expect("a call's body")
+        .iter()
+        .map(|argument| match argument {
+            Value::String(text) => text.clone(),
+            Value::Boolean(truth) => u8::from(*truth).to_string(),
+            Value::Uint32(number) => number.to_string(),
+            _ => String::new(),
         })
         .collect();
     calls.lock().expect("the calls' lock").push(
@@ -368,26 +485,41 @@ fn answer(call: &Message, keeping: &Keeping, active: bool, calls: &Mutex<Vec<Str
             .trim_end()
             .to_owned(),
     );
+    let asked = match arguments.get(1) {
+        Some(property) if member == "Get" => format!("Get {property}"),
+        _ => member.clone(),
+    };
+    if let Some((misanswered, how)) = keeping.misanswers
+        && misanswered == asked
+    {
+        let body = match how {
+            Misanswer::Empty => Vec::new(),
+            Misanswer::WrongType => {
+                vec![Value::Variant(Box::new(Value::Struct(vec![0_u8.into()])))]
+            }
+        };
+        return reply(call, body);
+    }
+    let path_of =
+        |text: &str| Value::ObjectPath(atomos_dbus::names::ObjectPath::read(text).expect("a path"));
     match (path.as_str(), member.as_str()) {
         ("/org/freedesktop/login1", "GetSession") if arguments == ["31"] => {
-            call.method_return().append1(dbus::Path::from(SESSION))
+            reply(call, vec![path_of(SESSION)])
         }
         ("/org/freedesktop/login1", "GetSession") => error(
             call,
             "org.freedesktop.login1.NoSuchSession",
             "No session '99' known",
         ),
-        ("/org/freedesktop/login1", "GetSessionByPID") => {
-            call.method_return().append1(dbus::Path::from(SESSION))
+        ("/org/freedesktop/login1", "GetSessionByPID") => reply(call, vec![path_of(SESSION)]),
+        (SESSION, "Get") => {
+            let value = match arguments[1].as_str() {
+                "Seat" => Value::Struct(vec![keeping.seat.0.into(), path_of(keeping.seat.1)]),
+                "VTNr" => keeping.terminal.into(),
+                _ => active.into(),
+            };
+            reply(call, vec![Value::Variant(Box::new(value))])
         }
-        (SESSION, "Get") => match arguments[1].as_str() {
-            "Seat" => call.method_return().append1(Variant((
-                keeping.seat.0.to_owned(),
-                dbus::Path::from(keeping.seat.1),
-            ))),
-            "VTNr" => call.method_return().append1(Variant(keeping.terminal)),
-            _ => call.method_return().append1(Variant(active)),
-        },
         (SESSION, "TakeControl") if keeping.refuses_control => error(
             call,
             "org.freedesktop.DBus.Error.AccessDenied",
@@ -398,12 +530,14 @@ fn answer(call: &Message, keeping: &Keeping, active: bool, calls: &Mutex<Vec<Str
             "org.freedesktop.DBus.Error.AccessDenied",
             "Device not on the session's seat",
         ),
-        (SESSION, "TakeDevice") => call.method_return().append2(null(), !active),
+        (SESSION, "TakeDevice") => {
+            reply(call, vec![Value::UnixFd(0), (!active).into()]).with_fds(vec![null()])
+        }
         (SEAT, "SwitchTo") if arguments != ["3"] => error(
             call,
             "org.freedesktop.DBus.Error.InvalidArgs",
             "Invalid virtual terminal",
         ),
-        _ => call.method_return(),
+        _ => reply(call, Vec::new()),
     }
 }

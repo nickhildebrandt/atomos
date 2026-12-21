@@ -1,6 +1,9 @@
 # 0041 — The keyring speaks D-Bus through Debian's libdbus
 
-**Date:** 2026-10-19 · **Status:** accepted; amended 2026-12-20 by
+**Date:** 2026-10-19 · **Status:** accepted; amended 2026-12-21: libdbus
+left atomos -- the compositor, its last user, speaks to logind through
+`atomos-dbus` -- and AFL-2.1, which §11's list held for it (Q-192), is off
+the list and out of `deny.toml`; amended 2026-12-20 by
 [0150](0150-atomos-dbus.md): GDBus in every process that links GLib,
 `atomos-dbus` in every other atomos process, zbus nowhere -- the keyring
 speaks D-Bus through `atomos-dbus` and links libdbus no more ·

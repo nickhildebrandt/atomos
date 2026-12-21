@@ -1,0 +1,775 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The atomos Desktop as a release lays it beside `atomos`: a tree rooted
+//! as the image is, which the build lays into the image of every machine
+//! with a desktop session, as it lays the atomos Manual (M12.1).
+//!
+//! What it holds, each from where the workspace keeps it:
+//!
+//! - **the compositor**, at [`COMPOSITOR`], and **every app of the kit**
+//!   ([`APPS`]) under `/usr/bin`: the release's own programs, as cargo
+//!   built them into the target directory's `release`, never built here;
+//! - each app's **desktop entry**, `usr/share/applications/<id>.desktop`,
+//!   its `data/<id>.desktop.in` with every language `po/LINGUAS` ships
+//!   merged in as `msgfmt --desktop` merges them ([`entry`]);
+//! - each app's **message catalogues**, the MO file of every language
+//!   `po/LINGUAS` ships at `usr/share/locale/<language>/LC_MESSAGES/<domain>.mo`,
+//!   written by `atomos-gettext` (decision 0105) -- the domain is the
+//!   app's program's name, as each app's `messages::DOMAIN` says;
+//! - each app's **icons**, its `data/icons/hicolor` as it is, under
+//!   `usr/share/icons/hicolor`;
+//! - each app's **settings schema** at [`SCHEMAS`], which GLib reads from
+//!   there by `GSETTINGS_SCHEMA_DIR`; the release's shell step
+//!   (`ci/release-flags.sh`'s `release_desktop`) compiles them beside, as
+//!   the one program the bundle needs is GLib's compiler (§3).
+//!
+//! An app's **AppStream metadata** (`data/<id>.metainfo.xml.in`) is not
+//! in it: it is what a software centre reads, an image has none, and no
+//! app reads its own -- the kit's About names its facts itself.
+//!
+//! Programs are written executable, everything else readable by all, the
+//! directories as `0755`: as the image is to have them.
+
+mod entry;
+
+use std::collections::BTreeMap;
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::{Path, PathBuf};
+
+use atomos_config::schema::desktop::{APPS, COMPOSITOR, SCHEMAS};
+use atomos_output::{Output, Summary};
+
+/// Why the bundle could not be made.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum Error {
+    /// A file that could not be read or written.
+    #[error("{doing} {}", path.display())]
+    File {
+        /// What was being done: `reading`, `writing`.
+        doing: &'static str,
+        /// The file.
+        path: PathBuf,
+        /// Why it could not be.
+        #[source]
+        source: std::io::Error,
+    },
+    /// A program of the bundle that the release has not built.
+    #[error(
+        "{program} is not built at {}: build it with `cargo build --release -p {program}`",
+        path.display()
+    )]
+    Unbuilt {
+        /// The program.
+        program: String,
+        /// Where it is looked for.
+        path: PathBuf,
+    },
+    /// A message catalogue that could not be read.
+    #[error("reading the catalogue {}", path.display())]
+    Catalogue {
+        /// The catalogue.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        source: atomos_gettext::Error,
+    },
+    /// A destination the build would empty that is not its own to empty.
+    #[error("the desktop is not built into {}: {why}", path.display())]
+    Destination {
+        /// The destination, as it was named.
+        path: PathBuf,
+        /// Why not.
+        why: &'static str,
+    },
+    /// The earlier bundle could not be taken away.
+    #[error("taking the earlier desktop away")]
+    Removed(#[source] atomos_removal::Error),
+}
+
+/// One file of the bundle: its mode and what it holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Laid {
+    /// Its mode, as the image is to have it.
+    pub(crate) mode: u32,
+    /// What it holds.
+    pub(crate) contents: Vec<u8>,
+}
+
+/// The mode of a program in the bundle.
+const PROGRAM: u32 = 0o755;
+
+/// The mode of everything else.
+const DATA: u32 = 0o644;
+
+/// The file of `po/` that names the languages an app ships.
+const LINGUAS: &str = "LINGUAS";
+
+/// `cargo xtask desktop build`: the bundle of the workspace at `workspace`,
+/// its programs from `programs` (the target directory's `release`),
+/// written into `into` -- emptied first where it is empty, absent, or
+/// within `target`, cargo's target directory, and refused otherwise.
+pub(crate) fn build(
+    workspace: &Path,
+    programs: &Path,
+    into: &Path,
+    target: &Path,
+    output: &Output,
+) -> Result<(), Error> {
+    let route = output.route("Build the desktop");
+    let gathered = route.add(format!(
+        "Gather the compositor and the kit's apps from {}, with their entries, catalogues, \
+         icons and schemas",
+        programs.display()
+    ));
+    let written = route.add(format!("Write them into {}", into.display()));
+    route.plan();
+    let tree = route.run(gathered, || tree(&workspace.join("crates"), programs))?;
+    route.run(written, || write(&tree, into, target))?;
+    let mut summary = Summary::new("Desktop built");
+    summary.row(["Files", &tree.len().to_string()]);
+    summary.row([
+        "Bytes",
+        &tree
+            .values()
+            .map(|laid| laid.contents.len())
+            .sum::<usize>()
+            .to_string(),
+    ]);
+    summary.row(["Into", &into.display().to_string()]);
+    output.summary(&summary);
+    Ok(())
+}
+
+/// The bundle: every file by its path under the image's root, relative --
+/// the programs from `programs`, each app's data from its crate under
+/// `crates`, the workspace's directory of crates.
+pub(crate) fn tree(crates: &Path, programs: &Path) -> Result<BTreeMap<PathBuf, Laid>, Error> {
+    let mut tree = BTreeMap::new();
+    let compositor = Path::new(COMPOSITOR);
+    tree.insert(relative(compositor), program(programs, &named(compositor))?);
+    for app in APPS {
+        let crate_dir = crates.join(app.program);
+        let data = crate_dir.join("data");
+        tree.insert(
+            PathBuf::from("usr/bin").join(app.program),
+            program(programs, app.program)?,
+        );
+        let languages = catalogues(&crate_dir.join("po"))?;
+        let template = read_text(&data.join(format!("{}.desktop.in", app.identifier)))?;
+        tree.insert(
+            PathBuf::from(format!("usr/share/applications/{}.desktop", app.identifier)),
+            data_file(entry::merged(&template, &languages).into_bytes()),
+        );
+        for (language, catalogue) in &languages {
+            tree.insert(
+                PathBuf::from(format!(
+                    "usr/share/locale/{language}/LC_MESSAGES/{}.mo",
+                    app.program
+                )),
+                data_file(catalogue.mo()),
+            );
+        }
+        let icons = data.join("icons/hicolor");
+        for icon in files_under(&icons)? {
+            let path = icons.join(&icon);
+            tree.insert(
+                PathBuf::from("usr/share/icons/hicolor").join(&icon),
+                data_file(read(&path)?),
+            );
+        }
+        let schema = format!("{}.gschema.xml", app.identifier);
+        tree.insert(
+            relative(Path::new(SCHEMAS)).join(&schema),
+            data_file(read(&data.join(&schema))?),
+        );
+    }
+    Ok(tree)
+}
+
+/// The tree written into `into`, the earlier one taken away first.
+fn write(tree: &BTreeMap<PathBuf, Laid>, into: &Path, target: &Path) -> Result<(), Error> {
+    destination(into, target)?;
+    atomos_removal::taken_away(into).map_err(Error::Removed)?;
+    directory(into)?;
+    for (path, laid) in tree {
+        let at = into.join(path);
+        let mut made = into.to_owned();
+        for name in path.parent().into_iter().flat_map(Path::components) {
+            made.push(name);
+            if !made.is_dir() {
+                directory(&made)?;
+            }
+        }
+        std::fs::write(&at, &laid.contents).map_err(writing(&at))?;
+        std::fs::set_permissions(&at, std::fs::Permissions::from_mode(laid.mode))
+            .map_err(writing(&at))?;
+    }
+    Ok(())
+}
+
+/// A directory made, with those above it, as the image is to have it:
+/// `0755`, whatever the umask.
+fn directory(path: &Path) -> Result<(), Error> {
+    std::fs::create_dir_all(path).map_err(writing(path))?;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).map_err(writing(path))
+}
+
+/// Whether `into` may be emptied and written: absent, empty, or within
+/// `target`, whose contents cargo makes again.
+fn destination(into: &Path, target: &Path) -> Result<(), Error> {
+    let refused = |why| Error::Destination {
+        path: into.to_owned(),
+        why,
+    };
+    let mut entries = match std::fs::read_dir(into) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(failed("listing", into)(error)),
+        Ok(entries) => entries,
+    };
+    if entries.next().is_none() {
+        return Ok(());
+    }
+    match (into.canonicalize(), target.canonicalize()) {
+        (Ok(into), Ok(target)) if into.ancestors().skip(1).any(|above| above == target) => Ok(()),
+        _ => Err(refused(
+            "it holds files and is not within the target directory, and a build empties it first",
+        )),
+    }
+}
+
+/// A program of the release, read from `programs`.
+fn program(programs: &Path, name: &str) -> Result<Laid, Error> {
+    let path = programs.join(name);
+    match std::fs::read(&path) {
+        Ok(contents) => Ok(Laid {
+            mode: PROGRAM,
+            contents,
+        }),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Err(Error::Unbuilt {
+            program: name.to_owned(),
+            path,
+        }),
+        Err(error) => Err(failed("reading", &path)(error)),
+    }
+}
+
+/// Every language `po/LINGUAS` names, with its catalogue, in its order.
+fn catalogues(po: &Path) -> Result<Vec<(String, atomos_gettext::Catalogue)>, Error> {
+    languages(&read_text(&po.join(LINGUAS))?)
+        .into_iter()
+        .map(|language| {
+            let path = po.join(format!("{language}.po"));
+            let catalogue = atomos_gettext::read(&read(&path)?)
+                .map_err(|source| Error::Catalogue { path, source })?;
+            Ok((language, catalogue))
+        })
+        .collect()
+}
+
+/// The languages a `LINGUAS` file names: words separated by blanks, a `#`
+/// beginning a comment to the line's end.
+fn languages(linguas: &str) -> Vec<String> {
+    linguas
+        .lines()
+        .flat_map(|line| {
+            line.split('#')
+                .next()
+                .unwrap_or_default()
+                .split_whitespace()
+        })
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Every file beneath `directory`, relative to it, in path order.
+fn files_under(directory: &Path) -> Result<Vec<PathBuf>, Error> {
+    let mut found = Vec::new();
+    let mut waiting = vec![PathBuf::new()];
+    while let Some(relative) = waiting.pop() {
+        let at = directory.join(&relative);
+        let entries = std::fs::read_dir(&at).map_err(failed("listing", &at))?;
+        for entry in entries {
+            let entry = entry.map_err(failed("listing", &at))?;
+            let path = relative.join(entry.file_name());
+            if entry.path().is_dir() {
+                waiting.push(path);
+            } else {
+                found.push(path);
+            }
+        }
+    }
+    found.sort();
+    Ok(found)
+}
+
+/// A data file: readable by all.
+fn data_file(contents: Vec<u8>) -> Laid {
+    Laid {
+        mode: DATA,
+        contents,
+    }
+}
+
+/// An absolute path of the image as one relative to its root.
+fn relative(path: &Path) -> PathBuf {
+    path.strip_prefix("/").unwrap_or(path).to_owned()
+}
+
+/// A path's last name.
+fn named(path: &Path) -> String {
+    path.file_name()
+        .map_or_else(String::new, |name| name.to_string_lossy().into_owned())
+}
+
+/// A file read.
+fn read(path: &Path) -> Result<Vec<u8>, Error> {
+    std::fs::read(path).map_err(failed("reading", path))
+}
+
+/// A file read as text.
+fn read_text(path: &Path) -> Result<String, Error> {
+    std::fs::read_to_string(path).map_err(failed("reading", path))
+}
+
+/// What makes an I/O error one of writing `path`.
+fn writing(path: &Path) -> impl FnOnce(std::io::Error) -> Error {
+    failed("writing", path)
+}
+
+/// What makes an I/O error one of `doing` something with `path`.
+fn failed(doing: &'static str, path: &Path) -> impl FnOnce(std::io::Error) -> Error {
+    let path = path.to_owned();
+    move |source| Error::File {
+        doing,
+        path,
+        source,
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use std::os::unix::fs::PermissionsExt as _;
+    use std::path::{Path, PathBuf};
+
+    use atomos_config::schema::desktop::{APPS, COMPOSITOR, SCHEMAS};
+
+    use super::{DATA, Error, PROGRAM, entry, languages, tree, write};
+
+    /// The workspace's directory of crates, each app's data in its own.
+    fn crates() -> PathBuf {
+        crate::plain(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates"))
+    }
+
+    /// A directory of programs as a release builds them: each a few bytes
+    /// of its own name.
+    pub(crate) fn programs() -> tempfile::TempDir {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let compositor = Path::new(COMPOSITOR).file_name().expect("its name");
+        std::fs::write(directory.path().join(compositor), "compositor").expect("written");
+        for app in APPS {
+            std::fs::write(directory.path().join(app.program), app.program).expect("written");
+        }
+        directory
+    }
+
+    /// A workspace of the test's own: each app's crate with a desktop
+    /// entry, one icon, a schema, and `de`, which `LINGUAS` ships, and
+    /// `fr`, which it does not.
+    fn small_workspace() -> tempfile::TempDir {
+        let workspace = tempfile::tempdir().expect("a directory of the test's own");
+        for app in APPS {
+            let crate_dir = workspace.path().join("crates").join(app.program);
+            let icons = crate_dir.join("data/icons/hicolor/scalable/apps");
+            std::fs::create_dir_all(&icons).expect("made");
+            std::fs::create_dir_all(crate_dir.join("po")).expect("made");
+            std::fs::write(icons.join(format!("{}.svg", app.identifier)), "<svg/>")
+                .expect("written");
+            std::fs::write(
+                crate_dir.join(format!("data/{}.desktop.in", app.identifier)),
+                format!(
+                    "[Desktop Entry]\nName={}\nExec={}\n",
+                    app.program, app.program
+                ),
+            )
+            .expect("written");
+            std::fs::write(
+                crate_dir.join(format!("data/{}.gschema.xml", app.identifier)),
+                "<schemalist/>",
+            )
+            .expect("written");
+            std::fs::write(crate_dir.join("po/LINGUAS"), "# shipped\nde # German\n")
+                .expect("written");
+            for language in ["de", "fr"] {
+                std::fs::write(
+                    crate_dir.join(format!("po/{language}.po")),
+                    format!(
+                        "msgid \"\"\nmsgstr \"Content-Type: text/plain; charset=UTF-8\\n\"\n\n\
+                         msgid \"{}\"\nmsgstr \"{language} {}\"\n",
+                        app.program, app.program
+                    ),
+                )
+                .expect("written");
+            }
+        }
+        workspace
+    }
+
+    #[test]
+    fn the_bundle_holds_the_programs_and_each_app_s_entry_catalogues_icons_and_schema() {
+        let workspace = small_workspace();
+        let programs = programs();
+        let tree = tree(&workspace.path().join("crates"), programs.path()).expect("gathered");
+        let compositor = &tree[&PathBuf::from("usr/lib/atomos/atomos-compositor")];
+        assert_eq!(
+            (compositor.mode, compositor.contents.as_slice()),
+            (PROGRAM, b"compositor".as_slice())
+        );
+        let schemas = PathBuf::from(SCHEMAS.trim_start_matches('/'));
+        for app in APPS {
+            let program = &tree[&PathBuf::from("usr/bin").join(app.program)];
+            assert_eq!(
+                (program.mode, program.contents.as_slice()),
+                (PROGRAM, app.program.as_bytes())
+            );
+            let entry =
+                &tree[&PathBuf::from(format!("usr/share/applications/{}.desktop", app.identifier))];
+            assert_eq!(entry.mode, DATA);
+            assert_eq!(
+                String::from_utf8_lossy(&entry.contents),
+                format!(
+                    "[Desktop Entry]\nName[de]=de {0}\nName={0}\nExec={0}\n",
+                    app.program
+                )
+            );
+            // German, which LINGUAS ships, as atomos-gettext writes it;
+            // French, which it does not, nowhere.
+            let po = workspace
+                .path()
+                .join(format!("crates/{}/po/de.po", app.program));
+            let mo = &tree[&PathBuf::from(format!(
+                "usr/share/locale/de/LC_MESSAGES/{}.mo",
+                app.program
+            ))];
+            assert_eq!(
+                mo.contents,
+                atomos_gettext::read(&std::fs::read(po).expect("read"))
+                    .expect("a catalogue")
+                    .mo()
+            );
+            assert!(!tree.contains_key(&PathBuf::from(format!(
+                "usr/share/locale/fr/LC_MESSAGES/{}.mo",
+                app.program
+            ))));
+            let icon = &tree[&PathBuf::from(format!(
+                "usr/share/icons/hicolor/scalable/apps/{}.svg",
+                app.identifier
+            ))];
+            assert_eq!(
+                (icon.mode, icon.contents.as_slice()),
+                (DATA, b"<svg/>".as_slice())
+            );
+            assert_eq!(
+                tree[&schemas.join(format!("{}.gschema.xml", app.identifier))].contents,
+                b"<schemalist/>"
+            );
+        }
+        // The compositor, and five files of each app: nothing else.
+        assert_eq!(tree.len(), 1 + APPS.len() * 5);
+    }
+
+    #[test]
+    fn the_workspace_s_own_apps_are_bundled_whole_each_catalogue_under_its_domain() {
+        let crates = crates();
+        let programs = programs();
+        let tree = tree(&crates, programs.path()).expect("gathered");
+        let mut catalogues = 0;
+        for app in APPS {
+            // The domain each app binds is its program's name: what the
+            // catalogues are named by.
+            let messages =
+                std::fs::read_to_string(crates.join(format!("{}/src/messages.rs", app.program)))
+                    .expect("the app's messages");
+            assert!(
+                messages.contains(&format!("pub const DOMAIN: &str = \"{}\";", app.program)),
+                "{} binds another domain",
+                app.program
+            );
+            let shipped = languages(
+                &std::fs::read_to_string(crates.join(format!("{}/po/LINGUAS", app.program)))
+                    .expect("LINGUAS"),
+            );
+            // Every language that ships: its catalogue, and the entry's
+            // name in it. An app whose LINGUAS names none ships English.
+            catalogues += shipped.len();
+            for language in &shipped {
+                assert!(
+                    tree.contains_key(&PathBuf::from(format!(
+                        "usr/share/locale/{language}/LC_MESSAGES/{}.mo",
+                        app.program
+                    ))),
+                    "{} in {language}",
+                    app.program
+                );
+            }
+            let entry = String::from_utf8(
+                tree[&PathBuf::from(format!("usr/share/applications/{}.desktop", app.identifier))]
+                    .contents
+                    .clone(),
+            )
+            .expect("UTF-8");
+            for language in &shipped {
+                assert!(entry.contains(&format!("\nName[{language}]=")), "{entry}");
+            }
+            assert!(
+                entry.contains(&format!("\nExec={}", app.program)),
+                "{entry}"
+            );
+            assert!(
+                entry.contains(&format!("\nIcon={}\n", app.identifier)),
+                "{entry}"
+            );
+            for icon in [
+                format!("scalable/apps/{}.svg", app.identifier),
+                format!("symbolic/apps/{}-symbolic.svg", app.identifier),
+            ] {
+                assert!(
+                    tree.contains_key(&PathBuf::from("usr/share/icons/hicolor").join(&icon)),
+                    "{icon}"
+                );
+            }
+        }
+        // A language ships once its catalogue is complete (the rulebook,
+        // R9): how many do follows the translations, and some always do.
+        assert!(catalogues > 0, "{catalogues} catalogues");
+    }
+
+    #[test]
+    fn a_program_the_release_has_not_built_is_named_with_how_to_build_it() {
+        let workspace = small_workspace();
+        let programs = programs();
+        std::fs::remove_file(programs.path().join("atomos-clocks")).expect("removed");
+        let refused = tree(&workspace.path().join("crates"), programs.path()).expect_err("refused");
+        assert_eq!(
+            refused.to_string(),
+            format!(
+                "atomos-clocks is not built at {}: build it with `cargo build --release -p \
+                 atomos-clocks`",
+                programs.path().join("atomos-clocks").display()
+            )
+        );
+        // A program that is there and cannot be read is said as a file.
+        std::fs::create_dir(programs.path().join("atomos-clocks")).expect("made");
+        assert!(matches!(
+            tree(&workspace.path().join("crates"), programs.path()),
+            Err(Error::File {
+                doing: "reading",
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn what_cannot_be_read_is_refused_naming_it() {
+        let programs = programs();
+        let workspace = small_workspace();
+        let po = workspace.path().join("crates/atomos-text-editor/po/de.po");
+        std::fs::write(&po, "nonsense\n").expect("written");
+        let Err(Error::Catalogue { path, .. }) =
+            tree(&workspace.path().join("crates"), programs.path())
+        else {
+            panic!("a catalogue that is no PO file is refused");
+        };
+        assert_eq!(path, po);
+        std::fs::remove_file(&po).expect("removed");
+        let Err(Error::File { doing, path, .. }) =
+            tree(&workspace.path().join("crates"), programs.path())
+        else {
+            panic!("a catalogue LINGUAS names and that is missing is refused");
+        };
+        assert_eq!((doing, path), ("reading", po));
+        let icons = workspace
+            .path()
+            .join("crates/atomos-text-editor/data/icons/hicolor");
+        std::fs::remove_dir_all(&icons).expect("removed");
+        std::fs::write(
+            workspace.path().join("crates/atomos-text-editor/po/de.po"),
+            "",
+        )
+        .expect("written");
+        let Err(Error::File { doing, path, .. }) =
+            tree(&workspace.path().join("crates"), programs.path())
+        else {
+            panic!("an app without icons is refused");
+        };
+        assert_eq!((doing, path), ("listing", icons));
+    }
+
+    #[test]
+    fn languages_are_the_words_of_linguas_without_its_comments() {
+        assert_eq!(
+            languages("# SPDX\nde fr\n\n  pt_BR # Brazil\n#en\n"),
+            ["de", "fr", "pt_BR"]
+        );
+    }
+
+    #[test]
+    fn the_tree_is_written_with_its_modes_into_a_destination_it_may_empty() {
+        let workspace = small_workspace();
+        let programs = programs();
+        let tree = tree(&workspace.path().join("crates"), programs.path()).expect("gathered");
+        let target = tempfile::tempdir().expect("a directory of the test's own");
+        let into = target.path().join("release/desktop");
+        write(&tree, &into, target.path()).expect("written");
+        let mode = |path: &str| {
+            std::fs::metadata(into.join(path))
+                .expect("there")
+                .permissions()
+                .mode()
+                & 0o7777
+        };
+        assert_eq!(mode(""), 0o755);
+        assert_eq!(mode("usr/bin/atomos-calculator"), 0o755);
+        assert_eq!(mode("usr/share/applications"), 0o755);
+        assert_eq!(
+            mode("usr/share/applications/de.ts13.atomos.Clocks.desktop"),
+            0o644
+        );
+        // Again, over what is there, within the target directory: what the
+        // earlier one held and this does not is gone.
+        std::fs::write(into.join("stale"), "").expect("written");
+        write(&tree, &into, target.path()).expect("written again");
+        assert!(!into.join("stale").exists());
+
+        // Empty, anywhere: taken.
+        let elsewhere = tempfile::tempdir().expect("a directory of the test's own");
+        write(&tree, elsewhere.path(), target.path()).expect("written into an empty one");
+        // Holding files, outside the target directory: refused, untouched.
+        let refused = write(&tree, elsewhere.path(), target.path()).expect_err("refused");
+        assert_eq!(
+            refused.to_string(),
+            format!(
+                "the desktop is not built into {}: it holds files and is not within the target \
+                 directory, and a build empties it first",
+                elsewhere.path().display()
+            )
+        );
+        // A file where the directory would be: it cannot be listed.
+        let file = elsewhere.path().join("usr/bin/atomos-calculator");
+        assert!(matches!(
+            write(&tree, &file, target.path()),
+            Err(Error::File {
+                doing: "listing",
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn what_cannot_be_written_or_taken_away_is_said() {
+        let workspace = small_workspace();
+        let programs = programs();
+        let tree = tree(&workspace.path().join("crates"), programs.path()).expect("gathered");
+        let target = tempfile::tempdir().expect("a directory of the test's own");
+        // A directory of the tree where a file of it is to go.
+        let mut blocked = tree.clone();
+        blocked.insert(
+            PathBuf::from("usr/bin/atomos-calculator/inside"),
+            super::data_file(Vec::new()),
+        );
+        let into = target.path().join("blocked");
+        assert!(matches!(
+            write(&blocked, &into, target.path()),
+            Err(Error::File {
+                doing: "writing",
+                ..
+            })
+        ));
+        // A file whose directory is the tree's own file.
+        let mut beneath = std::collections::BTreeMap::new();
+        beneath.insert(PathBuf::from("a"), super::data_file(Vec::new()));
+        beneath.insert(PathBuf::from("a/b/c"), super::data_file(Vec::new()));
+        assert!(matches!(
+            write(&beneath, &target.path().join("beneath"), target.path()),
+            Err(Error::File {
+                doing: "writing",
+                ..
+            })
+        ));
+        // Within the target directory, where the earlier tree cannot be
+        // moved aside: its directory is read-only.
+        let locked = target.path().join("locked");
+        std::fs::create_dir_all(locked.join("desktop/usr")).expect("made");
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o555)).expect("locked");
+        let taken = write(&tree, &locked.join("desktop"), target.path());
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755))
+            .expect("unlocked");
+        assert!(matches!(taken, Err(Error::Removed(_))), "{taken:?}");
+    }
+
+    #[test]
+    fn the_release_s_shell_step_names_the_same_programs_and_schema_directory() {
+        // ci/release-flags.sh, which the effect stage and the release step
+        // build the programs by and compile the schemas in: one list, the
+        // configuration's.
+        let flags = std::fs::read_to_string(Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../ci/release-flags.sh"
+        )))
+        .expect("the release's flags");
+        let listed: Vec<&str> = flags
+            .split("release_desktop_programs() {")
+            .nth(1)
+            .and_then(|rest| rest.split('}').next())
+            .expect("release_desktop_programs")
+            .split_whitespace()
+            .filter(|word| word.starts_with("atomos-"))
+            .collect();
+        let compositor = Path::new(COMPOSITOR)
+            .file_name()
+            .and_then(|name| name.to_str())
+            .expect("its name");
+        let named: Vec<&str> = std::iter::once(compositor)
+            .chain(APPS.iter().map(|app| app.program))
+            .collect();
+        assert_eq!(listed, named);
+        assert!(
+            flags.contains(&format!("schemas=\"$into{SCHEMAS}\"")),
+            "release_desktop compiles the schemas in {SCHEMAS}"
+        );
+    }
+
+    #[test]
+    #[ignore = "an oracle: needs msgfmt, and the mechanism stage runs it"]
+    fn every_app_s_entry_is_msgfmt_s() {
+        // GNU gettext's own merge of every app's entry and catalogues, held
+        // to the one atomos writes, byte for byte.
+        let crates = crates();
+        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        for app in APPS {
+            let crate_dir = crates.join(app.program);
+            let template = crate_dir.join(format!("data/{}.desktop.in", app.identifier));
+            let written = scratch.path().join(format!("{}.desktop", app.identifier));
+            let status = std::process::Command::new("msgfmt")
+                .arg("--desktop")
+                .arg("--template")
+                .arg(&template)
+                .arg("-d")
+                .arg(crate_dir.join("po"))
+                .arg("-o")
+                .arg(&written)
+                .status()
+                .expect("msgfmt started");
+            assert!(status.success(), "msgfmt: {status}");
+            let languages = super::catalogues(&crate_dir.join("po")).expect("read");
+            assert_eq!(
+                entry::merged(
+                    &std::fs::read_to_string(&template).expect("read"),
+                    &languages
+                ),
+                std::fs::read_to_string(&written).expect("written"),
+                "{}",
+                app.identifier
+            );
+        }
+    }
+}

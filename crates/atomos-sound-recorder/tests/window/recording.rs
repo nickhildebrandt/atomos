@@ -12,10 +12,12 @@ use atomos_sound_recorder::recorder::Status;
 use atomos_sound_recorder::recorder_page::RecorderPage;
 use atomos_sound_recorder::settings::keys;
 use atomos_sound_recorder::window::Window;
+use atomos_sound_recorder_model::microphone::Unavailable;
 
 use super::{
-    Plugged, act, asked, fresh_settings, golden, names, no_source, part, places, provider,
-    registered, said, scratch, settled, silence, toasted, until, window,
+    MICROPHONE, Plugged, act, asked, drawn_and_named, fresh_settings, golden, names, no_source,
+    part, places, provider, registered, said, scratch, settled, silence, toasted, until, window,
+    window_with,
 };
 
 /// The tests of this module.
@@ -27,6 +29,10 @@ pub(crate) fn recording_tests() -> Vec<Test> {
         ),
         Test::new("a_cancelled_recording_is_deleted_unless_undone", cancelled),
         Test::new("a_recording_is_made_as_the_preferences_choose", as_chosen),
+        Test::new(
+            "without_a_microphone_record_is_disabled_and_says_why",
+            without_a_microphone,
+        ),
         Test::new("a_failed_recording_is_said", failed),
         Test::new(
             "a_window_closed_while_recording_keeps_the_recording",
@@ -209,12 +215,11 @@ fn cancelled() {
 /// file.
 fn as_chosen() {
     const HEADSET: Plugged = Plugged::microphone("alsa_input.usb.headset", "Headset", "2");
-    provider::plug(&[HEADSET]);
     let root = scratch("chosen-");
     let places = places(root.path());
-    let window = window(&places);
+    let window = window_with(&places, &[HEADSET, MICROPHONE]);
     until("the microphones are found", || {
-        window.microphones().found().len() == 1
+        window.microphones().found().len() == 2
     });
     let settings = window.settings();
     settings
@@ -230,15 +235,69 @@ fn as_chosen() {
     assert_eq!(asked(), [Some(HEADSET.name.to_owned())]);
     until("the recording is listed", || names(&window).len() == 1);
     assert!(places.recordings().join("Recording 1.flac").exists());
-    provider::plug(&[]);
+    provider::plug(&[MICROPHONE]);
     until("the headset is unplugged", || {
-        window.microphones().found().is_empty()
+        window.microphones().found().len() == 1
     });
     started(&window);
     super::toasted(&window, "\"Headset\" is not connected");
     act(&window, "recorder.stop", None);
     finished(&window);
     assert_eq!(asked(), [None], "the default instead");
+    window.destroy();
+}
+
+/// Without a microphone -- a sound card's monitor alone -- Record is
+/// disabled, the reason said in the banner and in each Record button's
+/// tooltip, and drawn; a microphone plugged in enables it, the reason
+/// gone and the compact button's own tooltip back. Without a sound server
+/// the reason is that one.
+fn without_a_microphone() {
+    const MONITOR: Plugged = Plugged {
+        monitor: true,
+        ..Plugged::microphone("alsa_output.speakers.monitor", "Monitor of Speakers", "2")
+    };
+    const NO_MICROPHONE: &str = "No microphone is connected";
+    let root = scratch("unavailable-");
+    let places = places(root.path());
+    let window = window_with(&places, &[MONITOR]);
+    until("the microphones are read", || window.microphones().listed());
+    assert_eq!(window.unavailable(), Some(Unavailable::NoMicrophone));
+    assert_eq!(enabled(&window), Vec::<&str>::new());
+    let banner = part::<adw::Banner>(&window, "microphone_banner");
+    let record = part::<gtk::Button>(&window, "record_button");
+    let compact = part::<gtk::Button>(&window, "record_icon_button");
+    assert!(banner.is_revealed());
+    assert_eq!(banner.title(), NO_MICROPHONE);
+    assert!(!record.is_sensitive() && !compact.is_sensitive());
+    assert_eq!(record.tooltip_text().as_deref(), Some(NO_MICROPHONE));
+    assert_eq!(compact.tooltip_text().as_deref(), Some(NO_MICROPHONE));
+    drawn_and_named(&window, "no-microphone");
+    provider::plug(&[MONITOR, MICROPHONE]);
+    until("Record is enabled", || enabled(&window) == ["start"]);
+    assert_eq!(window.unavailable(), None);
+    assert!(!banner.is_revealed());
+    assert_eq!(record.tooltip_text(), None);
+    assert_eq!(compact.tooltip_text().as_deref(), Some("Record"));
+    started(&window);
+    act(&window, "recorder.cancel", None);
+    finished(&window);
+    window.destroy();
+
+    provider::refuse(true);
+    let window = window_with(&places, &[MICROPHONE]);
+    until("the sound server's silence", || {
+        window.unavailable().is_some()
+    });
+    provider::refuse(false);
+    assert_eq!(window.unavailable(), Some(Unavailable::NoSoundServer));
+    assert_eq!(enabled(&window), Vec::<&str>::new());
+    let banner = part::<adw::Banner>(&window, "microphone_banner");
+    assert!(banner.is_revealed());
+    assert_eq!(
+        banner.title(),
+        "No sound service is running, so no microphone can be found"
+    );
     window.destroy();
 }
 

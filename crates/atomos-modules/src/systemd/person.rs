@@ -1,0 +1,254 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Units of a person's own service manager, `systemd --user`, which logind
+//! starts beside every session of the person's (roadmap M12.1): what a
+//! desktop session's apps run in.
+//!
+//! They are written where the administrator's units for every person's
+//! service manager are, [`DIRECTORY`], and, like every unit of atomos's,
+//! by this module alone (§5a). Each is the one person's it is written for:
+//! every service manager reads that directory -- root's at an SSH login,
+//! `nobody`'s for a probe -- and each unit holds itself to its person with
+//! `ConditionUser=`, so that no other manager starts the person's apps.
+//!
+//! The baseline of §12 is not theirs: a person's service manager runs as
+//! the person, holds no right the person does not, and confines its units
+//! only as far as an unprivileged manager can -- an app's own confinement
+//! is the sandbox helper's (M22.3). What they are is a closed list of
+//! three, each said by what it is for, never by directive:
+//!
+//! - [`Unit::App`]: an app of the person's graphical session;
+//! - [`Unit::Session`]: a desktop's session target, the apps it starts and
+//!   the graphical session bound to it, as `systemd.special(7)` has one;
+//! - [`Unit::Watch`]: a path unit that starts a unit once a path exists,
+//!   with the person's service manager.
+
+use std::fmt::Write as _;
+
+use atomos_modulekit::effects::Place;
+use atomos_modulekit::module::Error;
+use atomos_modulekit::rootfs::Rootfs;
+
+use crate::systemfile::{self, SystemFile};
+
+/// Where the administrator's units of every person's service manager are.
+pub const DIRECTORY: &str = "/etc/systemd/user";
+
+/// The target a person's service manager starts with.
+const DEFAULT: &str = "default.target";
+
+/// The target every graphical session of the person's binds.
+const GRAPHICAL: &str = "graphical-session.target";
+
+/// A unit of a person's service manager.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Unit {
+    /// An app of the person's graphical session, `app-<identifier>.service`
+    /// in `app.slice`, as the freedesktop naming has an app's unit: stopped
+    /// with the graphical session, and started again `restarted_after` once
+    /// it ended, however it ended.
+    App {
+        /// The app's identifier, its unit's name's.
+        identifier: String,
+        /// What it is, for whoever lists the units.
+        description: String,
+        /// Its program, by its absolute path.
+        program: String,
+        /// How long after it ended it is started again, as systemd writes
+        /// a time span: `2s`.
+        restarted_after: String,
+    },
+    /// A desktop's session target: `wants`, and the graphical session bound
+    /// to it. No order to the graphical session: a target is ordered after
+    /// what it wants, and an app is part of the graphical session, so an
+    /// order on either side makes a cycle, which systemd breaks by dropping
+    /// the apps.
+    Session {
+        /// Its name, without `.target`.
+        name: String,
+        /// What it is.
+        description: String,
+        /// The units it starts.
+        wants: Vec<String>,
+    },
+    /// A path unit, started with the person's service manager, that starts
+    /// `unit` once `exists` is there.
+    Watch {
+        /// Its name, without `.path`.
+        name: String,
+        /// What it is.
+        description: String,
+        /// The path watched for.
+        exists: String,
+        /// The unit it starts.
+        unit: String,
+    },
+}
+
+impl Unit {
+    /// Its file's name: its name and its kind.
+    #[must_use]
+    pub fn file(&self) -> String {
+        match self {
+            Self::App { identifier, .. } => format!("app-{identifier}.service"),
+            Self::Session { name, .. } => format!("{name}.target"),
+            Self::Watch { name, .. } => format!("{name}.path"),
+        }
+    }
+
+    /// The target that starts it, where one does: a watch, with the
+    /// person's service manager.
+    fn started_with(&self) -> Option<&'static str> {
+        matches!(self, Self::Watch { .. }).then_some(DEFAULT)
+    }
+
+    /// The unit file, of `person`'s service manager alone.
+    fn render(&self, person: &str) -> String {
+        let mut out = String::from("[Unit]\n");
+        match self {
+            Self::App {
+                description,
+                program,
+                restarted_after,
+                ..
+            } => {
+                let _ = writeln!(out, "Description={}", description.replace('%', "%%"));
+                let _ = writeln!(out, "ConditionUser={person}");
+                let _ = writeln!(out, "PartOf={GRAPHICAL}");
+                let _ = writeln!(out, "\n[Service]");
+                let _ = writeln!(out, "Slice=app.slice");
+                let _ = writeln!(out, "ExecStart={program}");
+                let _ = writeln!(out, "Restart=always");
+                let _ = writeln!(out, "RestartSec={restarted_after}");
+            }
+            Self::Session {
+                description, wants, ..
+            } => {
+                let _ = writeln!(out, "Description={}", description.replace('%', "%%"));
+                let _ = writeln!(out, "ConditionUser={person}");
+                let _ = writeln!(out, "BindsTo={GRAPHICAL}");
+                let _ = writeln!(out, "Wants={}", wants.join(" "));
+            }
+            Self::Watch {
+                description,
+                exists,
+                unit,
+                ..
+            } => {
+                let _ = writeln!(out, "Description={}", description.replace('%', "%%"));
+                let _ = writeln!(out, "ConditionUser={person}");
+                let _ = writeln!(out, "\n[Path]");
+                let _ = writeln!(out, "PathExists={exists}");
+                let _ = writeln!(out, "Unit={unit}");
+            }
+        }
+        if let Some(target) = self.started_with() {
+            let _ = writeln!(out, "\n[Install]\nWantedBy={target}");
+        }
+        out
+    }
+}
+
+/// Where the link is that starts `unit` with `target`.
+fn link(target: &str, unit: &Unit) -> String {
+    format!("{DIRECTORY}/{target}.wants/{}", unit.file())
+}
+
+/// What [`install`] writes for `unit`: its file, and its link where a
+/// target starts it.
+#[must_use]
+pub fn written_by(unit: &Unit) -> Vec<Place> {
+    std::iter::once(Place::path(format!("{DIRECTORY}/{}", unit.file())))
+        .chain(
+            unit.started_with()
+                .map(|target| Place::path(link(target, unit))),
+        )
+        .collect()
+}
+
+/// Writes `unit` for `person`'s service manager, and links it where a
+/// target starts it -- relatively, as systemctl links a unit beside its
+/// target's directory.
+///
+/// # Errors
+///
+/// Where the file or the link cannot be written in the image.
+pub fn install(rootfs: &mut Rootfs, person: &str, unit: &Unit) -> Result<(), Error> {
+    let file = unit.file();
+    systemfile::install(
+        rootfs,
+        &SystemFile {
+            path: format!("{DIRECTORY}/{file}"),
+            contents: unit.render(person),
+            because: format!("{file}, a unit of {person}'s service manager"),
+        },
+    )?;
+    if let Some(target) = unit.started_with() {
+        rootfs
+            .link(&link(target, unit), &format!("../{file}"))
+            .map_err(|source| {
+                Error::tree(
+                    super::ID,
+                    format!("starting {file} with the person's service manager"),
+                    source,
+                )
+            })?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    //! Each kind of a person's unit, as written; what an image holds of them
+    //! is the desktop module's tests'.
+
+    use super::{Unit, written_by};
+
+    #[test]
+    fn each_unit_of_a_person_s_is_written_as_what_it_is_for() {
+        let app = Unit::App {
+            identifier: "de.ts13.atomos.Clocks".to_owned(),
+            description: "Clocks, 100%".to_owned(),
+            program: "/usr/bin/atomos-clocks".to_owned(),
+            restarted_after: "2s".to_owned(),
+        };
+        assert_eq!(app.file(), "app-de.ts13.atomos.Clocks.service");
+        assert_eq!(
+            app.render("ada"),
+            "[Unit]\nDescription=Clocks, 100%%\nConditionUser=ada\nPartOf=graphical-session.target\n\n\
+             [Service]\n\
+             Slice=app.slice\nExecStart=/usr/bin/atomos-clocks\nRestart=always\nRestartSec=2s\n"
+        );
+        assert_eq!(written_by(&app).len(), 1);
+        let session = Unit::Session {
+            name: "desk".to_owned(),
+            description: "a desk".to_owned(),
+            wants: vec!["a.service".to_owned(), "b.service".to_owned()],
+        };
+        assert_eq!(
+            session.render("ada"),
+            "[Unit]\nDescription=a desk\nConditionUser=ada\nBindsTo=graphical-session.target\n\
+             Wants=a.service b.service\n"
+        );
+        let watch = Unit::Watch {
+            name: "desk".to_owned(),
+            description: "a socket".to_owned(),
+            exists: "/run/desk/socket".to_owned(),
+            unit: "desk.target".to_owned(),
+        };
+        assert_eq!(watch.file(), "desk.path");
+        assert_eq!(
+            watch.render("ada"),
+            "[Unit]\nDescription=a socket\nConditionUser=ada\n\n[Path]\nPathExists=/run/desk/socket\n\
+             Unit=desk.target\n\n[Install]\nWantedBy=default.target\n"
+        );
+        assert_eq!(
+            written_by(&watch)
+                .iter()
+                .map(|place| format!("{place:?}"))
+                .filter(|place| place.contains("default.target.wants/desk.path"))
+                .count(),
+            1
+        );
+    }
+}

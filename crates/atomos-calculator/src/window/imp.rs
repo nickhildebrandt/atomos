@@ -99,6 +99,11 @@ pub struct Window {
     /// Whether the mode being set came from the command line, and so is not
     /// saved.
     pub(super) mode_unsaved: Cell<bool>,
+    /// The height the window last took from its content, at its mode's
+    /// width: none until it first does, and never where it opened at a
+    /// remembered size. A window still this high has not been sized by the
+    /// person, and takes the next mode's content's height too.
+    pub(super) fitted: Cell<Option<i32>>,
 }
 
 #[glib::object_subclass]
@@ -149,7 +154,12 @@ impl Window {
 #[glib::derived_properties]
 impl ObjectImpl for Window {}
 
-impl WidgetImpl for Window {}
+impl WidgetImpl for Window {
+    fn size_allocate(&self, width: i32, height: i32, baseline: i32) {
+        self.parent_size_allocate(width, height, baseline);
+        self.obj().follow_content(width);
+    }
+}
 
 impl WindowImpl for Window {
     fn close_request(&self) -> glib::Propagation {

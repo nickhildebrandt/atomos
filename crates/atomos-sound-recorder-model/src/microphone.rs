@@ -23,7 +23,13 @@
 //!   ([`crate::profile::Channels::of_device`]). A monitor is never
 //!   captured for a microphone, though a person may have named one; and
 //!   before the sound server's sources are read, nothing says the chosen
-//!   one is not connected, so it is asked for by its name.
+//!   one is not connected, so it is asked for by its name;
+//! - whether a recording can be made at all ([`unavailable`]): not where
+//!   the sources are read and none is a microphone, nor where they cannot
+//!   be read, since no sound server answers -- upstream recorded an empty
+//!   file then (#33), and the port's Record is disabled, with the reason
+//!   said. Before the sources are read, nothing says there is none, and
+//!   a recording may start, as upstream's always could.
 
 /// A source of the sound server, as the program read it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -51,6 +57,43 @@ pub struct Capture<'a> {
     /// Whether a source was chosen and is not connected, so that the
     /// recording captures from the default instead.
     pub missing: bool,
+}
+
+/// What the program knows of the sound server's sources.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Listing<'a> {
+    /// Not read yet: the device provider is starting.
+    Pending,
+    /// Read: the sources the sound server has, monitors among them.
+    Listed(&'a [Source<'a>]),
+    /// Not to be read: the device provider could not start, as where no
+    /// sound server answers or `GStreamer` lacks the protocol's plugin.
+    Unlistable,
+}
+
+/// Why no recording can be made.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Unavailable {
+    /// The sound server has no microphone: no source, or monitors of its
+    /// outputs alone.
+    NoMicrophone,
+    /// No sound server answers, so no microphone can be found.
+    NoSoundServer,
+}
+
+/// Why no recording can be made where the sources are `listing`; none
+/// where one can -- a microphone is listed, or the sources are not read
+/// yet.
+#[must_use]
+pub fn unavailable(listing: Listing<'_>) -> Option<Unavailable> {
+    match listing {
+        Listing::Pending => None,
+        Listing::Listed(sources) => sources
+            .iter()
+            .all(|source| source.monitor)
+            .then_some(Unavailable::NoMicrophone),
+        Listing::Unlistable => Some(Unavailable::NoSoundServer),
+    }
 }
 
 /// The sources a person may choose from, by their descriptions and then

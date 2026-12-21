@@ -205,9 +205,11 @@ pub(crate) const ANSWERED_ON_ITS_DISK: [&str; 23] = [
 ];
 
 /// A machine built as a disk, booted once more from a disk around the image
-/// made from it to break what it claims (Q-230), with the disks `beside` it:
-/// each claim that held broken, asked, mended and asked again, as it should.
-pub(crate) fn broken_again(file: &Path, beside: &[Disk], at: &Path) {
+/// made from it to break what it claims (Q-230), on the hardware it was
+/// booted on -- `like`, with the disks beside its own, its cards and its
+/// screen -- so that what it claims of them is there again: each claim that
+/// held broken, asked, mended and asked again, as it should.
+pub(crate) fn broken_again(file: &Path, like: machine::Machine, at: &Path) {
     let breaking = at.join("breaking.qcow2");
     around(
         &breaking,
@@ -234,10 +236,9 @@ pub(crate) fn broken_again(file: &Path, beside: &[Disk], at: &Path) {
         &enrolled_firmware(&at.join("keys"), at),
         at,
         &machine::Machine {
-            memory: atomos_qemu::machine::mebibytes(2048),
             identity: bench(at),
-            disks: [vec![booted_from(&breaking)], beside.to_vec()].concat(),
-            ..described(at)
+            disks: [vec![booted_from(&breaking)], like.disks.clone()].concat(),
+            ..like
         },
     );
     // As its holding boot is held: every claim, every unit.

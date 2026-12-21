@@ -121,7 +121,6 @@ calloop = "0.14.5"
 clap = "4.6.7"
 clap_complete = "4.6.11"
 clap_mangen = "0.3.4"
-dbus = "0.9.12"
 # The kernel's mode setting, for the compositor's KMS backend (decision
 # 0112).
 drm = "0.15.0"

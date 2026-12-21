@@ -10,11 +10,20 @@
 //! restart (F11); here a place is its identifier. Upstream's automatic
 //! "current location" clock, from `GeoClue`, is not ported (R1.4: no
 //! location service).
+//!
+//! Without it, upstream's page with no clock shows a globe and the button
+//! that adds one, and nothing of the time: the automatic clock was the
+//! one that showed the time here. The machine's own time needs no location
+//! service -- its zone is the clock's -- so the empty page says it: the
+//! time, in the user's format, as its title, and the day of the week as its
+//! description, both read anew at every tick of the clock (a departure,
+//! the porting specification's section 8).
 
 mod imp;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_clocks_model::clock_face;
 use atomos_clocks_model::locations::Place;
 use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
@@ -49,6 +58,7 @@ impl WorldFace {
         let ordered = gtk::SortListModel::new(Some(clocks.clone()), Some(sorter));
         imp.listbox
             .bind_model(Some(&ordered), |item| binding::row_of(item, WorldRow::new));
+        self.show_local(clock);
         clocks
             .bind_property("n-items", &*imp.stack, "visible-child-name")
             .transform_to(|_, count: u32| Some(if count == 0 { "empty" } else { "clocks" }))
@@ -192,10 +202,24 @@ impl WorldFace {
         settings::written(settings.set_strv(keys::WORLD_CLOCKS, identifiers));
     }
 
-    /// Reads every clock at `clock`'s time.
+    /// Reads every clock at `clock`'s time, and the machine's own.
     fn update(&self, clock: &Clock) {
+        self.show_local(clock);
         for item in self.clocks() {
             item.update(clock);
+        }
+    }
+
+    /// Writes the machine's own time at `clock`'s on the empty page: the
+    /// time as its title, the day of the week as its description.
+    fn show_local(&self, clock: &Clock) {
+        let (time, day) = local(clock);
+        let page = &self.imp().empty_view;
+        if page.title() != time {
+            page.set_title(&time);
+        }
+        if page.description().as_deref() != Some(day.as_str()) {
+            page.set_description(Some(&day));
         }
     }
 
@@ -216,6 +240,18 @@ impl WorldFace {
         dialog.present(Some(self));
         Some(dialog)
     }
+}
+
+/// The machine's own time at `clock`'s, as the empty page writes it: the
+/// time in the user's format, without its seconds, and the name of the day
+/// of the week in the locale's words.
+fn local(clock: &Clock) -> (String, String) {
+    let now = clock.now();
+    let words = clock.words();
+    let time = clock_face::written(now.time(), clock.format(), false, &words);
+    let day =
+        words.names[usize::from(now.weekday().to_monday_zero_offset().unsigned_abs())].clone();
+    (time, day)
 }
 
 /// The place `identifier` of the table; none, said to the journal, where the

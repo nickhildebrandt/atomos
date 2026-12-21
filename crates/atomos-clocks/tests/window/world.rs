@@ -50,6 +50,10 @@ pub(crate) fn tests() -> Vec<Test> {
         ),
         test("the_world_clocks_follow_the_clock", followed),
         test(
+            "the_world_page_without_a_clock_shows_the_machine_s_own_time",
+            own_time,
+        ),
+        test(
             "the_location_dialog_searches_ranks_and_says_what_it_found",
             searched,
         ),
@@ -242,6 +246,69 @@ fn followed() {
         "{}",
         berlin.time_label()
     );
+    window.destroy();
+}
+
+/// The world page without a clock: the machine's own time and day on its
+/// empty page, beside the button that adds a clock, followed at each tick,
+/// across midnight, into another zone and on the 12-hour clock; gone with
+/// the first clock added.
+fn own_time() {
+    let clock = clock();
+    let window = world_window(&clock, &[]);
+    let world = window.world();
+    let page: adw::StatusPage = descendant(&world);
+    let stack: adw::ViewStack = descendant(&world);
+    assert_eq!(stack.visible_child_name().as_deref(), Some("empty"));
+    assert!(page.is_drawable(), "the empty page is shown");
+    let read = |page: &adw::StatusPage| {
+        (
+            page.title().to_string(),
+            page.description().map(|text| text.to_string()),
+        )
+    };
+    // Tuesday, 09:41 in Berlin, the fixed clock's start.
+    assert_eq!(
+        read(&page),
+        (
+            "09\u{200e}\u{2236}41".to_owned(),
+            Some("Tuesday".to_owned())
+        )
+    );
+    assert_eq!(page.icon_name().as_deref(), Some("globe-centered-symbolic"));
+    // Past midnight: the next day's.
+    clock.advance(MINUTE * 60 * 15);
+    settled();
+    assert_eq!(
+        read(&page),
+        (
+            "00\u{200e}\u{2236}41".to_owned(),
+            Some("Wednesday".to_owned())
+        )
+    );
+    // The machine moved to Honolulu: its time there, the day before.
+    clock.set_zone(
+        TimeZone::get("Pacific/Honolulu").unwrap_or_else(|error| panic!("{}", said(&error))),
+    );
+    settled();
+    assert_eq!(
+        read(&page),
+        (
+            "13\u{200e}\u{2236}41".to_owned(),
+            Some("Tuesday".to_owned())
+        )
+    );
+    // The 12-hour clock writes it anew, in the locale's period.
+    clock.set_twelve_hour(true);
+    settled();
+    assert_eq!(page.title(), "01\u{200e}\u{2236}41\u{2009}PM");
+    // A clock added: the list, and the empty page no longer shown.
+    world.add(TOKYO);
+    until("Tokyo's zone", || {
+        world.is_ready() && world.item(TOKYO).is_some()
+    });
+    settled();
+    assert_eq!(stack.visible_child_name().as_deref(), Some("clocks"));
     window.destroy();
 }
 

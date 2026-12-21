@@ -974,6 +974,70 @@ fn a_popup_past_the_output_is_flipped_and_moved_again_when_its_client_asks() {
     assert_eq!(world.told.placed, Some((20, 20, 80, 30)));
 }
 
+#[test]
+fn a_popup_s_shadow_is_drawn_around_its_geometry_which_alone_is_picked() {
+    // A popover as GTK draws one: its geometry, 20 x 20, inside a buffer
+    // with a margin of 5 around it of half-transparent black, its shadow.
+    // The shadow is drawn over the window below it -- cut to the geometry,
+    // a popover's shadow stopped at a hard edge and filled each corner
+    // with a square of it (the live demo, 2026-12-21) -- and the margin
+    // takes no input: a pointer there is on the window.
+    let (mut world, _seated) = seated();
+    let window = world.shown(200, 160, RED);
+    let wm_base: xdg_wm_base::XdgWmBase = world.bind("xdg_wm_base", 6);
+    let handle = world.handle();
+    let positioner = wm_base.create_positioner(&handle, ());
+    positioner.set_size(20, 20);
+    positioner.set_anchor_rect(100, 60, 1, 1);
+    positioner.set_anchor(xdg_positioner::Anchor::TopLeft);
+    positioner.set_gravity(xdg_positioner::Gravity::BottomRight);
+    let surface = world.bare();
+    let xdg_surface = wm_base.get_xdg_surface(&surface, &handle, ());
+    let _popup = xdg_surface.get_popup(Some(&window.xdg_surface), &positioner, &handle, ());
+    xdg_surface.set_window_geometry(5, 5, 20, 20);
+    world.told.configure = None;
+    surface.commit();
+    world.until(|told| told.configure.is_some(), "the popup's configure");
+    xdg_surface.ack_configure(world.told.configure.take().expect("a serial"));
+    assert_eq!(world.told.placed, Some((100, 60, 20, 20)));
+    let buffer = world.framed((30, 30), 5, 0x8000_0000, GREEN);
+    surface.attach(Some(&buffer), 0, 0);
+    surface.damage_buffer(0, 0, 30, 30);
+    let frames = world.told.done.len();
+    let _frame = surface.frame(&handle, ());
+    surface.commit();
+    world.until(|told| told.done.len() > frames, "the popup drawn");
+    // The window is at (60, 40): the popup's geometry at (160, 100), its
+    // buffer at (155, 95).
+    assert_eq!(world.pixel(170, 110), GREEN_READ, "inside the geometry");
+    for (x, y) in [(157, 97), (157, 110), (182, 110), (170, 122), (182, 122)] {
+        let [red, green, blue, _] = world.pixel(x, y);
+        assert!(
+            (0x7e..=0x81).contains(&red) && green == 0 && blue == 0,
+            "the shadow over the window at ({x}, {y}): {:?}",
+            [red, green, blue]
+        );
+    }
+    assert_eq!(world.pixel(186, 110), RED_READ, "past the buffer");
+    // The pointer is on the window already: over the shadow it stays there,
+    // moved, and nothing enters the popup.
+    world.point(150.0, 110.0);
+    world.told.take_heard();
+    world.point(157.0, 110.0);
+    assert_eq!(
+        pointer(&mut world),
+        ["motion 97 70".to_owned(), "frame".to_owned()],
+        "the shadow takes no input"
+    );
+    world.point(170.0, 110.0);
+    let heard = pointer(&mut world);
+    assert!(
+        heard.contains(&format!("pointer leave {}", id(&window.surface)))
+            && heard.contains(&format!("pointer enter {} 15 15", id(&surface))),
+        "{heard:?}"
+    );
+}
+
 /// A popup as [`popup`] makes it, asking for no grab.
 fn popup_without_grab(
     world: &mut World,
@@ -1849,14 +1913,25 @@ fn a_window_above_covers_another_window_s_menu_and_takes_its_pointer() {
 }
 
 #[test]
-fn a_menu_shows_and_takes_the_pointer_only_inside_its_configured_geometry() {
+fn a_menu_is_drawn_within_a_margin_and_takes_the_pointer_only_inside_its_configured_geometry() {
     let (mut world, _seated) = seated();
     let window = world.shown(200, 160, RED);
-    // Configured 40 x 30 at (70, 50), its buffer made 80 x 60.
+    // Configured 40 x 30 at (70, 50), its buffer made 80 x 60: drawn up to
+    // SHADOW around what it was configured with, to x 142 -- room for a
+    // shadow, and no further over the window -- and only what it was
+    // configured with takes the pointer.
     let menu = popup_without_grab(&mut world, &window.xdg_surface, (10, 10, 40, 30));
     world.show(&menu.surface, 80, 60, GREEN);
     assert_eq!(world.pixel(105, 75), GREEN_READ);
-    assert_eq!(world.pixel(130, 100), RED_READ);
+    assert_eq!(world.pixel(130, 100), GREEN_READ);
+    assert_eq!(
+        world.pixel(141, 100),
+        GREEN_READ,
+        "the margin's last column"
+    );
+    assert_eq!(world.pixel(143, 100), RED_READ, "past the margin");
+    assert_eq!(world.pixel(130, 109), GREEN_READ, "the buffer's last row");
+    assert_eq!(world.pixel(130, 110), RED_READ, "below the buffer");
     world.told.take_heard();
     world.point(130.0, 100.0);
     let heard = pointer(&mut world);

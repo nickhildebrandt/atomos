@@ -9,7 +9,10 @@
 # built and tested, and the atomos Manual's HTML, built here by the
 # atomos-xtask the effect stage built with them (ci/release-flags.sh's
 # release_manual) and installed at /usr/share/atomos/manual, which
-# /usr/share/doc/atomos/html and /usr/lib/atomos/manual name (M14.22).
+# /usr/share/doc/atomos/html and /usr/lib/atomos/manual name (M14.22); and
+# the atomos Desktop, its programs with their entries, catalogues, icons
+# and schemas, gathered by the same atomos-xtask (release_desktop) and
+# installed at /usr/lib/atomos/desktop, beside the programs (M12.1).
 #
 #   ci/release-package.sh [--compile] <directory> [<version>]
 #
@@ -128,10 +131,16 @@ while read -r program _; do
     PROGRAMS+=("$program")
     packages+=(-p "$program")
 done <<<"$shipped"
-# And the tools the release is made with, as the effect stage builds them.
+# And the tools the release is made with, as the effect stage builds them;
+# and the atomos Desktop's programs, which the package carries in the tree
+# release_desktop gathers, and whose crates the copyright file names.
 while read -r tool; do
     packages+=(-p "$tool")
 done < <(release_tools)
+while read -r program; do
+    PROGRAMS+=("$program")
+    packages+=(-p "$program")
+done < <(release_desktop_programs)
 compiled="$(cargo build --quiet --locked --release --message-format=json-render-diagnostics \
     "${release_config[@]}" "${packages[@]}" | python3 -I -c '
 import json, sys
@@ -196,6 +205,13 @@ for page in "$generated"/man/*.1; do gzip -9 -n "$page"; done
 # session takes it.
 release_manual "$REPO_ROOT" "$target" || {
     echo "release-package: the manual could not be built" >&2
+    exit 1
+}
+
+# The atomos Desktop, gathered beside the programs as every image with a
+# desktop session takes it.
+release_desktop "$target" || {
+    echo "release-package: the desktop could not be gathered" >&2
     exit 1
 }
 

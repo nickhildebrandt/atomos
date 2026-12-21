@@ -436,6 +436,7 @@ fn tested(
         manual,
         wake,
         alarms,
+        desktop,
         keys,
         settings,
         peer,
@@ -467,6 +468,7 @@ fn tested(
             manual: manual.as_ref(),
             wake: wake.as_ref(),
             alarms: alarms.as_ref(),
+            desktop: desktop.as_ref(),
             cache: cache.as_ref(),
             cache_size: *cache_size,
             keys: keys.as_ref(),
@@ -696,6 +698,7 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<()> {
         manual,
         wake,
         alarms,
+        desktop,
         from_record,
         locked,
         new_pcr_policy_key,
@@ -737,6 +740,7 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<()> {
                 manual: manual.as_ref(),
                 wake: wake.as_ref(),
                 alarms: alarms.as_ref(),
+                desktop: desktop.as_ref(),
                 cache: cache.as_ref(),
                 cache_size: *cache_size,
                 keys: keys.as_ref(),
@@ -790,6 +794,9 @@ struct Where<'a> {
     wake: Option<&'a PathBuf>,
     /// The service of each person's session that rings the alarms.
     alarms: Option<&'a PathBuf>,
+
+    /// The atomos Desktop's programs and data.
+    desktop: Option<&'a PathBuf>,
     /// The cache.
     cache: Option<&'a PathBuf>,
     /// How much it may keep, where `--cache-size` said.
@@ -968,6 +975,33 @@ pub(crate) fn shipped_manual(named: Option<&PathBuf>) -> Result<atomos_engine::m
             "cannot read the atomos Manual at {}: a release puts it beside this program; a \
              working copy builds it with `ci/manual-diagrams.sh` and `cargo xtask manual build \
              --into <directory>`, and --manual says where it is",
+            path.display()
+        )
+    })
+}
+
+/// Where a release puts the atomos Desktop beside this program: a link,
+/// in the Debian package, to the directory it is installed in.
+const DESKTOP: &str = "desktop";
+
+/// The atomos Desktop a machine with a desktop session carries (M12.1):
+/// looked for **beside this program**, where a release puts it, as the
+/// manual is, and an option says otherwise. Read whole before anything is
+/// built, and refused where it is not this atomos's -- where a program, an
+/// app's desktop entry or its settings schema is missing, or a file lies
+/// where no part of the desktop goes.
+pub(crate) fn shipped_desktop(named: Option<&PathBuf>) -> Result<atomos_engine::desktop::Desktop> {
+    let path = match named {
+        Some(named) => named.clone(),
+        None => std::env::current_exe()
+            .context("finding this program, to look for the atomos Desktop beside it")?
+            .with_file_name(DESKTOP),
+    };
+    atomos_engine::desktop::Desktop::read(&path).with_context(|| {
+        format!(
+            "cannot read the atomos Desktop at {}: a release puts it beside this program; a \
+             working copy builds it with `cargo build --release` and `. ci/release-flags.sh; \
+             release_desktop target`, and --desktop says where it is",
             path.display()
         )
     })

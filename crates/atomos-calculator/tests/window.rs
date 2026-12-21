@@ -196,6 +196,10 @@ fn small_tests() -> Vec<Test> {
             "a_mode_chosen_in_a_small_window_keeps_its_height",
             small::mode_keeps_the_size,
         ),
+        Test::new(
+            "a_window_not_sized_by_the_person_is_as_tall_as_its_content",
+            small::fitted_to_its_content,
+        ),
     ]
 }
 

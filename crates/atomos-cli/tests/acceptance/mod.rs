@@ -10,6 +10,7 @@ pub(crate) mod alarms;
 pub(crate) mod atomos_test;
 pub(crate) mod booted;
 pub(crate) mod building;
+pub(crate) mod desktop;
 pub(crate) mod kept;
 pub(crate) mod kiosk;
 pub(crate) mod login;

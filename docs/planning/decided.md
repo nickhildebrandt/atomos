@@ -1090,7 +1090,9 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
   AFL-2.1 joins §11's licence list, with its reason. *Amended 2026-12-20*
   (Q-552, [decision 0150](../decisions/0150-atomos-dbus.md)): GDBus in GLib
   processes, atomos's own `atomos-dbus` elsewhere, zbus nowhere; the
-  keyring links libdbus no more.
+  keyring links libdbus no more. *Amended 2026-12-21* (the coordinator):
+  libdbus left atomos with the compositor's logind client, and AFL-2.1 left
+  §11's list and `deny.toml`.
 - **The crypto rule**: always the widespread standard, never home-made,
   everything as strong as possible.
 

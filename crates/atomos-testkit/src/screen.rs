@@ -59,6 +59,17 @@ pub enum Error {
         /// The height.
         height: usize,
     },
+    /// A reference picture could not be read or written.
+    #[error("the reference picture {}: {why}; {remedy}", file.display())]
+    Reference {
+        /// The picture.
+        file: PathBuf,
+        /// What the system said.
+        why: std::io::Error,
+        /// How the reference is made: [`BLESS`] for one a test writes, or
+        /// what the caller of [`reference()`] names.
+        remedy: &'static str,
+    },
     /// A key that is no name, which would be read as more JSON.
     #[error("{key:?} is not a key QEMU names")]
     Unnamed {
@@ -155,6 +166,33 @@ impl Picture {
         count(near) / count(self.pixels.len())
     }
 
+    /// The picture as a binary PPM, as QEMU's `screendump` writes one:
+    /// what [`Picture::from_ppm`] reads back as this picture.
+    #[must_use]
+    pub fn ppm(&self) -> Vec<u8> {
+        let mut out = format!("P6\n{} {}\n255\n", self.width, self.height).into_bytes();
+        out.extend(self.pixels.iter().flatten());
+        out
+    }
+
+    /// How many of its pixels differ from `other`'s at the same place by
+    /// more than `slack` in some channel; `None` where the two are not the
+    /// same size, which no count of pixels says.
+    #[must_use]
+    pub fn differing(&self, other: &Self, slack: u8) -> Option<usize> {
+        (self.width == other.width && self.height == other.height).then(|| {
+            self.pixels
+                .iter()
+                .zip(&other.pixels)
+                .filter(|(one, two)| {
+                    one.iter()
+                        .zip(two.iter())
+                        .any(|(&a, &b)| a.abs_diff(b) > slack)
+                })
+                .count()
+        })
+    }
+
     /// The colour most of it is, and how much of it that is: for a message
     /// that says what was on the screen instead.
     #[must_use]
@@ -193,6 +231,74 @@ pub fn shown(socket: &Path, file: &Path) -> Result<Picture, Error> {
         why,
     })?;
     Picture::from_ppm(&bytes)
+}
+
+/// How a reference a test writes is made: by the test itself.
+pub const BLESS: &str = "write it with ATOMOS_BLESS=1 and look at it";
+
+/// How many pixels of `picture` differ from its reference at `file` by
+/// more than `slack` in some channel -- `None` where the two are not the
+/// same size -- the reference being a binary PPM compressed by gzip. Where
+/// `ATOMOS_BLESS=1`, `picture` is written as the reference instead, and
+/// nothing differs: look at it.
+///
+/// # Errors
+///
+/// [`Error::Reference`] where the reference cannot be read or written, and
+/// what reading a PPM can say of one that is no picture.
+pub fn held_to(picture: &Picture, file: &Path, slack: u8) -> Result<Option<usize>, Error> {
+    let blessing = std::env::var_os("ATOMOS_BLESS").is_some_and(|bless| bless == "1");
+    held_or_blessed(picture, file, slack, blessing)
+}
+
+/// [`held_to`], blessing where `blessing` says.
+fn held_or_blessed(
+    picture: &Picture,
+    file: &Path,
+    slack: u8,
+    blessing: bool,
+) -> Result<Option<usize>, Error> {
+    use std::io::Write as _;
+
+    let failed = |why| Error::Reference {
+        file: file.to_owned(),
+        why,
+        remedy: BLESS,
+    };
+    if blessing {
+        if let Some(directory) = file.parent() {
+            std::fs::create_dir_all(directory).map_err(failed)?;
+        }
+        let mut written = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+        written.write_all(&picture.ppm()).map_err(failed)?;
+        std::fs::write(file, written.finish().map_err(failed)?).map_err(failed)?;
+        return Ok(Some(0));
+    }
+    Ok(picture.differing(&reference(file, BLESS)?, slack))
+}
+
+/// The reference picture at `file`, a binary PPM compressed by gzip, as
+/// [`held_to`] holds a picture to it -- for a reference no test may bless,
+/// one taken from another program's screen, read and never written; where
+/// it cannot be read, `remedy` says how it is made.
+///
+/// # Errors
+///
+/// [`Error::Reference`] where it cannot be read or is no gzip, and what
+/// reading a PPM can say of one that is no picture.
+pub fn reference(file: &Path, remedy: &'static str) -> Result<Picture, Error> {
+    use std::io::Read as _;
+
+    let failed = |why| Error::Reference {
+        file: file.to_owned(),
+        why,
+        remedy,
+    };
+    let mut ppm = Vec::new();
+    flate2::read::GzDecoder::new(std::fs::File::open(file).map_err(failed)?)
+        .read_to_end(&mut ppm)
+        .map_err(failed)?;
+    Picture::from_ppm(&ppm)
 }
 
 /// Press each key once, in order, as QEMU names keys: `y`, `ret`, `shift`.
@@ -243,6 +349,109 @@ fn qcode(key: &str) -> Result<String, Error> {
 #[cfg(test)]
 mod tests {
     use super::{Picture, qcode};
+
+    #[test]
+    fn a_picture_is_written_as_qemu_writes_it_and_compared_pixel_by_pixel() {
+        let picture = super::Picture {
+            width: 2,
+            height: 1,
+            pixels: vec![[1, 2, 3], [250, 251, 252]],
+        };
+        let ppm = picture.ppm();
+        assert_eq!(&ppm[..11], b"P6\n2 1\n255\n");
+        let read = super::Picture::from_ppm(&ppm).expect("read back");
+        assert_eq!(read.pixels, picture.pixels);
+        assert_eq!(picture.differing(&read, 0), Some(0));
+        let shifted = super::Picture {
+            pixels: vec![[1, 2, 11], [250, 251, 253]],
+            ..read
+        };
+        // The first by 8 in blue, the second by 1.
+        assert_eq!(picture.differing(&shifted, 0), Some(2));
+        assert_eq!(picture.differing(&shifted, 1), Some(1));
+        assert_eq!(picture.differing(&shifted, 8), Some(0));
+        let taller = super::Picture {
+            width: 1,
+            height: 2,
+            pixels: picture.pixels.clone(),
+        };
+        assert_eq!(picture.differing(&taller, 255), None);
+    }
+
+    #[test]
+    fn a_reference_that_cannot_be_written_is_said_with_its_file() {
+        let picture = super::Picture {
+            width: 1,
+            height: 1,
+            pixels: vec![[36, 31, 49]],
+        };
+        // No file at all, and so no directory to make for it.
+        let nowhere = super::held_or_blessed(&picture, std::path::Path::new(""), 0, true)
+            .expect_err("nothing is written to no file");
+        assert!(
+            matches!(&nowhere, super::Error::Reference { file, .. } if file.as_os_str().is_empty()),
+            "{}",
+            atomos_journal::said(&nowhere)
+        );
+        // Its directory where a file is.
+        let directory = tempfile::tempdir().expect("a directory");
+        let taken = directory.path().join("taken");
+        std::fs::write(&taken, b"a file").expect("written");
+        let file = taken.join("reference.ppm.gz");
+        let blocked = super::held_or_blessed(&picture, &file, 0, true)
+            .expect_err("no directory under a file");
+        assert!(
+            matches!(&blocked, super::Error::Reference { file: said, .. } if *said == file),
+            "{}",
+            atomos_journal::said(&blocked)
+        );
+    }
+
+    #[test]
+    fn a_picture_is_held_to_its_reference_and_blessed_where_asked() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let file = directory.path().join("screen/reference.ppm.gz");
+        let picture = super::Picture {
+            width: 1,
+            height: 1,
+            pixels: vec![[36, 31, 49]],
+        };
+        let unread = super::held_to(&picture, &file, 0).expect_err("no reference yet");
+        assert!(
+            unread.to_string().contains("write it with ATOMOS_BLESS=1"),
+            "{}",
+            atomos_journal::said(&unread)
+        );
+        assert_eq!(
+            super::held_or_blessed(&picture, &file, 0, true).expect("blessed"),
+            Some(0)
+        );
+        assert_eq!(super::held_to(&picture, &file, 0).expect("held"), Some(0));
+        assert_eq!(
+            super::reference(&file, super::BLESS).expect("read"),
+            picture
+        );
+        let other = super::Picture {
+            pixels: vec![[255, 255, 255]],
+            ..picture
+        };
+        assert_eq!(super::held_to(&other, &file, 8).expect("held"), Some(1));
+        std::fs::write(&file, b"not gzip").expect("written");
+        assert!(matches!(
+            super::held_to(&other, &file, 8),
+            Err(super::Error::Reference { .. })
+        ));
+        // A reference no test writes is said with its own remedy, and never
+        // with a blessing that would not make it.
+        let taken = super::reference(&file, "take it again with ci/mutter-reference.sh")
+            .expect_err("no gzip");
+        let said = taken.to_string();
+        assert!(
+            said.ends_with("; take it again with ci/mutter-reference.sh"),
+            "{said}"
+        );
+        assert!(!said.contains("ATOMOS_BLESS"), "{said}");
+    }
 
     #[test]
     fn a_picture_is_read_as_qemu_writes_it() {

@@ -19,9 +19,12 @@
 //!   them, [`ALARMS`], and the broker that wakes the suspended machine for
 //!   them, `atomos-wake` (decision 0138).
 //!
-//! The compositor, the login and the session's units are M12.1's, which
-//! grows this block; until then a desktop session is what Help needs of the
-//! machine, and the block is its seed.
+//! - **the atomos Desktop**: the person's session at boot -- the compositor,
+//!   at [`COMPOSITOR`], and every app of the kit, [`APPS`], with their
+//!   settings schemas at [`SCHEMAS`] (roadmap M12.1).
+//!
+//! Until the login screen exists (M22.17) the session opens at boot, for
+//! the block's **one** person.
 
 use atomos_yaml::Spanned;
 use serde::Deserialize;
@@ -57,6 +60,53 @@ pub const ALARMS_BUS_NAME: &str = "de.ts13.atomos.Clocks.Alarms";
 /// app's identity.
 pub const CLOCKS_ICON: &str = "de.ts13.atomos.Clocks";
 
+/// The compositor, as the image carries it: atomos's own program, which no
+/// person starts by name, so under `/usr/lib/atomos` with the others.
+pub const COMPOSITOR: &str = "/usr/lib/atomos/atomos-compositor";
+
+/// Where the kit's compiled settings schemas are, with the schema files
+/// they are compiled from: a directory of the atomos Desktop's own, named
+/// to GLib by `GSETTINGS_SCHEMA_DIR`, so that Debian's
+/// `/usr/share/glib-2.0/schemas/gschemas.compiled`, which its packages'
+/// triggers compile, stays theirs.
+pub const SCHEMAS: &str = "/usr/share/atomos/desktop/schemas";
+
+/// One app of the atomos Desktop's kit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct App {
+    /// Its program, by its name: in `/usr/bin`, which a person starts it by.
+    pub program: &'static str,
+    /// Its application identifier: its desktop entry's and its icon's name,
+    /// its settings schema's and its D-Bus name.
+    pub identifier: &'static str,
+}
+
+/// Every app of the kit on this atomos, in the order the session starts
+/// them: what a machine with a desktop session carries, each with its
+/// desktop entry, icons, settings schema and message catalogues.
+pub const APPS: [App; 5] = [
+    App {
+        program: "atomos-text-editor",
+        identifier: "de.ts13.atomos.TextEditor",
+    },
+    App {
+        program: "atomos-calculator",
+        identifier: "de.ts13.atomos.Calculator",
+    },
+    App {
+        program: "atomos-clocks",
+        identifier: "de.ts13.atomos.Clocks",
+    },
+    App {
+        program: "atomos-sound-recorder",
+        identifier: "de.ts13.atomos.SoundRecorder",
+    },
+    App {
+        program: "atomos-archive-manager",
+        identifier: "de.ts13.atomos.ArchiveManager",
+    },
+];
+
 /// The manual's table of contents, as the build that made this atomos read
 /// it: what [`pages`] reads the desktop's pages from, so that the pages a
 /// machine is held to carry are the manual's own list, never a second one.
@@ -70,7 +120,8 @@ const PART: &str = "# The atomos Desktop";
 #[serde(deny_unknown_fields)]
 pub struct Desktop {
     /// The people who sit at the machine: persons' accounts `users`
-    /// declares, each once. The block's one field, so required.
+    /// declares, each once -- one, until the login screen exists. The
+    /// block's one field, so required.
     pub users: Vec<Spanned<String>>,
 }
 

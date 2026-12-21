@@ -51,6 +51,17 @@ assets = [
     ["target/release/manual/**/*", "usr/share/atomos/manual/", "644"],
     { dest = "usr/share/doc/atomos/html", link_name = "../../atomos/manual" },
     { dest = "usr/lib/atomos/manual", link_name = "../../share/atomos/manual" },
+    # The atomos Desktop, gathered beside the programs by the release step
+    # (ci/release-flags.sh's release_desktop): a tree rooted as an image is,
+    # its compositor and apps with their entries, catalogues, icons and
+    # schemas, which `atomos` lays into every image with a desktop session
+    # (M12.1). In /usr/lib, beside the programs, where `atomos` looks for
+    # it: it holds programs, which Debian's policy keeps out of /usr/share
+    # (9.1.1). Payload for the images, never run where atomos is installed:
+    # every file 644, so that cargo-deb, which hands dpkg-shlibdeps only an
+    # asset with an executable bit, makes the package depend on no library
+    # of the desktop's (GTK 4 and the rest are the image's).
+    ["target/release/desktop/**/*", "usr/lib/atomos/desktop/", "644"],
 ]
 depends = "$auto"
 extended-description = """\

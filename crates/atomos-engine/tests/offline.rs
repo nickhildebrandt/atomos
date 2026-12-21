@@ -310,6 +310,7 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
                 .then_some(program.as_slice()),
             manual: None,
             alarms: None,
+            desktop: None,
             vault: asked.vault.map(|vault| deliver::Vaulted {
                 keyring: &program,
                 dyndns: None,

@@ -9,8 +9,9 @@
 //! names, moved where that place leaves the output by the adjustments the
 //! positioner allows, in the protocol's order: flipped, then slid, then
 //! resized. It is stacked directly above its window, a child above its
-//! parent, and shows and takes input only inside the geometry it was
-//! configured with; a popup whose parent is no longer shown is dismissed.
+//! parent, drawn with a bounded margin for its shadow around the geometry
+//! it was configured with, and takes input only inside that geometry; a
+//! popup whose parent is no longer shown is dismissed.
 //!
 //! A popup has the grab it asks for with the last press its client was
 //! told of, while its client still has the focus of the device pressed --

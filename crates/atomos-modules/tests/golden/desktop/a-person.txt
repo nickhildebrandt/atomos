@@ -1,3 +1,79 @@
+== /etc/environment.d/60-atomos-desktop.conf  file, 0644, 0:0
+# Written by atomos: what the desktop's apps find the compositor and their settings by (desktop).
+# Changes here are replaced on the next build; change the configuration instead.
+WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1
+XDG_SESSION_TYPE=wayland
+GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
+== /etc/pam.d/atomos-desktop  file, 0644, 0:0
+# Written by atomos: the desktop's session, opened at boot for its person (desktop.users).
+# Changes here are replaced on the next build; change the configuration instead.
+account  required  pam_unix.so
+session  required  pam_unix.so
+session  required  pam_systemd.so
+== /etc/systemd/system/atomos-desktop.service  file, 0644, 0:0
+# Written by atomos: the atomos-desktop service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The atomos Desktop, ada's session
+Conflicts=getty@tty1.service
+After=getty@tty1.service systemd-user-sessions.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/env XDG_RUNTIME_DIR=/run/atomos-desktop /usr/lib/atomos/atomos-compositor
+Restart=always
+User=ada
+Group=ada
+PAMName=atomos-desktop
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+RuntimeDirectoryMode=0700
+StandardOutput=journal
+StandardError=journal
+UtmpIdentifier=tty1
+UtmpMode=user
+Environment=GALLIUM_DRIVER=softpipe
+Environment=XDG_SESSION_CLASS=user
+Environment=XDG_SESSION_DESKTOP=atomos
+Environment=XDG_SESSION_TYPE=wayland
+RuntimeDirectory=atomos-desktop
+
+# Decided by atomos, not by the service (§12).
+RestrictAddressFamilies=AF_NETLINK AF_UNIX
+CapabilityBoundingSet=
+DeviceAllow=/dev/tty1 rw
+PrivateDevices=yes
+BindPaths=/dev/tty1
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+[Install]
+WantedBy=multi-user.target
 == /etc/systemd/system/atomos-wake.service  file, 0644, 0:0
 # Written by atomos: the atomos-wake service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -61,12 +137,79 @@ Accept=no
 
 [Install]
 WantedBy=sockets.target
+== /etc/systemd/system/multi-user.target.wants/atomos-desktop.service  link to ../atomos-desktop.service, 0777, 0:0
 == /etc/systemd/system/sockets.target.wants/atomos-wake.socket  link to ../atomos-wake.socket, 0777, 0:0
+== /etc/systemd/user/app-de.ts13.atomos.ArchiveManager.service  file, 0644, 0:0
+# Written by atomos: app-de.ts13.atomos.ArchiveManager.service, a unit of ada's service manager.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=atomos-archive-manager, an app of the atomos Desktop
+ConditionUser=ada
+PartOf=graphical-session.target
+
+[Service]
+Slice=app.slice
+ExecStart=/usr/bin/atomos-archive-manager
+Restart=always
+RestartSec=2s
+== /etc/systemd/user/app-de.ts13.atomos.Calculator.service  file, 0644, 0:0
+# Written by atomos: app-de.ts13.atomos.Calculator.service, a unit of ada's service manager.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=atomos-calculator, an app of the atomos Desktop
+ConditionUser=ada
+PartOf=graphical-session.target
+
+[Service]
+Slice=app.slice
+ExecStart=/usr/bin/atomos-calculator
+Restart=always
+RestartSec=2s
+== /etc/systemd/user/app-de.ts13.atomos.Clocks.service  file, 0644, 0:0
+# Written by atomos: app-de.ts13.atomos.Clocks.service, a unit of ada's service manager.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=atomos-clocks, an app of the atomos Desktop
+ConditionUser=ada
+PartOf=graphical-session.target
+
+[Service]
+Slice=app.slice
+ExecStart=/usr/bin/atomos-clocks
+Restart=always
+RestartSec=2s
+== /etc/systemd/user/app-de.ts13.atomos.SoundRecorder.service  file, 0644, 0:0
+# Written by atomos: app-de.ts13.atomos.SoundRecorder.service, a unit of ada's service manager.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=atomos-sound-recorder, an app of the atomos Desktop
+ConditionUser=ada
+PartOf=graphical-session.target
+
+[Service]
+Slice=app.slice
+ExecStart=/usr/bin/atomos-sound-recorder
+Restart=always
+RestartSec=2s
+== /etc/systemd/user/app-de.ts13.atomos.TextEditor.service  file, 0644, 0:0
+# Written by atomos: app-de.ts13.atomos.TextEditor.service, a unit of ada's service manager.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=atomos-text-editor, an app of the atomos Desktop
+ConditionUser=ada
+PartOf=graphical-session.target
+
+[Service]
+Slice=app.slice
+ExecStart=/usr/bin/atomos-text-editor
+Restart=always
+RestartSec=2s
 == /etc/systemd/user/atomos-clocks-alarms.service  file, 0644, 0:0
 # Written by atomos: the user service atomos-clocks-alarms.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=The Clocks' alarms and timers, rung while the Clocks are closed
+ConditionUser=ada
 PartOf=graphical-session.target
 After=graphical-session.target
 
@@ -86,6 +229,28 @@ SystemCallArchitectures=native
 
 [Install]
 WantedBy=graphical-session.target
+== /etc/systemd/user/atomos-desktop.path  file, 0644, 0:0
+# Written by atomos: atomos-desktop.path, a unit of ada's service manager.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The atomos Desktop's compositor, serving
+ConditionUser=ada
+
+[Path]
+PathExists=/run/atomos-desktop/wayland-1
+Unit=atomos-desktop.target
+
+[Install]
+WantedBy=default.target
+== /etc/systemd/user/atomos-desktop.target  file, 0644, 0:0
+# Written by atomos: atomos-desktop.target, a unit of ada's service manager.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The atomos Desktop's session
+ConditionUser=ada
+BindsTo=graphical-session.target
+Wants=app-de.ts13.atomos.TextEditor.service app-de.ts13.atomos.Calculator.service app-de.ts13.atomos.Clocks.service app-de.ts13.atomos.SoundRecorder.service app-de.ts13.atomos.ArchiveManager.service
+== /etc/systemd/user/default.target.wants/atomos-desktop.path  link to ../atomos-desktop.path, 0777, 0:0
 == /etc/systemd/user/graphical-session.target.wants/atomos-clocks-alarms.service  link to ../atomos-clocks-alarms.service, 0777, 0:0
 == /usr/share/applications/de.ts13.atomos.Clocks.Alarms.desktop  file, 0644, 0:0
 # Written by atomos: the name and icon of the alarm service's notifications (desktop).

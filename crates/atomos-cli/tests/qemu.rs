@@ -44,7 +44,7 @@ use std::process::Command;
 use std::time::Duration;
 
 use atomos_pppoe::Proof;
-use atomos_qemu::machine::{self, Bus, Card, Display, Handed};
+use atomos_qemu::machine::{self, Bus, Card, Display, Handed, Network};
 use atomos_testkit::qemu::{
     self, Machine, NETWORK_CARD, asked, bench, booted_from, card, credential, described, enclosing,
     plain, user_network, workspace,
@@ -65,9 +65,12 @@ use acceptance::booted::{
 };
 use acceptance::building::{
     SIGNED_CONFIGURATION, Starting, around, atomos_build, build_for, build_from, build_the_image,
-    built, built_answering, built_with_its_manual, created_on_its_member, enrolled_firmware,
-    flagship_in, listed_on, output, shipped, signed_as_built, signing_keys, started_from,
-    the_flagship_is_as_checked_out, the_keys_of, wire,
+    built, built_answering, created_on_its_member, enrolled_firmware, flagship_in, listed_on,
+    output, shipped, signed_as_built, signing_keys, started_from, the_flagship_is_as_checked_out,
+    the_keys_of, wire,
+};
+use acceptance::desktop::{
+    SERVED_WITHIN, a_desktop_machine, every_app_draws, its_hardware, served,
 };
 use acceptance::kept::{
     KEPT_CLAIMS, agent_and_sshd_after, host_keys_at, kept_in_its_project, machine_id, said_times,
@@ -305,7 +308,15 @@ fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
 
     // Booted once more, made to break what it claims (Q-230): the
     // filesystems somebody else made, the kiosk on its console.
-    broken_again(&file, &beside, &at);
+    broken_again(
+        &file,
+        machine::Machine {
+            memory: machine::mebibytes(2048),
+            disks: beside.to_vec(),
+            ..described(&at)
+        },
+        &at,
+    );
 }
 
 #[test]
@@ -357,44 +368,27 @@ fn a_desktop_session_s_timer_wakes_the_suspended_machine_at_its_end() {
 }
 
 #[test]
-fn a_desktop_session_carries_its_manual_and_opens_it_in_the_browser() {
-    // What F1 opens, on the machine it opens on (M12.16): a desktop session's
-    // image carries the atomos Manual's HTML at /usr/share/doc/atomos/html,
-    // and its own claims ask, as the machine is, that every page of the
-    // manual's desktop part is there whole -- what it loads and links to,
-    // and its search index -- and that a page handed to the desktop opens in
-    // Chromium, as GIO resolves it. Booted once more, each claim is broken:
-    // a page moved aside, the browser's program moved aside.
+fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
+    // A desktop machine as its person finds it (M12.1): under Secure Boot,
+    // straight into ada's session -- the session's unit logs her in on the
+    // first console and runs the compositor, which serves on the screen
+    // within a bound -- and every app of the kit draws its window there,
+    // each held alone on the screen to its reference picture. And what F1
+    // opens (M12.16): the atomos Manual's HTML at /usr/share/doc/atomos/html,
+    // claimed whole by the machine itself -- every page of its desktop part,
+    // what it loads and links to, its search index -- and a page handed to
+    // the desktop opening in Chromium, as GIO resolves it. Booted once more,
+    // each claim is broken: a page moved aside, the browser's program moved
+    // aside.
     let at = workspace("built-desktop");
-    let configuration = at.join("runner.atomos.yaml");
-    in_its_project(&at, VM_CONFIGURATION);
-    std::fs::write(
-        &configuration,
-        format!(
-            "{}\nusers:\n  - name: ada\n    service: false\n    shell: /bin/bash\n\
-             desktop:\n  users: [ada]\n",
-            std::fs::read_to_string(VM_CONFIGURATION).expect("the example")
-        ),
-    )
-    .expect("a writable configuration");
-    signing_keys(&at.join("keys"));
-    let disk = built_with_its_manual(&at, &configuration.display().to_string());
-    let file = at.join("runner.qcow2");
-    std::fs::write(&file, &disk).expect("a writable disk file");
-    let mut machine = Machine::start(
-        &enrolled_firmware(&at.join("keys"), &at),
-        &at,
-        &machine::Machine {
-            memory: atomos_qemu::machine::mebibytes(2048),
-            identity: bench(&at),
-            disks: vec![booted_from(&started_from(&at))],
-            ..described(&at)
-        },
+    let (mut machine, port, key) = a_desktop_machine(&at);
+    let after = served(&machine);
+    println!("the compositor served {after:?} after the kernel started");
+    assert!(
+        after < SERVED_WITHIN,
+        "the compositor served {after:?} after the kernel started, past {SERVED_WITHIN:?}"
     );
-    let said = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
     it_handed_over(&said);
     // Every page of the desktop part, and the browser, answered -- each line
     // read back as the daemon said it: what a page loads, its search index,
@@ -431,12 +425,18 @@ fn a_desktop_session_carries_its_manual_and_opens_it_in_the_browser() {
     println!("{opens}");
     every_claim_it_makes_about_itself(&said, &[], 30);
     nothing_failed_to_start(&said);
+    every_app_draws(&machine, port, &key);
+    nothing_failed_to_start(&plain(&machine.said()));
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
 
     // Booted once more, made to break what it claims (Q-230).
-    broken_again(&file, &[], &at);
+    broken_again(
+        &at.join("desktop.qcow2"),
+        its_hardware(&at, Network::User { forwards: vec![] }),
+        &at,
+    );
 }
 
 // --- a kiosk ------------------------------------------------------------------

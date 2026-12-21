@@ -59,10 +59,12 @@
     <property name="title" translatable="yes">Calculator</property>
     <!-- The kit's smallest size, 360 by 294 (the rulebook, R23.7), in every
          mode: below the height the keys need, they scroll under the
-         display (`keys`). The window opens at upstream's 616. -->
+         display (`keys`). The window opens at its content's height, which
+         the window gives it (`Window::follow_content`): upstream's 616 was
+         filled by the display's history tape, which here is the pane
+         beside the keys. -->
     <property name="width-request">360</property>
     <property name="height-request">294</property>
-    <property name="default-height">616</property>
     <!-- Below the two-column width (the rulebook, R23.7) the keys and the
          history no longer sit side by side: the history overlays the keys,
          hidden until it is asked for, and beside them again as the person

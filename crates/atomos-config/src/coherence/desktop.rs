@@ -19,7 +19,34 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     for named in &desktop.value.users {
         it_is_for_a_person(path, config, named)?;
     }
-    Ok(())
+    it_is_for_one_person_until_the_login_screen(path, desktop)
+}
+
+/// The session opens at boot for the machine's one person, with nothing
+/// asked: there is no login screen yet (roadmap M22.16, M22.17), and without
+/// one nothing says which of two people the machine's screen is for.
+fn it_is_for_one_person_until_the_login_screen(
+    path: &str,
+    desktop: &Spanned<Desktop>,
+) -> Result<(), Error> {
+    let [_, second, ..] = desktop.value.users.as_slice() else {
+        return Ok(());
+    };
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: "a desktop session for more than one person, which has no login screen yet"
+            .to_owned(),
+        primary: Anchor {
+            location: location(second),
+            field: "desktop.users".to_owned(),
+            note: "a second person: the session opens at boot, for one".to_owned(),
+        },
+        related: Vec::new(),
+        remedy: "name the one person the machine's screen is for; the login screen, which \
+                 lets each of several people log in, is roadmap M22.17"
+            .to_owned(),
+    }
+    .at())
 }
 
 /// A kiosk shows one thing and nothing else (Q-109), on the screen a desktop

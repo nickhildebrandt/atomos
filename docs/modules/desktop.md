@@ -2,24 +2,58 @@
 
 ## Summary
 
-What a desktop session needs of the image (Q-465): **the atomos Manual**,
-which every app's Help opens, and **the browser** it opens in, offline. The
-seed of the atomos Desktop's module (roadmap M12.1), which grows it by the
-compositor, the login and the session's units; today it is what Help needs
-(M12.16, the owner, 2026-12-20: no Help app, no online fallback). Each app's
-Help hands its page, `file:///usr/share/doc/atomos/html/desktop/<app>.html`,
-to `GtkUriLauncher`, which asks GIO what `text/html` opens in.
+The atomos Desktop on the machine's screen, for the person the configuration
+names (Q-465, roadmap M12.1): a machine with a `desktop` block starts
+straight into that person's session, the compositor drawing on the screen
+and every app of the kit in it -- Text Editor, Calculator, Clocks, Sound
+Recorder and Archive Manager -- with **the atomos Manual**, which every
+app's Help opens, and **the browser** it opens in, offline.
 
+- **The atomos Desktop's own programs and data** -- `atomos-compositor` at
+  `/usr/lib/atomos/atomos-compositor`, each app at `/usr/bin/<app>`, their
+  desktop entries with every language's translations, their icons in the
+  hicolor theme, their message catalogues, and their settings schemas,
+  compiled, at `/usr/share/atomos/desktop/schemas` -- are atomos's own, as
+  its programs are: no package brings them, and no `files` entry may. The
+  build lays them into the image from beside the `atomos` that runs it -- a
+  release puts them there, `/usr/lib/atomos/desktop` in the Debian package
+  -- or from where `--desktop` says, once the steps have run, and holds each
+  program to the image's libraries first (decision 0039). The directory is
+  a tree rooted where the image is, and a file in it anywhere but the
+  desktop's own places refuses it: it can put nothing over a program of the
+  image's (`atomos_engine::desktop`). The effect stage builds it into
+  `target/release/desktop` (`ci/release-flags.sh`'s `release_desktop`, with
+  `atomos-xtask desktop build`).
+- **Their libraries and what those load**, Debian's packages: GTK 4,
+  libadwaita, GtkSourceView, GStreamer, libinput, GBM, EGL and Mesa's
+  drivers (the software rasteriser among them), the keymaps, Cantarell and
+  DejaVu, the Adwaita and hicolor icon themes, the MIME database, the SVG
+  loader, GStreamer's plugins, PipeWire with WirePlumber and its PulseAudio
+  server, dconf, and the person's own bus (`dbus-user-session`)
+  (`atomos_modules::desktop::PACKAGES`). No X server, Xwayland, Mutter,
+  gnome-shell, GDM or Weston.
+- **The session**, `atomos-desktop.service`: a unit of atomos's that opens a
+  login session for the person on the first console through PAM
+  (`/etc/pam.d/atomos-desktop`), as logind keeps every session, and runs
+  `atomos-compositor` in it, as the person. logind starts the person's own
+  service manager beside the session, and the session bus in it.
+- **The apps**, each a unit of the person's service manager,
+  `app-<identifier>.service` in `app.slice` (the freedesktop naming of an
+  app's unit), wanted by `atomos-desktop.target`, which binds
+  `graphical-session.target`. A path unit, `atomos-desktop.path`, starts the
+  target once the compositor's socket, `/run/atomos-desktop/wayland-1`, is
+  there. Every service manager on the machine reads `/etc/systemd/user`
+  (root's at an SSH login, `nobody`'s for a probe), so each of these units
+  carries `ConditionUser=` with the person's name: no other manager starts
+  the person's apps. The service manager's environment
+  (`/etc/environment.d/60-atomos-desktop.conf`) names the socket
+  (`WAYLAND_DISPLAY`) and the kit's schemas (`GSETTINGS_SCHEMA_DIR`).
 - **The manual**, built as HTML by mdBook with its own offline search, at
   `/usr/share/doc/atomos/html`: directories 0755, files 0644, owned by root.
-  It is atomos's own, as its programs are, so no package brings it: the build
-  lays it into the image from beside the `atomos` that runs it -- a release
-  puts it there, `/usr/lib/atomos/manual` in the Debian package -- or from
-  where `--manual` says. A working copy builds it with
-  `ci/manual-diagrams.sh` and `cargo xtask manual build --into <directory>`;
-  the effect stage builds it into `target/release/manual`, beside the
-  programs (`ci/release-flags.sh`'s `release_manual`). A build for a machine
-  without a desktop session is handed no manual and lays none.
+  It reaches the image as the desktop's programs do: from beside `atomos` --
+  `/usr/lib/atomos/manual` in the Debian package -- or from where `--manual`
+  says. A working copy builds it with `ci/manual-diagrams.sh` and
+  `cargo xtask manual build --into <directory>`.
 - **The browser**: Chromium, Debian's package, installed as the
   [kiosk](kiosk.md) installs it (`atomos_modules::browser`): without its
   recommendations, always with its other languages, `chromium-l10n` (the
@@ -41,7 +75,9 @@ to `GtkUriLauncher`, which asks GIO what `text/html` opens in.
     `de.ts13.atomos.Clocks.Alarms`, started with the graphical session
     (`WantedBy=graphical-session.target`) and by its name -- the session
     bus's file in `/usr/share/dbus-1/services` hands its activation to
-    systemd (`SystemdService=`). A hidden desktop entry,
+    systemd (`SystemdService=`) -- in the desktop's person's service
+    manager alone (`ConditionUser=`), as the apps' units are. A hidden
+    desktop entry,
     `de.ts13.atomos.Clocks.Alarms.desktop` (`NoDisplay=true`), gives its
     notifications the Clocks' name and icon. It links GLib, GIO and
     GStreamer: the module installs `libglib2.0-0t64`, `libgstreamer1.0-0`,
@@ -66,36 +102,89 @@ to `GtkUriLauncher`, which asks GIO what `text/html` opens in.
     `/usr/lib/atomos`, as the manual is: from beside `atomos`, or where
     `--wake` and `--alarms` say.
 
+### What stands in for what is not built yet
+
+- **The login** (roadmap M22.16, the login daemon; M22.17, the greeter):
+  there is no login screen yet, so the session opens at boot for the
+  machine's one person with nothing asked -- an automatic login. A desktop
+  for more than one person is refused until the greeter exists. Whoever can
+  reach the machine's keyboard is that person, and nothing warns of it yet:
+  whether the risk analysis warns of an automatic login, by the machine's
+  physical security, is an open question (F49.1, Q-338).
+- **The shell** (the dock and the overview): there is nothing yet to start
+  an app from, so the session starts every app of the kit, and starts one
+  again two seconds after it is closed. Every window opens centred.
+- **The apps' own confinement** (M22.3, the sandbox helper): an app runs as
+  the person in the person's service manager, unconfined, as a GNOME app
+  does today.
+
 ## Parameters
 
 | Field | Type | Default | Required | Meaning |
 | --- | --- | --- | --- | --- |
-| `desktop.users` | list of account names | — | always | The people who sit at the machine. **A requirement**: each is declared under `users`, as a person (`service: false`), each once. A service's account, a name `users` does not declare, or an empty list is refused at this field |
+| `desktop.users` | list of account names | — | always | The people who sit at the machine. **A requirement**: each is declared under `users`, as a person (`service: false`), each once. A service's account, a name `users` does not declare, or an empty list is refused at this field. **One person** until the login screen exists (M22.17): a second is refused, as nothing would say whose the screen is |
 
-Absent, the machine has no desktop session: no browser, no manual in HTML,
-nothing graphical of its own. **Refused beside a `kiosk`**: a kiosk gives the
-screen to one page or one program, a desktop session to people.
+Absent, the machine has no desktop session: no compositor, no apps, no
+browser, no manual in HTML, nothing graphical of its own. **Refused beside a
+`kiosk`**: a kiosk gives the screen to one page or one program, a desktop
+session to people.
 
 What it takes from elsewhere:
 
 | Read from | What it decides |
 | --- | --- |
-| `users` | That each person the block names is one |
+| `users` | That each person the block names is one, and the account the session runs as |
+| `keyboard` | The compositor's keymap, read from `/etc/default/keyboard` |
+| `locale` | The apps' language |
 
 ## Prerequisites
 
-[`apt`](apt.md) installs `chromium`, always with `chromium-l10n`, and the
-alarm service's libraries and bus; [`system-file`](system-file.md) writes
-`mimeapps.list` and the alarm service's unit and files; the unit module
-writes the broker's service and socket. The manual and the alarms' two
-programs are laid by the build itself as it lays atomos's programs, after
-every module, and need no module.
+[`apt`](apt.md) installs the packages, the alarm service's libraries and
+bus among them; [`system-file`](system-file.md) writes `mimeapps.list`, the
+PAM service, the environment, the person's units and the alarm service's
+unit and files; [`systemd-unit`](systemd-unit.md) writes the session's unit
+under the baseline, and the broker's service and socket;
+[`memory`](memory.md) installs what opens a login session in logind. The
+desktop's programs, the alarms' two programs and the manual are laid by the
+build itself as it lays atomos's programs, after every module, and need no
+module.
 
 ## Declared ports
 
 None.
 
 ## Hardening
+
+**The compositor runs under the baseline every unit of atomos's carries,
+with no exception** (CONTRIBUTING §12): no new privileges, the file system
+read-only, no home, `@system-service` and nothing beyond it,
+`MemoryDenyWriteExecute`, no capability, a `/dev` of its own. It speaks to
+logind over the system bus through `atomos-dbus` (decision 0150), whose
+connection owns its socket; the demo's defect -- libdbus handing out only a
+descriptor's number, duplicated by `pidfd_getfd(2)`, which systemd puts in
+`@debug` -- is gone with libdbus.
+
+**`MemoryDenyWriteExecute` stays.** Where the machine's graphics has no
+driver of its own -- a virtual machine's, or a card Mesa has none for --
+Mesa draws in software, and its default there, llvmpipe, compiles every
+shader into machine code while it runs, which needs memory both writable
+and executable: measured, the compositor dies of a segmentation fault under
+the baseline with llvmpipe, and draws with softpipe, Mesa's interpreting
+rasteriser. So the unit names softpipe (`GALLIUM_DRIVER=softpipe`), which
+reaches only the software path; a card's own driver compiles for the card,
+not for the processor, and is untouched.
+
+**Its devices come from logind alone**
+(`atomos_modules::systemd::Screen::NodesFromLogind`): its `/dev` holds the
+pseudo devices and the console and nothing of the seat's -- no `/dev/dri`,
+no `/dev/input` -- so the one descriptor it holds of the graphics card or a
+keyboard is the one logind's `TakeDevice` hands over and takes back while
+another session is in front, never one it opened itself with the rights a
+person in front of the seat has to the nodes. It reads each device's
+numbers from `/sys` instead of from the node. It reaches no network: its
+clients reach it by its socket, and udev's word that a screen or a keyboard
+came or went arrives over netlink in the machine's own network namespace
+(`RestrictAddressFamilies=AF_NETLINK AF_UNIX`).
 
 **The broker** runs under the whole baseline but one directive: a user of
 the moment (`DynamicUser=yes`) whose one capability is `CAP_WAKE_ALARM`,
@@ -124,12 +213,12 @@ services do, with no new privileges, no realtime scheduling, no set-user
 programs and native system calls alone. It asks the broker for no more
 than the person may ask: a wake, of theirs, at most eight days ahead.
 
-Beyond the two, nothing runs: the module installs a browser and writes one
-file. The manual
-is static pages and scripts that run in the browser, loaded from the disk; it
-makes no request to a third party (decision 0070), so a page opens on a
-machine with no network as it does on one with a network. How the browser
-itself is confined in a session is the desktop's milestone's (M12.1, M12.3).
+The apps run as the person, unconfined, until the sandbox helper (M22.3).
+The manual is static pages and scripts that run in the browser, loaded from
+the disk; it makes no request to a third party (decision 0070), so a page
+opens on a machine with no network as it does on one with a network. How
+the browser itself is confined in a session is the desktop's milestone's
+(M12.1, M12.3).
 
 ## Tests
 
@@ -139,11 +228,21 @@ itself is confined in a session is the desktop's milestone's (M12.1, M12.3).
 | `desktop:opens/text/html` | L3 | `default-application text/html chromium.desktop`: the type resolved as GIO resolves it for a person with no choice of their own -- the `mimeapps.list` files of `XDG_CONFIG_DIRS` (`/etc/xdg`), then of `XDG_DATA_DIRS`' `applications` (`/usr/local/share`, `/usr/share`), in that order, their defaults, added and removed associations, then the entries that declare the type, each skipped where it is hidden or its program is not there to run | A page handed to the desktop opens in the browser -- with the project's own `mimeapps.list`, `default-application text/html -`: in whichever installed application it names. The breaker mounts an empty tmpfs over `/usr/share/applications`, every entry hidden, and the type opens in nothing |
 
 Both are answered by `atomos-testd` ([its protocol](../boot/testd.md)).
-`atomos-cli`'s QEMU test `a_desktop_session_carries_its_manual_and_opens_it_in_the_browser`
-builds a desktop session's image with the manual, boots it, reads every claim
-back and breaks each; the module's own tests
-(`crates/atomos-modules/tests/desktop.rs`) hold what it plans: nothing without
-the block, the browser with its languages and the defaults with it.
+`atomos-cli`'s QEMU test
+`a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws`
+builds a desktop machine's image with the desktop and the manual, starts it
+under Secure Boot with a screen, and holds that the compositor serves on the
+screen within a bound from power-on (`SERVED_WITHIN`), that the session
+started every app, and that each app, started alone in the person's service
+manager, draws its window: the screen, once still, held to the app's
+reference picture (`tests/golden/desktop/<app>.ppm.gz`, blessed with
+`ATOMOS_BLESS=1`). It reads every claim back, holds that no unit failed and
+no generator failed, and breaks each claim on a second boot. The module's
+own tests (`crates/atomos-modules/tests/desktop.rs`) hold what it plans:
+nothing without the block; the session's unit under the whole baseline with
+no device directory bound; the person's units and environment; the packages,
+and no X server among them; the browser with its languages and the defaults
+with it.
 
 The alarms are held by `atomos-cli`'s QEMU test
 `a_desktop_session_s_timer_wakes_the_suspended_machine_at_its_end`: a
@@ -161,9 +260,14 @@ without the check (rulebook R22.52).
 
 ## Pitfalls
 
-**The manual is the build's, not the configuration's.** A desktop session's
-image is built only where the manual is found: beside `atomos`, or where
-`--manual` says. A working copy that has not built it is told how.
+**The desktop and the manual are the build's, not the configuration's.** A
+desktop session's image is built only where both are found: beside
+`atomos`, or where `--desktop` and `--manual` say. A working copy that has
+not built them is told how.
+
+**The compositor's socket is `wayland-1`.** Its runtime directory is new at
+every start of the session, and the compositor binds the first free name in
+it; the apps connect to it by its path.
 
 **The page list is the manual's.** A page added to the manual's part The
 atomos Desktop is a page every desktop session's image is held to carry,

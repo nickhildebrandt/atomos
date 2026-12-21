@@ -19,6 +19,10 @@ pub struct WorldFace {
     /// The empty page or the list.
     #[template_child]
     pub(super) stack: TemplateChild<adw::ViewStack>,
+    /// The empty page: the machine's own time, and the button that adds a
+    /// clock.
+    #[template_child]
+    pub(super) empty_view: TemplateChild<adw::StatusPage>,
     /// The list of clocks.
     #[template_child]
     pub(super) listbox: TemplateChild<gtk::ListBox>,

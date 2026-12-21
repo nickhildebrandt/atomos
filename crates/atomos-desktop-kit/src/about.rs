@@ -6,8 +6,9 @@
 //!
 //! - the app's name, icon and summary in the user's language, and that it
 //!   is part of the atomos Desktop;
-//! - the exact atomos it is: the workspace's version and the commit it was
-//!   built from (decision 0068);
+//! - the release of atomos it is, [`atomos_version::VERSION`] alone, as
+//!   every GNOME app shows its version (the owner, 2026-12-21: no commit
+//!   beside it);
 //! - its developer and copyright holder, [`DEVELOPER`], and the website;
 //! - the upstream project it ports, with its authors credited and its
 //!   licence named beside the port's (GPL-3.0 §5(a); decision 0103);
@@ -15,8 +16,10 @@
 //! - every licence readable offline: each notice links the text Debian's
 //!   `base-files` installs on every machine, never a page on the network
 //!   (GPL-3.0 §0's "Appropriate Legal Notices");
-//! - what a bug report needs, and nothing of the person: the versions of
-//!   atomos, GTK and libadwaita, and the app's identifier.
+//! - what a bug report needs, and nothing of the person, under
+//!   Troubleshooting's Debug Info, where GNOME apps keep it: the exact
+//!   atomos -- its version and the commit it was built from (decision
+//!   0068) -- the versions of GTK and libadwaita, and the app's identifier.
 
 use std::fmt::Write as _;
 
@@ -51,7 +54,9 @@ pub fn dialog(program: &Program) -> adw::AboutDialog {
             translation::text(program.domain, program.summary),
             say(translation::PART_OF)
         ))
-        .version(atomos_version::STATED)
+        // The release alone: the commit it was built from is the debug
+        // info's ([`debug_info`]), where a bug report finds it.
+        .version(atomos_version::VERSION)
         .developer_name(DEVELOPER)
         .developers([DEVELOPER].as_slice())
         .copyright(COPYRIGHT)
@@ -121,9 +126,10 @@ pub fn copyright_file(library: &Library) -> String {
     format!("file:///usr/share/doc/{}/copyright", library.package)
 }
 
-/// What a bug report needs of `program`: atomos's identity, the toolkit's
-/// versions and the app's identifier -- no path, no name, nothing of the
-/// person's.
+/// What a bug report needs of `program`: the exact atomos it is -- its
+/// version, the commit it was built from and that commit's day, as every
+/// atomos program says them -- the toolkit's versions and the app's
+/// identifier; no path, no name, nothing of the person's.
 #[must_use]
 pub fn debug_info(program: &Program) -> String {
     let mut info = String::new();
@@ -144,4 +150,32 @@ pub fn debug_info(program: &Program) -> String {
         adw::micro_version()
     );
     info
+}
+
+#[cfg(test)]
+mod tests {
+    //! The version the dialog shows, without GTK: what it holds and what it
+    //! leaves to the debug info.
+
+    use atomos_version::VERSION;
+
+    #[test]
+    fn the_version_shown_is_the_release_alone_and_the_commit_is_left_to_the_debug_info() {
+        // Dotted numbers, as a release is named: no commit, no "-dirty",
+        // no day, no brackets.
+        assert_ne!(VERSION, "");
+        assert!(
+            VERSION
+                .split('.')
+                .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit())),
+            "{VERSION}"
+        );
+        assert_eq!(VERSION.split('.').count(), 3, "{VERSION}");
+        // The same release every atomos program states, before its commit.
+        assert!(
+            atomos_version::STATED.starts_with(&format!("{VERSION} (")),
+            "{}",
+            atomos_version::STATED
+        );
+    }
 }

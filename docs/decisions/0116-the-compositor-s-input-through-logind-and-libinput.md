@@ -34,8 +34,12 @@ Three questions had to be answered by atomos's rules, not by habit:
    numbers (`TakeDevice`); logind hands over an open descriptor and takes
    it back when the session leaves the front (`PauseDevice`), revoking
    input devices itself. This is Mutter's `meta-launcher.c`. D-Bus is
-   spoken through the `dbus` crate over Debian's libdbus, synchronously,
-   as decision 0041 has every program do; a signal is taken only from the
+   spoken through `atomos-dbus`, synchronously (decision 0150; through the
+   `dbus` crate over Debian's libdbus until its amendment of 2026-12-21,
+   whose duplicate of the socket's descriptor, by `pidfd_getfd(2)`, the
+   baseline's `@system-service` refuses). Each device's numbers are read
+   from `/sys`, never from its node, so that the compositor's `/dev` holds
+   none of the seat's; a signal is taken only from the
    unique name that holds `org.freedesktop.login1`, so no other client on
    the bus can forge one. A pause asked for is acknowledged
    (`PauseDeviceComplete`) once nothing is drawn, so that logind can hand
@@ -137,7 +141,7 @@ Three questions had to be answered by atomos's rules, not by habit:
 
 ## Consequences
 
-- `atomos-compositor` links `libdbus-1`, `libinput`, `libudev` and
+- `atomos-compositor` links `libinput`, `libudev` and
   `libxkbcommon` beside decision 0113's Mesa libraries, which its
   `tests/linked.rs` holds; the build hosts install `libinput-dev`,
   `libudev-dev`, `libxkbcommon-dev` and `xkb-data` (`ci/host-setup.sh`).

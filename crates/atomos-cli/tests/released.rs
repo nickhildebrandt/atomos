@@ -52,6 +52,35 @@ fn release_programs(root: &Path) -> (bool, Vec<(String, String)>, String) {
 }
 
 #[test]
+fn the_desktop_is_gathered_by_the_target_directory_alone() {
+    // release_desktop takes where the release's programs are built, and
+    // nothing else: the checkout is the one its atomos-xtask was built from.
+    // A target directory without that build is refused, named.
+    let target = tempfile::Builder::new()
+        .prefix("atomos-released-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let out = std::process::Command::new("bash")
+        .arg("-c")
+        .arg(". \"$1\" && release_desktop \"$2\"")
+        .arg("release-desktop")
+        .arg(FLAGS)
+        .arg(target.path())
+        .output()
+        .expect("bash runs");
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success(), "{said}");
+    assert_eq!(
+        said,
+        format!(
+            "release_desktop: {}/release/atomos-xtask is not built: the effect stage builds it \
+             with the programs\n",
+            target.path().display()
+        )
+    );
+}
+
+#[test]
 fn the_tests_hand_every_program_the_debian_package_puts_beside_atomos() {
     let checkout = Path::new(CRATES)
         .parent()

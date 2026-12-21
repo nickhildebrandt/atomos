@@ -324,6 +324,57 @@ fn what_comes_during_a_call_past_its_bound_is_let_go_and_counted() {
 }
 
 #[test]
+fn a_stranger_s_flood_during_a_call_is_discarded_where_only_some_senders_are_kept() {
+    let longer = QUEUED_BYTES + 1;
+    let from = |sender: &str, member: &str, length: usize, serial: u32| {
+        Message::signal("/a", "org.atomos.Test", member)
+            .and_then(|signal| signal.with_sender(sender))
+            .and_then(|signal| signal.with_body(vec!["a".repeat(length).into()]))
+            .expect("a signal")
+            .encode(NonZeroU32::new(serial).expect("a serial"))
+            .expect("written")
+    };
+    let fake = Fake::serve(move |peer| {
+        peer.authenticate(true);
+        peer.welcome();
+        // While the call waits: a stranger's message past the bound, one
+        // that names no sender, and then the kept senders' -- which,
+        // unkept, would be let go behind the stranger's.
+        let asked = peer.message();
+        let flood = [
+            from(":1.99", "Junk", longer, 1),
+            spoken("Unsigned", 0, 2),
+            from(":1.7", "Heeded", 0, 3),
+            from("org.freedesktop.DBus", "OfTheBus", 0, 4),
+        ]
+        .concat();
+        peer.stream.write_all(&flood).expect("sent");
+        peer.send(&Message::method_return(&asked).expect("an answer"));
+        // With no call waiting, a stranger's is read all the same.
+        peer.stream
+            .write_all(&from(":1.99", "Read", 0, 5))
+            .expect("sent");
+    });
+    let mut connection = opened(&fake);
+    connection.keep_only_from(vec![":1.7".to_owned(), "org.freedesktop.DBus".to_owned()]);
+    connection.call(&asking(), PATIENCE).expect("answered");
+    assert_eq!(connection.let_go(), 0, "nothing heeded was let go");
+    let members = (0..3)
+        .map(|_| {
+            connection
+                .receive(PATIENCE)
+                .expect("received")
+                .and_then(|message| message.member().map(ToString::to_string))
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        members,
+        [Some("Heeded"), Some("OfTheBus"), Some("Read")].map(|member| member.map(str::to_owned))
+    );
+    fake.ended();
+}
+
+#[test]
 fn descriptors_that_come_during_a_call_past_their_bound_are_let_go() {
     let fake = Fake::serve(|peer| {
         peer.authenticate(true);

@@ -8,6 +8,7 @@
 
 mod common;
 
+use std::cell::Cell;
 use std::io::{BufRead as _, BufReader, Read as _};
 use std::os::unix::net::UnixListener;
 use std::process::{Child, Command, Stdio};
@@ -21,7 +22,8 @@ use atomos_compositor::session::Session;
 use atomos_compositor::time::now_us;
 use atomos_testkit::timeout::Timeout;
 use gtk::prelude::{
-    BoxExt as _, ButtonExt as _, EditableExt as _, GtkWindowExt as _, WidgetExt as _,
+    BoxExt as _, ButtonExt as _, EditableExt as _, GtkWindowExt as _, IsA, PopoverExt as _,
+    WidgetExt as _, WidgetExtManual as _,
 };
 
 use common::keyboard::{de, us};
@@ -89,14 +91,31 @@ fn small_session(keyboard: atomos_compositor::input::keyboard::Keyboard) -> Sess
 /// The test binary started again as the client of the test `test`, on the
 /// display in `runtime`.
 fn client_started(runtime: &tempfile::TempDir, test: &str) -> Child {
+    rerun_as_client(
+        runtime,
+        &runtime.path().join("wayland-0"),
+        test,
+        (CLIENT, "1"),
+    )
+}
+
+/// The test binary started again as the client of the test `test`, on the
+/// display at `display`, with `runtime` its runtime directory and the
+/// variable `told` telling it which client it is.
+fn rerun_as_client(
+    runtime: &tempfile::TempDir,
+    display: &std::path::Path,
+    test: &str,
+    told: (&str, &str),
+) -> Child {
     let home = runtime.path().join("home");
     std::fs::create_dir(&home).expect("a home");
     Command::new(std::env::current_exe().expect("the test binary"))
         .args(["--exact", test, "--nocapture"])
         .env_clear()
-        .env(CLIENT, "1")
+        .env(told.0, told.1)
         .env("XDG_RUNTIME_DIR", runtime.path())
-        .env("WAYLAND_DISPLAY", runtime.path().join("wayland-0"))
+        .env("WAYLAND_DISPLAY", display)
         .env("GDK_BACKEND", "wayland")
         .env("GSK_RENDERER", "cairo")
         .env("GTK_A11Y", "test")
@@ -320,5 +339,570 @@ fn text_typed_and_a_click_reach_a_gtk_window() {
     assert!(
         ready && typed && clicked,
         "ready {ready}, typed {typed}, clicked {clicked}; the client ended {status:?}, said {lines:?} and:\n{errors}"
+    );
+}
+
+// --- shadows, as Mutter draws them -----------------------------------------
+
+/// Set in the scene's client process: the backdrop it draws, `dark` or
+/// `light`.
+const SCENE: &str = "ATOMOS_COMPOSITOR_TEST_SCENE";
+
+/// Set where the scene is taken under Mutter instead: the framebuffer file
+/// of the Xvfb screen nested Mutter shows on, which
+/// `ci/mutter-reference.sh` starts; the test then writes the references.
+const REFERENCE: &str = "ATOMOS_SHADOW_REFERENCE";
+
+/// The screen the scene is drawn on, under both compositors.
+const SCENE_SIZE: (u32, u32) = (640, 480);
+
+/// The dark backdrop: `#241f31`, the desktop's background.
+const DARK: [u8; 3] = [0x24, 0x1f, 0x31];
+
+/// The light backdrop: `#fafafb`, a window's background in GNOME's style.
+const LIGHT: [u8; 3] = [0xfa, 0xfa, 0xfb];
+
+/// The window's title bar: GNOME's blue 3, `#3584e4`, by which the test
+/// finds the window on the screen.
+const TITLE: [u8; 3] = [0x35, 0x84, 0xe4];
+
+/// The window's body: GNOME's red 3, `#c01c28`.
+const BODY: [u8; 3] = [0xc0, 0x1c, 0x28];
+
+/// The popover's contents: GNOME's green 4, `#2ec27e`.
+const POPOVER: [u8; 3] = [0x2e, 0xc2, 0x7e];
+
+/// How far a channel of the scene may be from Mutter's: the two draw
+/// GTK's own pixels with the same blend, and differ only where the
+/// renderer rounds.
+const SHADOW_SLACK: u8 = 3;
+
+/// The Mutter the references are of: Debian 13's, which
+/// `ci/mutter-reference.sh` alone takes them from.
+const MUTTER_VERSION: &str = "48.7";
+
+/// How a reference of Mutter's is made: never by blessing this compositor's
+/// pictures.
+const MUTTER_REFERENCE: &str = "take it from Mutter with ci/mutter-reference.sh";
+
+/// Where the references are: one picture per part and backdrop.
+fn shadows_reference(backdrop: &str, part: &str) -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/golden/shadows")
+        .join(format!("{backdrop}-{part}.ppm.gz"))
+}
+
+/// The scene's client, styled by libadwaita as every app of the desktop
+/// is: a backdrop of one colour as large as the screen, undecorated, under
+/// a window decorated by GTK -- its shadow, its rounded corners, a title
+/// bar of one colour -- with a popover open below it, half over the window
+/// and half over the backdrop. No text, so that no font draws a pixel the
+/// test compares. Says `ready` once the popover has painted.
+fn scene_client(backdrop: &str) {
+    adw::init().expect("libadwaita on the compositor's display");
+    let behind = if backdrop == "dark" {
+        "#241f31"
+    } else {
+        "#fafafb"
+    };
+    let provider = gtk::CssProvider::new();
+    provider.load_from_string(&format!(
+        "window.backdrop {{ background: {behind}; }} \
+         window.scene {{ background: #c01c28; }} \
+         .scene-title {{ background: #3584e4; min-height: 24px; }} \
+         popover.scene-popover > contents, popover.scene-popover > arrow \
+         {{ background: #2ec27e; }}"
+    ));
+    gtk::style_context_add_provider_for_display(
+        &gtk::gdk::Display::default().expect("a display"),
+        &provider,
+        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+    );
+    let (width, height) = SCENE_SIZE;
+    let backdrop_window = gtk::Window::builder()
+        .title("backdrop")
+        .decorated(false)
+        .default_width(i32::try_from(width).expect("a width"))
+        .default_height(i32::try_from(height).expect("a height"))
+        .build();
+    let anchor = gtk::Box::builder()
+        .halign(gtk::Align::Center)
+        .valign(gtk::Align::End)
+        .width_request(16)
+        .height_request(8)
+        .build();
+    let window = gtk::Window::builder()
+        .title("scene")
+        .titlebar(&gtk::Box::builder().css_classes(["scene-title"]).build())
+        .default_width(240)
+        .default_height(140)
+        .child(&anchor)
+        .build();
+    let popover = gtk::Popover::builder()
+        .autohide(false)
+        .position(gtk::PositionType::Bottom)
+        .child(
+            &gtk::Box::builder()
+                .width_request(120)
+                .height_request(50)
+                .build(),
+        )
+        .build();
+    // Added to what GTK gives each, never set over it: the window's `csd`
+    // and the popover's `background` are what its style draws the shadow
+    // and the rounded corners by.
+    backdrop_window.add_css_class("backdrop");
+    window.add_css_class("scene");
+    popover.add_css_class("scene-popover");
+    popover.set_parent(&anchor);
+    // Each step once the one before has painted: the window above the
+    // backdrop, the popover over both, and `ready` once it is drawn whole.
+    after_painting(&popover, || println!("ready"));
+    let shown = popover.clone();
+    after_painting(&window, move || shown.popup());
+    let above = window.clone();
+    after_painting(&backdrop_window, move || above.present());
+    backdrop_window.present();
+    let main = gtk::glib::MainLoop::new(None, false);
+    let quit = main.clone();
+    gtk::glib::timeout_add_local_once(PATIENCE, move || quit.quit());
+    main.run();
+    popover.unparent();
+}
+
+/// Frames a surface of the scene paints before the scene's next step: drawn
+/// whole and shown, since GTK paints the next only once the compositor
+/// answers the last.
+const PAINTED: u32 = 3;
+
+/// Runs `then` once `widget` has painted [`PAINTED`] frames.
+fn after_painting(widget: &impl IsA<gtk::Widget>, then: impl FnOnce() + 'static) {
+    let then = Cell::new(Some(then));
+    let ticks = Cell::new(0);
+    widget.add_tick_callback(move |_, _| {
+        ticks.set(ticks.get() + 1);
+        if ticks.get() < PAINTED {
+            return gtk::glib::ControlFlow::Continue;
+        }
+        if let Some(then) = then.take() {
+            then();
+        }
+        gtk::glib::ControlFlow::Break
+    });
+}
+
+/// Reads in a row that agree before a screen counts as settled: polled
+/// every 2 ms or slower, more than three frames at 60 Hz.
+const STEADY: u32 = 25;
+
+/// What `next` reads once [`STEADY`] reads in a row agree, within an
+/// answer's patience: the screen with the last frame drawn.
+fn steady<T: PartialEq>(mut next: impl FnMut() -> T) -> T {
+    let until = Instant::now() + Timeout::Answer.duration();
+    let mut last = next();
+    let mut same = 0;
+    while same < STEADY && Instant::now() < until {
+        let now = next();
+        if now == last {
+            same += 1;
+        } else {
+            same = 0;
+            last = now;
+        }
+    }
+    last
+}
+
+/// The scene's client started on `display`, and a channel of the lines it
+/// says.
+fn scene_started(
+    runtime: &tempfile::TempDir,
+    display: &std::path::Path,
+    backdrop: &str,
+) -> (Child, mpsc::Receiver<String>) {
+    let mut child = rerun_as_client(
+        runtime,
+        display,
+        "a_window_s_and_a_popover_s_shadows_are_drawn_as_mutter_draws_them",
+        (SCENE, backdrop),
+    );
+    let stdout = child.stdout.take().expect("the client's output");
+    let (said, heard) = mpsc::channel();
+    thread::spawn(move || {
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            if said.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    (child, heard)
+}
+
+/// What the client said on its error output, once it ended.
+fn ended(mut child: Child) -> String {
+    let _killed = child.kill();
+    let status = child.wait();
+    let mut said = String::new();
+    if let Some(mut stderr) = child.stderr.take() {
+        let _read = stderr.read_to_string(&mut said);
+    }
+    format!("ended {status:?}, said:\n{said}")
+}
+
+/// The scene on a headless session of this compositor, once its client
+/// says it is ready, a few frames later.
+fn on_this_compositor(backdrop: &str) -> atomos_testkit::screen::Picture {
+    let (runtime, listener) = listening();
+    let (width, height) = SCENE_SIZE;
+    let screen = Headless::new(
+        atomos_graphics::Size { width, height },
+        60_000,
+        now_us().expect("the clock"),
+    )
+    .expect("a headless screen");
+    let mut session = Session::new(screen, "HEADLESS-1", us(), None).expect("a session");
+    let (child, heard) = scene_started(&runtime, &runtime.path().join("wayland-0"), backdrop);
+    let start = Instant::now();
+    let mut ready = false;
+    while !ready && start.elapsed() < PATIENCE {
+        turn(&mut session, &listener);
+        ready = heard.try_iter().any(|line| line == "ready");
+        thread::sleep(Duration::from_millis(2));
+    }
+    let rgba = steady(|| {
+        turn(&mut session, &listener);
+        thread::sleep(Duration::from_millis(2));
+        session.screen().read().expect("the screen read back")
+    });
+    let said = ended(child);
+    assert!(ready, "the scene's client was not ready; it {said}");
+    atomos_testkit::screen::Picture {
+        width: usize::try_from(width).expect("a width"),
+        height: usize::try_from(height).expect("a height"),
+        pixels: rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|&[red, green, blue, _]| [red, green, blue])
+            .collect(),
+    }
+}
+
+/// The scene under Mutter, on the display `WAYLAND_DISPLAY` names, read
+/// from `framebuffer`, the Xvfb screen nested Mutter shows on.
+fn under_mutter(backdrop: &str, framebuffer: &std::path::Path) -> atomos_testkit::screen::Picture {
+    let runtime = tempfile::tempdir().expect("a runtime directory");
+    let display = std::path::PathBuf::from(
+        std::env::var_os("WAYLAND_DISPLAY").expect("Mutter's display, as WAYLAND_DISPLAY"),
+    );
+    let (child, heard) = scene_started(&runtime, &display, backdrop);
+    // The client is this test binary, which says what it runs first.
+    let until = Instant::now() + PATIENCE;
+    let ready = std::iter::from_fn(|| {
+        heard
+            .recv_timeout(until.saturating_duration_since(Instant::now()))
+            .ok()
+    })
+    .any(|line| line == "ready");
+    // Mutter draws the frame, and Xvfb takes it into its framebuffer.
+    let picture = xwd(&steady(|| {
+        thread::sleep(Duration::from_millis(2));
+        std::fs::read(framebuffer).expect("Xvfb's framebuffer")
+    }));
+    let said = ended(child);
+    assert!(
+        ready,
+        "the scene's client was not ready under Mutter; it {said}"
+    );
+    picture
+}
+
+/// A picture of the X window dump Xvfb keeps its screen in: a header of
+/// big-endian words, the window's name, the colour map, then the pixels,
+/// 32 bits each in the order the header says, red, green and blue by its
+/// masks.
+fn xwd(bytes: &[u8]) -> atomos_testkit::screen::Picture {
+    let word = |index: usize| {
+        let at = index * 4;
+        usize::try_from(u32::from_be_bytes(
+            bytes[at..at + 4].try_into().expect("four bytes"),
+        ))
+        .expect("a size")
+    };
+    let (header, width, height) = (word(0), word(4), word(5));
+    let (little_endian, bits, stride, colours) = (word(7) == 0, word(11), word(12), word(19));
+    let (red, green, blue) = (word(14), word(15), word(16));
+    assert_eq!(bits, 32, "Xvfb's screen is of 32 bits a pixel");
+    let start = header + colours * 12;
+    let channel = |pixel: usize, mask: usize| {
+        u8::try_from((pixel & mask) >> mask.trailing_zeros()).expect("eight bits")
+    };
+    let pixels = (0..height)
+        .flat_map(|y| (0..width).map(move |x| start + y * stride + x * 4))
+        .map(|at| {
+            let four: [u8; 4] = bytes[at..at + 4].try_into().expect("four bytes");
+            let pixel = usize::try_from(if little_endian {
+                u32::from_le_bytes(four)
+            } else {
+                u32::from_be_bytes(four)
+            })
+            .expect("a pixel");
+            [
+                channel(pixel, red),
+                channel(pixel, green),
+                channel(pixel, blue),
+            ]
+        })
+        .collect();
+    atomos_testkit::screen::Picture {
+        width,
+        height,
+        pixels,
+    }
+}
+
+/// The smallest rectangle, `(left, top, right, bottom)` exclusive, holding
+/// every pixel of `picture` that is exactly `colour`.
+fn bounds(
+    picture: &atomos_testkit::screen::Picture,
+    colour: [u8; 3],
+) -> Option<(usize, usize, usize, usize)> {
+    picture
+        .pixels
+        .iter()
+        .enumerate()
+        .filter(|&(_, &pixel)| pixel == colour)
+        .map(|(at, _)| (at % picture.width, at / picture.width))
+        .fold(None, |held, (x, y)| {
+            Some(held.map_or((x, y, x + 1, y + 1), |(l, t, r, b)| {
+                (l.min(x), t.min(y), r.max(x + 1), b.max(y + 1))
+            }))
+        })
+}
+
+/// The part of `picture` of `width` x `height` whose top left corner is at
+/// `x`, `y`.
+fn cut(
+    picture: &atomos_testkit::screen::Picture,
+    (x, y): (usize, usize),
+    (width, height): (usize, usize),
+) -> atomos_testkit::screen::Picture {
+    assert!(
+        x + width <= picture.width && y + height <= picture.height,
+        "{width}x{height} at {x},{y} is not on the {}x{} screen",
+        picture.width,
+        picture.height
+    );
+    atomos_testkit::screen::Picture {
+        width,
+        height,
+        pixels: (y..y + height)
+            .flat_map(|row| {
+                picture.pixels[row * picture.width + x..row * picture.width + x + width]
+                    .iter()
+                    .copied()
+            })
+            .collect(),
+    }
+}
+
+/// The parts of the scene compared, each where the window or the popover
+/// actually is on the screen: the window's top left and bottom right
+/// corners with their shadow, and the popover's top left and bottom right
+/// corners and its arrow.
+fn parts(
+    picture: &atomos_testkit::screen::Picture,
+) -> Vec<(&'static str, atomos_testkit::screen::Picture)> {
+    let (title, body, popover) = (
+        bounds(picture, TITLE).expect("the window's title bar on the screen"),
+        bounds(picture, BODY).expect("the window's body on the screen"),
+        bounds(picture, POPOVER).expect("the popover on the screen"),
+    );
+    let window = (
+        title.0.min(body.0),
+        title.1.min(body.1),
+        title.2.max(body.2),
+        title.3.max(body.3),
+    );
+    let middle = usize::midpoint(popover.0, popover.2);
+    vec![
+        (
+            "window-top-left",
+            cut(picture, (window.0 - 48, window.1 - 48), (96, 96)),
+        ),
+        (
+            "window-bottom-right",
+            cut(picture, (window.2 - 48, window.3 - 48), (96, 96)),
+        ),
+        (
+            "popover-top-left",
+            cut(picture, (popover.0 - 32, popover.1 - 32), (64, 64)),
+        ),
+        (
+            "popover-arrow",
+            cut(picture, (middle - 24, popover.1 - 24), (48, 32)),
+        ),
+        (
+            "popover-bottom-right",
+            cut(picture, (popover.2 - 32, popover.3 - 32), (64, 64)),
+        ),
+    ]
+}
+
+/// How far a shadow reaches from `from` in the direction `step`: the pixels
+/// until the first that is the backdrop's colour within one level.
+fn reach(
+    picture: &atomos_testkit::screen::Picture,
+    from: (usize, usize),
+    step: (isize, isize),
+    backdrop: [u8; 3],
+) -> usize {
+    (1..64)
+        .find(|&n| {
+            let x = from.0.checked_add_signed(step.0 * n).unwrap_or(usize::MAX);
+            let y = from.1.checked_add_signed(step.1 * n).unwrap_or(usize::MAX);
+            picture
+                .pixels
+                .get(y * picture.width + x)
+                .is_none_or(|pixel| pixel.iter().zip(backdrop).all(|(&a, b)| a.abs_diff(b) <= 1))
+        })
+        .map_or(64, |n| usize::try_from(n - 1).expect("a count"))
+}
+
+/// What the shadows of `picture` reach: below the window's body, right of
+/// it, and below the popover.
+fn reaches(picture: &atomos_testkit::screen::Picture, backdrop: [u8; 3]) -> [usize; 3] {
+    let body = bounds(picture, BODY).expect("the window's body");
+    let popover = bounds(picture, POPOVER).expect("the popover");
+    [
+        reach(picture, (body.0 + 20, body.3 - 1), (0, 1), backdrop),
+        reach(
+            picture,
+            (body.2 - 1, usize::midpoint(body.1, body.3)),
+            (1, 0),
+            backdrop,
+        ),
+        reach(picture, (popover.0 + 20, popover.3 - 1), (0, 1), backdrop),
+    ]
+}
+
+/// The largest and the mean difference of a channel between two pictures
+/// of one size.
+fn difference(
+    one: &atomos_testkit::screen::Picture,
+    two: &atomos_testkit::screen::Picture,
+) -> (u8, f64) {
+    let channels: Vec<u8> = one
+        .pixels
+        .iter()
+        .zip(&two.pixels)
+        .flat_map(|(a, b)| a.iter().zip(b).map(|(&x, &y)| x.abs_diff(y)))
+        .collect();
+    let total: u32 = channels.iter().map(|&d| u32::from(d)).sum();
+    (
+        channels.iter().copied().max().unwrap_or_default(),
+        f64::from(total) / f64::from(u32::try_from(channels.len().max(1)).expect("a count")),
+    )
+}
+
+#[test]
+fn a_window_s_and_a_popover_s_shadows_are_drawn_as_mutter_draws_them() {
+    // GTK draws a window's and a popover's shadow, and the outside of their
+    // rounded corners, in their own surfaces, around their geometry; GNOME's
+    // compositor draws the surfaces whole, blended over what is behind. The
+    // references are Mutter 48.7's pictures of this very scene, taken by
+    // ci/mutter-reference.sh -- never this compositor's own: dark and light
+    // behind, each part where it is on the screen.
+    if let Some(backdrop) = std::env::var_os(SCENE) {
+        scene_client(&backdrop.to_string_lossy());
+        return;
+    }
+    let reference = std::env::var_os(REFERENCE).map(std::path::PathBuf::from);
+    let mut differing = Vec::new();
+    for (backdrop, colour) in [("dark", DARK), ("light", LIGHT)] {
+        let picture = reference.as_deref().map_or_else(
+            || on_this_compositor(backdrop),
+            |framebuffer| under_mutter(backdrop, framebuffer),
+        );
+        println!(
+            "{backdrop}: the shadows reach {:?} pixels",
+            reaches(&picture, colour)
+        );
+        for (part, drawn) in parts(&picture) {
+            let file = shadows_reference(backdrop, part);
+            if reference.is_some() {
+                atomos_testkit::screen::held_to(&drawn, &file, 0)
+                    .unwrap_or_else(|why| panic!("{}", atomos_journal::said(&why)));
+                continue;
+            }
+            let mutter = atomos_testkit::screen::reference(&file, MUTTER_REFERENCE)
+                .unwrap_or_else(|why| panic!("{}", atomos_journal::said(&why)));
+            let (largest, mean) = difference(&drawn, &mutter);
+            println!("{backdrop} {part}: largest {largest}, mean {mean:.3}");
+            if drawn.differing(&mutter, SHADOW_SLACK) != Some(0) {
+                differing.push(format!(
+                    "{backdrop} {part}: largest {largest}, mean {mean:.3}"
+                ));
+            }
+        }
+    }
+    assert!(
+        differing.is_empty(),
+        "drawn otherwise than Mutter draws it, beyond {SHADOW_SLACK} a channel: {differing:?}"
+    );
+}
+
+#[test]
+fn the_references_are_taken_from_the_one_mutter_they_are_of_and_no_other() {
+    // ci/mutter-reference.sh, with a machine's programs of the test's own
+    // in front: a Mutter of another version is refused before anything
+    // starts -- no Xvfb, no Mutter, no test that writes the references --
+    // so that a rerun elsewhere never blesses another compositor's pixels.
+    let script = std::path::Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../ci/mutter-reference.sh"
+    ));
+    let text = std::fs::read_to_string(script).expect("the script");
+    assert!(
+        text.contains(&format!("\nreadonly MUTTER_VERSION={MUTTER_VERSION}\n")),
+        "the script takes the references from Mutter {MUTTER_VERSION}"
+    );
+    let programs = tempfile::tempdir().expect("a directory of the test's own");
+    let started = programs.path().join("started");
+    let program = |name: &str, body: &str| {
+        atomos_testkit::executable::write(
+            programs.path().join(name),
+            format!("#!/bin/sh\n{body}\n"),
+            0o755,
+        );
+    };
+    let starts = format!("echo \"$0\" >> '{}'", started.display());
+    program("Xvfb", &starts);
+    program("cargo", &starts);
+    program(
+        "mutter",
+        &format!("[ \"$1\" = --version ] && {{ echo 'mutter 48.6'; exit 0; }}; {starts}"),
+    );
+    let ran = Command::new("bash")
+        .arg(script)
+        .env(
+            "PATH",
+            format!("{}:/usr/bin:/bin", programs.path().display()),
+        )
+        .output()
+        .expect("bash runs");
+    let said = String::from_utf8_lossy(&ran.stderr);
+    assert_eq!(ran.status.code(), Some(2), "{said}");
+    assert!(
+        said.contains(&format!(
+            "mutter-reference: the references are Mutter {MUTTER_VERSION}'s, and this \
+             machine's says \"mutter 48.6\""
+        )),
+        "{said}"
+    );
+    assert!(
+        !started.exists(),
+        "nothing started: {:?}",
+        std::fs::read_to_string(&started)
     );
 }

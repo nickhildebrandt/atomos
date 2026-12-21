@@ -4,12 +4,15 @@
 //! as the alias in `.cargo/config.toml` says, so that no script of another
 //! language and no tool beyond the toolchain is needed for them.
 //!
-//! Two tasks: the atomos Manual (decision 0070), built from `manual/` and
+//! Three tasks: the atomos Manual (decision 0070), built from `manual/` and
 //! checked, its command reference rendered from the command line's own
-//! grammar; and the Debian programs the oracle tests ask, pinned and laid
-//! out (decision 0077). Nothing here is shipped, and nothing here runs
-//! another program (§3): the manual is built by mdBook as a library, and
-//! the packages are fetched, checked and unpacked by atomos's own engine.
+//! grammar; the atomos Desktop as a release lays it beside `atomos` (M12.1):
+//! its programs with their desktop entries, catalogues, icons and schemas;
+//! and the Debian programs the oracle tests ask, pinned and laid out
+//! (decision 0077). Nothing here is shipped, and nothing here runs another
+//! program (§3): the manual is built by mdBook as a library, the desktop's
+//! entries and catalogues by `atomos-gettext`, and the packages are
+//! fetched, checked and unpacked by atomos's own engine.
 //! Output goes into the target directory cargo built this program into,
 //! where it is not told otherwise, and a task empties nothing outside it
 //! that it did not make.
@@ -17,6 +20,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+mod desktop;
 mod manual;
 mod oracles;
 
@@ -49,6 +53,12 @@ enum Task {
         #[command(subcommand)]
         what: ManualTask,
     },
+    /// The atomos Desktop as a release lays it beside `atomos`.
+    Desktop {
+        /// What to do with it.
+        #[command(subcommand)]
+        what: DesktopTask,
+    },
     /// The Debian programs the oracle tests ask, pinned in
     /// `ci/oracles/packages.lock`.
     Oracles {
@@ -78,12 +88,31 @@ enum OraclesTask {
     },
 }
 
+/// What can be done with the desktop.
+#[derive(Debug, Subcommand)]
+enum DesktopTask {
+    /// Gather the compositor and the kit's apps, as the target directory's
+    /// `release` holds them, with their desktop entries, message
+    /// catalogues, icons and settings schemas, into a tree rooted as the
+    /// image is.
+    Build {
+        /// The directory the tree goes into. Defaults to
+        /// `target/release/desktop`, beside the programs, where `atomos`
+        /// looks for it.
+        #[arg(long)]
+        into: Option<PathBuf>,
+    },
+}
+
 /// Why a task failed.
 #[derive(Debug, thiserror::Error)]
 enum Error {
     /// The manual's, or the target directory's.
     #[error(transparent)]
     Manual(#[from] manual::Error),
+    /// The desktop's.
+    #[error(transparent)]
+    Desktop(#[from] desktop::Error),
     /// The oracles'.
     #[error(transparent)]
     Oracles(#[from] oracles::Error),
@@ -225,6 +254,18 @@ fn run(
             ManualTask::Links { directory } => manual::links(directory, output),
         }
         .map_err(Error::from),
+        Task::Desktop { what } => match what {
+            DesktopTask::Build { into } => desktop::build(
+                &plain(&source.join("..")),
+                &target.join("release"),
+                &into
+                    .clone()
+                    .unwrap_or_else(|| target.join("release/desktop")),
+                target,
+                output,
+            )
+            .map_err(Error::from),
+        },
         Task::Oracles { what } => {
             let workspace = plain(&source.join(".."));
             match what {
@@ -275,11 +316,58 @@ mod tests {
     use atomos_output::Output;
 
     use super::{Error, LOCK, ManualTask, OraclesTask, Task, plain, run, target_of};
-    use crate::{manual, oracles};
+    use crate::{desktop, manual, oracles};
 
     /// What a task fetches where it is to fetch nothing.
     fn nothing(url: &str, _: u64) -> Result<Vec<u8>, atomos_engine::upstream::Unfetched> {
         Err(oracles::tests::refused(url))
+    }
+
+    #[test]
+    fn the_desktop_is_built_beside_the_release_s_programs_or_where_it_is_told() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let target = tempfile::tempdir().expect("a directory of the test's own");
+        let programs = desktop::tests::programs();
+        std::fs::rename(programs.path(), target.path().join("release")).expect("moved");
+        let source = plain(Path::new(manual::SOURCE));
+        let output = Output::new(false);
+        let registry = oracles::tests::registry(false);
+        let task = |into| Task::Desktop {
+            what: super::DesktopTask::Build { into },
+        };
+        run(
+            &task(None),
+            (&source, target.path()),
+            &output,
+            (&registry, &nothing),
+        )
+        .expect("built");
+        let compositor = target
+            .path()
+            .join("release/desktop/usr/lib/atomos/atomos-compositor");
+        assert_eq!(
+            std::fs::metadata(&compositor)
+                .expect("there")
+                .permissions()
+                .mode()
+                & 0o777,
+            0o755
+        );
+        // Told where: a directory of other files outside the target
+        // directory is refused.
+        let elsewhere = tempfile::tempdir().expect("a directory of the test's own");
+        std::fs::write(elsewhere.path().join("kept"), "").expect("written");
+        assert!(matches!(
+            run(
+                &task(Some(elsewhere.path().to_owned())),
+                (&source, target.path()),
+                &output,
+                (&registry, &nothing),
+            ),
+            Err(Error::Desktop(desktop::Error::Destination { .. }))
+        ));
+        assert!(elsewhere.path().join("kept").is_file());
     }
 
     #[test]

@@ -8,7 +8,7 @@
 //!
 //! The design is Mutter's, read in `src/backends/meta-launcher.c` and
 //! `src/backends/native/meta-device-pool.c`; the code is atomos's own, over
-//! the system bus through Debian's libdbus (decision 0041), synchronous:
+//! the system bus through `atomos-dbus` (decision 0150), synchronous:
 //!
 //! - **The session** is the one `XDG_SESSION_ID` names, asked of logind with
 //!   `GetSession`; where it names none, the one logind keeps this process in
@@ -18,7 +18,10 @@
 //! - **Control** is taken without force (`TakeControl(false)`): a session
 //!   another compositor controls is refused, not taken from it.
 //! - **Devices** are asked for by their numbers (`TakeDevice`), read from
-//!   the device file, and given back (`ReleaseDevice`).
+//!   what the kernel says of the device in sysfs -- never from a device
+//!   file, which the compositor's own `/dev` does not hold (its unit gives
+//!   it none of the seat's: a device is the session's only as logind opens
+//!   it) -- and given back (`ReleaseDevice`).
 //! - **Being in front** is the session's `Active` property, read once and
 //!   then from every `PropertiesChanged` logind says on the session, as
 //!   Mutter pauses and resumes its whole backend by it.
@@ -42,28 +45,29 @@
 //! compositor by name past every match rule -- so that no other process on
 //! the bus can pause the compositor's devices or hand it a descriptor of its
 //! own as a keyboard.
+//!
+//! **A flood.** What arrives while a call waits is kept for after it, up
+//! to the connection's bound. The bus's policy lets any process send the
+//! compositor signals by name, so the connection keeps only logind's and
+//! the bus's ([`Connection::keep_only_from`]) and discards a stranger's as
+//! it comes: no flood of another's can make it lose logind's word. Where
+//! logind itself said more than the bound -- which it never does -- what was
+//! lost could be a device given back or a pause waiting for its answer, so
+//! the session's devices are no longer known: [`Error::Overrun`], and the
+//! session ends, said, for its unit to start it anew, rather than going on
+//! with a keyboard that is dead or a logind that waits.
 
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd as _, OwnedFd};
 use std::path::Path;
 use std::time::Duration;
 
-use atomos_syscall::fs::FileType;
-use atomos_syscall::process::PidfdFlags;
-use dbus::Message;
-use dbus::arg::{PropMap, RefArg as _};
-use dbus::blocking::stdintf::org_freedesktop_dbus::Properties as _;
-use dbus::blocking::{LocalConnection, Proxy};
-use dbus::channel::{BusType, Channel};
-use dbus::message::{MatchRule, MessageType};
+use atomos_dbus::connection::{self, BUS, BUS_PATH, Connection, PROPERTIES};
+use atomos_dbus::matching::MatchRule;
+use atomos_dbus::message::{Kind, Message};
+use atomos_dbus::value::Value;
 
 /// logind's name on the bus.
 pub const LOGIND: &str = "org.freedesktop.login1";
-
-/// The bus's own name and interface.
-const BUS: &str = "org.freedesktop.DBus";
-
-/// The bus's own object.
-const BUS_PATH: &str = "/org/freedesktop/DBus";
 
 /// The manager's object.
 const MANAGER: &str = "/org/freedesktop/login1";
@@ -77,8 +81,10 @@ const SESSION_INTERFACE: &str = "org.freedesktop.login1.Session";
 /// A seat's interface.
 const SEAT_INTERFACE: &str = "org.freedesktop.login1.Seat";
 
-/// The interface whose signal says a property changed.
-const PROPERTIES_INTERFACE: &str = "org.freedesktop.DBus.Properties";
+/// Where the kernel says what it knows of its devices: a class directory
+/// per kind of device (`class/input/event3`), and every character device
+/// by its numbers (`dev/char/13:67`).
+const SYSFS: &str = "/sys";
 
 /// The longest a call waits for logind's answer. logind answers from the
 /// same machine at once; a call that waits longer finds it hung, and the
@@ -90,7 +96,7 @@ pub const ANSWER: Duration = Duration::from_secs(5);
 pub enum Error {
     /// The bus could not be reached.
     #[error("the system bus could not be reached")]
-    Connect(#[source] dbus::Error),
+    Connect(#[source] connection::Error),
     /// logind refused, or did not answer, what it was asked.
     #[error("logind did not {asked}")]
     Refused {
@@ -98,18 +104,18 @@ pub enum Error {
         asked: &'static str,
         /// What the bus said.
         #[source]
-        source: dbus::Error,
+        source: connection::Error,
     },
     /// The bus refused to send the compositor its session's signals.
     #[error("the bus refused to send the compositor its session's signals")]
-    Listen(#[source] dbus::Error),
+    Listen(#[source] connection::Error),
     /// The session is on no seat: it has no screen or keyboard of its own.
     #[error("the session is on no seat")]
     NoSeat,
     /// The session has no virtual terminal to switch from.
     #[error("the session has no virtual terminal to switch from")]
     NoTerminal,
-    /// A device's file could not be read.
+    /// What the kernel says of a device could not be read.
     #[error("the device {path} could not be read")]
     Device {
         /// The file.
@@ -129,10 +135,17 @@ pub enum Error {
     Watch(#[source] std::io::Error),
     /// The connection failed while what came was read.
     #[error("the bus connection failed while what logind said was read")]
-    Read(#[source] dbus::Error),
+    Read(#[source] connection::Error),
     /// logind left the bus, or another process holds its name now.
     #[error("logind left the bus, and the session can no longer follow its seat")]
     Lost,
+    /// logind said more while a call waited than the connection keeps:
+    /// what was let go is lost, and the session's devices with it.
+    #[error(
+        "logind said more while the compositor waited for an answer than its connection keeps; \
+         {0} of its messages were let go, and what the session's devices are is no longer known"
+    )]
+    Overrun(u64),
 }
 
 /// A device by the numbers the kernel knows it by.
@@ -145,24 +158,90 @@ pub struct DeviceNumber {
 }
 
 impl DeviceNumber {
-    /// The numbers of the character device at `path`.
+    /// The numbers of the character device whose node is `path`, as the
+    /// kernel says them in sysfs: the device of a class whose name is the
+    /// path's last part and whose `DEVNAME` is the path below `/dev`
+    /// (`/dev/input/event3`: `class/input/event3`, `DEVNAME=input/event3`).
+    /// The node itself is never looked at, and need not be there: the
+    /// compositor's `/dev` holds none of the seat's devices.
     ///
     /// # Errors
     ///
-    /// When the file cannot be read, or is no character device.
+    /// [`Error::NotADevice`] where `path` is not below `/dev` or names a
+    /// block device, and [`Error::Device`] where sysfs cannot be read, no
+    /// device of the kernel's has the name, or its numbers are not the
+    /// kernel's `MAJOR:MINOR`.
     pub fn of(path: &Path) -> Result<Self, Error> {
-        let stat = atomos_syscall::fs::stat(path).map_err(|error| Error::Device {
-            path: path.display().to_string(),
-            source: error.into(),
+        Self::of_in(Path::new(SYSFS), path)
+    }
+
+    /// [`DeviceNumber::of`], with sysfs at `sysfs`.
+    fn of_in(sysfs: &Path, path: &Path) -> Result<Self, Error> {
+        let said = || path.display().to_string();
+        let not_a_device = || Error::NotADevice { path: said() };
+        let unread = |source: std::io::Error| Error::Device {
+            path: said(),
+            source,
+        };
+        let name = path
+            .strip_prefix("/dev")
+            .ok()
+            .and_then(Path::to_str)
+            .filter(|name| !name.is_empty())
+            .ok_or_else(not_a_device)?;
+        let sysname = name.rsplit('/').next().unwrap_or(name);
+        let mut classes: Vec<std::path::PathBuf> = std::fs::read_dir(sysfs.join("class"))
+            .map_err(unread)?
+            .map(|class| class.map(|class| class.path()))
+            .collect::<Result<_, _>>()
+            .map_err(unread)?;
+        classes.sort();
+        let devname = format!("DEVNAME={name}");
+        let device = classes
+            .iter()
+            .map(|class| class.join(sysname))
+            .find(|device| {
+                std::fs::read_to_string(device.join("uevent"))
+                    .is_ok_and(|uevent| uevent.lines().any(|line| line == devname))
+            })
+            .ok_or_else(|| {
+                unread(std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    "no device of the kernel's has this name",
+                ))
+            })?;
+        let text = std::fs::read_to_string(device.join("dev")).map_err(unread)?;
+        let number = Self::read(&text).ok_or_else(|| {
+            unread(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!("the kernel's numbers of it, {text:?}, are no MAJOR:MINOR"),
+            ))
         })?;
-        if FileType::from_raw_mode(stat.st_mode) != FileType::CharacterDevice {
-            return Err(Error::NotADevice {
-                path: path.display().to_string(),
-            });
+        // A block device has the same numbers in sysfs: only a character
+        // device is linked under these.
+        let character = sysfs
+            .join("dev/char")
+            .join(format!("{}:{}", number.major, number.minor));
+        if std::fs::symlink_metadata(character).is_err() {
+            return Err(not_a_device());
         }
-        Ok(Self {
-            major: atomos_syscall::fs::major(stat.st_rdev),
-            minor: atomos_syscall::fs::minor(stat.st_rdev),
+        Ok(number)
+    }
+
+    /// The numbers the kernel writes in a device's `dev` file:
+    /// `MAJOR:MINOR`, decimal, and a newline.
+    fn read(text: &str) -> Option<Self> {
+        let (major, minor) = text.strip_suffix('\n').unwrap_or(text).split_once(':')?;
+        let number = |digits: &str| {
+            digits
+                .bytes()
+                .all(|byte| byte.is_ascii_digit())
+                .then(|| digits.parse().ok())
+                .flatten()
+        };
+        Some(Self {
+            major: number(major)?,
+            minor: number(minor)?,
         })
     }
 }
@@ -208,11 +287,11 @@ pub enum Change {
 
 /// The compositor's session, controlled through logind.
 pub struct Logind {
-    connection: LocalConnection,
+    connection: Connection,
     owner: String,
-    session: dbus::Path<'static>,
+    session: String,
     seat: String,
-    seat_path: dbus::Path<'static>,
+    seat_path: String,
     terminal: Option<u32>,
     active: bool,
     changes: Vec<Change>,
@@ -231,9 +310,12 @@ impl std::fmt::Debug for Logind {
 }
 
 impl Logind {
-    /// The session of this process, controlled: on the system bus, or the
-    /// bus at `address`; the session `XDG_SESSION_ID` names, or else the
-    /// one logind keeps this process in.
+    /// The session of this process, controlled: on the bus at `address`,
+    /// or else at the one `DBUS_SYSTEM_BUS_ADDRESS` names -- the D-Bus
+    /// specification's word for the system bus elsewhere, which
+    /// `atomos-dbus` leaves to its caller -- or else on the system bus; the
+    /// session `XDG_SESSION_ID` names, or else the one logind keeps this
+    /// process in.
     ///
     /// # Errors
     ///
@@ -241,81 +323,110 @@ impl Logind {
     /// refuses its control, or the session is on no seat.
     pub fn connect(address: Option<&str>) -> Result<Self, Error> {
         let named = std::env::var("XDG_SESSION_ID").ok();
-        Self::connect_to_session(address, named.as_deref())
+        let system = std::env::var("DBUS_SYSTEM_BUS_ADDRESS").ok();
+        Self::connect_to_session(address.or(system.as_deref()), named.as_deref())
     }
 
     /// The session named `session`, or, where none is named, the one logind
-    /// keeps this process in, controlled: [`Logind::connect`] with its
-    /// environment read by the caller.
+    /// keeps this process in, controlled, on the bus at `address` or else
+    /// the system bus: [`Logind::connect`] with its environment read by the
+    /// caller.
     ///
     /// # Errors
     ///
     /// As [`Logind::connect`].
     pub fn connect_to_session(address: Option<&str>, session: Option<&str>) -> Result<Self, Error> {
-        let mut channel = match address {
-            Some(address) => Channel::open_private(address).and_then(|mut channel| {
-                channel.register()?;
-                Ok(channel)
-            }),
-            None => Channel::get_private(BusType::System),
-        }
-        .map_err(Error::Connect)?;
-        // The socket's number, which the event loop waits on, is kept only
-        // where watching is on.
-        channel.set_watch_enabled(true);
-        let connection = LocalConnection::from(channel);
+        let address = address.unwrap_or(atomos_dbus::address::SYSTEM_BUS);
+        let mut connection = Connection::open(address, ANSWER).map_err(Error::Connect)?;
         // Who logind is on the bus now: a signal from anybody else, which
         // the bus delivers when it is sent to the compositor by name, is
         // not logind's.
-        let (owner,): (String,) = connection
-            .with_proxy(BUS, BUS_PATH, ANSWER)
-            .method_call(BUS, "GetNameOwner", (LOGIND,))
-            .map_err(refused("hold its name on the bus"))?;
-        let manager = connection.with_proxy(LOGIND, MANAGER, ANSWER);
-        let (path,): (dbus::Path<'static>,) = match session {
-            Some(id) => manager.method_call(MANAGER_INTERFACE, "GetSession", (id,)),
-            None => {
-                manager.method_call(MANAGER_INTERFACE, "GetSessionByPID", (std::process::id(),))
-            }
-        }
-        .map_err(refused("name the compositor's session"))?;
-        // Listened for before anything is read, so that nothing said in
-        // between is missed.
-        for member in ["PauseDevice", "ResumeDevice"] {
-            listen(
-                &connection,
-                &MatchRule::new_signal(SESSION_INTERFACE, member)
-                    .with_sender(LOGIND)
-                    .with_path(path.clone()),
-            )?;
-        }
-        listen(
-            &connection,
-            &MatchRule::new_signal(PROPERTIES_INTERFACE, "PropertiesChanged")
-                .with_sender(LOGIND)
-                .with_path(path.clone()),
+        let owner = call(
+            &mut connection,
+            Call::new(BUS, BUS_PATH, BUS, "GetNameOwner", vec![LOGIND.into()]),
+            "hold its name on the bus",
         )?;
-        // Listened for before the owner is asked for, like the rest.
-        let owners = MatchRule::new_signal(BUS, "NameOwnerChanged")
-            .with_sender(BUS)
-            .with_path(BUS_PATH);
-        connection
-            .add_match_no_cb(&format!("{},arg0='{LOGIND}'", owners.match_str()))
-            .map_err(Error::Listen)?;
-        let session = connection.with_proxy(LOGIND, path.clone(), ANSWER);
-        let (seat, seat_path): (String, dbus::Path<'static>) = session
-            .get(SESSION_INTERFACE, "Seat")
-            .map_err(refused("name the session's seat"))?;
+        let owner = text(&owner, "GetNameOwner", "hold its name on the bus")?;
+        // Nobody else's word is heeded, so nobody else's is kept while a
+        // call waits: a stranger's flood is discarded as it comes.
+        connection.keep_only_from(vec![BUS.to_owned(), owner.clone()]);
+        let asked = match session {
+            Some(id) => Call::new(
+                LOGIND,
+                MANAGER,
+                MANAGER_INTERFACE,
+                "GetSession",
+                vec![id.into()],
+            ),
+            None => Call::new(
+                LOGIND,
+                MANAGER,
+                MANAGER_INTERFACE,
+                "GetSessionByPID",
+                vec![std::process::id().into()],
+            ),
+        };
+        let member = asked.member;
+        let path = call(&mut connection, asked, "name the compositor's session")?;
+        let path = text(&path, member, "name the compositor's session")?;
+        // Listened for before anything is read, so that nothing said in
+        // between is missed: logind's signals on the session, and the
+        // bus's that logind's name changed hands.
+        let session_signal = |interface: &str, member: &str| {
+            MatchRule::new()
+                .kind(Kind::Signal)
+                .interface(interface)
+                .and_then(|rule| rule.member(member))
+                .and_then(|rule| rule.sender(LOGIND))
+                .and_then(|rule| rule.path(&path))
+        };
+        let rules = [
+            session_signal(SESSION_INTERFACE, "PauseDevice"),
+            session_signal(SESSION_INTERFACE, "ResumeDevice"),
+            session_signal(PROPERTIES, "PropertiesChanged"),
+            MatchRule::new()
+                .kind(Kind::Signal)
+                .interface(BUS)
+                .and_then(|rule| rule.member("NameOwnerChanged"))
+                .and_then(|rule| rule.sender(BUS))
+                .and_then(|rule| rule.path(BUS_PATH))
+                .and_then(|rule| rule.argument(0, LOGIND)),
+        ];
+        for rule in rules {
+            listen(&mut connection, rule)?;
+        }
+        let seat = property(&mut connection, &path, "Seat", "name the session's seat")?;
+        let (seat, seat_path) = seat
+            .fields()
+            .and_then(|fields| match fields {
+                [name, path] => Some((name.string()?, path.object_path()?)),
+                _ => None,
+            })
+            .map(|(name, path)| (name.to_owned(), path.to_string()))
+            .ok_or_else(|| unexpected("Get", "name the session's seat"))?;
         if seat.is_empty() {
             return Err(Error::NoSeat);
         }
-        let terminal: u32 = session
-            .get(SESSION_INTERFACE, "VTNr")
-            .map_err(refused("name the session's virtual terminal"))?;
-        let active = is_active(&session)?;
-        session
-            .method_call::<(), _, _, _>(SESSION_INTERFACE, "TakeControl", (false,))
-            .map_err(refused("give the compositor control of its session"))?;
+        let terminal = property(
+            &mut connection,
+            &path,
+            "VTNr",
+            "name the session's virtual terminal",
+        )?
+        .uint32()
+        .ok_or_else(|| unexpected("Get", "name the session's virtual terminal"))?;
+        let active = is_active(&mut connection, &path)?;
+        call(
+            &mut connection,
+            Call::new(
+                LOGIND,
+                &path,
+                SESSION_INTERFACE,
+                "TakeControl",
+                vec![false.into()],
+            ),
+            "give the compositor control of its session",
+        )?;
         Ok(Self {
             connection,
             owner,
@@ -341,22 +452,26 @@ impl Logind {
     }
 
     /// The device at `path`, opened by logind for the session: a descriptor
-    /// of it and its numbers. Whether it was given paused is the session's
-    /// being in front ([`Logind::is_active`]), as Mutter reads it.
+    /// of it and its numbers ([`DeviceNumber::of`]). Whether it was given
+    /// paused is the session's being in front ([`Logind::is_active`]), as
+    /// Mutter reads it.
     ///
     /// # Errors
     ///
-    /// When `path` is no character device, or logind refuses it.
+    /// When `path` is no character device the kernel knows, or logind
+    /// refuses it.
     pub fn take_device(&mut self, path: &Path) -> Result<(OwnedFd, DeviceNumber), Error> {
         let device = DeviceNumber::of(path)?;
-        let (fd, _inactive): (OwnedFd, bool) = self
-            .session()
-            .method_call(
-                SESSION_INTERFACE,
-                "TakeDevice",
-                (device.major, device.minor),
-            )
-            .map_err(refused("open a device for the session"))?;
+        let asked = "open a device for the session";
+        let mut answer = self.on_session("TakeDevice", device, asked)?;
+        let index = answer.body().ok().and_then(|body| match body {
+            [fd, inactive] if inactive.boolean().is_some() => fd.unix_fd(),
+            _ => None,
+        });
+        let fd = index
+            .and_then(|index| usize::try_from(index).ok())
+            .and_then(|index| answer.take_fds().into_iter().nth(index))
+            .ok_or_else(|| unexpected("TakeDevice", asked))?;
         self.gather()?;
         Ok((fd, device))
     }
@@ -367,13 +482,7 @@ impl Logind {
     ///
     /// When logind refuses it.
     pub fn release_device(&mut self, device: DeviceNumber) -> Result<(), Error> {
-        self.session()
-            .method_call::<(), _, _, _>(
-                SESSION_INTERFACE,
-                "ReleaseDevice",
-                (device.major, device.minor),
-            )
-            .map_err(refused("take a device back"))?;
+        self.on_session("ReleaseDevice", device, "take a device back")?;
         self.gather()
     }
 
@@ -384,13 +493,11 @@ impl Logind {
     ///
     /// When logind refuses it.
     pub fn paused(&mut self, device: DeviceNumber) -> Result<(), Error> {
-        self.session()
-            .method_call::<(), _, _, _>(
-                SESSION_INTERFACE,
-                "PauseDeviceComplete",
-                (device.major, device.minor),
-            )
-            .map_err(refused("take the answer to a device's pause"))?;
+        self.on_session(
+            "PauseDeviceComplete",
+            device,
+            "take the answer to a device's pause",
+        )?;
         self.gather()
     }
 
@@ -403,10 +510,17 @@ impl Logind {
         if self.terminal.is_none() {
             return Err(Error::NoTerminal);
         }
-        self.connection
-            .with_proxy(LOGIND, self.seat_path.clone(), ANSWER)
-            .method_call::<(), _, _, _>(SEAT_INTERFACE, "SwitchTo", (terminal,))
-            .map_err(refused("switch the virtual terminal"))?;
+        call(
+            &mut self.connection,
+            Call::new(
+                LOGIND,
+                &self.seat_path,
+                SEAT_INTERFACE,
+                "SwitchTo",
+                vec![terminal.into()],
+            ),
+            "switch the virtual terminal",
+        )?;
         self.gather()
     }
 
@@ -415,16 +529,18 @@ impl Logind {
     /// it asks for [`Logind::changes`]. What arrives while a call of this
     /// type waits for its answer is read then, and waits in
     /// [`Logind::changes`] too, so they are asked for after each call as
-    /// well. The descriptor is a duplicate (`pidfd_getfd(2)` of this
-    /// process's own), since libdbus hands out only its number; dropping it
-    /// leaves the connection as it is, and the socket stays open until both
-    /// are gone.
+    /// well. The descriptor is a duplicate of the socket the connection
+    /// owns (`F_DUPFD_CLOEXEC`); dropping it leaves the connection as it
+    /// is, and the socket stays open until both are gone.
     ///
     /// # Errors
     ///
     /// When the kernel does not duplicate it.
     pub fn watch(&self) -> Result<OwnedFd, Error> {
-        duplicate(self.connection.channel().watch().fd).map_err(Error::Watch)
+        self.connection
+            .as_fd()
+            .try_clone_to_owned()
+            .map_err(Error::Watch)
     }
 
     /// What changed since the last call: everything the bus brought, read
@@ -438,56 +554,93 @@ impl Logind {
         Ok(std::mem::take(&mut self.changes))
     }
 
-    /// The session's object.
-    fn session(&self) -> Proxy<'_, &LocalConnection> {
-        self.connection
-            .with_proxy(LOGIND, self.session.clone(), ANSWER)
+    /// The session's method `member` called with `device`'s numbers.
+    fn on_session(
+        &mut self,
+        member: &'static str,
+        device: DeviceNumber,
+        asked: &'static str,
+    ) -> Result<Message, Error> {
+        call(
+            &mut self.connection,
+            Call::new(
+                LOGIND,
+                &self.session,
+                SESSION_INTERFACE,
+                member,
+                vec![device.major.into(), device.minor.into()],
+            ),
+            asked,
+        )
     }
 
-    /// Reads what came, without waiting, into the changes held.
+    /// Reads what came, without waiting, into the changes held -- what a
+    /// call made while reading brings is read in the same loop.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Overrun`] where any of logind's word was let go: a lost
+    /// `ResumeDevice` or `PauseDevice` cannot be asked for again.
     fn gather(&mut self) -> Result<(), Error> {
         while let Some(message) = self
             .connection
-            .channel()
-            .blocking_pop_message(Duration::ZERO)
+            .receive(Duration::ZERO)
             .map_err(Error::Read)?
         {
-            self.take(&message)?;
+            self.take(message)?;
         }
-        Ok(())
+        match self.connection.let_go() {
+            0 => Ok(()),
+            lost => Err(Error::Overrun(lost)),
+        }
+    }
+
+    /// The session's being in front is `active` now: a change where it was
+    /// not before.
+    fn became(&mut self, active: bool) {
+        if active != self.active {
+            self.active = active;
+            self.changes.push(Change::Active(active));
+        }
     }
 
     /// One message the bus brought, taken: a signal of logind's on the
     /// session, or the bus's that logind's name changed hands, read into a
     /// change; anything else let go.
-    fn take(&mut self, message: &Message) -> Result<(), Error> {
-        if message.msg_type() == MessageType::Signal
-            && message.sender().is_some_and(|sender| *sender == *BUS)
-            && message.path().is_some_and(|path| *path == *BUS_PATH)
-            && message
-                .interface()
-                .is_some_and(|interface| *interface == *BUS)
-            && message
-                .member()
-                .is_some_and(|member| *member == *"NameOwnerChanged")
-            && let Ok((name, _, owner)) = message.read3::<&str, &str, &str>()
-            && name == LOGIND
-            && owner != self.owner
+    fn take(&mut self, mut message: Message) -> Result<(), Error> {
+        if message.kind() != Kind::Signal {
+            return Ok(());
+        }
+        let sender = message.sender().map(ToString::to_string);
+        let path = message.path().map(ToString::to_string);
+        let interface = message.interface().map(ToString::to_string);
+        let member = message.member().map(ToString::to_string);
+        // A body that does not read is one that says nothing taken.
+        let body = message.body().unwrap_or(&[]);
+        // logind's name gone to another, or to nobody: the bus says so,
+        // and nobody else.
+        if sender.as_deref() == Some(BUS)
+            && path.as_deref() == Some(BUS_PATH)
+            && interface.as_deref() == Some(BUS)
+            && member.as_deref() == Some("NameOwnerChanged")
+            && let [name, _, owner] = body
+            && name.string() == Some(LOGIND)
+            && owner.string().is_some_and(|owner| owner != self.owner)
         {
             self.changes.push(Change::Lost);
             return Ok(());
         }
-        let from_session = message.path().is_some_and(|path| path == self.session);
-        let from_logind = message
-            .sender()
-            .is_some_and(|sender| *sender == *self.owner);
-        if message.msg_type() != MessageType::Signal || !from_session || !from_logind {
+        if path.as_deref() != Some(self.session.as_str())
+            || sender.as_deref() != Some(self.owner.as_str())
+        {
             return Ok(());
         }
-        let member = message.member();
-        match (message.interface().as_deref(), member.as_deref()) {
+        match (interface.as_deref(), member.as_deref()) {
             (Some(SESSION_INTERFACE), Some("PauseDevice")) => {
-                if let Ok((major, minor, kind)) = message.read3::<u32, u32, &str>() {
+                if let [major, minor, kind] = body
+                    && let (Some(major), Some(minor), Some(kind)) =
+                        (major.uint32(), minor.uint32(), kind.string())
+                {
                     self.changes.push(Change::Paused {
                         device: DeviceNumber { major, minor },
                         kind: match kind {
@@ -499,31 +652,43 @@ impl Logind {
                 }
             }
             (Some(SESSION_INTERFACE), Some("ResumeDevice")) => {
-                if let Ok((major, minor, fd)) = message.read3::<u32, u32, OwnedFd>() {
+                if let [major, minor, fd] = body
+                    && let (Some(major), Some(minor), Some(index)) =
+                        (major.uint32(), minor.uint32(), fd.unix_fd())
+                    && let Some(fd) = usize::try_from(index)
+                        .ok()
+                        .and_then(|index| message.take_fds().into_iter().nth(index))
+                {
                     self.changes.push(Change::Resumed {
                         device: DeviceNumber { major, minor },
                         fd,
                     });
                 }
             }
-            (Some(PROPERTIES_INTERFACE), Some("PropertiesChanged")) => {
-                if let Ok((interface, changed, invalidated)) =
-                    message.read3::<&str, PropMap, Vec<String>>()
-                    && interface == SESSION_INTERFACE
+            (Some(PROPERTIES), Some("PropertiesChanged")) => {
+                if let [interface, changed, invalidated] = body
+                    && interface.string() == Some(SESSION_INTERFACE)
+                    && let (Some(changed), Some(invalidated)) =
+                        (changed.array(), invalidated.array())
                 {
-                    let active = match changed.get("Active").and_then(|value| value.0.as_u64()) {
-                        Some(value) => Some(value != 0),
+                    let active = match changed
+                        .entry("Active")
+                        .and_then(Value::variant)
+                        .and_then(Value::boolean)
+                    {
+                        Some(value) => Some(value),
                         // Said changed without its value: asked for.
-                        None if invalidated.iter().any(|name| name == "Active") => {
-                            Some(is_active(&self.session())?)
+                        None if invalidated
+                            .items()
+                            .iter()
+                            .any(|name| name.string() == Some("Active")) =>
+                        {
+                            Some(is_active(&mut self.connection, &self.session)?)
                         }
                         None => None,
                     };
-                    if let Some(active) = active
-                        && active != self.active
-                    {
-                        self.active = active;
-                        self.changes.push(Change::Active(active));
+                    if let Some(active) = active {
+                        self.became(active);
                     }
                 }
             }
@@ -533,30 +698,266 @@ impl Logind {
     }
 }
 
-/// A descriptor of this process's own descriptor `number`, taken through
-/// a pidfd of the process: the one way to an owned copy of a number a C
-/// library hands out without `unsafe`.
-fn duplicate(number: std::os::fd::RawFd) -> std::io::Result<OwnedFd> {
-    let ourselves = atomos_syscall::process::getpid()?;
-    let process = atomos_syscall::process::pidfd_open(ourselves, PidfdFlags::empty())?;
-    atomos_syscall::process::pidfd_getfd(&process, number).map_err(std::io::Error::from)
+/// A method call, by whom, where and what.
+struct Call<'a> {
+    destination: &'a str,
+    path: &'a str,
+    interface: &'a str,
+    member: &'static str,
+    body: Vec<Value>,
 }
 
-/// What makes a bus error of the call that asked `asked` the error said.
-fn refused(asked: &'static str) -> impl FnOnce(dbus::Error) -> Error {
-    move |source| Error::Refused { asked, source }
+impl<'a> Call<'a> {
+    const fn new(
+        destination: &'a str,
+        path: &'a str,
+        interface: &'a str,
+        member: &'static str,
+        body: Vec<Value>,
+    ) -> Self {
+        Self {
+            destination,
+            path,
+            interface,
+            member,
+            body,
+        }
+    }
+}
+
+/// `asked` of `connection`, and its answer, within [`ANSWER`].
+fn call(
+    connection: &mut Connection,
+    asked: Call<'_>,
+    what: &'static str,
+) -> Result<Message, Error> {
+    Message::method_call(asked.path, asked.member)
+        .and_then(|call| call.with_interface(asked.interface))
+        .and_then(|call| call.with_destination(asked.destination))
+        .and_then(|call| call.with_body(asked.body))
+        .map_err(connection::Error::Message)
+        .and_then(|message| connection.call(&message, ANSWER))
+        .map_err(|source| Error::Refused {
+            asked: what,
+            source,
+        })
+}
+
+/// The text -- a string or an object path -- an answer to `method` is.
+fn text(answer: &Message, method: &'static str, asked: &'static str) -> Result<String, Error> {
+    answer
+        .body()
+        .ok()
+        .and_then(|body| match body {
+            [text] => text.string_or_path(),
+            _ => None,
+        })
+        .map(str::to_owned)
+        .ok_or_else(|| unexpected(method, asked))
+}
+
+/// logind's answer to `method`, of another shape than the method's.
+const fn unexpected(method: &'static str, asked: &'static str) -> Error {
+    Error::Refused {
+        asked,
+        source: connection::Error::Unexpected { method },
+    }
 }
 
 /// Asks the bus to send the connection what `rule` matches.
-fn listen(connection: &LocalConnection, rule: &MatchRule<'_>) -> Result<(), Error> {
-    connection
-        .add_match_no_cb(&rule.match_str())
-        .map_err(Error::Listen)
+fn listen(
+    connection: &mut Connection,
+    rule: Result<MatchRule, atomos_dbus::matching::Error>,
+) -> Result<(), Error> {
+    let rule = rule.map_err(|error| Error::Listen(connection::Error::Rule(error)))?;
+    connection.add_match(&rule, ANSWER).map_err(Error::Listen)
 }
 
-/// Whether the session `session` is in front.
-fn is_active(session: &Proxy<'_, &LocalConnection>) -> Result<bool, Error> {
-    session
-        .get(SESSION_INTERFACE, "Active")
-        .map_err(refused("say whether the session is in front"))
+/// The session's property `name`, out of its variant.
+fn property(
+    connection: &mut Connection,
+    session: &str,
+    name: &str,
+    asked: &'static str,
+) -> Result<Value, Error> {
+    connection
+        .property(LOGIND, session, SESSION_INTERFACE, name, ANSWER)
+        .map_err(|source| Error::Refused { asked, source })
+}
+
+/// Whether the session at `session` is in front.
+fn is_active(connection: &mut Connection, session: &str) -> Result<bool, Error> {
+    let asked = "say whether the session is in front";
+    property(connection, session, "Active", asked)?
+        .boolean()
+        .ok_or_else(|| unexpected("Get", asked))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::{DeviceNumber, Error};
+
+    /// A sysfs of the test's own: `class/<class>/<name>` with its `uevent`
+    /// and `dev`, and the character devices linked by their numbers.
+    struct Sysfs(tempfile::TempDir);
+
+    impl Sysfs {
+        fn new() -> Self {
+            let sysfs = Self(tempfile::tempdir().expect("a directory"));
+            std::fs::create_dir_all(sysfs.0.path().join("class")).expect("class");
+            std::fs::create_dir_all(sysfs.0.path().join("dev/char")).expect("dev/char");
+            sysfs
+        }
+
+        fn device(&self, class: &str, name: &str, devname: &str, dev: &str) -> &Self {
+            let device = self.0.path().join("class").join(class).join(name);
+            std::fs::create_dir_all(&device).expect("the device");
+            std::fs::write(
+                device.join("uevent"),
+                format!("MAJOR=1\nDEVNAME={devname}\nDEVMODE=0660\n"),
+            )
+            .expect("uevent");
+            std::fs::write(device.join("dev"), dev).expect("dev");
+            self
+        }
+
+        fn character(&self, numbers: &str) -> &Self {
+            std::fs::write(self.0.path().join("dev/char").join(numbers), "").expect("linked");
+            self
+        }
+
+        fn of(&self, path: &str) -> Result<DeviceNumber, Error> {
+            DeviceNumber::of_in(self.0.path(), Path::new(path))
+        }
+    }
+
+    fn said(error: &Error) -> String {
+        atomos_journal::said(error)
+    }
+
+    #[test]
+    fn a_device_s_numbers_are_the_kernel_s_for_its_name_with_no_node_needed() {
+        let sysfs = Sysfs::new();
+        sysfs
+            .device("input", "event3", "input/event3", "13:67\n")
+            .device("drm", "card0", "dri/card0", "226:0\n")
+            .character("13:67")
+            .character("226:0");
+        assert_eq!(
+            sysfs.of("/dev/input/event3").expect("found"),
+            DeviceNumber {
+                major: 13,
+                minor: 67
+            }
+        );
+        assert_eq!(
+            sysfs.of("/dev/dri/card0").expect("found"),
+            DeviceNumber {
+                major: 226,
+                minor: 0
+            }
+        );
+    }
+
+    #[test]
+    fn a_device_of_the_same_name_elsewhere_is_not_the_one_asked_for() {
+        let sysfs = Sysfs::new();
+        // `card0` of another class, whose node is not /dev/dri/card0.
+        sysfs
+            .device("aaa", "card0", "snd/card0", "116:1")
+            .device("drm", "card0", "dri/card0", "226:0")
+            .character("116:1")
+            .character("226:0");
+        assert_eq!(
+            sysfs.of("/dev/dri/card0").expect("found"),
+            DeviceNumber {
+                major: 226,
+                minor: 0
+            }
+        );
+    }
+
+    #[test]
+    fn a_path_outside_dev_or_a_block_device_is_no_character_device() {
+        let sysfs = Sysfs::new();
+        sysfs.device("block", "loop0", "loop0", "7:0\n");
+        for path in ["/tmp/event3", "/dev", "/dev/loop0"] {
+            let refused = sysfs.of(path).expect_err(path);
+            assert!(matches!(refused, Error::NotADevice { .. }), "{refused:?}");
+            assert_eq!(said(&refused), format!("{path} is no character device"));
+        }
+    }
+
+    #[test]
+    fn a_name_the_kernel_does_not_know_is_said_unread() {
+        let sysfs = Sysfs::new();
+        let refused = sysfs.of("/dev/input/event9").expect_err("no such device");
+        assert_eq!(
+            said(&refused),
+            "the device /dev/input/event9 could not be read: no device of the kernel's has \
+             this name"
+        );
+        // A device without its numbers.
+        let device = sysfs.0.path().join("class/input/event4");
+        std::fs::create_dir_all(&device).expect("the device");
+        std::fs::write(device.join("uevent"), "DEVNAME=input/event4\n").expect("uevent");
+        let refused = sysfs.of("/dev/input/event4").expect_err("no dev");
+        assert!(
+            matches!(&refused, Error::Device { path, source }
+                if path == "/dev/input/event4"
+                    && source.kind() == std::io::ErrorKind::NotFound),
+            "{refused:?}"
+        );
+        // No sysfs at all.
+        let refused = DeviceNumber::of_in(Path::new("/nonexistent/sys"), Path::new("/dev/null"))
+            .expect_err("no sysfs");
+        assert!(
+            matches!(&refused, Error::Device { source, .. }
+                if source.kind() == std::io::ErrorKind::NotFound),
+            "{refused:?}"
+        );
+    }
+
+    #[test]
+    fn numbers_that_are_not_the_kernel_s_major_and_minor_are_refused() {
+        for garbled in [
+            "13-67\n",
+            "13:\n",
+            ":67",
+            "x:1",
+            "13:67:1",
+            "-1:2",
+            "13:67\n\n",
+            "",
+        ] {
+            let sysfs = Sysfs::new();
+            sysfs.device("input", "event3", "input/event3", garbled);
+            let refused = sysfs.of("/dev/input/event3").expect_err(garbled);
+            assert!(
+                matches!(&refused, Error::Device { source, .. }
+                    if source.kind() == std::io::ErrorKind::InvalidData
+                        && source.to_string().contains(&format!("{garbled:?}"))),
+                "{garbled:?}: {refused:?}"
+            );
+        }
+        // Beyond 32 bits.
+        assert_eq!(DeviceNumber::read("4294967296:0"), None);
+        assert_eq!(
+            DeviceNumber::read("4294967295:7"),
+            Some(DeviceNumber {
+                major: u32::MAX,
+                minor: 7
+            })
+        );
+    }
+
+    #[test]
+    fn the_machine_s_own_null_device_is_read_from_its_sysfs() {
+        assert_eq!(
+            DeviceNumber::of(Path::new("/dev/null")).expect("the kernel's"),
+            DeviceNumber { major: 1, minor: 3 }
+        );
+    }
 }

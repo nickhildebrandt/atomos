@@ -190,6 +190,13 @@ pub enum Command {
         #[arg(long)]
         alarms: Option<PathBuf>,
 
+        /// The atomos Desktop -- its compositor and its apps, with their
+        /// desktop entries, icons, message catalogues and settings schemas -- for
+        /// a machine with a desktop session. Defaults to `desktop` beside this
+        /// program.
+        #[arg(long)]
+        desktop: Option<PathBuf>,
+
         /// Where results are kept between builds. Defaults to the user cache.
         #[arg(long)]
         cache: Option<PathBuf>,
@@ -411,6 +418,13 @@ pub enum Command {
         /// Defaults to `atomos-clocks-alarms` beside this program.
         #[arg(long)]
         alarms: Option<PathBuf>,
+
+        /// The atomos Desktop -- its compositor and its apps, with their
+        /// desktop entries, icons, message catalogues and settings schemas -- for
+        /// a machine with a desktop session. Defaults to `desktop` beside this
+        /// program.
+        #[arg(long)]
+        desktop: Option<PathBuf>,
 
         /// Build from an earlier build's record, `<name>.manifest.json`:
         /// exactly its inputs -- the archive's state and every package,
@@ -1097,6 +1111,13 @@ pub struct PublishArguments {
     #[arg(long)]
     pub alarms: Option<PathBuf>,
 
+    /// The atomos Desktop -- its compositor and its apps, with their
+    /// desktop entries, icons, message catalogues and settings schemas -- for
+    /// a machine with a desktop session. Defaults to `desktop` beside this
+    /// program.
+    #[arg(long)]
+    pub desktop: Option<PathBuf>,
+
     /// Where results are kept between builds. Defaults to the user cache.
     #[arg(long)]
     pub cache: Option<PathBuf>,
@@ -1350,6 +1371,13 @@ pub struct TestArguments {
     /// Defaults to `atomos-clocks-alarms` beside this program.
     #[arg(long)]
     pub alarms: Option<PathBuf>,
+
+    /// The atomos Desktop -- its compositor and its apps, with their
+    /// desktop entries, icons, message catalogues and settings schemas -- for
+    /// a machine with a desktop session. Defaults to `desktop` beside this
+    /// program.
+    #[arg(long)]
+    pub desktop: Option<PathBuf>,
 
     /// The keys directory: for a machine of a project, where its
     /// cryptographic material is kept, as for `atomos build`,
@@ -1633,6 +1661,13 @@ pub enum Pins {
         /// Defaults to `atomos-clocks-alarms` beside this program.
         #[arg(long)]
         alarms: Option<PathBuf>,
+
+        /// The atomos Desktop -- its compositor and its apps, with their
+        /// desktop entries, icons, message catalogues and settings schemas -- for
+        /// a machine with a desktop session. Defaults to `desktop` beside this
+        /// program.
+        #[arg(long)]
+        desktop: Option<PathBuf>,
 
         /// Where results are kept between builds. Defaults to the user cache.
         #[arg(long)]

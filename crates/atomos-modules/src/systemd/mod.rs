@@ -34,7 +34,9 @@
 //! [§12]: ../../../../CONTRIBUTING.md
 
 mod mounts;
+pub mod person;
 
+mod escaping;
 mod sayable;
 // A person's own services, which their service manager runs.
 mod user;
@@ -52,6 +54,7 @@ use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 
 use crate::systemfile::{self, SystemFile};
+use escaping::{command_line, listed, quoted};
 use sayable::{is_condition, left_behind, sayable_value, unsayable};
 
 pub(crate) use mounts::written_at_boot;
@@ -564,10 +567,34 @@ pub struct Session {
     pub pam: String,
     /// The virtual console, by number: `1` is `/dev/tty1`. Its getty makes way.
     pub console: u8,
-    /// Whether what the program writes is the screen -- a program that draws
-    /// in text on the console -- rather than the journal's, as a compositor's
-    /// is.
-    pub text: bool,
+    /// What draws on the screen, and so what of the seat's devices its
+    /// `/dev` holds.
+    pub screen: Screen,
+}
+
+/// What draws on a session's screen.
+///
+/// logind opens the seat's devices for the session -- a graphics card's
+/// primary node and every input device -- and hands each descriptor to the
+/// session's controller, which it takes back while another session is in
+/// front. What differs is how the program names a device to logind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Screen {
+    /// A program that draws in text on the console: what it writes is the
+    /// screen, and it opens no device but the console.
+    Text,
+    /// A compositor that names each device by its node's path -- logind
+    /// takes it by the node's numbers, which it reads from the node -- so
+    /// the directories of the graphics cards and the input devices are
+    /// bound into its `/dev`: Weston, for a kiosk (Q-109).
+    NodesBound,
+    /// A compositor that reads each device's numbers from `/sys` and takes
+    /// it from logind by them alone: nothing of the seat's is in its `/dev`,
+    /// so the one descriptor it holds of a card or a keyboard is the one
+    /// logind hands over and takes back at a switch -- never one it opened
+    /// itself, with the rights a person in front of the seat has to the
+    /// nodes: the atomos Desktop's compositor (M12.1).
+    NodesFromLogind,
 }
 
 /// How a service is told to stop.
@@ -1399,110 +1426,15 @@ fn session_on_its_console(out: &mut String, session: &Session) {
     let _ = writeln!(
         out,
         "StandardOutput={}",
-        if session.text { "tty" } else { "journal" }
+        if session.screen == Screen::Text {
+            "tty"
+        } else {
+            "journal"
+        }
     );
     let _ = writeln!(out, "StandardError=journal");
     let _ = writeln!(out, "UtmpIdentifier={tty}");
     let _ = writeln!(out, "UtmpMode=user");
-}
-
-/// A command as systemd reads it back: the same words, in the same order.
-fn command_line(argv: &[String]) -> String {
-    argv.iter()
-        .map(|part| word(part))
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-/// One word of a command line, escaped so that systemd hands the program
-/// exactly this word.
-///
-/// systemd does five things to a command line that a list of words does not
-/// want: it splits it on whitespace, takes quotes away, resolves C escapes,
-/// replaces `%` specifiers when it loads the unit and `$` variables when it
-/// starts it, and reads a `;` on its own as the end of one command and the
-/// start of the next. Each of them is undone here, and nothing else is
-/// changed, so a word nobody would have to escape is written as it is.
-fn word(text: &str) -> String {
-    if text == ";" {
-        return "\\;".to_owned();
-    }
-    quoted(text, true)
-}
-
-/// A word as systemd reads one that it unquotes and resolves C escapes in: a
-/// command's, and an `Environment=` assignment.
-///
-/// Quoted when it holds a space or is empty, with every quote, backslash and
-/// control character escaped and `%` doubled. `$` is doubled only where
-/// systemd expands variables, which is a command line and not an assignment.
-fn quoted(text: &str, expanded: bool) -> String {
-    let quoted = text.is_empty() || text.contains(' ');
-    let mut out = String::with_capacity(text.len() + 2);
-    if quoted {
-        out.push('"');
-    }
-    for c in text.chars() {
-        match c {
-            '\\' | '"' | '\'' => {
-                out.push('\\');
-                out.push(c);
-            }
-            '%' => out.push_str("%%"),
-            '$' if expanded => out.push_str("$$"),
-            // A line break would end the directive; any control character is
-            // written as the escape systemd resolves back into it. `\x` names
-            // a byte, so the ones beyond ASCII are named as characters.
-            c if c.is_ascii_control() => {
-                let _ = write!(out, "\\x{:02x}", u32::from(c));
-            }
-            c if c.is_control() => {
-                let _ = write!(out, "\\u{:04x}", u32::from(c));
-            }
-            c => out.push(c),
-        }
-    }
-    if quoted {
-        out.push('"');
-    }
-    out
-}
-
-/// Paths, or the names of directories, as `ReadWritePaths=` and
-/// `StateDirectory=` and its siblings read them.
-///
-/// Each is unquoted, and a backslash takes the meaning away from the
-/// character after it, so a quote, a backslash or a colon -- which separates a
-/// directory from its link -- is escaped. Quoted whenever it holds a space or
-/// anything escaped: a directory's name is read a second time, and there an
-/// escaped single quote is refused unless it was inside double ones. Neither
-/// resolves C escapes the way a command does, so a control character cannot be
-/// written at all, and [`unsayable`] refuses it.
-fn listed(paths: &[String]) -> String {
-    let mut out = String::new();
-    for (n, path) in paths.iter().enumerate() {
-        if n > 0 {
-            out.push(' ');
-        }
-        let quoted = path.contains([' ', '\\', '"', '\'', ':']);
-        if quoted {
-            out.push('"');
-        }
-        for c in path.chars() {
-            match c {
-                '\\' | '"' | '\'' | ':' => {
-                    out.push('\\');
-                    out.push(c);
-                }
-                '%' => out.push_str("%%"),
-                c => out.push(c),
-            }
-        }
-        if quoted {
-            out.push('"');
-        }
-    }
-    out
 }
 
 /// The address families a service may open a socket in: what its network
@@ -1571,15 +1503,17 @@ fn what_was_decided(out: &mut String, service: &Service) {
     //
     // So what they may open is held where they cannot leave it, in their
     // mount namespace: a `/dev` of their own with nothing in it but the
-    // pseudo devices, the console, and -- for one that draws -- the graphics
-    // card and the input, whose nodes a compositor names to logind by their
-    // numbers. Not the machine's disks, its memory or anything else
-    // plugged in (Q-154).
+    // pseudo devices, the console, and -- for a compositor that names a
+    // device by its node ([`Screen::NodesBound`]) -- the graphics cards and
+    // the input, whose nodes it hands logind the numbers of. One that reads
+    // the numbers from `/sys` ([`Screen::NodesFromLogind`]) has none of
+    // them: what it holds of the seat is what logind hands over. Not the
+    // machine's disks, its memory or anything else plugged in (Q-154).
     if let Some(session) = &service.session {
         let _ = writeln!(out, "DeviceAllow=/dev/tty{} rw", session.console);
         let _ = writeln!(out, "PrivateDevices=yes");
         let _ = writeln!(out, "BindPaths=/dev/tty{}", session.console);
-        if !session.text {
+        if session.screen == Screen::NodesBound {
             let _ = writeln!(out, "BindPaths=-/dev/dri -/dev/input");
         }
     }

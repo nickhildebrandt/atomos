@@ -40,6 +40,11 @@ const USER_BASELINE: &[(&str, &str)] = &[
 pub struct UserService<'a> {
     /// The unit's name, without `.service`.
     pub name: &'a str,
+    /// The one person whose service manager runs it (`ConditionUser=`):
+    /// every service manager on the machine reads the directory -- root's
+    /// at an SSH login, `nobody`'s for a probe -- and none but the person's
+    /// is to start it.
+    pub person: &'a str,
     /// What it is, one line.
     pub description: &'a str,
     /// The name it owns on the session bus (`Type=dbus`).
@@ -85,6 +90,7 @@ pub fn rendered(service: &UserService<'_>) -> String {
         "Description={}",
         service.description.replace('%', "%%")
     );
+    let _ = writeln!(out, "ConditionUser={}", service.person);
     let _ = writeln!(out, "PartOf={}", service.with);
     let _ = writeln!(out, "After={}", service.with);
     let _ = writeln!(out, "\n[Service]");
@@ -119,6 +125,7 @@ pub fn install_user(rootfs: &mut Rootfs, service: &UserService<'_>) -> Result<()
     };
     if let Some(word) = [
         service.name,
+        service.person,
         service.bus_name,
         service.program,
         service.slice,

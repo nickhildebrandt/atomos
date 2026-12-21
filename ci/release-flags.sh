@@ -122,3 +122,48 @@ release_manual() {
         --into "$target/release/manual" >&2 || return 1
     rm -f "$target/release/manual/.nojekyll" "$target/release/manual/.atomos-manual-build"
 }
+
+# The atomos Desktop's programs, one package a line: the compositor and every
+# app of the kit, as atomos_config::schema::desktop's COMPOSITOR and APPS
+# name them (atomos-xtask's tests hold this list to them). Built by the
+# effect stage and asked for again by the release step with the programs a
+# release ships, with the same flags; never programs of /usr/lib/atomos on
+# the machine that builds, but what release_desktop gathers for the images.
+release_desktop_programs() {
+    printf '%s\n' atomos-compositor atomos-text-editor atomos-calculator atomos-clocks \
+        atomos-sound-recorder atomos-archive-manager
+}
+
+# The atomos Desktop as an image with a desktop session carries it, built
+# into <target>/release/desktop: a tree rooted as the image is, beside the
+# programs, where `atomos` looks for it to lay it into the image, and where
+# the release step takes it into the Debian package from (M12.1). The
+# atomos-xtask the effect stage built gathers the programs release_desktop_
+# programs names from <target>/release -- refusing, said, where one is not
+# built -- with each app's desktop entry, message catalogues, icons and
+# settings schema; then GLib's compiler compiles the schemas, the one
+# program the tree needs (§3), into the directory GLib is told of by
+# GSETTINGS_SCHEMA_DIR on the machine (atomos_config::schema::desktop::
+# SCHEMAS, held to this path by atomos-xtask's tests). Nothing is compiled
+# here. The checkout is the one atomos-xtask was built from, which it reads
+# the apps' data from; the function takes only where that build is.
+#
+#   . ci/release-flags.sh; release_desktop <target directory>
+#
+# What it says goes to standard error. Exit 0: built; otherwise what failed
+# is said above.
+release_desktop() {
+    local target="$1" into="$1/release/desktop" schemas
+    [ -x "$target/release/atomos-xtask" ] || {
+        echo "release_desktop: $target/release/atomos-xtask is not built: the effect stage builds it with the programs" >&2
+        return 1
+    }
+    CARGO_TARGET_DIR="$target" "$target/release/atomos-xtask" desktop build \
+        --into "$into" >&2 || return 1
+    schemas="$into/usr/share/atomos/desktop/schemas"
+    glib-compile-schemas --strict --targetdir "$schemas" "$schemas" >&2 || {
+        echo "release_desktop: glib-compile-schemas refused the kit's schemas in $schemas" >&2
+        return 1
+    }
+    chmod 0644 "$schemas/gschemas.compiled"
+}

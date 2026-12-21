@@ -11,9 +11,14 @@
 //! connects to the sound server (the rulebook, R12.4), and followed by its
 //! bus: a microphone plugged in or out, or a new default, changes the list
 //! and is said by the `changed` signal. A provider that is not there, or
-//! cannot reach a sound server, leaves the list empty and says why in the
-//! journal; a recording then captures from the default, as upstream's
-//! always did.
+//! cannot reach a sound server, leaves the list empty, says why in the
+//! journal, and makes the microphones unlistable, said by the same
+//! signal: no recording can be made then ([`Microphones::unavailable`]),
+//! where upstream recorded an empty file (#33). A provider that refused
+//! to start -- the sound server late, or starting again -- is asked again
+//! every [`RETRY`], until it starts or the microphones stop: once the
+//! sound server answers, the microphones are listed and a recording can
+//! be made, as it can in upstream once the server is up.
 //!
 //! Which of the sources a person may choose, and what a recording captures
 //! from, are the model's ([`atomos_sound_recorder_model::microphone`]);
@@ -25,9 +30,17 @@
 
 mod imp;
 
-use atomos_sound_recorder_model::microphone::{self, Capture};
+use std::time::Duration;
+
+use atomos_sound_recorder_model::microphone::{self, Capture, Listing, Unavailable};
 use glib::subclass::prelude::*;
 use gstreamer::prelude::*;
+
+/// How long the microphones wait before they ask a provider that refused
+/// to start again: as long as the session waits before it starts one of
+/// its apps again, so that a sound server the session starts late or
+/// again is found within moments of answering.
+pub const RETRY: Duration = Duration::from_secs(2);
 
 /// A source of the sound server, as read from its device.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -159,6 +172,21 @@ impl Microphones {
         self.imp().found.borrow().is_some()
     }
 
+    /// Why no recording can be made, where none can: the sources are
+    /// read and none is a microphone, or the provider could not start.
+    #[must_use]
+    pub fn unavailable(&self) -> Option<Unavailable> {
+        let imp = self.imp();
+        let found = imp.found.borrow();
+        let sources: Vec<microphone::Source<'_>> =
+            found.iter().flatten().map(Found::source).collect();
+        microphone::unavailable(match (imp.unlistable.get(), found.is_some()) {
+            (true, _) => Listing::Unlistable,
+            (false, true) => Listing::Listed(&sources),
+            (false, false) => Listing::Pending,
+        })
+    }
+
     /// The sources a person may choose, in the model's order.
     #[must_use]
     pub fn offered(&self) -> Vec<Found> {
@@ -208,13 +236,20 @@ impl Microphones {
 
     /// Starts the device provider of the factory `provider` on a worker
     /// thread, reads its sources and follows them; a provider that cannot
-    /// start is said in the journal and leaves the list as it is.
+    /// start is said in the journal and leaves the list as it is, and one
+    /// that refused is asked again every [`RETRY`].
     pub fn start(&self, provider: &'static str) {
         let imp = self.imp();
         if imp.started.replace(true) {
             return;
         }
-        let stops = imp.stops.get();
+        self.set_unlistable(false);
+        self.attempt(provider, imp.stops.get());
+    }
+
+    /// Starts the provider on a worker thread, for the start that came
+    /// after `stops` stops.
+    fn attempt(&self, provider: &'static str, stops: u64) {
         // Held until the start comes back, so that a provider started for
         // microphones stopped meanwhile -- their window closed, or started
         // again -- is stopped again rather than left running.
@@ -226,13 +261,49 @@ impl Microphones {
                 // Stopped meanwhile: the provider stops again.
                 Ok(started) if microphones.imp().stops.get() != stops => started.stop(),
                 Ok(started) => microphones.follow(started),
-                Err(error) => atomos_desktop_kit::journal::failed(
-                    atomos_journal::Priority::Notice,
-                    "the microphones cannot be listed",
-                    &error,
-                ),
+                Err(error) => microphones.refused(provider, stops, &error),
             }
         });
+    }
+
+    /// The provider could not start, for the start that came after
+    /// `stops` stops: the first failure of a start said in the journal,
+    /// the microphones unlistable, and a provider that refused asked again
+    /// after [`RETRY`] -- unless they were stopped meanwhile, whose start
+    /// this no longer is.
+    fn refused(&self, provider: &'static str, stops: u64, error: &Error) {
+        let imp = self.imp();
+        if imp.stops.get() != stops {
+            return;
+        }
+        if !imp.unlistable.get() {
+            atomos_desktop_kit::journal::failed(
+                atomos_journal::Priority::Notice,
+                "the microphones cannot be listed",
+                error,
+            );
+        }
+        self.set_unlistable(true);
+        if matches!(error, Error::Refused { .. }) {
+            // On the context the microphones live on, as their start was.
+            let microphones = self.downgrade();
+            glib::spawn_future_local(async move {
+                glib::timeout_future(RETRY).await;
+                if let Some(microphones) = microphones.upgrade()
+                    && microphones.imp().stops.get() == stops
+                {
+                    microphones.attempt(provider, stops);
+                }
+            });
+        }
+    }
+
+    /// Makes the microphones unlistable or not, and says so where that
+    /// changed.
+    fn set_unlistable(&self, unlistable: bool) {
+        if self.imp().unlistable.replace(unlistable) != unlistable {
+            self.emit_by_name::<()>("changed", &[]);
+        }
     }
 
     /// Follows `provider`, started: its sources now, and each change its
@@ -265,6 +336,8 @@ impl Microphones {
         let imp = self.imp();
         imp.watch.replace(Some((bus, handler)));
         imp.provider.replace(Some(provider));
+        // Started after a refusal: the sound server answers now.
+        self.set_unlistable(false);
         self.read();
     }
 

@@ -295,7 +295,14 @@ fn about_dialog() {
         "Tests the kit\n\nPart of the atomos Desktop."
     );
     assert_eq!(about.application_icon(), PROGRAM.identifier);
-    assert_eq!(about.version(), atomos_version::STATED);
+    // The release alone, as every GNOME app shows its version; the commit
+    // it was built from is the debug info's.
+    assert_eq!(about.version(), atomos_version::VERSION);
+    assert!(
+        !about.version().contains('(') && !about.version().contains("dirty"),
+        "{}",
+        about.version()
+    );
     assert_eq!(about.developer_name(), "Nick Hildebrandt");
     assert_eq!(about.developers(), ["Nick Hildebrandt"]);
     assert_eq!(about.copyright(), "\u{a9} 2026 Nick Hildebrandt");
@@ -315,6 +322,12 @@ fn about_dialog() {
         "{debug}"
     );
     assert!(debug.contains("\nlibadwaita 1."), "{debug}");
+    // The exact build is there, for a bug report: the commit and its day
+    // after the version, as every atomos program says them.
+    assert!(
+        debug.starts_with(&format!("atomos {} (", atomos_version::VERSION)),
+        "{debug}"
+    );
     // Untranslated, the language has no translator to credit.
     assert_eq!(about.translator_credits(), "");
     // The credits and the legal notices are drawn on pages of their own:

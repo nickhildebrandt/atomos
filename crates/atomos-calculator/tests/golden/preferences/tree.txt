@@ -92,6 +92,10 @@ Dialog AtomosCalculatorPreferences [named]
                                                                   Label GtkLabel "64-bit" [named]
                                                             Generic GtkBox
                                                               Presentation GtkImage
+                                        Scrollbar GtkScrollbar
+                                          Generic GtkRange
+                                            None GtkGizmo
+                                              Generic GtkGizmo
                                 Group GtkRevealer
                                   Generic GtkWindowHandle
                                     Generic GtkBox

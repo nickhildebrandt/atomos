@@ -411,6 +411,44 @@ impl<S: Screen> World<S> {
         self.strided(width, height, width * 4, pixel)
     }
 
+    /// A buffer of `width` x `height` with a margin `margin` pixels wide
+    /// of `outside` around pixels of `inside`: a client's surface whose
+    /// shadow lies around its window geometry (ARGB8888, premultiplied, as
+    /// `wl_shm` has it).
+    pub(crate) fn framed(
+        &self,
+        (width, height): (i32, i32),
+        margin: i32,
+        outside: u32,
+        inside: u32,
+    ) -> wl_buffer::WlBuffer {
+        let shm: wl_shm::WlShm = self.bind("wl_shm", 1);
+        let mut file = memory();
+        let bytes: Vec<u8> = (0..height)
+            .flat_map(|y| (0..width).map(move |x| (x, y)))
+            .flat_map(|(x, y)| {
+                let within =
+                    (margin..width - margin).contains(&x) && (margin..height - margin).contains(&y);
+                if within { inside } else { outside }.to_le_bytes()
+            })
+            .collect();
+        file.write_all(&bytes).expect("the pixels written");
+        let handle = self.handle();
+        let length = width * height * 4;
+        let pool = shm.create_pool(file.as_fd(), length, &handle, ());
+        let buffer = pool.create_buffer(
+            0,
+            width,
+            height,
+            width * 4,
+            wl_shm::Format::Argb8888,
+            &handle,
+            (),
+        );
+        pool.destroy();
+        buffer
+    }
+
     /// A buffer as [`World::buffer`] makes it, its rows `stride` bytes
     /// apart, the bytes after each row's pixels of the same pixel.
     pub(crate) fn strided(

@@ -8,6 +8,7 @@
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
 use atomos_sound_recorder::devices::Devices;
+use atomos_sound_recorder::microphones::Microphones;
 use atomos_sound_recorder::places::Places;
 use atomos_sound_recorder::preferences::Preferences;
 use atomos_sound_recorder::settings::keys;
@@ -17,7 +18,7 @@ use super::recording::{finished, started};
 use super::{
     DAY, Plugged, act, asked, descendants, file, fresh_settings, kept_tone, made, names, no_source,
     places, posted, provider, row, said, scratch, settled, silence, three, unreadable, until,
-    window,
+    window, window_with,
 };
 
 /// The tests of this module.
@@ -85,10 +86,9 @@ fn microphone_labels(preferences: &Preferences) -> Vec<String> {
 /// written at once; the one chosen kept, said not connected, while it is
 /// unplugged; a change from elsewhere shown.
 fn microphones_offered() {
-    provider::plug(&[HEADSET, BUILT_IN, MONITOR]);
     let settings = fresh_settings();
     let root = scratch("microphones-");
-    let window = window(&places(root.path()));
+    let window = window_with(&places(root.path()), &[HEADSET, BUILT_IN, MONITOR]);
     until("the microphones are found", || {
         window.microphones().found().len() == 3
     });
@@ -158,19 +158,19 @@ fn microphones_offered() {
 /// A sound server that does not answer lists nothing: the default alone
 /// is offered.
 fn unanswered() {
-    provider::plug(&[BUILT_IN]);
     provider::refuse(true);
     fresh_settings();
     let root = scratch("unanswered-");
-    let window = window(&places(root.path()));
+    let window = window_with(&places(root.path()), &[BUILT_IN]);
     for _ in 0..50 {
         settled();
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
-    provider::refuse(false);
     assert_eq!(window.microphones().found(), Vec::new());
     let preferences = preferences_shown(&window);
     assert_eq!(microphone_labels(&preferences), ["System Default"]);
+    // Refused until here: the microphones ask again, and would find it.
+    provider::refuse(false);
     preferences.close();
     settled();
     window.destroy();
@@ -181,19 +181,22 @@ fn unanswered() {
 /// they close. A source that cannot be made measures nothing, and what
 /// the pipeline says beside a level is passed or journaled.
 fn metered() {
-    provider::plug(&[BUILT_IN]);
     fresh_settings();
     let root = scratch("metered-");
-    let window = window(&places(root.path()));
+    let window = window_with(&places(root.path()), &[BUILT_IN]);
+    // Microphones of the dialog's own, which the window follows too:
+    // whatever handlers are left on them are the dialog's.
+    let microphones = Microphones::new();
+    microphones.start(provider::NAME);
     until("the microphones are found", || {
-        window.microphones().found().len() == 1
+        microphones.found().len() == 1
     });
     let devices = Devices {
         source: kept_tone,
         sink: silence,
         provider: provider::NAME,
     };
-    let preferences = Preferences::new(&window.settings(), &window.microphones(), devices);
+    let preferences = Preferences::new(&window.settings(), &microphones, devices);
     assert!(!preferences.measuring(), "nothing before it shows");
     let _ = asked();
     preferences.present(Some(&window));
@@ -222,13 +225,14 @@ fn metered() {
     });
     // Another microphone plugged in: the one measured goes on.
     provider::plug(&[BUILT_IN, HEADSET]);
-    until("the headset is found", || {
-        window.microphones().found().len() == 2
-    });
+    until("the headset is found", || microphones.found().len() == 2);
     settled();
     assert_eq!(asked(), [], "the meter is not started again");
     assert!(preferences.measuring());
-    assert!(listened(&window), "the dialog follows them while it lives");
+    assert!(
+        listened(&microphones, &window.settings()),
+        "the dialog follows them while it lives"
+    );
     preferences.close();
     settled();
     assert!(!preferences.measuring(), "it stops as the dialog closes");
@@ -238,7 +242,10 @@ fn metered() {
     drop(preferences);
     settled();
     assert!(gone.upgrade().is_none(), "the dialog is let go");
-    assert!(!listened(&window), "no handler of its is left");
+    assert!(
+        !listened(&microphones, &window.settings()),
+        "no handler of its is left"
+    );
     // A source that cannot be made, and one that cannot start.
     for source in [no_source as fn(Option<&str>) -> _, unreadable] {
         let broken = Devices {
@@ -246,7 +253,7 @@ fn metered() {
             sink: silence,
             provider: provider::NAME,
         };
-        let refused = Preferences::new(&window.settings(), &window.microphones(), broken);
+        let refused = Preferences::new(&window.settings(), &microphones, broken);
         refused.present(Some(&window));
         for _ in 0..50 {
             settled();
@@ -256,26 +263,25 @@ fn metered() {
         refused.close();
         settled();
     }
+    microphones.stop();
     fresh_settings();
     window.destroy();
 }
 
-/// Whether a handler follows `window`'s microphones, or its settings'
-/// microphone key, as the preferences do.
-fn listened(window: &Window) -> bool {
-    let microphones = window.microphones();
-    let settings = window.settings();
+/// Whether a handler follows `microphones`, or `settings`' microphone
+/// key, as the preferences do.
+fn listened(microphones: &Microphones, settings: &gio::Settings) -> bool {
     let changed = |object: &glib::Object| {
         glib::subclass::SignalId::lookup("changed", object.type_())
             .unwrap_or_else(|| panic!("{} has changed", object.type_()))
     };
     glib::signal::signal_has_handler_pending(
-        &microphones,
+        microphones,
         changed(microphones.upcast_ref()),
         None,
         true,
     ) || glib::signal::signal_has_handler_pending(
-        &settings,
+        settings,
         changed(settings.upcast_ref()),
         Some(glib::Quark::from_str(keys::MICROPHONE)),
         true,

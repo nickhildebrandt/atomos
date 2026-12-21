@@ -106,6 +106,19 @@ fn manual_tree(
         .transpose()
 }
 
+/// The atomos Desktop, for a machine with a desktop session (M12.1):
+/// nothing for one without.
+fn desktop_tree(
+    config: &atomos_config::schema::Config,
+    named: Option<&PathBuf>,
+) -> Result<Option<atomos_engine::desktop::Desktop>> {
+    config
+        .desktop
+        .is_some()
+        .then(|| crate::shipped_desktop(named))
+        .transpose()
+}
+
 /// Everything a build has before its route is known: the configuration read,
 /// the programs and paths checked, the cache open, the material loaded and the
 /// plan derived -- each a step the reader sees, before the count of them all.
@@ -169,6 +182,8 @@ struct Booted {
     ingress: Option<Vec<u8>>,
     /// The atomos Manual, for a machine with a desktop session (M12.16).
     manual: Option<atomos_engine::manual::Manual>,
+    /// The atomos Desktop, for a machine with a desktop session (M12.1).
+    desktop: Option<atomos_engine::desktop::Desktop>,
     /// `atomos-wake` and `atomos-clocks-alarms`, for a machine with a
     /// desktop session (decision 0138).
     alarms: Option<(Vec<u8>, Vec<u8>)>,
@@ -502,6 +517,7 @@ fn ready(
                 ingress: ingress_program(config, asked.ingress)?,
                 manual: manual_tree(config, asked.manual)?,
                 alarms: alarms_programs(config, (asked.wake, asked.alarms))?,
+                desktop: desktop_tree(config, asked.desktop)?,
             };
             let pools = pools_program(config, asked.pools)?;
             testable(wanted)?;
@@ -789,6 +805,7 @@ pub(crate) fn build(
             ingress: booted.ingress.as_deref(),
             manual: booted.manual.as_ref(),
             alarms: booted.alarms(),
+            desktop: booted.desktop.as_ref(),
             vault: vaulted.as_ref().map(Carried::delivered),
             variables: &read.variables.how,
             commit: atomos_version::COMMIT,
@@ -1678,6 +1695,64 @@ mod tests {
     }
 
     #[test]
+    fn a_desktop_session_is_built_with_the_atomos_desktop_and_a_machine_without_one_is_not() {
+        use atomos_config::schema::desktop::{APPS, COMPOSITOR, SCHEMAS};
+
+        let bare = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
+        let desktop = atomos_config::recommended::alone(
+            "gw.atomos.yaml",
+            "gw",
+            "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
+             users: [ada]\n",
+        )
+        .expect("it reads");
+        let directory = tempfile::tempdir().expect("a directory");
+        let put = |file: &str| {
+            let path = directory.path().join(file.trim_start_matches('/'));
+            std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
+            std::fs::write(path, "a file").expect("written");
+        };
+        put(COMPOSITOR);
+        put(&format!("{SCHEMAS}/gschemas.compiled"));
+        for app in APPS {
+            put(&format!("/usr/bin/{}", app.program));
+            put(&format!(
+                "/usr/share/applications/{}.desktop",
+                app.identifier
+            ));
+            put(&format!("{SCHEMAS}/{}.gschema.xml", app.identifier));
+        }
+        let laid = directory.path().to_path_buf();
+        assert!(
+            super::desktop_tree(&desktop, Some(&laid))
+                .expect("read")
+                .is_some()
+        );
+        // Not there: said, naming where it was looked for and how to make it.
+        let missing = std::path::PathBuf::from("/nonexistent/desktop");
+        let said = super::desktop_tree(&desktop, Some(&missing)).expect_err("missing");
+        let said = atomos_journal::said(said.as_ref());
+        assert!(
+            said.contains("cannot read the atomos Desktop at /nonexistent/desktop")
+                && said.contains("--desktop says where it is"),
+            "{said}"
+        );
+        // Beside this program, the test binary, where no release is.
+        let said = crate::shipped_desktop(None).expect_err("not beside a test");
+        assert!(
+            atomos_journal::said(said.as_ref()).contains("cannot read the atomos Desktop at "),
+            "{}",
+            atomos_journal::said(said.as_ref())
+        );
+        // A machine without a desktop session reads nothing.
+        assert!(
+            super::desktop_tree(&bare, Some(&missing))
+                .expect("none")
+                .is_none()
+        );
+    }
+
+    #[test]
     fn a_machine_that_ships_its_journal_carries_atomos_node_with_its_vault_and_one_that_does_not_carries_none()
      {
         let program = std::path::PathBuf::from("/bin/true");
@@ -1754,6 +1829,7 @@ mod tests {
             threats: None,
             ingress: None,
             manual: None,
+            desktop: None,
             alarms: Some(read),
         };
         let handed = booted.alarms().expect("the alarms");

@@ -12,8 +12,9 @@ use std::path::Path;
 use std::time::Instant;
 
 use atomos_sound_recorder::devices::Devices;
-use atomos_sound_recorder::microphones::{Captured, Microphones};
+use atomos_sound_recorder::microphones::{Captured, Microphones, RETRY};
 use atomos_sound_recorder::recorder::{Encoding, Error, Recorder, Status};
+use atomos_sound_recorder_model::microphone::Unavailable;
 use atomos_sound_recorder_model::profile::{Channels, Profile, Quality, Value};
 use atomos_sound_recorder_model::recorder::{Command, State};
 use atomos_testkit::timeout::Timeout;
@@ -777,6 +778,21 @@ fn followed(
     provider::plug(&[BUILT_IN]);
     awaited(context, "the unplugging", || microphones.found().len() == 1);
     assert!(changes.get() > before);
+    // A monitor alone is no microphone; and nothing at all is none either.
+    provider::plug(&[MONITOR]);
+    awaited(context, "the microphone unplugged", || {
+        microphones.unavailable() == Some(Unavailable::NoMicrophone)
+    });
+    assert_eq!(microphones.found().len(), 1, "the monitor stays listed");
+    provider::plug(&[]);
+    awaited(context, "everything unplugged", || {
+        microphones.found().is_empty()
+    });
+    assert_eq!(microphones.unavailable(), Some(Unavailable::NoMicrophone));
+    provider::plug(&[BUILT_IN]);
+    awaited(context, "the microphone plugged in again", || {
+        microphones.unavailable().is_none()
+    });
     provider::plug(&[BUILT_IN, HEADSET]);
     awaited(context, "the plugging in", || {
         microphones.found().len() == 2
@@ -806,6 +822,11 @@ fn followed(
     microphones.stop();
     // Stopped before its provider started, it lets the provider go.
     let early = Microphones::new();
+    assert_eq!(
+        early.unavailable(),
+        None,
+        "unread, nothing says a recording cannot be made"
+    );
     early.start(provider::NAME);
     early.stop();
     // The worker's start comes back, and is stopped again.
@@ -843,23 +864,47 @@ fn followed(
 }
 
 /// A provider not there, and one that refuses to start: nothing is
-/// listed, and the microphone chosen is asked for by its name, nothing
-/// saying it is not connected.
+/// listed, no recording can be made, said once, and the microphone
+/// chosen is asked for by its name, nothing saying it is not connected;
+/// started again where the provider starts, the microphones are found.
 fn nothing_listed(context: &glib::MainContext) {
     provider::plug(&[BUILT_IN]);
     let absent = Microphones::new();
     absent.start("atomosnosuchprovider");
     provider::refuse(true);
     let refused = Microphones::new();
+    let changes = std::rc::Rc::new(std::cell::Cell::new(0));
+    refused.connect_changed({
+        let changes = changes.clone();
+        move |_| changes.set(changes.get() + 1)
+    });
     refused.start(provider::NAME);
     for _ in 0..100 {
         context.iteration(false);
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
     provider::refuse(false);
-    for microphones in [absent, refused] {
+    assert_eq!(changes.get(), 1, "the refusal said once");
+    // Started again, with a sound server now: the microphone is found, and
+    // the refusal is no longer the reason.
+    refused.stop();
+    refused.start(provider::NAME);
+    assert_eq!(refused.unavailable(), None, "pending again");
+    assert_eq!(changes.get(), 2, "the reason's end said");
+    awaited(context, "the sources", || refused.found().len() == 1);
+    refused.stop();
+    let refused_again = Microphones::new();
+    provider::refuse(true);
+    refused_again.start(provider::NAME);
+    for _ in 0..100 {
+        context.iteration(false);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    provider::refuse(false);
+    for microphones in [absent, refused_again] {
         assert_eq!(microphones.found(), Vec::new());
         assert!(!microphones.listed());
+        assert_eq!(microphones.unavailable(), Some(Unavailable::NoSoundServer));
         assert_eq!(
             microphones.capture(BUILT_IN.name),
             Captured {
@@ -869,4 +914,80 @@ fn nothing_listed(context: &glib::MainContext) {
             }
         );
     }
+    late_sound_server(context);
+}
+
+/// Runs `context` for `long`, whatever happens meanwhile.
+fn ran_for(context: &glib::MainContext, long: std::time::Duration) {
+    let until = Instant::now() + long;
+    while Instant::now() < until {
+        context.iteration(false);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
+/// Runs `context` until `done` holds, within an answer's bound, never
+/// blocked waiting: what `done` waits for may be nothing else the context
+/// would wake for, and a wait that cannot end fails rather than hangs.
+fn polled(context: &glib::MainContext, what: &str, done: impl Fn() -> bool) {
+    let deadline = Instant::now() + Timeout::Answer.duration();
+    while !done() {
+        assert!(Instant::now() < deadline, "{what} did not happen in time");
+        context.iteration(false);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
+/// A sound server that answers late -- the session's app started before
+/// it, or the server starting again: the provider is asked again until it
+/// starts, and the microphones are found, the refusal no longer the
+/// reason; each said once. Stopped, they ask no more, and a refusal that
+/// comes back after the stop is not theirs.
+fn late_sound_server(context: &glib::MainContext) {
+    provider::plug(&[BUILT_IN]);
+    provider::refuse(true);
+    let late = Microphones::new();
+    let changes = std::rc::Rc::new(std::cell::Cell::new(0));
+    late.connect_changed({
+        let changes = changes.clone();
+        move |_| changes.set(changes.get() + 1)
+    });
+    late.start(provider::NAME);
+    polled(context, "the refusal", || {
+        late.unavailable() == Some(Unavailable::NoSoundServer)
+    });
+    // Asked again and refused again: nothing said anew.
+    ran_for(context, RETRY + RETRY / 2);
+    assert_eq!(late.unavailable(), Some(Unavailable::NoSoundServer));
+    assert_eq!(changes.get(), 1, "the refusal said once");
+    provider::refuse(false);
+    polled(context, "the late sound server's microphone", || {
+        late.found().len() == 1
+    });
+    assert_eq!(late.unavailable(), None, "a recording can be made");
+    assert_eq!(
+        changes.get(),
+        3,
+        "the refusal's end and the microphone found, each said"
+    );
+    late.stop();
+    // Stopped while refused: asked no more, though the server answers.
+    provider::refuse(true);
+    let given_up = Microphones::new();
+    given_up.start(provider::NAME);
+    polled(context, "the refusal", || {
+        given_up.unavailable() == Some(Unavailable::NoSoundServer)
+    });
+    given_up.stop();
+    provider::refuse(false);
+    ran_for(context, RETRY + RETRY / 2);
+    assert!(!given_up.listed(), "nothing asked after the stop");
+    // Stopped before the refusal came back: the refusal is not theirs.
+    provider::refuse(true);
+    let stopped = Microphones::new();
+    stopped.start(provider::NAME);
+    stopped.stop();
+    ran_for(context, RETRY / 2);
+    provider::refuse(false);
+    assert_eq!(stopped.unavailable(), None, "the stopped start's refusal");
 }

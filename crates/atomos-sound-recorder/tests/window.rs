@@ -211,9 +211,23 @@ pub(crate) fn three(places: &Places) {
     made(places, "Recording 1", 10, DAY * 400);
 }
 
+/// The microphone a window of [`window`] finds: the default, as a machine
+/// with a sound card has one.
+pub(crate) const MICROPHONE: Plugged = Plugged {
+    default: true,
+    ..Plugged::microphone("alsa_input.test-microphone", "Test Microphone", "1")
+};
+
 /// A window of the Sound Recorder on `places`, presented, its list read and
-/// every duration discovered.
+/// every duration discovered, with [`MICROPHONE`] plugged in.
 pub(crate) fn window(places: &Places) -> Window {
+    window_with(places, &[MICROPHONE])
+}
+
+/// [`window`], with `microphones` plugged in instead: each test's own,
+/// whatever the test before it left plugged in.
+pub(crate) fn window_with(places: &Places, microphones: &[Plugged]) -> Window {
+    provider::plug(microphones);
     let application = registered();
     let window = Window::new(&application, &fresh_settings(), places, TONE);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));

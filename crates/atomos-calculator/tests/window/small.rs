@@ -4,8 +4,9 @@
 //! every mode: the expression and its result stay in sight while the keys
 //! scroll below them, every key at the size it has in a window of the
 //! opening height and reached by the focus; the header keeps the mode's
-//! title whole at the compact width; and a mode chosen in a small window
-//! keeps the window's height.
+//! title whole at the compact width; a mode chosen in a small window
+//! keeps the window's height; and a window the person has not sized is as
+//! tall as its content.
 
 use adw::prelude::*;
 use atomos_calculator::settings::Mode;
@@ -13,12 +14,13 @@ use atomos_calculator::window::Window;
 use atomos_desktop_testkit::{layout, picture};
 use gtk::graphene;
 
-use super::{descendants, part, said, settled, window};
+use super::{descendants, fresh_settings, part, registered, said, settled, window};
 
 /// The kit's smallest height.
 const SMALLEST: i32 = atomos_desktop_kit::layout::MINIMUM_HEIGHT;
 
-/// The height the window opens at, upstream's.
+/// Upstream's height, the window's smallest there: what a window is held
+/// to have room for every mode's parts at, where a test sizes it so.
 const OPENING: i32 = 616;
 
 /// The widths the smallest height is held at: the wide modes' keys as
@@ -270,4 +272,78 @@ pub(crate) fn compact_header() {
         }
         window.destroy();
     }
+}
+
+/// The content's natural height at the window's width: the header, the
+/// display or the converter, and the keys, as tall as they are drawn.
+fn content_height(window: &Window) -> i32 {
+    let (_, natural, _, _) = window.measure(gtk::Orientation::Vertical, window.width());
+    natural
+}
+
+/// The window drawn and settled after a change of its mode or size.
+fn shown(window: &Window) {
+    picture::presented(window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    settled();
+}
+
+/// A window the person has not sized is as tall as its content: it opens
+/// so, with nothing empty below the keys, and takes each mode's content's
+/// height, its keys whole, back to the first height in the basic mode. A
+/// window the person sized, and one that opened at its remembered size,
+/// keep their height through every mode. The demonstration's defect
+/// (2026-12-21): a basic window opened at upstream's 616, a quarter of it
+/// empty below the keys, which upstream's history tape fills.
+pub(crate) fn fitted_to_its_content() {
+    let window = window(Mode::Basic);
+    let first = window.height();
+    assert_eq!(first, content_height(&window), "the basic window opens");
+    assert!(first < OPENING, "the basic window opens {first} high");
+    let scrolled = part::<gtk::ScrolledWindow>(&window, "keys");
+    for mode in Mode::ALL.into_iter().chain([Mode::Basic]) {
+        window.set_mode(mode);
+        shown(&window);
+        let word = mode.word();
+        assert_eq!(window.height(), content_height(&window), "{word}");
+        if mode != Mode::Keyboard {
+            let adjustment = scrolled.vadjustment();
+            assert!(
+                adjustment.upper() <= adjustment.page_size(),
+                "{word}: the keys scroll, {} in {}",
+                adjustment.upper(),
+                adjustment.page_size()
+            );
+        }
+    }
+    assert_eq!(window.height(), first, "back in the basic mode");
+    // Sized by the person: every mode keeps the height.
+    fitted(&window, 360, 450);
+    for mode in [Mode::Advanced, Mode::Basic] {
+        window.set_mode(mode);
+        shown(&window);
+        assert_eq!(window.height(), 450, "{} after sizing", mode.word());
+    }
+    window.destroy();
+
+    // Opened at its remembered size, which it keeps.
+    let settings = fresh_settings();
+    for (key, value) in [
+        (atomos_desktop_kit::window_state::WIDTH, 360),
+        (atomos_desktop_kit::window_state::HEIGHT, 500),
+    ] {
+        settings
+            .set_int(key, value)
+            .unwrap_or_else(|error| panic!("{key}: {}", said(&error)));
+    }
+    let window = Window::new(
+        &registered(),
+        &settings,
+        &atomos_calculator::names::Names::detached(),
+    );
+    shown(&window);
+    assert_eq!(window.height(), 500, "remembered");
+    window.set_mode(Mode::Programming);
+    shown(&window);
+    assert_eq!(window.height(), 500, "remembered, in the programming mode");
+    window.destroy();
 }

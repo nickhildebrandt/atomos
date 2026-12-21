@@ -144,10 +144,21 @@ fewer (`dbus`, `libdbus-sys` and `pkg-config` out, `atomos-dbus` and `hex`
 in). A call through `dbus-daemon` takes 21 to 23 µs where libdbus took 25
 to 29 µs, `dbus-daemon` being most of either.
 
-The compositor's logind client stays on libdbus until a row of its own
-moves it -- `TakeDevice`'s descriptor and `ResumeDevice`'s are what the
-client passes already -- and libdbus leaves atomos's own code then. It
-stays on images for Debian's programs.
+**Amended 2026-12-21** (the desktop machine's block, M12.1): the
+compositor's logind client moved to `atomos-dbus` too, with its test
+logind, and the `dbus` crate and libdbus left atomos's own code; libdbus
+stays on images for Debian's programs. The move was forced by the unit
+baseline: libdbus hands out its socket only by number, and the compositor
+took an owned copy of it with `pidfd_getfd(2)`, which systemd 257 puts in
+`@debug`, not `@system-service` -- the compositor died at start under
+the baseline's `SystemCallFilter` (the live demonstration of 2026-12-21,
+defect 1). The connection owns its socket here, and the event loop's copy
+is `F_DUPFD_CLOEXEC` of it; `pidfd_getfd` and `getpid` left
+`atomos-syscall` with their last caller. The client reads
+`DBUS_SYSTEM_BUS_ADDRESS` itself, as the specification's word for the
+system bus elsewhere, where `atomos-dbus` reads no environment; and where a
+stranger's flood made the connection let go of what came during a call,
+it asks logind again whether the session is in front.
 
 ## What checks it
 
