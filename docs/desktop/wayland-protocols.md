@@ -98,6 +98,11 @@ differs from upstream, and why:
 - **Plain sets of flags.** A `bitfield` enumeration is a type over the
   wire's `u32` with a constant per flag, written out rather than expanded
   by the `bitflags` macro, which no reader would see.
+- **No secret printed.** A message's `Debug` is derived, but where an
+  argument of text or bytes is named as a secret by §5d rule 48's words
+  -- xdg-activation's `token`, which lets whoever holds it take the
+  focus: that enumeration's `Debug` is written out, the argument shown as
+  `withheld`, so that no log line, panic or assertion prints it.
 - **One file an interface and side**, formatted by prettyplease, a library
   (§3: no program run); rustfmt leaves the directory as the generator
   writes it (`#[rustfmt::skip]`).

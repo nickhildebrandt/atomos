@@ -276,6 +276,13 @@ impl Input {
     ) -> Option<Request> {
         let symbol = self.keyboard.base_symbol(code);
         let held = self.keyboard.held();
+        let locked = desktop.is_locked();
+        if locked && self.switching.take().is_some() {
+            // The session locked while the switcher chose: the choice is
+            // cancelled and the keyboard goes to the lock screen.
+            desktop.set_preview(None);
+            desktop.hold_keyboard(false);
+        }
         let mut request = None;
         let overlay = SUPER_KEYS.contains(&code);
         // Super let go alone opens or leaves the overview, once its client
@@ -305,7 +312,11 @@ impl Input {
             {
                 desktop.set_overview(false);
                 true
-            } else if let Some(action) = binding(code, symbol, held) {
+            } else if let Some(action) = binding(code, symbol, held)
+                // Locked, only the virtual terminals are switched, as
+                // GNOME's lock screen action mode allows.
+                .filter(|action| !locked || matches!(action, Action::SwitchToTerminal(_)))
+            {
                 request = self.act(action, desktop);
                 true
             } else {

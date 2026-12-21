@@ -21,3 +21,73 @@ pub use atomos_wayland_protocols::wayland;
 #[rustfmt::skip]
 #[path = "golden/every-construct/every_construct/mod.rs"]
 pub mod every_construct;
+
+#[test]
+fn a_message_s_debug_withholds_each_argument_named_as_a_secret() {
+    // CONTRIBUTING section 5d rule 48: a password, a key held as bytes and
+    // a token, singular or plural, are withheld; a name, a handle's token,
+    // a public key, key codes and a number are shown as derived.
+    use every_construct::{client, server};
+    let unlock = server::ec_vault::Request::Unlock {
+        password: String::from("hunter2"),
+        attempts: 3,
+        key: vec![7, 7],
+        key_name: String::from("front door"),
+    };
+    assert_eq!(
+        format!("{unlock:?}"),
+        r#"Unlock { password: "withheld", attempts: 3, key: "withheld", key_name: "front door" }"#
+    );
+    let granted = |token: &str| -> [String; 2] {
+        [
+            format!(
+                "{:?}",
+                server::ec_vault::Event::Granted {
+                    token: token.to_owned(),
+                    handle_token: String::from("request-1"),
+                    tokens: vec![1],
+                    public_key: vec![2],
+                    keys: vec![30],
+                }
+            ),
+            format!(
+                "{:?}",
+                client::ec_vault::Event::Granted {
+                    token: token.to_owned(),
+                    handle_token: String::from("request-1"),
+                    tokens: vec![1],
+                    public_key: vec![2],
+                    keys: vec![30],
+                }
+            ),
+        ]
+    };
+    for shown in granted("4f2c") {
+        assert_eq!(
+            shown,
+            r#"Granted { token: "withheld", handle_token: "request-1", tokens: "withheld", public_key: [2], keys: [30] }"#
+        );
+    }
+    // A message of none beside them is shown whole.
+    let refused = server::ec_vault::Event::Refused {
+        attempts_left: 2,
+        reason: String::from("wrong"),
+    };
+    assert_eq!(
+        format!("{refused:?}"),
+        r#"Refused { attempts_left: 2, reason: "wrong" }"#
+    );
+    assert_eq!(format!("{:?}", server::ec_vault::Event::Closed), "Closed");
+    assert_eq!(format!("{:?}", server::ec_vault::Request::Forget), "Forget");
+    let (file, _other) = std::io::pipe().expect("a pipe");
+    let handed = client::ec_vault::Request::HandOver {
+        token: String::from("4f2c"),
+        file: std::os::fd::AsFd::as_fd(&file),
+    };
+    let shown = format!("{handed:?}");
+    assert!(
+        shown.starts_with(r#"HandOver { token: "withheld", file: "#),
+        "{shown}"
+    );
+    assert!(!shown.contains("4f2c"), "{shown}");
+}

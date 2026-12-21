@@ -12,13 +12,13 @@ use std::os::unix::net::UnixStream;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use atomos_compositor::desktop::ClientRole;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::input::Event;
 use atomos_compositor::paint::BACKGROUND;
 use atomos_compositor::session::{Screen, Seat, Session};
 use atomos_compositor::time::now_us;
 use atomos_testkit::timeout::Timeout;
+use atomos_wayland::access::ShellRole;
 use atomos_wayland::compositor::COMPOSITOR_VERSION;
 use atomos_wayland_protocols::input_method::client::{
     zwp_input_method_keyboard_grab_v2, zwp_input_method_manager_v2, zwp_input_method_v2,
@@ -37,6 +37,7 @@ use wayland_client::protocol::{
 use wayland_client::{
     Connection, Dispatch, EventQueue, Proxy as _, QueueHandle, WEnum, delegate_noop,
 };
+use wayland_server::Resource as _;
 
 use super::keyboard::us;
 
@@ -100,6 +101,42 @@ pub(crate) struct Told {
     pub(crate) closed: usize,
     /// What the last toplevel was told it may ask (`wm_capabilities`).
     pub(crate) capabilities: Vec<u32>,
+    /// Each layer surface's configures: its protocol id, the serial, the
+    /// width and the height.
+    pub(crate) layer_configures: Vec<(u32, u32, u32, u32)>,
+    /// The layer surfaces told they are closed, by their protocol ids.
+    pub(crate) layer_closed: Vec<u32>,
+    /// What the session lock was told: `locked` or `finished`, in order.
+    pub(crate) lock: Vec<&'static str>,
+    /// Each lock surface's configures: the serial, the width and height.
+    pub(crate) lock_configures: Vec<(u32, u32, u32)>,
+    /// What each presentation feedback was told, in order.
+    pub(crate) feedback: Vec<Feedback>,
+    /// The clock the presentation times are of.
+    pub(crate) clock: Option<u32>,
+    /// The last preferred fractional scale told, in 120ths.
+    pub(crate) preferred_scale: Option<u32>,
+    /// The activation tokens told, in order.
+    pub(crate) tokens: Vec<String>,
+}
+
+/// What a presentation feedback was told.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Feedback {
+    /// Presented: the time in microseconds, the refresh in nanoseconds,
+    /// the retrace counter and the flags' bits.
+    Presented {
+        /// The time, in microseconds of the clock told.
+        time_us: u64,
+        /// The refresh interval, in nanoseconds.
+        refresh_ns: u32,
+        /// The output's retrace counter.
+        sequence: u64,
+        /// The flags' bits.
+        flags: u32,
+    },
+    /// The content was never shown.
+    Discarded,
 }
 
 impl Told {
@@ -207,13 +244,26 @@ impl<S: Screen> World<S> {
 
     /// A second client, connected and introduced.
     pub(crate) fn guest(&mut self) -> Guest {
-        self.guest_in(None)
+        let (connection, queue) = connect(&mut self.session, None);
+        self.introduced(connection, queue)
     }
 
-    /// A second client, served in `role`, connected and introduced: in the
-    /// input-method role it sees the input method's globals.
-    pub(crate) fn guest_in(&mut self, role: Option<ClientRole>) -> Guest {
-        let (connection, queue) = connect(&mut self.session, role);
+    /// A component of the shell in `role`, connected on a socket of its
+    /// own as the compositor's supervisor connects it, and introduced.
+    pub(crate) fn shell(&mut self, role: ShellRole) -> Guest {
+        let (connection, queue) = connect(&mut self.session, Some(role));
+        self.introduced(connection, queue)
+    }
+
+    /// A client on `stream`, which the session already serves, introduced.
+    pub(crate) fn guest_on(&mut self, stream: UnixStream) -> Guest {
+        let connection = Connection::from_socket(stream).expect("a connection");
+        let queue = connection.new_event_queue();
+        self.introduced(connection, queue)
+    }
+
+    /// The client of `connection` and `queue`, introduced.
+    fn introduced(&mut self, connection: Connection, queue: EventQueue<Told>) -> Guest {
         let mut guest = Guest {
             connection,
             queue,
@@ -269,10 +319,19 @@ impl<S: Screen> World<S> {
     /// Pumps until `done` holds, sleeping until the session's next deadline
     /// between pumps; panics after the harness's patience, naming `what`.
     pub(crate) fn until(&mut self, done: impl Fn(&Told) -> bool, what: &str) {
+        self.wait(|world| done(&world.told), what);
+    }
+
+    /// Pumps until `done` holds of the session, as [`World::until`] waits.
+    pub(crate) fn until_session(&mut self, done: impl Fn(&Session<S>) -> bool, what: &str) {
+        self.wait(|world| done(&world.session), what);
+    }
+
+    fn wait(&mut self, done: impl Fn(&Self) -> bool, what: &str) {
         let start = Instant::now();
         loop {
             self.pump();
-            if done(&self.told) {
+            if done(self) {
                 return;
             }
             assert!(start.elapsed() < PATIENCE, "waited in vain for {what}");
@@ -286,20 +345,6 @@ impl<S: Screen> World<S> {
                     .min(Duration::from_millis(2))
                 });
             thread::sleep(wait);
-        }
-    }
-
-    /// Pumps until `done` holds of the session, as [`World::until`] does
-    /// of what the client was told.
-    pub(crate) fn until_session(&mut self, done: impl Fn(&Session<S>) -> bool, what: &str) {
-        let start = Instant::now();
-        loop {
-            self.pump();
-            if done(&self.session) {
-                return;
-            }
-            assert!(start.elapsed() < PATIENCE, "waited in vain for {what}");
-            thread::sleep(Duration::from_millis(2));
         }
     }
 
@@ -532,6 +577,37 @@ impl<S: Screen> World<S> {
         buffer
     }
 
+    /// A buffer of `width` x `height` pixels, the pixel at `x`, `y` being
+    /// `pixel(x, y)` (ARGB8888).
+    pub(crate) fn painted(
+        &self,
+        width: i32,
+        height: i32,
+        pixel: impl Fn(i32, i32) -> u32,
+    ) -> wl_buffer::WlBuffer {
+        let shm: wl_shm::WlShm = self.bind("wl_shm", 1);
+        let mut file = memory();
+        let bytes: Vec<u8> = (0..height)
+            .flat_map(|y| (0..width).map(move |x| (x, y)))
+            .flat_map(|(x, y)| pixel(x, y).to_le_bytes())
+            .collect();
+        file.write_all(&bytes).expect("the pixels written");
+        let handle = self.handle();
+        let length = width * height * 4;
+        let pool = shm.create_pool(file.as_fd(), length, &handle, ());
+        let buffer = pool.create_buffer(
+            0,
+            width,
+            height,
+            width * 4,
+            wl_shm::Format::Argb8888,
+            &handle,
+            (),
+        );
+        pool.destroy();
+        buffer
+    }
+
     /// A buffer of `width` x `height` in a pool whose memfd the test
     /// holds, to shrink it under the buffer.
     pub(crate) fn shrinkable(
@@ -560,18 +636,59 @@ impl<S: Screen> World<S> {
     }
 }
 
-/// A client of `session`: its connection and queue.
+/// A client of `session`, of the public socket or a component of the
+/// shell in `role`: its connection and queue.
 fn connect<S: Screen>(
     session: &mut Session<S>,
-    role: Option<ClientRole>,
+    role: Option<ShellRole>,
 ) -> (Connection, EventQueue<Told>) {
     let (client, server) = UnixStream::pair().expect("a socket pair");
-    session
-        .insert_client(server, role)
-        .expect("the client served");
+    match role {
+        Some(role) => session.insert_shell_client(server, role),
+        None => session.insert_client(server),
+    }
+    .expect("the client served");
     let connection = Connection::from_socket(client).expect("a connection");
     let queue = connection.new_event_queue();
     (connection, queue)
+}
+
+/// Waits for a frame drawn after everything so far, by `surface`'s frame
+/// callback.
+pub(crate) fn drawn<S: Screen>(world: &mut World<S>, surface: &wl_surface::WlSurface) {
+    let frames = world.told.done.len();
+    let _frame = surface.frame(&world.handle(), ());
+    surface.commit();
+    world.until(|told| told.done.len() > frames, "a frame drawn");
+}
+
+/// The place of the window of `window`.
+pub(crate) fn location<S: Screen>(world: &World<S>, window: &Window) -> Option<(i32, i32)> {
+    surface_location(world, &window.surface)
+}
+
+/// The place of the window whose surface is `surface`.
+pub(crate) fn surface_location<S: Screen>(
+    world: &World<S>,
+    surface: &wl_surface::WlSurface,
+) -> Option<(i32, i32)> {
+    world
+        .session
+        .desktop()
+        .windows()
+        .iter()
+        .find(|held| held.toplevel.wl_surface().id().protocol_id() == id(surface))
+        .and_then(|held| held.location)
+        .map(|at| (at.x, at.y))
+}
+
+/// The lines `guest` heard since the last call, taken, its connection
+/// pumped first.
+pub(crate) fn heard_by<S: Screen>(world: &mut World<S>, guest: &mut Guest) -> Vec<String> {
+    world.as_guest(guest, |world| {
+        world.pump();
+        world.told.take_heard()
+    })
 }
 
 /// A surface's protocol id, as the lines heard name it.

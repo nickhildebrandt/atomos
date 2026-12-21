@@ -18,12 +18,16 @@
 pub mod backoff;
 pub mod supervisor;
 
-/// The shell's components, each by the argument its process is started
-/// with: the top bar; the overview's search, workspaces, window captions
-/// and dock; and the window switcher's popup. The switcher is a process of
-/// its own so that Alt+Tab is shown while the overview's process is down.
-pub const COMPONENTS: [(&str, &str); 3] = [
-    ("panel", "panel"),
-    ("overview", "overview"),
-    ("switcher", "switcher"),
+use atomos_wayland::access::ShellRole;
+
+/// The shell's components, each by its role -- which decides the globals
+/// its connections see (`atomos_wayland::access`) -- and the argument its
+/// process is started with: the top bar; the overview's search,
+/// workspaces, window captions and dock; and the window switcher's popup.
+/// The switcher is a process of its own so that Alt+Tab is shown while the
+/// overview's process is down.
+pub const COMPONENTS: [(ShellRole, &str); 3] = [
+    (ShellRole::Panel, "panel"),
+    (ShellRole::Overview, "overview"),
+    (ShellRole::Switcher, "switcher"),
 ];

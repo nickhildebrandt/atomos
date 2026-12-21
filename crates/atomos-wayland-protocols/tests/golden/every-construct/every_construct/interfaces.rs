@@ -213,3 +213,73 @@ pub static EC_EMPTY_INTERFACE: Interface = Interface {
     events: &[],
     c_ptr: None,
 };
+
+/// The table of `ec_vault`, which the backend reads its messages by.
+pub static EC_VAULT_INTERFACE: Interface = Interface {
+    name: "ec_vault",
+    version: 1u32,
+    requests: &[
+        MessageDesc {
+            name: "forget",
+            signature: &[],
+            since: 1u32,
+            is_destructor: true,
+            child_interface: None,
+            arg_interfaces: &[],
+        },
+        MessageDesc {
+            name: "unlock",
+            signature: &[
+                ArgumentType::Str(AllowNull::No),
+                ArgumentType::Uint,
+                ArgumentType::Array,
+                ArgumentType::Str(AllowNull::No),
+            ],
+            since: 1u32,
+            is_destructor: false,
+            child_interface: None,
+            arg_interfaces: &[],
+        },
+        MessageDesc {
+            name: "hand_over",
+            signature: &[ArgumentType::Str(AllowNull::No), ArgumentType::Fd],
+            since: 1u32,
+            is_destructor: false,
+            child_interface: None,
+            arg_interfaces: &[],
+        },
+    ],
+    events: &[
+        MessageDesc {
+            name: "granted",
+            signature: &[
+                ArgumentType::Str(AllowNull::No),
+                ArgumentType::Str(AllowNull::No),
+                ArgumentType::Array,
+                ArgumentType::Array,
+                ArgumentType::Array,
+            ],
+            since: 1u32,
+            is_destructor: false,
+            child_interface: None,
+            arg_interfaces: &[],
+        },
+        MessageDesc {
+            name: "refused",
+            signature: &[ArgumentType::Uint, ArgumentType::Str(AllowNull::No)],
+            since: 1u32,
+            is_destructor: false,
+            child_interface: None,
+            arg_interfaces: &[],
+        },
+        MessageDesc {
+            name: "closed",
+            signature: &[],
+            since: 1u32,
+            is_destructor: false,
+            child_interface: None,
+            arg_interfaces: &[],
+        },
+    ],
+    c_ptr: None,
+};

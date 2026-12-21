@@ -3,6 +3,10 @@
 //! The client's side of a test: what it heard from the compositor, each
 //! event kept in the order it came.
 
+use atomos_wayland_protocols::fractional_scale::client::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1;
+use atomos_wayland_protocols::fractional_scale::client::wp_fractional_scale_v1::{
+    self, WpFractionalScaleV1,
+};
 use atomos_wayland_protocols::input_method::client::zwp_input_method_keyboard_grab_v2::{
     self, ZwpInputMethodKeyboardGrabV2,
 };
@@ -11,10 +15,24 @@ use atomos_wayland_protocols::input_method::client::zwp_input_method_v2::{self, 
 use atomos_wayland_protocols::input_method::client::zwp_input_popup_surface_v2::{
     self, ZwpInputPopupSurfaceV2,
 };
+use atomos_wayland_protocols::presentation_time::client::wp_presentation::{self, WpPresentation};
+use atomos_wayland_protocols::presentation_time::client::wp_presentation_feedback::{
+    self, WpPresentationFeedback,
+};
 use atomos_wayland_protocols::text_input::client::zwp_text_input_manager_v3::ZwpTextInputManagerV3;
 use atomos_wayland_protocols::text_input::client::zwp_text_input_v3::{self, ZwpTextInputV3};
+use atomos_wayland_protocols::viewporter::client::wp_viewport::WpViewport;
+use atomos_wayland_protocols::viewporter::client::wp_viewporter::WpViewporter;
 use atomos_wayland_protocols::virtual_keyboard::client::zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1;
 use atomos_wayland_protocols::virtual_keyboard::client::zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1;
+use atomos_wayland_protocols::wlr_layer_shell::client::zwlr_layer_shell_v1::ZwlrLayerShellV1;
+use atomos_wayland_protocols::wlr_layer_shell::client::zwlr_layer_surface_v1::{
+    self, ZwlrLayerSurfaceV1,
+};
+use atomos_wayland_protocols::xdg_activation::client::xdg_activation_token_v1::{
+    self, XdgActivationTokenV1,
+};
+use atomos_wayland_protocols::xdg_activation::client::xdg_activation_v1::XdgActivationV1;
 use atomos_wayland_protocols::xdg_shell::client::xdg_popup::{self, XdgPopup};
 use atomos_wayland_protocols::xdg_shell::client::xdg_positioner::XdgPositioner;
 use atomos_wayland_protocols::xdg_shell::client::xdg_surface::{self, XdgSurface};
@@ -52,6 +70,18 @@ pub(crate) struct Global {
 /// An event the client heard, with the object it came to.
 #[derive(Debug)]
 pub(crate) enum Event {
+    /// Any of `ext_session_lock_v1`'s.
+    Lock(
+        ObjectId,
+        atomos_wayland_protocols::ext_session_lock::client::ext_session_lock_v1::Event,
+    ),
+    /// Any of `ext_session_lock_surface_v1`'s.
+    LockSurface(
+        ObjectId,
+        atomos_wayland_protocols::ext_session_lock::client::ext_session_lock_surface_v1::Event,
+    ),
+    /// Any of `zwlr_layer_surface_v1`'s.
+    LayerSurface(ObjectId, zwlr_layer_surface_v1::Event),
     /// `wl_shm.format`.
     Format(WEnum<wl_shm::Format>),
     /// `wl_callback.done`, with its data.
@@ -82,6 +112,14 @@ pub(crate) enum Event {
     Grab(ObjectId, zwp_input_method_keyboard_grab_v2::Event),
     /// Any of `zwp_input_popup_surface_v2`'s.
     InputPopup(ObjectId, zwp_input_popup_surface_v2::Event),
+    /// `wp_presentation.clock_id`.
+    ClockId(u32),
+    /// Any of `wp_presentation_feedback`'s.
+    Feedback(ObjectId, wp_presentation_feedback::Event),
+    /// `wp_fractional_scale_v1.preferred_scale`.
+    PreferredScale(ObjectId, u32),
+    /// `xdg_activation_token_v1.done`, with its token.
+    ActivationToken(ObjectId, String),
 }
 
 /// The client's state: the globals it was told of and the events it heard.
@@ -332,5 +370,81 @@ impl Dispatch<ZwpInputPopupSurfaceV2, ()> for Heard {
         _queue: &QueueHandle<Self>,
     ) {
         state.events.push(Event::InputPopup(popup.id(), event));
+    }
+}
+
+impl Dispatch<XdgActivationTokenV1, ()> for Heard {
+    fn event(
+        state: &mut Self,
+        token: &XdgActivationTokenV1,
+        event: xdg_activation_token_v1::Event,
+        _data: &(),
+        _connection: &Connection,
+        _queue: &QueueHandle<Self>,
+    ) {
+        let xdg_activation_token_v1::Event::Done { token: text } = event;
+        state.events.push(Event::ActivationToken(token.id(), text));
+    }
+}
+
+wayland_client::delegate_noop!(Heard: ignore XdgActivationV1);
+
+impl Dispatch<WpPresentation, ()> for Heard {
+    fn event(
+        state: &mut Self,
+        _presentation: &WpPresentation,
+        event: wp_presentation::Event,
+        _data: &(),
+        _connection: &Connection,
+        _queue: &QueueHandle<Self>,
+    ) {
+        let wp_presentation::Event::ClockId { clk_id } = event;
+        state.events.push(Event::ClockId(clk_id));
+    }
+}
+
+impl Dispatch<WpPresentationFeedback, ()> for Heard {
+    fn event(
+        state: &mut Self,
+        feedback: &WpPresentationFeedback,
+        event: wp_presentation_feedback::Event,
+        _data: &(),
+        _connection: &Connection,
+        _queue: &QueueHandle<Self>,
+    ) {
+        state.events.push(Event::Feedback(feedback.id(), event));
+    }
+}
+
+impl Dispatch<WpFractionalScaleV1, ()> for Heard {
+    fn event(
+        state: &mut Self,
+        object: &WpFractionalScaleV1,
+        event: wp_fractional_scale_v1::Event,
+        _data: &(),
+        _connection: &Connection,
+        _queue: &QueueHandle<Self>,
+    ) {
+        let wp_fractional_scale_v1::Event::PreferredScale { scale } = event;
+        state.events.push(Event::PreferredScale(object.id(), scale));
+    }
+}
+
+wayland_client::delegate_noop!(Heard: WpViewporter);
+wayland_client::delegate_noop!(Heard: WpViewport);
+wayland_client::delegate_noop!(Heard: WpFractionalScaleManagerV1);
+
+wayland_client::delegate_noop!(Heard: ZwlrLayerShellV1);
+
+impl Dispatch<ZwlrLayerSurfaceV1, ()> for Heard {
+    fn event(
+        state: &mut Self,
+        surface: &ZwlrLayerSurfaceV1,
+        event: zwlr_layer_surface_v1::Event,
+        _data: &(),
+        _connection: &Connection,
+        _queue: &QueueHandle<Self>,
+    ) {
+        state.events.push(Event::LayerSurface(surface.id(), event));
     }
 }

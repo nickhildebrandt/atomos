@@ -6,8 +6,9 @@
 //!
 //! GNOME has gnome-shell drive its input method over D-Bus, and Mutter offer
 //! `zwp_text_input_v3` to its clients; here the input method is a client of
-//! its own, the one the compositor served in the input-method role
-//! ([`super::ClientRole::InputMethod`]), speaking `zwp_input_method_v2`, so that
+//! its own, the one the compositor served in the input method's role
+//! (`atomos_wayland::access::ShellRole::InputMethod`), speaking
+//! `zwp_input_method_v2`, so that
 //! the compositor holds no input method's code and no bus. What reaches it
 //! follows Mutter's `MetaWaylandTextInput` and wlroots' input-method relay:
 //!

@@ -1354,12 +1354,14 @@ dependencies = [
 name = "atomos-wayland"
 version = "0.1.0"
 dependencies = [
+ "atomos-cryptography",
  "atomos-error",
  "atomos-event-loop",
  "atomos-journal",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-wayland-protocols",
+ "hex",
  "thiserror",
  "wayland-server",
 ]

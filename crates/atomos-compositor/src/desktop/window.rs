@@ -159,11 +159,13 @@ impl Desktop {
         Rectangle::new(state.location, Size::new(size.width, size.height))
     }
 
-    /// The work area: the output less the top bar's height where one is
-    /// shown.
+    /// The work area: the output less the layer surfaces' exclusive zones,
+    /// as wlroots' `arrange_layers` leaves it, and less the top bar's
+    /// height where one is shown, from the output's top edge.
     #[must_use]
     pub fn work_area(&self) -> Rectangle<Logical> {
         let output = self.output_rect();
+        let layers = self.layers_work_area();
         let panel = self
             .windows
             .iter()
@@ -172,9 +174,15 @@ impl Desktop {
             .max()
             .unwrap_or(0)
             .clamp(0, output.size.height);
+        let bottom = layers.location.y.saturating_add(layers.size.height);
+        let top = layers
+            .location
+            .y
+            .max(output.location.y.saturating_add(panel))
+            .min(bottom);
         Rectangle::new(
-            Point::new(output.location.x, output.location.y.saturating_add(panel)),
-            Size::new(output.size.width, output.size.height - panel),
+            Point::new(layers.location.x, top),
+            Size::new(layers.size.width, bottom - top),
         )
     }
 

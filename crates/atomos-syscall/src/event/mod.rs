@@ -38,6 +38,10 @@ bitflags! {
         /// `POLLPRI`: something exceptional -- for a sysfs attribute, that
         /// the kernel changed it (`sysfs_notify`), read again to wait anew.
         const PRI = libc::POLLPRI as u16;
+        /// `POLLRDHUP`: a socket shut down for reading -- the peer done
+        /// writing, or a listening socket shut by a holder of it; answered
+        /// only where asked for.
+        const READ_HANG_UP = libc::POLLRDHUP as u16;
 
         // What the kernel answers keeps every bit it set, the ones it says
         // unasked (`POLLERR`, `POLLHUP`) too.
@@ -238,6 +242,7 @@ mod tests {
             (PollFlags::HUP, kernel::POLLHUP),
             (PollFlags::NVAL, kernel::POLLNVAL),
             (PollFlags::PRI, kernel::POLLPRI),
+            (PollFlags::READ_HANG_UP, kernel::POLLRDHUP),
         ] {
             assert_eq!(u32::from(ours.bits()), theirs);
         }

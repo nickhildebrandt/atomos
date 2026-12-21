@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // From calloop 0.14.5's `sources::generic` by Elinor Berger and the calloop
-// contributors, under the MIT licence (ATTRIBUTION.md); read interest alone,
-// level-triggered, and a pause that leaves the epoll set rather than
-// registering with no interest, are atomos's own.
+// contributors, under the MIT licence (ATTRIBUTION.md); read interest or a
+// hang-up alone, level-triggered, and a pause that leaves the epoll set
+// rather than registering with no interest, are atomos's own.
 
 //! A descriptor as a source: its readiness to be read handed to the
 //! callback.
@@ -12,12 +12,17 @@ use std::io;
 use std::os::fd::{AsFd, OwnedFd};
 use std::rc::Rc;
 
+use crate::poll::Watch;
 use crate::token::{Token, TokenFactory};
 use crate::{Error, EventSource, Poll, PostAction};
 
 /// A descriptor waited for until it has something to read, level-triggered:
 /// the callback is handed `()` at every dispatch while it has, or while it
 /// hung up or failed, and reads it from where it holds it.
+///
+/// Made by [`Generic::hang_up`], it is waited for until it hangs up or
+/// fails alone: what it has to read does not make it ready -- a descriptor
+/// whose other end closing is all it says.
 ///
 /// It can be paused: no longer watched at all -- a hang-up included, which
 /// epoll would report however little it was asked -- until it is resumed.
@@ -26,6 +31,8 @@ use crate::{Error, EventSource, Poll, PostAction};
 #[derive(Debug)]
 pub struct Generic<F: AsFd> {
     file: F,
+    /// What it is watched for.
+    watch: Watch,
     paused: bool,
     /// The loop it is registered with, while it is.
     registration: Option<Registration>,
@@ -46,6 +53,18 @@ impl<F: AsFd> Generic<F> {
     pub const fn new(file: F) -> Self {
         Self {
             file,
+            watch: Watch::Read,
+            paused: false,
+            registration: None,
+        }
+    }
+
+    /// `file` as a source that is ready only once it hangs up or fails,
+    /// watched once it is registered.
+    pub const fn hang_up(file: F) -> Self {
+        Self {
+            file,
+            watch: Watch::HangUp,
             paused: false,
             registration: None,
         }
@@ -95,7 +114,7 @@ impl<F: AsFd> EventSource for Generic<F> {
     fn register(&mut self, poll: &mut Poll, tokens: &mut TokenFactory) -> Result<(), Error> {
         let token = tokens.token()?;
         if !self.paused {
-            poll.add(&self.file, token)
+            poll.add(&self.file, token, self.watch)
                 .map_err(Error::kernel("epoll_ctl"))?;
         }
         self.registration = Some(Registration {
@@ -109,9 +128,9 @@ impl<F: AsFd> EventSource for Generic<F> {
     fn reregister(&mut self, poll: &mut Poll, tokens: &mut TokenFactory) -> Result<(), Error> {
         let token = tokens.token()?;
         match (self.watched(), self.paused) {
-            (true, false) => poll.modify(&self.file, token),
+            (true, false) => poll.modify(&self.file, token, self.watch),
             (true, true) => poll.delete(&self.file),
-            (false, false) => poll.add(&self.file, token),
+            (false, false) => poll.add(&self.file, token, self.watch),
             (false, true) => Ok(()),
         }
         .map_err(Error::kernel("epoll_ctl"))?;
@@ -169,6 +188,28 @@ mod tests {
         let mut ready = Vec::new();
         poll.wait(Some(Duration::ZERO), &mut ready).expect("waited");
         ready
+    }
+
+    #[test]
+    fn a_descriptor_watched_for_its_hang_up_is_ready_only_once_it_hangs_up() {
+        let mut poll = Poll::new().expect("a poll");
+        let (reader, mut writer) = std::io::pipe().expect("a pipe");
+        let mut source = Generic::hang_up(OwnedFd::from(reader));
+        source
+            .register(&mut poll, &mut tokens(1))
+            .expect("registered");
+        // Something to read is no hang-up.
+        writer.write_all(b"x").expect("written");
+        assert_eq!(ready(&mut poll), []);
+        // Registered again, it is still watched for the hang-up alone.
+        source
+            .reregister(&mut poll, &mut tokens(1))
+            .expect("registered again");
+        assert_eq!(ready(&mut poll), []);
+        drop(writer);
+        assert_eq!(ready(&mut poll), [Token::first(1, 0)]);
+        let ours = source.process_events(Token::first(1, 0), |()| Ok(PostAction::Remove));
+        assert_eq!(ours.ok(), Some(PostAction::Remove));
     }
 
     #[test]

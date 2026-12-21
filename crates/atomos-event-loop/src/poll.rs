@@ -23,6 +23,16 @@ use crate::Error;
 use crate::timer::TimerWheel;
 use crate::token::Token;
 
+/// What a descriptor is watched for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Watch {
+    /// Something to read, a hang-up or a failure.
+    Read,
+    /// A hang-up or a failure alone: what it has to read does not make it
+    /// ready.
+    HangUp,
+}
+
 /// How many ready descriptors one wait takes in: a compositor has a handful
 /// of sources, and a level-triggered descriptor left over is told again at
 /// the next wait.
@@ -109,15 +119,16 @@ impl Poll {
         &self.timers
     }
 
-    /// `file` watched until it has something to read, level-triggered: its
-    /// events numbered `token`.
-    pub(crate) fn add(&self, file: impl AsFd, token: Token) -> Result<(), Errno> {
-        epoll::add(&*self.epoll, file, Self::watched(token))
+    /// `file` watched for `watch`, level-triggered: its events numbered
+    /// `token`.
+    pub(crate) fn add(&self, file: impl AsFd, token: Token, watch: Watch) -> Result<(), Errno> {
+        epoll::add(&*self.epoll, file, Self::watched(token, watch))
     }
 
-    /// The number `file`'s events carry changed to `token`.
-    pub(crate) fn modify(&self, file: impl AsFd, token: Token) -> Result<(), Errno> {
-        epoll::modify(&*self.epoll, file, Self::watched(token))
+    /// The number `file`'s events carry changed to `token`, and what it is
+    /// watched for to `watch`.
+    pub(crate) fn modify(&self, file: impl AsFd, token: Token, watch: Watch) -> Result<(), Errno> {
+        epoll::modify(&*self.epoll, file, Self::watched(token, watch))
     }
 
     /// `file` no longer watched.
@@ -191,9 +202,14 @@ impl Poll {
     }
 
     /// What a descriptor is registered with.
-    fn watched(token: Token) -> Event {
+    fn watched(token: Token, watch: Watch) -> Event {
         Event {
-            flags: EventFlags::IN,
+            flags: match watch {
+                Watch::Read => EventFlags::IN,
+                // epoll reports a hang-up and a failure however little it
+                // is asked: asked nothing, it reports only those.
+                Watch::HangUp => EventFlags::empty(),
+            },
             data: token.data(),
         }
     }
@@ -227,7 +243,7 @@ mod tests {
     use atomos_syscall_process::Errno;
     use atomos_testkit::timeout::Timeout;
 
-    use super::Poll;
+    use super::{Poll, Watch};
     use crate::Error;
     use crate::token::Token;
 
@@ -237,7 +253,7 @@ mod tests {
         let (reader, mut writer) = std::io::pipe().expect("a pipe");
         let descriptor = Token::first(1, 0);
         let timer = Token::first(2, 0);
-        poll.add(&reader, descriptor).expect("watched");
+        poll.add(&reader, descriptor, Watch::Read).expect("watched");
         poll.timers().borrow_mut().insert(Instant::now(), timer);
         writer.write_all(b"x").expect("written");
         let mut ready = vec![Token::first(9, 9)];
@@ -245,7 +261,8 @@ mod tests {
         assert_eq!(ready, [descriptor, timer]);
         // Numbered anew, and then no longer watched.
         let renumbered = Token::first(3, 1);
-        poll.modify(&reader, renumbered).expect("modified");
+        poll.modify(&reader, renumbered, Watch::Read)
+            .expect("modified");
         poll.wait(Some(Duration::ZERO), &mut ready).expect("waited");
         assert_eq!(ready, [renumbered]);
         poll.delete(&reader).expect("deleted");
@@ -299,7 +316,8 @@ mod tests {
         let short = Duration::from_millis(200);
         // Armed for a short timeout, ended early by a descriptor.
         let (reader, mut writer) = std::io::pipe().expect("a pipe");
-        poll.add(&reader, Token::first(1, 0)).expect("watched");
+        poll.add(&reader, Token::first(1, 0), Watch::Read)
+            .expect("watched");
         writer.write_all(b"x").expect("written");
         poll.wait(Some(short), &mut ready).expect("waited");
         assert!(poll.armed.is_some());
@@ -308,7 +326,8 @@ mod tests {
         // moment passes without a word -- had it ended the wait, the clock's
         // event would have left nothing ready.
         let (other, mut other_writer) = std::io::pipe().expect("a pipe");
-        poll.add(&other, Token::first(2, 0)).expect("watched");
+        poll.add(&other, Token::first(2, 0), Watch::Read)
+            .expect("watched");
         let writing = std::thread::spawn(move || {
             std::thread::sleep(short * 2);
             other_writer.write_all(b"x").expect("written");

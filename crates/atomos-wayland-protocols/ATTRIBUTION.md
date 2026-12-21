@@ -59,15 +59,31 @@ one `protocols/pins.yaml` names, and an update whose XML changes a
 - `protocols/virtual-keyboard-unstable-v1.xml`: Copyright © 2008-2011
   Kristian Høgsberg, © 2010-2013 Intel Corporation, © 2012-2013 Collabora,
   Ltd., © 2018 Purism SPC.
+- `protocols/viewporter.xml`, from wayland-protocols: Copyright ©
+  2013-2016 Collabora, Ltd.
+- `protocols/presentation-time.xml`, from wayland-protocols: Copyright ©
+  2013-2014 Collabora, Ltd.
+- `protocols/fractional-scale-v1.xml`, from wayland-protocols: Copyright
+  © 2022 Kenny Levinsen.
+- `protocols/xdg-activation-v1.xml`, from wayland-protocols: Copyright ©
+  2020 Aleix Pol Gonzalez, © 2020 Carlos Garnacho.
+- `protocols/security-context-v1.xml`, from wayland-protocols: Copyright
+  © 2021 Simon Ser.
+- `protocols/ext-session-lock-v1.xml`, from wayland-protocols: Copyright
+  2021 Isaac Freund; its permission is the one below without the words
+  "(including the next paragraph)".
+- `protocols/wlr-layer-shell-unstable-v1.xml`, from wlroots: Copyright ©
+  2017 Drew DeVault; under its own permission, the same as text-input-v3's,
+  below.
 
-The input method's two protocols come from wlroots, whose `protocol/`
-directory carries them and no release of wayland or wayland-protocols does
-(decision 0222): each file byte for byte the one in the wlroots release
-`protocols/pins.yaml` names, its tarball signed by a key
-`protocols/keys/wlroots.pgp` holds.
+The input method's two protocols and wlr-layer-shell come from wlroots,
+whose `protocol/` directory carries them and no release of wayland or
+wayland-protocols does (decision 0222): each file byte for byte the one
+in the wlroots release `protocols/pins.yaml` names, its tarball signed by
+a key `protocols/keys/wlroots.pgp` holds.
 
-All but text-input-v3 under the same permission, word for word from
-wayland.xml:
+All but text-input-v3 and wlr-layer-shell under the same permission,
+word for word from wayland.xml:
 
     Permission is hereby granted, free of charge, to any person
     obtaining a copy of this software and associated documentation files
@@ -90,7 +106,8 @@ wayland.xml:
     CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
 
-text-input-v3 under its own, word for word from its XML:
+text-input-v3 and wlr-layer-shell under their own, the same for both, word
+for word from their XML:
 
     Permission to use, copy, modify, distribute, and sell this
     software and its documentation for any purpose is hereby granted

@@ -192,6 +192,15 @@ fn each_version_is_told_only_what_it_knows_of_a_configure() {
             ],
             vec!["bounds 800x600", "configure 0x0 [4, 5, 9]"],
         ),
+        (
+            7,
+            vec![
+                "bounds 800x600",
+                "capabilities [1, 2, 3, 4]",
+                "configure 0x0 [4, 5, 9, 10]",
+            ],
+            vec!["bounds 800x600", "configure 0x0 [4, 5, 9, 10]"],
+        ),
     ] {
         let mut world = World::new();
         let wm_base: XdgWmBase = world.bind(version);

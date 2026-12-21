@@ -245,11 +245,27 @@ fn get_popup<D>(
         );
         return;
     }
-    let parent = parent.and_then(|parent| {
-        parent
-            .data::<XdgSurfaceData>()
-            .map(|parent| parent.surface.clone())
-    });
+    let parent = match parent
+        .as_ref()
+        .and_then(|parent| parent.data::<XdgSurfaceData>())
+    {
+        None => None,
+        // A parent is a window or a popup: an xdg_surface with no role
+        // object yet is neither (xdg_wm_base.invalid_popup_parent).
+        Some(parent)
+            if parent
+                .role()
+                .is_none_or(|role| matches!(locked(&role.inner).kind, Kind::Undecided)) =>
+        {
+            shell_error(
+                &wm_base,
+                xdg_wm_base::Error::InvalidPopupParent,
+                "a popup's parent is a window or a popup, not an xdg_surface without a role",
+            );
+            return;
+        }
+        Some(parent) => Some(parent.surface.clone()),
+    };
     let resource = data_init.init(
         id,
         PopupData {
@@ -267,6 +283,7 @@ fn get_popup<D>(
         },
         sent: VecDeque::new(),
         acknowledged: None,
+        grabbed: false,
     });
     let popup = PopupSurface {
         surface: data.surface.clone(),

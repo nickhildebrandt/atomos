@@ -84,6 +84,12 @@ impl SerialCounter {
             .compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire);
         Serial(self.next.fetch_add(1, Ordering::AcqRel))
     }
+
+    /// The serial last handed out; nought before the first.
+    #[must_use]
+    pub fn latest(&self) -> Serial {
+        Serial(self.next.load(Ordering::Acquire).wrapping_sub(1))
+    }
 }
 
 #[cfg(test)]
@@ -93,6 +99,7 @@ mod tests {
     #[test]
     fn consecutive_serials_grow() {
         let counter = SerialCounter::starting_at(0);
+        assert_eq!(u32::from(counter.latest()), u32::MAX);
         let first = counter.next_serial();
         assert_eq!(u32::from(first), 1);
         for _ in 0..147 {
@@ -100,6 +107,7 @@ mod tests {
         }
         let later = counter.next_serial();
         assert!(first < later);
+        assert_eq!(counter.latest(), later);
         assert!(later.is_no_older_than(first));
         assert!(later.is_no_older_than(later));
         assert!(!first.is_no_older_than(later));

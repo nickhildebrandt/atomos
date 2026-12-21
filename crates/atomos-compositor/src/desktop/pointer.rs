@@ -742,9 +742,13 @@ impl Desktop {
             self.overview_press(self.pointer.x, self.pointer.y);
             return true;
         }
-        let window = picked
-            .as_ref()
-            .map(|(surface, ..)| root_of(surface))
+        let root = picked.as_ref().map(|(surface, ..)| root_of(surface));
+        if let Some(root) = &root {
+            // A layer surface is no window: it is neither raised nor
+            // moved, and takes the keyboard only on demand.
+            self.layer_clicked(root);
+        }
+        let window = root
             .filter(|root| role(root) == Some(Role::XdgToplevel))
             .map(|root| root.id())
             .filter(|id| {
@@ -799,6 +803,23 @@ impl Desktop {
         if self.management.snap.take().is_some() {
             self.damaged = true;
         }
+    }
+
+    /// The implicit grab, a move, a resize and a snap end as
+    /// [`Self::let_go_of_buttons`] ends them, and the surface with the
+    /// pointer is told it left, though buttons may still be held: the
+    /// session locked, and nothing behind the lock may hear of the pointer
+    /// any more. The buttons still held stay held and reach no one, their
+    /// releases neither, as a press the compositor took; the next motion or
+    /// frame gives the focus to what is under the pointer.
+    pub(super) fn end_pointer_grabs(&mut self) {
+        let held = std::mem::take(&mut self.pointer.buttons);
+        self.let_go_of_buttons();
+        self.pointer.swallowed.clone_from(&held);
+        self.pointer.buttons = held;
+        self.pointer.focus = None;
+        self.pointer.stale = true;
+        self.seat.set_pointer_focus(None, 0);
     }
 
     /// What the pointer's focus should be: the surface under it, held by

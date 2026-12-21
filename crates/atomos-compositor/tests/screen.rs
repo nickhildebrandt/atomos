@@ -19,18 +19,20 @@ use atomos_compositor::desktop::Desktop;
 use atomos_compositor::frame_clock::State;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::logind::Logind;
-use atomos_compositor::session::{Error, Screen, Seat, Session};
+use atomos_compositor::session::{Error, Flip, Screen, Seat, Session};
 use atomos_compositor::time::now_us;
 use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction};
 use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
+use atomos_wayland::access::ShellRole;
+use atomos_wayland::geometry::Point;
 use atomos_wayland::socket::Accepted;
 use wayland_client::protocol::wl_callback;
 
 use common::devices::{FakeDevices, Played, Queued};
 use common::keyboard::us;
 use common::logind::{Bus, FakeLogind, Keeping, Say, said_by_logind, seat, seat_with};
-use common::world::World;
+use common::world::{Feedback, World, background, near};
 
 /// A headless screen whose frames are shown when the test flips them:
 /// what [`Screen::render`] returns is `None`, and the screen is busy until
@@ -39,7 +41,7 @@ use common::world::World;
 struct Flipping {
     inner: Headless,
     busy: bool,
-    flips: Vec<i64>,
+    flips: Vec<Flip>,
 }
 
 impl Screen for Flipping {
@@ -65,7 +67,7 @@ impl Screen for Flipping {
         self.busy
     }
 
-    fn flips(&mut self) -> Result<Vec<i64>, Error> {
+    fn flips(&mut self) -> Result<Vec<Flip>, Error> {
         self.busy = false;
         Ok(std::mem::take(&mut self.flips))
     }
@@ -194,7 +196,10 @@ fn a_frame_is_presented_when_its_page_flip_is_read() {
     );
     // The flip: the frame drawn is shown.
     let later = now_us().expect("the clock");
-    session.screen().flips.push(later);
+    session.screen().flips.push(Flip {
+        time_us: later,
+        sequence: 7,
+    });
     session.flipped(later).expect("the flip read");
     assert!(!session.screen().is_busy());
     assert_eq!(
@@ -203,7 +208,10 @@ fn a_frame_is_presented_when_its_page_flip_is_read() {
         "the frame was presented at its flip"
     );
     // A flip read with no frame drawn waiting is no frame's.
-    session.screen().flips.push(now_us().expect("the clock"));
+    session.screen().flips.push(Flip {
+        time_us: now_us().expect("the clock"),
+        sequence: 8,
+    });
     session
         .flipped(now_us().expect("the clock"))
         .expect("a flip of no frame read");
@@ -521,7 +529,10 @@ fn a_capture_on_a_screen_that_flips_flashes_in_the_frames_after_it() {
     let start = now_us().expect("the clock");
     session.dispatch_clients(start).expect("no clients to read");
     session.advance(start).expect("the first frame drawn");
-    session.screen().flips.push(start + 1_000);
+    session.screen().flips.push(Flip {
+        time_us: start + 1_000,
+        sequence: 1,
+    });
     session.flipped(start + 1_000).expect("the flip read");
     assert_eq!(session.clock().state(), State::Idle);
     let at_us = start + 5_000_000;
@@ -537,17 +548,211 @@ fn a_capture_on_a_screen_that_flips_flashes_in_the_frames_after_it() {
     // Each frame after it, flipped a refresh later, until the flash ends.
     let mut flashed = 0;
     let mut now = at_us;
-    for _ in 0..200 {
+    for sequence in 2..202 {
         session.advance(now).expect("a frame");
         if session.desktop().flash().is_some() {
             flashed += 1;
         }
         now += 16_667;
         if session.screen().is_busy() {
-            session.screen().flips.push(now);
+            session.screen().flips.push(Flip {
+                time_us: now,
+                sequence,
+            });
             session.flipped(now).expect("the flip read");
         }
     }
     assert!(flashed > 10, "the flash was drawn in {flashed} frame(s)");
     assert_eq!(session.desktop().flash(), None, "the flash ended");
+}
+
+/// A session on a [`Flipping`] screen, and a client of it.
+fn flipping_world() -> World<Flipping> {
+    let screen = Flipping {
+        inner: headless(),
+        busy: false,
+        flips: Vec::new(),
+    };
+    World::serving(Session::new(screen, "FLIPPING-1", us(), None).expect("a session"))
+}
+
+/// Pumps until the screen is busy with a frame drawn and not yet flipped.
+fn until_drawn(world: &mut World<Flipping>) {
+    let started = std::time::Instant::now();
+    while !world.session.screen().is_busy() {
+        world.pump();
+        assert!(
+            started.elapsed() < Timeout::Answer.duration(),
+            "no frame drawn"
+        );
+    }
+}
+
+/// The frame drawn flipped now, with the retrace counter `sequence`: the
+/// time of the flip.
+fn flip(world: &mut World<Flipping>, sequence: u64) -> i64 {
+    let time_us = now_us().expect("the clock");
+    world
+        .session
+        .screen()
+        .flips
+        .push(Flip { time_us, sequence });
+    world.session.flipped(time_us).expect("the flip read");
+    time_us
+}
+
+#[test]
+fn a_frame_a_flip_showed_is_presented_at_the_flip_s_time_and_counter_by_the_hardware() {
+    let mut world = flipping_world();
+    // The first frame, the background, out of the way.
+    until_drawn(&mut world);
+    flip(&mut world, 1);
+    let window = world.window();
+    let _feedback = world.feedback(&window.surface);
+    let buffer = world.buffer(30, 20, 0xffff_0000);
+    window.surface.attach(Some(&buffer), 0, 0);
+    window.surface.damage_buffer(0, 0, 30, 20);
+    window.surface.commit();
+    // Each frame drawn flipped in turn, until the one showing the commit
+    // was: its feedback is told only then.
+    let mut sequence = 41;
+    let time_us = loop {
+        until_drawn(&mut world);
+        world.pump();
+        assert_eq!(world.told.feedback, [], "drawn, not yet shown");
+        sequence += 1;
+        let time_us = flip(&mut world, sequence);
+        world.pump();
+        if !world.told.feedback.is_empty() {
+            break time_us;
+        }
+    };
+    let interval_ns =
+        u32::try_from(world.session.clock().refresh_interval_us() * 1000).expect("an interval");
+    assert_eq!(
+        world.told.feedback,
+        [Feedback::Presented {
+            time_us: u64::try_from(time_us).expect("a time"),
+            refresh_ns: interval_ns,
+            sequence,
+            // Vsync, HwClock and HwCompletion.
+            flags: 0x1 | 0x2 | 0x4,
+        }]
+    );
+}
+
+#[test]
+fn a_lock_is_told_locked_only_once_a_frame_drawn_since_it_was_accepted_is_shown() {
+    let mut world = flipping_world();
+    let window = world.window();
+    let buffer = world.buffer(30, 20, 0xffff_0000);
+    window.surface.attach(Some(&buffer), 0, 0);
+    window.surface.damage_buffer(0, 0, 30, 20);
+    window.surface.commit();
+    // A frame showing the window drawn, its flip not yet come.
+    until_drawn(&mut world);
+    let mut locker = world.shell(ShellRole::Lock);
+    world.as_guest(&mut locker, |world| {
+        let _lock = world.lock();
+        world.until_session(|session| session.desktop().is_locked(), "the lock");
+    });
+    assert!(world.session.desktop().awaits_lock_frame());
+    // The frame flipped was drawn before the lock: it showed the window.
+    flip(&mut world, 1);
+    world.as_guest(&mut locker, World::pump);
+    assert_eq!(locker.told.lock, Vec::<&str>::new());
+    assert!(world.session.desktop().awaits_lock_frame());
+    // The next frame, drawn locked, drawn and flipped: now it is locked.
+    until_drawn(&mut world);
+    world.as_guest(&mut locker, World::pump);
+    assert_eq!(locker.told.lock, Vec::<&str>::new(), "drawn, not yet shown");
+    flip(&mut world, 2);
+    world.as_guest(&mut locker, |world| {
+        world.until(|told| told.lock == ["locked"], "the lock told locked");
+    });
+    assert!(!world.session.desktop().awaits_lock_frame());
+}
+
+#[test]
+fn a_lock_whose_client_goes_before_its_frame_is_shown_leaves_the_session_locked() {
+    let mut world = flipping_world();
+    let window = world.window();
+    let buffer = world.buffer(30, 20, 0xffff_0000);
+    window.surface.attach(Some(&buffer), 0, 0);
+    window.surface.damage_buffer(0, 0, 30, 20);
+    window.surface.commit();
+    // Frames drawn and flipped until one shows the window.
+    let mut sequence = 0;
+    loop {
+        until_drawn(&mut world);
+        sequence += 1;
+        flip(&mut world, sequence);
+        if !not_background(&mut world).is_empty() {
+            break;
+        }
+        assert!(sequence < 10, "the window never shown");
+    }
+    let mut locker = world.shell(ShellRole::Lock);
+    world.as_guest(&mut locker, |world| {
+        let _lock = world.lock();
+        world.until_session(|session| session.desktop().is_locked(), "the lock");
+    });
+    // A frame drawn locked, its flip not yet come, when the lock's client
+    // goes: no lock waits for it any more.
+    until_drawn(&mut world);
+    assert!(world.session.desktop().awaits_lock_frame());
+    drop(locker);
+    world.until_session(
+        |session| !session.desktop().awaits_lock_frame(),
+        "the lock abandoned",
+    );
+    // Its flip tells no one, and the session stays locked.
+    flip(&mut world, sequence + 1);
+    assert!(world.session.desktop().is_locked());
+    assert!(!world.session.desktop().awaits_lock_frame());
+    // The next frame shows the solid colour alone.
+    until_drawn(&mut world);
+    flip(&mut world, sequence + 2);
+    assert_eq!(not_background(&mut world), Vec::<(i32, i32)>::new());
+    assert!(world.session.desktop().is_locked());
+}
+
+/// The points of the last frame drawn showing other than the background,
+/// the pointer's image aside.
+fn not_background(world: &mut World<Flipping>) -> Vec<(i32, i32)> {
+    let cursor = world.session.desktop().cursor().map(|(_, at)| at);
+    let size = world.session.screen().size();
+    let pixels = world
+        .session
+        .screen()
+        .inner
+        .read()
+        .expect("the screen read back");
+    let width = i32::try_from(size.width).expect("a width");
+    let height = i32::try_from(size.height).expect("a height");
+    (0..height)
+        .flat_map(|y| (0..width).map(move |x| (x, y)))
+        .filter(|&(x, y)| !cursor.is_some_and(|at| at.contains(Point::new(x, y))))
+        .filter(|&(x, y)| {
+            let at = usize::try_from((y * width + x) * 4).expect("an index");
+            let pixel: [u8; 4] = pixels[at..at + 4].try_into().expect("four bytes");
+            !near(pixel, background())
+        })
+        .collect()
+}
+
+#[test]
+fn the_feedback_of_a_frame_dropped_for_want_of_drm_s_master_is_discarded() {
+    let session = Session::new(Mastered::new(), "MASTERED-1", us(), None).expect("a session");
+    let mut world = World::serving(session);
+    let window = world.shown(30, 20, 0xffff_0000);
+    world.session.screen().master = false;
+    let _feedback = world.feedback(&window.surface);
+    let buffer = world.buffer(30, 20, 0xff00_ff00);
+    window.surface.attach(Some(&buffer), 0, 0);
+    window.surface.damage_buffer(0, 0, 30, 20);
+    window.surface.commit();
+    world.until(|told| !told.feedback.is_empty(), "the feedback");
+    assert_eq!(world.told.feedback, [Feedback::Discarded]);
+    assert_eq!(world.session.screen().told, [false]);
 }

@@ -63,9 +63,9 @@ adw = { workspace = true }
 atomos-desktop-testkit = { workspace = true }
 # The categories a test waits by (§7, §5d rule 35).
 atomos-testkit = { workspace = true }
-# xdg-shell's client side, for the tests' clients, and text-input-v3's, the
-# input method's and the virtual keyboard's, for the tests' fields and input
-# methods.
+# The client sides of the protocols the compositor serves, for the tests'
+# clients; text-input-v3's, the input method's and the virtual keyboard's
+# among them, for the tests' fields and input methods.
 atomos-wayland-protocols = { workspace = true, features = ["client"] }
 # A GTK 4 window, shown on the compositor by a client process the test
 # starts (decision 0104's toolkit).

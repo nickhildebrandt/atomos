@@ -114,6 +114,19 @@ The porting record lists them, F-1 to F-10.
      waylandgen):* `atomos_shell_v1` is generated with the other
      protocols, both sides, into `atomos-wayland-protocols`, its XML
      pinned there; the macros, the dependency and the exception are gone.
+   - *Added by block M22.5 (2026-12-21; carried onto block waylandgen
+     2026-12-22):* the protocols the compositor serves beyond xdg-shell --
+     viewporter, presentation-time, fractional-scale, xdg-activation,
+     ext-session-lock, security-context, and wlroots' `zwlr_layer_shell_v1`
+     at version 5 behind the privileged-role gate
+     (`atomos_wayland::access`) -- are generated into
+     `atomos-wayland-protocols` with the others, both sides, each XML pinned
+     there by its SHA-256. No crate of upstream bindings is a dependency:
+     neither `wayland-protocols` nor `wayland-protocols-wlr`. The wlroots
+     XML is the one of the signed wlroots release the input method's
+     protocols are pinned from (decision 0222), byte for byte.
+     cursor-shape, whose XML names the tablet's tool
+     (`zwp_tablet_tool_v2`), is not served yet.
 
    Each is MIT. `cargo deny` and `cargo audit` hold them like every
    dependency; calloop, a path source since point 5, by point 5's audit.

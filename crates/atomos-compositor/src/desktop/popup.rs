@@ -230,7 +230,8 @@ impl Desktop {
             Some(index) => self.windows[index].location,
             None => self
                 .popup_index(surface)
-                .and_then(|index| self.popups[index].location),
+                .and_then(|index| self.popups[index].location)
+                .or_else(|| self.layer_place(surface)),
         }
     }
 

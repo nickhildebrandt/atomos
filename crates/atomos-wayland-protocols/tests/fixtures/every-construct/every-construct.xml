@@ -140,4 +140,40 @@
   </interface>
 
   <interface name="ec_empty" version="1"/>
+
+  <interface name="ec_vault" version="1">
+    <description summary="secrets in messages">
+      Arguments named as secrets, which a message's Debug withholds
+      (CONTRIBUTING section 5d rule 48), beside arguments that are none.
+    </description>
+
+    <request name="forget" type="destructor"/>
+
+    <request name="unlock">
+      <arg name="password" type="string"/>
+      <arg name="attempts" type="uint"/>
+      <arg name="key" type="array" summary="key material"/>
+      <arg name="key_name" type="string" summary="a name, no secret"/>
+    </request>
+
+    <request name="hand_over">
+      <arg name="token" type="string"/>
+      <arg name="file" type="fd"/>
+    </request>
+
+    <event name="granted">
+      <arg name="token" type="string"/>
+      <arg name="handle_token" type="string" summary="names a request"/>
+      <arg name="tokens" type="array"/>
+      <arg name="public_key" type="array"/>
+      <arg name="keys" type="array" summary="key codes"/>
+    </event>
+
+    <event name="refused">
+      <arg name="attempts_left" type="uint"/>
+      <arg name="reason" type="string"/>
+    </event>
+
+    <event name="closed"/>
+  </interface>
 </protocol>

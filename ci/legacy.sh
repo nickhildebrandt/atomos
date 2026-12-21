@@ -2375,12 +2375,13 @@ check_dependency_direction() {
         # the kernel's interface (decision 0149); the Wayland protocol,
         # Smithay's frontend adopted, whose listening socket is a source of
         # the loop and says a refused connection as the journal's accepting
-        # does; and the program on them, GPL as it ports Mutter, which
+        # does, and draws its activation tokens from the one place atomos
+        # draws randomness (Q-204); and the program on them, GPL as it ports Mutter, which
         # nothing else depends on, speaking to logind over the system bus
         # through atomos-dbus (decision 0150).
         "atomos-graphics:"
         "atomos-event-loop: atomos-syscall atomos-syscall-process"
-        "atomos-wayland: atomos-event-loop atomos-journal atomos-syscall atomos-error atomos-syscall-process atomos-wayland-protocols"
+        "atomos-wayland: atomos-cryptography atomos-event-loop atomos-journal atomos-syscall atomos-error atomos-syscall-process atomos-wayland-protocols"
         "atomos-compositor: atomos-event-loop atomos-graphics atomos-journal atomos-wayland atomos-wayland-protocols atomos-syscall atomos-dbus atomos-error atomos-syscall-process atomos-peer"
         # The Wayland protocols' code, checked in (roadmap M22.74): the
         # generator adopted from wayland-scanner, its pins read as every

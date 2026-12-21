@@ -46,18 +46,20 @@ mod surface;
 use std::ffi::CString;
 use std::sync::Arc;
 
+use atomos_wayland_protocols::presentation_time::server::wp_presentation_feedback::WpPresentationFeedback;
+use atomos_wayland_protocols::wayland::interfaces::WL_DISPLAY_INTERFACE;
 use atomos_wayland_protocols::wayland::server::wl_buffer::WlBuffer;
 use atomos_wayland_protocols::wayland::server::wl_callback::WlCallback;
 use atomos_wayland_protocols::wayland::server::wl_compositor::WlCompositor;
 use atomos_wayland_protocols::wayland::server::wl_subcompositor::WlSubcompositor;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
-use wayland_server::backend::protocol::Interface;
 use wayland_server::backend::{ClientId, GlobalId};
 use wayland_server::{Client, DisplayHandle, GlobalDispatch, Resource};
 
 use crate::geometry::{Buffer, Logical, Point, Rectangle, Size, Transform};
 use crate::locking::locked;
 use crate::quota;
+use crate::viewporter::Viewport;
 use crate::xdg::RoleState;
 
 pub use region::{Operation, Region, RegionData};
@@ -86,6 +88,11 @@ pub enum Role {
     /// the cursor of the field it writes into
     /// (`zwp_input_method_v2.get_input_popup_surface`).
     InputPopup,
+    /// A surface on one of the output's layers, above or below the windows
+    /// (`zwlr_layer_surface_v1`).
+    LayerSurface,
+    /// The lock screen on one output (`ext_session_lock_surface_v1`).
+    LockSurface,
 }
 
 /// A surface already had another role than the one it was given.
@@ -196,6 +203,12 @@ pub struct SurfaceState {
     pub min_size: Size<Logical>,
     /// The largest size a window asks for; nought where it asks none.
     pub max_size: Size<Logical>,
+    /// The part of the buffer shown and the size it is shown at
+    /// (`wp_viewport`).
+    pub viewport: Viewport,
+    /// Feedback to send once a frame drawn with this state is shown, or
+    /// its content replaced unseen (`wp_presentation.feedback`).
+    pub presentation_feedback: Vec<WpPresentationFeedback>,
 }
 
 impl Default for SurfaceState {
@@ -213,6 +226,8 @@ impl Default for SurfaceState {
             window_geometry: None,
             min_size: Size::default(),
             max_size: Size::default(),
+            viewport: Viewport::default(),
+            presentation_feedback: Vec::new(),
         }
     }
 }
@@ -236,6 +251,8 @@ impl SurfaceState {
             window_geometry: self.window_geometry,
             min_size: self.min_size,
             max_size: self.max_size,
+            viewport: self.viewport,
+            presentation_feedback: std::mem::take(&mut self.presentation_feedback),
         }
     }
 
@@ -266,6 +283,11 @@ impl SurfaceState {
         into.window_geometry = self.window_geometry;
         into.min_size = self.min_size;
         into.max_size = self.max_size;
+        into.viewport = self.viewport;
+        crate::presentation::superseded(
+            &mut into.presentation_feedback,
+            self.presentation_feedback,
+        );
     }
 }
 
@@ -371,6 +393,20 @@ pub(crate) struct Inner {
     pub(crate) current_stack: Vec<Layer>,
     /// The xdg-shell role's state, where the surface has one.
     pub(crate) xdg: Option<Arc<RoleState>>,
+    /// The layer-shell role's state, where the surface has one.
+    pub(crate) layer: Option<Arc<crate::layer_shell::LayerRole>>,
+    /// The session lock's role state, where the surface has one.
+    pub(crate) lock: Option<Arc<crate::session_lock::LockRole>>,
+    /// The surface's `wp_viewport`, while one lives.
+    pub(crate) viewport:
+        Option<atomos_wayland_protocols::viewporter::server::wp_viewport::WpViewport>,
+    /// The size of the buffer the surface's commits last attached; `None`
+    /// before one, or after a removal: what a viewport's source is held
+    /// to, the compositor having since taken the buffer itself.
+    pub(crate) attached_size: Option<Size<Buffer>>,
+    /// The scale the compositor prefers for the surface, and its
+    /// `wp_fractional_scale_v1` while one lives.
+    pub(crate) scale: crate::fractional_scale::ScaleState,
 }
 
 impl Default for Inner {
@@ -389,6 +425,11 @@ impl Default for Inner {
             pending_stack: vec![Layer::Itself],
             current_stack: vec![Layer::Itself],
             xdg: None,
+            layer: None,
+            lock: None,
+            viewport: None,
+            attached_size: None,
+            scale: crate::fractional_scale::ScaleState::default(),
         }
     }
 }
@@ -575,6 +616,17 @@ fn surface_tree_of(root: &WlSurface, place: Point<Logical>) -> Vec<(WlSurface, P
     drawn
 }
 
+/// What every role's protocol checks before a surface's commit, each in
+/// turn: a role's own handshake, and what a viewport says against the
+/// buffer. Returns whether the commit goes ahead; where it does not, the
+/// client was told why.
+pub(crate) fn pre_commit(surface: &WlSurface) -> bool {
+    crate::xdg::pre_commit(surface)
+        && crate::layer_shell::pre_commit(surface)
+        && crate::session_lock::pre_commit(surface)
+        && crate::viewporter::pre_commit(surface)
+}
+
 /// `wl_display.error`'s `no_memory`, as wayland.xml numbers it:
 /// `wayland-server` hands out no type for the display object's errors.
 pub(crate) const NO_MEMORY: u32 = 2;
@@ -582,16 +634,6 @@ pub(crate) const NO_MEMORY: u32 = 2;
 /// `wl_display.error`'s `implementation`, "implementation error in
 /// compositor", as wayland.xml numbers it.
 pub(crate) const IMPLEMENTATION: u32 = 3;
-
-/// The display object's interface, by the name the backend finds it by: its
-/// requests and events are the backend's own, and none is sent through this.
-static WL_DISPLAY: Interface = Interface {
-    name: "wl_display",
-    version: 1,
-    requests: &[],
-    events: &[],
-    c_ptr: None,
-};
 
 /// Ends `client` with `wl_display.no_memory`: what a client is told when it
 /// asks the compositor to hold more than [`crate::quota`] allows. The error
@@ -602,12 +644,19 @@ pub(crate) fn exhausted(client: &Client, handle: &DisplayHandle, why: &str) {
     post_display_error(&client.id(), handle, NO_MEMORY, why);
 }
 
+/// Ends `client` with `wl_display.implementation`: the compositor found
+/// itself in a state it never makes, and the client asking is ended rather
+/// than answered wrongly.
+pub(crate) fn implementation_error(client: &Client, handle: &DisplayHandle, why: &str) {
+    post_display_error(&client.id(), handle, IMPLEMENTATION, why);
+}
+
 /// Ends the client `client` with `wl_display.error` `code`, `why` its
 /// message, posted on its display object as [`exhausted`] posts it.
 pub(crate) fn post_display_error(client: &ClientId, handle: &DisplayHandle, code: u32, why: &str) {
     let backend = handle.backend_handle();
     // A client already gone has no display object left to be told on.
-    if let Ok(display) = backend.object_for_protocol_id(client.clone(), &WL_DISPLAY, 1) {
+    if let Ok(display) = backend.object_for_protocol_id(client.clone(), &WL_DISPLAY_INTERFACE, 1) {
         backend.post_error(display, code, CString::new(why).unwrap_or_default());
     }
 }
@@ -769,11 +818,12 @@ mod tests {
     use std::os::unix::net::UnixStream;
     use std::sync::Arc;
 
+    use atomos_wayland_protocols::wayland::interfaces::WL_DISPLAY_INTERFACE;
     use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
     use wayland_server::backend::ObjectId;
     use wayland_server::{Display, Resource};
 
-    use super::{Damage, SurfaceState, WL_DISPLAY, add_damage, commit, exhausted};
+    use super::{Damage, SurfaceState, add_damage, commit, exhausted};
     use crate::geometry::{Logical, Point, Rectangle, Size, Transform};
     use crate::quota;
 
@@ -804,7 +854,7 @@ mod tests {
         assert!(
             handle
                 .backend_handle()
-                .object_for_protocol_id(client.id(), &WL_DISPLAY, 1)
+                .object_for_protocol_id(client.id(), &WL_DISPLAY_INTERFACE, 1)
                 .is_err()
         );
         exhausted(&client, &handle, "too much again");

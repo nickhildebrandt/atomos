@@ -26,3 +26,24 @@ pub mod input_method;
 
 /// The protocol `virtual_keyboard_unstable_v1`.
 pub mod virtual_keyboard;
+
+/// The protocol `viewporter`.
+pub mod viewporter;
+
+/// The protocol `presentation_time`.
+pub mod presentation_time;
+
+/// The protocol `fractional_scale_v1`.
+pub mod fractional_scale;
+
+/// The protocol `xdg_activation_v1`.
+pub mod xdg_activation;
+
+/// The protocol `ext_session_lock_v1`.
+pub mod ext_session_lock;
+
+/// The protocol `security_context_v1`.
+pub mod security_context;
+
+/// The protocol `wlr_layer_shell_unstable_v1`.
+pub mod wlr_layer_shell;

@@ -16,12 +16,12 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use atomos_compositor::desktop::ClientRole;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::input::Event;
 use atomos_compositor::session::Session;
 use atomos_compositor::time::now_us;
 use atomos_testkit::timeout::Timeout;
+use atomos_wayland::access::ShellRole;
 use gtk::prelude::{
     BoxExt as _, ButtonExt as _, EditableExt as _, GtkWindowExt as _, IsA, PopoverExt as _,
     WidgetExt as _, WidgetExtManual as _,
@@ -148,9 +148,7 @@ fn rerun_as_client(
 /// clients' requests read, the frame due drawn.
 fn turn(session: &mut Session<Headless>, listener: &UnixListener) {
     if let Ok((stream, _)) = listener.accept() {
-        session
-            .insert_client(stream, None)
-            .expect("the client served");
+        session.insert_client(stream).expect("the client served");
     }
     session
         .dispatch_clients(now_us().expect("the clock"))
@@ -1145,7 +1143,7 @@ fn an_input_method_s_text_reaches_a_field_and_a_password_field_withholds_every_k
     let mut session = small_session(de());
     let (near, far) = UnixStream::pair().expect("a socket pair");
     session
-        .insert_client(near, Some(ClientRole::InputMethod))
+        .insert_shell_client(near, ShellRole::InputMethod)
         .expect("the input method served");
     // J, pressed, is the input method's Japanese.
     let method = common::input_method::started(far, Deactivated::KeepsGrab);

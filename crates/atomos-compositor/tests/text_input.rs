@@ -15,9 +15,9 @@ use std::os::unix::net::UnixStream;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use atomos_compositor::desktop::ClientRole;
 use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
+use atomos_wayland::access::ShellRole;
 use atomos_wayland_protocols::input_method::client::zwp_input_method_keyboard_grab_v2::ZwpInputMethodKeyboardGrabV2;
 use atomos_wayland_protocols::input_method::client::zwp_input_method_manager_v2::ZwpInputMethodManagerV2;
 use atomos_wayland_protocols::input_method::client::zwp_input_method_v2::ZwpInputMethodV2;
@@ -135,7 +135,7 @@ fn method_of(world: &mut World, deactivated: Deactivated) -> Running {
     let (near, far) = UnixStream::pair().expect("a socket pair");
     world
         .session
-        .insert_client(near, Some(ClientRole::InputMethod))
+        .insert_shell_client(near, ShellRole::InputMethod)
         .expect("the input method served");
     started(far, deactivated)
 }
@@ -411,7 +411,7 @@ impl Hand {
             "the text input entered",
         );
         let keymap = world.told.keymap.clone().expect("the seat's keymap");
-        let mut guest = world.guest_in(Some(ClientRole::InputMethod));
+        let mut guest = world.shell(ShellRole::InputMethod);
         let (method, keyboard) = world.as_guest(&mut guest, |world| {
             let seat = world.bind("wl_seat", 1);
             let methods: ZwpInputMethodManagerV2 = world.bind("zwp_input_method_manager_v2", 1);
@@ -629,8 +629,10 @@ fn the_input_method_s_globals_are_shown_to_the_input_method_s_connection_alone()
         Vec::<String>::new(),
         "an ordinary client"
     );
-    let shell = world.guest_in(Some(ClientRole::ShellComponent));
-    assert_eq!(seen(&shell.told), Vec::<String>::new(), "a shell component");
-    let method = world.guest_in(Some(ClientRole::InputMethod));
+    for role in [ShellRole::Panel, ShellRole::Overview, ShellRole::Switcher] {
+        let shell = world.shell(role);
+        assert_eq!(seen(&shell.told), Vec::<String>::new(), "{role:?}");
+    }
+    let method = world.shell(ShellRole::InputMethod);
     assert_eq!(seen(&method.told), private, "the input method");
 }

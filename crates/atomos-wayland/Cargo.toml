@@ -9,6 +9,10 @@ rust-version.workspace = true
 description = "The Wayland protocol as the atomos compositor serves it: Smithay's protocol frontend, adopted and trimmed"
 
 [dependencies]
+# An activation token's 128 bits, from the one place atomos draws
+# randomness (Q-204, decision 0040): a token is a bearer's right to be
+# shown, which no other client may guess.
+atomos-cryptography = { workspace = true }
 atomos-error = { workspace = true }
 # The event loop the listening socket is a source of: its descriptor, and
 # the timer a refused connection pauses it for (decision 0149).
@@ -25,6 +29,9 @@ atomos-syscall-process = { workspace = true }
 # The protocols' server side, generated from their XML and checked in
 # (roadmap M22.74).
 atomos-wayland-protocols = { workspace = true, features = ["server"] }
+# An activation token written and read as hexadecimal digits, through the
+# one place bytes become hexadecimal (decision 0053).
+hex = { workspace = true }
 thiserror = { workspace = true }
 wayland-server = { workspace = true }
 
@@ -32,8 +39,9 @@ wayland-server = { workspace = true }
 # How long a test waits for the event loop: one of the named categories
 # (§5d rule 35).
 atomos-testkit = { workspace = true }
-# xdg-shell's, atomos_shell_v1's, text-input-v3's, and the input method's
-# and the virtual keyboard's client sides, for the tests' clients.
+# The client sides of xdg-shell, atomos_shell_v1, text-input-v3, the input
+# method, the virtual keyboard and the protocols the compositor serves
+# beyond them, for the tests' clients.
 atomos-wayland-protocols = { workspace = true, features = ["client"] }
 proptest = { workspace = true }
 tempfile = { workspace = true }
@@ -43,6 +51,11 @@ wayland-client = { workspace = true }
 # A German keymap with the desktop's compose key, as the compositor compiles
 # it: what fcitx5, the oracle of the input method, reads its keys by.
 xkbcommon = { workspace = true }
+
+[features]
+# The reference server and the wire driver the fuzz targets drive the
+# protocols with (`harness`): off in every program.
+harness = []
 
 [lints]
 workspace = true

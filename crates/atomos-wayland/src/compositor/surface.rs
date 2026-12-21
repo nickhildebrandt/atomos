@@ -218,8 +218,10 @@ where
                     );
                     return;
                 }
-                // A commit xdg-shell refuses ends the client with its error.
-                if crate::xdg::pre_commit(surface) {
+                // A commit a role's protocol refuses -- xdg-shell's,
+                // layer-shell's, the lock's, a viewport's -- ends the client
+                // with its error.
+                if crate::compositor::pre_commit(surface) {
                     commit(surface, |applied| state.commit(applied));
                 }
             }
@@ -230,6 +232,8 @@ where
 
     fn destroyed(state: &mut D, _client: ClientId, surface: &WlSurface, data: &SurfaceData) {
         data.alive.store(false, Ordering::Release);
+        // What the surface would have shown never will be.
+        crate::presentation::surface_destroyed(surface);
         let (parent, children) = {
             let mut inner = locked(&data.inner);
             let mut layers = std::mem::take(&mut inner.pending_stack);

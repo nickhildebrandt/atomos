@@ -22,8 +22,14 @@
 //! carries a file descriptor, which it borrows; where wayland-scanner gives
 //! every such enumeration one, and a hidden variant that cannot be made to
 //! hold it, which every `match` has to answer.
+//!
+//! An enumeration derives its `Debug` but where an argument of its messages
+//! is named as a secret and holds text or bytes -- xdg-activation's
+//! `token`, which lets whoever holds it take the focus: its `Debug` is
+//! written out, the argument withheld (CONTRIBUTING §5d rule 48, which the
+//! derived one would break).
 
-use proc_macro2::{Literal, TokenStream};
+use proc_macro2::{Ident, Literal, TokenStream};
 use quote::{format_ident, quote};
 
 use crate::documentation::{documented, outer};
@@ -32,6 +38,44 @@ use crate::naming::{camel, ident, snake, upper};
 use crate::protocol::{Argument, Interface, Kind, Message};
 use crate::scope::Scope;
 use crate::{Error, Side};
+
+/// The words that name a secret, as rule 48 of CONTRIBUTING §5d reads a
+/// name split at `_` (`atomos-conformance`'s `secrets`), in the singular
+/// or the plural.
+const SECRET_WORDS: &[&str] = &[
+    "authorization",
+    "passphrase",
+    "password",
+    "private",
+    "psk",
+    "secret",
+    "token",
+];
+
+/// The words that name a secret only as bytes and as the whole name, in the
+/// singular, as rule 48 reads them.
+const MATERIAL_WORDS: &[&str] = &["credential", "key"];
+
+/// The words that say a name holds no secret though a secret's word is in
+/// it, as rule 48 reads them.
+const CLEARING_WORDS: &[&str] = &["handle", "name", "no", "public", "reference"];
+
+/// Whether `argument` holds a secret as text or bytes by rule 48's words:
+/// one its message's `Debug` withholds.
+fn is_secret(argument: &Argument) -> bool {
+    if !matches!(argument.kind, Kind::String | Kind::Array) {
+        return false;
+    }
+    let words: Vec<&str> = argument.name.split('_').collect();
+    if words.iter().any(|word| CLEARING_WORDS.contains(word)) {
+        return false;
+    }
+    let names = |word: &str, secret: &str| word == secret || word.strip_suffix('s') == Some(secret);
+    words
+        .iter()
+        .any(|word| SECRET_WORDS.iter().any(|secret| names(word, secret)))
+        || (argument.kind == Kind::Array && MATERIAL_WORDS.contains(&argument.name.as_str()))
+}
 
 /// Which way a message goes, seen from the side whose code it is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -167,12 +211,15 @@ pub(crate) fn enumeration(
         }
         Direction::Sent => "What the client asks of the object.",
     });
+    let (derived, written) = debugging(scope.side, direction, &name, &elided, messages);
     Ok(quote! {
         #documentation
-        #[derive(Debug)]
+        #derived
         pub enum #name #lifetime {
             #(#variants,)*
         }
+
+        #written
 
         impl #name #elided {
             /// The message's opcode on the wire.
@@ -182,6 +229,86 @@ pub(crate) fn enumeration(
             }
         }
     })
+}
+
+/// How the enumeration `name` of `messages`, `elided` its lifetime where it
+/// has one, is debugged: its attribute and the impl after it -- derived, or
+/// written out where an argument is named as a secret.
+fn debugging(
+    side: Side,
+    direction: Direction,
+    name: &Ident,
+    elided: &TokenStream,
+    messages: &[Message],
+) -> (TokenStream, TokenStream) {
+    let withholds = messages.iter().any(|message| {
+        message
+            .arguments
+            .iter()
+            .any(|argument| has_field(side, direction, argument) && is_secret(argument))
+    });
+    if withholds {
+        (quote!(), debug(side, direction, name, elided, messages))
+    } else {
+        (quote!(#[derive(Debug)]), quote!())
+    }
+}
+
+/// The `Debug` of the enumeration `name` of `messages`, written out: each
+/// message as the derived one shows it, but an argument named as a secret,
+/// which it shows as `withheld`.
+fn debug(
+    side: Side,
+    direction: Direction,
+    name: &Ident,
+    elided: &TokenStream,
+    messages: &[Message],
+) -> TokenStream {
+    let arms = messages.iter().map(|message| {
+        let label = camel(&message.name);
+        let variant = ident(&label);
+        let fields: Vec<&Argument> = message
+            .arguments
+            .iter()
+            .filter(|argument| has_field(side, direction, argument))
+            .collect();
+        if fields.is_empty() {
+            return quote!(Self::#variant => formatter.write_str(#label));
+        }
+        let shown = fields
+            .iter()
+            .filter(|argument| !is_secret(argument))
+            .map(|argument| ident(&snake(&argument.name)));
+        let rest = if fields.iter().any(|argument| is_secret(argument)) {
+            quote!(..)
+        } else {
+            quote!()
+        };
+        let calls = fields.iter().map(|argument| {
+            let field = snake(&argument.name);
+            if is_secret(argument) {
+                quote!(.field(#field, &"withheld"))
+            } else {
+                let bound = ident(&field);
+                quote!(.field(#field, #bound))
+            }
+        });
+        quote! {
+            Self::#variant { #(#shown,)* #rest } => formatter
+                .debug_struct(#label)
+                #(#calls)*
+                .finish()
+        }
+    });
+    quote! {
+        impl std::fmt::Debug for #name #elided {
+            fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                match self {
+                    #(#arms,)*
+                }
+            }
+        }
+    }
 }
 
 /// Whether `argument` is a field of its message's variant: all are, but a
@@ -442,7 +569,7 @@ fn pattern(argument: &Argument, name: &proc_macro2::Ident) -> Vec<TokenStream> {
 fn conversion(
     scope: &Scope<'_>,
     argument: &Argument,
-    name: &proc_macro2::Ident,
+    name: &Ident,
     by: &str,
 ) -> Result<Option<TokenStream>, Error> {
     if argument.enumeration.is_some() {
@@ -595,7 +722,7 @@ fn written(
     scope: &Scope<'_>,
     object_trait: &TokenStream,
     argument: &Argument,
-    name: &proc_macro2::Ident,
+    name: &Ident,
     by: &str,
     child: &mut Option<TokenStream>,
 ) -> Result<Vec<TokenStream>, Error> {

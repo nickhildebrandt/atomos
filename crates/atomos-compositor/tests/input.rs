@@ -28,7 +28,6 @@ use atomos_wayland_protocols::xdg_shell::client::{
 use wayland_client::Proxy as _;
 use wayland_client::protocol::wl_compositor;
 use wayland_client::protocol::wl_surface::WlSurface;
-use wayland_server::Resource as _;
 
 use common::desktop::active;
 use common::devices::{FakeDevices, Queued};
@@ -36,7 +35,7 @@ use common::keyboard::de;
 use common::logind::{
     Bus, FakeLogind, Keeping, Say, libinput_seat, said_by_logind, seat, seat_with,
 };
-use common::world::{Window, World, id};
+use common::world::{Window, World, drawn, id, location};
 
 /// The kernel's key numbers the tests press.
 const KEY_ESC: u32 = 1;
@@ -116,27 +115,6 @@ fn is_keyboard(line: &str) -> bool {
     ["keyboard ", "key ", "modifiers "]
         .iter()
         .any(|start| line.starts_with(start))
-}
-
-/// Waits for a frame drawn after everything so far, by `surface`'s frame
-/// callback.
-fn drawn(world: &mut World, surface: &WlSurface) {
-    let frames = world.told.done.len();
-    let _frame = surface.frame(&world.handle(), ());
-    surface.commit();
-    world.until(|told| told.done.len() > frames, "a frame drawn");
-}
-
-/// The place of the window of `window`.
-fn location(world: &World, window: &Window) -> Option<(i32, i32)> {
-    world
-        .session
-        .desktop()
-        .windows()
-        .iter()
-        .find(|held| held.toplevel.wl_surface().id().protocol_id() == id(&window.surface))
-        .and_then(|held| held.location)
-        .map(|at| (at.x, at.y))
 }
 
 /// Three windows, shown in this order: a large red one, a middling green

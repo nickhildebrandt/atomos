@@ -2198,6 +2198,7 @@ dependencies = [
 name = "atomos-wayland"
 version = "0.1.0"
 dependencies = [
+ "atomos-cryptography",
  "atomos-error",
  "atomos-event-loop",
  "atomos-journal",
@@ -2205,6 +2206,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-testkit",
  "atomos-wayland-protocols",
+ "hex",
  "proptest",
  "tempfile",
  "thiserror",

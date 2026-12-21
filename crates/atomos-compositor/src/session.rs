@@ -45,17 +45,23 @@ use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction, Signals};
 use atomos_graphics::Renderer;
 use atomos_journal::Priority;
 use atomos_syscall_process::process::Signal;
+use atomos_wayland::access::{ClientAccess, SandboxIdentity, ShellRole};
 use atomos_wayland::clients::{self, Clients};
 use atomos_wayland::geometry::{Point, Size, Transform};
 use atomos_wayland::output::{Identity, Mode, Output, State};
+use atomos_wayland::presentation::{self, Presented, Refresh};
 use atomos_wayland::seat::KeymapFile;
+use atomos_wayland::security_context::{ContextAccepted, ContextListenerSource};
 use atomos_wayland::socket::{Accepted, ListeningSocketSource};
+use atomos_wayland_protocols::presentation_time::server::wp_presentation_feedback::{
+    Kind, WpPresentationFeedback,
+};
 use atomos_wayland_protocols::wayland::server::wl_callback::WlCallback;
 use wayland_server::Display;
 
 use crate::capture::{self, Asked, FLASH_US, Flash, Picture};
 use crate::cursor;
-use crate::desktop::{ClientRole, ClientState, Desktop};
+use crate::desktop::Desktop;
 use crate::frame_clock::{FrameClock, Presentation, Target};
 use crate::input::keyboard::{Keyboard, Leds};
 use crate::input::libinput::Context;
@@ -64,6 +70,16 @@ use crate::kms;
 use crate::logind::{self, Change, Logind, Pausing};
 use crate::shell::{self, supervisor::Started, supervisor::Supervisor};
 use crate::time::{callback_time, now_us};
+
+/// A page flip completed: when, in microseconds of `CLOCK_MONOTONIC`, and
+/// the output's vertical retrace counter at it, as the kernel's event says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Flip {
+    /// When the frame turned into light.
+    pub time_us: i64,
+    /// The output's vertical retrace counter at that time.
+    pub sequence: u64,
+}
 
 /// What a session draws on: the headless screen
 /// ([`crate::headless::Headless`]) or a monitor ([`crate::kms::Kms`]).
@@ -99,13 +115,12 @@ pub trait Screen: Debug {
         false
     }
 
-    /// The times of the flips completed since the last call, in
-    /// microseconds.
+    /// The flips completed since the last call.
     ///
     /// # Errors
     ///
     /// When the device's events cannot be read.
-    fn flips(&mut self) -> Result<Vec<i64>, Error> {
+    fn flips(&mut self) -> Result<Vec<Flip>, Error> {
         Ok(Vec::new())
     }
 
@@ -173,9 +188,16 @@ pub enum Error {
 #[derive(Debug)]
 struct Waiting {
     callbacks: Vec<WlCallback>,
+    /// The presentation feedback of the surfaces the frame shows.
+    feedback: Vec<WpPresentationFeedback>,
     at_us: Option<i64>,
+    /// The retrace counter of the flip that showed it, where a flip did:
+    /// a time a flip said is the hardware's, not a prediction.
+    sequence: Option<u64>,
     ready_us: i64,
     drew: bool,
+    /// Whether a lock waited for this frame to be shown.
+    locking: bool,
 }
 
 /// The seat a session on a screen has: its session in logind, and the
@@ -243,7 +265,7 @@ pub struct Session<S> {
     stopping: bool,
     in_front: bool,
     leds: Leds,
-    shell: Option<Supervisor<&'static str>>,
+    shell: Option<Supervisor<ShellRole>>,
     /// The pidfds of the shell's components started since the loop last
     /// took them ([`turn`]), each to be watched until it becomes readable.
     started_components: Vec<Rc<OwnedFd>>,
@@ -401,12 +423,9 @@ impl<S: Screen> Session<S> {
 
     /// Starts the shell's components ([`shell::COMPONENTS`]) from
     /// `program`, at `now_us`, and keeps them running from here on: the
-    /// near end of each socket a component is handed is served as a
-    /// client, as an accepted one is, and its pidfd is watched from the
-    /// next [`turn`]. Each socket is served in the role
-    /// [`ClientRole::ShellComponent`], which the shell's own global is to be
-    /// shown by (R22.34): what a client may bind is decided by how it was
-    /// connected, never by what it says.
+    /// near end of each socket a component is handed is served as a client
+    /// of its role ([`Session::insert_shell_client`]), and its pidfd is
+    /// watched from the next [`turn`].
     pub fn start_shell(&mut self, program: &Path, now_us: i64) {
         let mut shell = Supervisor::new(program, &shell::COMPONENTS, std::env::vars_os());
         let mut started = Vec::new();
@@ -415,13 +434,14 @@ impl<S: Screen> Session<S> {
         self.serve_components(started);
     }
 
-    /// Serves the sockets of the components `started`, and keeps their
-    /// pidfds for the loop to watch.
-    fn serve_components(&mut self, started: Vec<Started<&'static str>>) {
+    /// Serves the sockets of the components `started`, each as a client of
+    /// its component's role, and keeps their pidfds for the loop to watch.
+    fn serve_components(&mut self, started: Vec<Started<ShellRole>>) {
         for component in started {
             self.started_components.push(component.process);
+            let role = component.role;
             for stream in component.sockets {
-                self.serve(stream, Some(ClientRole::ShellComponent));
+                self.accept_as(Accepted::Client(stream), || ClientAccess::shell(role));
             }
         }
     }
@@ -433,46 +453,93 @@ impl<S: Screen> Session<S> {
         }
     }
 
-    /// Serves the client at the far end of `stream` in `role`, where the
-    /// compositor connected it for a program it started in one, or as an
-    /// ordinary client. Only a client in its role sees that role's globals
-    /// (desktop-quality SE-17): the input method's and the virtual
-    /// keyboard's for [`ClientRole::InputMethod`].
+    /// Serves a client of the public socket: it sees the public globals
+    /// alone (`atomos_wayland::access`).
     ///
     /// # Errors
     ///
     /// When the stream cannot be duplicated or made non-blocking.
-    pub fn insert_client(
-        &mut self,
-        stream: UnixStream,
-        role: Option<ClientRole>,
-    ) -> io::Result<()> {
-        self.clients.insert(
-            &mut self.display.handle(),
-            stream,
-            Arc::new(ClientState { role }),
-        )?;
-        Ok(())
+    pub fn insert_client(&mut self, stream: UnixStream) -> io::Result<()> {
+        self.insert(stream, ClientAccess::public())
     }
 
-    /// Serves `stream` in `role`, or says why it could not be.
-    fn serve(&mut self, stream: UnixStream, role: Option<ClientRole>) {
-        if let Err(error) = self.insert_client(stream, role) {
-            self.said.push((
-                Priority::Warning,
-                format!(
-                    "a client could not be served: {}",
-                    atomos_error::said(&error)
-                ),
-            ));
-        }
+    /// Serves a program the compositor started in `role` on `stream`, one
+    /// end of a socket pair the compositor made and whose other end only
+    /// that program holds (rules R22.34): a component of the shell, or the
+    /// input method. It sees the privileged globals its role is given
+    /// (desktop-quality SE-17), and no other client ever can. A program may
+    /// hold more than one such connection.
+    ///
+    /// # Errors
+    ///
+    /// When the stream cannot be duplicated or made non-blocking.
+    pub fn insert_shell_client(&mut self, stream: UnixStream, role: ShellRole) -> io::Result<()> {
+        self.insert(stream, ClientAccess::shell(role))
+    }
+
+    /// Serves `stream` as a client of `access`, dispatched on its own
+    /// (`atomos_wayland::clients`).
+    fn insert(&mut self, stream: UnixStream, access: ClientAccess) -> io::Result<()> {
+        self.clients
+            .insert(&mut self.display.handle(), stream, Arc::new(access))?;
+        Ok(())
     }
 
     /// Takes what the listening socket brought: a client to serve, or a
     /// line about accepting to say.
     pub fn accept(&mut self, accepted: Accepted) {
+        self.accept_as(accepted, ClientAccess::public);
+    }
+
+    /// Hands each socket a sandbox made since the last turn to `listen`,
+    /// which adds it to the loop. A socket `listen` refuses -- epoll's
+    /// watches used up, or no memory -- is closed and said: one sandbox's
+    /// socket never ends the session, nor keeps the others from being
+    /// listened on.
+    pub fn listen_on_sandboxes(
+        &mut self,
+        mut listen: impl FnMut(ContextListenerSource) -> Result<(), atomos_event_loop::Error>,
+    ) {
+        for context in self.desktop.take_security_contexts() {
+            let source = ContextListenerSource::new(context);
+            let app = source
+                .identity()
+                .app_id
+                .clone()
+                .unwrap_or_else(|| String::from("an unnamed app"));
+            if let Err(error) = listen(source) {
+                self.said.push((
+                    Priority::Warning,
+                    format!(
+                        "the sandbox's socket of {app} is given up, as the loop refused it: {}",
+                        atomos_error::said(&error)
+                    ),
+                ));
+            }
+        }
+    }
+
+    /// Takes what a sandbox's socket brought: a client to serve as that
+    /// sandbox's app, with `identity`, or a line to say.
+    pub fn accept_sandboxed(&mut self, accepted: Accepted, identity: SandboxIdentity) {
+        self.accept_as(accepted, || ClientAccess::sandboxed(identity));
+    }
+
+    /// What a socket brought, a client served with the access `access`
+    /// makes.
+    fn accept_as(&mut self, accepted: Accepted, access: impl FnOnce() -> ClientAccess) {
         match accepted {
-            Accepted::Client(stream) => self.serve(stream, None),
+            Accepted::Client(stream) => {
+                if let Err(error) = self.insert(stream, access()) {
+                    self.said.push((
+                        Priority::Warning,
+                        format!(
+                            "a client could not be served: {}",
+                            atomos_error::said(&error)
+                        ),
+                    ));
+                }
+            }
             Accepted::Resumed(said)
             | Accepted::Refused {
                 said: Some(said), ..
@@ -784,13 +851,14 @@ impl<S: Screen> Session<S> {
     ///
     /// When the device's events cannot be read or a frame fails to draw.
     pub fn flipped(&mut self, now_us: i64) -> Result<(), Error> {
-        for flip_us in self.screen.flips()? {
+        for flip in self.screen.flips()? {
             if let Some(waiting) = self
                 .waiting
                 .iter_mut()
                 .find(|waiting| waiting.drew && waiting.at_us.is_none())
             {
-                waiting.at_us = Some(flip_us.min(now_us));
+                waiting.at_us = Some(flip.time_us.min(now_us));
+                waiting.sequence = Some(flip.sequence);
             }
         }
         self.advance(now_us)
@@ -798,6 +866,8 @@ impl<S: Screen> Session<S> {
 
     fn frame(&mut self, target: Target, now_us: i64) -> Result<(), Error> {
         let callbacks = self.desktop.take_callbacks();
+        let feedback = self.desktop.take_feedback();
+        let locking = self.desktop.awaits_lock_frame();
         let interval_us = self.clock.refresh_interval_us();
         // Animations and a capture's flash are drawn as they show when this
         // frame is presented.
@@ -814,9 +884,12 @@ impl<S: Screen> Session<S> {
             self.clock.notify_discarded(now_us);
             self.waiting.push_back(Waiting {
                 callbacks,
+                feedback,
                 at_us: Some(presented_us),
+                sequence: None,
                 ready_us: 0,
                 drew: false,
+                locking: false,
             });
             return Ok(());
         }
@@ -830,11 +903,16 @@ impl<S: Screen> Session<S> {
                 // until then.
                 self.screen.set_active(false);
                 self.clock.notify_discarded(now_us);
+                // Nothing of the frame is shown: its content never was.
+                atomos_wayland::presentation::discarded(feedback);
                 self.waiting.push_back(Waiting {
                     callbacks,
+                    feedback: Vec::new(),
                     at_us: None,
+                    sequence: None,
                     ready_us: 0,
                     drew: false,
+                    locking: false,
                 });
                 self.said.push((
                     Priority::Notice,
@@ -849,9 +927,12 @@ impl<S: Screen> Session<S> {
         self.render_us = Some(done_us - started_us);
         self.waiting.push_back(Waiting {
             callbacks,
+            feedback,
             at_us,
+            sequence: None,
             ready_us: done_us,
             drew: true,
+            locking,
         });
         Ok(())
     }
@@ -861,6 +942,27 @@ impl<S: Screen> Session<S> {
         let time = callback_time(at_us);
         for callback in waiting.callbacks {
             callback.done(time);
+        }
+        let interval_ns = self.clock.refresh_interval_us().saturating_mul(1000);
+        presentation::presented(
+            waiting.feedback,
+            Some(self.desktop.output()),
+            &Presented {
+                time: Duration::from_micros(u64::try_from(at_us).unwrap_or(0)),
+                refresh: u32::try_from(interval_ns).map_or(Refresh::Unknown, Refresh::Fixed),
+                sequence: waiting.sequence.unwrap_or(0),
+                // A time a page flip's event said is the kernel's, taken
+                // at the retrace the flip completed in; any other is the
+                // frame clock's prediction.
+                flags: if waiting.sequence.is_some() {
+                    Kind::VSYNC | Kind::HW_CLOCK | Kind::HW_COMPLETION
+                } else {
+                    Kind::empty()
+                },
+            },
+        );
+        if waiting.locking && waiting.drew {
+            self.desktop.lock_frame_presented();
         }
         if waiting.drew {
             self.clock.notify_presented(
@@ -954,13 +1056,33 @@ pub fn watch_seat<S: Screen + 'static>(
     Ok(())
 }
 
+/// Adds a source to the loop of `handle` for each socket a sandbox made
+/// since the last turn: each client it accepts is served sandboxed, with
+/// the app's identity, until the sandbox hangs the socket up. A socket the
+/// loop refuses is given up and said ([`Session::listen_on_sandboxes`]).
+pub fn listen_on_sandboxes<S: Screen + 'static>(
+    handle: &LoopHandle<Session<S>>,
+    session: &mut Session<S>,
+) {
+    session.listen_on_sandboxes(|source| {
+        handle
+            .insert_source(
+                source,
+                |(accepted, identity): ContextAccepted, session: &mut Session<S>| {
+                    session.accept_sandboxed(accepted, identity);
+                },
+            )
+            .map(drop)
+    });
+}
+
 /// One turn of the loop: waits for a source or the session's next
 /// deadline, at most `longest`, then does what is due.
 ///
 /// # Errors
 ///
 /// When the loop or a frame fails.
-pub fn turn<S: Screen>(
+pub fn turn<S: Screen + 'static>(
     event_loop: &mut EventLoop<Session<S>>,
     session: &mut Session<S>,
     longest: Duration,
@@ -982,6 +1104,7 @@ pub fn turn<S: Screen>(
         Duration::from_micros(u64::try_from(deadline.saturating_sub(now)).unwrap_or(0)).min(longest)
     });
     event_loop.dispatch(Some(wait), session)?;
+    listen_on_sandboxes(&event_loop.handle(), session);
     // Whatever was asked of logind in the turn may have read its signals
     // with the answer.
     session.read_logind(now_us()?)?;

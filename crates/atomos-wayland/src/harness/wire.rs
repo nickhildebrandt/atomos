@@ -1,0 +1,686 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The client's side of a fuzz input: requests written on the wire as a
+//! client of libwayland writes them, each read from the input.
+//!
+//! The input is a sequence of records. A record's first byte picks what
+//! happens:
+//!
+//! - **A request**, for a byte below [`ACT_BASE`]: the byte picks one of
+//!   the objects the client holds, the next byte one of the requests its
+//!   interface has at the object's version, and the arguments follow, each
+//!   read as its type in the signature says (`Driver::argument`). A
+//!   `new_id` is the client's next id, and the object is held with the
+//!   interface the request makes; a destructor lets the object go.
+//! - **An act of the compositor**, for a byte from [`ACT_BASE`] on:
+//!   [`Harness::act`] with the [`Act`] the byte picks.
+//!
+//! After each record the display dispatches the client and flushes, and
+//! whatever the client was sent is read and dropped, descriptors closed. A
+//! run ends where the input does, or where the client was ended.
+//!
+//! The objects a run starts with are the display, its registry, and each
+//! global the target asks for, bound at the version the compositor serves.
+//! Objects of `wl_display` and `wl_registry` are never picked: their
+//! requests are the backend's.
+
+use std::io::ErrorKind;
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use std::os::linux::net::SocketAddrExt as _;
+use std::os::unix::net::{SocketAddr, UnixListener, UnixStream};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use atomos_syscall::fs::MemfdFlags;
+use atomos_syscall::net::{RecvFlags, SendFlags, recvmsg, sendmsg};
+use wayland_server::backend::protocol::{AllowNull, ArgumentType, Interface};
+use wayland_server::{Client, Display};
+
+use crate::access::{Access, ClientAccess};
+use crate::harness::{Act, Harness};
+
+/// The first record byte that is an act rather than a request.
+pub const ACT_BASE: u8 = 0xF0;
+
+/// Bytes of a message's header: the object's id, then its size and opcode.
+const HEADER: usize = 8;
+
+/// The longest message the backend reads, as libwayland bounds it.
+const MESSAGE_BYTES: usize = 4096;
+
+/// The longest string or array an argument is read as: a few of them fill
+/// a message.
+const ARGUMENT_BYTES: usize = 300;
+
+/// Every global the reference compositor serves, by its interface.
+#[must_use]
+pub fn globals() -> Vec<&'static Interface> {
+    use atomos_wayland_protocols::wayland::server::{
+        wl_compositor::WlCompositor, wl_data_device_manager::WlDataDeviceManager,
+        wl_output::WlOutput, wl_seat::WlSeat, wl_shm::WlShm, wl_subcompositor::WlSubcompositor,
+    };
+    use atomos_wayland_protocols::xdg_shell::server::xdg_wm_base::XdgWmBase;
+    use wayland_server::Resource as _;
+    vec![
+        WlCompositor::interface(),
+        WlSubcompositor::interface(),
+        WlShm::interface(),
+        WlOutput::interface(),
+        WlSeat::interface(),
+        WlDataDeviceManager::interface(),
+        XdgWmBase::interface(),
+        atomos_wayland_protocols::xdg_activation::server::xdg_activation_v1::XdgActivationV1::interface(),
+        atomos_wayland_protocols::ext_session_lock::server::ext_session_lock_manager_v1::ExtSessionLockManagerV1::interface(),
+        atomos_wayland_protocols::security_context::server::wp_security_context_manager_v1::WpSecurityContextManagerV1::interface(),
+        atomos_wayland_protocols::presentation_time::server::wp_presentation::WpPresentation::interface(),
+        atomos_wayland_protocols::viewporter::server::wp_viewporter::WpViewporter::interface(),
+        atomos_wayland_protocols::fractional_scale::server::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1::interface(),
+        atomos_wayland_protocols::wlr_layer_shell::server::zwlr_layer_shell_v1::ZwlrLayerShellV1::interface(),
+    ]
+}
+
+/// What a run ended with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Ending {
+    /// The input was read to its end with the client still connected.
+    Served,
+    /// The compositor ended the client: the interface named and the code
+    /// posted, or no protocol error where it only disconnected it.
+    Ended(Option<(String, u32)>),
+}
+
+/// An object the client holds: its id, interface and version.
+#[derive(Debug, Clone, Copy)]
+struct Held {
+    id: u32,
+    interface: &'static Interface,
+    version: u32,
+}
+
+/// A client speaking to a [`Harness`] over a socket pair, its requests
+/// read from an input.
+#[derive(Debug)]
+pub struct Driver {
+    display: Display<Harness>,
+    harness: Harness,
+    access: Arc<ClientAccess>,
+    client: Client,
+    socket: UnixStream,
+    /// A second client, which only asks whether it is served.
+    neighbour: UnixStream,
+    objects: Vec<Held>,
+    next_id: u32,
+    /// The globals the run binds.
+    bound: Vec<&'static Interface>,
+}
+
+/// One message, as it is framed on the wire, and the descriptors that go
+/// with it.
+struct Message {
+    words: Vec<u8>,
+    descriptors: Vec<OwnedFd>,
+}
+
+/// A record's bytes, read from the front; what is missing reads as nought.
+struct Bytes<'a> {
+    data: &'a [u8],
+}
+
+impl Bytes<'_> {
+    fn byte(&mut self) -> u8 {
+        match self.data.split_first() {
+            Some((first, rest)) => {
+                self.data = rest;
+                *first
+            }
+            None => 0,
+        }
+    }
+
+    fn word(&mut self) -> u32 {
+        u32::from_le_bytes([self.byte(), self.byte(), self.byte(), self.byte()])
+    }
+
+    fn take(&mut self, length: usize) -> &[u8] {
+        let (taken, rest) = self.data.split_at(length.min(self.data.len()));
+        self.data = rest;
+        taken
+    }
+
+    const fn is_empty(&self) -> bool {
+        self.data.is_empty()
+    }
+}
+
+/// An abstract socket's name, new for each listening socket a run makes.
+fn listener_name() -> String {
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    format!(
+        "atomos-wayland-harness-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    )
+}
+
+impl Driver {
+    /// A display with the reference compositor, and a client of `access`
+    /// that bound each global named in `globals` -- by its interface's name,
+    /// one of [`globals`] -- that the compositor lets it see.
+    ///
+    /// # Errors
+    ///
+    /// Where the display, its sockets or its seat's keymap cannot be made:
+    /// resources the kernel refuses, which no input changes.
+    pub fn new(access: Access, globals: &[&str]) -> std::io::Result<Self> {
+        let display = Display::<Harness>::new().map_err(std::io::Error::other)?;
+        let harness = Harness::new(&display.handle())?;
+        let (theirs, ours) = UnixStream::pair()?;
+        ours.set_nonblocking(true)?;
+        let access = Arc::new(ClientAccess::new(access));
+        let client = display.handle().insert_client(theirs, access.clone())?;
+        let (neighbours, neighbour) = UnixStream::pair()?;
+        neighbour.set_nonblocking(true)?;
+        let _neighbour = display
+            .handle()
+            .insert_client(neighbours, Arc::new(ClientAccess::public()))?;
+        let mut driver = Self {
+            display,
+            harness,
+            access,
+            client,
+            socket: ours,
+            neighbour,
+            objects: Vec::new(),
+            next_id: 3,
+            bound: self::globals()
+                .into_iter()
+                .filter(|global| globals.contains(&global.name))
+                .collect(),
+        };
+        driver.bind_globals();
+        Ok(driver)
+    }
+
+    /// The compositor.
+    #[must_use]
+    pub const fn harness(&self) -> &Harness {
+        &self.harness
+    }
+
+    /// The client as the display holds it.
+    #[must_use]
+    pub const fn client(&self) -> &Client {
+        &self.client
+    }
+
+    /// The registry asked for, its globals read, and each the target wants
+    /// bound.
+    fn bind_globals(&mut self) {
+        // wl_display.get_registry, the registry's id 2; its globals are
+        // read before anything else drains the socket.
+        let _ = sendmsg(
+            &self.socket,
+            &frame(1, 1, &2u32.to_ne_bytes()),
+            &[],
+            SendFlags::DONTWAIT | SendFlags::NOSIGNAL,
+        );
+        let _ = self.display.dispatch_clients(&mut self.harness);
+        let _ = self.display.flush_clients();
+        let announced = self.read_globals();
+        for interface in self.bound.clone() {
+            let Some((name, version)) = announced
+                .iter()
+                .find(|(_, named, _)| named == interface.name)
+                .map(|(name, _, version)| (*name, (*version).min(interface.version)))
+            else {
+                continue;
+            };
+            let id = self.next_id;
+            self.next_id += 1;
+            let mut body = name.to_ne_bytes().to_vec();
+            push_string(&mut body, interface.name.as_bytes());
+            body.extend_from_slice(&version.to_ne_bytes());
+            body.extend_from_slice(&id.to_ne_bytes());
+            self.send(Message {
+                words: frame(2, 0, &body),
+                descriptors: Vec::new(),
+            });
+            self.objects.push(Held {
+                id,
+                interface,
+                version,
+            });
+        }
+    }
+
+    /// Each `wl_registry.global` the client was sent: name, interface and
+    /// version.
+    fn read_globals(&mut self) -> Vec<(u32, String, u32)> {
+        let mut bytes = Vec::new();
+        let mut buffer = [0u8; 4096];
+        loop {
+            match recvmsg(&self.socket, &mut buffer, RecvFlags::DONTWAIT) {
+                Ok(received) if received.length > 0 => {
+                    bytes.extend_from_slice(&buffer[..received.length]);
+                }
+                _ => break,
+            }
+        }
+        let mut globals = Vec::new();
+        let mut at = 0;
+        while bytes.len() >= at + HEADER {
+            let word = |offset: usize| {
+                u32::from_ne_bytes([
+                    bytes[offset],
+                    bytes[offset + 1],
+                    bytes[offset + 2],
+                    bytes[offset + 3],
+                ])
+            };
+            let (object, sized) = (word(at), word(at + 4));
+            let size = (sized >> 16) as usize;
+            if size < HEADER || bytes.len() < at + size {
+                break;
+            }
+            if object == 2 && sized.trailing_zeros() >= 16 && size >= HEADER + 12 {
+                let name = word(at + 8);
+                let length = word(at + 12) as usize;
+                let text_at = at + 16;
+                let padded = length.div_ceil(4) * 4;
+                if length > 0 && text_at + padded + 4 <= at + size {
+                    let text = &bytes[text_at..text_at + length - 1];
+                    let version = word(text_at + padded);
+                    globals.push((name, String::from_utf8_lossy(text).into_owned(), version));
+                }
+            }
+            at += size;
+        }
+        globals
+    }
+
+    /// Every record of `input` played, until the input ends or the client
+    /// is ended.
+    pub fn run(&mut self, input: &[u8]) -> Ending {
+        let mut bytes = Bytes { data: input };
+        while !bytes.is_empty() {
+            if self.access.is_disconnected() {
+                break;
+            }
+            let pick = bytes.byte();
+            if pick >= ACT_BASE {
+                let act = Act::ALL[usize::from(pick - ACT_BASE) % Act::ALL.len()];
+                self.harness.act(act);
+                self.pump();
+                continue;
+            }
+            if let Some(message) = self.request(pick, &mut bytes) {
+                self.send(message);
+            }
+        }
+        self.ending()
+    }
+
+    /// Whether the display still serves a second client, whatever the
+    /// first did: it asks `wl_display.sync` and is answered `done`.
+    #[must_use]
+    pub fn is_still_serving(&mut self) -> bool {
+        // wl_display.sync, the callback's id 2.
+        let sent = sendmsg(
+            &self.neighbour,
+            &frame(1, 0, &2u32.to_ne_bytes()),
+            &[],
+            SendFlags::DONTWAIT | SendFlags::NOSIGNAL,
+        );
+        let _ = self.display.dispatch_clients(&mut self.harness);
+        let _ = self.display.flush_clients();
+        let mut buffer = [0u8; 64];
+        let answered = recvmsg(&self.neighbour, &mut buffer, RecvFlags::DONTWAIT)
+            .is_ok_and(|received| received.length >= HEADER && buffer[..4] == 2u32.to_ne_bytes());
+        sent.is_ok() && answered
+    }
+
+    /// What the run ended with, so far.
+    #[must_use]
+    pub fn ending(&self) -> Ending {
+        if !self.access.is_disconnected() {
+            return Ending::Served;
+        }
+        Ending::Ended(
+            self.access
+                .protocol_error()
+                .map(|error| (error.object_interface, error.code)),
+        )
+    }
+
+    /// The request a record names, framed; `None` where the client holds no
+    /// object with a request.
+    fn request(&mut self, pick: u8, bytes: &mut Bytes<'_>) -> Option<Message> {
+        if self.objects.is_empty() {
+            return None;
+        }
+        let held = self.objects[usize::from(pick) % self.objects.len()];
+        let requests: Vec<usize> = held
+            .interface
+            .requests
+            .iter()
+            .enumerate()
+            .filter(|(_, request)| request.since <= held.version)
+            .map(|(opcode, _)| opcode)
+            .collect();
+        if requests.is_empty() {
+            return None;
+        }
+        let opcode = requests[usize::from(bytes.byte()) % requests.len()];
+        let request = &held.interface.requests[opcode];
+        let mut body = Vec::new();
+        let mut descriptors = Vec::new();
+        for argument in request.signature {
+            match argument {
+                ArgumentType::NewId => {
+                    let id = self.next_id;
+                    self.next_id += 1;
+                    body.extend_from_slice(&id.to_ne_bytes());
+                    if let Some(interface) = request.child_interface {
+                        self.objects.push(Held {
+                            id,
+                            interface,
+                            version: held.version.min(interface.version),
+                        });
+                    }
+                }
+                ArgumentType::Fd => descriptors.extend(descriptor(bytes.byte())),
+                _ => self.argument(*argument, bytes, &mut body),
+            }
+        }
+        if request.is_destructor {
+            self.objects.retain(|other| other.id != held.id);
+        }
+        let words = frame(held.id, opcode, &body);
+        (words.len() <= MESSAGE_BYTES).then_some(Message { words, descriptors })
+    }
+
+    /// One argument of type `argument` read from the record and written
+    /// into `body`:
+    ///
+    /// - an `int` or a `fixed`: four bytes;
+    /// - a `uint`: a byte, then for an even one four bytes as they are,
+    ///   for an odd one the compositor's latest serial -- so that an
+    ///   acknowledgement or a grab can name the serial it was sent;
+    /// - an object: a byte, nought for null where null is allowed (the
+    ///   first object otherwise), else one of the objects the client holds;
+    /// - a string: a byte for its length, 255 for null where null is
+    ///   allowed, then the bytes;
+    /// - an array: a byte for its length, then the bytes.
+    fn argument(&self, argument: ArgumentType, bytes: &mut Bytes<'_>, body: &mut Vec<u8>) {
+        match argument {
+            ArgumentType::Int | ArgumentType::Fixed => {
+                body.extend_from_slice(&bytes.word().to_ne_bytes());
+            }
+            ArgumentType::Uint => {
+                let value = if bytes.byte().is_multiple_of(2) {
+                    bytes.word()
+                } else {
+                    u32::from(self.harness.serials.latest())
+                };
+                body.extend_from_slice(&value.to_ne_bytes());
+            }
+            ArgumentType::Object(nullable) => {
+                let pick = bytes.byte();
+                let id = if self.objects.is_empty() || (pick == 0 && nullable == AllowNull::Yes) {
+                    0
+                } else {
+                    self.objects[usize::from(pick) % self.objects.len()].id
+                };
+                body.extend_from_slice(&id.to_ne_bytes());
+            }
+            ArgumentType::Str(nullable) => {
+                let length = bytes.byte();
+                if length == u8::MAX && nullable == AllowNull::Yes {
+                    body.extend_from_slice(&0u32.to_ne_bytes());
+                } else {
+                    let text = bytes.take(usize::from(length).min(ARGUMENT_BYTES));
+                    push_string(body, text);
+                }
+            }
+            ArgumentType::Array => {
+                let length = usize::from(bytes.byte()).min(ARGUMENT_BYTES);
+                let array = bytes.take(length);
+                push_array(body, array);
+            }
+            // Read by the caller: a new id is the client's next, a
+            // descriptor one of the harness's own.
+            ArgumentType::NewId | ArgumentType::Fd => {}
+        }
+    }
+
+    /// `message` sent, the display dispatched and flushed, and what came
+    /// back read.
+    fn send(&mut self, message: Message) {
+        let borrowed: Vec<BorrowedFd<'_>> = message.descriptors.iter().map(AsFd::as_fd).collect();
+        // A client already ended cannot be written to; that is the run's
+        // end, which the caller sees.
+        let _ = sendmsg(
+            &self.socket,
+            &message.words,
+            &borrowed,
+            SendFlags::DONTWAIT | SendFlags::NOSIGNAL,
+        );
+        drop(message);
+        self.pump();
+    }
+
+    /// The display dispatched and flushed, and what the client was sent
+    /// read and dropped.
+    fn pump(&mut self) {
+        // A dispatch error is the backend's own about a client it ended,
+        // which `ending` reads.
+        let _ = self.display.dispatch_clients(&mut self.harness);
+        let _ = self.display.flush_clients();
+        let mut buffer = [0u8; 4096];
+        loop {
+            match recvmsg(&self.socket, &mut buffer, RecvFlags::DONTWAIT) {
+                Ok(received) if received.length > 0 => {}
+                Err(error) if error.kind() == ErrorKind::Interrupted => {}
+                Ok(_) | Err(_) => break,
+            }
+        }
+    }
+}
+
+/// A message to object `id`: its header, then `body`.
+fn frame(id: u32, opcode: usize, body: &[u8]) -> Vec<u8> {
+    let size = HEADER + body.len();
+    let mut words = Vec::with_capacity(size);
+    words.extend_from_slice(&id.to_ne_bytes());
+    let sized = (u32::try_from(size).unwrap_or(u32::MAX) << 16)
+        | u32::try_from(opcode).unwrap_or(0) & 0xFFFF;
+    words.extend_from_slice(&sized.to_ne_bytes());
+    words.extend_from_slice(body);
+    words
+}
+
+/// A string as the wire writes it: its length with the NUL, the bytes, the
+/// NUL, and padding to four bytes.
+fn push_string(body: &mut Vec<u8>, text: &[u8]) {
+    let length = u32::try_from(text.len() + 1).unwrap_or(u32::MAX);
+    body.extend_from_slice(&length.to_ne_bytes());
+    body.extend_from_slice(text);
+    body.push(0);
+    while !body.len().is_multiple_of(4) {
+        body.push(0);
+    }
+}
+
+/// An array as the wire writes it: its length, the bytes, and padding.
+fn push_array(body: &mut Vec<u8>, array: &[u8]) {
+    let length = u32::try_from(array.len()).unwrap_or(u32::MAX);
+    body.extend_from_slice(&length.to_ne_bytes());
+    body.extend_from_slice(array);
+    while !body.len().is_multiple_of(4) {
+        body.push(0);
+    }
+}
+
+/// A descriptor of the kind `pick` names: a memfd of a page, a listening
+/// Unix socket, the read end of a pipe, or one end of a socket pair --
+/// each kind a request of the crate's protocols takes, or refuses.
+fn descriptor(pick: u8) -> Option<OwnedFd> {
+    match pick % 4 {
+        0 => {
+            let memory = atomos_syscall::fs::memfd_create(
+                "atomos-wayland-harness",
+                MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING,
+            )
+            .ok()?;
+            let file = std::fs::File::from(memory);
+            file.set_len(4096).ok()?;
+            Some(OwnedFd::from(file))
+        }
+        1 => {
+            let address = SocketAddr::from_abstract_name(listener_name()).ok()?;
+            UnixListener::bind_addr(&address).ok().map(OwnedFd::from)
+        }
+        2 => std::io::pipe()
+            .ok()
+            .map(|(reader, _writer)| OwnedFd::from(reader)),
+        _ => UnixStream::pair()
+            .ok()
+            .map(|(one, _other)| OwnedFd::from(one)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ACT_BASE, Driver, Ending};
+    use crate::access::Access;
+
+    /// A window made, committed, configured and its configure
+    /// acknowledged: the objects are, in the order the client holds them,
+    /// the compositor (0), the shell (1), the surface (2), its
+    /// `xdg_surface` (3) and its window (4).
+    const WINDOW: [u8; 13] = [
+        0, 0, // wl_compositor.create_surface
+        1, 2, 2, // xdg_wm_base.get_xdg_surface on the surface
+        3, 1, // xdg_surface.get_toplevel
+        2, 6,        // wl_surface.commit
+        ACT_BASE, // the compositor configures
+        3, 4, 1, // xdg_surface.ack_configure of the latest serial
+    ];
+
+    /// `drive_xdg_activation`'s crash of 2026-12-21: a run that binds the
+    /// seat, after which the dropped harness kept the seat's state -- and its
+    /// keymap's memfd -- alive, one descriptor a run, until AFL's loop ran
+    /// out of them.
+    #[test]
+    fn a_dropped_harness_frees_its_seat_and_the_keymap_s_descriptor() {
+        let mut driver = Driver::new(
+            Access::Public,
+            &["wl_compositor", "wl_seat", "xdg_activation_v1"],
+        )
+        .expect("the harness");
+        let _ending = driver.run(&[0x02, 0x01, 0x80, 0x03, 0x03, 0x10, 0x00]);
+        let seat = driver.harness().seat.shared();
+        assert!(seat.upgrade().is_some());
+        drop(driver);
+        assert!(seat.upgrade().is_none(), "the seat outlived its harness");
+    }
+
+    fn driver() -> Driver {
+        Driver::new(Access::Public, &["wl_compositor", "xdg_wm_base"]).expect("the harness")
+    }
+
+    #[test]
+    fn a_well_behaved_window_is_served() {
+        let mut driver = driver();
+        assert_eq!(driver.run(&WINDOW), Ending::Served);
+        assert_eq!(driver.harness().toplevels.len(), 1);
+        assert!(driver.harness().toplevels[0].acknowledged().is_some());
+        assert!(driver.is_still_serving());
+    }
+
+    #[test]
+    fn an_acknowledgement_of_a_serial_never_sent_ends_the_client() {
+        let mut driver = driver();
+        let mut input = WINDOW[..10].to_vec();
+        // xdg_surface.ack_configure of a literal serial never sent.
+        input.extend([3, 4, 0, 0x39, 0x30, 0, 0]);
+        assert_eq!(
+            driver.run(&input),
+            Ending::Ended(Some(("xdg_surface".to_owned(), 4)))
+        );
+        assert!(driver.is_still_serving());
+    }
+
+    /// The seeds of `drive_viewporter`, `drive_presentation` and
+    /// `drive_fractional_scale` reach what each is named for.
+    #[test]
+    fn the_display_seeds_reach_their_states() {
+        let corpus = |target: &str, seed: &str| {
+            std::fs::read(format!(
+                "{}/../../fuzz/corpus/{target}/{seed}",
+                env!("CARGO_MANIFEST_DIR")
+            ))
+            .expect("the seed")
+        };
+        let viewporter = [
+            "wl_compositor",
+            "wl_subcompositor",
+            "wl_shm",
+            "wp_viewporter",
+        ];
+        for (seed, ending) in [
+            ("fits.bin", Ending::Served),
+            (
+                "out-of-buffer.bin",
+                Ending::Ended(Some(("wp_viewport".to_owned(), 2))),
+            ),
+            (
+                "fractional.bin",
+                Ending::Ended(Some(("wp_viewport".to_owned(), 1))),
+            ),
+        ] {
+            let mut driver = Driver::new(Access::Public, &viewporter).expect("the harness");
+            assert_eq!(
+                driver.run(&corpus("drive_viewporter", seed)),
+                ending,
+                "{seed}"
+            );
+        }
+        let presentation = [
+            "wl_compositor",
+            "wl_subcompositor",
+            "wl_shm",
+            "wp_presentation",
+        ];
+        for seed in ["presented.bin", "replaced.bin", "subsurface-cached.bin"] {
+            let mut driver = Driver::new(Access::Public, &presentation).expect("the harness");
+            assert_eq!(
+                driver.run(&corpus("drive_presentation", seed)),
+                Ending::Served
+            );
+            // The frame presented took every feedback it showed.
+            for surface in &driver.harness().surfaces {
+                let held = crate::compositor::with_state(surface, |state| {
+                    state.presentation_feedback.len()
+                });
+                assert_eq!(held, Some(0), "{seed}");
+            }
+        }
+        let scale = ["wl_compositor", "wp_fractional_scale_manager_v1"];
+        let mut driver = Driver::new(Access::Public, &scale).expect("the harness");
+        assert_eq!(
+            driver.run(&corpus("drive_fractional_scale", "told.bin")),
+            Ending::Served
+        );
+        let surface = driver.harness().surfaces[0].clone();
+        assert_eq!(
+            crate::fractional_scale::preferred_scale(&surface),
+            Some(240)
+        );
+        let mut driver = Driver::new(Access::Public, &scale).expect("the harness");
+        assert_eq!(
+            driver.run(&corpus("drive_fractional_scale", "second-object.bin")),
+            Ending::Ended(Some(("wp_fractional_scale_manager_v1".to_owned(), 0)))
+        );
+    }
+}

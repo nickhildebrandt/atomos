@@ -27,7 +27,7 @@
 //! | 0 | a request | a byte choosing the object among those held, a byte choosing the opcode, then each argument |
 //! | 1 | the compositor dispatches, sends what it has, and the client reads it | |
 //! | 2 | a global bound | a byte choosing it among those announced, a byte its version |
-//! | 3 | the client hangs up, and a new one connects: bit 2 set, served in the input method's role (`ClientRole::InputMethod`), which sees the input method's and the virtual keyboard's globals besides the public ones | |
+//! | 3 | the client hangs up, and a new one connects: bit 2 set, served in the input method's role (`ShellRole::InputMethod`), which sees the input method's and the virtual keyboard's globals besides the public ones | |
 //!
 //! A request's upper bits make it wrong where the wire's decoder must
 //! refuse it -- `wayland-backend`'s malformed, missing-descriptor,
@@ -66,10 +66,11 @@ use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 
 use atomos_compositor::cursor;
-use atomos_compositor::desktop::{ClientRole, ClientState, Desktop};
+use atomos_compositor::desktop::Desktop;
 use atomos_syscall::fs::{MemfdFlags, SealFlags};
 use atomos_syscall::net::SendFlags;
 use atomos_testkit::wire;
+use atomos_wayland::access::{ClientAccess, ShellRole};
 use atomos_wayland::clients::{Clients, Dropped};
 use atomos_wayland::geometry::{Point, Size, Transform};
 use atomos_wayland::output::{Identity, Mode, Output, State};
@@ -243,14 +244,14 @@ impl Driven {
 
     /// A new client connected, served in `role` as the compositor serves
     /// one, its registry asked for and its globals heard.
-    fn connect(&mut self, role: Option<ClientRole>) {
+    fn connect(&mut self, role: Option<ShellRole>) {
         let (ours, theirs) = UnixStream::pair().expect("a socket pair");
         let _served = self
             .clients
             .insert(
                 &mut self.display.handle(),
                 ours,
-                Arc::new(ClientState { role }),
+                Arc::new(role.map_or_else(ClientAccess::public, ClientAccess::shell)),
             )
             .expect("served");
         self.client = Client::connecting();
@@ -354,7 +355,7 @@ impl Driven {
                 2 => self.bind(&mut input),
                 _ => {
                     self.hang_up();
-                    self.connect((instruction & 4 != 0).then_some(ClientRole::InputMethod));
+                    self.connect((instruction & 4 != 0).then_some(ShellRole::InputMethod));
                 }
             }
         }

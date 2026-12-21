@@ -16,7 +16,8 @@
 //! the clients already connected never notice.
 
 use std::io;
-use std::os::unix::net::UnixStream;
+use std::os::fd::AsFd;
+use std::os::unix::net::{UnixListener, UnixStream};
 use std::time::Duration;
 
 use atomos_event_loop::{
@@ -45,51 +46,75 @@ pub enum Accepted {
     },
 }
 
-/// A listening socket under `$XDG_RUNTIME_DIR`, locked against a second
-/// compositor on the same name, as an event source.
-#[derive(Debug)]
-pub struct ListeningSocketSource {
-    name: String,
-    socket: Generic<ListeningSocket>,
-    pause: Option<Timer>,
-    backoff: Backoff,
+/// A listening socket the event loop accepts from: the compositor's own,
+/// or a sandbox's ([`crate::security_context`]).
+pub(crate) trait Listener: AsFd + std::fmt::Debug {
+    /// The next waiting connection; `None` where none waits.
+    ///
+    /// # Errors
+    ///
+    /// What `accept(2)` answered other than that nothing waits.
+    fn accept_stream(&self) -> io::Result<Option<UnixStream>>;
 }
 
-impl ListeningSocketSource {
-    /// Binds `name` in `$XDG_RUNTIME_DIR`.
-    ///
-    /// # Errors
-    ///
-    /// [`BindError`] where the directory is unset or the name is taken.
-    pub fn bind(name: &str) -> Result<Self, BindError> {
-        Ok(Self::of(ListeningSocket::bind(name)?, name))
+impl Listener for ListeningSocket {
+    fn accept_stream(&self) -> io::Result<Option<UnixStream>> {
+        self.accept()
     }
+}
 
-    /// Binds the first free name of `wayland-1` to `wayland-32`.
-    ///
-    /// # Errors
-    ///
-    /// [`BindError`] where the directory is unset or every name is taken.
-    pub fn bind_free() -> Result<Self, BindError> {
-        let socket = ListeningSocket::bind_auto("wayland", 1..33)?;
-        let name = socket
-            .socket_name()
-            .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
-        Ok(Self::of(socket, &name))
+impl Listener for UnixListener {
+    // The listener does not wait: its owner made it so (`set_nonblocking`).
+    fn accept_stream(&self) -> io::Result<Option<UnixStream>> {
+        match self.accept() {
+            Ok((stream, _address)) => Ok(Some(stream)),
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => Ok(None),
+            Err(error) => Err(error),
+        }
     }
+}
 
-    fn of(socket: ListeningSocket, name: &str) -> Self {
+/// The accepting of a listening socket, paused and backed off after a
+/// failure: the one path every listening source of the crate accepts by.
+#[derive(Debug)]
+pub(crate) struct Accepting<L: Listener> {
+    /// What the journal calls the socket.
+    name: String,
+    socket: Generic<L>,
+    pause: Option<Timer>,
+    backoff: Backoff,
+    /// Whether the socket's last readiness held nothing to accept.
+    empty: bool,
+}
+
+impl<L: Listener> Accepting<L> {
+    /// `listener`, called `name` in what is said of it.
+    pub(crate) fn new(listener: L, name: &str) -> Self {
         Self {
             name: name.to_owned(),
-            socket: Generic::new(socket),
+            socket: Generic::new(listener),
             pause: None,
             backoff: Backoff::default(),
+            empty: false,
         }
     }
 
-    /// The socket's name: what a client finds in `WAYLAND_DISPLAY`.
-    #[must_use]
-    pub fn name(&self) -> &str {
+    /// Whether the socket's last readiness held nothing to accept: a
+    /// listening socket another holder of it shut for reading is ready for
+    /// ever, and has nothing (`accept(2)` answers `EAGAIN`). Only the
+    /// compositor holds its public socket; a sandbox holds its own.
+    pub(crate) const fn was_empty(&self) -> bool {
+        self.empty
+    }
+
+    /// The listening socket accepted on, for its state to be asked.
+    pub(crate) fn listener(&self) -> &L {
+        self.socket.get_ref()
+    }
+
+    /// The name the socket is said by: for the public socket, what a
+    /// client finds in `WAYLAND_DISPLAY`.
+    pub(crate) fn name(&self) -> &str {
         &self.name
     }
 
@@ -119,16 +144,14 @@ impl ListeningSocketSource {
             }
         }
     }
-}
 
-impl EventSource for ListeningSocketSource {
-    type Event = Accepted;
-    type Ret = ();
-
-    fn process_events<F>(&mut self, token: Token, mut callback: F) -> io::Result<PostAction>
-    where
-        F: FnMut(Accepted),
-    {
+    /// One readiness of the event loop: the pause ended, or every waiting
+    /// connection accepted and handed to `callback`.
+    pub(crate) fn process_events(
+        &mut self,
+        token: Token,
+        mut callback: impl FnMut(Accepted),
+    ) -> io::Result<PostAction> {
         if let Some(pause) = self.pause.as_mut() {
             let mut elapsed = false;
             pause.process_events(token, |_| {
@@ -150,15 +173,21 @@ impl EventSource for ListeningSocketSource {
         if !readable {
             return Ok(PostAction::Continue);
         }
+        let mut first = true;
         loop {
-            let result = self.socket.get_ref().accept();
+            let result = self.socket.get_ref().accept_stream();
+            self.empty = first && matches!(result, Ok(None));
+            first = false;
             if let Some(action) = self.accepted(result, &mut callback) {
                 return Ok(action);
             }
         }
     }
 
-    fn register(
+    /// Registers the socket, and the pause where one runs, with the event
+    /// loop: what the event source that holds this socket does when it is
+    /// inserted.
+    pub(crate) fn register(
         &mut self,
         poll: &mut Poll,
         token_factory: &mut TokenFactory,
@@ -170,7 +199,10 @@ impl EventSource for ListeningSocketSource {
         Ok(())
     }
 
-    fn reregister(
+    /// Registers the socket again with its interest of now -- none while a
+    /// pause runs -- and the pause anew: what the holding event source does
+    /// when the loop asks it to.
+    pub(crate) fn reregister(
         &mut self,
         poll: &mut Poll,
         token_factory: &mut TokenFactory,
@@ -183,11 +215,88 @@ impl EventSource for ListeningSocketSource {
         Ok(())
     }
 
-    fn unregister(&mut self, poll: &mut Poll) -> Result<(), atomos_event_loop::Error> {
+    /// Takes the socket and its pause out of the event loop: what the
+    /// holding event source does when it is removed.
+    pub(crate) fn unregister(&mut self, poll: &mut Poll) -> Result<(), atomos_event_loop::Error> {
         self.socket.unregister(poll)?;
         if let Some(pause) = self.pause.as_mut() {
             pause.unregister(poll)?;
         }
         Ok(())
+    }
+}
+
+/// A listening socket under `$XDG_RUNTIME_DIR`, locked against a second
+/// compositor on the same name, as an event source.
+#[derive(Debug)]
+pub struct ListeningSocketSource {
+    accepting: Accepting<ListeningSocket>,
+}
+
+impl ListeningSocketSource {
+    /// Binds `name` in `$XDG_RUNTIME_DIR`.
+    ///
+    /// # Errors
+    ///
+    /// [`BindError`] where the directory is unset or the name is taken.
+    pub fn bind(name: &str) -> Result<Self, BindError> {
+        Ok(Self::of(ListeningSocket::bind(name)?, name))
+    }
+
+    /// Binds the first free name of `wayland-1` to `wayland-32`.
+    ///
+    /// # Errors
+    ///
+    /// [`BindError`] where the directory is unset or every name is taken.
+    pub fn bind_free() -> Result<Self, BindError> {
+        let socket = ListeningSocket::bind_auto("wayland", 1..33)?;
+        let name = socket
+            .socket_name()
+            .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+        Ok(Self::of(socket, &name))
+    }
+
+    fn of(socket: ListeningSocket, name: &str) -> Self {
+        Self {
+            accepting: Accepting::new(socket, name),
+        }
+    }
+
+    /// The socket's name: what a client finds in `WAYLAND_DISPLAY`.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        self.accepting.name()
+    }
+}
+
+impl EventSource for ListeningSocketSource {
+    type Event = Accepted;
+    type Ret = ();
+
+    fn process_events<F>(&mut self, token: Token, callback: F) -> io::Result<PostAction>
+    where
+        F: FnMut(Accepted),
+    {
+        self.accepting.process_events(token, callback)
+    }
+
+    fn register(
+        &mut self,
+        poll: &mut Poll,
+        token_factory: &mut TokenFactory,
+    ) -> Result<(), atomos_event_loop::Error> {
+        self.accepting.register(poll, token_factory)
+    }
+
+    fn reregister(
+        &mut self,
+        poll: &mut Poll,
+        token_factory: &mut TokenFactory,
+    ) -> Result<(), atomos_event_loop::Error> {
+        self.accepting.reregister(poll, token_factory)
+    }
+
+    fn unregister(&mut self, poll: &mut Poll) -> Result<(), atomos_event_loop::Error> {
+        self.accepting.unregister(poll)
     }
 }

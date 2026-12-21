@@ -56,3 +56,38 @@ protocols:
     upstream: wlroots
     path: protocol/virtual-keyboard-unstable-v1.xml
     sha256: 7ad7870003ecd592cae47dc19d277a609b7f18fd7b7be012623cf3225a7294f5
+  - module: viewporter
+    sides: [server, client]
+    upstream: wayland-protocols
+    path: stable/viewporter/viewporter.xml
+    sha256: dcb12279a03746301fe490aaed4b38a403485a925abfce2ccfceb644e104fe71
+  - module: presentation_time
+    sides: [server, client]
+    upstream: wayland-protocols
+    path: stable/presentation-time/presentation-time.xml
+    sha256: 0a9e4ee351aada90af9d165a540b86ad9d85f740ce87cf8c26490dd1ae701b5f
+  - module: fractional_scale
+    sides: [server, client]
+    upstream: wayland-protocols
+    path: staging/fractional-scale/fractional-scale-v1.xml
+    sha256: 42945a10487cebe2f16c2f0284f263957d78325748409bfa8bcada385b65f86a
+  - module: xdg_activation
+    sides: [server, client]
+    upstream: wayland-protocols
+    path: staging/xdg-activation/xdg-activation-v1.xml
+    sha256: d8418be2d5738d50aff788bef1c7574f33f26659aa045447ff2ef9b78c58fe01
+  - module: ext_session_lock
+    sides: [server, client]
+    upstream: wayland-protocols
+    path: staging/ext-session-lock/ext-session-lock-v1.xml
+    sha256: a05df7d95c5e523e457037b3a149484e8064828cda66971f3c7caeb87d597a81
+  - module: security_context
+    sides: [server, client]
+    upstream: wayland-protocols
+    path: staging/security-context/security-context-v1.xml
+    sha256: f4f8ba15ebd2df62db611b1de32e992f660a4aeeea83250cb88fa468da42ffcb
+  - module: wlr_layer_shell
+    sides: [server, client]
+    upstream: wlroots
+    path: protocol/wlr-layer-shell-unstable-v1.xml
+    sha256: 87e0b9c837aecd6977f76f3c47d73088b7159871f5d979dc1840f6cadb5e2ed8

@@ -6,13 +6,26 @@
 
 use std::sync::{Arc, Mutex};
 
+use atomos_wayland::access::{self, Privilege};
+use atomos_wayland::activation::{ActivationHandler, ActivationState, TokenData};
 use atomos_wayland::compositor::{self, CompositorHandler, CompositorState};
 use atomos_wayland::data_device::{DataDeviceHandler, DataDeviceState};
+use atomos_wayland::fractional_scale::FractionalScaleState;
 use atomos_wayland::geometry::{Point, Size, Transform};
+use atomos_wayland::input_method::{InputMethodHandler, InputMethodState};
+use atomos_wayland::layer_shell::{LayerShellHandler, LayerShellState, LayerSurface};
 use atomos_wayland::output::{Identity, Mode, Output, State};
-use atomos_wayland::seat::{CursorImage, KeymapFile, Repeat, SeatData, SeatHandler, SeatState};
+use atomos_wayland::presentation::PresentationState;
+use atomos_wayland::seat::{
+    CursorImage, KeymapFile, Modifiers, Repeat, SeatData, SeatHandler, SeatState,
+};
+use atomos_wayland::security_context::{SecurityContext, SecurityContextState};
 use atomos_wayland::serial::{Serial, SerialCounter};
+use atomos_wayland::session_lock::{LockSurface, SessionLockState, SessionLocker};
 use atomos_wayland::shm::ShmState;
+use atomos_wayland::text_input::Sent;
+use atomos_wayland::viewporter::ViewporterState;
+use atomos_wayland::virtual_keyboard::{VirtualKeyboardHandler, VirtualKeyboardManagerState};
 use atomos_wayland::xdg::{
     PopupSurface, ToplevelSurface, WindowRequest, XdgShellHandler, XdgShellState,
 };
@@ -111,6 +124,40 @@ pub(crate) struct Server {
     pub(crate) cursors: Vec<CursorImage>,
     /// Each grab a popup asked for, with its serial, in order: granted.
     pub(crate) grabs: Vec<(PopupSurface, Serial)>,
+    /// layer-shell's global and its surfaces.
+    pub(crate) layer_shell: LayerShellState,
+    /// Each layer surface made.
+    pub(crate) layer_surfaces: Vec<LayerSurface>,
+    /// Each layer surface whose role object was destroyed.
+    pub(crate) layer_surfaces_destroyed: Vec<LayerSurface>,
+    /// Each popup given a layer surface as its parent, with that parent.
+    pub(crate) layer_popups: Vec<(LayerSurface, PopupSurface)>,
+    /// xdg-activation's global and the tokens held.
+    pub(crate) activation: ActivationState,
+    /// The compositor's monotonic clock, in microseconds, as a test sets it.
+    pub(crate) now_us: i64,
+    /// Whether a token asked for is granted.
+    pub(crate) grant_tokens: bool,
+    /// Each token's request committed, in order.
+    pub(crate) token_requests: Vec<TokenData>,
+    /// Each activation asked for with a token held, in order.
+    pub(crate) activations: Vec<(TokenData, WlSurface)>,
+    /// The session lock (`lock`).
+    pub(crate) session_lock: SessionLockState,
+    /// Whether a lock asked for is accepted at once.
+    pub(crate) accept_locks: bool,
+    /// Each lock asked for, in order.
+    pub(crate) lockers: Vec<SessionLocker>,
+    /// Each lock surface made, in order.
+    pub(crate) lock_surfaces: Vec<LockSurface>,
+    /// How often the session was unlocked.
+    pub(crate) unlocks: usize,
+    /// How often the lock holding the session was abandoned.
+    pub(crate) abandonments: usize,
+    /// Security contexts (`lock`).
+    pub(crate) security_context: SecurityContextState,
+    /// Each security context committed, in order.
+    pub(crate) contexts: Vec<SecurityContext>,
 }
 
 impl Served for Server {
@@ -118,8 +165,30 @@ impl Served for Server {
         let serials = Arc::new(SerialCounter::new());
         let output = screen();
         let _ = output.create_global::<Self>(handle);
+        let layer_shell = LayerShellState::new::<Self>(handle, serials.clone());
+        let serials_for_lock = serials.clone();
+        // Protocols the compositor is told nothing by: their globals alone.
+        let _ = PresentationState::new::<Self>(handle);
+        let _ = ViewporterState::new::<Self>(handle);
+        let _ = FractionalScaleState::new::<Self>(handle);
+        let seat = seat::<Self>(handle, serials.clone());
+        // The input method's globals, shown by the access table as the
+        // compositor shows them: their protocol is tested with its own
+        // compositor (`typist`).
+        let _ = InputMethodState::new::<Self>(
+            handle,
+            seat.keymap(),
+            seat.repeat(),
+            serials.clone(),
+            Box::new(|client| access::permits(client, Privilege::InputMethod)),
+        );
+        let _ = VirtualKeyboardManagerState::new::<Self>(
+            handle,
+            seat.keymap(),
+            Box::new(|client| access::permits(client, Privilege::VirtualKeyboard)),
+        );
         Self {
-            seat: seat::<Self>(handle, serials.clone()),
+            seat,
             compositor: CompositorState::new::<Self>(handle),
             shm: ShmState::new::<Self>(handle),
             xdg: XdgShellState::new::<Self>(handle, serials.clone()),
@@ -139,6 +208,23 @@ impl Served for Server {
             selections: Vec::new(),
             cursors: Vec::new(),
             grabs: Vec::new(),
+            layer_shell,
+            layer_surfaces: Vec::new(),
+            layer_surfaces_destroyed: Vec::new(),
+            layer_popups: Vec::new(),
+            activation: ActivationState::new::<Self>(handle),
+            now_us: 1_000_000,
+            grant_tokens: true,
+            token_requests: Vec::new(),
+            activations: Vec::new(),
+            session_lock: SessionLockState::new::<Self>(handle, serials_for_lock),
+            accept_locks: true,
+            lockers: Vec::new(),
+            lock_surfaces: Vec::new(),
+            unlocks: 0,
+            abandonments: 0,
+            security_context: SecurityContextState::new::<Self>(handle),
+            contexts: Vec::new(),
         }
     }
 }
@@ -217,6 +303,8 @@ pub(crate) struct Quiet {
     pub(crate) data_device: DataDeviceState,
     pub(crate) seat: SeatState,
     pub(crate) committed: usize,
+    pub(crate) layer_shell: LayerShellState,
+    pub(crate) session_lock: SessionLockState,
 }
 
 impl Served for Quiet {
@@ -228,8 +316,10 @@ impl Served for Quiet {
             shm: ShmState::new::<Self>(handle),
             xdg: XdgShellState::new::<Self>(handle, serials.clone()),
             data_device: DataDeviceState::new::<Self>(handle),
-            seat: seat::<Self>(handle, serials),
+            seat: seat::<Self>(handle, serials.clone()),
             committed: 0,
+            layer_shell: LayerShellState::new::<Self>(handle, serials.clone()),
+            session_lock: SessionLockState::new::<Self>(handle, serials),
         }
     }
 }
@@ -269,11 +359,86 @@ macro_rules! served {
         atomos_wayland::delegate_xdg_shell!($state);
         atomos_wayland::delegate_data_device!($state);
         atomos_wayland::delegate_seat!($state);
+        atomos_wayland::delegate_presentation!($state);
+        atomos_wayland::delegate_viewporter!($state);
+        atomos_wayland::delegate_fractional_scale!($state);
     };
 }
 
 served!(Server);
 served!(Quiet);
+atomos_wayland::delegate_input_method!(Server);
+atomos_wayland::delegate_virtual_keyboard!(Server);
+
+// The input method's globals are only shown and bound here: nothing is
+// told of them.
+impl InputMethodHandler for Server {
+    fn input_method_committed(&mut self, _sent: Sent) {}
+
+    fn input_method_arrived(&mut self) {}
+
+    fn keyboard_grabbed(&mut self) {}
+
+    fn input_method_left(&mut self) {}
+}
+
+impl VirtualKeyboardHandler for Server {
+    fn virtual_key(&mut self, _time: u32, _key: u32, _pressed: bool) {}
+
+    fn virtual_modifiers(&mut self, _modifiers: Modifiers) {}
+
+    fn keymap_refused(&mut self) {}
+
+    fn virtual_keyboard_destroyed(&mut self, _held: Vec<u32>) {}
+}
+atomos_wayland::delegate_layer_shell!(Server);
+atomos_wayland::delegate_layer_shell!(Quiet);
+
+impl LayerShellHandler for Server {
+    fn layer_shell_state(&mut self) -> &mut LayerShellState {
+        &mut self.layer_shell
+    }
+
+    fn new_layer_surface(&mut self, surface: LayerSurface) {
+        self.layer_surfaces.push(surface);
+    }
+
+    fn layer_surface_destroyed(&mut self, surface: LayerSurface) {
+        self.layer_surfaces_destroyed.push(surface);
+    }
+
+    fn layer_popup(&mut self, parent: LayerSurface, popup: PopupSurface) {
+        self.layer_popups.push((parent, popup));
+    }
+}
+
+impl LayerShellHandler for Quiet {
+    fn layer_shell_state(&mut self) -> &mut LayerShellState {
+        &mut self.layer_shell
+    }
+
+    fn new_layer_surface(&mut self, _surface: LayerSurface) {}
+}
+atomos_wayland::delegate_activation!(Server);
+
+impl ActivationHandler for Server {
+    fn activation_state(&mut self) -> &mut ActivationState {
+        &mut self.activation
+    }
+
+    fn monotonic_us(&self) -> i64 {
+        self.now_us
+    }
+
+    fn token_requested(&mut self, data: &TokenData) -> bool {
+        self.token_requests.push(data.clone());
+        self.grant_tokens
+    }
+
+    fn activation_requested(&mut self, data: TokenData, surface: WlSurface) {
+        self.activations.push((data, surface));
+    }
+}
 
 /// What the display knows of the test's client: why it was disconnected,
 /// once it was, and whether it is served as the input method -- what a

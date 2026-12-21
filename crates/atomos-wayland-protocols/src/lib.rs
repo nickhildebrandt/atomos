@@ -14,9 +14,12 @@
 //! (`cargo xtask wayland check`).
 //!
 //! Each protocol is a module of the name its pin gives it -- `wayland`,
-//! `xdg_shell`, `ext_idle_notify`, and `atomos_shell` for atomos's own
+//! `xdg_shell`, `ext_idle_notify`, `atomos_shell` for atomos's own
 //! `atomos_shell_v1`, whose XML is written in `protocols/` and names no
-//! upstream release:
+//! upstream release, the input method's, and the protocols the compositor
+//! serves beyond them: `viewporter`, `presentation_time`,
+//! `fractional_scale`, `xdg_activation`, `ext_session_lock`,
+//! `security_context`, and wlroots' `wlr_layer_shell`:
 //! `interfaces` holds each interface's table, which `wayland-backend` reads
 //! its messages by; `server`, with the feature `server`, holds each
 //! interface's server side on `wayland-server`; `client`, with the feature

@@ -22,7 +22,8 @@
 //! Five sources are here:
 //!
 //! - [`Generic`]: a descriptor waited for until it has something to read,
-//!   level-triggered, and paused by leaving the epoll set;
+//!   or until it hangs up alone, level-triggered, and paused by leaving
+//!   the epoll set;
 //! - [`Timer`]: a deadline, kept in the loop's own heap, which ends the
 //!   wait at it;
 //! - [`Signals`]: signals blocked in the calling thread and read from a

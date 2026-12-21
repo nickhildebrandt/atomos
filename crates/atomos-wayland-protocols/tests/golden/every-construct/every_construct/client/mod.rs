@@ -14,3 +14,6 @@ pub mod ec_thing;
 
 /// `ec_empty`
 pub mod ec_empty;
+
+/// secrets in messages
+pub mod ec_vault;
