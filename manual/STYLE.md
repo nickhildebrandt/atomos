@@ -42,6 +42,32 @@ listing: networking/vlan   # the project its transcripts run in; optional
 A planned page is exactly its H1 and one paragraph saying what it will
 hold. The build adds the note that tells the reader so.
 
+## Where a page goes
+
+`src/SUMMARY.md` is the sidebar. It has seven parts, each a `# Title`, and
+every page is a numbered chapter in one of them (Q-503):
+
+- **A page goes under the chapter of its group**, never at the top of a
+  part: a guide under its area's chapter, a concept under one of the five
+  groups of *Concepts*. A group's chapter is a short overview page that
+  lists its pages, each with what it explains.
+- **No chapter has its part's title**, and no two chapters share one.
+- **A page is headed by its title in the sidebar**, `# Desktop apps` for
+  the sidebar's *Desktop apps*, and a link that reads a part's title
+  opens the part's first chapter.
+- **Four levels at most**, and the sidebar folded shows 50 lines at most:
+  a part that would grow past that gains a group chapter instead.
+- **A link names a page by its path and reads its title**, *The build
+  cache* to `concepts/the-build-cache.md`. Never "chapter 23" or a link
+  that reads `23.3`, the number of the chapter it opens: the numbers move
+  when a chapter is inserted before. Another work's chapter, "chapter 10
+  of the Debian Policy Manual", is that work's, and a version, `1.2`, no
+  chapter.
+- **The reference is nested by the build**: each command's page under its
+  command, `atomos vault set` under `atomos vault`.
+
+The build refuses a sidebar that breaks any of these.
+
 ## The templates
 
 | Kind | Sections, in this order |
@@ -120,38 +146,121 @@ source, `diagrams/<name>.dot`, and a page shows it on a line of its own:
 {{#diagram trust-and-keys}}
 ```
 
-The build puts a figure there: the drawing, inline, its caption, and the
-diagram in words, which a screen reader reads and Vale checks. A source:
+The build puts a figure there: the drawing, inline, and its caption. The
+diagram in words is in the drawing too, as its description, which a screen
+reader reads, Vale checks and nobody sees (Q-502). Graphviz is the one tool,
+for every kind of diagram: flows, states, structures, topologies and
+sequences alike.
+
+The house style is the recipe's, not the source's: rounded boxes, their
+spacing, 13-point labels and 11-point edge labels, a cluster's label at its
+foot. A source says its structure and its words, nothing of how it looks.
+The theme fills and strokes each shape from the colours of the theme the
+reader picks. A source:
 
 - **Names its graph with the caption**, a sentence of what it shows:
   `digraph "Where a packet coming in meets the filters" {`. A graph with no
   name is refused.
-- **Sets no colour and no font.** The drawing is in the theme's colours, light
-  or dark as the reader picks. A node, an edge or a cluster that stands out
-  says why with a class: `class="accent"` for the subject of the diagram,
-  `class="refused"` for what is dropped, refused or fails. Nothing else is
-  coloured.
+- **Sets no colour, no font and no style of its own.** What stands out
+  says why with a class, by its meaning:
+
+  | Class | For | The words add |
+  | --- | --- | --- |
+  | *(none)* | a step, a thing | nothing |
+  | `accent` | the subject of the diagram | (the subject) |
+  | `check` | a check or a decision | (a check) |
+  | `good` | what succeeds or is kept | (succeeds) |
+  | `refused` | what is dropped, refused or fails | (refused) |
+  | `atomos` | an atomos machine, mostly a cluster | (an atomos machine) |
+  | `external` | the internet, a client, anything outside atomos | (outside atomos) |
+  | `store` | a disk, a vault, a list kept | (stored data) |
+  | `planned` | a step or an edge decided and not built: dashed | (planned) |
+
+  A node may have two, `class="good accent"`. The words leave out what the
+  label says already: a node labelled "Refused whole" is not said twice.
+- **Writes a node's label as a title and its detail**, `"Title\ndetail"`:
+  the first line is drawn as the title, the lines below it smaller. Make
+  the title a few words that name the thing, and let the detail say the
+  rest, not a sentence broken in two.
+- **Sets a default the recipe sets inside a subgraph, never at its
+  root**: Graphviz lets the recipe's defaults win over one a source sets
+  at its root, so `node [shape=point]` there draws boxes all the same. The
+  recipe sets, for nodes, `fontname`, `fontsize`, `shape`, `style`,
+  `margin` and `penwidth`; for edges, `fontname`, `fontsize`, `penwidth`
+  and `arrowsize`; and for the graph, `fontname`, `fontsize`, `nodesep`,
+  `ranksep`, `pad`, `newrank`, `labelloc` and `style`
+  (`manual/diagrams.recipe`). Set any of these at the root and the build
+  refuses the source; in a subgraph it holds. Every other default works
+  at the root: `edge [style=invis]`, `node [class="planned"]`, or the
+  template's `edge [class="lifeline", arrowhead=none, weight=100]`.
+- **Keeps its labels clear of the lines.** A cluster's label stands at its
+  foot by default; where an edge leaves the cluster through it, give the
+  cluster `labelloc=t` or `labeljust=l`, and shorten a cluster's label
+  rather than let a line cross it. Look at the drawing before you hand it
+  in, in a light theme and a dark one.
 - **Names its nodes with letters, digits and `_`**, and draws edges between
   nodes, not ports: the words read each edge as from its tail to its head.
-- **Puts the words on the labels**: a cluster's label and each node's and edge's
-  are the text equivalent, so each says what it is in the manual's
-  vocabulary. A step decided and not built is `style=dashed` and says it
-  is planned. The words write each cluster with what is in it, and each edge
-  with its label, in parentheses.
+- **Puts the words on the labels**: a cluster's label and each node's and
+  edge's are the text equivalent, so each says what it is in the manual's
+  vocabulary. The words write each cluster with what is in it, and each
+  edge with its label, in parentheses.
 - **Is shown by one page**, the one that explains it; a source no page shows
   fails the build. The directive begins its line and stands outside a code
   block; one in a code block is shown as it is, as above.
-- **Says in its labels what a class says in colour.** The words add "(the
-  subject)" or "(refused)" for each class, but a label such as "Dropped"
-  or "Nothing written" says it to everyone who sees the drawing.
+
+### Sequence diagrams
+
+A protocol's exchange -- a handshake, DHCP's four messages, a TLS session --
+is a sequence diagram, drawn by Graphviz from this template: participants in
+a row, a lifeline down from each, a row an instant, the messages between
+neighbouring columns. Copy it and change the names and the words:
+
+```text
+digraph "How the client and the server agree" {
+    class="sequence";
+
+    client [label="Client\nwhat it is"];
+    server [label="Server\nwhat it is"];
+
+    // A row an instant: each participant's instants named after it,
+    // <participant>_<n>, in order, kept in their columns.
+    edge [style=invis];
+    {rank=same; client -> server;}
+    subgraph instants {
+        node [shape=point, class="instant"];
+        {rank=same; client_1 -> server_1;}
+        {rank=same; client_2 -> server_2;}
+    }
+
+    edge [style=solid, class="lifeline", arrowhead=none, weight=100];
+    client -> client_1 -> client_2;
+    server -> server_1 -> server_2;
+
+    edge [class="", arrowhead=normal, weight=1];
+    client_1 -> server_1 [label="the request\nwhat it carries"];
+    server_2 -> client_2 [label="the answer", class="reply"];
+}
+```
+
+- **One message a row**, between neighbouring participants. A message
+  past a column is drawn around it; draw it as two hops, each on its row.
+- **A reply is `class="reply"`**, dashed. A participant may have a class
+  of its meaning, as any node may.
+- **The words are the participants, then each message in order**, from the
+  participant whose lifeline it leaves to the one whose lifeline it
+  reaches. An instant not named after a participant fails the build, and
+  so do `instant`, `lifeline` and `reply` in a graph that is no sequence.
+  [The SYN proxy](src/concepts/floods-and-forgeries.md) shows one.
 
 Graphviz runs in the CI scripting, never in the task:
 `ci/manual-diagrams.sh` draws every source into the target directory, by
-the recipe `diagrams.recipe` -- Debian 13's Graphviz, its plugins and its
-arguments -- each named by the SHA-256 of the recipe and the source
-together, and the task reads the drawing of the source as it is. A source
-Graphviz warns about fails. Drawing needs Debian 13's Graphviz, 2.42.4-3;
-another version is refused.
+the recipe `diagrams.recipe` -- Debian 13's Graphviz, its plugins, its
+arguments and the house style -- each named by the SHA-256 of the recipe
+and the source together, and the task reads the drawing of the source as
+it is. A source Graphviz warns about fails. Drawing needs Debian 13's
+Graphviz, 2.42.4-3; another version is refused. `ci/manual-layout.py`
+holds every label of every drawing to 4.5:1 on what it is set on, in each
+of mdBook's five themes.
 
 ## Building and checking
 

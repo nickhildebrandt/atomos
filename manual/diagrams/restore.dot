@@ -7,26 +7,27 @@
 // what it replaced kept until it is confirmed.
 
 digraph "A restore order, from the operator to the machine's pool" {
-    node [shape=box];
-    edge [fontsize=12];
-
     operator [label="atomos restore\nthe order, beside the machine's keys"];
     image [label="The next image\natomos build, then release or install"];
 
     subgraph cluster_first {
-        label="The machine's first start with the order";
+        label="Its first start";
+        labeljust=l;
+        class="atomos";
         fetch [label="Fetch\none moment for the whole pool"];
-        check [label="Check, as root, no network\na snapshot this machine took,\nevery file read with the pool's key"];
+        check [label="Check, as root, no network\na snapshot this machine took,\nevery file read with the pool's key", class="check"];
         mark [label="Marked on the pool itself\nthe order, the moment, each GUID", class="accent"];
     }
 
     subgraph cluster_second {
-        label="Its next start, before the pool's key is loaded";
-        put [label="Put in place\nthe live datasets to atomos-replaced"];
+        label="Its next start";
+        labeljust=l;
+        class="atomos";
+        put [label="Put in place\nbefore the pool's key is loaded,\nthe live datasets to atomos-replaced"];
     }
 
-    hub [label="The site's hub\nsends what it holds, raw"];
-    confirm [label="atomos restore --confirm\nin a later image"];
+    hub [label="The site's hub\nsends what it holds, raw", class="atomos"];
+    confirm [label="atomos restore --confirm\nin a later image", class="good"];
 
     operator -> image [label="carried"];
     image -> fetch [label="as it starts"];

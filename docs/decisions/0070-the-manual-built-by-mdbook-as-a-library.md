@@ -92,7 +92,16 @@ build is what the lock list pins, nothing besides.
   on. mdBook's three highlighting sheets -- ayu's comments are 2.9:1 --
   are replaced by empty ones in `theme/`, which `check` holds to colouring
   nothing, and the palette's own `--code-*` colours style highlight.js's
-  classes.
+  classes. *Amended 2026-12-21* (the owner, Q-503): the palettes and the
+  empty highlighting sheets are gone. The theme is mdBook's five, their
+  highlighting with them, as mdBook ships them; a colour measured below
+  WCAG 2.2 AA is corrected through mdBook's own variable in that theme, in
+  `theme/atomos.css`, which also sets the width by mdBook's
+  `--content-max-width` alone. `check` reads mdBook's sheets from the
+  build and holds every correction to applying and to being needed, and
+  every pair of each theme to its ratio; `ci/manual-layout.py` holds the
+  same in a browser (CONTRIBUTING §8a). The highlighting has no variables
+  and keeps two measured shortfalls, named in roadmap M14.37.
 
 ### The manual pages: one generator
 

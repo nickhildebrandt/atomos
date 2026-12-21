@@ -17,12 +17,20 @@ create-missing = false
 theme = "theme"
 default-theme = "light"
 preferred-dark-theme = "navy"
-additional-css = ["theme/atomos.css"]
+additional-css = ["theme/atomos.css", "theme/diagrams.css"]
 smart-punctuation = true
 definition-lists = true
 admonitions = true
-no-section-label = true
+# Chapters numbered, `1.` and `14.3.`, as every book of the Rust project's
+# is (Q-503); the generated ones too, which `cargo xtask manual` numbers.
+no-section-label = false
 mathjax-support = false
+
+# The sidebar folded to its parts and their chapters: the path to the open
+# page opens by itself (Q-503).
+[output.html.fold]
+enable = true
+level = 0
 
 [output.html.search]
 enable = true

@@ -7,33 +7,32 @@
 // certificate authority the keyring issues each member's certificate from.
 
 digraph "Two routers that act as one on a network: who holds the address, and how the leases are shared" {
-    newrank=true;
-    node [shape=box];
-    edge [fontsize=12];
 
-    clients [label="The network's clients\ntold the virtual address as router, resolver and clock"];
+    clients [label="The network's clients\ntold the virtual address\nas router, resolver and clock", class="external"];
 
     subgraph cluster_a {
         label="Member a, the primary";
-        vrrp_a [label="VRRP engine, planned\nholds the address while a lives,\nadvertising to b alone (VRRP 3)", style=dashed];
+        class="atomos";
+        vrrp_a [label="VRRP engine, planned\nholds the address while a lives,\nadvertising to b alone (VRRP 3)", class="planned"];
         kea_a [label="Kea\nanswers the clients"];
-        keyring_a [label="atomos-keyring\nissues a's certificate at every start"];
+        keyring_a [label="atomos-keyring\nissues a's certificate\nat every start"];
     }
 
     subgraph cluster_b {
         label="Member b, the standby";
-        vrrp_b [label="VRRP engine, planned\ntakes the address when a falls silent", style=dashed];
-        kea_b [label="Kea\nkeeps every lease, answers nobody\nwhile a lives"];
-        keyring_b [label="atomos-keyring\nissues b's certificate at every start"];
+        class="atomos";
+        vrrp_b [label="VRRP engine, planned\ntakes the address\nwhen a falls silent", class="planned"];
+        kea_b [label="Kea\nkeeps every lease,\nanswers nobody while a lives"];
+        keyring_b [label="atomos-keyring\nissues b's certificate\nat every start"];
     }
 
     address [label="The pair's virtual address\nheld by one member at a time", class="accent"];
-    authority [label="The pair's own root\nin both members' vaults, nobody else's"];
-    stranger [label="Any other certificate,\nthe project's own CA's included:\nrefused", class="refused"];
+    authority [label="The pair's own root\nin both members' vaults,\nnobody else's"];
+    stranger [label="Any other certificate\nthe project's own CA's included:\nrefused", class="refused"];
 
     clients -> address [label="ask"];
-    vrrp_a -> address [label="holds, planned", style=dashed];
-    vrrp_a -> vrrp_b [label="advertises", style=dashed];
+    vrrp_a -> address [label="holds, planned", class="planned"];
+    vrrp_a -> vrrp_b [class="planned"];
     kea_a -> kea_b [label="every lease, mutual TLS, 8001/tcp"];
     authority -> keyring_a [label="read from the vault"];
     authority -> keyring_b [label="read from the vault"];
@@ -43,6 +42,5 @@ digraph "Two routers that act as one on a network: who holds the address, and ho
 
     {rank=same; keyring_a; keyring_b;}
     {rank=same; vrrp_a; vrrp_b;}
-    {rank=same; kea_a; kea_b; stranger;}
-    {rank=same; clients; address;}
+    {rank=same; kea_a; kea_b;}
 }

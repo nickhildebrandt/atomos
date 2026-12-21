@@ -5,19 +5,16 @@
 // step. A dashed edge is decided and not built yet.
 
 digraph "From the project's vault to a service, and what opens each step" {
-    node [shape=box];
-    edge [fontsize=12];
-
     subgraph cluster_project {
         label="In the project";
         administrators [label="Administrators' keys\nEd25519"];
         recovery [label="Recovery key"];
-        vault [label="The vault\natomos.project.vault", class="accent"];
+        vault [label="The vault\natomos.project.vault", class="accent store"];
     }
 
     subgraph cluster_build {
         label="At build";
-        machine_vault [label="The machine's vault\nonly the secrets it uses"];
+        machine_vault [label="The machine's vault\nonly the secrets it uses", class="store"];
         image [label="Signed unified kernel image\nwith its PCR policy"];
     }
 
@@ -30,7 +27,7 @@ digraph "From the project's vault to a service, and what opens each step" {
     subgraph cluster_run {
         label="While it runs";
         keyring [label="atomos-keyring\nopens the machine's vault"];
-        runtime [label="Runtime vault\non the pool"];
+        runtime [label="Runtime vault\non the pool", class="store"];
         services [label="Services\none credential each"];
     }
 
@@ -39,7 +36,7 @@ digraph "From the project's vault to a service, and what opens each step" {
     vault -> machine_vault [label="atomos build seals"];
     image -> firmware [label="started by"];
     firmware -> tpm [label="measures"];
-    tpm -> keyring [label="unseals its key,\nplanned", style=dashed];
+    tpm -> keyring [label="unseals its key,\nplanned", class="planned"];
     machine_vault -> keyring [label="in the image"];
     keyring -> runtime [label="derives its key"];
     keyring -> services [label="hands out"];

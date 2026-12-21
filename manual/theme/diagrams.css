@@ -1,0 +1,125 @@
+/* Diagrams (decision 0087, Q-502): Graphviz's drawing, inline, in the
+   colours of whichever of mdBook's five themes the reader picks. Nothing
+   here is a colour of atomos's own: every colour is one of the theme's
+   variables, or a tint of one mixed into the theme's background. The build
+   draws black as the text's colour and leaves the canvas out; this sheet
+   fills and strokes every shape by the class its source gave it, a meaning
+   each, which the drawing's words say too (WCAG 2.2, success criterion
+   1.4.1). The labels are set in a face of Helvetica's widths, which
+   Graphviz measured them in. `ci/manual-layout.py` holds every label to
+   4.5:1 on what it is set on, every line, arrow and outline to 3:1 on what
+   is around it (WCAG 2.2, 1.4.11), and every label of a node within its
+   box, in each theme. */
+
+.content figure.diagram {
+    margin: 1.5em 0;
+    color: var(--fg);
+    /* Lines and arrows, and what a label says beside an edge: a line at
+       3:1 at least in every theme, on the page or a cluster's tint (60 %
+       is the least that holds, in coal). */
+    --diagram-line: color-mix(in srgb, var(--fg) 72%, var(--bg));
+    --diagram-muted: color-mix(in srgb, var(--fg) 82%, var(--bg));
+    /* A neutral group: a cluster, the outside world, what is kept; its
+       outline, and a lifeline, quieter than an edge and 3:1 all the same. */
+    --diagram-neutral: color-mix(in srgb, var(--fg) 65%, var(--bg));
+}
+
+.content figure.diagram svg {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    margin-inline: auto;
+    font-family: Helvetica, Arial, "Liberation Sans", "Nimbus Sans", sans-serif;
+}
+
+/* Each meaning its hue, from the theme's own colours for the same
+   meaning: a step as a note, a check as a warning, what succeeds as a
+   tip, what is refused as a caution, an atomos machine as important, the
+   subject as a link. */
+.content figure.diagram .node { --hue: var(--blockquote-note-color); --tint: 12%; }
+.content figure.diagram .cluster { --hue: var(--diagram-neutral); --tint: 5%; }
+.content figure.diagram .edge { --hue: var(--diagram-line); }
+.content figure.diagram .check { --hue: var(--blockquote-warning-color); }
+.content figure.diagram .good { --hue: var(--blockquote-tip-color); }
+.content figure.diagram .refused { --hue: var(--blockquote-caution-color); }
+.content figure.diagram .atomos { --hue: var(--blockquote-important-color); }
+.content figure.diagram .external,
+.content figure.diagram .store { --hue: var(--diagram-neutral); }
+.content figure.diagram .accent { --hue: var(--links); }
+
+.content figure.diagram .node > path,
+.content figure.diagram .node > polygon,
+.content figure.diagram .node > ellipse,
+.content figure.diagram .cluster > path,
+.content figure.diagram .cluster > polygon {
+    stroke: var(--hue);
+    fill: color-mix(in srgb, var(--hue) var(--tint), var(--bg));
+}
+
+.content figure.diagram .accent > path,
+.content figure.diagram .accent > polygon,
+.content figure.diagram .accent > ellipse {
+    stroke-width: 2.2px;
+}
+
+.content figure.diagram .edge > path {
+    stroke: var(--hue);
+    fill: none;
+}
+
+.content figure.diagram .edge > polygon {
+    stroke: var(--hue);
+    fill: var(--hue);
+}
+
+/* Decided and not built: dashed, its arrowhead whole. */
+.content figure.diagram .planned > path,
+.content figure.diagram .node.planned > polygon,
+.content figure.diagram .node.planned > ellipse,
+.content figure.diagram .cluster.planned > polygon {
+    stroke-dasharray: 5 3;
+}
+
+/* The labels: the text's colour -- coal's own is too faint to be
+   quietened any further on a tint -- a node's title set apart by its
+   weight, its detail below it by its size; what an edge says, quieter, on
+   whatever it crosses, the page or a cluster's tint. The bold title is
+   wider than the regular face Graphviz measured; the check holds each
+   label within its box. */
+.content figure.diagram text {
+    fill: var(--fg);
+}
+
+.content figure.diagram .node text.title {
+    font-weight: 600;
+}
+
+.content figure.diagram text.detail {
+    font-size: 11px;
+}
+
+.content figure.diagram .edge text {
+    fill: var(--diagram-muted);
+}
+
+/* A sequence diagram: its instants are where messages meet a lifeline,
+   not things of their own; a lifeline is a participant's time running
+   down; a reply runs back, dashed. */
+.content figure.diagram .instant > ellipse {
+    display: none;
+}
+
+.content figure.diagram .lifeline > path {
+    stroke: var(--diagram-neutral);
+    stroke-dasharray: 3 3;
+}
+
+.content figure.diagram .reply > path {
+    stroke-dasharray: 6 3;
+}
+
+.content figure.diagram figcaption {
+    margin-block-start: 0.5em;
+    text-align: center;
+    font-style: italic;
+}

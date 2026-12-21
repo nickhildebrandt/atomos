@@ -5,13 +5,10 @@
 // packet meets the sets the lists fill.
 
 digraph "From a publisher's list to a dropped packet" {
-    node [shape=box];
-    edge [fontsize=12];
-
-    publishers [label="Feodo Tracker, Spamhaus DROP,\nDB-IP's database\nover HTTPS"];
+    publishers [label="The publishers\nFeodo Tracker, Spamhaus DROP,\nDB-IP's database, over HTTPS", class="external"];
     fetcher [label="atomos-feeds fetch\nthe internet, nothing else"];
-    kept [label="The lists kept\nthe last good version of each"];
-    floor [label="The image's floor\nDB-IP's month, pinned in the lock list"];
+    kept [label="The lists kept\nthe last good version of each", class="store"];
+    floor [label="The image's floor\nDB-IP's month, pinned in the lock list", class="store"];
     loader [label="atomos-feeds load\nnetlink alone, no network"];
     transaction [label="One nft transaction\nflush and fill every set"];
     sets [label="The firewall's sets\nblocked.<feed>, countries.<codes>", class="accent"];

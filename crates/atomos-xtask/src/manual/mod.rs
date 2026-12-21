@@ -17,7 +17,9 @@ mod configuration;
 mod contrast;
 mod diagrams;
 mod links;
+mod notices;
 mod pages;
+mod structure;
 pub(crate) mod terminology;
 
 use std::collections::BTreeMap;
@@ -159,7 +161,10 @@ pub(crate) fn check(
     let route = output.route("Check the manual");
     let vocabulary = route.add("Check that Vale's vocabulary is the terminology's");
     let reference = route.add("Check that every command and option has its page and manual page");
-    let built = route.add("Build the pages, checking every page's front matter and shape");
+    let built = route.add(
+        "Build the pages, checking the sidebar book.toml asks for and every page's front matter \
+         and shape",
+    );
     let again = route.add(
         "Build them again from a copy of the sources elsewhere, and compare the two to the byte \
          and the mode",
@@ -169,7 +174,14 @@ pub(crate) fn check(
         generated.display()
     ));
     let linked = route.add("Check every link and anchor of the built pages");
-    let coloured = route.add("Check the theme's colours against WCAG 2.2 AA");
+    let noticed = route.add(format!(
+        "Check that {} names every file built that is not atomos's",
+        notices::PAGE
+    ));
+    let coloured = route.add(
+        "Check mdBook's five themes with the manual's corrections against WCAG 2.2 AA, and that \
+         the theme overrides only what it names",
+    );
     route.plan();
 
     route.run(vocabulary, || {
@@ -193,7 +205,15 @@ pub(crate) fn check(
             &atomos_cli::man::pages(&grammar, env!("CARGO_PKG_VERSION"), "1970-01-01"),
         ))
     })?;
-    let pages = route.run(built, || book::build(source, &first, target))?;
+    let (pages, additional) = route.run(built, || {
+        let config = book::config(source)?;
+        faults(book::sidebar(&config))?;
+        let pages = book::build(source, &first, target)?;
+        let additional = config
+            .html_config()
+            .map_or_else(Vec::new, |html| html.additional_css);
+        Ok::<_, Error>((pages, additional))
+    })?;
     route.run(again, || {
         copied(source, &copy)?;
         book::build(&copy, &second, target)?;
@@ -202,17 +222,25 @@ pub(crate) fn check(
     route.run(written, || {
         copied_generated(source, &grammar, target, &generated)
     })?;
-    let links = route.run(linked, || {
-        let (found, counted) = links::broken(&contents(tree(&first)?));
-        faults(found).map(|()| counted)
+    let (files, links) = route.run(linked, || {
+        let files = contents(tree(&first)?);
+        let (found, counted) = links::broken(&files);
+        faults(found).map(|()| (files, counted))
+    })?;
+    route.run(noticed, || {
+        faults(notices::unnamed(
+            &files,
+            |path| notices::atomos_s(source, &additional, path),
+            &read(&source.join(notices::PAGE))?,
+        ))
     })?;
     route.run(coloured, || {
-        let mut found = contrast::faults(&read(&source.join(contrast::STYLESHEET))?);
-        let sheets: Vec<(&str, Option<String>)> = contrast::HIGHLIGHTING
-            .iter()
-            .map(|path| (*path, std::fs::read_to_string(source.join(path)).ok()))
-            .collect();
-        found.extend(contrast::highlighting(&sheets));
+        let stylesheet = read(&source.join(contrast::STYLESHEET))?;
+        let mut found = contrast::faults(&contrast::stock(&files), &stylesheet);
+        found.extend(contrast::overrides(&stylesheet));
+        found.extend(contrast::confined(&read(
+            &source.join(contrast::DIAGRAMS.0),
+        )?));
         faults(found)
     })?;
 

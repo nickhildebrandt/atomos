@@ -6,13 +6,12 @@
 // the sealing key never where a snapshot or a backup copies it.
 
 digraph "Where the keys of a sealed journal go" {
-    node [shape=box];
-    edge [fontsize=12];
-
     subgraph cluster_machine {
         label="The machine, at its first start";
+        labelloc=t;
+        class="atomos";
         setup [label="journalctl --setup-keys"];
-        sealing [label="Sealing key, in a dataset of its own\nchanges every minute, never back;\nnever snapshotted, never backed up"];
+        sealing [label="Sealing key, in a dataset of its own\nchanges every minute, never back;\nnever snapshotted, never backed up", class="store"];
         journald [label="journald\nseals each minute's entries"];
         files [label="Journal files on the pool"];
         escrow [label="atomos-keyring escrow\nencrypts, then wipes the key"];
@@ -23,9 +22,9 @@ digraph "Where the keys of a sealed journal go" {
     subgraph cluster_administrators {
         label="Off the machine";
         record [label="The SHA-256, recorded\nat the first start"];
-        administrator [label="An administrator's key,\nor the recovery key", class="accent"];
+        administrator [label="An administrator's key\nor the recovery key", class="accent"];
         verify [label="atomos journal verify\nwith the verification key"];
-        result [label="Every sealed entry unchanged,\nor the file that was changed"];
+        result [label="Every sealed entry unchanged\nor the file that was changed", class="good"];
     }
 
     setup -> sealing [label="stays"];

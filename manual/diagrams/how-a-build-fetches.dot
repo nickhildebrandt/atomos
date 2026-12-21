@@ -5,23 +5,21 @@
 // through, and the cache a file is only kept in once it holds.
 
 digraph "How a build fetches" {
-    rankdir=LR;
-    node [shape=box];
-    edge [fontsize=12];
 
-    plan [label="The plan and the\nsigned indexes"];
-    served [label="Steps the cache\nserves: nothing"];
-    wanted [label="Every package of every\nstep that runs\nits size and SHA-256", class="accent"];
+    plan [label="The plan\nand the signed indexes"];
+    served [label="Served from the cache\nsteps that fetch nothing"];
+    wanted [label="Every package\nof every step that runs,\nits size and SHA-256", class="accent"];
 
     subgraph cluster_scheduler {
-        label="One scheduler an invocation";
-        queue [label="Ordered by need\nthe largest first"];
+        label="One scheduler";
+        labeljust=l;
+        queue [label="Ordered by need\none scheduler an invocation,\nthe largest first"];
         hosts [label="A queue a host\n16 connections,\nfewer when refused"];
         ranges [label="Large files\nin four ranges"];
     }
 
     partial [label="A partial file\nhashed as it arrives\nresumed where cut"];
-    kept [label="The cache\nkept under its hash", class="accent"];
+    kept [label="The cache\nkept under its hash", class="good store"];
     refused [label="Another hash\nthe build fails", class="refused"];
     step [label="A step\nwaits for its own files"];
 

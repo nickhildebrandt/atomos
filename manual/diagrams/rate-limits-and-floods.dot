@@ -5,9 +5,6 @@
 // them.
 
 digraph "Where a packet coming in meets the filters" {
-    node [shape=box];
-    edge [fontsize=12];
-
     interface [label="Network interface"];
     xdp [label="XDP\nper port, per MAC address, in total"];
     taps [label="Packet sockets\nthe DHCP server reads here"];

@@ -6,18 +6,17 @@
 // file of the copy comes out -- atomos checking each itself, no program run.
 
 digraph "How atomos journal verify checks a copy of a journal" {
-    node [shape=box];
-    edge [fontsize=12];
-
     subgraph cluster_taken {
         label="What the administrator brings";
+        labelloc=t;
         copy [label="A copy of the journal directory\nthe files and the escrow"];
         recorded [label="The escrow's SHA-256\nas the console said it"];
         administrator [label="The administrator's key", class="accent"];
     }
 
     subgraph cluster_keys {
-        label="Every epoch's key, in the atomos process";
+        label="Every epoch's key, in atomos";
+        labeljust=l;
         key [label="The verification key\na seed and the epochs' start and length"];
         primes [label="Two primes and their product n\n(FSPRG, from the seed)"];
         state [label="An epoch's state\na square modulo n, sought by the primes"];
@@ -25,19 +24,21 @@ digraph "How atomos journal verify checks a copy of a journal" {
     }
 
     subgraph cluster_file {
-        label="One file at a time, every byte untrusted";
-        header [label="Its header\nread and checked first"];
+        label="One file at a time";
+        labelloc=t;
+        labeljust=l;
+        header [label="Its header\nevery byte untrusted,\nread and checked first"];
         walk [label="Every object, in order\nits shape, the entries' times,\nevery tag's sequence and epoch"];
         tags [label="Every tag's HMAC\nover what came since the tag before"];
         reached [label="The entry arrays and the hash table\nall they reach -- of a file being written,\nup to the last object its header names"];
     }
 
-    sealed [label="Sealed: every entry sealed,\ncontinuously, its numbers and times shown"];
-    empty [label="Empty: sealed, no entry"];
-    written [label="Still written, under its stream's name:\nproved to its last seal,\nthe entries after it said apart"];
-    unproved [label="Not proved to its end:\nentries after its last seal,\nexit code 1"];
-    failed [label="Failed its verification, no seal,\nnot sealed continuously,\nno journal file, or unreadable:\nexit code 1"];
-    gaps [label="Gaps: numbers of the sequence\nno file of the copy holds"];
+    sealed [label="Sealed\nevery entry sealed, continuously,\nits numbers and times shown", class="good"];
+    empty [label="Empty\nsealed, no entry", class="good"];
+    written [label="Still written\nunder its stream's name: proved to its last seal,\nthe entries after it said apart"];
+    unproved [label="Not proved to its end\nentries after its last seal,\nexit code 1", class="refused"];
+    failed [label="Failed\nits verification, no seal, not sealed continuously,\nno journal file, or unreadable: exit code 1", class="refused"];
+    gaps [label="Gaps\nnumbers of the sequence no file of the copy holds"];
 
     copy -> key [label="the escrow"];
     recorded -> key [label="held to it"];

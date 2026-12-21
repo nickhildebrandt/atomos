@@ -73,6 +73,8 @@ and only then opens the connection to the service, over the loopback, and
 joins the two halves. A forged sender never sees the SYN-ACK, so it never
 answers, and its SYN leaves no trace.
 
+{{#diagram the-syn-proxy}}
+
 The proxy's SYN-ACK offers a window of 0: it cannot take data before the
 service has accepted the connection. That is the mark the claim
 `firewall:synproxy` looks for from outside, under a flood of its own; the

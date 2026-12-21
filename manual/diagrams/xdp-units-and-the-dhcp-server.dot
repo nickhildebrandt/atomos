@@ -6,18 +6,15 @@
 // and how the boot is judged.
 
 digraph "Who loads, attaches and tells the ingress program, and when each DHCP server starts" {
-    node [shape=box];
-    edge [fontsize=12];
-
-    pins [label="The program's own BPF file system\n/run/atomos-ingress/bpf\nprogram, tables and links pinned"];
+    pins [label="The program's own BPF file system\n/run/atomos-ingress/bpf\nprogram, tables and links pinned", class="store"];
     loader [label="atomos-ingress.service\nloads and pins the program, then exits\nCAP_BPF and CAP_NET_ADMIN while it runs"];
-    device [label="The network's interface"];
+    device [label="The network's interface", class="external"];
     port [label="atomos-ingress@<network>.service\nattaches to the network's port or a bond's cards,\npins the links, states the port, then exits\nCAP_BPF and CAP_NET_ADMIN while it runs", class="accent"];
     clients [label="atomos-ingress-clients.service\nreads the DHCP servers' leases\nno capability, watched by systemd"];
     kea [label="atomos-kea@<network>.service\nthe network's own DHCP server"];
     assessment [label="atomos-ingress-assessment.service\njudges every network before the boot is kept"];
-    hardware [label="Absent: a fault of the hardware\nsaid at critical, boot kept", class="refused"];
-    image [label="Unmade, unprotected or unserved:\na fault of the version, rolled back", class="refused"];
+    hardware [label="Absent\na fault of the hardware,\nsaid at critical, boot kept", class="refused"];
+    image [label="Unmade, unprotected or unserved\na fault of the version, rolled back", class="refused"];
 
     loader -> pins [label="pins"];
     loader -> port [label="starts"];

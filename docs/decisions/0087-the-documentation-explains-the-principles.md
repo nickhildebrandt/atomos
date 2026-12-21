@@ -8,6 +8,28 @@ M14.23) ·
 (a transcript's output held by one rule of atomos's own, the brain's too) · **Research:** atomos-coordination
 `research/user-documentation.md` §5.4 · **Paragraphs:** §8, §8a
 
+> **Amended 2026-12-21** (the owner, voice, 2026-12-16, Q-502; roadmap
+> M14.38, M14.39): **one diagram tool, Graphviz, with a house theme, and
+> the text equivalent for screen readers alone.** Graphviz draws every
+> kind of diagram the manual has -- sequence diagrams too, from a
+> house-style template (participants, a lifeline of instants under each,
+> the messages between them); Mermaid and its renderers are not taken,
+> under no circumstances. The house style is the recipe's arguments, not
+> the sources': rounded boxes, their spacing, the labels' sizes, a
+> cluster's label at its foot. The theme's stylesheet fills and strokes
+> every shape from the variables of whichever of mdBook's five themes the
+> reader picks, by the class a source gives it, a meaning each (the
+> subject, a check, what succeeds, what is refused, an atomos machine,
+> what is outside atomos, what is stored, what is planned), and a node's
+> label is a title and its detail. The visible "diagram in words" under
+> each drawing is gone: the words are the drawing's SVG description, and
+> the figure's caption its accessible name, both named by ARIA -- no SVG
+> title, which a browser would show as a tooltip -- read by a screen
+> reader, seen by nobody, which still meets WCAG 2.2's 1.1.1. Every line,
+> arrow and outline is held to 3:1 on what is around it (1.4.11). Every diagram was
+> restyled and each new or changed one is looked at, drawn, before it
+> lands.
+
 ## Context
 
 The manual (decision 0070, CONTRIBUTING §8a) is organised by the Diataxis
@@ -35,7 +57,9 @@ commit.
 - **Diagrams are generated in the docs build** from text in the sources,
   never pasted as images nobody can regenerate: Graphviz `dot` blocks
   rendered to static SVG with no script, deterministic for one pinned
-  version, each with a caption and a text equivalent. Screenshots, where a
+  version, each with a caption and a text equivalent (since 2026-12-21
+  within the drawing, for screen readers alone, and Graphviz for sequence
+  diagrams too; see the amendment above). Screenshots, where a
   page needs one, are made by a test from a running machine.
 
 ## Alternatives
@@ -43,7 +67,13 @@ commit.
 - **Reference and how-to alone**: tells a user what to write, not whether
   to write it.
 - **Mermaid**: renders in the reader's browser with a large script, is
-  weak for accessibility, and cannot reach a manual page.
+  weak for accessibility, and cannot reach a manual page. Rendered at
+  build time instead (2026-12-16, research `manual-review.md` §3 and
+  `diagrams.md`): mermaid-cli needs Node and a headless Chromium and draws
+  differently on another machine; merman, the Rust port, is a young
+  project of one author with about 120 crates; both ran edges through
+  group titles where Graphviz did not. Not taken, not even for sequence
+  diagrams: one tool (Q-502).
 - **Pictures drawn by hand**: they go stale silently, which §8 forbids for
   everything else in the documentation.
 
@@ -66,8 +96,10 @@ commit.
   otherwise move every node; the theme sets the labels in a face of the same
   widths.
 - **The text equivalent is generated, not written**: the build reads the
-  drawing's clusters, nodes and edges and writes the diagram in words beside
-  it, so the two cannot disagree; Vale reads them as the manual's prose.
+  drawing's clusters, nodes and edges -- a sequence diagram's participants
+  and messages -- and writes the diagram in words into it as its
+  description, so the two cannot disagree; Vale reads them as the manual's
+  prose.
 - **One rule for every transcript** (built 2026-12-14, amending 0072): the
   generated pages show what moves with every change as `[..]`, and snapbox,
   the transcripts' runner until 2026-12-20, read `[..]` as any characters to

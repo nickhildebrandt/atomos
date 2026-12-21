@@ -6,14 +6,11 @@
 // firewall, which holds every rule.
 
 digraph "What the ingress program decides for each frame" {
-    node [shape=box];
-    edge [fontsize=12];
-
     frame [label="A frame arrives\non a network's port"];
-    tagged [label="Tagged for a VLAN\nof the machine's on the port?"];
+    tagged [label="Tagged for a VLAN\nof the machine's on the port?", class="check"];
     early [label="Early drops\nmartian and unspecified sources,\nimpossible TCP flags"];
-    dhcp [label="DHCP to a server?"];
-    known [label="Holds a lease\nin Kea's lease file?"];
+    dhcp [label="DHCP to a server?", class="check"];
+    known [label="Holds a lease\nin Kea's lease file?", class="check"];
     client [label="Budget per client\n60 a minute, 5 at once"];
     newcomer [label="Newcomers' budgets\nper source, per port, in total;\nrecorded once let through"];
     shared [label="Budgets per port\nand in total"];

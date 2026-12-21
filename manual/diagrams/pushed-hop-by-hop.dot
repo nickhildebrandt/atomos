@@ -7,22 +7,20 @@
 // it, proven and marked good.
 
 digraph "How atomos publish pushes a machine hop by hop" {
-    node [shape=box];
-    edge [fontsize=12];
-
-    report [label="Read the machine's report\nthe machine meant, settled on what it runs"];
+    report [label="Read the machine's report\nthe machine meant, settled on what it runs", class="check"];
     stop [label="Nothing pushed\nanother machine, or not settled within an hour", class="refused"];
 
     subgraph cluster_hops {
-        label="For each hop: a barrier, then the next, then the version asked for";
+        label="Each hop in turn, the barriers first";
+        labelloc=t;
         push [label="Push the hop\nsigned for this machine, requiring the barrier before it"];
         written [label="The writer writes the free slot\nand the machine starts it on trial"];
         wait [label="Ask for the report\nevery 15 seconds, for an hour at most"];
-        settled [label="It runs the hop\nproven and marked good", class="accent"];
+        settled [label="It runs the hop\nproven and marked good", class="good"];
         fell [label="It fell back\nthe version before runs, said", class="refused"];
     }
 
-    done [label="The machine runs the version asked for", class="accent"];
+    done [label="The machine runs the version asked for", class="accent good"];
 
     report -> push [label="holds"];
     report -> stop [label="does not hold"];

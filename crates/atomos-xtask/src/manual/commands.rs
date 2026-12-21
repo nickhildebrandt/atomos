@@ -20,25 +20,38 @@ use std::fmt::Write as _;
 use atomos_cli::{documented, page_name};
 use clap::{Arg, Command};
 
-/// A page generated, its title and its Markdown.
+/// A page generated, its title and its Markdown, and where the sidebar
+/// nests it.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Generated {
     /// What the sidebar calls it: `atomos vault set`.
     pub(super) title: String,
     /// The page.
     pub(super) content: String,
+    /// The path of the generated page it is nested under, as the grammar
+    /// nests its command: `atomos vault set` under `atomos vault`. None
+    /// for a page directly under the chapter it is generated for.
+    pub(super) under: Option<String>,
 }
 
-/// Every command's page, by its path in the book.
+/// The path of a command's page in the book.
+fn path(words: &[String]) -> String {
+    format!("reference/commands/{}.md", page_name(words))
+}
+
+/// Every command's page, by its path in the book: `atomos` and each of its
+/// commands directly under the chapter, side by side as a reader looks
+/// them up, and each command of a command nested under that command.
 pub(super) fn pages(grammar: &Command) -> BTreeMap<String, Generated> {
     documented(grammar)
         .iter()
         .map(|(words, command)| {
             (
-                format!("reference/commands/{}.md", page_name(words)),
+                path(words),
                 Generated {
                     title: words.join(" "),
                     content: page(words, command),
+                    under: (words.len() > 2).then(|| path(&words[..words.len() - 1])),
                 },
             )
         })
@@ -358,6 +371,15 @@ mod tests {
         assert_eq!(
             pages["reference/commands/atomos-vault-set.md"].title,
             "atomos vault set"
+        );
+        // Nested as the grammar nests it: a command of a command under its
+        // command, the program and its commands under the chapter.
+        assert_eq!(
+            pages
+                .values()
+                .map(|page| page.under.as_deref())
+                .collect::<Vec<_>>(),
+            [Some("reference/commands/atomos-vault.md"), None, None]
         );
     }
 

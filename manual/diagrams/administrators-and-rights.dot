@@ -5,13 +5,12 @@
 // decided and not built yet.
 
 digraph "One signed list of administrators, and every place that reads it" {
-    node [shape=box];
-    edge [fontsize=12];
-
+    rankdir=LR;
     subgraph cluster_project {
         label="In the project's Git repository";
+        labelloc=t;
         list [label="administrators\nname, mail, key, rights\nsigned by an owner's admission", class="accent"];
-        vault [label="The vault\natomos.project.vault"];
+        vault [label="The vault\natomos.project.vault", class="store"];
     }
 
     subgraph cluster_computer {
@@ -22,6 +21,7 @@ digraph "One signed list of administrators, and every place that reads it" {
 
     subgraph cluster_machine {
         label="On each machine, built from the list";
+        class="atomos";
         signers [label="/etc/atomos/administrators\nwho signs an update"];
         principal [label="atomos-diagnostics\nkeys of those who hold diagnostics here"];
         services [label="Rollout, enrolment, lock\nwith the Management Server"];
@@ -34,6 +34,6 @@ digraph "One signed list of administrators, and every place that reads it" {
     list -> signers [label="full"];
     list -> principal [label="diagnostics,\nin its scope"];
     list -> brake [label="the right used,\nor full"];
-    list -> services [label="rollout, enrol, lock,\nplanned", style=dashed];
-    list -> identity [label="shown; disabling\nrevokes, never grants", style=dashed];
+    list -> services [label="rollout, enrol, lock,\nplanned", class="planned"];
+    list -> identity [label="shown; disabling\nrevokes, never grants", class="planned"];
 }

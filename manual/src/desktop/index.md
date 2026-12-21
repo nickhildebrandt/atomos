@@ -3,7 +3,7 @@ type: overview
 area: desktop
 ---
 
-# The atomos Desktop
+# Desktop apps
 
 The atomos Desktop is the desktop of atomos's graphical images. Its apps are
 GNOME's apps rewritten in Rust, on GTK 4 and libadwaita, GNOME's own
