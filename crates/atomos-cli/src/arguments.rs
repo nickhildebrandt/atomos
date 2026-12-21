@@ -1670,6 +1670,8 @@ pub enum LeftOut {
     Reset,
     /// A clean reboot.
     Reboot,
+    /// Another member of its cluster gone a while (decision 0148).
+    Member,
     /// Claims: the one of this id, or -- ending in `:` or `/` -- every one
     /// whose id begins so, a kind (`time:`) or a family (`time:nts_audited/`).
     Claims(String),
@@ -1677,7 +1679,7 @@ pub enum LeftOut {
 
 /// The words that leave out the breaking run or a disturbance, and what
 /// each leaves out.
-const DISTURBANCES: [(&str, LeftOut); 12] = [
+const DISTURBANCES: [(&str, LeftOut); 13] = [
     ("breaking", LeftOut::Breaking),
     ("disturbing", LeftOut::Disturbing),
     ("time", LeftOut::Time),
@@ -1690,6 +1692,7 @@ const DISTURBANCES: [(&str, LeftOut); 12] = [
     ("disk", LeftOut::Disk),
     ("reset", LeftOut::Reset),
     ("reboot", LeftOut::Reboot),
+    ("member", LeftOut::Member),
 ];
 
 impl std::str::FromStr for LeftOut {

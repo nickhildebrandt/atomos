@@ -1158,6 +1158,12 @@ fn rotation(entry: &str, generated: bool) -> String {
              anew when {machine} is installed anew"
         );
     }
+    if let Some(site) = entry.strip_prefix(atomos_vault::authority::CLUSTER_ENTRY) {
+        return format!(
+            "the authorities of {site}'s cluster: kept for the cluster's life, never rotated \
+             (roadmap M18.13)"
+        );
+    }
     if generated
         || entry == "ca_root"
         || entry.starts_with("wireguard_")
@@ -1828,6 +1834,7 @@ mod tests {
         assert!(rotation("backup_pull_keeper", false).contains("atomos vault rotate"));
         assert!(rotation("backup_host_gw", false).contains("atomos vault rotate"));
         assert!(rotation("isp", false).contains("atomos vault set isp"));
+        assert!(rotation("k3s_berlin", true).contains("berlin's cluster: kept"));
         assert_eq!(
             public_file(std::path::Path::new("/home/a/.ssh/id_atomos")),
             std::path::Path::new("/home/a/.ssh/id_atomos.pub")

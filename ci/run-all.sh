@@ -833,7 +833,10 @@ check_dependency_direction() {
         # M7.5): the HTTPS client it ships over with the machine's
         # certificate, the policy's TLS, the journal's reader of its files,
         # and its version; nothing from the build side.
-        "atomos-node: atomos-cryptography atomos-https atomos-journal atomos-version atomos-syscall"
+        # And the cluster's entry of the project's vault, which a member of
+        # a site's cluster lays down before k3s starts (decision 0148): the
+        # vault's own reader, as the keyring's.
+        "atomos-node: atomos-cryptography atomos-https atomos-journal atomos-version atomos-syscall atomos-vault"
         # One HTTPS client (Q-237): both sides ask over it, so it depends on
         # nothing of this project but the policy's TLS client.
         "atomos-https: atomos-cryptography"

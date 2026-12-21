@@ -777,6 +777,12 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
     ),
     ("trust", "derived as a project is assembled, never written"),
     (
+        "cluster",
+        "assembled from the project's sites.cluster, never written in a machine's file; a \
+         member needs its cluster's other members, which a variant of one machine has not -- \
+         the project's tests and the QEMU test of three servers vary it",
+    ),
+    (
         "asks",
         "taken from the project's tests as it is assembled, never written",
     ),

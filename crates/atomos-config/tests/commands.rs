@@ -40,6 +40,8 @@ const PROGRAMS: &[(&str, &str)] = &[
     ("passwd", "passwd"),
     ("ping", "iputils-ping"),
     ("sh", "dash"),
+    // A binary held to the release it was built from (decision 0148).
+    ("sha256sum", "coreutils"),
     ("su", "util-linux"),
     ("sysctl", "procps"),
     ("systemctl", "systemd"),

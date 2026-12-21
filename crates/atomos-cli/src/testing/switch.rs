@@ -7,11 +7,18 @@
 //!
 //! QEMU's socket networks join two ends and no more, so the test runs the
 //! switch itself, as it runs a PPPoE provider: a datagram socket per port,
-//! each card QEMU's end of one; a thread per port. It learns which port a
-//! source address came in on, sends a frame for an address it knows to that
-//! port alone, floods broadcast, multicast and frames for an address it does
-//! not know to every other port, and never sends a frame back where it came
-//! from. A VLAN tag is part of the frame, passed as it is.
+//! each card QEMU's end of one; a thread per port that takes in, and one
+//! that sends out. It learns which port a source address came in on, sends
+//! a frame for an address it knows to that port alone, floods broadcast,
+//! multicast and frames for an address it does not know to every other
+//! port, and never sends a frame back where it came from. A VLAN tag is
+//! part of the frame, passed as it is.
+//!
+//! Each port queues what goes out of it, [`QUEUED`] frames at most, as a
+//! switch's port does: a card that does not read -- a machine stopped where
+//! it is -- fills its own queue and loses what comes after, and every other
+//! port goes on. Sent straight from the port a frame came in on, one card
+//! that took nothing would stop every frame behind it.
 //!
 //! Its sockets are bound and sent to through the run's directory's
 //! descriptor ([`atomos_qemu::directory`]), as a run's directory under a
@@ -22,6 +29,7 @@ use std::collections::HashMap;
 use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, SyncSender};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -32,6 +40,10 @@ use atomos_qemu::machine::Network;
 
 /// How long a port waits for a frame before it looks whether it is to stop.
 const LOOKING: Duration = Duration::from_millis(100);
+
+/// How many frames wait at a port for its card to take them: a switch's
+/// queue at a port, past which what comes is dropped.
+const QUEUED: usize = 256;
 
 /// The longest frame a card sends: a full Ethernet frame with a VLAN tag,
 /// and room.
@@ -62,6 +74,8 @@ impl std::fmt::Debug for Switch {
 struct Ports {
     sockets: Vec<UnixDatagram>,
     cards: Vec<PathBuf>,
+    /// What goes out of each port, waiting for its card.
+    queues: Vec<SyncSender<Vec<u8>>>,
     _directory: Directory,
     /// Which port each source address was last seen on.
     learned: Mutex<HashMap<Address, usize>>,
@@ -124,36 +138,28 @@ impl Switch {
             ends.push((card, ours));
             sockets.push(socket);
         }
+        let (queues, outgoing): (Vec<_>, Vec<_>) = (0..ports)
+            .map(|_| std::sync::mpsc::sync_channel(QUEUED))
+            .unzip();
         let shared = Arc::new(Ports {
             sockets,
             cards,
+            queues,
             _directory: directory,
             learned: Mutex::new(HashMap::new()),
         });
         let stop = Arc::new(AtomicBool::new(false));
-        let workers = (0..ports)
-            .map(|port| {
-                let (shared, stop) = (Arc::clone(&shared), Arc::clone(&stop));
-                std::thread::spawn(move || {
-                    let mut frame = [0_u8; LONGEST];
-                    // Looked for at least every LOOKING, for the stop; a
-                    // signal never ends a wait sooner.
-                    let mut socket = Uninterrupted::new(&shared.sockets[port], LOOKING);
-                    while !stop.load(Ordering::Relaxed) {
-                        let Ok(length) = socket.received(|socket| socket.recv(&mut frame)) else {
-                            continue;
-                        };
-                        for to in shared.onward(port, &frame[..length]) {
-                            // Sent to by name, from the port the card is on:
-                            // a card QEMU has not bound yet, or no longer
-                            // has, loses the frame, as a cable not plugged
-                            // in does.
-                            let _ = shared.sockets[to].send_to(&frame[..length], &shared.cards[to]);
-                        }
-                    }
-                })
-            })
-            .collect();
+        let mut workers = Vec::with_capacity(2 * ports);
+        for (port, outgoing) in outgoing.into_iter().enumerate() {
+            let (taking, stopped) = (Arc::clone(&shared), Arc::clone(&stop));
+            workers.push(std::thread::spawn(move || {
+                taking_in(&taking, port, &stopped);
+            }));
+            let (sending, stopped) = (Arc::clone(&shared), Arc::clone(&stop));
+            workers.push(std::thread::spawn(move || {
+                sending_out(&sending, port, &outgoing, &stopped);
+            }));
+        }
         Ok(Self {
             ends,
             stop,
@@ -169,6 +175,39 @@ impl Switch {
             local: card.clone(),
             remote: ours.clone(),
         }
+    }
+}
+
+/// The port `port`'s frames taken in and queued where each goes, until
+/// `stop`: a frame for a port whose queue is full is dropped.
+fn taking_in(shared: &Ports, port: usize, stop: &AtomicBool) {
+    let mut frame = [0_u8; LONGEST];
+    // Looked for at least every LOOKING, for the stop; a signal never ends a
+    // wait sooner.
+    let mut socket = Uninterrupted::new(&shared.sockets[port], LOOKING);
+    while !stop.load(Ordering::Relaxed) {
+        let Ok(length) = socket.received(|socket| socket.recv(&mut frame)) else {
+            continue;
+        };
+        for to in shared.onward(port, &frame[..length]) {
+            let _ = shared.queues[to].try_send(frame[..length].to_vec());
+        }
+    }
+}
+
+/// The port `port`'s queue, `outgoing`, sent to its card until `stop`.
+fn sending_out(shared: &Ports, port: usize, outgoing: &Receiver<Vec<u8>>, stop: &AtomicBool) {
+    // A card that takes nothing for LOOKING loses the frame; the stop is
+    // looked for between frames.
+    let mut socket = Uninterrupted::new(&shared.sockets[port], LOOKING);
+    while !stop.load(Ordering::Relaxed) {
+        let Ok(frame) = outgoing.recv_timeout(LOOKING) else {
+            continue;
+        };
+        // Sent to by name, from the port the card is on: a card QEMU has
+        // not bound yet, or no longer has, loses the frame, as a cable not
+        // plugged in does.
+        let _ = socket.sent(|socket| socket.send_to(&frame, &shared.cards[port]));
     }
 }
 
@@ -322,6 +361,40 @@ mod tests {
             !at.join(format!("{name}-0.switch.sock")).exists(),
             "its sockets go with it"
         );
+    }
+
+    #[test]
+    fn a_card_that_takes_nothing_loses_its_own_frames_and_the_others_go_on() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-switch-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
+        let switch = Switch::start(at, "lan", 3).expect("a switch");
+        let directory = Directory::open(at).expect("the run's directory");
+        let cards: Vec<Card> = (0..3)
+            .map(|port| Card::on(&directory, "lan", port))
+            .collect();
+        // C speaks, and is learned; then it takes nothing more -- a machine
+        // stopped where it is -- while A sends it far more than its queue
+        // and its socket's hold.
+        cards[2].send(&frame(BROADCAST, C, b"\x08\x06gratuitous"));
+        let _ = (cards[0].heard(), cards[1].heard());
+        let flood = frame(C, A, b"\x08\x00for-c");
+        for _ in 0..4 * (super::QUEUED + 1024) {
+            cards[0].send(&flood);
+        }
+        // A and B still reach each other, each way, through the ports
+        // that sent C everything it would not take.
+        let to_b = frame(B, A, b"\x08\x00to-b");
+        cards[0].send(&to_b);
+        assert_eq!(cards[1].heard().as_deref(), Some(to_b.as_slice()));
+        let to_a = frame(A, B, b"\x08\x00to-a");
+        cards[1].send(&to_a);
+        assert_eq!(cards[0].heard().as_deref(), Some(to_a.as_slice()));
+        // And C, reading again, is given what its queue held.
+        assert_eq!(cards[2].heard().as_deref(), Some(flood.as_slice()));
+        drop(switch);
     }
 
     #[test]

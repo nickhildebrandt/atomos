@@ -6,7 +6,9 @@
 //! [§12] says hardening is the default and not switchable, so what this module
 //! does is decided here and the configuration decides exactly one thing about
 //! it — whether the machine forwards packets, which follows from whether it
-//! runs a network of its own rather than from a field.
+//! runs a network of its own or is a member of a cluster rather than from a
+//! field ([`Config::forwards`]) -- and with the second, what the kubelet
+//! holds the kernel to ([`Config::cluster_sysctls`], decision 0148).
 //!
 //! Every setting here is already claimed by the derived expectations, which is
 //! the order this project works in: the claim exists, and this is what makes
@@ -53,7 +55,6 @@
 use std::fmt::Write as _;
 
 use atomos_config::schema::Config;
-use atomos_config::schema::networks::Role;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
@@ -195,10 +196,14 @@ impl Module for Hardening {
         // field: a machine that runs a network of its own is a router, and one
         // that only joins other people's networks is not. A consumer-only
         // machine that forwards is a router nobody asked for.
-        let routes = config
-            .networks
+        // A member of a cluster forwards too, between its pods, their
+        // tunnel and the cluster's network (decision 0148).
+        let routes = config.forwards();
+        let cluster: Vec<String> = config
+            .cluster_sysctls()
             .iter()
-            .any(|network| network.role.value == Role::Provider);
+            .map(|(key, value)| format!("{key} = {value}"))
+            .collect();
 
         Ok(vec![
             Step::new(
@@ -213,7 +218,8 @@ impl Module for Hardening {
             .reads_nothing()
             .writes(Place::path(SYSCTL))
             .writes(Place::path(BLOCKLIST))
-            .with("forwards", routes.to_string()),
+            .with("forwards", routes.to_string())
+            .with("cluster", cluster.join("\n")),
         ])
     }
 
@@ -241,6 +247,14 @@ impl Module for Hardening {
             "net.ipv4.ip_forward = {}",
             if forwards == "true" { "1" } else { "0" }
         );
+        // A member of a cluster's: what the kubelet holds the kernel to.
+        if let Some(cluster) = step.inputs.get("cluster").filter(|lines| !lines.is_empty()) {
+            let _ = writeln!(
+                contents,
+                "# A member of a cluster: what the kubelet holds the kernel to (decision 0148)."
+            );
+            let _ = writeln!(contents, "{cluster}");
+        }
 
         systemfile::install(
             image,

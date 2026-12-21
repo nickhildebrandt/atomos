@@ -90,6 +90,28 @@ fn way_out<'a>(networks: &'a str, network: &str) -> Option<&'a str> {
     })
 }
 
+/// What a booted image's test is handed beside the machines: the providers
+/// it dials, each with the network it is in front of, and a member of its
+/// cluster booted beside it, where one is (decision 0148).
+pub(super) type Alongside<'a> = (
+    &'a [(&'a str, &'a atomos_pppoe::Concentrator)],
+    Option<&'a qemu::Running>,
+);
+
+/// Of the machines `running`, started in the order of their `names`, the
+/// first that is a member of `cluster`.
+fn member_of<'r, 'n, R>(
+    names: impl IntoIterator<Item = &'n str>,
+    running: &'r [R],
+    cluster: &[String],
+) -> Option<&'r R> {
+    names
+        .into_iter()
+        .zip(running)
+        .find(|(name, _)| cluster.iter().any(|member| member == name))
+        .map(|(_, machine)| machine)
+}
+
 /// Whether the networks a machine's image carries say it runs `network`.
 pub(super) fn runs(networks: &str, network: &str) -> bool {
     networks.lines().any(|line| {
@@ -306,11 +328,7 @@ impl Boot<'_> {
         &self,
         at: &Path,
         breaking: bool,
-        waited: impl FnOnce(
-            &qemu::Machine<'_>,
-            Option<&qemu::Machine<'_>>,
-            &[(&str, &atomos_pppoe::Concentrator)],
-        ) -> Result<T>,
+        waited: impl FnOnce(&qemu::Machine<'_>, Option<&qemu::Machine<'_>>, Alongside<'_>) -> Result<T>,
     ) -> Result<T> {
         let carried = self.carried;
         // An image that ships is tested as the image made from it for a test:
@@ -411,7 +429,16 @@ impl Boot<'_> {
             .zip(&providers)
             .map(|(provider, (_, concentrator))| (provider.network.as_str(), concentrator))
             .collect();
-        let waited = waited(&image, prober.as_ref(), &dialled);
+        // A member of its cluster beside it, where one is, which a
+        // disturbance takes away a while (decision 0148).
+        let member = member_of(
+            self.neighbours
+                .iter()
+                .map(|neighbour| neighbour.name.as_str()),
+            &neighbours,
+            &carried.cluster,
+        );
+        let waited = waited(&image, prober.as_ref(), (&dialled, member));
         // The neighbours down, and the switches between them with them.
         drop(neighbours);
         drop(besides);
@@ -501,6 +528,7 @@ impl Boot<'_> {
                 disk: &disk,
                 sector,
                 memory: carried.memory,
+                processors: carried.processors,
                 clock: qemu::Clock::under_test(),
                 firmware: neighbour.enrolled.firmware(),
                 cards: cards.clone(),
@@ -675,6 +703,7 @@ fn machines<'a>(
         disk,
         sector,
         memory: memory.unwrap_or(carried.memory),
+        processors: carried.processors,
         clock: qemu::Clock::under_test(),
         firmware,
         cards: carried
@@ -721,6 +750,7 @@ fn machines<'a>(
             // The disk the test laid around the prober's UKI.
             sector: super::building::SECTOR,
             memory: PROBER_MEMORY,
+            processors: std::num::NonZeroU32::MIN,
             clock: qemu::Clock::Real,
             firmware,
             cards: probers_cards(
@@ -795,7 +825,7 @@ pub(super) fn asked_by_both(
     carried: &Carried,
     run: &Path,
     (image, prober): (&qemu::Machine<'_>, Option<&qemu::Machine<'_>>),
-    dialled: &[(&str, &atomos_pppoe::Concentrator)],
+    (dialled, member): Alongside<'_>,
 ) -> Result<(String, String, Vec<Disturbed>)> {
     let route = output.route(format!("Test {display}"));
     let standing = prober.map(|_| {
@@ -890,6 +920,7 @@ pub(super) fn asked_by_both(
                 cards: image.cards.len(),
                 prober: prober_running.as_mut(),
                 dialled,
+                member,
                 failover: super::plan::failover(&carried.networks, &carried.wires, &carried.world),
             },
             &held,
@@ -908,6 +939,18 @@ mod tests {
     use secrecy::SecretBox;
 
     use super::super::tests::{wire, wired};
+
+    #[test]
+    fn the_member_beside_the_image_is_the_first_neighbour_of_its_cluster() {
+        let cluster = ["node2".to_owned(), "node3".to_owned()];
+        let running = [10, 20, 30];
+        assert_eq!(
+            super::member_of(["gw", "node3", "node2"], &running, &cluster),
+            Some(&20)
+        );
+        assert_eq!(super::member_of(["gw", "desk"], &running, &cluster), None);
+        assert_eq!(super::member_of(["node2"], &running, &[]), None);
+    }
 
     #[test]
     fn the_project_s_machines_keep_their_files_apart_from_the_image_and_the_prober() {
@@ -1074,6 +1117,80 @@ mod tests {
         .expect("the image alone");
         assert!(none.is_none(), "no prober");
         assert_eq!(alone.sector, atomos_image::sector::Size::Bytes4096);
+    }
+
+    #[test]
+    fn a_wire_a_provider_stands_on_is_its_card_for_the_image_and_the_world_beyond_for_the_prober() {
+        // A wire a provider stands on is two: the image's card on the
+        // provider's, the prober's on the world's side of it.
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let run = temporary.path();
+        let provider = atomos_pppoe::Concentrator::start(
+            run,
+            atomos_pppoe::Terms {
+                account: "atomos".to_owned(),
+                password: secrecy::SecretBox::new(Box::from(&b"a test's password"[..])),
+                proof: atomos_pppoe::Proof::Pap,
+                beyond: true,
+            },
+        )
+        .expect("the provider");
+        let providers = [(0, provider)];
+        let overrides = BTreeMap::new();
+        let firmware = super::qemu::Firmware {
+            variables: Vec::new(),
+        };
+        let (image_disk, prober_disk) =
+            (run.join("image.disk.qcow2"), run.join("prober.disk.qcow2"));
+        let wiring = || {
+            (
+                super::Wiring {
+                    providers: &providers,
+                    overrides: &overrides,
+                    beyond: &[],
+                },
+                None,
+                false,
+                false,
+            )
+        };
+        let carried = wired("", "", vec![wire("52:54:00:a1:00:00", "wan")]);
+        let (image, prober) = super::machines(
+            &carried,
+            (run, &firmware),
+            (
+                (&image_disk, atomos_image::sector::Size::Bytes512),
+                None,
+                Vec::new(),
+            ),
+            Some((&prober_disk, &firmware, "image", super::Beside::default())),
+            wiring(),
+        )
+        .expect("both machines");
+        assert_eq!(&image.cards[0].network, providers[0].1.card());
+        assert_eq!(
+            Some(&prober.expect("a prober").cards[0].network),
+            providers[0].1.beyond()
+        );
+        // An image whose card's address is none: a plan of another rule
+        // than the description's, refused before anything is started.
+        let mut unwritten = wire("52:54:00:a1:00:00", "wan");
+        unwritten.card = "52:54:00:00:00:0G".to_owned();
+        let refused = super::machines(
+            &wired("", "", vec![unwritten]),
+            (run, &firmware),
+            (
+                (&image_disk, atomos_image::sector::Size::Bytes512),
+                None,
+                Vec::new(),
+            ),
+            None,
+            wiring(),
+        )
+        .map(drop)
+        .expect_err("no address");
+        let said = atomos_journal::said(refused.as_ref());
+        assert!(said.contains("is no hardware address"), "{said}");
     }
 
     #[test]

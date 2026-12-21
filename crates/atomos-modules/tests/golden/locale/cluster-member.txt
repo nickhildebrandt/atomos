@@ -1,0 +1,5 @@
+== /etc/default/locale  link to ../locale.conf, 0777, 0:0
+== /etc/locale.conf  file, 0644, 0:0
+# Written by atomos: locale.
+# Changes here are replaced on the next build; change the configuration instead.
+LANG=C.UTF-8

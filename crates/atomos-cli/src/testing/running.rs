@@ -117,14 +117,14 @@ pub(super) fn tested(
     };
 
     let (image_said, prober_said, disturbed) =
-        boot.booted(run, false, |image, prober, providers| {
+        boot.booted(run, false, |image, prober, beside| {
             asked_by_both(
                 output,
                 (&display, &disturbing, &left),
                 carried,
                 run,
                 (image, prober),
-                providers,
+                beside,
             )
         })?;
     let said = (image_said.as_str(), prober_said.as_str());

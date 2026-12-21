@@ -50,6 +50,7 @@ mod full;
 mod handshake;
 mod hardware;
 mod ingress;
+mod memory;
 mod page;
 mod probe;
 mod provider;

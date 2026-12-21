@@ -33,6 +33,7 @@
 //! [§5b]: ../../../../CONTRIBUTING.md
 //! [§12]: ../../../../CONTRIBUTING.md
 
+mod container_host;
 mod mounts;
 
 mod sayable;
@@ -399,6 +400,19 @@ pub enum Root {
     /// the next service, which could then seal again whatever an intruder
     /// changed in the journal.
     JournalSealing,
+    /// What lays a site's cluster's authorities down where k3s finds them
+    /// (decision 0148): k3s, which is root, reads them beside the data it
+    /// keeps, and nobody else may -- made by a user of the moment they
+    /// would belong to a uid systemd hands the next service, which could
+    /// then sign a certificate the API server takes for any of its users.
+    ClusterAuthorities,
+    /// k3s, the container host of a member of a site's cluster (decision
+    /// 0148, Q-550): the one case of root that keeps running, reaches the
+    /// network and shares the machine's process numbers -- the kubelet and
+    /// containerd start every container's processes, and signal and wait
+    /// for them, by them -- held to [`Exception::ContainerHost`], and
+    /// refused without it.
+    ContainerHost,
 }
 
 impl Root {
@@ -413,6 +427,14 @@ impl Root {
             Self::JournalSealing => {
                 "makes the journal's sealing key, which journald reads and nobody else may: \
                  root's, never a user's of the moment, whose uid the next service is given"
+            }
+            Self::ClusterAuthorities => {
+                "lays the cluster's authorities down, which k3s reads and nobody else may: \
+                 root's, never a user's of the moment, whose uid the next service is given"
+            }
+            Self::ContainerHost => {
+                "is k3s, which starts every container of the machine's and is root to make \
+                 each one's namespaces, mounts and control groups (Q-550)"
             }
         }
     }
@@ -468,6 +490,25 @@ pub enum Exception {
     /// `bpf` call, which opens a pinned table and writes it as the table's
     /// file mode allows and nothing else. Nothing of the baseline is lifted.
     PacketFilterTable,
+    /// k3s, the container host of a member of a site's cluster (decision
+    /// 0148, Q-550). It makes every container's namespaces, mounts, control
+    /// groups, interfaces and rules, loads the kernel's modules for them
+    /// and sets what the kubelet asks of the kernel, and runs what each
+    /// container is: no directive of the baseline is one a container's
+    /// runtime lives under, so every one is lifted -- the confinement is the
+    /// containers' own, each in namespaces, a control group and a system
+    /// call filter of the runtime's, and held to Kubernetes's restricted
+    /// standard but where a namespace is labelled otherwise. `NoNewPrivileges`
+    /// too: every process the unit starts inherits it, and `KubeVirt`'s
+    /// components need what it takes away -- a privileged handler, a
+    /// launcher's file capabilities (decision 0148, granted under Q-550).
+    /// And systemd is told that the unit's control groups are
+    /// k3s's to divide (`Delegate=yes`), that what it started outlives a
+    /// restart of it (`KillMode=process`), that its start waits as long as
+    /// its cluster takes to answer (`TimeoutStartSec=infinity`), and how
+    /// much it may open and start. The case k3s's own unit is written for,
+    /// as k3s ships it.
+    ContainerHost,
 }
 
 impl Exception {
@@ -481,6 +522,10 @@ impl Exception {
             // The boot ID, which /proc/sys says beside the processes.
             Self::JournalSealing => directive == "ProcSubset",
             Self::PacketFilter | Self::PacketFilterTable => false,
+            // Every one, `NoNewPrivileges` with them: each container is
+            // held to it by its own admission (`allowPrivilegeEscalation:
+            // false` under the restricted standard), not by its host.
+            Self::ContainerHost => true,
         }
     }
 
@@ -490,7 +535,7 @@ impl Exception {
             // Its sandbox shuts each page's process out of the file system by
             // changing its root to an empty directory.
             Self::Browser => &["chroot"],
-            Self::JournalSealing => &[],
+            Self::JournalSealing | Self::ContainerHost => &[],
             // A program loaded, its maps made and written, and the program
             // attached; or a pinned table opened, read and written: each is
             // a command of the one call.
@@ -537,6 +582,16 @@ impl Exception {
                                         makes the bpf system call, which @system-service leaves \
                                         out"
             .to_owned(),
+            Self::ContainerHost => "is k3s, the container host of a member of the site's \
+                                    cluster (decision 0148), under the exception granted under \
+                                    Q-550 (CONTRIBUTING §15.17), and therefore has every \
+                                    directive of the baseline lifted, `NoNewPrivileges` too: it \
+                                    makes each container's namespaces, mounts, control groups, \
+                                    interfaces and rules and runs what the container is, which \
+                                    is confined by its own namespaces, control group and system \
+                                    call filter and held to Kubernetes's restricted standard \
+                                    where its namespace is not labelled otherwise"
+                .to_owned(),
         }
     }
 }
@@ -1242,15 +1297,7 @@ fn what_it_does(out: &mut String, service: &Service) {
             let _ = writeln!(out, "User={name}");
             let _ = writeln!(out, "Group={name}");
         }
-        User::Root(case) => {
-            let _ = writeln!(out, "# As root (§12b): this unit {}.", case.because());
-            let _ = writeln!(out, "User=root");
-            let _ = writeln!(out, "Group=root");
-            // Each process it runs the first of a PID namespace of its own
-            // (§12b): `kill(-1)` from root reaches every process of root's,
-            // the keyring and PID 1 among them.
-            let _ = writeln!(out, "PrivatePIDs=yes");
-        }
+        User::Root(case) => as_root(out, *case),
     }
     if !service.groups.is_empty() {
         let _ = writeln!(out, "SupplementaryGroups={}", service.groups.join(" "));
@@ -1483,6 +1530,10 @@ fn families(service: &Service) -> String {
 /// The part of `[Service]` this project decided, and the caller did not.
 fn what_was_decided(out: &mut String, service: &Service) {
     let _ = writeln!(out, "\n# Decided by atomos, not by the service (§12).");
+    if service.exception == Some(Exception::ContainerHost) {
+        container_host::container_host(out);
+        return;
+    }
     // A network namespace of its own for one that reaches no network, and
     // for one that reaches local sockets alone: a socket bound to a path is
     // reached across it, as a database's is.
@@ -1595,6 +1646,30 @@ fn what_was_decided(out: &mut String, service: &Service) {
                 atomos_config::accounts::WHOLE_PROC
             );
         }
+    }
+}
+
+/// What a unit run as root says of it: the case, said with why, and each
+/// process the first of a PID namespace of its own -- but the container
+/// host's, which sees the machine's.
+fn as_root(out: &mut String, case: Root) {
+    let _ = writeln!(out, "# As root (§12b): this unit {}.", case.because());
+    let _ = writeln!(out, "User=root");
+    let _ = writeln!(out, "Group=root");
+    if case == Root::ContainerHost {
+        // The machine's process numbers, which every container's processes
+        // are started, signalled and waited for by.
+        let _ = writeln!(
+            out,
+            "{}=it starts every container's processes, and signals and waits for them by \
+             their numbers",
+            atomos_config::accounts::MACHINE_PIDS
+        );
+    } else {
+        // Each process it runs the first of a PID namespace of its own
+        // (§12b): `kill(-1)` from root reaches every process of root's, the
+        // keyring and PID 1 among them.
+        let _ = writeln!(out, "PrivatePIDs=yes");
     }
 }
 
@@ -2749,6 +2824,18 @@ impl Module for SystemdUnit {
 #[cfg(test)]
 mod tests {
     use super::BASELINE;
+
+    #[test]
+    fn the_container_host_lifts_every_directive_of_the_baseline() {
+        // `NoNewPrivileges` among them, which every container would
+        // inherit (Q-550, granted).
+        for (directive, _) in BASELINE {
+            assert!(
+                super::Exception::ContainerHost.lifts(directive),
+                "{directive}"
+            );
+        }
+    }
 
     #[test]
     fn a_check_that_does_not_restart_by_itself_is_given_restarts_and_one_that_does_keeps_its_own() {

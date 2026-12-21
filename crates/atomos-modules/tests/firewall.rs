@@ -400,6 +400,7 @@ fn closing() -> atomos_modulekit::step::Step {
     .with("objects", "")
     .with("reputation", "")
     .with("floor", "")
+    .with("pods", "")
     .with("blocked", "")
     .with("connections", "fixed")
     .with("tracking", "")

@@ -1044,6 +1044,7 @@ pub(crate) fn rotate(project: &Path, named: &str, asking: &Asking, output: &Outp
         },
         project.display()
     );
+    crate::derived::Key::rotatable(&keys)?;
     let mut machines: Vec<String> = machines.into_iter().flatten().collect();
     machines.sort();
     machines.dedup();

@@ -10,6 +10,7 @@ mod common;
 
 mod addresses;
 mod classes;
+mod cluster;
 mod dns;
 mod links;
 mod machines;

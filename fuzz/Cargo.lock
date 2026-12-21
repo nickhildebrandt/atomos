@@ -435,6 +435,7 @@ dependencies = [
  "atomos-https",
  "atomos-journal",
  "atomos-syscall",
+ "atomos-vault",
  "atomos-version",
  "hex",
  "liblzma",

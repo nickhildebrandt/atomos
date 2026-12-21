@@ -7,8 +7,8 @@
 use atomos_modulekit::rootfs::Rootfs;
 
 use super::{
-    Checked, Device, Kind, Mounting, Network, Restart, Service, Succeeding, SystemCalls, User,
-    families, unloadable,
+    Checked, Device, Exception, Kind, Mounting, Network, Restart, Root, Service, Succeeding,
+    SystemCalls, User, families, unloadable,
 };
 
 /// What in a service a unit file cannot say so that systemd reads it back as
@@ -194,6 +194,25 @@ fn unsayable_user(service: &Service) -> Option<String> {
         // socket or D-Bus for an administrator, whatever its capabilities,
         // and starts what it asks for outside every confinement; a socket
         // of any family is a way there.
+        // The container host is root, keeps running and reaches the network
+        // by its case, and its case alone (Q-550); and no other case is
+        // the container host's.
+        User::Root(Root::ContainerHost) if service.exception != Some(Exception::ContainerHost) => {
+            return Some(
+                "it runs as k3s, the container host, without the container host's exception: \
+                 the one case of root that keeps running and reaches the network is the \
+                 container host's, with every directive it lifts said (Q-550)"
+                    .to_owned(),
+            );
+        }
+        User::Root(Root::ContainerHost) => {}
+        _ if service.exception == Some(Exception::ContainerHost) => {
+            return Some(
+                "it is excepted as the container host and runs as anybody but the container \
+                 host's root (Q-550)"
+                    .to_owned(),
+            );
+        }
         User::Root(_) if families(service) != Network::None.families() => {
             return Some(format!(
                 "it runs as root and may open sockets ({}), and a process of root's that \

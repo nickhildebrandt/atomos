@@ -42,15 +42,29 @@ pub(crate) fn month_pinned() -> Pin {
 }
 
 /// What a test's build gives a step that downloads: [`MONTH`], under the
-/// name the threats module pins it by, and nothing else.
+/// name the threats module pins it by, a few bytes in k3s's place -- which
+/// the engine, not the module, holds to the release (decision 0148) -- and
+/// nothing else.
 pub(crate) struct Months;
+
+/// What stands in for k3s's binary.
+pub(crate) const K3S: &[u8] = b"k3s, as a test's build stands it in\n";
+
+/// [`K3S`] pinned at k3s's address.
+pub(crate) fn k3s_pinned() -> Pin {
+    Pin {
+        url: atomos_modules::k3s::BINARY_URL.to_owned(),
+        sha256: hex::encode(atomos_cryptography::digest::sha256(K3S)),
+        size: u64::try_from(K3S.len()).expect("small"),
+    }
+}
 
 impl Downloads for Months {
     fn downloaded(&self, name: &str) -> Result<Vec<u8>, Refusal> {
-        if name == atomos_feeds::floor::NAME {
-            Ok(MONTH.to_vec())
-        } else {
-            Err(Refusal(format!("a test's build gives no download {name}")))
+        match name {
+            atomos_feeds::floor::NAME => Ok(MONTH.to_vec()),
+            atomos_modules::k3s::BINARY_NAME => Ok(K3S.to_vec()),
+            _ => Err(Refusal(format!("a test's build gives no download {name}"))),
         }
     }
 }

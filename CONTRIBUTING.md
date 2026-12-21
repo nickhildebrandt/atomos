@@ -574,7 +574,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-vault` | Secrets, keys and TPM sealing |
 | `atomos-keyring` | The open vault on a running machine (Q-115), and the runtime Unix socket: networks, WireGuard profiles, access |
 | `atomos-dyndns` | Determines the public address and keeps the record current |
-| `atomos-node` | The agent every machine runs (Q-366): its first part, the journal shipped as OpenTelemetry's logs over HTTPS with mutual TLS to the project's telemetry receiver, read from journald's own files by a cursor kept per file, so that the journal is the buffer and nothing is lost while the receiver is away |
+| `atomos-node` | The agent every machine runs (Q-366): its first part, the journal shipped as OpenTelemetry's logs over HTTPS with mutual TLS to the project's telemetry receiver, read from journald's own files by a cursor kept per file, so that the journal is the buffer and nothing is lost while the receiver is away; and, on a member of a site's cluster, the cluster's authorities laid down, how k3s joins and what its kubelet keeps of the machine for the base |
 | `atomos-settings` | The settings file: the machine's own bindings, with a parser and a writer |
 | `atomos-installer` | The program that assigns hardware and writes the machine's bindings, with its terminal interface |
 | `atomos-template` | Rendering a template with a set of values: the pure half, with no process and no filesystem |
@@ -2312,7 +2312,9 @@ Two rules govern them, and the second is the one that gets forgotten:
   minutes); `Build`, an image built from the cache the tests share and,
   installed, written -- `atomos install`, OpenZFS compiled first where the
   cache holds none (ten minutes); `Scenario`, a machine through a scenario
-  after its boot (a quarter of an hour). A timeout is a bound whose end fails the test; a
+  after its boot (a quarter of an hour); `Cluster`, the machines of a
+  site's cluster through every scenario, each claim of the one under test
+  broken and mended (three quarters of an hour). A timeout is a bound whose end fails the test; a
   duration whose end the test expects, or hands to the code under test, is
   its subject and stays a literal.
 
@@ -4610,13 +4612,14 @@ from outside (§15.7).
 
 ## §15 Exceptions
 
-There are exactly **eleven** granted exceptions, and all eleven are named
+There are exactly **twelve** granted exceptions, and all twelve are named
 here — under the numbers they were granted with, so that what cites one by
 its number still finds it; the second, the eighth, the tenth and the
 fourteenth places are withdrawn ones. The fourth was withdrawn and is
 granted again, the eleventh and the fifteenth are granted and not built yet,
 the twelfth is built and leaves with atomos Setup (M8.24), and the fifth
-narrowed to dpkg when apt left:
+narrowed to dpkg when apt left. The sixteenth place is the compositor's
+starting the shell (Q-641), which comes with that lane:
 
 1. **The `raw` modules of `atomos-syscall`, `atomos-graphics`,
    `atomos-textdomain` and `atomos-multiprecision` may use `unsafe`** (§3; the first the owner's
@@ -4852,6 +4855,26 @@ narrowed to dpkg when apt left:
     2026-12-20, between about 21:40 and 22:19; it takes effect when the CI
     slice that brings `atomos-ci` lands (the CI rewrite's lane, ci1), and until
     then `ci/run-all.sh` is the pipeline, as §10 says.
+17. **k3s's unit, the container host of a member of a site's cluster, may
+    lift §12's baseline, `NoNewPrivileges` with it** (roadmap M5.1,
+    [decision 0148](docs/decisions/0148-k3s-the-cluster-of-a-site.md)). It
+    runs as root, keeps running and reaches the network, and it makes each
+    container's namespaces, mounts, control groups, interfaces and rules and
+    runs what the container is: every directive of the baseline is lifted,
+    and it sees the machine's process numbers and the whole of `/proc`.
+    `NoNewPrivileges` goes too, as every process the unit starts inherits
+    it and KubeVirt's components need what it takes away -- a privileged
+    handler, a launcher's file capabilities; each container is held to it
+    by its admission instead. The scope is one unit, written by one module
+    through one named case (`Exception::ContainerHost` with
+    `Root::ContainerHost`), each refused without the other; the risk is a
+    root process on the network whose confinement is the containers' own,
+    held to Kubernetes's restricted standard in every namespace, and the
+    layer it runs in, the workload's, below
+    the base (decision 0152); the alternative is no cluster. Granted by the
+    owner on 2026-12-21, about 04:30, under Q-550 (a), in essence: k3s runs
+    as it is properly meant to run, professional operation comes first,
+    and hardening is welcome where it never gets in its way.
 
 A further exception comes into being only one way: you describe it in
 `docs/QUESTIONS.md` with occasion, scope, risk, and alternative, and the owner

@@ -167,8 +167,15 @@ struct Carried {
     /// names one: the files the build wrote beside it (decision 0061). A
     /// disk carries its own.
     system: Option<crate::slot::Slot>,
-    /// The memory it boots and runs in, by its UKI ([`plan::memory`]).
+    /// The other members of its cluster, by name (decision 0148): one booted
+    /// beside it is taken away a while.
+    cluster: Vec<String>,
+    /// The memory it boots and runs in: by its UKI ([`plan::memory`]), or
+    /// what its build recorded it needs at the least, where that is more.
     memory: NonZeroU64,
+    /// The processors it runs on: what its build recorded it needs at the
+    /// least, one where it recorded nothing.
+    processors: std::num::NonZeroU32,
     claims: String,
     networks: String,
     world: String,
@@ -294,6 +301,9 @@ impl Carried {
     /// What of the world the test stands up the image depends on, with
     /// `neighbours` beside it: the networks one of them runs are theirs.
     fn world_beside(&self, neighbours: &[Neighbour]) -> plan::World {
+        let member = neighbours
+            .iter()
+            .any(|neighbour| self.cluster.contains(&neighbour.name));
         let networks: String = self
             .networks
             .lines()
@@ -305,13 +315,16 @@ impl Carried {
             })
             .flat_map(|line| [line, "\n"])
             .collect();
-        plan::world(
-            &networks,
-            &self.wires,
-            &self.world,
-            !self.providers.is_empty(),
-            !self.radios.is_empty(),
-        )
+        plan::World {
+            member,
+            ..plan::world(
+                &networks,
+                &self.wires,
+                &self.world,
+                !self.providers.is_empty(),
+                !self.radios.is_empty(),
+            )
+        }
     }
 }
 
@@ -845,7 +858,22 @@ fn carried(path: &Path) -> Result<Carried> {
     // does: none is stood in for them, and the list the machine starts from
     // keeps only theirs of the image's (Q-370).
     let own = held(&mut image).map_err(|why| anyhow!("{display}: {why}"))?;
-    let memory = plan::memory(image.uki.len() as u64);
+    // The least memory its build recorded beside it, where it did -- a
+    // member of a cluster needs k3s's beside the system's (decision 0148)
+    // -- and the system's alone where no record is: a record there that
+    // does not read is said, never taken for none.
+    let needs = path
+        .with_extension("manifest.json")
+        .exists()
+        .then(|| crate::doctor::required(path))
+        .transpose()?;
+    let memory = plan::memory_recorded(
+        image.uki.len() as u64,
+        needs.as_ref().map(|needs| needs.minimum.memory),
+    );
+    let processors = needs
+        .and_then(|needs| std::num::NonZeroU32::new(needs.minimum.cores))
+        .unwrap_or(std::num::NonZeroU32::MIN);
     let bindings = atomos_config::expectations::wire::bindings(&networks)
         .map_err(|why| anyhow!("{display}: its networks, {why}"))?;
     let stood_in = atomos_config::expectations::wire::world_read(&world)
@@ -870,6 +898,7 @@ fn carried(path: &Path) -> Result<Carried> {
         image,
         system,
         memory,
+        processors,
         claims,
         networks,
         world,
@@ -900,6 +929,7 @@ fn carried(path: &Path) -> Result<Carried> {
         radios,
         feeds: stood_in.feeds,
         hub: stood_in.hub,
+        cluster: stood_in.members,
         wires,
     })
 }
@@ -997,6 +1027,7 @@ mod tests {
             },
             system: None,
             memory: super::plan::memory(0),
+            processors: std::num::NonZeroU32::MIN,
             claims: claims.to_owned(),
             networks: networks.to_owned(),
             world: String::new(),
@@ -1014,6 +1045,7 @@ mod tests {
             radios: Vec::new(),
             feeds: Vec::new(),
             hub: None,
+            cluster: Vec::new(),
             wires,
         }
     }
@@ -1219,6 +1251,41 @@ mod tests {
     }
 
     #[test]
+    fn a_section_of_an_image_that_is_not_text_is_said_by_its_name() {
+        use atomos_image::uki::{Payload, Section, open};
+        let directory = tempfile::tempdir().expect("a directory");
+        let stub = crate::slot::tests::stub();
+        let (mut uki, last) = open(
+            &stub,
+            &[
+                Payload {
+                    section: Section::Claims,
+                    data: b"",
+                },
+                Payload {
+                    section: Section::Networks,
+                    data: b"",
+                },
+                Payload {
+                    section: Section::World,
+                    data: b"\xff\xfe",
+                },
+            ],
+            Section::Cmdline,
+        )
+        .expect("opened");
+        uki.extend_from_slice(b"quiet\0");
+        let path = directory.path().join("image.efi");
+        std::fs::write(&path, last.close(uki).expect("closed")).expect("written");
+        let refused = super::carried(&path).map(drop).expect_err("not text");
+        assert!(
+            atomos_journal::said(refused.as_ref()).contains("its .world section is not text"),
+            "{}",
+            atomos_journal::said(refused.as_ref())
+        );
+    }
+
+    #[test]
     fn an_image_s_world_names_what_its_tests_ask_for_and_the_hub_that_pulls_it() {
         // The names its operator's tests ask for, one at an address of its
         // own; and the hub that pulls it (Q-454).
@@ -1347,6 +1414,45 @@ mod tests {
 
         let carried = super::carried(&path).expect("carried");
         assert_eq!(carried.claims, "storage:imported/data\n");
+        // No record beside it: the system's memory and one processor.
+        assert_eq!(carried.processors, std::num::NonZeroU32::MIN);
+        // A record that says what it needs -- a member of a cluster's two
+        // processors and 2 GiB: given that much.
+        let level = atomos_hardware::requirements::Level {
+            memory: 2 << 30,
+            cores: 2,
+            ..atomos_hardware::requirements::Level::default()
+        };
+        let record = path.with_extension("manifest.json");
+        let recorded = crate::slot::tests::a_record_of("image");
+        std::fs::write(
+            &record,
+            atomos_engine::manifest::Manifest {
+                requirements: atomos_hardware::requirements::Requirements::new(&level, &level),
+                ..recorded.clone()
+            }
+            .json(),
+        )
+        .expect("written");
+        let needing = super::carried(&path).expect("carried");
+        assert_eq!(needing.processors.get(), 2);
+        assert_eq!(needing.memory.get(), 2048);
+        // One that does not say: refused, never taken for none.
+        let mut silent: serde_json::Value =
+            serde_json::from_str(&recorded.json()).expect("a record");
+        silent
+            .as_object_mut()
+            .expect("an object")
+            .remove("requirements")
+            .expect("its requirements");
+        std::fs::write(&record, silent.to_string()).expect("written");
+        let refused = super::carried(&path).map(drop).expect_err("says nothing");
+        assert!(
+            atomos_journal::said(refused.as_ref()).contains("says nothing of what the image needs"),
+            "{}",
+            atomos_journal::said(refused.as_ref())
+        );
+        std::fs::remove_file(&record).expect("removed");
         assert_eq!(carried.world, world);
         let members: Vec<(String, u32)> =
             atomos_pools::members::read(&super::stand_in::listed(&carried.members))

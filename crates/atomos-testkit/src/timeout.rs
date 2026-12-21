@@ -46,6 +46,11 @@ pub enum Timeout {
     /// again, dialling its provider, probing another machine, its breakers
     /// run: a quarter of an hour.
     Scenario,
+    /// The machines of a site's cluster through every scenario: each member
+    /// booted, the one under test's claims each broken and mended, k3s
+    /// stopped and started again for each, and the machine rebooted -- three
+    /// quarters of an hour.
+    Cluster,
 }
 
 impl Timeout {
@@ -58,6 +63,7 @@ impl Timeout {
             Self::Boot => Duration::from_mins(5),
             Self::Build => Duration::from_mins(10),
             Self::Scenario => Duration::from_mins(15),
+            Self::Cluster => Duration::from_mins(45),
         }
     }
 }
@@ -82,6 +88,7 @@ mod tests {
             Timeout::Boot,
             Timeout::Build,
             Timeout::Scenario,
+            Timeout::Cluster,
         ];
         for pair in categories.windows(2) {
             assert!(pair[0].duration() < pair[1].duration(), "{pair:?}");

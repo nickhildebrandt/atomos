@@ -123,7 +123,7 @@ pub const REACHED: &[(&str, &str)] = &[
     ),
     (
         "github.com",
-        "where OpenZFS publishes the releases atomos builds",
+        "where OpenZFS publishes the releases atomos builds, and k3s the binary a cluster runs",
     ),
     (
         "release-assets.githubusercontent.com",

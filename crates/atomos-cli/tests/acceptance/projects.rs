@@ -25,6 +25,10 @@ pub(crate) const LINKED_UPLINKS: &str = "data/machines/linked-uplinks";
 /// machine alone, the prober standing for the hub.
 pub(crate) const BACKED_UP: &str = "data/machines/backup";
 
+/// A site's cluster of three servers, each a member of its embedded etcd
+/// (decision 0148): tested as the first, the other two booted beside it.
+pub(crate) const CLUSTER: &str = "data/machines/cluster";
+
 /// A router that goes out by two ways, fibre before LTE (Q-272, multi-WAN).
 pub(crate) const UPLINKS: &str = "data/machines/uplinks";
 

@@ -379,6 +379,9 @@ row of each.
 | `recovery.used.on` | record | Refused: written by atomos's admin commands and signed; never by hand |
 | `recovery.used.signature` | record | Refused: written by atomos's admin commands and signed; never by hand |
 | `sites` | list | choice-not-written: a project writes its sites, each its clock |
+| `sites.cluster` | feature | none: the site runs no cluster, and no machine of it runs k3s (decision 0148) |
+| `sites.cluster.machines` | fact | Refused: the machines that run the site's cluster, each a server and a voter of its etcd, the first its founder; nothing else says which machines are the servers |
+| `sites.cluster.network` | fact | the one network every member is on at a fixed address, derived; refused where they share several, as only the operator knows which carries the cluster |
 | `sites.country` | fact | derived from the timezone where tzdata names it one country's alone, else 00, the world domain; refused where a machine at the site has a radio and the zone is several countries' (D4) |
 | `sites.name` | identity | Refused: the site's name, which a machine's `site` names |
 | `sites.timezone` | fact | Refused: the site's clock, the one thing a site is for |

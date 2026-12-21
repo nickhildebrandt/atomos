@@ -186,6 +186,7 @@ fn written(project: &mut Project, files: &mut [(usize, String, MachineFile)], fi
             name: nowhere(name),
             timezone: nowhere(timezone),
             country: None,
+            cluster: None,
         }),
         Fill::Proprietary(taken) => project.proprietary = Some(nowhere(taken)),
         Fill::TimeServers(servers) => {
