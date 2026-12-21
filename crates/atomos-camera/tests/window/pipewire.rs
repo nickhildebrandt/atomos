@@ -36,7 +36,9 @@ const PIPEWIRE: Devices = Devices {
 /// of the frame it sends and a VP9 video of it.
 fn through_pipewire() {
     let daemon = Daemon::started().with_camera();
-    portal::remote_at(&daemon.socket());
+    // The portal's remote reaches this daemon for this test alone: the
+    // guard gives the portal back before the daemon, and its socket, go.
+    let _remote = portal::remote_at(&daemon.socket());
     // The session manager's part, played as the Camera starts its stream.
     let linking = daemon.linking();
     let root = scratch("pipewire-");

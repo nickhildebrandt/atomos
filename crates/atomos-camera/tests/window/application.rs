@@ -133,6 +133,9 @@ fn disconnected() {
 /// activation shows again, asking the portal; quitting closes it, and the
 /// run ends.
 fn runs() {
+    // The application's window asks the portal itself: its answer is this
+    // test's, not one an earlier test left.
+    let _portal = super::portal::answering(Answers::Granted);
     let application = registered();
     let windows = Rc::new(Cell::new((0, 0)));
     let seen = windows.clone();

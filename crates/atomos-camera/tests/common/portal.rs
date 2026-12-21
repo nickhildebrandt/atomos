@@ -69,9 +69,35 @@ pub(crate) fn answer(answers: Answers) {
     super::super::settled();
 }
 
-/// Makes [`Answers::Remote`] connect to the daemon's `socket`.
-pub(crate) fn remote_at(socket: &std::path::Path) {
+/// The portal's state as one test chose it -- its answers, the daemon its
+/// remote reaches -- given back when dropped: access granted, no daemon.
+/// The state is the thread's, and the tests of a target run one after
+/// another on it; nothing a test chose outlives it, a daemon whose socket
+/// is gone least of all.
+#[must_use = "the portal's state is given back when the guard is dropped"]
+pub(crate) struct Answering;
+
+impl Drop for Answering {
+    fn drop(&mut self) {
+        ANSWERS.with(|current| current.set(Answers::Granted));
+        REMOTE.with(|remote| remote.replace(None));
+    }
+}
+
+/// Makes the portal answer `answers` until the returned guard is dropped:
+/// for a test whose window asks the portal without [`answer`]ing it first
+/// (the application's own window).
+pub(crate) fn answering(answers: Answers) -> Answering {
+    answer(answers);
+    Answering
+}
+
+/// Makes [`Answers::Remote`] connect to the daemon's `socket` until the
+/// returned guard is dropped -- before the daemon is, whose directory goes
+/// with it.
+pub(crate) fn remote_at(socket: &std::path::Path) -> Answering {
     REMOTE.with(|remote| remote.replace(Some(socket.to_owned())));
+    Answering
 }
 
 /// The session bus.
@@ -79,6 +105,12 @@ pub(crate) fn bus() -> gio::DBusConnection {
     gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
+
+/// The D-Bus error a call fails with where the test's portal cannot answer
+/// it: its callbacks run in GLib's main context, which cannot unwind a
+/// panic, so a failure there is said to the caller -- and the test sees the
+/// Camera's failure page -- rather than abort the process.
+const FAILED: &str = "org.freedesktop.DBus.Error.Failed";
 
 /// Serves the portal on `connection`, owning its name there.
 fn serve(connection: &gio::DBusConnection) -> (gio::RegistrationId, gio::OwnerId) {
@@ -93,15 +125,19 @@ fn serve(connection: &gio::DBusConnection) -> (gio::RegistrationId, gio::OwnerId
             let answers = ANSWERS.with(Cell::get);
             match method {
                 "AccessCamera" => {
-                    let token = parameters
-                        .try_child_value(0)
-                        .and_then(|options| {
-                            glib::VariantDict::new(Some(&options))
-                                .lookup::<String>("handle_token")
-                                .ok()
-                                .flatten()
-                        })
-                        .unwrap_or_else(|| panic!("AccessCamera without a handle_token"));
+                    let token = parameters.try_child_value(0).and_then(|options| {
+                        glib::VariantDict::new(Some(&options))
+                            .lookup::<String>("handle_token")
+                            .ok()
+                            .flatten()
+                    });
+                    let Some(token) = token else {
+                        invocation.return_dbus_error(
+                            "org.freedesktop.DBus.Error.InvalidArgs",
+                            "AccessCamera without a handle_token",
+                        );
+                        return;
+                    };
                     let request = Request {
                         sender: sender.unwrap_or_default(),
                         token: &token,
@@ -148,20 +184,29 @@ fn access(
         return;
     }
     let path = request_path(request.sender, request.token);
-    let handle = glib::variant::ObjectPath::try_from(path.clone())
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let handle = match glib::variant::ObjectPath::try_from(path.clone()) {
+        Ok(handle) => handle,
+        Err(error) => {
+            invocation.return_dbus_error(
+                "org.freedesktop.DBus.Error.InvalidArgs",
+                &atomos_error::said(&error),
+            );
+            return;
+        }
+    };
     let results = glib::VariantDict::new(None).end();
     if answers == Answers::Contradicting {
-        connection
-            .emit_signal(
-                Some(request.sender),
-                &path,
-                REQUEST,
-                "Response",
-                Some(&(2_u32, results).to_variant()),
-            )
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        invocation.return_dbus_error("org.freedesktop.DBus.Error.Failed", "the test fails late");
+        let late = match connection.emit_signal(
+            Some(request.sender),
+            &path,
+            REQUEST,
+            "Response",
+            Some(&(2_u32, results).to_variant()),
+        ) {
+            Ok(()) => "the test fails late".to_owned(),
+            Err(error) => atomos_error::said(&error),
+        };
+        invocation.return_dbus_error(FAILED, &late);
         return;
     }
     invocation.return_value(Some(&(handle,).to_variant()));
@@ -170,38 +215,38 @@ fn access(
         Answers::Malformed => ("granted",).to_variant(),
         _ => (0_u32, results).to_variant(),
     };
-    connection
-        .emit_signal(
-            Some(request.sender),
-            &path,
-            REQUEST,
-            "Response",
-            Some(&response),
-        )
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    // The call is answered already: a response that cannot be sent is
+    // said here, and the test waits for an answer that does not come.
+    if let Err(error) = connection.emit_signal(
+        Some(request.sender),
+        &path,
+        REQUEST,
+        "Response",
+        Some(&response),
+    ) {
+        eprintln!(
+            "the test's portal could not send its response: {}",
+            atomos_error::said(&error)
+        );
+    }
 }
 
 /// Answers `OpenPipeWireRemote`: a connection to the daemon of
 /// [`Answers::Remote`], or else a descriptor of `/dev/null` standing for the
-/// remote's socket.
+/// remote's socket; a D-Bus error where neither can be opened.
 fn remote(answers: Answers, invocation: gio::DBusMethodInvocation) {
     let descriptors = gio::UnixFDList::new();
     if answers != Answers::Undescribed {
-        let remote: OwnedFd = if answers == Answers::Remote {
-            let socket = REMOTE
-                .with(|remote| remote.borrow().clone())
-                .unwrap_or_else(|| panic!("Answers::Remote without remote_at"));
-            std::os::unix::net::UnixStream::connect(socket)
-                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-                .into()
-        } else {
-            std::fs::File::open("/dev/null")
-                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-                .into()
-        };
-        descriptors
-            .append(&remote)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let opened = remote_descriptor(answers).and_then(|remote| {
+            descriptors
+                .append(&remote)
+                .map(drop)
+                .map_err(|error| atomos_error::said(&error))
+        });
+        if let Err(why) = opened {
+            invocation.return_dbus_error(FAILED, &why);
+            return;
+        }
     }
     let index = if answers == Answers::Undescribed {
         3
@@ -212,4 +257,21 @@ fn remote(answers: Answers, invocation: gio::DBusMethodInvocation) {
         Some(&(glib::variant::Handle(index),).to_variant()),
         Some(&descriptors),
     );
+}
+
+/// The descriptor `OpenPipeWireRemote` hands over for `answers`, or why
+/// there is none: no daemon named, or its socket gone.
+fn remote_descriptor(answers: Answers) -> Result<OwnedFd, String> {
+    if answers == Answers::Remote {
+        let socket = REMOTE
+            .with(|remote| remote.borrow().clone())
+            .ok_or("Answers::Remote without a daemon: remote_at's guard is gone")?;
+        std::os::unix::net::UnixStream::connect(&socket)
+            .map(OwnedFd::from)
+            .map_err(|error| format!("{}: {}", socket.display(), atomos_error::said(&error)))
+    } else {
+        std::fs::File::open("/dev/null")
+            .map(OwnedFd::from)
+            .map_err(|error| atomos_error::said(&error))
+    }
 }
