@@ -329,11 +329,11 @@ claims:
     rows: [M11.1, M11.2]
     decisions: [0047-k3s-and-the-cluster-stack]
   - id: identity
-    rows: [M6.5, M6.6]
+    rows: [M6.5, M6.12, M6.14]
     decisions: [0048-kanidm]
   - id: authority
-    rows: [M18.2, M18.7]
-    decisions: [0057-the-administrators-trust-model]
+    rows: [M18.7]
+    decisions: []
   - id: observability
     rows: [M7.2, M7.6]
     decisions: [0122-the-journal-shipped-by-atomos-node]
