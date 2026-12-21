@@ -12,6 +12,7 @@ domain: behind.example.com
 sites:
   - name: lab
     timezone: UTC
+    people: 10
 
 networks:
   - name: uplink

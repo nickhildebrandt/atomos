@@ -11,6 +11,7 @@ domain: home.arpa
 sites:
   - name: lab
     timezone: UTC
+    people: 10
 
 networks:
   # The host's network, the router's way out.

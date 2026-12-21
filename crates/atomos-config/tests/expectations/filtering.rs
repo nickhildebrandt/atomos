@@ -344,6 +344,7 @@ fn each_of_several_ways_out_is_claimed_to_answer_from_afar_by_itself() {
                 - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@prober
         acknowledge:
           - warning: reached-from-the-internet
+            subject: ssh
             because: the test asks SSH from afar by each way out
     "};
     let claims = claims_on(project, source);

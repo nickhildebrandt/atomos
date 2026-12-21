@@ -1,15 +1,15 @@
 # unbuilt-storage-pools
 
 **An encrypted pool's keys are not loaded at boot.** · Category: not built
-yet · Acknowledgeable: Yes, with a reason — [acknowledging a
-warning](README.md#acknowledging-a-warning).
+yet · Kind: [held until acknowledged](README.md#four-kinds) --
+[acknowledged in the configuration](README.md#acknowledging-a-finding).
 
 ## What it says
 
 The configuration declares an encrypted pool, and its vault is opened by a
 TPM on an installation (`vault.unlock: tpm`, the default there).
 
-## Why it warns
+## Why it is held
 
 The machine creates each pool at its first start, on the disks the
 installer marked as its members (Q-370, [`storage`](../modules/storage.md)).

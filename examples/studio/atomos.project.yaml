@@ -27,6 +27,7 @@ domain: studio.example.com
 sites:
   - name: hamburg
     timezone: Europe/Berlin
+    people: 4
 
 networks:
   # The desks, handed their addresses by the router.
@@ -76,6 +77,7 @@ networks:
 # visitors apart.
 acknowledge:
   - warning: clients-isolated-on-a-wire
+    subject: guests
     because: the switch keeps every port of the guests' VLAN apart
 
 proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out

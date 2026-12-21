@@ -87,7 +87,7 @@ the machine's trust store: the name atomos knows for Quad9's, Cloudflare's,
 DNS4EU's and Google's addresses (`atomos_config::schema::dns::KNOWN`), said
 among the decisions and refused written; `dns.tls_name: <name>` for any other,
 required there. Only `tls_name: none` asks in the clear, on port 53, a
-weakening the analysis weighs and the project acknowledges
+weakening that holds the build until the project acknowledges it
 (`dns-in-the-clear`). Over TLS, each proving `<name>` against the machine's
 trust store (`tls-cert-bundle`,
 [`trust`](trust.md)): `forward-tls-upstream: yes`, `forward-addr:
@@ -444,6 +444,10 @@ networks:
     role: provider
 vault:
   unlock: passphrase
+
+acknowledge:
+  - warning: state-in-memory
+    because: what it keeps is fetched or handed out again at every start
 ```
 
 **A resolver nothing reaches is refused** (Q-268): one on no network of the
@@ -502,6 +506,10 @@ dns:
   upstream: [9.9.9.9, 149.112.112.112]
 vault:
   unlock: passphrase
+
+acknowledge:
+  - warning: state-in-memory
+    because: what it keeps is fetched or handed out again at every start
 ```
 
 `unbound.conf` then forwards `.` to `9.9.9.9@853#dns.quad9.net` and

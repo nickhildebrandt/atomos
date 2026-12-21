@@ -242,7 +242,7 @@ fn the_check_step_resolves_a_reference_against_the_vault() {
     // With a vault that does not hold it: an error, with the line.
     run(&at, &ADA, &[PHRASE, PHRASE]);
     pushed_on(&at, "gw", "wan");
-    administered_alone(&at);
+    as_its_bench(&at);
     let (ok, said) = run(&at, &["validate", "gw.atomos.yaml"], &[]);
     assert!(!ok, "{said}");
     assert!(said.contains("no entry called \"pppoe-isp\""), "{said}");
@@ -514,7 +514,7 @@ fn an_image_that_keeps_its_domain_is_not_built_without_the_program_that_keeps_it
     let (ok, said) = run(&at, &ADA, &[PHRASE, PHRASE]);
     assert!(ok, "{said}");
     pushed_on(&at, "gw", "wan");
-    administered_alone(&at);
+    as_its_bench(&at);
     let (ok, said) = run(
         &at,
         &["vault", "set", "gw.atomos.yaml", "tsig"],
@@ -574,17 +574,15 @@ fn built_until_it_stops(at: &Path, machine: &str) -> String {
     said
 }
 
-/// The project in `at` with its one administrator acknowledged (decision
-/// 0097): its machines serve networks or host services, and the tests'
-/// projects have one administrator.
-fn administered_alone(at: &Path) {
-    let file = at.join("atomos.project.yaml");
-    let mut text = std::fs::read_to_string(&file).expect("the project");
-    text.push_str(
-        "acknowledge:\n  - warning: single-administrator\n    because: the tests' project has \
-         one administrator\n",
+/// The project in `at` with every held finding its machines raise
+/// acknowledged (decision 0154): its one administrator (decision 0097), a
+/// receiver the internet reaches, what a machine without a pool keeps in
+/// memory -- a test of the vault on a bench that boots nothing.
+fn as_its_bench(at: &Path) {
+    common::administrator::held_acknowledged(
+        at,
+        "a test of the vault, on a bench that boots nothing",
     );
-    std::fs::write(&file, text).expect("acknowledged");
 }
 
 /// The project's `gw` given a domain and the tunnel it serves, and its vault
@@ -605,7 +603,7 @@ fn gw_with_a_tunnel(name: &str) -> Workspace {
     let (ok, said) = run(&at, &ADA, &[PHRASE, PHRASE]);
     assert!(ok, "{said}");
     atomos_config::recommended::write(&at).expect("its choices written");
-    administered_alone(&at);
+    as_its_bench(&at);
     at
 }
 
@@ -713,6 +711,7 @@ fn a_project_s_test_and_build_make_the_root_before_they_build_any_machine() {
     );
     assert!(ok, "{said}");
     atomos_config::recommended::write(&at).expect("its choices written");
+    as_its_bench(&at);
     std::fs::write(at.join("program"), a_static_program()).expect("a program");
     let arguments = |command| {
         [
@@ -1049,7 +1048,7 @@ fn an_entry_the_project_file_names_and_nobody_put_in_is_said_of_the_project_file
     assert!(ok, "{said}");
     atomos_config::recommended::write(&at).expect("its choices written");
     pushed_on(&at, "gw", "wan");
-    administered_alone(&at);
+    as_its_bench(&at);
     let (ok, said) = run(&at, &["validate", "gw.atomos.yaml"], &[]);
     assert!(
         !ok && said.contains("./atomos.project.yaml:")
@@ -1480,7 +1479,7 @@ fn an_entry_no_machine_of_the_project_refers_to_is_said() {
     assert!(ok, "{said}");
     atomos_config::recommended::write(&at).expect("its choices written");
     pushed_on(&at, "gw", "wan");
-    administered_alone(&at);
+    as_its_bench(&at);
     for entry in ["isp", "stale"] {
         let (ok, said) = run(
             &at,
@@ -1633,7 +1632,7 @@ fn a_link_s_two_keys_are_made_into_the_project_s_vault_one_for_each_end() {
     );
     assert!(ok, "{said}");
     atomos_config::recommended::write(&at).expect("its choices written");
-    administered_alone(&at);
+    as_its_bench(&at);
     // Before the keys are made, each end names its own, which the build makes.
     let (ok, said) = run(&at, &["validate"], &[]);
     assert!(
@@ -1724,7 +1723,7 @@ fn a_project_s_tunnel_takes_its_server_key_from_the_project_s_vault() {
     );
     assert!(ok, "{said}");
     atomos_config::recommended::write(&at).expect("its choices written");
-    administered_alone(&at);
+    as_its_bench(&at);
     // Before its key is made, the router names a secret the build makes --
     // and the root its clock's NTS is served with (Q-263).
     let (ok, said) = run(&at, &["validate"], &[]);
@@ -1742,7 +1741,7 @@ fn a_project_s_tunnel_takes_its_server_key_from_the_project_s_vault() {
     assert!(said.contains("3 named, all in the vault"), "{said}");
     assert!(said.contains("vault:holds/wireguard_vpn"), "{said}");
     assert!(
-        said.contains("networks.wireguard.peers.address:15") && said.contains("networks.name:9"),
+        said.contains("networks.wireguard.peers.address:16") && said.contains("networks.name:10"),
         "{said}"
     );
     assert!(!said.contains("vault-entry-unused"), "{said}");

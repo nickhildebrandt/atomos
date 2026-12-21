@@ -1,14 +1,14 @@
 # unbuilt-vault-at-boot
 
-**The vault is not opened at boot.** · Category: not built yet ·
-Acknowledgeable: Yes, with a reason — [acknowledging a
-warning](README.md#acknowledging-a-warning).
+**The vault is not opened at boot.** · Category: not built yet · Kind: [held
+until acknowledged](README.md#four-kinds) -- [acknowledged in the
+configuration](README.md#acknowledging-a-finding).
 
 ## What it says
 
 The configuration references secrets in a vault that a TPM opens at boot.
 
-## Why it warns
+## Why it is held
 
 A TPM opens what the installer seals to it, and the installer is not built:
 the vault is not opened, and nothing that needs a secret from it has one.

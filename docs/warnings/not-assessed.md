@@ -1,8 +1,9 @@
 # not-assessed
 
 **Part of an image could not be assessed for vulnerabilities.** · Category:
-the scan · Acknowledgeable: No: it is about one bill of materials, not about
-the configuration.
+the scan · Kind: [operational](README.md#four-kinds) -- recorded and shown,
+never acknowledged: it is about one bill of materials, not about the
+configuration.
 
 ## What it says
 

@@ -37,7 +37,7 @@ updates:
 acknowledge:
   - warning: root-over-ssh
     because: the test logs in as root with the key its build made
-  - warning: pool-without-integrity
+  - warning: data-without-backup
     because: the test's disk is thrown away with the test
 keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it

@@ -1,8 +1,8 @@
 # vault-entry-unused
 
 **The project's vault holds an entry no machine refers to.** · Category:
-security · Acknowledgeable: No: it goes when the entry goes, or a machine
-refers to it.
+security · Kind: [operational](README.md#four-kinds) -- recorded and shown,
+never acknowledged. It goes when the entry goes, or a machine refers to it.
 
 ## What it says
 

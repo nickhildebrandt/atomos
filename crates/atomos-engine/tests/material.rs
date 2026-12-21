@@ -309,6 +309,7 @@ fn what_a_build_is_handed_prints_its_init_by_size_and_no_key() {
         desktop: None,
         vault: None,
         variables: &[],
+        file: "gw.atomos.yaml",
         commit: None,
         version: None,
         progress: &atomos_engine::progress::Silent,

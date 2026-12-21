@@ -743,6 +743,10 @@ firewall:
       to: printers
       ports: [tcp/631]
       rate: 1000/min
+
+acknowledge:
+  - warning: state-in-memory
+    because: what it keeps is fetched or handed out again at every start
 ```
 
 ### Refused

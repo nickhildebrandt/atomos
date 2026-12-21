@@ -784,7 +784,7 @@ mod tests {
     /// A machine with one pool, which is what gets OpenZFS.
     const POOLED: &str = "target: vm\npools:\n  - name: data\n    \
                           disks: 1\n    mirrored: false\n    capacity: 2GiB\n    datasets:\n      \
-                          - name: srv\n        path: /srv\nacknowledge:\n  - warning: pool-without-integrity\n    \
+                          - name: srv\n        path: /srv\nacknowledge:\n  - warning: data-without-backup\n    \
                           because: a test of the recipe\n";
 
     /// What says which release a tree is, which apt reads first.

@@ -197,7 +197,7 @@ Create a project with one machine, check it, and build its image:
 
 ```sh
 mkdir office && cd office
-atomos init --mail ada@example.org
+atomos init --mail ada@example.org --people 1
 atomos validate
 atomos build
 ```
@@ -205,7 +205,8 @@ atomos build
 `atomos init` creates your administrator key, lists you as the project's
 first administrator with your mail address and the right `full`, makes the
 project's vault and its Secure Boot keys, and prints a recovery key once:
-keep it on paper. The
+keep it on paper. `--people` says how many people work from the project's
+site, which only you know and `atomos validate` asks for. The
 tutorial [Your first image](manual/src/get-started/first-image.md) continues
 from here: it describes a virtual machine, builds it, and boots it with
 `atomos test`. Every command and its options are described in

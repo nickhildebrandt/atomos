@@ -8213,7 +8213,9 @@ PYEOF
 
     # The lines a refusal of choices proposes, pasted where it says: each
     # file's last first, so that every line number is still the file's, and
-    # two after one line in the order the refusal says them.
+    # two after one line in the order the refusal says them -- a count only
+    # the project knows, proposed as `<count>`, written in as one, as
+    # atomos_config::recommended::write does for a test's project.
     local pasted
     pasted=$(cat <<'PYEOF'
 import re, sys
@@ -8224,7 +8226,8 @@ REFUSAL = re.compile(
 )
 pasted = {}
 for index, found in enumerate(REFUSAL.finditer(sys.stdin.read())):
-    lines = [re.sub(r"^\s*\| ", "", line) for line in found.group("text").splitlines()]
+    lines = [re.sub(r"^\s*\| ", "", line).replace("<count>", "1")
+             for line in found.group("text").splitlines()]
     pasted.setdefault(found.group("path"), []).append((int(found.group("after") or 0), index, lines))
 for path, refusals in pasted.items():
     with open(path, encoding="utf-8") as handle:

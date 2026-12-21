@@ -2207,22 +2207,28 @@ The owner's rule (2026-10-18):
 - A warning is raised through the catalogue alone, never as a line printed
   where it happens: its identifier, category, text, why it warns and what to
   do about it are one entry, with a page under `docs/warnings/`.
-- A warning may be acknowledged by its identifier, and only with a reason
-  beside it in the configuration, a field that is required. A hard error can
-  never be acknowledged (Q-225).
-- **A setting that weakens security is a build error until it is
-  acknowledged** (the owner's rule 3.1, 2026-10-25): its catalogue entry says
-  it weakens, and `validate` and `build` refuse it at its line, naming the
-  acknowledgement that lets it build. Every module's weakening setting is one —
-  `enforce_integrity: false`, NTS or DNSSEC off, a desktop's home without a
-  pool — and a new one is added to the
-  catalogue as weakening, not as a warning. What cannot work stays a hard
-  error and is never acknowledgeable.
+- Every entry has one of four kinds ([decision
+  0154](docs/decisions/0154-one-taxonomy-of-findings.md)): *held until
+  acknowledged* (about the configuration's described state), *operational*
+  (what an operation met: recorded, signed, shown, never acknowledged),
+  *information* (no bearing on security, reliability or correctness: a
+  note) and *refused* (an error). There is no tier between them.
+- **Every finding about the configuration holds the build until it is
+  acknowledged** (the owner's rule 3.1, 2026-10-25, made whole by decision
+  0154): `validate`, `build` and, for the hardware, the installer stop at
+  it, naming the acknowledgement that lets it build. An acknowledgement
+  names the identifier, the `subject` where the entry raises more than one
+  -- one for each pool, network, account or port -- and a reason, which is
+  required. The risk analysis decides only whether a finding exists and
+  how it is worded, never that one stops holding. A hard error can never be
+  acknowledged (Q-225), nor an operational finding: four eyes in operation
+  are an approval between administrators, not an acknowledgement.
 - A warning without an entry, or an entry no code raises, is a defect.
 
 **Enforcement:** a `Warning` is made from a catalogue entry or not at all
-(`crates/atomos-config/src/warnings.rs`, [decision
-0042](docs/decisions/0042-the-warnings-catalogue.md)); the `docs` stage fails on
+(`crates/atomos-config/src/warnings.rs`, decisions
+[0042](docs/decisions/0042-the-warnings-catalogue.md) and
+[0154](docs/decisions/0154-one-taxonomy-of-findings.md)); the `docs` stage fails on
 an entry without its page in [`docs/warnings/`](docs/warnings/README.md), a page
 without its entry, an entry nothing raises, and a warning logged with `warn!`
 rather than raised. Errors have no identifiers yet; they come with [round 14's

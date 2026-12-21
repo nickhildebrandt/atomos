@@ -1,8 +1,9 @@
 # debian-support-ending
 
 **The Debian this atomos builds on nears the end of its security support.** ·
-Category: the build · Acknowledgeable: No: it is about the atomos building,
-not about the configuration.
+Category: the run · Kind: [operational](README.md#four-kinds) -- recorded
+and shown, never acknowledged: it is about the atomos building, not about the
+configuration.
 
 ## What it says
 

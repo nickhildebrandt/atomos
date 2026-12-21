@@ -1,8 +1,8 @@
 # feeds-reproduced
 
 **The scan took the feeds an earlier report names, and fetched none.** ·
-Category: notice · Acknowledgeable: No: it says what the scan did, and warns
-of nothing.
+Category: the scan · Kind: [information](README.md#four-kinds) -- said as a
+note, never acknowledged: it says what the scan did, and warns of nothing.
 
 ## What it says
 

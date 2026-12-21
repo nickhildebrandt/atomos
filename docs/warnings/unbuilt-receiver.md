@@ -1,8 +1,9 @@
 # unbuilt-receiver
 
 **Versions an administrator pushes do not reach the machine yet.** ·
-Category: not built yet · Acknowledgeable: Yes, with a reason —
-[acknowledging a warning](README.md#acknowledging-a-warning).
+Category: not built yet · Kind: [held until
+acknowledged](README.md#four-kinds) -- [acknowledged in the
+configuration](README.md#acknowledging-a-finding).
 
 ## What it says
 
@@ -10,7 +11,7 @@ The project admits administrators, who push versions to its machines with
 `atomos publish` -- and this machine has no vault, or is a class
 (`instances: many`), whose devices share one image and one name.
 
-## Why it warns
+## Why it is held
 
 `atomos publish` reaches a machine through its receiver, over mutual TLS
 ([decision 0098](../decisions/0098-versions-pushed-without-a-management-server.md)).

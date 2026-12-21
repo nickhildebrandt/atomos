@@ -539,6 +539,10 @@ firewall:
       ports: [tcp/631]
 vault:
   unlock: passphrase
+
+acknowledge:
+  - warning: state-in-memory
+    because: what it keeps is fetched or handed out again at every start
 ```
 
 `kea-dhcp4-private.conf` then serves `private`, including

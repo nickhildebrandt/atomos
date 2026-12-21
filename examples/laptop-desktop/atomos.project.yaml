@@ -17,6 +17,7 @@ sites:
   - name: home
     timezone: Europe/Berlin
     country: DE  # the Wi-Fi card's regulatory domain: Europe/Berlin is several countries' zone
+    people: 1  # the laptop's one person
 
 # The home network the laptop is plugged into: somebody else's router hands
 # out its addresses and translates them, so the internet is behind it and

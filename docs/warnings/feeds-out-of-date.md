@@ -1,8 +1,8 @@
 # feeds-out-of-date
 
-**The scan's feeds are older than a day.** · Category: the scan ·
-Acknowledgeable: No: it is about one scan's feeds, not about the
-configuration.
+**The scan's feeds are older than a day.** · Category: the scan · Kind:
+[operational](README.md#four-kinds) -- recorded and shown, never
+acknowledged: it is about one scan's feeds, not about the configuration.
 
 ## What it says
 

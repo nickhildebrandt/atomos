@@ -69,28 +69,101 @@ pub(crate) fn admitted_at(key: &Path, project: &std::ffi::OsStr, passphrase: &st
 }
 
 /// The project whose file is `file` acknowledging that it has one
-/// administrator (`single-administrator`, decision 0097), which the risk
-/// analysis asks of every machine that weighs: a router, a machine that
-/// keeps data or hosts services. A test's bench has one administrator by
-/// design; acknowledged in the project's file, it is answered by whichever
-/// of its machines raises it, and a build of one machine that does not is
-/// told nothing. Beside what the project acknowledges already, or in a list
-/// of its own.
+/// administrator (`single-administrator`, decision 0097), where a machine
+/// of it raises it: a router, a machine that keeps data or hosts services.
+/// A test's bench has one administrator by design; acknowledged in the
+/// project's file, it is answered by whichever of its machines raises it --
+/// and where none does, it is not written, as an acknowledgement nothing
+/// answers is refused (decision 0154). Beside what the project acknowledges
+/// already, or in a list of its own.
 pub(crate) fn alone_acknowledged(file: &Path) {
-    acknowledged(
-        file,
-        "single-administrator",
-        "a test's bench, whose one administrator is the test itself",
-    );
+    if raised_by_a_machine(file, &atomos_config::warnings::SINGLE_ADMINISTRATOR) {
+        acknowledged(
+            file,
+            ("single-administrator", None),
+            "a test's bench, whose one administrator is the test itself",
+        );
+    }
 }
 
-/// The file `file` -- a project's, or a machine's where the warning is
-/// raised at a line of its own -- acknowledging the warning `warning` for
-/// the reason `because`: beside what it acknowledges already, or in a list
-/// of its own.
-pub(crate) fn acknowledged(file: &Path, warning: &str, because: &str) {
+/// Whether a machine of the project whose file is `file` raises `entry`,
+/// as its configuration says it.
+fn raised_by_a_machine(file: &Path, entry: &atomos_config::warnings::Entry) -> bool {
+    every_machine(file).iter().any(|(_, config)| {
+        atomos_config::warnings::of_the_configuration(config)
+            .iter()
+            .any(|warning| warning.entry.id == entry.id)
+    })
+}
+
+/// Every machine of the project whose file is `file`, assembled as
+/// `atomos validate` assembles it, with the path of its file.
+fn every_machine(file: &Path) -> Vec<(std::path::PathBuf, atomos_config::schema::Config)> {
+    use atomos_config::project;
+    let shown = file.display().to_string();
+    let source = std::fs::read_to_string(file).expect("the project's file");
+    let read = project::read(&shown, &source)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let directory = file.parent().expect("the project's directory");
+    let machines = read
+        .machines
+        .iter()
+        .map(|machine| {
+            let path = directory.join(machine.file());
+            let source = std::fs::read_to_string(&path).expect("the machine's file");
+            let display = path.display().to_string();
+            let read = project::machine(&display, &source)
+                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            (machine, display, read)
+        })
+        .collect();
+    project::assemble_every(&read, &shown, machines)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .into_iter()
+        .map(|(_, display, config)| (std::path::PathBuf::from(display), config))
+        .collect()
+}
+
+/// Every held finding the machines of the project in the directory `at`
+/// raise acknowledged, for the reason `because`, in the file whose line
+/// raises it and of its subject (decision 0154): a test of something else
+/// than the findings -- the vault, the keys -- on a machine that is right
+/// for its test, as its bench builds it. Once each, where two machines
+/// raise one at the project's line.
+pub(crate) fn held_acknowledged(at: &Path, because: &str) {
+    let project = at.join(atomos_config::project::FILE);
+    let mut written = std::collections::BTreeSet::new();
+    for (file, config) in every_machine(&project) {
+        let said = atomos_config::warnings::said(
+            &config,
+            atomos_config::warnings::of_the_configuration(&config),
+            None,
+        );
+        for held in said
+            .iter()
+            .filter(|said| atomos_config::warnings::stops(said))
+        {
+            let file = if atomos_config::warnings::of_the_project(&config, &held.warning) {
+                project.clone()
+            } else {
+                file.clone()
+            };
+            let subject = held.warning.subject.clone();
+            if written.insert((file.clone(), held.warning.id(), subject.clone())) {
+                acknowledged(&file, (held.warning.id(), subject.as_deref()), because);
+            }
+        }
+    }
+}
+
+/// The file `file` -- a project's, or a machine's where the finding is
+/// raised at a line of its own -- acknowledging the finding `warning`, of
+/// its subject where it has one, for the reason `because`: beside what it
+/// acknowledges already, or in a list of its own.
+pub(crate) fn acknowledged(file: &Path, (warning, subject): (&str, Option<&str>), because: &str) {
     let text = std::fs::read_to_string(file).expect("the file to acknowledge in");
-    let entry = format!("  - warning: {warning}\n    because: {because}\n");
+    let subject = subject.map_or_else(String::new, |subject| format!("    subject: {subject}\n"));
+    let entry = format!("  - warning: {warning}\n{subject}    because: {because}\n");
     let text = match text.split_once("\nacknowledge:\n") {
         Some((before, after)) => format!("{before}\nacknowledge:\n{entry}{after}"),
         None => format!("{text}\nacknowledge:\n{entry}"),

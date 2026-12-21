@@ -72,7 +72,12 @@ processor microcode, non-free firmware and codecs under patent pools
 as `--proprietary true` or `--proprietary false` says it, or as the person
 running it answers when asked, after what each answer takes is explained; an
 answer that is neither is refused, and so is `--yes` without
-`--proprietary`, since nobody gives that consent for anybody. A
+`--proprietary`, since nobody gives that consent for anybody. The site
+states how many people work from it as `--people <count>` says it -- a fact
+only the project knows, which the continuity model weighs (decision 0084,
+required by decision 0154); without it the site is written with a comment
+in its place, `atomos validate` refuses it until the line is written, and
+the summary's Next names it. A
 single machine is a project of one: a second machine joins it with a line in
 the project's file and a file of its own. **The vault is committed, not
 ignored**: it is encrypted, and whoever builds the project needs it. A
@@ -80,7 +85,7 @@ directory that holds a project or a configuration already is refused, and an
 administrator's key that cannot be made leaves nothing behind.
 
 ```
-$ mkdir office && cd office && atomos init --administrator ada --mail ada@example.org --proprietary true
+$ mkdir office && cd office && atomos init --administrator ada --mail ada@example.org --proprietary true --people 12
 a passphrase for your new administrator key:
 the same passphrase again:
 ┌─ Administrator ──────────────────────────────────────────────────────────────────────────────────┐
@@ -425,7 +430,7 @@ Validate docs/listings/variables/gw.atomos.yaml · 6 steps
 │ release   2.4.1         from a literal                                                           │
 │ revision  [..]          from /usr/bin/git rev-parse --short=12 HEAD                              │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
-│ host name    gw                              because its name in the project, line 13            │
+│ host name    gw                              because its name in the project, line 14            │
 │ timezone     UTC                             because its site's `timezone`, line 8 of the        │
 │                                              project file                                        │
 │ resolver     whatever the network hands out  because it is on no network of its own making       │
@@ -436,7 +441,7 @@ Validate docs/listings/variables/gw.atomos.yaml · 6 steps
 │                                              makes of the hardware do not run                    │
 │ journal      in memory, at most 64 MiB, 90   because no pool is declared, so it is lost at every │
 │              days                            boot; `journal.keep` says 90 days, line 15          │
-│ proprietary  both vendors' processor         because the project's `proprietary: true`, line 10  │
+│ proprietary  both vendors' processor         because the project's `proprietary: true`, line 11  │
 │              microcode, loaded early; the    of its file                                         │
 │              general firmware                                                                    │
 │ built        uki                             because `target: installation`, line 12: an         │
@@ -470,7 +475,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed by the installer to this machine's boot measurements     │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
-│ host name     gw01                            because its name in the project, line 35           │
+│ host name     gw01                            because its name in the project, line 36           │
 │ timezone      Europe/Berlin                   because its site's `timezone`, line 14 of the      │
 │                                               project file                                       │
 │ resolver      this machine, on the loopback   because it serves private                          │
@@ -478,10 +483,10 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ dnssec        every answer checked against    because it serves private, and its clients ask it  │
 │               the root's keys                                                                    │
 │ upstream      asked over TLS on port 853, as  because every resolver `dns.upstream` names, from  │
-│               dns.quad9.net                   line 48, is one atomos knows, and all prove that   │
+│               dns.quad9.net                   line 58, is one atomos knows, and all prove that   │
 │                                               name                                               │
 │ threats       refused as the feeds list       because this machine resolves upstream, and the    │
-│               them: abuse.ch Feodo Tracker    project takes them (`threats`, line 42 of its      │
+│               them: abuse.ch Feodo Tracker    project takes them (`threats`, line 43 of its      │
 │               (CC0 1.0, for any use)          file)                                              │
 │ exempt                                                                                           │
 │ deb.debian.org, digicert.com, dns.quad9.net, epss.empiricalsecurity.com, feodotracker.abuse.ch,  │
@@ -519,8 +524,8 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ journal       kept on the pool system, a      because it is the pool that holds the machine's    │
 │               tenth of it at most, 90 days    state, and the journal has a dataset of its own    │
 │                                               there, which atomos's standard bounds;             │
-│                                               `journal.keep` says 90 days, line 84               │
-│ proprietary   both vendors' processor         because the project's `proprietary: true`, line 29 │
+│                                               `journal.keep` says 90 days, line 94               │
+│ proprietary   both vendors' processor         because the project's `proprietary: true`, line 30 │
 │               microcode, loaded early; the    of its file                                        │
 │               general firmware                                                                   │
 │ address       192.168.10.1/24 on private      because this machine provides private: its range's │
@@ -553,22 +558,21 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │                                               Kea's packet socket sees a frame before the        │
 │                                               ruleset, and broadcast and multicast where this    │
 │                                               machine provides the network (decision 0086)       │
-│ built         uki                             because `target: installation`, line 83: an        │
+│ built         uki                             because `target: installation`, line 93: an        │
 │                                               installation boots its UKI, which the installer    │
 │                                               lays onto the machine's disks                      │
 ├─ Risk ───────────────────────────────────────────────────────────────────────────────────────────┤
-│ level        elevated                                                                            │
-│ reach        the internet reaches nothing                                                        │
-│ traffic      it serves private, 1 route through it                                               │
-│ data         it keeps the pool system                                                            │
-│ recommended  backup: it keeps data, and nothing backs it up: a pool of another machine of its    │
-│              site that `holds: backups` pulls it                                                 │
+│ level    elevated                                                                                │
+│ reach    the internet reaches nothing                                                            │
+│ traffic  it serves private, 1 route through it                                                   │
+│ data     it keeps the pool system                                                                │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 note: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office/atomos.project.yaml` makes one
+warning[data-without-backup] acknowledged: the office example has no hub; the studio's shows a site whose hub pulls its machines
 warning[unbuilt-network-sockets]: networks is not built yet: a network without `socket:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
-warning[unbuilt-vault-at-boot]: vault: references is not built yet: the vault is not opened at boot: a TPM opens what the installer seals to it, and the installer is not built -- until then the clock is served over plain NTP, not NTS, as the internal CA's root is not read
-warning[unbuilt-ssh-host-key]: ssh: host key is not built yet: it is kept in the vault, which is not opened at boot: a TPM opens what the installer seals to it, and the installer is not built -- until then the machine makes a new host key at every boot
-warning[unbuilt-journal-sealing]: journal: sealing is not built yet: the verification key is escrowed by the keyring, which an image carries with a vault opened at boot -- until then the journal is kept unsealed
+warning[unbuilt-vault-at-boot] acknowledged: written for the TPM sealing the installer gains in M8.4, and its secrets are read once it does
+warning[unbuilt-ssh-host-key] acknowledged: written for the TPM sealing of M8.4, which keeps its host key from one boot to the next
+warning[unbuilt-journal-sealing] acknowledged: the journal is sealed once the keyring escrows its key, and is kept unsealed until then
 ```
 
 **Decisions** are everything the configuration implies without saying so — a
@@ -584,10 +588,12 @@ which Debian release `stable` meant for that build.
 do. Among them are the parts of the file that are settled in the schema and
 that nothing builds yet — the machine will lack what they say, and a file
 accepted and not acted on is a decision made silently unless it is said; one
-such warning goes when the part it names is built. `build` says the same and
-the image's own, and the manifest keeps them. A configuration that knows what
-it is warned of says so, with its reason
-([acknowledging a warning](warnings/README.md#acknowledging-a-warning)).
+such finding goes when the part it names is built. `build` says the same and
+the image's own, and the manifest keeps them. A finding about the
+configuration holds `validate` and `build` until the configuration
+acknowledges it, with its reason and, where the finding is one of several,
+its subject ([acknowledging a finding](warnings/README.md#acknowledging-a-finding),
+decision 0154).
 
 The count of build steps is the point. Every declaration in the file is a claim about the
 finished system, and validating tells you how many claims you just made — before
@@ -612,10 +618,10 @@ fail.
 $ atomos validate examples/office/gw01.atomos.yaml --expectations
 ...
 ├─ Expectations ───────────────────────────────────────────────────────────────────────────────────┤
-│ identity:image_id               level One    from atomos.project.yaml: machines.name:35          │
+│ identity:image_id               level One    from atomos.project.yaml: machines.name:36          │
 │ identity:pretty_name            level One    from description:12                                 │
-│ system:hostname/file            level One    from atomos.project.yaml: machines.name:35          │
-│ system:hostname/live            level Three  from atomos.project.yaml: machines.name:35          │
+│ system:hostname/file            level One    from atomos.project.yaml: machines.name:36          │
+│ system:hostname/live            level Three  from atomos.project.yaml: machines.name:36          │
 │ system:fqdn                     level Three  from atomos.project.yaml: domain:9                  │
 ...
 ```
@@ -1049,10 +1055,11 @@ Build examples/office/gw01.atomos.yaml · 54 steps
 │ sbom                                 gw.cdx.json                                                 │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 note: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office/atomos.project.yaml` makes one
+warning[data-without-backup] acknowledged: the office example has no hub; the studio's shows a site whose hub pulls its machines
 warning[unbuilt-network-sockets]: networks is not built yet: a network without `socket:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
-warning[unbuilt-vault-at-boot]: vault: references is not built yet: the vault is not opened at boot: a TPM opens what the installer seals to it, and the installer is not built -- until then the clock is served over plain NTP, not NTS, as the internal CA's root is not read
-warning[unbuilt-ssh-host-key]: ssh: host key is not built yet: it is kept in the vault, which is not opened at boot: a TPM opens what the installer seals to it, and the installer is not built -- until then the machine makes a new host key at every boot
-warning[unbuilt-journal-sealing]: journal: sealing is not built yet: the verification key is escrowed by the keyring, which an image carries with a vault opened at boot -- until then the journal is kept unsealed
+warning[unbuilt-vault-at-boot] acknowledged: written for the TPM sealing the installer gains in M8.4, and its secrets are read once it does
+warning[unbuilt-ssh-host-key] acknowledged: written for the TPM sealing of M8.4, which keeps its host key from one boot to the next
+warning[unbuilt-journal-sealing] acknowledged: the journal is sealed once the keyring escrows its key, and is kept unsealed until then
 ```
 
 The route is worked out before anything is fetched — the reading, the plan, and
@@ -2734,10 +2741,11 @@ firmware enforces Secure Boot, with 4 where it falls short of the minimum
 or its firmware has Secure Boot off or in setup mode** -- the code a
 subject that is wrong exits with (roadmap M3.42); 1 is hardware or a record
 that could not be read, and 2 a usage error. Each dimension below the
-recommended level alone is a warning of the catalogue's
-`below-recommended-*`, weighed by the risk analysis and said grey with its
-reason where the configuration acknowledged it, as the build's record
-carries both -- as the installer says it ([warnings](warnings/README.md)).
+recommended level alone is a finding of the catalogue's
+`below-recommended-*`, which holds the installer until the machine's file
+acknowledges it, and is said grey with its reason where the configuration
+acknowledged it, as the build's record carries both -- as the installer says
+it ([findings](warnings/README.md)).
 
 | Option | Meaning |
 | --- | --- |

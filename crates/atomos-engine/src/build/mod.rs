@@ -139,6 +139,11 @@ pub enum Error {
     #[error(transparent)]
     Plan(#[from] plan::Error),
 
+    /// A finding the build raised holds it (decision 0154): held and not
+    /// acknowledged, or refused -- said before anything is packed.
+    #[error(transparent)]
+    Held(Box<atomos_config::error::Error>),
+
     /// A step failed.
     #[error(transparent)]
     Run(#[from] Box<run::Error>),
@@ -421,6 +426,9 @@ pub struct Delivery<'a> {
     pub vault: Option<deliver::Vaulted<'a>>,
     /// The variables the configuration was rendered with, for the record.
     pub variables: &'a [crate::variables::Filled],
+    /// The machine's file, as its reader names it: where a finding that
+    /// holds the build is said to be (decision 0154).
+    pub file: &'a str,
     /// The commit the atomos that builds was built from, as it says it to
     /// `--version` -- `-dirty` after it where its tree could not be shown to
     /// be that commit -- for the record: none where it does not know it
@@ -693,6 +701,19 @@ fn held(
     let told = about_the_tree(&packages, seconds_now(), !assembled.catalogue.is_empty());
     let moved = about_the_accounts(config, &assembled.rootfs);
     assembled.warnings.extend(told.into_iter().chain(moved));
+    // Every finding is raised by now: each answered with the
+    // configuration's acknowledgement, and each acknowledgement nothing
+    // answered said -- and the build stops, before anything is packed or
+    // written, at a held one nobody acknowledged or a refused one (decision
+    // 0154): what only the tree shows, an account's id the image held, or
+    // an acknowledgement that answers nothing.
+    let said = atomos_config::warnings::said(
+        config,
+        std::mem::take(&mut assembled.warnings),
+        Some(atomos_config::warnings::Known::Tree),
+    );
+    atomos_config::warnings::held(delivery.file, config, &said)
+        .map_err(|error| Error::Held(Box::new(error)))?;
     let entries = assembled.rootfs.len();
 
     let (moment, booting) = booting(delivery, &ingredients)?;
@@ -744,10 +765,6 @@ fn held(
     // The system for a slot is recorded beside them; the caller writes it.
     files.extend(system.recorded());
 
-    // Every warning is raised by now: each answered with the
-    // configuration's acknowledgement, and each acknowledgement nothing
-    // answered said.
-    let said = atomos_config::warnings::said(config, std::mem::take(&mut assembled.warnings), true);
     let manifest = the_record(
         (config, moment, &system.version),
         &assembled,
@@ -1014,6 +1031,7 @@ fn the_record(
             .map(|said| manifest::Warning {
                 id: said.warning.id(),
                 text: said.warning.text.clone(),
+                subject: said.warning.subject.clone(),
                 acknowledged: said.because.clone(),
             })
             .collect(),
@@ -1114,9 +1132,14 @@ fn without_tooling(
 
 /// The declared accounts that do not have the id their names and the others'
 /// lead to, because an account the image already had -- the root's, or one a
-/// package made -- held it (Q-125). Said from the finished tree, so that
-/// it is said by every build and not only by the one whose step ran.
+/// package made -- held it (Q-125), on a machine whose pool keeps files that
+/// outlive the image (decision 0154): one for each account, at its line
+/// where it is declared. Said from the finished tree, so that it is said by
+/// every build and not only by the one whose step ran.
 fn about_the_accounts(config: &Config, rootfs: &Rootfs) -> Vec<Warning> {
+    if config.pools.is_empty() {
+        return Vec::new();
+    }
     let passwd = rootfs
         .read("/etc/passwd")
         .map_or_default(String::from_utf8_lossy);
@@ -1130,12 +1153,15 @@ fn about_the_accounts(config: &Config, rootfs: &Rootfs) -> Vec<Warning> {
         .collect();
     let planned = atomos_config::accounts::planned(&config.users);
     let mut told = Vec::new();
-    for (name, wanted) in &planned {
-        let Some(has) = ids
-            .iter()
-            .find(|(account, _)| account == name)
-            .map(|(_, id)| *id)
-        else {
+    for user in &config.users {
+        let name = &user.name.value;
+        // What its name leads to among the declared, and what the tree gave
+        // it: nothing to say of an account the tree has not made yet.
+        let Some((wanted, has)) = planned.get(name).zip(
+            ids.iter()
+                .find(|(account, _)| account == name)
+                .map(|(_, id)| *id),
+        ) else {
             continue;
         };
         if has == *wanted {
@@ -1145,7 +1171,7 @@ fn about_the_accounts(config: &Config, rootfs: &Rootfs) -> Vec<Warning> {
             .iter()
             .find(|(account, id)| *id == *wanted && account != name)
             .map_or("another account", |(account, _)| account);
-        told.push(Warning::new(
+        let warning = Warning::new(
             &warnings::ACCOUNT_ID_HELD_BY_THE_IMAGE,
             format!(
                 "the account {name:?} has id {has} rather than {wanted}, the one its name leads \
@@ -1153,7 +1179,10 @@ fn about_the_accounts(config: &Config, rootfs: &Rootfs) -> Vec<Warning> {
                  only while that is so -- files it owns on a pool would belong to another number \
                  if it changes"
             ),
-        ));
+        )
+        .of(name.clone())
+        .at("users.name", atomos_config::schema::at(&user.name));
+        told.push(warning);
     }
     told
 }
@@ -1815,7 +1844,7 @@ fn assembled(
     // steps could not keep: one list, said in one place.
     report.unstored.splice(0..0, supply.unkept);
 
-    let warnings = of_the_configuration(config)
+    let warnings = atomos_config::warnings::of_the_configuration(config)
         .into_iter()
         .chain(supply.upstream.warning())
         .chain(supply.behind)
@@ -1902,20 +1931,6 @@ fn steps_said(report: &crate::run::Report, took: std::time::Duration) -> String 
         report.ran.len(),
         report.reused.len(),
     )
-}
-
-/// What a person has to be told of the configuration itself: its caveats;
-/// what it says and nothing builds yet -- a machine that lacks what its file
-/// says it has is a decision made silently unless it is said (§6a), and the
-/// manifest keeps what was said.
-fn of_the_configuration(config: &Config) -> Vec<Warning> {
-    let unbuilt = atomos_config::unbuilt::derive(config)
-        .into_iter()
-        .map(|part| part.warning());
-    atomos_config::caveats::derive(config)
-        .into_iter()
-        .chain(unbuilt)
-        .collect()
 }
 
 /// The rescue shell the initramfs carries, or why it carries none.
@@ -2848,10 +2863,15 @@ mod tests {
         #[test]
         fn an_account_moved_by_one_the_image_had_is_said_and_one_in_place_is_not() {
             use atomos_modulekit::rootfs::{Entry, Rootfs};
+            let accounts =
+                "users:\n  - name: ada\n    service: false\n  - name: grace\n    service: false\n";
             let config = atomos_config::recommended::alone(
                 "gw.atomos.yaml",
                 "gw",
-                "users:\n  - name: ada\n    service: false\n  - name: grace\n    service: false\n",
+                &format!(
+                    "{accounts}pools:\n  - name: data\n    disks: 2\n    datasets:\n      - \
+                     name: srv\n        path: /srv\n"
+                ),
             )
             .expect("it reads");
             // ada's name leads to 36398, which a package's account holds here;
@@ -2865,6 +2885,9 @@ mod tests {
             let told = crate::build::about_the_accounts(&config, &rootfs);
             assert_eq!(told.len(), 1, "{told:?}");
             assert_eq!(told[0].id(), "account-id-held-by-the-image");
+            // Known by the tree alone: `validate` leaves an acknowledgement
+            // of it to the build.
+            assert_eq!(told[0].entry.known, atomos_config::warnings::Known::Tree);
             assert!(
                 told[0]
                     .text
@@ -2873,6 +2896,22 @@ mod tests {
                 told[0].text
             );
             assert!(told[0].text.contains("\"holder\""), "{}", told[0].text);
+            // One for each account, at its line (decision 0154).
+            assert_eq!(told[0].subject.as_deref(), Some("ada"));
+            assert_eq!(
+                told[0]
+                    .at
+                    .as_ref()
+                    .map(|(field, location)| (field.as_str(), location.line)),
+                Some(("users.name", 2))
+            );
+            // No pool: nothing the account owns outlives the image.
+            let unpooled =
+                atomos_config::recommended::alone("gw.atomos.yaml", "gw", accounts).expect("reads");
+            assert_eq!(
+                crate::build::about_the_accounts(&unpooled, &rootfs),
+                Vec::new()
+            );
             // Nothing declared, or nothing made yet: nothing to say.
             let none =
                 atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");

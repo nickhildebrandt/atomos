@@ -31,7 +31,7 @@ use atomos_output::{Output, Summary};
 pub(crate) fn init(
     directory: Option<&Path>,
     (administrator, mail, recovery_key_file): (Option<&str>, Option<&str>, Option<&Path>),
-    proprietary: Option<bool>,
+    (proprietary, people): (Option<bool>, Option<u32>),
     yes: bool,
     output: &Output,
 ) -> Result<()> {
@@ -74,7 +74,7 @@ pub(crate) fn init(
         mode: 0o644,
     };
     edit::replaced(&[
-        made(&project, project_file(&name, proprietary)),
+        made(&project, project_file(&name, proprietary, people)),
         made(&machine, machine_file(&name)),
     ])
     .with_context(|| format!("writing {} and {}", project.display(), machine.display()))?;
@@ -124,6 +124,12 @@ pub(crate) fn init(
         },
     ]);
     summary.section("Next");
+    if people.is_none() {
+        summary.row([
+            "people",
+            "how many work from the site: write it in the project's file",
+        ]);
+    }
     summary.row(["atomos validate", "what it describes"]);
     summary.row([
         "atomos vault set <entry>".to_owned(),
@@ -335,11 +341,17 @@ fn ignored(directory: &Path, lines: &[String]) -> Result<Vec<String>> {
     Ok(added)
 }
 
-/// The project file `atomos init` writes for `name`: one site, one machine,
-/// the project's consent for everything proprietary as it was answered
-/// (Q-521), and the project's other choices that apply, as atomos
+/// The project file `atomos init` writes for `name`: one site, of the
+/// `people` it was told work from it -- a fact, written only where it was
+/// given, which `atomos validate` asks for otherwise (decision 0084) -- one
+/// machine, the project's consent for everything proprietary as it was
+/// answered (Q-521), and the project's other choices that apply, as atomos
 /// recommends them (decision 0100) -- until the assistant asks them (M3.61).
-fn project_file(name: &str, proprietary: bool) -> String {
+fn project_file(name: &str, proprietary: bool, people: Option<u32>) -> String {
+    let people = people.map_or_else(
+        || "\x20   # people: how many work from the site -- a fact only you know\n".to_owned(),
+        |count| format!("\x20   people: {count}\n"),
+    );
     format!(
         "# {name} -- made by `atomos init`: what the project's machines share. The\n\
          # rules every block follows are in docs/schema/rules.md, the project in\n\
@@ -350,10 +362,12 @@ fn project_file(name: &str, proprietary: bool) -> String {
          # The one name the machines answer to, inside and out.\n\
          # domain: example.com\n\
          \n\
-         # Where the machines are, each its clock: the zone they stand in.\n\
+         # Where the machines are, each its clock: the zone they stand in, and\n\
+         # how many people work from it.\n\
          sites:\n\
          \x20 - name: {name}\n\
          \x20   timezone: UTC\n\
+         {people}\
          \n\
          # Whether the images take what is proprietary: processor microcode, the\n\
          # firmware most wireless, graphics and audio hardware needs, and codecs\n\
@@ -623,9 +637,11 @@ mod tests {
     fn what_init_writes_is_a_project_that_builds() {
         // One site, one machine, every block of the machine a comment: a
         // minimal, hardened Debian that boots to a console.
-        let project =
-            atomos_config::project::read("atomos.project.yaml", &project_file("office", true))
-                .expect("the project reads");
+        let project = atomos_config::project::read(
+            "atomos.project.yaml",
+            &project_file("office", true, Some(12)),
+        )
+        .expect("the project reads");
         let entry = &project.machines[0];
         assert_eq!(entry.file(), "office.atomos.yaml");
         let machine =
@@ -643,9 +659,11 @@ mod tests {
         assert!(config.proprietary.value, "as it was answered");
         // And as it was answered the other way: a project that takes
         // nothing proprietary, whose machine an installation, says so.
-        let project =
-            atomos_config::project::read("atomos.project.yaml", &project_file("office", false))
-                .expect("the project reads");
+        let project = atomos_config::project::read(
+            "atomos.project.yaml",
+            &project_file("office", false, Some(3)),
+        )
+        .expect("the project reads");
         let machine =
             atomos_config::project::machine("office.atomos.yaml", &machine_file("office"))
                 .expect("the machine reads");
@@ -666,5 +684,40 @@ mod tests {
             .map(atomos_config::warnings::Warning::id)
             .collect();
         assert_eq!(warned, ["proprietary-left-out"]);
+    }
+
+    #[test]
+    fn a_site_init_was_told_no_headcount_of_is_written_without_one_and_asked_for() {
+        // A fact only the person knows (decision 0084): written where it was
+        // given, and otherwise left for `atomos validate` to ask.
+        assert!(project_file("office", true, Some(12)).contains("\n    people: 12\n"));
+        let unwritten = project_file("office", true, None);
+        assert!(
+            unwritten.contains("\n    # people: how many work from the site"),
+            "{unwritten}"
+        );
+        let project = atomos_config::project::read("atomos.project.yaml", &unwritten)
+            .expect("the project reads");
+        let machine =
+            atomos_config::project::machine("office.atomos.yaml", &machine_file("office"))
+                .expect("the machine reads");
+        let refused = atomos_config::project::assemble_every(
+            &project,
+            "atomos.project.yaml",
+            vec![(
+                &project.machines[0],
+                "office.atomos.yaml".to_owned(),
+                machine,
+            )],
+        )
+        .expect_err("refused without its people");
+        let said = refused.to_string();
+        assert!(
+            said.contains(
+                "error[choice-not-written] atomos.project.yaml: `sites.people` is not \
+                           written"
+            ) && said.contains("nothing is recommended here"),
+            "{said}"
+        );
     }
 }

@@ -39,11 +39,14 @@ use common::offline::{GREETING, INSTALLING, Installs, LAYING, RESCUE, ROOT, Seen
 /// What this binary answers to when it is the inside rather than the test.
 const SENTINEL: &str = "__sandbox";
 
-/// The machine most builds here are of: it acknowledges a warning nothing
-/// raises, which every build says once it knows every warning the image
-/// raises.
-const MACHINE: &str = "acknowledge:\n  - warning: account-id-displaced\n    because: a test's \
-                       acknowledgement nothing answers\n";
+/// The machine most builds here are of: nothing but what the project's
+/// defaults give it, which raises no finding that holds the build.
+const MACHINE: &str = "";
+
+/// A machine that acknowledges a finding nothing raises, which the build
+/// refuses once it knows every finding the image raises (decision 0154).
+const STALE: &str = "acknowledge:\n  - warning: account-id-displaced\n    subject: nick\n    \
+                     because: a test's acknowledgement nothing answers\n";
 
 /// The project [`VAULTED`] is a machine of: the network it dials.
 const DIALLED: &str = "networks:\n  - name: wan\n    internet: exposed\n";
@@ -54,7 +57,10 @@ const VAULTED: &str = "networks:\n  - network: wan\n    pppoe:\n      \
                        username: atomos\n      password: vault:isp\npools:\n  \
                        - name: data\n    disks: 1\n    mirrored: false\n    \
                        datasets:\n      - name: home\n        path: /srv/home\n\
-                       vault:\n  unlock: passphrase\n";
+                       vault:\n  unlock: passphrase\nacknowledge:\n  - warning: data-without-backup\n    \
+                       because: a test's machine, whose pool keeps nothing\n  - warning: \
+                       unbuilt-journal-sealing\n    because: a test's machine, whose journal \
+                       nobody reads\n";
 
 /// A test, given the directory it may work in.
 type Test = fn(&Path);
@@ -85,6 +91,10 @@ const TESTS: &[(&str, Test)] = &[
         "a build whose archive cannot be reached builds from what an earlier one heard, and says \
          so",
         archive_unreachable,
+    ),
+    (
+        "an acknowledgement nothing answers holds the build before anything is packed",
+        acknowledged_in_vain,
     ),
     (
         "a package the archive does not have is refused before anything is installed",
@@ -317,6 +327,7 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
                 vault,
             }),
             variables: &[site()],
+            file: "gw.atomos.yaml",
             commit: Some("0123456789abcdef0123456789abcdef01234567"),
             version: asked.version,
             progress: &watching,
@@ -512,9 +523,9 @@ fn installs_and_says(work: &Path) {
         "every package named by an index"
     );
 
-    // What it says: the acknowledgement nothing answers -- in the record
-    // too, as said.
-    assert_eq!(said_ids(built), ["acknowledged-but-not-raised"]);
+    // What it says -- nothing, the end of its Debian's support aside, which
+    // depends on the day -- in the record too, as said.
+    assert_eq!(said_ids(built), Vec::<&str>::new());
     let recorded: Vec<&str> = built.manifest.warnings.iter().map(|one| one.id).collect();
     assert_eq!(
         recorded
@@ -714,10 +725,7 @@ fn without_a_rescue_shell(work: &Path) {
         ),
         ("20261214T0900Z", "20261214T0900Z")
     );
-    assert_eq!(
-        said_ids(built),
-        ["no-rescue-shell", "acknowledged-but-not-raised"]
-    );
+    assert_eq!(said_ids(built), ["no-rescue-shell"]);
     let none = &built.warnings[0].warning.text;
     assert!(
         none.contains("`atomos.rescue` on this image's command line would find nothing"),
@@ -756,10 +764,7 @@ fn archive_unreachable(work: &Path) {
         panic!("the archive's last answer: {:?}", built.upstream);
     };
     assert_eq!(Some(*state), first.upstream.state());
-    assert_eq!(
-        said_ids(built),
-        ["archive-not-asked", "acknowledged-but-not-raised"]
-    );
+    assert_eq!(said_ids(built), ["archive-not-asked"]);
     let text = &built.warnings[0].warning.text;
     assert!(
         text.starts_with("the test archive could not be asked")
@@ -770,6 +775,43 @@ fn archive_unreachable(work: &Path) {
     assert_eq!(built.report.reused, [LAYING, INSTALLING, "write marks"]);
     assert_eq!(holds(built), holds(first));
     assert_eq!(built.manifest.initramfs, first.manifest.initramfs);
+}
+
+fn acknowledged_in_vain(work: &Path) {
+    let served = Served::start();
+    let (cache, lock) = empty_cache(work);
+    let outcome = a_whole_build(
+        work,
+        &cache,
+        Building {
+            machine: STALE,
+            ..Building::of(served.root(), lock)
+        },
+    );
+    let Err(error) = outcome.built else {
+        panic!("a build went on with an acknowledgement nothing answers");
+    };
+    assert!(
+        matches!(error, build::Error::Held(_)),
+        "{}",
+        atomos_journal::said(&error)
+    );
+    let said = error.to_string();
+    assert!(
+        said.contains("error[acknowledged-but-not-raised] gw.atomos.yaml:"),
+        "{said}"
+    );
+    // Before the image is packed: its compression never began.
+    let packing = outcome
+        .stages
+        .iter()
+        .position(|name| name.starts_with("Compress root filesystem"))
+        .unwrap_or_else(|| panic!("a stage that packs: {:?}", outcome.stages));
+    assert!(
+        outcome.watched.iter().all(|(stage, _)| *stage != packing),
+        "{:?}",
+        outcome.watched
+    );
 }
 
 fn unknown_package(work: &Path) {

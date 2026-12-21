@@ -980,6 +980,12 @@ pub struct InitArguments {
     /// and it is to be given.
     #[arg(long, value_name = "TRUE_OR_FALSE")]
     pub proprietary: Option<bool>,
+    /// How many people work from the project's site: a fact only you know,
+    /// which the project's file states (decision 0084). Where it is not
+    /// given, the site is written without it, and `atomos validate` asks
+    /// for the line.
+    #[arg(long, value_name = "COUNT")]
+    pub people: Option<u32>,
 }
 
 /// What `atomos admin add` appoints the one it admits to (decision 0096).

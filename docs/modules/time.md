@@ -432,6 +432,10 @@ firewall:
       to: external
 vault:
   unlock: passphrase
+
+acknowledge:
+  - warning: state-in-memory
+    because: what it keeps is fetched or handed out again at every start
 ```
 
 A project on a network with a clock of its own, which speaks NTS:

@@ -1,8 +1,9 @@
 # hardware-selection-not-detected
 
 **The hardware selection was not detected on the machine that installs it.**
-· Category: the hardware · Acknowledgeable: No: it is about one
-installation, which nothing in the configuration can answer for.
+· Category: the hardware · Kind: [operational](README.md#four-kinds) --
+recorded and shown, never acknowledged: it is about one installation, which
+nothing in the configuration can answer for.
 
 ## What it says
 
@@ -39,5 +40,5 @@ machine:
    its updates refuse what it cannot carry.
 
 To have the selection detected rather than trusted, install on the machine
-itself. The warning cannot be acknowledged: it says what one installation
+itself. The warning is never acknowledged: it says what one installation
 did not check, and goes once the installation is made where the hardware is.

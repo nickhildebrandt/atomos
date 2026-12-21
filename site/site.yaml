@@ -52,7 +52,7 @@ missing: 404.html
 terminals:
   - id: init
     source: docs/cli.md
-    command: "$ mkdir office && cd office && atomos init --administrator ada --mail ada@example.org --proprietary true"
+    command: "$ mkdir office && cd office && atomos init --administrator ada --mail ada@example.org --proprietary true --people 12"
     title: "atomos init"
     about: "a project made: its administrator, its vault, its Secure Boot keys"
   - id: validate

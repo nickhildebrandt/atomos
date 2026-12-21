@@ -6,6 +6,7 @@ name: foundation
 sites:
   - name: foundation
     timezone: UTC  # the machines' clocks: the zone they stand in
+    people: 10
 
 # No microcode, no non-free firmware, no codecs under patent pools.
 proprietary: false

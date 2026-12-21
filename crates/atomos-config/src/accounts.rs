@@ -253,7 +253,7 @@ pub fn planned(users: &[User]) -> BTreeMap<String, u32> {
 /// another declared account's name led there first: the one moved, its own
 /// number, the number it has, and the account that has its own.
 #[must_use]
-pub fn displaced(users: &[User]) -> Vec<(String, u32, u32, String)> {
+pub fn displaced(users: &[User]) -> Vec<(&User, u32, u32, String)> {
     let planned = planned(users);
     let holder: BTreeMap<u32, &str> = planned
         .iter()
@@ -267,7 +267,7 @@ pub fn displaced(users: &[User]) -> Vec<(String, u32, u32, String)> {
             let given = *planned.get(name)?;
             (given != own).then(|| {
                 let other = holder.get(&own).copied().unwrap_or_default().to_owned();
-                (name.clone(), own, given, other)
+                (user, own, given, other)
             })
         })
         .collect()
@@ -342,16 +342,17 @@ mod tests {
             let declared = users(source);
             let ids = planned(&declared);
             assert_eq!((ids["svcaai"], ids["svcaal"]), (505, 506), "{source}");
-            assert_eq!(
-                displaced(&declared),
-                vec![("svcaal".to_owned(), 505, 506, "svcaai".to_owned())]
-            );
+            let moved: Vec<_> = displaced(&declared)
+                .into_iter()
+                .map(|(user, own, given, holder)| (user.name.value.as_str(), own, given, holder))
+                .collect();
+            assert_eq!(moved, vec![("svcaal", 505, 506, "svcaai".to_owned())]);
         }
-        assert_eq!(
+        assert!(
             displaced(&users(
                 "  - name: alice\n    service: false\n  - name: bob\n    service: false\n"
-            )),
-            vec![]
+            ))
+            .is_empty()
         );
     }
 

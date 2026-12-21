@@ -55,6 +55,12 @@ pub enum Error {
     /// acknowledgement answers.
     #[error(transparent)]
     Unwritten(#[from] Box<crate::choices::Unwritten>),
+
+    /// Findings that hold the command, every one of them (decision 0154):
+    /// each held finding about the configuration no acknowledgement
+    /// answers, and each refused one.
+    #[error(transparent)]
+    Unacknowledged(#[from] Box<crate::warnings::Unacknowledged>),
 }
 
 impl Error {
@@ -71,6 +77,11 @@ impl Error {
                 .missing
                 .first()
                 .map_or("choices", |missing| missing.field.as_str()),
+            Self::Unacknowledged(unacknowledged) => unacknowledged
+                .findings
+                .first()
+                .and_then(|stopped| stopped.warning.at.as_ref())
+                .map_or("acknowledge", |(field, _)| field.as_str()),
         }
     }
 }

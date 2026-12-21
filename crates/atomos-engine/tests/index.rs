@@ -255,12 +255,8 @@ fn record() -> atomos_engine::manifest::Manifest {
             }],
             warnings: Vec::new(),
             requirements: atomos_hardware::requirements::Requirements::default(),
-            hardware_warnings: atomos_config::requirements::Tiering {
-                weighed: atomos_config::risk::Weighed {
-                    weight: 0,
-                    reasons: Vec::new(),
-                },
-                acknowledged: std::collections::BTreeMap::new(),
+            hardware_warnings: atomos_config::requirements::Acknowledged {
+                reasons: std::collections::BTreeMap::new(),
             },
         }
     }

@@ -1,19 +1,8 @@
 # dns-in-the-clear
 
 **The resolvers upstream are asked in the clear.** · Category: security ·
-Acknowledgeable: Yes, with a reason, and a build error until it is —
-[settings that weaken the machine](README.md#settings-that-weaken-the-machine).
-
-## How much it weighs here
-
-Weighed by the factors on its own path (Q-338, M3.30), as
-[`dns-without-dnssec`](dns-without-dnssec.md) is, never by the machine's
-level: whether the machine resolves for others -- a network it serves, one
--- and how it is reached: a service the internet reaches two, WireGuard
-alone one. Where they add up to two or more, it is a build error until it is
-acknowledged; below, a warning. It says which, by which factors -- and an
-acknowledgement the weighing no longer asks for is said to be no longer
-needed.
+Kind: [held until acknowledged](README.md#four-kinds) -- [acknowledged in the
+configuration](README.md#acknowledging-a-finding).
 
 ## What it says
 
@@ -25,9 +14,11 @@ Nothing else asks in the clear. Over TLS is atomos's standard: where every
 resolver `dns.upstream` names is one atomos knows -- Quad9's, Cloudflare's,
 DNS4EU's, Google's -- the name their certificates prove follows from their
 addresses; for any other resolver the file writes that name, or `validate`
-refuses it ([M3.55](../planning/roadmap.md), decision 0100).
+refuses it ([M3.55](../planning/roadmap.md), decision 0100). A file that
+writes `tls_name: none` weakens the machine on purpose, and is held on every
+machine that writes it, as [`dns-without-dnssec`](dns-without-dnssec.md) is.
 
-## Why it warns
+## Why it is held
 
 A question in the clear is read by everybody on the way: the network it
 leaves by, the access provider, every router between. Together the

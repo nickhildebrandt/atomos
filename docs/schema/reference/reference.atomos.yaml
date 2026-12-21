@@ -470,9 +470,16 @@ tests:
 acknowledge:
   # The warning's identifier. Required.
   - warning: pool-without-integrity
+    # Which of its findings: the pool, the network, the account its entry
+    # raises one for each of -- required where it has one, refused where it
+    # has none.
+    subject: archive
     # Why, a sentence of three words at least. Required.
     because: the archive keeps copies of what the backup holds, and loses nothing alone
   - warning: pool-on-external-disks
+    subject: archive
     because: the archive is a disk that leaves the building for the night, and is encrypted
+  - warning: backups-held-once
+    because: the archive pool keeps a second copy, and leaves the building for the night
 
 updates: { reachable_from: [lan, vpn] }  # the networks a pushed version may arrive on; [] for versions by stick alone

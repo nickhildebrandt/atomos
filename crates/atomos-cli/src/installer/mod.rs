@@ -532,7 +532,7 @@ mod tests {
     fn office(at: &Path) {
         std::fs::write(
             at.join("atomos.project.yaml"),
-            "name: office\nproprietary: false\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nmachines:\n  \
+            "name: office\nproprietary: false\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\n    people: 4\nmachines:\n  \
              - name: laptop\n    instances: one\n  - name: desk\n    instances: one\n  - name: \
              runner\n    instances: one\n",
         )
@@ -956,7 +956,7 @@ mod tests {
         // each one's disk written by naming it.
         std::fs::write(
             at.join("atomos.project.yaml"),
-            "name: lab\nproprietary: false\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nmachines:\n  - \
+            "name: lab\nproprietary: false\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\n    people: 4\nmachines:\n  - \
              name: runner\n    instances: one\n  - name: builder\n    instances: one\n",
         )
         .expect("a project");

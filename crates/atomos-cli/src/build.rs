@@ -717,6 +717,41 @@ impl<'a> Steps<'a> {
     }
 }
 
+/// What the engine is handed to build the image of `read`, said as
+/// `display`: the programs and the vault the image carries, the keys it is
+/// signed with and the version asked, and the leg that watches its stages,
+/// with what `ends` a stage stuck past its limit.
+fn delivery<'a>(
+    (read, display): (&'a Read, &'a str),
+    (booted, pools, vaulted): (&'a Booted, Option<&'a [u8]>, Option<&'a Carried>),
+    (proving, keys, version): (
+        Option<&'a crate::proof::Proving>,
+        &'a Signing,
+        Option<&'a str>,
+    ),
+    (leg, ends): (&'a Leg<'_>, &'a atomos_engine::watchdog::Ends<'a>),
+) -> atomos_engine::build::Delivery<'a> {
+    atomos_engine::build::Delivery {
+        init: &booted.init,
+        pools,
+        update: booted.update.as_deref(),
+        threats: booted.threats.as_deref(),
+        prover: crate::proof::handed(proving),
+        ingress: booted.ingress.as_deref(),
+        manual: booted.manual.as_ref(),
+        desktop: booted.desktop.as_ref(),
+        vault: vaulted.map(Carried::delivered),
+        variables: &read.variables.how,
+        file: display,
+        commit: atomos_version::COMMIT,
+        version,
+        progress: leg,
+        signer: &keys.db,
+        policy: &keys.policy,
+        ends: Some(ends),
+    }
+}
+
 /// Build the image a configuration describes.
 pub(crate) fn build(
     place: &Place,
@@ -759,30 +794,19 @@ pub(crate) fn build(
 
     let version = version_asked(std::env::var_os(VERSION_ASKED))?;
     let leg = Leg::from(&route, steps.first);
+    let ends = leg.ending(output, &display);
     let mut placing = placing::Placing::default();
     let built = atomos_engine::build::build(
         (config, &registry, &sources),
         &sandbox,
         cache.store(),
         prepared.locked(crate::lock::locking(taking.as_ref(), &config.name.value)),
-        atomos_engine::build::Delivery {
-            init: &booted.init,
-            pools: pools.as_deref(),
-            update: booted.update.as_deref(),
-            threats: booted.threats.as_deref(),
-            prover: crate::proof::handed(proving.as_ref()),
-            ingress: booted.ingress.as_deref(),
-            manual: booted.manual.as_ref(),
-            desktop: booted.desktop.as_ref(),
-            vault: vaulted.as_ref().map(Carried::delivered),
-            variables: &read.variables.how,
-            commit: atomos_version::COMMIT,
-            version: version.as_deref(),
-            progress: &leg,
-            signer: &keys.db,
-            policy: &keys.policy,
-            ends: Some(&leg.ending(output, &display)),
-        },
+        delivery(
+            (&read, &display),
+            (&booted, pools.as_deref(), vaulted.as_ref()),
+            (proving.as_ref(), &keys, version.as_deref()),
+            (&leg, &ends),
+        ),
         &mut placing::Opening {
             named: &named,
             placing: &mut placing,

@@ -247,7 +247,7 @@ impl Removal for FeedsKey {
 /// `dns.threat_protection`, the project's switch of the resolver's threat
 /// protection: removed (Q-518, decision 0100). The project's `threats` is
 /// the one list; a feed left out of it, or the list written empty, is a
-/// weakening the risk analysis weighs.
+/// weakening that holds the build until it is acknowledged.
 #[derive(Debug, Clone, Copy)]
 pub enum ThreatProtection {}
 

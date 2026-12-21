@@ -40,7 +40,7 @@ const SENTINEL: &str = "__sandbox";
 const POOLED: &str = "target: vm\npools:\n  - name: data\n    \
                       disks: 1\n    mirrored: false\n    capacity: 2GiB\n    datasets:\n      \
                       - name: srv\n        path: /srv\nacknowledge:\n  \
-                      - warning: pool-without-integrity\n    because: a test of OpenZFS's build\n";
+                      - warning: data-without-backup\n    because: a test of OpenZFS's build\n";
 
 /// The kernel's trailer on a signed module.
 const MAGIC: &[u8] = b"~Module signature appended~\n";

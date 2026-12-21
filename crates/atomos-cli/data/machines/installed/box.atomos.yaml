@@ -18,8 +18,10 @@ pools:
         path: /srv/home
 
 acknowledge:
-  - warning: pool-without-integrity
-    because: a test of the installation, on one disk
+  - warning: data-without-backup
+    because: a test of the installation, whose disk is thrown away with it
+  - warning: unbuilt-journal-sealing
+    because: a test of the installation, whose journal nobody verifies later
 keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it
 journal: { keep: 90d }  # incidents surface late; nothing personal is kept longer than needed

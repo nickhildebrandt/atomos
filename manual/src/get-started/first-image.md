@@ -55,12 +55,15 @@ files:
 ```console,ignore
 $ mkdir first-image
 $ cd first-image
-$ atomos init --mail you@example.org
+$ atomos init --mail you@example.org --people 1
 ...
 ```
 
 `--mail` is your mail address: the project's list of administrators names
 each of them with it, so that whoever reads the list knows whom to ask.
+`--people` is how many people work from the project's site -- here you
+alone. atomos weighs what an outage costs by it, and only you know it, so
+every site states it.
 
 First, `atomos init` asks whether the project's images may take what is not
 free: processor microcode, the firmware most wireless, graphics and audio

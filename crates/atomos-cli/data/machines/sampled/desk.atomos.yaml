@@ -1,6 +1,9 @@
 # A desk of the class: its card in a slot every device has, as a hardware
 # address is one device's.
 
+acknowledge:
+  - warning: unbuilt-receiver
+    because: a test's machine, which takes its one build and no pushed version
 target: vm
 
 networks:

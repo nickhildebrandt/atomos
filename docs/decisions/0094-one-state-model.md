@@ -146,9 +146,9 @@ and holds each kept place's unit to the owner and mode the model writes.**
 
 The same places, in the writable layer, lost at every start. The build says
 so as a decision, and the warning `state-in-memory` names each place with
-what its loss leaves unprotected. It is weighed by the risk analysis
-(`risk::state_in_memory`, two for each place) and so **required** wherever a
-machine keeps any place: the build stops until a pool keeps them or the
+what its loss leaves unprotected. It holds the build wherever a machine
+keeps any place ([decision 0154](0154-one-taxonomy-of-findings.md), which
+ended the risk analysis's weighing of it): the build stops until a pool keeps them or the
 configuration acknowledges it with why -- the severity rule of 2026-12-16,
 that a security warning stops the build until it is fixed or acknowledged. A
 test bench, or a router whose clients hold static addresses, acknowledges

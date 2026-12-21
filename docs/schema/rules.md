@@ -211,8 +211,8 @@ with one.
   internet is to a network, where a yes/no left "behind somebody else's
   router" unsaid.
 - **Where one answer protects, that answer is atomos's standard** and is
-  never written; the other answer, written, is a weakening the risk analysis
-  weighs (D6): `dnssec: false`, `encrypted: false`.
+  never written; the other answer, written, is a weakening that holds the
+  build until it is acknowledged (D6): `dnssec: false`, `encrypted: false`.
 - **Where neither answer protects more**, the field is a choice or a fact,
   and written where it applies: `sleep` on a machine that provides nothing,
   `service` on an account, `dot_files` on a copied tree, `instances` on a
@@ -240,7 +240,7 @@ and leaving it out mean:
 | --- | --- | --- | --- |
 | **Choice** | Two competent operators who know the same facts would rightly write different values, because their purposes or priorities differ: retention, trust, licences, exposure, delivery, how memory is split, a person's preference | Refused wherever the choice applies (D7), with the recommended line to copy | Required exactly where it applies; refused where it does not (§11b) |
 | **Fact** | A property of the world atomos cannot know: wiring, an address, a disk count, how the switch is set | Derived from the project where it can be, and said (D8); else assumed conservatively where one assumption is (D5); else refused (D4) | States the fact; refused where it contradicts what is derived |
-| **Standard** | The best answer does not depend on purpose: a norm, an RFC, the cryptography standard or a measurement fixes it -- DNSSEC, NTS, clients kept apart, encrypted pools, the connection limits | The standard, documented once, on its module's page and in [what every image has](../build/what-every-image-has.md); where it applies is printed among the decisions | Only as a deviation, a weakening the risk analysis weighs and an acknowledgement answers where it asks ([below](#acknowledging-a-deviation)). The standard itself written is refused: it states nothing |
+| **Standard** | The best answer does not depend on purpose: a norm, an RFC, the cryptography standard or a measurement fixes it -- DNSSEC, NTS, clients kept apart, encrypted pools, the connection limits | The standard, documented once, on its module's page and in [what every image has](../build/what-every-image-has.md); where it applies is printed among the decisions | Only as a deviation, a weakening that holds the build until an acknowledgement answers it ([below](#acknowledging-a-deviation)). The standard itself written is refused: it states nothing |
 | **Consequence** | Follows from what the files say; another value would contradict them | Derived, and printed among the decisions with the line it follows from ([Derived, and said](#derived-and-said)) | Refused: it follows from a line that is there |
 | **Nothing** | The thing does not happen: a feature not turned on, a list with no entries, an opening not made, a narrowing not applied, nothing replaced, nothing shaped | Nothing happens, and the file says so by being silent | Turns the thing on. A protection whose absence would be weaker is never of this class; it is the standard |
 
@@ -360,15 +360,17 @@ a consequence, a narrowing and the tool's own never.
   the assumption that makes the analysis stricter. Every warning that rests
   on such an assumption says so -- "absent, assumed …" -- and names both
   remedies: state the fact, or take the safe setting.
-- **D6. The recommendation and the risk analysis** (Q-338). A recommended
-  value never raises a warning by itself, but under D5. A written value
-  that weakens the machine -- a choice away from its recommendation, a
-  deviation from the standard -- is weighed by its path's factors: it
-  builds silently, warns, or must be acknowledged
+- **D6. The recommendation and the risk analysis** (Q-338, decision 0154).
+  A recommended value never raises a finding by itself, but under D5. A
+  written value that weakens the machine -- a choice away from its
+  recommendation, a deviation from the standard -- is a finding that holds
+  the build until it is acknowledged
   ([below](#acknowledging-a-deviation)); one that strengthens it is never
-  warned of. *Written* is for what is somebody's to decide or to know; the
-  analysis judges what was written, and never turns a field into a
-  required one.
+  said. The risk analysis decides only whether a finding exists and how it
+  is worded -- a pool without a mirror is one only on a machine others
+  depend on -- never that one which exists stops holding the build.
+  *Written* is for what is somebody's to decide or to know; the analysis
+  judges what was written, and never turns a field into a required one.
 - **D7. A choice is written exactly where it applies.** Where it applies
   is itself a consequence of the files: `file_cache` on a machine with a
   pool, `sleep` on one that provides nothing, `holds: state` on one with
@@ -529,36 +531,46 @@ and M5.5 ([decision 0128](../decisions/0128-a-router-pair-shares-its-leases-thro
 acknowledge:
   - warning: dns-without-dnssec
     because: the plant's resolver signs nothing and is on a network of its own
+  - warning: reached-from-the-internet
+    subject: ssh
+    because: the hosting provider's console is the only other way in
 ```
 
-- **A warning has an identifier and a page** in [`docs/warnings`](../warnings/README.md).
-- **Whether a setting is a problem follows from the risk analysis**
-  (Q-338), never a blanket rule: the same setting is harmless on one machine
-  and critical on another, weighed by the machine's role and purpose, its
-  services, how it is reached and the data it holds. Every warning says why
-  it appears in this case. The analysis (M5.16) gives each machine a level
-  -- low, elevated, high, critical, never a number that would claim a
+- **A finding has an identifier, a kind and a page** in
+  [`docs/warnings`](../warnings/README.md) (decision 0154). Four kinds:
+  *held until acknowledged* -- about the configuration's described
+  state --, *operational* -- what an operation met --, *information* and
+  *refused*.
+- **Every finding about the configuration holds the build until it is
+  acknowledged** with a reason: `atomos validate` and `atomos build` stop at
+  it, and the installer at one about the hardware. There is no tier that
+  lets one pass; only pure information -- no bearing on security,
+  reliability or correctness -- is said as a note and builds.
+- **The risk analysis decides whether a finding exists, never whether it
+  holds** (Q-338). The same setting is harmless on one machine and
+  matters on another, by the machine's role, its services, how it is
+  reached and the data it holds. The analysis (M5.16) gives each machine a
+  level -- low, elevated, high, critical, never a number that would claim a
   precision nobody has -- from three factors, each said with its reason:
   how it is reached (a service the internet reaches weighs two, WireGuard
   alone one), whether it carries other machines' traffic (a network it
   serves, a route through it), and whether it keeps data (a database, a
-  pool). None makes low, one or two lesser ones elevated, a public service
-  and one more high, all of them critical. It recommends -- a backup where
-  data has none, a second disk where a pool has one -- and never requires;
-  `atomos validate` shows it as its own section.
-- **A setting that weakens security where the analysis finds it critical is
-  a build error until it is acknowledged** (rule 3.1): weighed by the
-  factors on its own path, never by the machine's level (M3.30) -- two or
-  more is critical; each warning names the factors, and an acknowledgement
-  the weighing no longer asks for is said to be no longer needed — the warning's
-  identifier and `because`, a sentence. Acknowledged, it is said as a warning
-  with its reason at every build.
+  pool); `atomos validate` shows it as its own section. Redundancy and a
+  backup are findings only where it requires them: a pool without a mirror
+  on a machine others depend on (Q-337), data no hub of the site pulls.
+  Every written weakening is a finding on every machine.
+- **An acknowledgement answers one finding**: its identifier and, where
+  the entry raises more than one -- one for each pool, network, account or
+  port --, its `subject`, which is required there and refused elsewhere.
+  Acknowledged, it is said as a warning with its reason at every build.
 - **What cannot work is an error and never acknowledgeable**; neither is
-  what is about one build rather than the file — the archive's answer, the
-  cache.
-- **An acknowledgement nothing raises** is a warning of its own.
+  what is about the operation rather than the file -- the archive's answer,
+  the cache, a recovery key's use, a test that did not run: it is recorded,
+  signed with the run's record, and shown. Four eyes in operation are an
+  approval between administrators, never an acknowledgement.
+- **An acknowledgement nothing raises is refused**, an error at its line.
 - **Each file acknowledges what is raised at its own lines**: the project's
-  `acknowledge` answers a warning raised at a line of the project's file,
+  `acknowledge` answers a finding raised at a line of the project's file,
   for every machine of it, and a machine's file what its build raises.
 
 ## Derived, and said
@@ -640,7 +652,7 @@ And the values, which are words of the language as much as the keys are:
 | References resolved | The check, before anything is built |
 | A domain wherever a network is served | The check, at the network's `role` |
 | A network's subdomain hides no name in use | The check, at the subdomain or the network's name, on the machine and across the project (`subdomains_hide_no_name`), naming the name's line |
-| Acknowledgements | The warnings' catalogue: each warning says whether it weakens security |
+| Acknowledgements | The findings' catalogue: each entry's kind and subject (decision 0154), the coherence check of every `acknowledge`, and the stop in `validate`, `build` and the installer (`warnings::held`) |
 | Every example follows them | Every whole configuration in the documentation is checked |
 | A secret is a reference to an entry a person names | The schema's `vault:` reference, checked at every field that holds one |
 | A class provides nothing, has no fixed address, ends no link | The check, as the project assembles the machine (`project::assemble`): the network's `role` and `address`, the link's `between` |

@@ -88,7 +88,7 @@ accident — which is how ports get left open.
 | `tests` | list | The operator's own tests (Q-186): each a `name` and one kind -- `command`, `file` (with `contains`), `directory`, `mount`, `unit`, `process`, `sysctl` (with `value`), `kernel`, `user`, `group`, `package` (with `version`), `link` (with `to`), `listening`, `memory`, `disk` (with `free`), and from outside, from the network `from` names, `port` (with `network`), `route` (with `port`), `ping`, `resolves` (with `network`, `address`, `dnssec`), `http` (with `network`, `status`, `contains`, `timeout`), `tls` (with `network`), `ntp`, `dhcp`, `reachable`, `encrypted`, `audit`, `latency` (with `within`) (each with `network`) -- turned round by `holds: false`, a command or a page limited by `timeout` ([your own tests](#where-your-own-assertions-fit)) |
 | `target` | `installation` \| `vm` | How the image reaches its machine, which is always an x86-64 PC that boots by UEFI from its disks (decision 0063). Defaults to `installation`; whether first-boot work is remembered follows from the pools ([pools decide](#pools-decide-what-the-first-boot-remembers)). `network_boot` is refused, naming Q-404: no machine boots over the network |
 | `updates` | block | How a new version reaches the machine, where its project admits an administrator: `reachable_from`, the networks the machine's receiver answers on, where the administrator's `atomos publish` pushes it over mutual TLS -- the receiver needs a vault that opens at boot (`unbuilt-receiver` where there is none). Left out, derived: the networks the project runs that the machine is on, but one the internet reaches into or whose clients are kept apart. `reachable_from: []`: by its installer stick alone, nothing listening for a push -- the warning `updates-by-stick-alone`, acknowledged with why, as where nothing is derived. A class runs no receiver (`unbuilt-receiver`) and refuses the field; so does a project with no administrator ([updates](../modules/updates.md#parameters)) |
-| `acknowledge` | list | Warnings the configuration knows it raises: each a `warning`, the identifier it is said with, and `because`, the reason the configuration is right anyway — required, a sentence. Only a warning about what the configuration decides may be acknowledged ([the warnings](../warnings/README.md#acknowledging-a-warning)) |
+| `acknowledge` | list | Findings the configuration knows it raises, each of which holds the build until it is here: each a `warning`, the identifier it is said with; `subject`, which of its findings, where the entry raises one for each pool, network, account or port -- required there and refused elsewhere; and `because`, the reason the configuration is right anyway — required, a sentence. Only a finding about the configuration's described state may be acknowledged, never one about an operation ([the findings](../warnings/README.md#acknowledging-a-finding), decision 0154) |
 
 Every block of a machine's file is optional. An empty one builds a minimal,
 hardened Debian system that boots to a console.
@@ -299,6 +299,7 @@ that against Debian's own dependency graph
 sites:
   - name: berlin
     timezone: Europe/Berlin
+    people: 12
     position: { latitude: 52.52, longitude: 13.405, radius: 200m }
     rooms:
       - name: server-room
@@ -418,6 +419,7 @@ name: lobby
 sites:
   - name: vaduz
     timezone: Europe/Zurich
+    people: 6
     country: LI        # the clock is Swiss; the machine is in Liechtenstein
 machines:
   - name: kiosk01
@@ -447,8 +449,10 @@ pools:
       - name: work
         path: /srv/work
 acknowledge:
-  - warning: pool-without-integrity
-    because: the hypervisor keeps the virtual disk on redundant storage
+  - warning: data-without-backup
+    because: the hypervisor snapshots the virtual disk every night
+  - warning: unbuilt-journal-sealing
+    because: the journal is sealed once the keyring escrows its key, and is kept unsealed until then
 ```
 
 `target: vm` is built as every machine is: its UKI, its system for a slot
@@ -493,12 +497,15 @@ at every start, said as the warning `state-in-memory`, which stops the build unt
 are printed when the machine is built. Its console is the serial line, where a pipeline reads it, and
 it carries no firmware blobs, because virtual hardware needs none.
 
-## A warning is acknowledged with a reason, or not at all
+## A finding is acknowledged with a reason, or the build stops
 
-Every warning atomos raises has an identifier, and a page under
-[`docs/warnings/`](../warnings/README.md) that says why it warns and what to do.
-A configuration that knows what it is warned of, and is right anyway, says so
-by the identifier — and says why, which is required:
+Every finding atomos raises has an identifier, a kind, and a page under
+[`docs/warnings/`](../warnings/README.md) that says why it is raised and what
+to do. One about the configuration's described state holds `atomos validate`
+and `atomos build` until it is acknowledged (decision 0154): a configuration
+that knows of it, and is right anyway, says so by the identifier -- and, where
+the entry raises one for each network, pool, account or port, by the
+`subject` it is about -- and says why, which is required:
 
 ```yaml
 # gw01.atomos.yaml
@@ -510,19 +517,23 @@ dns:
   upstream: [9.9.9.9, 149.112.112.112]
 acknowledge:
   - warning: clients-isolated-on-a-wire
+    subject: visitors
     because: the switch keeps every port of the visitors' VLAN apart
+  - warning: state-in-memory
+    because: what it keeps is fetched or handed out again at every start
 vault:
   unlock: passphrase
 ```
 
-The warning is then said as acknowledged, with the reason, and the build's
-record keeps both. What is about one build rather than the configuration —
-the archive's answer, the cache — cannot be acknowledged, and an
-acknowledgement nothing answers is a warning of its own (Q-225). The
+The finding is then said as acknowledged, with the reason, and the build's
+record keeps both. What is about an operation rather than the
+configuration — the archive's answer, the cache, a recovery key's use — is
+recorded and shown and cannot be acknowledged, and an acknowledgement
+nothing answers is refused, an error at its line (Q-225). The
 project's file acknowledges what is raised at its own lines, for every
 machine of the project: `isolation: clients` on the project's network, once,
 rather than in each provider's file
-([acknowledging a warning](../warnings/README.md#acknowledging-a-warning)).
+([acknowledging a finding](../warnings/README.md#acknowledging-a-finding)).
 
 ## The velocity brake limits what administrators do, not who they are
 
@@ -665,6 +676,16 @@ ssh:
 
 vault:
   unlock: tpm
+
+acknowledge:
+  - warning: data-without-backup
+    because: the page shows the machine alone, without the hub its site would have
+  - warning: unbuilt-vault-at-boot
+    because: written for the TPM sealing the installer gains in M8.4
+  - warning: unbuilt-ssh-host-key
+    because: written for the TPM sealing of M8.4, which keeps its host key from one boot to the next
+  - warning: unbuilt-journal-sealing
+    because: the journal is sealed once the keyring escrows its key, and is kept unsealed until then
 ```
 
 What it does not write is the default, and said among the build's decisions:
@@ -963,6 +984,12 @@ dns:
   upstream: [9.9.9.9, 149.112.112.112]
 vault:
   unlock: tpm
+
+acknowledge:
+  - warning: state-in-memory
+    because: what it keeps is fetched or handed out again at every start
+  - warning: unbuilt-vault-at-boot
+    because: written for the TPM sealing the installer gains in M8.4
 ```
 
 What the check holds an access to: a network a machine of the project runs; for a tunnel, no pool and no socket; peers — devices and sites,
@@ -1340,6 +1367,12 @@ firewall:
       to: external
       ports: [tcp/80, tcp/443]
       download: 10MiB/s        # the web, one route, within the guests' fifty
+
+acknowledge:
+  - warning: state-in-memory
+    because: what it keeps is fetched or handed out again at every start
+  - warning: unbuilt-vault-at-boot
+    because: written for the TPM sealing the installer gains in M8.4
 ```
 
 **Whether a network's clients reach each other is the network's** (Q-199):
@@ -1368,6 +1401,10 @@ networks:
 machines:
   - name: gw01
     instances: one
+acknowledge:
+  - warning: clients-isolated-on-a-wire
+    subject: guests
+    because: the switch keeps every port of the guests' VLAN apart
 ```
 
 Two networks on one VLAN id at one site are refused: one id is one broadcast
@@ -1432,6 +1469,12 @@ bonds:
 
 vault:
   unlock: tpm
+
+acknowledge:
+  - warning: state-in-memory
+    because: what it keeps is fetched or handed out again at every start
+  - warning: unbuilt-vault-at-boot
+    because: written for the TPM sealing the installer gains in M8.4
 ```
 
 A socket is named by what does not change with the order the kernel found it in:
@@ -1480,6 +1523,10 @@ networks:
       password: vault:pppoe-isp
 vault:
   unlock: tpm
+
+acknowledge:
+  - warning: unbuilt-vault-at-boot
+    because: written for the TPM sealing the installer gains in M8.4
 ```
 
 The check step refuses an `address` beside the block: two sources of one
@@ -1556,6 +1603,7 @@ name: office
 sites:
   - name: berlin
     timezone: Europe/Berlin
+    people: 12
     country: DE  # Berlin's zone is kept by five countries; a radio obeys one
 networks:
   - name: office
@@ -1575,6 +1623,10 @@ networks:
   - network: office
 vault:
   unlock: tpm
+
+acknowledge:
+  - warning: unbuilt-vault-at-boot
+    because: written for the TPM sealing the installer gains in M8.4
 ```
 
 `ssid` is what an access point announces, so it is taken as written —
@@ -1807,6 +1859,12 @@ pools:
         path: /srv
 journal:
   keep: 365d
+
+acknowledge:
+  - warning: data-without-backup
+    because: the page shows the machine alone, without the hub its site would have
+  - warning: unbuilt-journal-sealing
+    because: the journal is sealed once the keyring escrows its key, and is kept unsealed until then
 ```
 
 `keep` is a whole number of days, `1d` to `3650d`, a choice written on every
@@ -1983,6 +2041,10 @@ tests:
     from: private
 vault:
   unlock: passphrase
+
+acknowledge:
+  - warning: state-in-memory
+    because: what it keeps is fetched or handed out again at every start
 ```
 
 | Kind | Holds where |

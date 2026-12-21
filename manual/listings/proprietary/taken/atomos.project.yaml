@@ -8,6 +8,7 @@ sites:
   - name: studio
     timezone: Europe/Berlin  # the machines' clocks: the zone they stand in
     country: DE  # the radio's rules: channels and power a wireless card may use
+    people: 10
 
 # Whether the images take what is proprietary: processor microcode, the
 # firmware most wireless, graphics and audio hardware needs, and codecs

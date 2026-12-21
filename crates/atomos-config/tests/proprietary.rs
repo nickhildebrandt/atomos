@@ -213,7 +213,11 @@ fn a_real_machine_of_a_project_that_takes_nothing_proprietary_is_told_what_it_go
             .map(|(field, at)| (field.as_str(), at.line)),
         Some(("proprietary", 1))
     );
-    assert!(warning.weakens(), "required, never weighed away");
+    assert_eq!(
+        warning.entry.kind,
+        warnings::Kind::Held,
+        "held, never weighed away"
+    );
     assert!(warnings::of_the_project(&bare, &warning));
     // And no microcode or firmware is claimed of it.
     assert!(
@@ -285,7 +289,7 @@ fn a_real_machine_of_a_project_that_takes_nothing_proprietary_is_told_what_it_go
 #[test]
 fn only_the_project_s_acknowledgement_answers_it_and_without_one_it_does_not_build() {
     let unacknowledged = on(&without(""), "");
-    let Err(error) = warnings::weakening("gw.atomos.yaml", &unacknowledged) else {
+    let Err(error) = warnings::acknowledged("gw.atomos.yaml", &unacknowledged) else {
         panic!("a weakening built unacknowledged");
     };
     let said = error.to_string();
@@ -298,13 +302,13 @@ fn only_the_project_s_acknowledgement_answers_it_and_without_one_it_does_not_bui
         ),
         "",
     );
-    assert!(warnings::weakening("gw.atomos.yaml", &acknowledged).is_ok());
+    assert!(warnings::acknowledged("gw.atomos.yaml", &acknowledged).is_ok());
     let raised = atomos_config::caveats::derive(&acknowledged);
     assert_eq!(
         warnings::answered_by_the_project(&acknowledged, &raised),
-        std::collections::BTreeSet::from(["proprietary-left-out"])
+        std::collections::BTreeSet::from([("proprietary-left-out", None)])
     );
-    let said = warnings::said(&acknowledged, raised, true);
+    let said = warnings::said(&acknowledged, raised, Some(warnings::Known::Configuration));
     assert_eq!(
         said.iter()
             .find(|said| said.warning.id() == "proprietary-left-out")

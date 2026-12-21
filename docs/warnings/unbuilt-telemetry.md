@@ -1,8 +1,9 @@
 # unbuilt-telemetry
 
 **The machine does not ship its journal to the project's receiver.** ·
-Category: not built yet · Acknowledgeable: Yes, with a reason —
-[acknowledging a warning](README.md#acknowledging-a-warning).
+Category: not built yet · Kind: [held until
+acknowledged](README.md#four-kinds) -- [acknowledged in the
+configuration](README.md#acknowledging-a-finding).
 
 ## What it says
 
@@ -10,7 +11,7 @@ The project names a receiver of its telemetry (`telemetry.to`), and this
 machine ships nothing to it: it has no vault, its vault is not opened at
 boot, or it is a device of a class.
 
-## Why it warns
+## Why it is held
 
 A machine proves who it is to the receiver with its own certificate from
 the internal CA, which the keyring gives the shipper from the vault it

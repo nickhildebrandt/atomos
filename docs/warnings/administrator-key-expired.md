@@ -1,8 +1,8 @@
 # administrator-key-expired
 
 **An administrator's key has expired and signs nothing new.** · Category:
-security · Acknowledgeable: No: it goes when the key is renewed, or its
-holder removed.
+security · Kind: [operational](README.md#four-kinds) -- recorded and shown,
+never acknowledged. It goes when the key is renewed, or its holder removed.
 
 ## What it says
 

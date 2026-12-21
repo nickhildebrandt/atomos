@@ -17,6 +17,7 @@ sites:
     # Berlin's zone is kept by five countries: where a radio is, the site
     # says which.
     country: DE
+    people: 10
 
 networks:
   # The office's own: the gateway runs it.

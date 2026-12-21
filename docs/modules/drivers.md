@@ -266,6 +266,7 @@ name: lobby
 sites:
   - name: vaduz
     timezone: Europe/Zurich
+    people: 8
     country: LI
 machines:
   - name: kiosk01
@@ -296,6 +297,7 @@ name: office
 sites:
   - name: berlin
     timezone: Europe/Berlin
+    people: 8
     country: de
 machines:
   - name: laptop

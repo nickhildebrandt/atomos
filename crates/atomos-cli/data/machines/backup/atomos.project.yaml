@@ -8,6 +8,7 @@ name: backed-up
 sites:
   - name: lab
     timezone: UTC
+    people: 10
 
 networks:
   - name: lab

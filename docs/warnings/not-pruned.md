@@ -1,8 +1,9 @@
 # not-pruned
 
 **A version the publication store no longer keeps could not be taken
-away.** · Category: the build · Acknowledgeable: No: it is about one
-publication on one machine, not about the configuration.
+away.** · Category: the run · Kind: [information](README.md#four-kinds) --
+said as a note, never acknowledged: it is about one publication on one
+machine, not about the configuration.
 
 ## What it says
 
@@ -12,9 +13,9 @@ versions beside the machine's keys ([decision
 0098](../decisions/0098-versions-pushed-without-a-management-server.md)) --
 every version but each generation's barrier and the newest -- and one of
 them, or what an earlier prune left of one, could not be taken away. The
-warning names the path and what the system said.
+note names the path and what the system said.
 
-## Why it warns
+## Why it is said
 
 Nothing is wrong with the machine or the push. A version is taken away
 whole: renamed first to `<version>.gone`, a name nothing reads as a
@@ -27,7 +28,7 @@ space for good; and a failure that persists is one to look at.
 
 ## What to do
 
-Read the reason in the warning -- a file of another owner, a read-only
+Read the reason in the note -- a file of another owner, a read-only
 file system, a full disk -- and mend it. Every later publication tries
 again, and says it again for as long as it cannot; a directory under
 `.gone` may also be removed by hand, as nothing reads it.

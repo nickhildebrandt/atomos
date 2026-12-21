@@ -1,7 +1,8 @@
 # archive-not-asked
 
 **The archive could not be asked: security updates since may be missing.** ·
-Category: security · Acknowledgeable: No: it is about one build, not about the
+Category: security · Kind: [operational](README.md#four-kinds) -- recorded
+and shown, never acknowledged: it is about one build, not about the
 configuration.
 
 ## What it says
@@ -18,5 +19,6 @@ updates Debian published since are not in this image.
 ## What to do
 
 Build again once the archive can be reached — the warning says why it could
-not — or with `--fresh` to install today's packages. It cannot be
-acknowledged: it is about one build, not about the configuration.
+not — or with `--fresh` to install today's packages. It is never
+acknowledged: an acknowledgement answers what the configuration describes,
+and this is about one build; the build's record keeps it.

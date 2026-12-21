@@ -30,7 +30,10 @@ updates:
 
 acknowledge:
   - warning: pool-without-integrity
+    subject: backups
     because: the hypervisor keeps the virtual disk on redundant storage
+  - warning: backups-held-once
+    because: a test's hub, whose backups are thrown away with it
 keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it
 journal: { keep: 90d }  # incidents surface late; nothing personal is kept longer than needed

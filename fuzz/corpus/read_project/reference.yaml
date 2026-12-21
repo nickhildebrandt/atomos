@@ -98,8 +98,10 @@ tests:
     by: desk
 acknowledge:
   - warning: clients-isolated-on-a-wire
+    subject: guests
     because: the switch keeps every port of the guests' VLAN apart
   - warning: external-administrator
+    subject: dora
     because: dora's firm runs the night helpdesk under contract, with diagnostics and lock alone
 administrators:
   - name: ada

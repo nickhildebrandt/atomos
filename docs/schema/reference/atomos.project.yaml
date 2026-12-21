@@ -91,6 +91,10 @@ sites:
     # the site and the zone is several countries' -- Europe/Berlin is
     # Germany's, Denmark's, Norway's, Sweden's and Svalbard's.
     country: DE
+    # How many people work from the site: its headcount, a fact only the
+    # project knows, which the continuity model weighs an outage by
+    # (decision 0084, decision 0154). Required.
+    people: 10
     # Where the site is: degrees north and east on WGS 84, as a map shows
     # them, and the radius its machines are within, `m` or `km`. The one
     # true position of a machine on a cable, which no lookup can find; a
@@ -108,6 +112,7 @@ sites:
   - name: vaduz
     timezone: Europe/Zurich
     country: LI
+    people: 10
 
 # Every network once, with what is the network's own. Default: none.
 networks:
@@ -363,9 +368,14 @@ tests:
 acknowledge:
   # The warning's identifier. Required.
   - warning: clients-isolated-on-a-wire
+    # Which of its findings: the network, the pool, the account its entry
+    # raises one for each of -- required where it has one, refused where it
+    # has none.
+    subject: guests
     # Why the configuration is right anyway, a sentence. Required.
     because: the switch keeps every port of the guests' VLAN apart
   - warning: external-administrator
+    subject: dora
     because: dora's firm runs the night helpdesk under contract, with diagnostics and lock alone
   - warning: location-on-google-maps-only
     because: the desks show positions in Google Maps alone, under the project's agreement

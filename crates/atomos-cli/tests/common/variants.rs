@@ -34,7 +34,8 @@ pub(crate) fn assembled(variant: &Variant) -> Result<atomos_config::schema::Conf
 /// machine's file.
 ///
 /// Where it has a vault, the administrator is admitted to its project --
-/// which then acknowledges that it has one -- and the vault holds every
+/// whose one administrator is acknowledged with every other held finding
+/// ([`choices_written`]) -- and the vault holds every
 /// secret it references but what the build makes itself: the internal CA's
 /// root and each `WireGuard` key. Then every choice it leaves out is written
 /// into its files ([`choices_written`]): after the admission, as what an
@@ -54,9 +55,6 @@ pub(crate) fn prepared(
     if config.vault.is_some() {
         let named = configuration.as_os_str();
         crate::common::administrator::admitted_at(key, named, passphrase);
-        crate::common::administrator::alone_acknowledged(
-            &configuration.with_file_name(atomos_config::project::FILE),
-        );
         let entries: std::collections::BTreeSet<String> = config
             .references()
             .iter()
@@ -84,11 +82,13 @@ pub(crate) fn prepared(
 }
 
 /// Every choice the variant `variant`, written at `configuration`, leaves
-/// out written into its files as recommended. Where a warning that weakens
-/// the machine is then raised that a test's bench means -- versions by stick
-/// alone, the machine on no network the project runs -- the machine's file
-/// acknowledges it, as it is raised at its line there: asked of the
-/// warnings the configuration raises, never worked out again here.
+/// out written into its files as recommended. Every held finding then
+/// raised that nothing acknowledges -- versions by stick alone on a test's
+/// bench, a pool of one disk, data no hub backs up, what is not built yet
+/// -- is acknowledged in the file whose line raises it, of its subject: a
+/// variant varies the modules, and what it holds is the pairwise golden
+/// file's to show (decision 0154). Asked of the findings the configuration
+/// raises, never worked out again here.
 fn choices_written(variant: &Variant, configuration: &Path) -> Result<(), String> {
     atomos_config::recommended::write(configuration).map_err(|error| {
         refused(
@@ -109,15 +109,24 @@ fn choices_written(variant: &Variant, configuration: &Path) -> Result<(), String
         &read(configuration)?,
     )
     .map_err(|error| refused(variant, &atomos_journal::said(&error)))?;
-    let stick = &atomos_config::warnings::UPDATES_BY_STICK_ALONE;
-    if atomos_config::caveats::derive(&config)
+    let project = configuration.with_file_name(atomos_config::project::FILE);
+    let said = atomos_config::warnings::said(
+        &config,
+        atomos_config::warnings::of_the_configuration(&config),
+        None,
+    );
+    for held in said
         .iter()
-        .any(|warning| warning.id() == stick.id)
+        .filter(|said| atomos_config::warnings::stops(said))
     {
         crate::common::administrator::acknowledged(
-            configuration,
-            stick.id,
-            "a test's bench, which boots its first build and pushes no version to it",
+            if atomos_config::warnings::of_the_project(&config, &held.warning) {
+                &project
+            } else {
+                configuration
+            },
+            (held.warning.id(), held.warning.subject.as_deref()),
+            "a test's bench, which boots a variant of the modules and keeps nothing",
         );
     }
     Ok(())

@@ -484,6 +484,10 @@ services:
     command: [/usr/bin/iperf3, --server]
     ports: [tcp/5201]
     reachable_from: [private]
+
+acknowledge:
+  - warning: state-in-memory
+    because: what it keeps is fetched or handed out again at every start
 ```
 
 ## See also

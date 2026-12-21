@@ -17,6 +17,12 @@ pools:
     datasets:
       - name: srv
         path: /srv
+acknowledge:
+  - warning: data-without-backup
+    because: the office example has no hub; the studio's shows a site whose hub pulls its machines
+  - warning: unbuilt-journal-sealing
+    because: the journal is sealed once the keyring escrows its key, and is kept unsealed until then
+
 target: installation  # installed on the machine's own disks; vm for a virtual machine
 keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it

@@ -375,6 +375,10 @@ dns:
   upstream: [9.9.9.9, 149.112.112.112]
 vault:
   unlock: passphrase
+
+acknowledge:
+  - warning: state-in-memory
+    because: what it keeps is fetched or handed out again at every start
 ```
 
 ## See also

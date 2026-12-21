@@ -1,7 +1,15 @@
 # 0042 — Every warning is an entry of one catalogue
 
-**Date:** 2026-10-19 · **Status:** accepted · **Paragraphs:** §6a, §6b, §8 ·
-the owner's rule of 2026-10-18 (CONTRIBUTING §6a), Q-225
+**Date:** 2026-10-19 · **Status:** accepted; its flags, its categories and
+what may be acknowledged superseded by
+[0154](0154-one-taxonomy-of-findings.md), the catalogue itself standing ·
+**Paragraphs:** §6a, §6b, §8 · the owner's rule of 2026-10-18 (CONTRIBUTING
+§6a), Q-225
+
+> **Partly superseded.** An entry now has one of four kinds -- held until
+> acknowledged, operational, information, refused -- in place of the flags
+> below, and an acknowledgement nothing raises is refused, not a warning
+> ([0154](0154-one-taxonomy-of-findings.md)).
 
 ## Context
 

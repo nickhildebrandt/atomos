@@ -20,7 +20,7 @@ enum Outcome {
     /// on its own, or the first of two that disagree.
     Refused(String, String),
     /// Built: so many steps, so many claims, and the warnings it raised,
-    /// each said to be acknowledged where it is.
+    /// each said to be acknowledged where it is, or to hold the build.
     Built(usize, usize, Vec<String>),
 }
 
@@ -113,23 +113,27 @@ fn tried(variant: &variants::Variant) -> Result<Outcome, String> {
     // What it warns of, as a build says it: but for a network's port, which
     // only a configuration bound to its machine has -- the
     // command line's binding, which a booted variant has and one built in
-    // process does not.
-    let raised = atomos_config::caveats::derive(&config)
+    // process does not. A held finding nothing acknowledges is said to hold
+    // the build, which `atomos build` stops at (decision 0154); in process
+    // it is built all the same, for what the modules make of it.
+    let raised = atomos_config::warnings::of_the_configuration(&config)
         .into_iter()
-        .chain(
-            atomos_config::unbuilt::derive(&config)
-                .into_iter()
-                .map(|part| part.warning())
-                .filter(|warning| warning.id() != "unbuilt-network-sockets"),
-        )
+        .filter(|warning| warning.entry != &atomos_config::warnings::UNBUILT_NETWORK_SOCKETS)
         .collect();
-    let warned = atomos_config::warnings::said(&config, raised, true)
-        .iter()
-        .map(|said| match said.because {
-            Some(_) => format!("{} (acknowledged)", said.warning.id()),
-            None => said.warning.id().to_owned(),
-        })
-        .collect();
+    let warned = atomos_config::warnings::said(
+        &config,
+        raised,
+        Some(atomos_config::warnings::Known::Configuration),
+    )
+    .iter()
+    .map(|said| match said.because {
+        Some(_) => format!("{} (acknowledged)", said.warning.id()),
+        None if atomos_config::warnings::stops(said) => {
+            format!("{} (holds)", said.warning.id())
+        }
+        None => said.warning.id().to_owned(),
+    })
+    .collect();
     Ok(Outcome::Built(plan.steps.len(), claims.len(), warned))
 }
 

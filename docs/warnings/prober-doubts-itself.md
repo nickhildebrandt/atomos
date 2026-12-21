@@ -1,7 +1,8 @@
 # prober-doubts-itself
 
 **The prober's claims about itself did not all hold.** · Category: the test ·
-Acknowledgeable: No: it is about one build, not about the configuration.
+Kind: [operational](README.md#four-kinds) -- recorded and shown, never
+acknowledged: it is about one build, not about the configuration.
 
 ## What it says
 

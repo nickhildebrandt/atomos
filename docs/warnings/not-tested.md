@@ -1,7 +1,8 @@
 # not-tested
 
-**The image was built and not tested.** · Category: the test ·
-Acknowledgeable: No: it is about one build, not about the configuration.
+**The image was built and not tested.** · Category: the test · Kind:
+[operational](README.md#four-kinds) -- recorded and shown, never
+acknowledged: it is about one build, not about the configuration.
 
 ## What it says
 

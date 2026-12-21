@@ -94,13 +94,27 @@ fn gw_read(blocks: &str, serving: bool) -> Config {
     gw(blocks, serving).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
 }
 
-/// What refuses `config` until it is acknowledged, as `validate` says it.
-fn weakens(config: &Config) -> Option<atomos_config::error::Invalid> {
-    match atomos_config::warnings::weakening("gw.atomos.yaml", config) {
+/// What of the brake and its administrators holds `config` until it is
+/// acknowledged, as `validate` says it.
+fn holding(config: &Config) -> Option<atomos_config::warnings::Stopped> {
+    match atomos_config::warnings::acknowledged("gw.atomos.yaml", config) {
         Ok(()) => None,
-        Err(Error::Invalid(invalid)) => Some(*invalid),
+        Err(Error::Unacknowledged(unacknowledged)) => {
+            unacknowledged.findings.into_iter().find(|stopped| {
+                ["brake-raised", "single-administrator"].contains(&stopped.warning.id())
+            })
+        }
         Err(other) => panic!("{other:?}"),
     }
+}
+
+/// The field a finding that holds a configuration was raised at.
+fn field(stopped: &atomos_config::warnings::Stopped) -> &str {
+    stopped
+        .warning
+        .at
+        .as_ref()
+        .map_or("", |(field, _)| field.as_str())
 }
 
 #[test]
@@ -162,7 +176,7 @@ fn a_machine_that_takes_updates_carries_the_project_s_limits_and_says_them() {
             .iter()
             .all(|decision| decision.about != "velocity brake")
     );
-    assert!(weakens(&config).is_none());
+    assert!(holding(&config).is_none());
 }
 
 #[test]
@@ -185,22 +199,37 @@ fn a_brake_block_that_does_not_read_refuses_the_project_at_its_line() {
 fn a_limit_raised_above_its_default_weakens_every_machine_until_acknowledged() {
     let two = administrators(&["ada", "bert"]);
     let raised = format!("{two}brake:\n  device_admissions: [500/h, 1000/d]\n");
-    let refused = weakens(&gw_read(&raised, false)).expect("refused");
-    assert_eq!(refused.field, "brake.device_admissions");
-    assert!(
-        refused.expected.contains("brake-raised"),
-        "{}",
-        refused.expected
+    let refused = holding(&gw_read(&raised, false)).expect("refused");
+    assert_eq!(field(&refused), "brake.device_admissions");
+    assert_eq!(refused.warning.id(), "brake-raised");
+    assert_eq!(
+        refused.warning.subject.as_deref(),
+        Some("brake.device_admissions per hour")
     );
-    // Acknowledged by the project: said with its reason at every build.
+    // The hour's limit acknowledged alone: the day's, a limit of its own,
+    // still holds.
+    let hour = "  - warning: brake-raised\n    subject: brake.device_admissions per hour\n    \
+                because: the yearly rollout admits every pupil's tablet in a morning\n";
+    let config = gw_read(&format!("{raised}acknowledge:\n{hour}"), false);
+    let day = holding(&config).expect("the day's limit holds");
+    assert_eq!(
+        day.warning.subject.as_deref(),
+        Some("brake.device_admissions per day")
+    );
+    // Acknowledged by the project, for each limit it raises: said with its
+    // reason at every build.
     let acknowledged = format!(
-        "{raised}acknowledge:\n  - warning: brake-raised\n    because: the yearly rollout \
-         admits every pupil's tablet in a morning\n"
+        "{raised}acknowledge:\n{hour}  - warning: brake-raised\n    subject: \
+         brake.device_admissions per day\n    because: the yearly rollout admits every pupil's \
+         tablet in a morning\n"
     );
     let config = gw_read(&acknowledged, false);
-    assert!(weakens(&config).is_none());
-    let said =
-        atomos_config::warnings::said(&config, atomos_config::caveats::derive(&config), true);
+    assert!(holding(&config).is_none());
+    let said = atomos_config::warnings::said(
+        &config,
+        atomos_config::caveats::derive(&config),
+        Some(atomos_config::warnings::Known::Configuration),
+    );
     let raised: Vec<_> = said
         .iter()
         .filter(|said| said.warning.id() == "brake-raised")
@@ -224,13 +253,9 @@ fn a_limit_raised_above_its_default_weakens_every_machine_until_acknowledged() {
 #[test]
 fn one_administrator_of_a_machine_that_serves_a_network_is_warned_of_until_acknowledged() {
     let one = administrators(&["ada"]);
-    let refused = weakens(&gw_read(&one, true)).expect("refused");
-    assert_eq!(refused.field, "administrators");
-    assert!(
-        refused.expected.contains("single-administrator"),
-        "{}",
-        refused.expected
-    );
+    let refused = holding(&gw_read(&one, true)).expect("refused");
+    assert_eq!(field(&refused), "administrators");
+    assert_eq!(refused.warning.id(), "single-administrator");
     let config = gw_read(
         &format!(
             "{one}acknowledge:\n  - warning: single-administrator\n    because: a one-person \
@@ -238,7 +263,7 @@ fn one_administrator_of_a_machine_that_serves_a_network_is_warned_of_until_ackno
         ),
         true,
     );
-    assert!(weakens(&config).is_none());
+    assert!(holding(&config).is_none());
     let warning = atomos_config::caveats::derive(&config)
         .into_iter()
         .find(|warning| warning.id() == "single-administrator")
@@ -287,16 +312,16 @@ fn one_administrator_of_a_machine_that_serves_a_network_is_warned_of_until_ackno
         warning.text
     );
     // Two owners: four eyes, and nothing to say.
-    assert!(weakens(&gw_read(&administrators(&["ada", "bert"]), true)).is_none());
+    assert!(holding(&gw_read(&administrators(&["ada", "bert"]), true)).is_none());
     // A second administrator who holds no `full` is no second pair of eyes
     // a machine verifies (decision 0096): still one owner, still said.
     let scoped = appointed(&[("ada", Right::Full), ("bert", Right::Diagnostics)]);
-    let refused = weakens(&gw_read(&scoped, true)).expect("refused");
-    assert_eq!(refused.field, "administrators");
+    let refused = holding(&gw_read(&scoped, true)).expect("refused");
+    assert_eq!(field(&refused), "administrators");
     // One administrator of a small machine that serves nobody: nothing.
-    assert!(weakens(&gw_read(&one, false)).is_none());
+    assert!(holding(&gw_read(&one, false)).is_none());
     // No administrator at all: nothing of this.
-    assert!(weakens(&gw_read("", true)).is_none_or(|refused| refused.field != "administrators"));
+    assert!(holding(&gw_read("", true)).is_none_or(|refused| field(&refused) != "administrators"));
 }
 
 #[test]

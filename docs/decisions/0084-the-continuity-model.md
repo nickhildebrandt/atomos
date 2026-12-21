@@ -21,6 +21,10 @@ atomos-coordination `research/continuity-model.md` · **Paragraphs:** §12,
 > bucket replication and atomos's own incremental raw sends of the volumes
 > that do not replicate themselves (0127). The text below stays for its
 > reasons.
+>
+> **Amended by [0154](0154-one-taxonomy-of-findings.md):** a site's
+> `people` is required, never estimated (the owner, 2026-12-20, dependency
+> model Q1).
 
 ## Context
 

@@ -24,9 +24,9 @@
 //! - **In memory, by design**, on a machine without a pool: the same
 //!   places in the writable layer, lost at every start. Every build says so
 //!   as a decision ([`crate::decisions`]) and warns -- `state-in-memory`, of
-//!   the catalogue's security category, weighed by the risk analysis
-//!   ([`crate::risk::state_in_memory`]) and required, as every place is one
-//!   whose loss leaves somebody unprotected.
+//!   the catalogue's security category, which holds the build until it is
+//!   acknowledged (decision 0154), as every place is one whose loss leaves
+//!   somebody unprotected.
 //! - **Anchored**, for what must not be lost even without a pool: the last
 //!   version proven and marked good, which the TPM keeps beside the minimum
 //!   version (decision 0078) -- no place of this model.

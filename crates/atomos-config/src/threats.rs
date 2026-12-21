@@ -28,8 +28,8 @@
 //! A machine runs it wherever it runs a resolver that asks upstream: where
 //! its `dns` block names resolvers. One with no way out asks nobody, and has
 //! nothing to protect a client from. A free feed the project leaves out of
-//! its `threats`, or the list written empty, is a weakening the risk
-//! analysis weighs ([`left_out`]).
+//! its `threats`, or the list written empty, is a weakening that holds the
+//! build until it is acknowledged ([`left_out`]).
 //!
 //! The firewall's side (decision 0092) is derived here too, as the one
 //! fetcher keeps both: a machine that forwards for others drops what the

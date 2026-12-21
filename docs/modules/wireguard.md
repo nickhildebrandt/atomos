@@ -382,6 +382,7 @@ domain: office.example.com
 sites:
   - name: berlin
     timezone: Europe/Berlin
+    people: 8
 networks:
   - name: uplink
     internet: exposed
@@ -415,6 +416,10 @@ users:
 
 vault:
   unlock: passphrase
+
+acknowledge:
+  - warning: state-in-memory
+    because: what it keeps is fetched or handed out again at every start
 ```
 
 The build makes the server's key, `wireguard_vpn`, into the project's vault
@@ -430,6 +435,7 @@ domain: office.example.com
 sites:
   - name: berlin
     timezone: Europe/Berlin
+    people: 8
 networks:
   - name: uplink
     internet: exposed
@@ -464,6 +470,10 @@ users:
 
 vault:
   unlock: passphrase
+
+acknowledge:
+  - warning: state-in-memory
+    because: what it keeps is fetched or handed out again at every start
 ```
 
 ## See also

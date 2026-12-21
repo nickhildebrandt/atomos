@@ -1,8 +1,9 @@
 # administrator-key-expiring
 
 **An administrator's key expires within a month.** · Category: security ·
-Acknowledgeable: No: it goes when the key is renewed, and no configuration
-decides the day.
+Kind: [operational](README.md#four-kinds) -- recorded and shown, never
+acknowledged. It goes when the key is renewed, and no configuration decides
+the day.
 
 ## What it says
 

@@ -447,8 +447,8 @@ pub(super) fn destination(
 /// decision of 2026-12-16), before anything is written: where it is this
 /// machine ([`Destination::This`]), its hardware read under `root` and its
 /// processor's as `processor` says, refused below the minimum, and below the
-/// recommended level where the risk analysis weighs a shortfall and
-/// `config` does not acknowledge it ([`atomos_config::requirements::held`]).
+/// recommended level where `config` does not acknowledge the shortfall
+/// ([`atomos_config::requirements::held`], decision 0154).
 /// Another machine's is said to be checked by nothing here, and why: by its
 /// own updates, which refuse what it cannot carry, and `atomos doctor` on
 /// it. Its build is held to saying what it needs all the same.
@@ -478,7 +478,7 @@ fn hardware_held(
     )?;
     let judgement = atomos_hardware::judged::judged(&requirements, &inventory);
     let said = atomos_config::requirements::held(
-        &atomos_config::requirements::tiering(config),
+        &atomos_config::requirements::acknowledged(config),
         &judgement,
     )
     .context("this machine does not carry the image, and nothing has been written")?;
@@ -1243,12 +1243,26 @@ mod tests {
                 && why.contains("and the machine has 1024 MiB"),
             "{why}"
         );
-        // Enough memory, and fewer processors than recommended, on a machine
-        // that carries no other machine's traffic and keeps no data: the
-        // risk analysis weighs it a warning, said, and not refused (the
-        // tiers themselves are atomos-config's to test).
+        // Enough memory, and fewer processors than recommended: held until
+        // the machine's file acknowledges it (decision 0154), and then said,
+        // not refused.
         crate::doctor::tests::a_machine(&machine, 32);
-        assert_eq!(held(&config(""), &here, &machine), Ok(()));
+        let why = held(&config(""), &here, &machine).expect_err("held");
+        assert!(
+            why.contains("processors: 4 processors at the recommended"),
+            "{why}"
+        );
+        assert_eq!(
+            held(
+                &config(
+                    "acknowledge:\n  - warning: below-recommended-processors\n    because: a \
+                     household's traffic, measured light enough here\n"
+                ),
+                &here,
+                &machine
+            ),
+            Ok(())
+        );
     }
 
     #[test]
@@ -1837,7 +1851,7 @@ mod tests {
         let at = directory.path();
         std::fs::write(
             at.join(atomos_config::project::FILE),
-            "name: x\nsites:\n  - name: here\n    timezone: UTC\nmachines:\n  - name: gw\n    \
+            "name: x\nsites:\n  - name: here\n    timezone: UTC\n    people: 4\nmachines:\n  - name: gw\n    \
              instances: one\n",
         )
         .expect("a project");
@@ -1948,7 +1962,7 @@ mod tests {
         let at = directory.path();
         std::fs::write(
             at.join(atomos_config::project::FILE),
-            "name: x\nsites:\n  - name: here\n    timezone: UTC\nmachines:\n  - name: gw\n    \
+            "name: x\nsites:\n  - name: here\n    timezone: UTC\n    people: 4\nmachines:\n  - name: gw\n    \
              instances: one\n",
         )
         .expect("a project");
@@ -1994,7 +2008,7 @@ mod tests {
     const FINISHED: [(&str, &str); 5] = [
         (
             atomos_config::project::FILE,
-            "name: x\nsites:\n  - name: here\n    timezone: UTC\nmachines:\n  - name: gw\n    \
+            "name: x\nsites:\n  - name: here\n    timezone: UTC\n    people: 4\nmachines:\n  - name: gw\n    \
              instances: one\n  - name: laptop\n    instances: one\n",
         ),
         (

@@ -38,6 +38,14 @@ sleep: never
 # desk's TPM by the installer.
 vault:
   unlock: tpm
+acknowledge:
+  - warning: unbuilt-vault-at-boot
+    because: written for the TPM sealing the installer gains in M8.4, and its secrets are read once it does
+  - warning: unbuilt-receiver
+    because: the class's devices take their versions by stick until each has a key of its own (M18.32)
+  - warning: unbuilt-telemetry
+    because: the class's devices ship their journal once each has a key of its own (M18.10), and keep it until then
+
 target: installation  # installed on the machine's own disks; vm for a virtual machine
 keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it

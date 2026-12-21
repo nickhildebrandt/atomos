@@ -126,6 +126,7 @@ name: office
 sites:
   - name: berlin
     timezone: Europe/Berlin
+    people: 8
 machines:
   - name: Office-Gateway
     instances: one

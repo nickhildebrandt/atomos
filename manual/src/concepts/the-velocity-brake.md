@@ -173,7 +173,9 @@ as a weakening; raising one past atomos's default is also the warning
 plan.
 
 A project with one administrator that has more than ten machines, or a
-machine the risk analysis weighs, raises `single-administrator`: the brake
+machine others depend on -- one the internet reaches a service of, one that
+carries other machines' traffic, keeps data or hosts services -- raises
+`single-administrator`: the brake
 still stops a burst, but nobody looks at its release but the person whose
 key it may be. The administrators counted are the owners, who hold `full`:
 a machine takes a version or an approval from them alone, so an

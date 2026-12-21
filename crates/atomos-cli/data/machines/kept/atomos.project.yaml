@@ -6,6 +6,7 @@ name: kept
 sites:
   - name: lab
     timezone: UTC
+    people: 10
 
 networks:
   - name: lan

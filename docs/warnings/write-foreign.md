@@ -1,8 +1,9 @@
 # write-foreign
 
 **A file under a name atomos writes was not written by atomos for this
-user.** · Category: security · Acknowledgeable: No: it is about a file
-beside the configuration, which no configuration decides.
+user.** · Category: security · Kind: [operational](README.md#four-kinds) --
+recorded and shown, never acknowledged: it is about a file beside the
+configuration, which no configuration decides.
 
 ## What it says
 
@@ -32,7 +33,7 @@ and its text. What does not open under the user's key -- or is another
 user's file, a link, a directory -- is never honoured, never taken away and
 never in the way of a write.
 
-It is a security warning because a file under such a name that nobody wrote
+It is a security finding because a file under such a name that nobody wrote
 on this machine is either left over from another user or another machine,
 or put there on purpose. Either way it changes nothing; it is said so that a
 person looks at it.

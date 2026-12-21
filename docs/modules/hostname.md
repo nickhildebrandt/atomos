@@ -125,6 +125,7 @@ name: lab
 sites:
   - name: rack
     timezone: UTC
+    people: 8
 machines:
   - name: gw01
     instances: one
@@ -140,6 +141,7 @@ domain: office.example.com
 sites:
   - name: berlin
     timezone: Europe/Berlin
+    people: 8
 machines:
   - name: gw01
     instances: one

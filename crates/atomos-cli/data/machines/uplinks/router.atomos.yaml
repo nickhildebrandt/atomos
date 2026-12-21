@@ -56,6 +56,7 @@ acknowledge:
   - warning: state-in-memory
     because: a test machine, started for its claims and thrown away with all it handed out
   - warning: reached-from-the-internet
+    subject: ssh
     because: the test asks the SYN proxy on a port the internet reaches
 keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it

@@ -32,7 +32,9 @@ use crate::schema::update::Updates;
 /// file read -- written into them as recommended: the tests' one way to a
 /// project of which they state only what they are about. Where nothing is
 /// recommended (D2, rung 5), the answer that weakens least is written:
-/// `updates.reachable_from: []`, versions by stick alone.
+/// `updates.reachable_from: []`, versions by stick alone; and a site's
+/// `people`, a fact nothing recommends, as one, which nothing a test of
+/// something else derives from.
 ///
 /// # Errors
 ///
@@ -143,67 +145,66 @@ fn chosen_location(project: &mut Project, lookup: crate::schema::location::Looku
     }
 }
 
+/// `change` made to the machine file at `index` of `files`.
+fn changed(
+    files: &mut [(usize, String, MachineFile)],
+    index: usize,
+    change: impl FnOnce(&mut MachineFile),
+) {
+    if let Some(file) = file(files, index) {
+        change(file);
+    }
+}
+
 /// One missing choice written as recommended.
 fn written(project: &mut Project, files: &mut [(usize, String, MachineFile)], fill: Fill) {
     let days = |days: u64| Some(nowhere(Duration::of_days(days)));
     match fill {
-        Fill::Target(index, target) => {
-            if let Some(file) = file(files, index) {
-                file.target = Some(nowhere(target));
-            }
-        }
-        Fill::Keyboard(index, keyboard) => {
-            if let Some(file) = file(files, index) {
-                file.keyboard = Some(nowhere(keyboard));
-            }
-        }
-        Fill::Locale(index, locale) => {
-            if let Some(file) = file(files, index) {
-                file.locale = Some(nowhere(locale));
-            }
-        }
-        Fill::Sleep(index, sleep) => {
-            if let Some(file) = file(files, index) {
-                file.sleep = Some(nowhere(sleep));
-            }
-        }
-        Fill::Journal(index, kept) => {
-            if let Some(file) = file(files, index) {
-                file.journal = Some(nowhere(Journal {
-                    keep: nowhere(Duration::of_days(u64::from(kept))),
-                    size: crate::schema::removed::Removed::default(),
-                }));
-            }
-        }
-        Fill::FileCache(index, percent) => {
-            if let Some(file) = file(files, index) {
-                file.file_cache = Share::of(percent).map(nowhere);
-            }
-        }
-        Fill::State(index, pool) => {
-            if let Some(file) = file(files, index) {
-                file.pools[pool].holds = Some(nowhere(Holds::State));
-            }
-        }
-        Fill::Updates(index, networks) => {
-            if let Some(file) = file(files, index) {
-                file.updates = Some(nowhere(Updates {
-                    reachable_from: nowhere(networks.into_iter().map(nowhere).collect()),
-                }));
-            }
-        }
-        Fill::Shell(index, user, shell) => {
-            if let Some(file) = file(files, index) {
-                file.users[user].shell = Some(nowhere(shell));
-            }
-        }
+        Fill::Target(index, target) => changed(files, index, |file| {
+            file.target = Some(nowhere(target));
+        }),
+        Fill::Keyboard(index, keyboard) => changed(files, index, |file| {
+            file.keyboard = Some(nowhere(keyboard));
+        }),
+        Fill::Locale(index, locale) => changed(files, index, |file| {
+            file.locale = Some(nowhere(locale));
+        }),
+        Fill::Sleep(index, sleep) => changed(files, index, |file| {
+            file.sleep = Some(nowhere(sleep));
+        }),
+        Fill::Journal(index, kept) => changed(files, index, |file| {
+            file.journal = Some(nowhere(Journal {
+                keep: nowhere(Duration::of_days(u64::from(kept))),
+                size: crate::schema::removed::Removed::default(),
+            }));
+        }),
+        Fill::FileCache(index, percent) => changed(files, index, |file| {
+            file.file_cache = Share::of(percent).map(nowhere);
+        }),
+        Fill::State(index, pool) => changed(files, index, |file| {
+            file.pools[pool].holds = Some(nowhere(Holds::State));
+        }),
+        Fill::Updates(index, networks) => changed(files, index, |file| {
+            file.updates = Some(nowhere(Updates {
+                reachable_from: nowhere(networks.into_iter().map(nowhere).collect()),
+            }));
+        }),
+        Fill::Shell(index, user, shell) => changed(files, index, |file| {
+            file.users[user].shell = Some(nowhere(shell));
+        }),
         Fill::Site(name, timezone) => project.sites.push(crate::project::Site {
             name: nowhere(name),
             timezone: nowhere(timezone),
             country: None,
             position: None,
             rooms: Vec::new(),
+            people: Some(nowhere(1)),
         }),
+        Fill::People(index) => {
+            if let Some(site) = project.sites.get_mut(index) {
+                site.people = Some(nowhere(1));
+            }
+        }
         Fill::Proprietary(taken) => project.proprietary = Some(nowhere(taken)),
         Fill::Location(lookup) => chosen_location(project, lookup),
         Fill::TimeServers(servers) => {
@@ -430,10 +431,18 @@ pub fn write(path: &std::path::Path) -> std::io::Result<()> {
         .2
     };
     for shown in paths {
-        let mut lines: Vec<(u64, &str)> = missing
+        // A count only the project knows is proposed as a placeholder,
+        // which the reader refuses: written here, for a test's project, as
+        // one.
+        let mut lines: Vec<(u64, String)> = missing
             .iter()
             .filter(|missing| missing.path == shown)
-            .map(|missing| (missing.after, missing.text.as_str()))
+            .map(|missing| {
+                (
+                    missing.after,
+                    missing.text.replace(crate::choices::COUNT, "1"),
+                )
+            })
             .collect();
         if lines.is_empty() {
             continue;
@@ -487,10 +496,12 @@ mod tests {
             Fill::BackupEvery(1),
             Fill::BackupKeep(90),
             Fill::Tunnel(0, 0, Tunnel::Split),
+            Fill::People(1),
         ] {
             written(&mut project, &mut files, fill);
         }
         assert!(files.is_empty());
+        assert_eq!(project.sites.len(), 1);
         assert!(project.backup.is_none());
         assert!(project.networks[0].wireguard.is_none());
     }
