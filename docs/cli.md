@@ -493,8 +493,8 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ github.com, globalsign.com, lencr.org, letsencrypt.org, nvd.nist.gov,                            │
 │ objects.githubusercontent.com, office.example.com, osv-vulnerabilities.storage.googleapis.com,   │
 │ pki.goog, ptbtime1.ptb.de, ptbtime4.ptb.de, release-assets.githubusercontent.com, sectigo.com,   │
-│ security-tracker.debian.org, snapshot.debian.org, sth1.nts.netnod.se, sth2.nts.netnod.se,        │
-│ usertrust.com, www.cisa.gov, www.spamhaus.org                                                    │
+│ security-tracker.debian.org, snapshot.debian.org, static.crates.io, static.rust-lang.org,        │
+│ sth1.nts.netnod.se, sth2.nts.netnod.se, usertrust.com, www.cisa.gov, www.spamhaus.org            │
 │                                               because what the machine and atomos need           │
 │                                               themselves -- its domain, the names it serves and  │
 │                                               reaches, where it takes its updates and its feeds  │

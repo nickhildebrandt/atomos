@@ -160,6 +160,8 @@ fn the_names_never_refused_are_what_the_machine_needs_each_once() {
             "sectigo.com",
             "security-tracker.debian.org",
             "snapshot.debian.org",
+            "static.crates.io",
+            "static.rust-lang.org",
             "sth1.nts.netnod.se",
             "sth2.nts.netnod.se",
             "threatfox-api.abuse.ch",

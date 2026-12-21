@@ -41,6 +41,7 @@ pub mod pcr_policy;
 pub mod peers;
 pub mod plan;
 pub mod pool;
+pub mod programs;
 pub mod progress;
 pub mod proof;
 pub mod recorded;

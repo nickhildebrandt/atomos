@@ -457,3 +457,4 @@ about nine seconds of a fifty-second rebuild there, and a byte-identical image.
 - [decision 0010](../decisions/0010-the-tree-is-data.md) — why the tree has to be materialised at all
 - [measurement 0030](../measurements/0030-the-tree-kept-from-run-to-run.md) — what keeping it from run to run saves
 - [decision 0011](../decisions/0011-rustix-for-the-sandbox.md) — how the syscalls are made without `unsafe`, and [decision 0125](../decisions/0125-atomos-syscall.md) — the crate they are made through now, `atomos-syscall`
+- [The image programs](programs.md) — atomos's own programs compiled in an environment the sandbox lays, never on the machine that builds

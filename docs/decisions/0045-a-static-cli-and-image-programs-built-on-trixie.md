@@ -4,7 +4,8 @@
 line and its release superseded by
 [0069](0069-a-debian-package-for-debian-13.md) (2026-12-13): no static
 program, no vendored libraries, no archive or installer, but a `.deb` for Debian 13; what
-it says of the image programs stands ·
+it says of the image programs stands, and their clean build is built (M2.2,
+[the image programs](../build/programs.md)) ·
 **Paragraphs:** §3, §4, §5 · [round 16](../planning/round-16.md#releases);
 supersedes [0039](0039-linked-against-debian.md) for the host command line
 
@@ -45,3 +46,25 @@ install on any Linux with one command (round 16).
   the libraries' advisories), and the nightly picks fixes up.
 - The xtask crate is new and approved by the owner (round 16).
 - The binary's size grows by the vendored libraries; measured when built.
+
+## As built
+
+The image programs' clean build (roadmap M2.2) is the build facility's
+([0056](0056-the-build-sandbox-a-central-facility.md)), not a second
+mechanism: its environment is Debian's root laid by the package module at
+a lock list's state, with `build-essential` and the libraries' `-dev`
+packages; the Rust project's toolchain under its release key, pinned by
+the SHA-256 of its key packet; the crates `Cargo.lock` pins, each held to its checksum; and
+cargo run once, `--locked --offline`, in the build sandbox, under
+subordinate ids, refused where the sandbox would map the machine's root.
+What each program links is checked against the environment it was built
+in. What is built is the workspace's manifest, lock file and crates, of
+the revision the tooling states ([0068](0068-every-program-names-its-commit.md)),
+stated clean unless uncommitted changes are allowed, and no repository is
+read; what of `.cargo/config.toml` reaches the compile is the processor's flags
+and nothing else; and every path is the one scheme a release is built at
+(`data/release-paths`), the same that `ci/release-flags.sh` remaps a build
+machine's places to. [The image programs](../build/programs.md) says how.
+`atomos_engine::programs::build` is the entry point; with `cargo xtask
+dist` superseded ([0069](0069-a-debian-package-for-debian-13.md)), nothing
+calls it yet.

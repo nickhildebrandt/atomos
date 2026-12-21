@@ -435,6 +435,18 @@ name = "read_lock"
 path = "targets/read_lock.rs"
 
 [[bin]]
+name = "read_rust_manifest"
+path = "targets/read_rust_manifest.rs"
+
+[[bin]]
+name = "read_locked_crates"
+path = "targets/read_locked_crates.rs"
+
+[[bin]]
+name = "read_cargo_config"
+path = "targets/read_cargo_config.rs"
+
+[[bin]]
 name = "read_administrator_key"
 path = "targets/read_administrator_key.rs"
 

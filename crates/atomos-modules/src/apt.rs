@@ -552,6 +552,21 @@ pub fn lay(build: &mut Build<'_>) -> Result<(), Error> {
     as_the_packages(build, Doing::Laying)
 }
 
+/// Lay an environment into the tree `build` holds, which has nothing yet:
+/// Debian's root ([`lay`]) with `packages` installed into it ([`install`])
+/// -- what a recipe of the build facility is built in (decision 0056), and
+/// atomos's own image programs (decision 0045,
+/// `atomos_engine::programs::Lay`). Never an image's: an image's root is its
+/// own step's, and what it installs each module's.
+///
+/// # Errors
+///
+/// A name that is no package's ([`Request::of`]), and as [`install`].
+pub fn lay_environment(build: &mut Build<'_>, packages: &[String]) -> Result<(), Error> {
+    lay(build)?;
+    install(build, &Request::of(packages)?)
+}
+
 /// A package atomos built itself (decision 0056): its bytes, what its
 /// control file says it is, and the source it was built from.
 ///

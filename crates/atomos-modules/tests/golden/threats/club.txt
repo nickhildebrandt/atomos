@@ -30,6 +30,8 @@ passed release-assets.githubusercontent.com
 passed sectigo.com
 passed security-tracker.debian.org
 passed snapshot.debian.org
+passed static.crates.io
+passed static.rust-lang.org
 passed sth1.nts.netnod.se
 passed sth2.nts.netnod.se
 passed threatfox-api.abuse.ch
@@ -349,13 +351,15 @@ $TTL 300
 ; sectigo.com: Sectigo's revocation lists and OCSP
 ; security-tracker.debian.org: Debian's security tracker, which atomos scan reads
 ; snapshot.debian.org: Debian's archive as it was, which a lock list pins
+; static.crates.io: crates.io's crates, which the image programs are compiled from
+; static.rust-lang.org: the Rust project's releases, which the image programs are compiled with
 ; sth1.nts.netnod.se: a server the clock is kept from
 ; sth2.nts.netnod.se: a server the clock is kept from
 ; threatfox-api.abuse.ch: where abuse.ch ThreatFox is fetched from
 ; urlhaus-api.abuse.ch: where abuse.ch URLhaus is fetched from
 ; usertrust.com: Sectigo's revocation lists and OCSP
 ; www.cisa.gov: CISA's catalogue of exploited vulnerabilities, which atomos scan reads
-@ SOA localhost. nobody.invalid. 3291417318 3600 600 86400 300
+@ SOA localhost. nobody.invalid. 651087876 3600 600 86400 300
 @ NS localhost.
 club.example.org CNAME rpz-passthru.
 *.club.example.org CNAME rpz-passthru.
@@ -397,6 +401,10 @@ security-tracker.debian.org CNAME rpz-passthru.
 *.security-tracker.debian.org CNAME rpz-passthru.
 snapshot.debian.org CNAME rpz-passthru.
 *.snapshot.debian.org CNAME rpz-passthru.
+static.crates.io CNAME rpz-passthru.
+*.static.crates.io CNAME rpz-passthru.
+static.rust-lang.org CNAME rpz-passthru.
+*.static.rust-lang.org CNAME rpz-passthru.
 sth1.nts.netnod.se CNAME rpz-passthru.
 *.sth1.nts.netnod.se CNAME rpz-passthru.
 sth2.nts.netnod.se CNAME rpz-passthru.

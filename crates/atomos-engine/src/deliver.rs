@@ -689,9 +689,29 @@ pub fn needs(
     program: &[u8],
     name: &'static str,
 ) -> Result<Vec<(String, Content)>, Error> {
+    needed(rootfs, program).map_err(|unmet| match unmet {
+        Unmet::Unusable(why) => Error::Unusable { program: name, why },
+        Unmet::Library(library) => Error::Library {
+            program: name,
+            library,
+        },
+    })
+}
+
+/// Why a program cannot be started out of a tree: what [`needed`] answers,
+/// for its caller to say of the tree it asked about.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Unmet {
+    /// It is not a program this machine runs.
+    Unusable(atomos_image::elf::Error),
+    /// A library it needs, by the name it gives it, is not in the tree.
+    Library(String),
+}
+
+/// [`needs`], saying of a program that cannot be started only why.
+pub(crate) fn needed(rootfs: &Rootfs, program: &[u8]) -> Result<Vec<(String, Content)>, Unmet> {
     let entries = rootfs.entries();
-    let read =
-        atomos_image::elf::read(program).map_err(|why| Error::Unusable { program: name, why })?;
+    let read = atomos_image::elf::read(program).map_err(Unmet::Unusable)?;
     let mut out: BTreeMap<String, Content> = BTreeMap::new();
     // In the order the loader meets them: itself first, then what the program
     // names, then what those name.
@@ -710,10 +730,7 @@ pub fn needs(
                 .find_map(|directory| followed(entries, &format!("/{directory}/{library}")))
         };
         let Some((path, bytes, links)) = found else {
-            return Err(Error::Library {
-                program: name,
-                library,
-            });
+            return Err(Unmet::Library(library));
         };
         for (link, target) in links {
             out.insert(link, Content::Symlink(target));

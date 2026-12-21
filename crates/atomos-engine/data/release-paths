@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Where the programs a release ships are built, as the programs carry it:
+# rustc writes the path of every source file it compiles into the panic
+# locations, and these are the paths a release names them by. One scheme
+# for every build of the release programs, read from here by both:
+#
+# - ci/release-flags.sh, for the effect stage and the release step on the
+#   build machine, which remap the checkout and cargo's and rustup's homes
+#   to these paths (--remap-path-prefix);
+# - atomos-engine's build script, for atomos_engine::programs, which lays
+#   the workspace, cargo's home and the toolchain at these very paths in
+#   its environment, so that nothing needs remapping there.
+#
+# A line is a place and its path: an absolute path, of lower-case letters
+# and slashes.
+checkout /atomos
+cargo-home /cargo
+rustup-home /rustup

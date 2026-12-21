@@ -52,6 +52,20 @@ connection need not be trusted. The signature is checked against the keyring
 source atomos is built from, and no registry is on the path. Until Q-375 it
 was read out of `debian:trixie-slim`, trusted by TLS to Docker Hub alone.
 
+## When the image programs are built
+
+[The image programs' build](build/programs.md) (`atomos_engine::programs`,
+which no command runs yet: the release packs the effect stage's programs,
+decision 0069) fetches the archive's release files, indexes and
+packages as `atomos build` does -- for its environment, pinned under
+`programs` in its lock list -- and besides:
+
+| What | From | Checked by | Kept | When |
+| --- | --- | --- | --- | --- |
+| Rust's release manifest and its signature | `https://static.rust-lang.org/dist/channel-rust-<version>.toml` and `.asc` beside it, the version `rust-toolchain.toml` names | TLS; at most 8 MiB and 64 KiB; the detached OpenPGP signature against the Rust project's release key atomos carries, anchored by the SHA-256 of its key packet, which it pins (Q-283), by atomos's own reader; a manifest of another release refused | Not kept: a few hundred KiB, asked every build | Every build of the programs |
+| `rustc`, `cargo` and `rust-std` for `x86_64-unknown-linux-gnu` | The `.tar.xz` addresses the manifest names, below `https://static.rust-lang.org/dist/` alone | TLS; each to the SHA-256 the signed manifest names | `blobs/` by its sha256 | What `blobs/` has not got |
+| Every crate `Cargo.lock` pins | `https://static.crates.io/crates/<name>/<name>-<version>.crate` | TLS; each to the checksum `Cargo.lock` names | `blobs/` by its sha256 | What `blobs/` has not got |
+
 **DNS questions, no download.** `atomos validate` asks each `dns.upstream`
 resolver one question, to warn where one does not answer. The answer decides
 nothing but a warning.

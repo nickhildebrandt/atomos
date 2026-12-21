@@ -1574,7 +1574,11 @@ passes it.
    §3, `#![warn(missing_docs)]`. The levels themselves live in
    `[workspace.lints]`, the one place they are set.
 7. **What a library compiles in is in its `data/`.** Nothing but Rust is under
-   `src/`. A crate reads nothing from another crate's `src/` or `tests/`.
+   `src/`. A crate reads nothing from another crate's `src/` or `tests/`. A
+   fact a script under `ci/` needs as well is read by the script from there,
+   and never written a second time in the script
+   (`crates/atomos-engine/data/release-paths`, which the engine's build
+   script and `ci/release-flags.sh` both read).
 8. **Code two build scripts share is written once**, in a build-dependency
    crate of the workspace's own, named for what it holds.
 
@@ -5634,6 +5638,18 @@ narrowed to dpkg when apt left:
     - **The result is kept** under a key of the recipe's code, its source,
       and every package of the environment -- not the archive's whole state
       -- so a second build with the same inputs builds nothing.
+
+    And for atomos's own image programs (decision 0045, M2.2,
+    `atomos_engine::programs`), the clean build decision 0056 names: the
+    same environment, at the environment's own lock list's state; the
+    source the workspace itself, its crates each held to the checksum
+    `Cargo.lock` pins and Rust's toolchain to the release manifest its
+    project signs, under the key atomos carries and pins by the SHA-256 of
+    its key packet (Q-283);
+    cargo run once with fixed arguments, `--locked --offline`, under
+    subordinate ids and never as the machine's root; and the programs alone
+    leaving it, each held to what the environment holds for every library
+    it links ([the image programs](docs/build/programs.md)).
 
 12. **A machine creates its ZFS pools at its first start** (Q-370, [decision
     0054](docs/decisions/0054-zfs-the-one-filesystem.md)), the one

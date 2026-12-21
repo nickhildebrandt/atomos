@@ -435,8 +435,7 @@ fn built(
             sandbox: facility.environment(),
             written: &unwritten,
         };
-        apt::lay(&mut beside)?;
-        apt::install(&mut beside, &Request::of(named)?)?;
+        apt::lay_environment(&mut beside, named)?;
     }
     facility
         .holds_only(&environment, packages)

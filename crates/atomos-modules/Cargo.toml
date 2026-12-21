@@ -49,6 +49,14 @@ name = "zfs_built"
 required-features = ["network"]
 
 [[test]]
+# Both halves in one binary, as the apt test: the image programs built for
+# real in an environment of Debian's, with Rust's own toolchain (decision
+# 0045).
+harness = false
+name = "programs_built"
+required-features = ["network"]
+
+[[test]]
 # A whole build with a plain package whose script enables a unit no module
 # claims: both halves in one binary, as the apt test.
 harness = false

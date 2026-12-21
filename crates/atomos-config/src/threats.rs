@@ -147,6 +147,14 @@ pub const REACHED: &[(&str, &str)] = &[
         "pki.goog",
         "Google Trust Services' revocation lists and OCSP",
     ),
+    (
+        "static.rust-lang.org",
+        "the Rust project's releases, which the image programs are compiled with",
+    ),
+    (
+        "static.crates.io",
+        "crates.io's crates, which the image programs are compiled from",
+    ),
 ];
 
 /// A machine's DNS threat protection.
