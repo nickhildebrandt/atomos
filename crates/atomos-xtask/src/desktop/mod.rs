@@ -8,7 +8,9 @@
 //!
 //! - **the compositor**, at [`COMPOSITOR`], and **every app of the kit**
 //!   ([`APPS`]) under `/usr/bin`: the release's own programs, as cargo
-//!   built them into the target directory's `release`, never built here;
+//!   built them into the target directory -- the compositor into
+//!   [`COMPOSITOR_PROFILE`]'s directory, the apps into [`APP_PROFILE`]'s
+//!   -- never built here;
 //! - each app's **desktop entry**, `usr/share/applications/<id>.desktop`,
 //!   its `data/<id>.desktop.in` with every language `po/LINGUAS` ships
 //!   merged in as `msgfmt --desktop` merges them ([`entry`]);
@@ -55,12 +57,15 @@ pub(crate) enum Error {
     },
     /// A program of the bundle that the release has not built.
     #[error(
-        "{program} is not built at {}: build it with `cargo build --release -p {program}`",
+        "{program} is not built at {}: build it with `cargo build --profile {profile} -p \
+         {program}`",
         path.display()
     )]
     Unbuilt {
         /// The program.
         program: String,
+        /// The cargo profile it is built with.
+        profile: &'static str,
         /// Where it is looked for.
         path: PathBuf,
     },
@@ -98,6 +103,15 @@ pub(crate) struct Laid {
 /// The mode of a program in the bundle.
 const PROGRAM: u32 = 0o755;
 
+/// The cargo profile the compositor is built with: `release`, unwinding, so
+/// that a client whose request fails a handler is ended alone (the
+/// workspace's `Cargo.toml`, roadmap M22.8). A panic strategy is a
+/// profile's, never a package's; `ci/release-flags.sh` builds it so.
+pub(crate) const COMPOSITOR_PROFILE: &str = "release-compositor";
+
+/// The cargo profile every app of the kit is built with.
+pub(crate) const APP_PROFILE: &str = "release";
+
 /// The mode of everything else.
 const DATA: u32 = 0o644;
 
@@ -105,25 +119,25 @@ const DATA: u32 = 0o644;
 const LINGUAS: &str = "LINGUAS";
 
 /// `cargo xtask desktop build`: the bundle of the workspace at `workspace`,
-/// its programs from `programs` (the target directory's `release`),
-/// written into `into` -- emptied first where it is empty, absent, or
-/// within `target`, cargo's target directory, and refused otherwise.
+/// its programs from `target`, cargo's target directory, each from its
+/// profile's directory, written into `into` -- emptied first where it is
+/// empty, absent, or within `target`, and refused otherwise.
 pub(crate) fn build(
     workspace: &Path,
-    programs: &Path,
     into: &Path,
     target: &Path,
     output: &Output,
 ) -> Result<(), Error> {
     let route = output.route("Build the desktop");
     let gathered = route.add(format!(
-        "Gather the compositor and the kit's apps from {}, with their entries, catalogues, \
-         icons and schemas",
-        programs.display()
+        "Gather the compositor from {} and the kit's apps from {}, with their entries, \
+         catalogues, icons and schemas",
+        target.join(COMPOSITOR_PROFILE).display(),
+        target.join(APP_PROFILE).display()
     ));
     let written = route.add(format!("Write them into {}", into.display()));
     route.plan();
-    let tree = route.run(gathered, || tree(&workspace.join("crates"), programs))?;
+    let tree = route.run(gathered, || tree(&workspace.join("crates"), target))?;
     route.run(written, || write(&tree, into, target))?;
     let mut summary = Summary::new("Desktop built");
     summary.row(["Files", &tree.len().to_string()]);
@@ -141,18 +155,21 @@ pub(crate) fn build(
 }
 
 /// The bundle: every file by its path under the image's root, relative --
-/// the programs from `programs`, each app's data from its crate under
-/// `crates`, the workspace's directory of crates.
-pub(crate) fn tree(crates: &Path, programs: &Path) -> Result<BTreeMap<PathBuf, Laid>, Error> {
+/// the programs from `target`, cargo's target directory, each app's data
+/// from its crate under `crates`, the workspace's directory of crates.
+pub(crate) fn tree(crates: &Path, target: &Path) -> Result<BTreeMap<PathBuf, Laid>, Error> {
     let mut tree = BTreeMap::new();
     let compositor = Path::new(COMPOSITOR);
-    tree.insert(relative(compositor), program(programs, &named(compositor))?);
+    tree.insert(
+        relative(compositor),
+        program(target, COMPOSITOR_PROFILE, &named(compositor))?,
+    );
     for app in APPS {
         let crate_dir = crates.join(app.program);
         let data = crate_dir.join("data");
         tree.insert(
             PathBuf::from("usr/bin").join(app.program),
-            program(programs, app.program)?,
+            program(target, APP_PROFILE, app.program)?,
         );
         let languages = catalogues(&crate_dir.join("po"))?;
         let template = read_text(&data.join(format!("{}.desktop.in", app.identifier)))?;
@@ -237,9 +254,10 @@ fn destination(into: &Path, target: &Path) -> Result<(), Error> {
     }
 }
 
-/// A program of the release, read from `programs`.
-fn program(programs: &Path, name: &str) -> Result<Laid, Error> {
-    let path = programs.join(name);
+/// A program of the release, read from the directory of the profile it is
+/// built with in `target`, cargo's target directory.
+fn program(target: &Path, profile: &'static str, name: &str) -> Result<Laid, Error> {
+    let path = target.join(profile).join(name);
     match std::fs::read(&path) {
         Ok(contents) => Ok(Laid {
             mode: PROGRAM,
@@ -247,6 +265,7 @@ fn program(programs: &Path, name: &str) -> Result<Laid, Error> {
         }),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Err(Error::Unbuilt {
             program: name.to_owned(),
+            profile,
             path,
         }),
         Err(error) => Err(failed("reading", &path)(error)),
@@ -353,21 +372,27 @@ pub(crate) mod tests {
 
     use atomos_config::schema::desktop::{APPS, COMPOSITOR, SCHEMAS};
 
-    use super::{DATA, Error, PROGRAM, entry, languages, tree, write};
+    use super::{
+        APP_PROFILE, COMPOSITOR_PROFILE, DATA, Error, PROGRAM, entry, languages, tree, write,
+    };
 
     /// The workspace's directory of crates, each app's data in its own.
     fn crates() -> PathBuf {
         crate::plain(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates"))
     }
 
-    /// A directory of programs as a release builds them: each a few bytes
-    /// of its own name.
+    /// A target directory with the programs as a release builds them,
+    /// each in its profile's directory: each a few bytes of its own name.
     pub(crate) fn programs() -> tempfile::TempDir {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let compositor = Path::new(COMPOSITOR).file_name().expect("its name");
-        std::fs::write(directory.path().join(compositor), "compositor").expect("written");
+        let unwinding = directory.path().join(COMPOSITOR_PROFILE);
+        let release = directory.path().join(APP_PROFILE);
+        std::fs::create_dir(&unwinding).expect("made");
+        std::fs::create_dir(&release).expect("made");
+        std::fs::write(unwinding.join(compositor), "compositor").expect("written");
         for app in APPS {
-            std::fs::write(directory.path().join(app.program), app.program).expect("written");
+            std::fs::write(release.join(app.program), app.program).expect("written");
         }
         directory
     }
@@ -561,18 +586,44 @@ pub(crate) mod tests {
     fn a_program_the_release_has_not_built_is_named_with_how_to_build_it() {
         let workspace = small_workspace();
         let programs = programs();
-        std::fs::remove_file(programs.path().join("atomos-clocks")).expect("removed");
+        let clocks = programs.path().join("release/atomos-clocks");
+        std::fs::remove_file(&clocks).expect("removed");
         let refused = tree(&workspace.path().join("crates"), programs.path()).expect_err("refused");
         assert_eq!(
             refused.to_string(),
             format!(
-                "atomos-clocks is not built at {}: build it with `cargo build --release -p \
-                 atomos-clocks`",
-                programs.path().join("atomos-clocks").display()
+                "atomos-clocks is not built at {}: build it with `cargo build --profile release \
+                 -p atomos-clocks`",
+                clocks.display()
+            )
+        );
+        // The compositor is looked for where its unwinding profile builds
+        // it, and never taken from release, which aborts.
+        std::fs::write(&clocks, "atomos-clocks").expect("written");
+        let compositor = programs.path().join("release-compositor/atomos-compositor");
+        std::fs::rename(
+            &compositor,
+            programs.path().join("release/atomos-compositor"),
+        )
+        .expect("moved");
+        assert_eq!(
+            tree(&workspace.path().join("crates"), programs.path())
+                .expect_err("refused")
+                .to_string(),
+            format!(
+                "atomos-compositor is not built at {}: build it with `cargo build --profile \
+                 release-compositor -p atomos-compositor`",
+                compositor.display()
             )
         );
         // A program that is there and cannot be read is said as a file.
-        std::fs::create_dir(programs.path().join("atomos-clocks")).expect("made");
+        std::fs::rename(
+            programs.path().join("release/atomos-compositor"),
+            &compositor,
+        )
+        .expect("moved back");
+        std::fs::remove_file(&clocks).expect("removed");
+        std::fs::create_dir(&clocks).expect("made");
         assert!(matches!(
             tree(&workspace.path().join("crates"), programs.path()),
             Err(Error::File {
@@ -746,6 +797,17 @@ pub(crate) mod tests {
             .chain(APPS.iter().map(|app| app.program))
             .collect();
         assert_eq!(listed, named);
+        // Each with the profile it is gathered from.
+        assert!(
+            flags.contains(&format!(
+                "printf '%s {COMPOSITOR_PROFILE}\\n' {compositor}\n"
+            )),
+            "release_desktop_programs builds the compositor with {COMPOSITOR_PROFILE}"
+        );
+        assert!(
+            flags.contains(&format!("printf '%s {APP_PROFILE}\\n' {}", APPS[0].program)),
+            "release_desktop_programs builds the apps with {APP_PROFILE}"
+        );
         assert!(
             flags.contains(&format!("schemas=\"$into{SCHEMAS}\"")),
             "release_desktop compiles the schemas in {SCHEMAS}"

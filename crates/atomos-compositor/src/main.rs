@@ -88,7 +88,26 @@ fn main() -> ExitCode {
     }
 }
 
+/// What a failure in one client's request ends, as the build decides it:
+/// built to unwind -- the `release-compositor` profile, and every test's
+/// build -- the compositor catches it and ends that client alone
+/// (`atomos_wayland::clients`); built to abort, as the workspace's
+/// `release` profile is, the process ends with every client.
+const ISOLATION: (Priority, &str) = if cfg!(panic = "unwind") {
+    (
+        Priority::Info,
+        "a failure in one client's request ends that client alone: built to unwind",
+    )
+} else {
+    (
+        Priority::Warning,
+        "a failure in one client's request ends the compositor: built to abort, not with the \
+         release-compositor profile",
+    )
+};
+
 fn run() -> Result<(), Error> {
+    say(ISOLATION.0, ISOLATION.1);
     let asked = asked(std::env::args().skip(1))?;
     // Before the screen, whose driver starts threads of its own.
     let signals = session::stop_signals()?;

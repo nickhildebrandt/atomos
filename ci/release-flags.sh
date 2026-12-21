@@ -123,41 +123,62 @@ release_manual() {
     rm -f "$target/release/manual/.nojekyll" "$target/release/manual/.atomos-manual-build"
 }
 
-# The atomos Desktop's programs, one package a line: the compositor and every
-# app of the kit, as atomos_config::schema::desktop's COMPOSITOR and APPS
-# name them (atomos-xtask's tests hold this list to them). Built by the
-# effect stage and asked for again by the release step with the programs a
-# release ships, with the same flags; never programs of /usr/lib/atomos on
-# the machine that builds, but what release_desktop gathers for the images.
+# The atomos Desktop's programs, one a line: its package and the cargo
+# profile it is built with, as atomos_config::schema::desktop's COMPOSITOR
+# and APPS name them (atomos-xtask's tests hold this list and the
+# compositor's profile to them). The compositor with release-compositor,
+# release that unwinds: a client whose request fails a handler is ended
+# alone, and every other client goes on (the workspace's Cargo.toml, roadmap
+# M22.8) -- the panic strategy is a profile's, never a package's, and the
+# other programs keep release's abort. Every app of the kit with release.
+# release_desktop builds them; never programs of /usr/lib/atomos on the
+# machine that builds, but what it gathers for the images.
 release_desktop_programs() {
-    printf '%s\n' atomos-compositor atomos-text-editor atomos-calculator atomos-clocks \
+    printf '%s release-compositor\n' atomos-compositor
+    printf '%s release\n' atomos-text-editor atomos-calculator atomos-clocks \
         atomos-sound-recorder atomos-archive-manager
 }
 
 # The atomos Desktop as an image with a desktop session carries it, built
 # into <target>/release/desktop: a tree rooted as the image is, beside the
 # programs, where `atomos` looks for it to lay it into the image, and where
-# the release step takes it into the Debian package from (M12.1). The
-# atomos-xtask the effect stage built gathers the programs release_desktop_
-# programs names from <target>/release -- refusing, said, where one is not
-# built -- with each app's desktop entry, message catalogues, icons and
-# settings schema; then GLib's compiler compiles the schemas, the one
-# program the tree needs (§3), into the directory GLib is told of by
-# GSETTINGS_SCHEMA_DIR on the machine (atomos_config::schema::desktop::
-# SCHEMAS, held to this path by atomos-xtask's tests). Nothing is compiled
-# here. The checkout is the one atomos-xtask was built from, which it reads
-# the apps' data from; the function takes only where that build is.
+# the release step takes it into the Debian package from (M12.1). First
+# cargo builds the programs release_desktop_programs names, each with its
+# profile, into <target>/<profile>, with the cargo arguments given after the
+# target directory -- the release's, release_build_config's, from the
+# effect stage and the release step, which finds them built, and none where
+# the revision comes from the environment -- in the checkout it is called
+# in. Then the atomos-xtask the effect stage built gathers them from there
+# -- refusing, said, where one is not built -- with each app's desktop
+# entry, message catalogues, icons and settings schema; then GLib's
+# compiler compiles the schemas, the one program the tree needs (§3), into
+# the directory GLib is told of by GSETTINGS_SCHEMA_DIR on the machine
+# (atomos_config::schema::desktop::SCHEMAS, held to this path by
+# atomos-xtask's tests). The checkout is the one atomos-xtask was built
+# from, which it reads the apps' data from.
 #
-#   . ci/release-flags.sh; release_desktop <target directory>
+#   . ci/release-flags.sh; release_desktop <target directory> [<cargo argument>...]
 #
 # What it says goes to standard error. Exit 0: built; otherwise what failed
 # is said above.
 release_desktop() {
-    local target="$1" into="$1/release/desktop" schemas
+    local target="$1" into="$1/release/desktop" schemas program profile
+    local -A packages=()
     [ -x "$target/release/atomos-xtask" ] || {
         echo "release_desktop: $target/release/atomos-xtask is not built: the effect stage builds it with the programs" >&2
         return 1
     }
+    while read -r program profile; do
+        packages[$profile]+=" -p $program"
+    done < <(release_desktop_programs)
+    for profile in "${!packages[@]}"; do
+        # shellcheck disable=SC2086 # the packages' arguments, a word each
+        CARGO_TARGET_DIR="$target" cargo build --quiet --locked "${@:2}" \
+            --profile "$profile" ${packages[$profile]} >&2 || {
+            echo "release_desktop: cargo could not build the desktop's programs of the $profile profile" >&2
+            return 1
+        }
+    done
     CARGO_TARGET_DIR="$target" "$target/release/atomos-xtask" desktop build \
         --into "$into" >&2 || return 1
     schemas="$into/usr/share/atomos/desktop/schemas"

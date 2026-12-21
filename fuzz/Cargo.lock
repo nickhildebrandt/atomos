@@ -295,6 +295,8 @@ dependencies = [
  "flate2",
  "serde",
  "serde_json",
+ "wayland-protocols",
+ "wayland-server",
 ]
 
 [[package]]

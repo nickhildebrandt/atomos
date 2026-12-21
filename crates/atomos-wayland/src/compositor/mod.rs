@@ -46,8 +46,8 @@ mod surface;
 use std::ffi::CString;
 use std::sync::Arc;
 
-use wayland_server::backend::GlobalId;
 use wayland_server::backend::protocol::Interface;
+use wayland_server::backend::{ClientId, GlobalId};
 use wayland_server::protocol::wl_buffer::WlBuffer;
 use wayland_server::protocol::wl_callback::WlCallback;
 use wayland_server::protocol::wl_compositor::WlCompositor;
@@ -512,7 +512,11 @@ fn surface_tree_of(root: &WlSurface, place: Point<Logical>) -> Vec<(WlSurface, P
 
 /// `wl_display.error`'s `no_memory`, as wayland.xml numbers it:
 /// `wayland-server` hands out no type for the display object's errors.
-const NO_MEMORY: u32 = 2;
+pub(crate) const NO_MEMORY: u32 = 2;
+
+/// `wl_display.error`'s `implementation`, "implementation error in
+/// compositor", as wayland.xml numbers it.
+pub(crate) const IMPLEMENTATION: u32 = 3;
 
 /// The display object's interface, by the name the backend finds it by: its
 /// requests and events are the backend's own, and none is sent through this.
@@ -530,10 +534,16 @@ static WL_DISPLAY: Interface = Interface {
 /// `wl_client_post_no_memory` posts it; `Client::kill` would only disconnect
 /// the client, which then never learns why.
 pub(crate) fn exhausted(client: &Client, handle: &DisplayHandle, why: &str) {
+    post_display_error(&client.id(), handle, NO_MEMORY, why);
+}
+
+/// Ends the client `client` with `wl_display.error` `code`, `why` its
+/// message, posted on its display object as [`exhausted`] posts it.
+pub(crate) fn post_display_error(client: &ClientId, handle: &DisplayHandle, code: u32, why: &str) {
     let backend = handle.backend_handle();
     // A client already gone has no display object left to be told on.
-    if let Ok(display) = backend.object_for_protocol_id(client.id(), &WL_DISPLAY, 1) {
-        backend.post_error(display, NO_MEMORY, CString::new(why).unwrap_or_default());
+    if let Ok(display) = backend.object_for_protocol_id(client.clone(), &WL_DISPLAY, 1) {
+        backend.post_error(display, code, CString::new(why).unwrap_or_default());
     }
 }
 

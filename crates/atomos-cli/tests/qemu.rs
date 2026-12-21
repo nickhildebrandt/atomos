@@ -70,7 +70,8 @@ use acceptance::building::{
     the_keys_of, wire,
 };
 use acceptance::desktop::{
-    SERVED_WITHIN, a_desktop_machine, every_app_draws, its_hardware, served,
+    SERVED_WITHIN, a_desktop_machine, every_app_draws, hostile_clients_end_alone, its_hardware,
+    served,
 };
 use acceptance::kept::{
     KEPT_CLAIMS, agent_and_sshd_after, host_keys_at, kept_in_its_project, machine_id, said_times,
@@ -379,7 +380,10 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // what it loads and links to, its search index -- and a page handed to
     // the desktop opening in Chromium, as GIO resolves it. Booted once more,
     // each claim is broken: a page moved aside, the browser's program moved
-    // aside.
+    // aside. And before the apps draw, hostile clients of the compositor
+    // (M22.8): one that floods it and one past its objects, each ended
+    // alone, the compositor built to unwind serving on with the apps on
+    // the screen -- every app then still running and drawing its picture.
     let at = workspace("built-desktop");
     let (mut machine, port, key) = a_desktop_machine(&at);
     let after = served(&machine);
@@ -425,6 +429,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     println!("{opens}");
     every_claim_it_makes_about_itself(&said, &[], 30);
     nothing_failed_to_start(&said);
+    hostile_clients_end_alone(&machine, port, &key, &at);
     every_app_draws(&machine, port, &key);
     nothing_failed_to_start(&plain(&machine.said()));
     machine

@@ -41,6 +41,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use atomos_journal::Priority;
+use atomos_wayland::clients::{self, Clients};
 use atomos_wayland::geometry::{Point, Size, Transform};
 use atomos_wayland::output::{Identity, Mode, Output, State};
 use atomos_wayland::seat::KeymapFile;
@@ -52,6 +53,7 @@ use wayland_server::Display;
 use wayland_server::backend::ClientData;
 use wayland_server::protocol::wl_callback::WlCallback;
 
+use crate::cursor;
 use crate::desktop::Desktop;
 use crate::frame_clock::{FrameClock, Presentation, Target};
 use crate::input::keyboard::{Keyboard, Leds};
@@ -157,6 +159,9 @@ pub enum Error {
     /// The monotonic clock, which every frame is timed by, did not read.
     #[error("the monotonic clock could not be read")]
     Clock(#[from] atomos_syscall::Errno),
+    /// The clients could not be dispatched at all.
+    #[error(transparent)]
+    Clients(#[from] clients::Error),
 }
 
 impl<T> From<calloop::InsertError<T>> for Error {
@@ -235,6 +240,8 @@ impl Seat {
 #[derive(Debug)]
 pub struct Session<S> {
     display: Display<Desktop>,
+    /// The clients, each dispatched on its own (`atomos_wayland::clients`).
+    clients: Clients,
     desktop: Desktop,
     input: Input,
     seat: Option<Seat>,
@@ -256,8 +263,8 @@ impl<S: Screen> Session<S> {
     ///
     /// # Errors
     ///
-    /// When the Wayland display or the keymap's file cannot be made, or
-    /// the seat's devices cannot be read.
+    /// When the Wayland display, the keymap's file or the clients'
+    /// deadline cannot be made, or the seat's devices cannot be read.
     pub fn new(
         screen: S,
         name: &str,
@@ -289,9 +296,10 @@ impl<S: Screen> Session<S> {
             },
         );
         let keymap = KeymapFile::new(keyboard.keymap_text()).map_err(Error::Keymap)?;
-        let desktop = Desktop::new(&display.handle(), output, keymap);
+        let desktop = Desktop::new(&display.handle(), output, keymap, cursor::load());
         let mut session = Self {
             display,
+            clients: Clients::new()?,
             desktop,
             input: Input::new(keyboard),
             seat,
@@ -386,11 +394,10 @@ impl<S: Screen> Session<S> {
     ///
     /// # Errors
     ///
-    /// When the stream cannot be made non-blocking.
+    /// When the stream cannot be duplicated or made non-blocking.
     pub fn insert_client(&mut self, stream: UnixStream) -> io::Result<()> {
-        self.display
-            .handle()
-            .insert_client(stream, Arc::new(ClientState))?;
+        self.clients
+            .insert(&mut self.display.handle(), stream, Arc::new(ClientState))?;
         Ok(())
     }
 
@@ -417,15 +424,24 @@ impl<S: Screen> Session<S> {
         }
     }
 
-    /// Reads every client's requests and acts on them; schedules a frame
-    /// where something changed or a client waits for one.
+    /// Reads every client's requests and acts on them, each client on its
+    /// own: a client whose request the compositor failed in, that held it
+    /// too long or that holds too much is disconnected, and that is said;
+    /// schedules a frame where something changed or a client waits for
+    /// one.
     ///
     /// # Errors
     ///
-    /// When the display's own poll fails, which ends the session.
+    /// When the clients' sockets cannot be polled, the dispatching thread's
+    /// processor clock cannot be read, or the protocol's backend failed in
+    /// itself, which ends the session.
     pub fn dispatch_clients(&mut self, now_us: i64) -> Result<(), Error> {
         self.desktop.dispatched_us = now_us;
-        self.display.dispatch_clients(&mut self.desktop)?;
+        self.clients
+            .dispatch(&mut self.display, &mut self.desktop)?;
+        for dropped in self.clients.take_dropped() {
+            self.said.push((Priority::Warning, dropped.to_string()));
+        }
         self.desktop.repick_if_stale(milliseconds(now_us));
         if self.desktop.wants_frame() {
             self.clock.schedule_update(now_us);

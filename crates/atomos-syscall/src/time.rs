@@ -10,6 +10,7 @@ use std::os::fd::{AsFd, OwnedFd};
 
 use bitflags::bitflags;
 
+use crate::process::Pid;
 use crate::{Errno, raw};
 
 /// A moment or a length of time, `struct timespec`.
@@ -58,6 +59,11 @@ pub enum ClockId {
     Monotonic,
     /// `CLOCK_BOOTTIME`: time since the boot, the time suspended included.
     Boottime,
+    /// The processor time one thread of this process has used, read from
+    /// any of its threads: the clock `pthread_getcpuclockid(3)` names, the
+    /// kernel's `MAKE_THREAD_CPUCLOCK(tid, CPUCLOCK_SCHED)`. A thread of
+    /// another process has none here (`EINVAL`).
+    ThreadCputime(Pid),
 }
 
 /// A clock a timer of [`timerfd_create`] counts by.
@@ -102,14 +108,19 @@ bitflags! {
 ///
 /// # Errors
 ///
-/// What the kernel answered -- for these three clocks, there on every
-/// kernel atomos runs on (Linux 2.6.39 and later), nothing it is known to
-/// answer; said rather than taken for the epoch.
+/// What the kernel answered -- for the realtime, monotonic and boot
+/// clocks, there on every kernel atomos runs on (Linux 2.6.39 and later),
+/// nothing it is known to answer; said rather than taken for the epoch.
+/// [`Errno::INVAL`] for [`ClockId::ThreadCputime`] of a thread that is not
+/// one of this process's, or has ended.
 pub fn clock_gettime(clock: ClockId) -> Result<Timespec, Errno> {
     let clock = match clock {
         ClockId::Realtime => libc::CLOCK_REALTIME,
         ClockId::Monotonic => libc::CLOCK_MONOTONIC,
         ClockId::Boottime => libc::CLOCK_BOOTTIME,
+        // The thread's number inverted, above the clock's kind and the
+        // bit that says it is a thread's, as glibc encodes it.
+        ClockId::ThreadCputime(thread) => (!thread.as_raw_nonzero().get() << 3) | 6,
     };
     raw::time::clock_gettime(clock).map(Timespec::of)
 }
@@ -177,6 +188,56 @@ mod tests {
         assert!(super::clock_gettime(ClockId::Monotonic).expect("read") >= monotonic);
         // Suspended or not, the boot's clock runs at least as far.
         assert!(super::clock_gettime(ClockId::Boottime).expect("read") >= monotonic);
+    }
+
+    /// What a clock reads, as a span from its zero.
+    fn read(clock: ClockId) -> Duration {
+        let now = super::clock_gettime(clock).expect("read");
+        Duration::new(
+            now.tv_sec.cast_unsigned(),
+            u32::try_from(now.tv_nsec).expect("below a second"),
+        )
+    }
+
+    #[test]
+    fn a_thread_s_processor_clock_runs_while_it_works_and_only_for_its_process() {
+        // Another thread reads the worker's clock, and sees it run as the
+        // worker spins.
+        let stop = std::sync::atomic::AtomicBool::new(false);
+        let (told, tid) = std::sync::mpsc::channel();
+        let ended = std::thread::scope(|scope| {
+            let worker = scope.spawn(|| {
+                told.send(crate::thread::gettid().expect("own"))
+                    .expect("sent");
+                let mut spun = 0_u64;
+                while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                    spun = std::hint::black_box(spun + 1);
+                }
+                spun
+            });
+            let worker_id = tid.recv().expect("told");
+            let clock = ClockId::ThreadCputime(worker_id);
+            let start = read(clock);
+            while read(clock).saturating_sub(start) < Duration::from_millis(1) {
+                std::hint::spin_loop();
+            }
+            stop.store(true, std::sync::atomic::Ordering::Relaxed);
+            assert!(worker.join().expect("worked") > 0);
+            worker_id
+        });
+        // A thread's clock stands still while it sleeps; a thread that has
+        // ended has none.
+        let own = ClockId::ThreadCputime(crate::thread::gettid().expect("own"));
+        let before = read(own);
+        let resting = std::time::Instant::now();
+        std::thread::sleep(Duration::from_millis(20));
+        let rested = resting.elapsed();
+        let used = read(own).saturating_sub(before);
+        assert!(used < rested, "{used:?} of {rested:?} asleep");
+        assert_eq!(
+            super::clock_gettime(ClockId::ThreadCputime(ended)),
+            Err(Errno::INVAL)
+        );
     }
 
     #[test]

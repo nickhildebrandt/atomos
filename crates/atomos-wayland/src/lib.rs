@@ -14,7 +14,8 @@
 //! [`shm`] buffers in shared memory, [`output`] the screens, [`xdg`]
 //! windows and popups, [`seat`] the keyboard and the pointer,
 //! [`data_device`] the bookkeeping of copy and paste, [`socket`] the
-//! listening socket. The compositor's
+//! listening socket, and [`clients`] each client dispatched on its own, so
+//! that a client's failure ends that client alone. The compositor's
 //! state type implements each module's handler trait and delegates the
 //! protocol's dispatch to the module with its `delegate_*` macro, as Smithay
 //! does.
@@ -27,11 +28,14 @@
 //! is in each module's `//!` and in the porting record
 //! (`docs/desktop/ports/compositor.md`): every bound of [`quota`], no
 //! `SIGBUS` handler, no fatal `accept(2)`, no lock unwrapped, no type-erased
-//! state.
+//! state, and no panic of a handler, in a request or as a client's objects
+//! are destroyed, that reaches past its client -- unless it leaves the
+//! backend's own state broken, which ends the session ([`clients`]).
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod clients;
 pub mod compositor;
 pub mod data_device;
 pub mod geometry;

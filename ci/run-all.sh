@@ -9984,10 +9984,9 @@ stage_effect() {
     fi
     while read -r program _; do packages+=(-p "$program"); done <<<"$shipped"
     # And the tools a release is made with, which the release step asks
-    # cargo for again as it asks for the programs; and the atomos Desktop's
-    # programs, which release_desktop gathers into the tree beside them.
+    # cargo for again as it asks for the programs. The atomos Desktop's
+    # programs release_desktop builds below, each with its profile.
     while read -r program; do packages+=(-p "$program"); done < <(release_tools)
-    while read -r program; do packages+=(-p "$program"); done < <(release_desktop_programs)
     if ! cargo_step "the programs a release ships, the way they ship: $(cut -d' ' -f2 <<<"$shipped" | paste -sd' ')" cargo \
          cargo build --quiet "${release_config[@]}" "${packages[@]}" --release; then
         return
@@ -10000,10 +9999,11 @@ stage_effect() {
         return
     fi
     # And the atomos Desktop beside them, which `atomos` lays into an image
-    # with a desktop session, as a release lays it (M12.1).
-    if ! release_desktop "$REPO_ROOT/target"; then
-        fail "L3-L4 tests: the atomos Desktop could not be gathered beside the programs (above)"
-        action "ci/release-flags.sh's release_desktop says what failed: a program not built, a catalogue, or GLib's schema compiler"
+    # with a desktop session, as a release lays it (M12.1): its programs
+    # built with the same flags, the compositor with its unwinding profile.
+    if ! release_desktop "$REPO_ROOT/target" "${release_config[@]}"; then
+        fail "L3-L4 tests: the atomos Desktop could not be built and gathered beside the programs (above)"
+        action "ci/release-flags.sh's release_desktop says what failed: cargo's build, a program not built, a catalogue, or GLib's schema compiler"
         return
     fi
 

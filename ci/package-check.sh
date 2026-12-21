@@ -83,8 +83,9 @@ shipped="$(release_programs "$REPO_ROOT")" || {
 PROGRAMS=()
 while read -r _ program; do PROGRAMS+=("$program"); done <<<"$shipped"
 # And the atomos Desktop's, which the package carries in its tree at
-# /usr/lib/atomos/desktop (release_desktop).
-mapfile -t DESKTOP < <(release_desktop_programs)
+# /usr/lib/atomos/desktop (release_desktop), each built with its profile.
+declare -A DESKTOP=()
+while read -r program profile; do DESKTOP[$program]="$profile"; done < <(release_desktop_programs)
 
 say() { printf '  %s\n' "$*"; }
 FAILED=0
@@ -141,12 +142,13 @@ for program in "${PROGRAMS[@]}"; do
     }
     tested[$program]="$(sha256sum "$target/release/$program" | cut -d' ' -f1)"
 done
-for program in "${DESKTOP[@]}"; do
-    [ -f "$target/release/$program" ] || {
-        echo "package-check: $target/release/$program is not built: the package's desktop is made of the effect stage's programs" >&2
+for program in "${!DESKTOP[@]}"; do
+    built="$target/${DESKTOP[$program]}/$program"
+    [ -f "$built" ] || {
+        echo "package-check: $built is not built: the package's desktop is made of the effect stage's programs" >&2
         exit 2
     }
-    tested[$program]="$(sha256sum "$target/release/$program" | cut -d' ' -f1)"
+    tested[$program]="$(sha256sum "$built" | cut -d' ' -f1)"
 done
 if ! timeout 10 bash -c 'exec 3<>/dev/tcp/deb.debian.org/80' 2>/dev/null; then
     echo "package-check: deb.debian.org is not reachable, and the machine is made from it" >&2
@@ -278,7 +280,7 @@ done
 # The desktop's programs, where an image takes them from: the effect
 # stage's, and the compositor where the configuration names it.
 desktop="$WORK/unpacked/usr/lib/atomos/desktop"
-for program in "${DESKTOP[@]}"; do
+for program in "${!DESKTOP[@]}"; do
     case "$program" in
         atomos-compositor) at="$desktop/usr/lib/atomos/$program" ;;
         *) at="$desktop/usr/bin/$program" ;;

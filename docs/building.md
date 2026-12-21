@@ -154,10 +154,9 @@ configured="$(release_build_config "$PWD")" && mapfile -t release_config <<<"$co
 packages=()
 while read -r package _; do packages+=(-p "$package"); done < <(release_programs "$PWD")
 while read -r package; do packages+=(-p "$package"); done < <(release_tools)
-while read -r package; do packages+=(-p "$package"); done < <(release_desktop_programs)
 cargo build --locked --release "${release_config[@]}" "${packages[@]}"
 release_manual "$PWD" "$PWD/target"
-release_desktop "$PWD/target"
+release_desktop "$PWD/target" "${release_config[@]}"
 ```
 
 `release_tools` names what a release is made with and never ships,
@@ -168,8 +167,14 @@ for every image with a desktop session, whose apps' Help opens it
 ([the desktop module](modules/desktop.md)), and the release step packs it.
 
 `release_desktop_programs` names the atomos Desktop's programs -- the
-compositor and every app of the kit -- built the same way;
-`release_desktop` gathers them with `atomos-xtask desktop build` into
+compositor and every app of the kit -- each with the cargo profile it is
+built with: the apps with `release`, the compositor with
+`release-compositor`, `release` that unwinds, so that a client whose
+request fails a handler is ended alone while every other client goes on
+(the program says so in its first line); a panic strategy is a profile's,
+never a package's, and every other program keeps `release`'s abort.
+`release_desktop` builds them with the flags it is given, then
+gathers them with `atomos-xtask desktop build` into
 `target/release/desktop`, a tree rooted as an image is: the compositor in
 `/usr/lib/atomos`, the apps in `/usr/bin`, each app's desktop entry with
 its translations merged in as `msgfmt --desktop` merges them, its message

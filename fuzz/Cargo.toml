@@ -151,8 +151,13 @@ atomos-graphics = { path = "../crates/atomos-graphics" }
 # compositor reads it (`check_shm_buffer`).
 atomos-wayland = { path = "../crates/atomos-wayland" }
 # The machine's keyboard layout and the theme's pointer image, as the
-# compositor reads them (`read_keyboard_layout`, `read_cursor`).
+# compositor reads them (`read_keyboard_layout`, `read_cursor`); and the
+# compositor's desktop, driven by a client's requests (`drive_compositor`).
 atomos-compositor = { path = "../crates/atomos-compositor" }
+# The display `drive_compositor` serves its client on, and the interfaces
+# it makes the client's requests of, the versions the compositor's own.
+wayland-protocols = { version = "0.32.13", default-features = false, features = ["server"] }
+wayland-server = "0.31.14"
 # A document's modelines and EditorConfig files, and the Text Editor's
 # session file, and the places a person names (`scan_modeline`,
 # `read_editorconfig`, `read_session`, `read_position`).
@@ -713,6 +718,10 @@ path = "targets/read_location_settings.rs"
 [[bin]]
 name = "read_location_offset"
 path = "targets/read_location_offset.rs"
+
+[[bin]]
+name = "drive_compositor"
+path = "targets/drive_compositor.rs"
 
 # The workspace's calloop, forked by one line of its manifest (decision 0112):
 # fuzz/ resolves its own graph, so it names the fork again.
