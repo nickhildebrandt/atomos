@@ -11,7 +11,12 @@
 //! `pipewiresink` in `provide` mode, a `Video/Source` node of the role
 //! `Camera`, as libcamera's and V4L2's nodes are. No session manager runs:
 //! the test links the Camera's stream to the camera itself
-//! ([`Daemon::link`]), as `WirePlumber` does for `target.object`.
+//! ([`Daemon::linking`]), as `WirePlumber` does for `target.object`.
+//!
+//! The runtime directory -- the daemon's socket, its configuration, its
+//! log -- is a shallow one ([`atomos_testkit::shallow`]), never under
+//! `CARGO_TARGET_TMPDIR`: at the coverage stage's depth the socket's path
+//! is longer than an address holds, and the daemon cannot bind it.
 
 use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
@@ -67,7 +72,11 @@ impl Daemon {
     /// A daemon started on a runtime directory of its own, its socket
     /// accepting.
     pub(crate) fn started() -> Self {
-        let directory = super::super::scratch("pw-");
+        // A shallow directory (CONTRIBUTING.md §5d rules 31 and 40): the
+        // daemon binds its socket by its path, which deep in a checkout's
+        // build directory is longer than a socket's address holds.
+        let directory = atomos_testkit::shallow::directory("camera-pipewire")
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
         let configuration = directory.path().join("pipewire.conf");
         std::fs::write(&configuration, CONFIGURATION)
             .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
