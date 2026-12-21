@@ -1592,8 +1592,10 @@ check_dependency_direction() {
         # The settings daemon of a person's session (decision 0215): the
         # buses it serves and calls over, the power service's Varlink, what
         # it says, its version, the poll(2) and timer it waits on, and
-        # ext-idle-notify-v1's generated client; nothing from the build side.
-        "atomos-settingsd: atomos-dbus atomos-journal atomos-syscall atomos-varlink atomos-version atomos-error atomos-syscall-process atomos-wayland-protocols"
+        # ext-idle-notify-v1's generated client; and Bluetooth, which it hosts
+        # for Settings and the shell (decision 0226); nothing from the build
+        # side.
+        "atomos-settingsd: atomos-dbus atomos-journal atomos-syscall atomos-varlink atomos-version atomos-error atomos-syscall-process atomos-wayland-protocols atomos-bluetooth"
         # The one permission model (decision 0274): a vocabulary, a table's
         # format and a decision, which the build and every mediator share;
         # the one reader of an app's unit, which a person's unit is not.
@@ -1802,6 +1804,14 @@ check_dependency_direction() {
         # runs on, and the journal's line a refusal is said in -- reached by
         # no crate but its program (M22.37).
         "atomos-bus: atomos-dbus atomos-syscall atomos-error atomos-syscall-process"
+        # Bluetooth as the desktop asks BlueZ for it (decision 0226): its
+        # objects followed and its pairing agent answered over atomos's own
+        # D-Bus client, served to Settings and the shell over Varlink by the
+        # settings daemon, which waits on its descriptors with poll(2), an
+        # error said whole, and the priority the journal hears it at; and who
+        # connected, named and placed in a unit of the person's manager by
+        # the one judge of a caller (decision 0216).
+        "atomos-bluetooth: atomos-dbus atomos-varlink atomos-syscall atomos-error atomos-journal atomos-peer"
         # The confinement of the desktop's helpers (decision 0139): the
         # launcher and the layers a helper lays itself, over the kernel's
         # interface, saying a layer it could not lay as the journal reads

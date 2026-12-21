@@ -299,6 +299,16 @@ pub const CLOCK_EXPOSURE: u32 = 32;
 /// systemd update moving a weight needs.
 pub const SUPPLICANT_EXPOSURE: u32 = 28;
 
+/// The ceiling for Bluetooth's daemon, `bluetoothd`, in tenths: Debian's
+/// unit scores 6.0 -- root, its capabilities bound to the two it keeps
+/// here, every address family, device and system call open; the drop-in
+/// brings it to 2.2 as root, with `CAP_NET_ADMIN` and
+/// `CAP_NET_BIND_SERVICE`, local, Bluetooth and kernel-cipher sockets, and
+/// `/dev/rfkill`, `/dev/uhid` and `/dev/uinput` (measurement 0161), and
+/// its own user (roadmap M22.104) to 2.0. 2.5 leaves the room a systemd
+/// update moving a weight needs.
+pub const BLUETOOTH_EXPOSURE: u32 = 25;
+
 /// The ceiling for the disks' watcher, `smartd`, in tenths: Debian's unit
 /// scores 9.4, root with everything root has; the drop-in brings it to 2.2 --
 /// root still, with the two capabilities asking a disk takes and the disks to
@@ -475,8 +485,8 @@ pub const RESEARCHED: &[Researched] = &[
     Researched {
         unit: "wpa_supplicant.service",
         page: "docs/modules/drivers.md",
-        checked: "2026-10-23",
-        until: "2027-04-24",
+        checked: "2026-12-21",
+        until: "2027-06-22",
     },
     Researched {
         unit: "unbound.service",
@@ -1299,10 +1309,13 @@ fn confinement(config: &Config) -> Vec<Expectation> {
             origin: Origin::defaulted("hardening"),
             check: confined_under(unit, ceiling),
         });
-        // smartd runs on real hardware alone, which its own claim knows; a
-        // service that runs once and ends is not running after, and what it
-        // did is its own claims' (`dns:threats/`, `ingress:`).
-        if unit == super::health::UNIT || once(unit) {
+        // smartd runs on real hardware alone, which its own claim knows, and
+        // bluetoothd only once a controller has appeared, which a machine
+        // without one never sees -- the acceptance test gives one a virtual
+        // controller and asks it running there; a service that runs once
+        // and ends is not running after, and what it did is its own claims'
+        // (`dns:threats/`, `ingress:`).
+        if unit == super::health::UNIT || unit == BLUETOOTH || once(unit) {
             continue;
         }
         out.push(Expectation {
@@ -1355,6 +1368,9 @@ fn running(unit: &str) -> Check {
 
 /// The keyring's unit, which runs where there is a vault.
 const KEYRING: &str = crate::schema::vault::KEYRING_UNIT;
+
+/// Bluetooth's daemon's unit, which runs where a controller is.
+const BLUETOOTH: &str = "bluetooth.service";
 
 /// The units held under a ceiling that run once and end: the fetcher of the
 /// threat feeds, started by its timer, and its loaders, the resolver's and
@@ -1456,6 +1472,14 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
         .any(|driver| driver.value == crate::schema::hardware::Hardware::Wifi)
     {
         daemons.push(("wpa_supplicant.service".to_owned(), SUPPLICANT_EXPOSURE));
+    }
+    // And Bluetooth's daemon, which starts when a controller appears.
+    if config
+        .hardware
+        .iter()
+        .any(|driver| driver.value == crate::schema::hardware::Hardware::Bluetooth)
+    {
+        daemons.push((BLUETOOTH.to_owned(), BLUETOOTH_EXPOSURE));
     }
     // The resolver, wherever the machine runs one: for the networks it
     // serves, or to ask what its `dns` block names (Q-053).

@@ -16,6 +16,9 @@ afl = "0.18.2"
 # tar and ZIP, read as everything of atomos's reads them (`read_tar`,
 # `read_zip`, and OSV's archive in `read_vulnerability_feeds`).
 atomos-archive = { path = "../crates/atomos-archive" }
+# BlueZ's objects followed as Settings follows them
+# (`follow_bluez_objects`, decision 0226).
+atomos-bluetooth = { path = "../crates/atomos-bluetooth" }
 # The velocity brake's ledger, approvals, limits and clock readings
 # (`read_brake_ledger`, `read_brake_approval`, `read_brake_limits`,
 # `read_brake_clock`).
@@ -1263,6 +1266,10 @@ path = "targets/read_forecasts_state.rs"
 [[bin]]
 name = "read_system_calls"
 path = "targets/read_system_calls.rs"
+
+[[bin]]
+name = "follow_bluez_objects"
+path = "targets/follow_bluez_objects.rs"
 
 [[bin]]
 name = "analyse_graph"
