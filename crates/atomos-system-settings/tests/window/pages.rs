@@ -777,7 +777,7 @@ fn system() {
 fn waiting() {
     let directory = scratch("sources-");
     let window = window_on(nowhere(directory.path()));
-    for panel in [Panel::Wifi, Panel::Bluetooth, Panel::Displays] {
+    for panel in [Panel::Wifi, Panel::Displays] {
         let page = fed(&window, panel);
         assert!(
             texts(&page)
@@ -786,7 +786,7 @@ fn waiting() {
             "{panel:?}"
         );
     }
-    window.show_panel(Panel::Bluetooth);
+    window.show_panel(Panel::Displays);
     drawn_and_named(&window, "waiting");
     window.destroy();
 }

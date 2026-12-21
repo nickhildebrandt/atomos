@@ -343,6 +343,32 @@ msgstr "_Nome"
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
+msgid "No Bluetooth Found"
+msgstr "Bluetooth não encontrado"
+
+msgid "Plug in a dongle to use Bluetooth"
+msgstr "Inserir um periférico \"dongle\" para utilizar o Bluetooth"
+
+msgid "Bluetooth Turned Off"
+msgstr "Bluetooth desativado"
+
+msgid "Turn on to connect devices"
+msgstr ""
+
+msgid "Devices"
+msgstr "Dispositivos"
+
+msgid "Searching for devices…"
+msgstr ""
+
+msgctxt "Bluetooth device"
+msgid "Disconnected"
+msgstr ""
+
+msgctxt "Bluetooth device"
+msgid "Not Set Up"
+msgstr ""
+
 msgid "This setting is not available yet."
 msgstr ""
 

@@ -333,9 +333,9 @@ impl Panel {
     pub const fn availability(self) -> Availability {
         match self {
             Self::Wifi => Availability::Waits("M22.77"),
-            Self::Bluetooth => Availability::Waits("M22.20"),
             Self::Displays => Availability::Waits("M22.76"),
             Self::Network
+            | Self::Bluetooth
             | Self::Sound
             | Self::Users
             | Self::Power
@@ -446,11 +446,7 @@ mod tests {
             .collect();
         assert_eq!(
             waiting,
-            [
-                (Panel::Wifi, "M22.77"),
-                (Panel::Bluetooth, "M22.20"),
-                (Panel::Displays, "M22.76"),
-            ]
+            [(Panel::Wifi, "M22.77"), (Panel::Displays, "M22.76"),]
         );
     }
 
@@ -487,7 +483,8 @@ mod tests {
 
     #[test]
     fn the_next_served_panel_passes_the_waiting_ones_and_the_subpages() {
-        assert_eq!(Panel::Network.next_served(), Some(Panel::Sound));
+        assert_eq!(Panel::Network.next_served(), Some(Panel::Bluetooth));
+        assert_eq!(Panel::Bluetooth.next_served(), Some(Panel::Sound));
         assert_eq!(Panel::Sound.next_served(), Some(Panel::Power));
         assert_eq!(Panel::Power.next_served(), Some(Panel::Keyboard));
         assert_eq!(Panel::Keyboard.next_served(), Some(Panel::System));

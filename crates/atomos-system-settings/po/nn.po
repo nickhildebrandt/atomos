@@ -346,6 +346,32 @@ msgstr "_Namn"
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
+msgid "No Bluetooth Found"
+msgstr "Fann ikkje blåtann"
+
+msgid "Plug in a dongle to use Bluetooth"
+msgstr "Set inn ein dongel for å bruke blåtann"
+
+msgid "Bluetooth Turned Off"
+msgstr "Blåtann er slått av"
+
+msgid "Turn on to connect devices"
+msgstr ""
+
+msgid "Devices"
+msgstr "Einingar"
+
+msgid "Searching for devices…"
+msgstr ""
+
+msgctxt "Bluetooth device"
+msgid "Disconnected"
+msgstr ""
+
+msgctxt "Bluetooth device"
+msgid "Not Set Up"
+msgstr ""
+
 msgid "This setting is not available yet."
 msgstr ""
 

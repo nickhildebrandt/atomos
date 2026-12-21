@@ -236,6 +236,11 @@ pub fn row(item: &glib::Object) -> gtk::Widget {
             ));
             row.add_suffix(&group);
         }
+        "switch" => {
+            let switch = switch(item);
+            row.add_suffix(&switch);
+            row.set_activatable_widget(Some(&switch));
+        }
         "link" => {
             row.set_activatable(true);
             row.set_action_name(Some(&text("action")));
@@ -260,6 +265,36 @@ pub fn row(item: &glib::Object) -> gtk::Widget {
         _ => row.add_suffix(&value_label(item)),
     }
     row.upcast()
+}
+
+/// A switch, `AdwSwitchRow`'s at the row's end: on as the item's `active`
+/// says. Switched by a person, it activates the item's action with
+/// `(target, on)`, which asks the service; the item's `active` then
+/// follows the service's word, and moves the switch back where the service
+/// did not take it.
+fn switch(item: &glib::Object) -> gtk::Switch {
+    let switch = gtk::Switch::builder().valign(gtk::Align::Center).build();
+    item.bind_property("active", &switch, "active")
+        .transform_to(|_, active: String| Some(active == "true"))
+        .sync_create()
+        .build();
+    let (action, target) = (
+        item.property::<String>("action"),
+        item.property::<String>("target"),
+    );
+    switch.connect_state_set(glib::clone!(
+        #[weak]
+        item,
+        #[upgrade_or]
+        glib::Propagation::Proceed,
+        move |switch, on| {
+            if (item.property::<String>("active") == "true") != on {
+                let _ = switch.activate_action(&action, Some(&(target.clone(), on).to_variant()));
+            }
+            glib::Propagation::Proceed
+        }
+    ));
+    switch
 }
 
 /// A person's picture, `AdwAvatar` as upstream's user page has it: the

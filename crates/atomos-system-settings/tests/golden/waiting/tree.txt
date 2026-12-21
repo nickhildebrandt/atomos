@@ -98,7 +98,7 @@ Window AtomosSystemSettingsWindow
                                       Group AdwClamp
                                         Generic GtkBox
                                           Presentation GtkImage
-                                          Label GtkLabel "Bluetooth" [named]
+                                          Label GtkLabel "Displays" [named]
                                           Label GtkLabel "This setting is not available yet." [named]
                           Group GtkRevealer
                             Generic GtkWindowHandle
@@ -108,7 +108,7 @@ Window AtomosSystemSettingsWindow
                                     Generic GtkCenterBox
                                       Generic AdwGizmo
                                       Generic AdwBin
-                                        Label GtkLabel "Bluetooth" [named]
+                                        Label GtkLabel "Displays" [named]
                                       Generic AdwGizmo
                                         Generic GtkBox
                                           Group GtkWindowControls
@@ -121,4 +121,3 @@ Window AtomosSystemSettingsWindow
                           Group GtkRevealer
                             Generic GtkWindowHandle
                               Generic GtkBox
-                  TabPanel AdwViewStackPage

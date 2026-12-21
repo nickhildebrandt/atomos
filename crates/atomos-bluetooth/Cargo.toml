@@ -1,0 +1,42 @@
+[package]
+name = "atomos-bluetooth"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Bluetooth as the atomos Desktop asks BlueZ for it: adapters and devices read from BlueZ's objects on the system bus and kept current, a radio switched, a machine made discoverable for a bounded time, devices found, paired only with the person's consent, connected and forgotten, over atomos-dbus, and served to Settings and the shell over Varlink"
+
+[dependencies]
+# BlueZ's objects asked and followed, and the pairing agent answered, over
+# atomos's own synchronous client (decision 0150).
+atomos-dbus = { workspace = true }
+# An error said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# What the journal is to hear of the service's connections, by its
+# priority.
+atomos-journal = { workspace = true }
+# Who connected, named by the kernel, and the unit of the person's service
+# manager its process runs in: Settings' alone may pair (decision 0216).
+atomos-peer = { workspace = true }
+# The descriptors the service waits on, by poll(2)'s flags.
+atomos-syscall = { workspace = true }
+# The service Settings and the shell call, as the Network Manager's model
+# is called (decisions 0136, 0226): a Varlink message is a JSON object.
+atomos-varlink = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The timeouts a test waits by (§5d rule 35), a bus of a test's own, and
+# the test binary run again with a lower descriptor limit.
+atomos-testkit = { workspace = true }
+# The model held to any shape of what BlueZ may say (M0.17).
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052): the socket a test's service binds.
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

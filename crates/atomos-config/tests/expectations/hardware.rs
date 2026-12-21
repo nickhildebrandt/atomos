@@ -54,7 +54,7 @@ fn every_hardware_category_claims_that_its_own_keystone_package_is_installed() {
     // nothing would be caught by the machine rather than by a reader.
     let expectations = claims_on(
         "sites:\n  - name: here\n    timezone: Europe/Vienna\n",
-        "hardware: [wifi, intel_graphics, nvidia_graphics, amd_graphics, audio]\n",
+        "hardware: [wifi, intel_graphics, nvidia_graphics, amd_graphics, audio, bluetooth]\n",
     );
 
     let claimed = |id: &str| {
@@ -81,6 +81,7 @@ fn every_hardware_category_claims_that_its_own_keystone_package_is_installed() {
         ),
         ("hardware:audio/installed", "alsa-ucm-conf"),
         ("hardware:wifi/installed", "wpasupplicant"),
+        ("hardware:bluetooth/installed", "bluez"),
     ] {
         // The package's paragraph in the image's list, by its name whole.
         assert_eq!(claimed(id), format!("Package: {expected}\n"), "for {id}");
@@ -216,5 +217,109 @@ fn a_wireless_card_claims_that_a_member_of_netdev_may_not_call_its_supplicant() 
                     dbus.service"
                 .to_owned(),
         }
+    );
+}
+
+// --- Bluetooth's codecs ------------------------------------------------------
+
+/// Where PipeWire's Bluetooth plugin lays its codecs' modules on an image.
+const MODULES: &str = "/usr/lib/x86_64-linux-gnu/spa-0.2/bluez5";
+
+#[test]
+fn bluetooth_with_a_sound_server_claims_the_codecs_debian_builds_and_no_aac() {
+    // ME-14 and DQ-21, asked of the plugin's modules as the machine lays
+    // them: SBC, aptX, LDAC, LC3 and Opus each a file, broken by the
+    // daemon's moving it aside; and AAC, whose encoder Debian does not
+    // build, not among them -- asked of the filesystem and of `ls`.
+    use atomos_config::expectations::{Breaker, PathKind, Why};
+
+    let claims = claims("hardware: [bluetooth, audio]\n");
+    for codec in ["sbc", "aptx", "ldac", "lc3", "opus"] {
+        let id = format!("hardware:bluetooth/codec-{codec}");
+        let claim = claims
+            .iter()
+            .find(|expectation| expectation.id == id)
+            .unwrap_or_else(|| panic!("{id} is claimed"));
+        assert_eq!(
+            claim.check,
+            Check::PathIs {
+                path: format!("{MODULES}/libspa-codec-bluez5-{codec}.so"),
+                kind: PathKind::File,
+            },
+            "{id}"
+        );
+        assert_eq!(claim.breaker, Breaker::OfItsKind, "{id}");
+    }
+    let aac = claims
+        .iter()
+        .find(|expectation| expectation.id == "hardware:bluetooth/no-aac")
+        .expect("AAC's absence is claimed");
+    assert_eq!(
+        aac.check,
+        Check::CommandOutputExcludes {
+            argv: vec!["ls".to_owned(), MODULES.to_owned()],
+            needle: "libspa-codec-bluez5-aac.so".to_owned(),
+        }
+    );
+    assert!(
+        matches!(aac.breaker, Breaker::Unbreakable(Why::TurnedRound, _)),
+        "{:?}",
+        aac.breaker
+    );
+}
+
+#[test]
+fn bluetooth_without_a_sound_server_claims_no_codecs() {
+    // A keyboard and a mouse need no codec: the plugin comes with a sound
+    // server, and so does its claim.
+    let claims = claims("hardware: [bluetooth]\n");
+    assert!(
+        claims
+            .iter()
+            .any(|expectation| expectation.id == "hardware:bluetooth/installed")
+    );
+    assert!(!claims.iter().any(
+        |expectation| expectation.id.starts_with("hardware:bluetooth/codec")
+            || expectation.id == "hardware:bluetooth/no-aac"
+    ));
+}
+
+#[test]
+fn bluetooth_s_daemon_is_measured_but_not_claimed_running() {
+    // It starts when a controller appears, which a machine under test without
+    // one never sees: held under its ceiling, as systemd measures a unit that
+    // is not running too, and asked running by the acceptance test that gives
+    // it a virtual controller.
+    let with = claims("hardware: [bluetooth]\n");
+    let measured = with
+        .iter()
+        .find(|expectation| expectation.id == "hardening:confined/bluetooth.service")
+        .expect("measured");
+    assert_eq!(
+        measured.check,
+        Check::CommandSucceeds {
+            argv: [
+                "systemd-analyze",
+                "security",
+                &format!(
+                    "--threshold={}",
+                    atomos_config::expectations::BLUETOOTH_EXPOSURE
+                ),
+                "bluetooth.service",
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+        }
+    );
+    assert!(
+        !with
+            .iter()
+            .any(|expectation| expectation.id == "hardening:running/bluetooth.service")
+    );
+    assert!(
+        !claims("")
+            .iter()
+            .any(|expectation| expectation.id.ends_with("/bluetooth.service")),
+        "and nothing of it without Bluetooth"
     );
 }

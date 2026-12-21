@@ -346,6 +346,16 @@ pub const REALTIME_UNIT: &str = "atomos-realtime.service";
 /// a systemd update moving a weight needs, as the other ceilings do.
 pub const REALTIME_EXPOSURE: u32 = 15;
 
+/// The ceiling for Bluetooth's daemon, `bluetoothd`, in tenths: Debian's
+/// unit scores 6.0 -- root, its capabilities bound to the two it keeps
+/// here, every address family, device and system call open; the drop-in
+/// brings it to 2.2 as root, with `CAP_NET_ADMIN` and
+/// `CAP_NET_BIND_SERVICE`, local, Bluetooth and kernel-cipher sockets, and
+/// `/dev/rfkill`, `/dev/uhid` and `/dev/uinput` (measurement 0161), and
+/// its own user (roadmap M22.104) to 2.0. 2.5 leaves the room a systemd
+/// update moving a weight needs.
+pub const BLUETOOTH_EXPOSURE: u32 = 25;
+
 /// The ceiling for the disks' watcher, `smartd`, in tenths: Debian's unit
 /// scores 9.4, root with everything root has; the drop-in brings it to 2.2 --
 /// root still, with the two capabilities asking a disk takes and the disks to
@@ -1336,15 +1346,18 @@ fn confinement(config: &Config) -> Vec<Expectation> {
             origin: Origin::defaulted("hardening"),
             check: confined_under(unit, ceiling),
         });
-        // smartd runs on real hardware alone, which its own claim knows; a
-        // service that runs once and ends is not running after, and what it
-        // did is its own claims' (`dns:threats/`, `ingress:`); the grant of
-        // realtime scheduling is started by the bus for its name's first
-        // call, whenever that comes, and serves the calls its own tests
-        // make; the time service's steerer starts once a boot, by its
-        // socket, which a stop would end for the boot -- whether it runs is
-        // `time:steerer_alone`'s.
+        // smartd runs on real hardware alone, which its own claim knows, and
+        // bluetoothd only once a controller has appeared, which a machine
+        // without one never sees -- the acceptance test gives one a virtual
+        // controller and asks it running there; a service that runs once
+        // and ends is not running after, and what it did is its own claims'
+        // (`dns:threats/`, `ingress:`); the grant of realtime scheduling is
+        // started by the bus for its name's first call, whenever that comes,
+        // and serves the calls its own tests make; the time service's
+        // steerer starts once a boot, by its socket, which a stop would end
+        // for the boot -- whether it runs is `time:steerer_alone`'s.
         if unit == super::health::UNIT
+            || unit == BLUETOOTH
             || unit == REALTIME_UNIT
             || once(unit)
             || unit == crate::schema::time::STEERER_UNIT
@@ -1401,6 +1414,9 @@ fn running(unit: &str) -> Check {
 
 /// The keyring's unit, which runs where there is a vault.
 const KEYRING: &str = crate::schema::vault::KEYRING_UNIT;
+
+/// Bluetooth's daemon's unit, which runs where a controller is.
+const BLUETOOTH: &str = "bluetooth.service";
 
 /// The units held under a ceiling that run once and end: the fetcher of the
 /// threat feeds, started by its timer, and its loaders, the resolver's and
@@ -1528,6 +1544,14 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
         .any(|driver| driver.value == crate::schema::hardware::Hardware::Wifi)
     {
         daemons.push(("wpa_supplicant.service".to_owned(), SUPPLICANT_EXPOSURE));
+    }
+    // And Bluetooth's daemon, which starts when a controller appears.
+    if config
+        .hardware
+        .iter()
+        .any(|driver| driver.value == crate::schema::hardware::Hardware::Bluetooth)
+    {
+        daemons.push((BLUETOOTH.to_owned(), BLUETOOTH_EXPOSURE));
     }
     // The resolver, wherever the machine runs one: for the networks it
     // serves, or to ask what its `dns` block names (Q-053).

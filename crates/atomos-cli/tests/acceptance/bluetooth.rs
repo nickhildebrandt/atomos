@@ -1,0 +1,832 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Bluetooth on a machine that has it (roadmap M22.20): the machine's own
+//! BlueZ, confined and under atomos's pairing policy, driving two virtual
+//! controllers the test gives it -- the kernel's `hci_vhci` with BlueZ's
+//! emulator, `btvirt`, a package of the test's own and never the product's.
+//! Its one boot is tested here, beside what it is made of, as the alarms'
+//! is: `qemu.rs` is at its length (§5d rule 10).
+
+#![expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+
+use std::io::{Read, Write};
+use std::os::unix::net::UnixListener;
+use std::path::Path;
+use std::process::Stdio;
+use std::time::{Duration, Instant};
+
+use atomos_bluetooth::agent::{Answer, Question};
+use atomos_bluetooth::client::{Bluetooth, Event};
+use atomos_bluetooth::model::Adapter;
+use atomos_qemu::machine;
+use atomos_testkit::qemu::{Machine, workspace};
+use atomos_testkit::timeout::Timeout;
+
+use super::login::{a_machine_of_its_project_to_log_in_to, logged_in_as};
+
+/// The machine's file in its project, as the login's fixture names it.
+const MACHINE: &str = "bounded.atomos.yaml";
+
+/// What the test adds to the machine: Bluetooth, a sound server for its
+/// headsets, and BlueZ's emulator, which only the test runs.
+const BLUETOOTH: &str =
+    "\nhardware: [bluetooth, audio]\npackages: [bluez-test-tools, wpasupplicant]\n";
+
+/// And the acknowledgement of what a machine with no pool loses at every
+/// start, its bonds among it (decision 0094): a test machine pairs nothing
+/// it keeps.
+const IN_MEMORY: &str = "acknowledge:\n  - warning: state-in-memory\n    because: a test machine, \
+                         started for its claims and thrown away with all it paired\n";
+
+/// The virtual controllers stood up and BlueZ waited for: `hci_vhci`
+/// loaded, `btvirt -l2` started as a unit of its own -- it outlives the
+/// login -- and the first controller powered on the bus, as `AutoEnable`
+/// has it.
+const STOOD_UP: &str = "\
+set -e
+modprobe hci_vhci
+systemd-run --unit=atomos-test-btvirt --collect /usr/bin/btvirt -l2
+for _ in $(seq 120); do
+  busctl get-property org.bluez /org/bluez/hci1 org.bluez.Adapter1 Powered 2>/dev/null \
+    | grep -qx 'b true' && break
+  sleep 0.5
+done
+echo controllers: $(ls /sys/class/bluetooth)
+";
+
+/// Whether `bluetoothd`'s user reaches a service that trusts its bus
+/// policy alone -- Debian's `wpa_supplicant`, whose policy lets root and
+/// `netdev` in and denies everyone else --: root's call answered, the
+/// user's refused, and the same call answered once the deny atomos's
+/// policy ends with is taken out, as a copy laid over it and the bus told
+/// to read its policy again. The last step: the machine keeps the copy.
+const SUPPLICANT: &str = "\
+policy=/etc/dbus-1/system.d/atomos-bluetoothd.conf
+asked='busctl get-property fi.w1.wpa_supplicant1 /fi/w1/wpa_supplicant1 fi.w1.wpa_supplicant1 DebugLevel'
+echo as-root: $($asked 2>&1)
+echo as-bluetoothd: $(runuser -u atomos-bluetoothd -- $asked 2>&1)
+sed '/fi.w1.wpa_supplicant1/d' $policy > /run/atomos-test-policy
+mount --bind /run/atomos-test-policy $policy
+busctl call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus ReloadConfig
+echo without-the-deny: $(runuser -u atomos-bluetoothd -- $asked 2>&1)
+";
+
+/// What the machine is asked once BlueZ drives the controllers, each answer
+/// on a line of its own the test reads back.
+const ASKED: &str = "\
+echo active: $(systemctl show -P ActiveState bluetooth.service)
+echo drop-ins: $(systemctl show -P DropInPaths bluetooth.service)
+daemon=/proc/$(systemctl show -P MainPID bluetooth.service)
+echo user: $(stat -c '%U' $daemon)
+echo capabilities: $(sed -n 's/^CapEff:\\s*//p' $daemon/status) $(sed -n 's/^CapAmb:\\s*//p' $daemon/status)
+echo threads: $(sed -n 's/^Threads:\\s*//p' $daemon/status) of $(awk '/^Max processes/ {print $3}' $daemon/limits)
+echo bonds: $(stat -c '%U %G %a' /var/lib/bluetooth)
+for node in /dev/uhid /dev/uinput /dev/rfkill; do echo node $node: $(stat -c '%G %a' $node); done
+systemd-analyze security --threshold=THRESHOLD bluetooth.service >/run/atomos-test-exposure 2>&1
+echo under-the-ceiling: $?
+grep 'Overall exposure level' /run/atomos-test-exposure
+for hci in hci0 hci1; do
+  for property in Powered Discoverable Pairable DiscoverableTimeout Name Alias Class; do
+    echo $hci $property: $(busctl get-property org.bluez /org/bluez/$hci org.bluez.Adapter1 $property)
+  done
+done
+btmgmt --index 0 info | sed -n 's/^\\s*current settings: /current settings: /p'
+btmgmt --index 0 info | sed -n 's/^\\s*supported settings: /supported settings: /p'
+echo journal:
+journalctl -b --no-pager -o short-monotonic -u bluetooth.service -u atomos-test-btvirt.service
+echo kernel:
+journalctl -b -k --no-pager -o short-monotonic --grep='Bluetooth|audit|apparmor|seccomp' || true
+";
+
+/// Whether the first controller is bondable, and what BlueZ says of its
+/// `Pairable`, at each turn of one `bluetoothctl`'s agent: with none, as
+/// `bluetoothctl` starts -- it registers an agent of its own at its start
+/// --, with that agent taken off, with one registered and not the default,
+/// with it the default, and after the program ended. Each look follows
+/// `bluetoothctl`'s answer, read from what it wrote, its colours taken out;
+/// the commands go through a pipe of its own, held open meanwhile.
+const AGENTS: &str = "\
+out=/run/atomos-test-agent.out
+setting() { btmgmt --index 0 info | sed -n 's/^\\s*current settings: //p'; }
+look() {
+  sleep 1
+  echo \"$1: settings: $(setting)| pairable: $(busctl get-property org.bluez /org/bluez/hci0 \\
+    org.bluez.Adapter1 Pairable)\"
+}
+said() {
+  for _ in $(seq 80); do
+    [ \"$(sed 's/\\x1b\\[[0-9;]*m//g' $out | grep -c \"$1\")\" -ge \"$2\" ] && return 0
+    sleep 0.25
+  done
+  echo \"bluetoothctl never said, $2 times: $1\"
+}
+look none
+mkfifo /run/atomos-test-agent.in
+systemd-run --quiet --unit=atomos-test-agent --collect \\
+  sh -c \"bluetoothctl < /run/atomos-test-agent.in > $out 2>&1\"
+exec 3> /run/atomos-test-agent.in
+said 'Agent registered' 1
+look started
+echo 'agent off' >&3
+said 'Agent unregistered' 1
+look off
+echo 'agent KeyboardDisplay' >&3
+said 'Agent registered' 2
+look registered
+echo 'default-agent' >&3
+said 'Default agent request successful' 1
+look default
+exec 3>&-
+systemctl stop atomos-test-agent
+look ended
+echo bluetoothctl-said:
+sed 's/\\x1b\\[[0-9;]*m//g; s/\\r//g' $out
+echo daemon-journal:
+journalctl -b --no-pager -o short-monotonic -u bluetooth.service --since=-2min
+";
+
+/// A pairing by Just Works under `SecureConnections = on`: the first
+/// controller pairs the second, which stands for a headset -- no input, no
+/// output -- made visible for it. One `bluetoothctl` with one agent of no
+/// input and no output, the default, answers both sides: the one that pairs
+/// asks nothing, the other is asked to accept, and is told yes. Then what
+/// the first controller knows of the second, and what BlueZ keeps of it.
+const PAIRED: &str = "\
+out=/run/atomos-test-pair.out
+clean() { sed 's/\\x1b\\[[0-9;]*m//g; s/\\r//g' $out; }
+said() {
+  for _ in $(seq 120); do
+    [ \"$(clean | grep -c \"$1\")\" -ge \"$2\" ] && return 0
+    sleep 0.25
+  done
+  echo \"bluetoothctl never said, $2 times: $1\"
+}
+address() { btmgmt --index $1 info | sed -n 's/^\\s*addr \\([0-9A-F:]*\\) .*/\\1/p'; }
+first=$(address 0)
+second=$(address 1)
+echo addresses: $first $second
+mkfifo /run/atomos-test-pair.in
+systemd-run --quiet --unit=atomos-test-pair --collect \\
+  sh -c \"bluetoothctl < /run/atomos-test-pair.in > $out 2>&1\"
+exec 4> /run/atomos-test-pair.in
+said 'Agent registered' 1
+echo 'agent off' >&4
+said 'Agent unregistered' 1
+echo 'agent NoInputNoOutput' >&4
+said 'Agent registered' 2
+echo 'default-agent' >&4
+said 'Default agent request successful' 1
+echo \"select $second\" >&4
+echo 'discoverable on' >&4
+said 'Changing discoverable on succeeded' 1
+echo \"select $first\" >&4
+echo 'scan on' >&4
+said \"Device $second\" 1
+echo 'scan off' >&4
+echo \"pair $second\" >&4
+answered=0
+for _ in $(seq 120); do
+  asked=$(clean | grep -c '(yes/no)')
+  while [ $answered -lt $asked ]; do echo yes >&4; answered=$((answered + 1)); done
+  clean | grep -q 'Pairing successful\\|Failed to pair' && break
+  sleep 0.25
+done
+echo \"info $second\" >&4
+said 'Paired: ' 1
+sleep 1
+echo \"select $second\" >&4
+echo 'discoverable off' >&4
+sleep 1
+exec 4>&-
+for _ in $(seq 40); do systemctl -q is-active atomos-test-pair || break; sleep 0.25; done
+echo bluetoothctl-said:
+clean
+echo kept:
+find /var/lib/bluetooth -mindepth 2 -maxdepth 3 | sort
+echo daemon-journal:
+journalctl -b --no-pager -o short-monotonic -u bluetooth.service --since=-2min
+";
+
+/// What [`PAIRED`] said on the machine: every line.
+pub(crate) fn asked_to_pair(port: u16, root: &Path) -> String {
+    let (_, answered) = logged_in_as("root", port, root, PAIRED);
+    println!("{answered}");
+    answered
+}
+
+/// What [`AGENTS`] said on the machine: every line.
+pub(crate) fn asked_with_agents(port: u16, root: &Path) -> String {
+    let (_, answered) = logged_in_as("root", port, root, AGENTS);
+    println!("{answered}");
+    answered
+}
+
+/// A machine of the login's fixture with Bluetooth, booted with `memory`,
+/// once every claim it makes held: the machine, its SSH port, root's key
+/// and `ada`'s.
+pub(crate) fn a_machine_with_bluetooth(
+    at: &Path,
+) -> (Machine, u16, std::path::PathBuf, std::path::PathBuf) {
+    let (machine, port, ada) =
+        a_machine_of_its_project_to_log_in_to(at, machine::mebibytes(2048), |at| {
+            let file = at.join(MACHINE);
+            let mut text = std::fs::read_to_string(&file)
+                .expect("the machine's file")
+                .replacen("acknowledge:\n", IN_MEMORY, 1);
+            text.push_str(BLUETOOTH);
+            std::fs::write(&file, text).expect("the machine's file, written");
+        });
+    (machine, port, at.join("keys/ssh-root"), ada)
+}
+
+/// What root's script said on the machine, the controllers stood up first:
+/// every line, as the machine said it.
+pub(crate) fn asked_with_controllers(port: u16, root: &Path) -> String {
+    let (stood, said) = logged_in_as("root", port, root, STOOD_UP);
+    assert!(stood, "the virtual controllers did not come up:\n{said}");
+    println!("{said}");
+    assert!(
+        said.contains("controllers: hci0 hci1"),
+        "two controllers on the kernel's vhci:\n{said}"
+    );
+    let script = ASKED.replace(
+        "THRESHOLD",
+        &atomos_config::expectations::BLUETOOTH_EXPOSURE.to_string(),
+    );
+    let (_, answered) = logged_in_as("root", port, root, &script);
+    println!("{answered}");
+    answered
+}
+
+/// That `answered` holds the line `line` whole.
+pub(crate) fn says(answered: &str, line: &str) {
+    assert!(
+        answered.lines().any(|said| said.trim_end() == line),
+        "{line:?} was not said:\n{answered}"
+    );
+}
+
+/// The words of the line of `answered` that starts with `start`.
+pub(crate) fn words_after<'a>(answered: &'a str, start: &str) -> Vec<&'a str> {
+    answered
+        .lines()
+        .find_map(|line| line.strip_prefix(start))
+        .unwrap_or_else(|| panic!("no {start:?} line:\n{answered}"))
+        .split_whitespace()
+        .collect()
+}
+
+/// What the service's journal and the kernel's say that a confinement would
+/// make: a refused call, family, device, capability or write.
+pub(crate) const REFUSALS: [&str; 7] = [
+    "Operation not permitted",
+    "Permission denied",
+    "Read-only file system",
+    "Address family not supported",
+    "Bad system call",
+    "SECCOMP",
+    "code=killed",
+];
+
+/// What [`asked_with_agents`] said, held to `AlwaysPairable = false`: the
+/// controller bondable exactly while an agent is registered -- any agent,
+/// the default or not (measurement 0161) -- so that it takes a bond only
+/// while the person pairs.
+pub(crate) fn bondable_while_an_agent_is_registered(agents: &str) {
+    let bondable =
+        |stage: &str| words_after(agents, &format!("{stage}: settings:")).contains(&"bondable");
+    let pairable = |stage: &str| {
+        agents
+            .lines()
+            .find(|line| line.starts_with(&format!("{stage}: ")))
+            .unwrap_or_else(|| panic!("no {stage} line:\n{agents}"))
+            .ends_with("pairable: b true")
+    };
+    for (stage, registered) in [
+        ("none", false),
+        ("started", true),
+        ("off", false),
+        ("registered", true),
+        ("default", true),
+        ("ended", false),
+    ] {
+        assert_eq!(bondable(stage), registered, "bondable {stage}:\n{agents}");
+        assert_eq!(pairable(stage), registered, "pairable {stage}:\n{agents}");
+    }
+    assert!(!agents.contains("never said"), "{agents}");
+}
+
+/// What [`asked_to_pair`] said: a device of no input and no output -- a
+/// headset -- paired by Just Works under `SecureConnections = on`, by the
+/// link key of type 0x07, an unauthenticated combination key from P-256;
+/// and kept, each controller's record of the other under the kept place.
+pub(crate) fn a_headset_paired_and_kept(paired: &str) {
+    assert!(!paired.contains("never said"), "{paired}");
+    assert!(paired.contains("Pairing successful"), "{paired}");
+    assert!(
+        paired.lines().any(|line| line.trim() == "Paired: yes"),
+        "{paired}"
+    );
+    assert!(
+        paired
+            .lines()
+            .any(|line| line.contains("new_link_key") && line.contains("type 0x07")),
+        "{paired}"
+    );
+    let kept: Vec<(&str, &str)> = paired
+        .split_once("kept:")
+        .and_then(|(_, rest)| rest.split_once("daemon-journal:"))
+        .map_or_else(|| panic!("no kept files:\n{paired}"), |(kept, _)| kept)
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("/var/lib/bluetooth/"))
+        .filter_map(|line| line.strip_suffix("/info"))
+        .filter_map(|line| line.split_once('/'))
+        .collect();
+    assert_eq!(kept.len(), 2, "{paired}");
+    for (adapter, peer) in &kept {
+        assert!(
+            adapter != peer && kept.contains(&(*peer, *adapter)),
+            "{paired}"
+        );
+    }
+}
+
+/// The daemon's journal in what a `phase` said, refused nothing: while
+/// agents came and went, and while a pair bonded -- when the daemon's key
+/// storage and its `AF_ALG` sockets do their work.
+pub(crate) fn nothing_refused(phase: &str, said: &str) {
+    let (_, daemon) = said
+        .split_once("daemon-journal:")
+        .unwrap_or_else(|| panic!("no daemon journal in the {phase}:\n{said}"));
+    for refusal in REFUSALS {
+        assert!(!daemon.contains(refusal), "{phase}: {refusal}:\n{daemon}");
+    }
+}
+
+/// The second controller, standing for a phone, asked to pair with the
+/// first, which the test's client has made visible: one `bluetoothctl` on
+/// the second controller with an agent of `CAPABILITY`, not the default --
+/// the client's agent is, and answers for the first --, any bond of the
+/// two removed first, the first found by a search and paired, every
+/// question of its own answered yes. Then what it said.
+const PHONE: &str = "\
+out=/run/atomos-test-phone.out
+clean() { sed 's/\\x1b\\[[0-9;]*m//g; s/\\r//g' $out; }
+said() {
+  for _ in $(seq 120); do
+    [ \"$(clean | grep -c \"$1\")\" -ge \"$2\" ] && return 0
+    sleep 0.25
+  done
+  echo \"bluetoothctl never said, $2 times: $1\"
+}
+address() { btmgmt --index $1 info | sed -n 's/^\\s*addr \\([0-9A-F:]*\\) .*/\\1/p'; }
+machine=$(address 0)
+phone=$(address 1)
+rm -f /run/atomos-test-phone.in $out
+mkfifo /run/atomos-test-phone.in
+systemd-run --quiet --unit=atomos-test-phone --collect \\
+  sh -c \"bluetoothctl < /run/atomos-test-phone.in > $out 2>&1\"
+exec 4> /run/atomos-test-phone.in
+said 'Agent registered' 1
+echo 'agent off' >&4
+said 'Agent unregistered' 1
+echo 'agent CAPABILITY' >&4
+said 'Agent registered' 2
+echo \"select $phone\" >&4
+echo \"remove $machine\" >&4
+sleep 1
+echo 'scan on' >&4
+said \"NEW] Device $machine\" 1
+echo 'scan off' >&4
+echo \"pair $machine\" >&4
+answered=0
+for _ in $(seq 240); do
+  asked=$(clean | grep -c '(yes/no)')
+  while [ $answered -lt $asked ]; do echo yes >&4; answered=$((answered + 1)); done
+  clean | grep -q 'Pairing successful\\|Failed to pair' && break
+  sleep 0.25
+done
+sleep 1
+exec 4>&-
+for _ in $(seq 40); do systemctl -q is-active atomos-test-phone || break; sleep 0.25; done
+echo bluetoothctl-said:
+clean
+echo daemon-journal:
+journalctl -b --no-pager -o short-monotonic -u bluetooth.service --since=-1min
+";
+
+/// The first controller's settings as its kernel holds them.
+const SETTINGS: &str =
+    "btmgmt --index 0 info | sed -n 's/^\\s*current settings: /current settings: /p'";
+
+/// The machine's system bus, reached from the test as `busctl --host`
+/// reaches one: a socket of the test's own, whose one connection SSH
+/// carries to `systemd-stdio-bridge` on the machine, as root. The
+/// connection ends with the client's; the bridge's process with it.
+pub(crate) struct Bridged {
+    /// The socket's address, as a D-Bus client is given one.
+    pub(crate) address: String,
+    _held: std::fs::File,
+    _directory: tempfile::TempDir,
+}
+
+/// [`Bridged`], to the machine at `port`, as root by `key`.
+pub(crate) fn bridged(port: u16, key: &Path) -> Bridged {
+    let directory = tempfile::Builder::new()
+        .prefix("atomos-bluetooth-bus-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    // Bound, and connected to, through the directory's descriptor (§5d rule
+    // 31): its own path may be longer than a socket's address holds.
+    let held = std::fs::File::open(directory.path()).expect("the directory");
+    let path = format!(
+        "/proc/self/fd/{}/bus",
+        std::os::fd::AsRawFd::as_raw_fd(&held)
+    );
+    let listener = UnixListener::bind(&path).expect("the socket");
+    let key = key.to_owned();
+    std::thread::spawn(move || {
+        let (stream, _) = listener.accept().expect("the client");
+        let mut ssh = atomos_testkit::run::command("ssh")
+            .args(["-q", "-T", "-i"])
+            .arg(&key)
+            .args([
+                "-o",
+                "StrictHostKeyChecking=no",
+                "-o",
+                "UserKnownHostsFile=/dev/null",
+                "-o",
+                "BatchMode=yes",
+                "-o",
+                "ConnectTimeout=10",
+                "-p",
+                &port.to_string(),
+                "root@127.0.0.1",
+                "systemd-stdio-bridge",
+            ])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("ssh runs; the effect stage checks that it is installed");
+        let (mut to, mut from) = (
+            ssh.stdin.take().expect("its input"),
+            ssh.stdout.take().expect("its output"),
+        );
+        let (mut reading, mut writing) = (stream.try_clone().expect("the socket"), stream);
+        let carried = std::thread::spawn(move || carry(&mut reading, &mut to));
+        carry(&mut from, &mut writing);
+        let _ = writing.shutdown(std::net::Shutdown::Both);
+        let _ = carried.join();
+        let _ = ssh.wait();
+    });
+    Bridged {
+        address: format!("unix:path={path}"),
+        _held: held,
+        _directory: directory,
+    }
+}
+
+/// What `from` reads written to `to` as it comes, until either ends. Not
+/// `std::io::copy`, which -- between this socket and SSH's pipe, where the
+/// standard library copies by the kernel's own means -- passed the
+/// client's handshake on to no bus: tried, the client waited out its time;
+/// a read and a write of what came pass it at once.
+fn carry(from: &mut impl Read, to: &mut impl Write) {
+    let mut buffer = vec![0_u8; 64 * 1024];
+    while let Ok(read @ 1..) = from.read(&mut buffer) {
+        if to
+            .write_all(&buffer[..read])
+            .and_then(|()| to.flush())
+            .is_err()
+        {
+            return;
+        }
+    }
+}
+
+/// What the client says while `asking` runs on a thread beside, a question
+/// accepted or not as `accept` says, and for a while more once it is done:
+/// the events, and what `asking` returned.
+fn followed_beside<T: Send>(
+    bluetooth: &mut Bluetooth,
+    accept: bool,
+    asking: impl FnOnce() -> T + Send,
+) -> (Vec<Event>, T) {
+    std::thread::scope(|scope| {
+        let asking = scope.spawn(asking);
+        let mut events = Vec::new();
+        let deadline = Instant::now() + Timeout::Boot.duration();
+        while !asking.is_finished() {
+            assert!(
+                Instant::now() < deadline,
+                "the phone never finished: {events:?}"
+            );
+            follow(bluetooth, accept, &mut events, Duration::from_millis(500));
+        }
+        // What came after, until a while passes with nothing.
+        while follow(bluetooth, accept, &mut events, Duration::from_secs(3)) {}
+        (events, asking.join().expect("asked"))
+    })
+}
+
+/// The client's next event within `within`, kept in `events`, a question
+/// accepted or not as `accept` says -- by its serial, a comparison by the
+/// digits it shows, as Settings answers what it showed; whether one came.
+fn follow(
+    bluetooth: &mut Bluetooth,
+    accept: bool,
+    events: &mut Vec<Event>,
+    within: Duration,
+) -> bool {
+    let Some(event) = bluetooth.next(within).unwrap_or_else(|error| {
+        panic!(
+            "the client: {}, after {events:?}",
+            atomos_error::said(&error)
+        )
+    }) else {
+        return false;
+    };
+    if matches!(event, Event::Asked(_))
+        && let Some((serial, question)) = bluetooth.question()
+    {
+        let answer = match question {
+            Question::Compare { passkey, .. } if accept => Answer::Passkey(*passkey),
+            Question::Allow { .. } if accept => Answer::Yes,
+            _ => Answer::No,
+        };
+        bluetooth
+            .answer(serial, answer)
+            .unwrap_or_else(|error| panic!("answered: {}", atomos_error::said(&error)));
+    }
+    events.push(event);
+    true
+}
+
+/// The adapter of `bluetooth` whose object ends in `name`.
+fn adapter(bluetooth: &Bluetooth, name: &str) -> Adapter {
+    bluetooth
+        .objects()
+        .adapters
+        .values()
+        .find(|adapter| adapter.path.ends_with(name))
+        .unwrap_or_else(|| panic!("no {name}: {:?}", bluetooth.objects()))
+        .clone()
+}
+
+/// `atomos-bluetooth` over the machine's own bus, on its first controller,
+/// the second standing for a phone (decision 0226): made visible, the
+/// machine is paired by a device that asks by numeric comparison, both
+/// sides showing the same digits, and hidden again with the agent gone;
+/// a device that asks by Just Works is never put to the person, and the
+/// bond the kernel takes for it is undone at once; and the invitation ends
+/// at its time, though nothing comes.
+pub(crate) fn invited_over_the_machine_s_bus(port: u16, root: &Path) {
+    let bridge = bridged(port, root);
+    let mut bluetooth = Bluetooth::open(&bridge.address)
+        .unwrap_or_else(|error| panic!("the client: {}", atomos_error::said(&error)));
+    let (machine, phone) = (adapter(&bluetooth, "hci0"), adapter(&bluetooth, "hci1"));
+    let of_the_phone = |bluetooth: &Bluetooth| {
+        bluetooth
+            .objects()
+            .devices
+            .values()
+            .find(|device| device.adapter == machine.path && device.address == phone.address)
+            .cloned()
+    };
+    // The bond the system side's run made, forgotten.
+    if let Some(device) = of_the_phone(&bluetooth) {
+        bluetooth.forget(&device.path).expect("forgotten");
+    }
+
+    // Numeric comparison: the person is asked, sees the phone's digits.
+    bluetooth
+        .visible(&machine.path, Duration::from_secs(60))
+        .expect("visible");
+    let script = PHONE.replace("CAPABILITY", "KeyboardDisplay");
+    let (events, (_, said)) = followed_beside(&mut bluetooth, true, || {
+        super::login::logged_in_as("root", port, root, &script)
+    });
+    println!("{events:?}\n{said}");
+    let device = of_the_phone(&bluetooth).expect("the phone, known");
+    let passkey = events
+        .iter()
+        .find_map(|event| match event {
+            Event::Asked(Question::Compare {
+                device: asked,
+                passkey,
+            }) if *asked == device.path => Some(*passkey),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("never asked to compare: {events:?}"));
+    assert!(
+        said.contains(&format!("Confirm passkey {passkey:06}")),
+        "{said}"
+    );
+    assert!(said.contains("Pairing successful"), "{said}");
+    assert!(
+        events.contains(&Event::Paired(device.path.clone())),
+        "{events:?}"
+    );
+    assert!(device.paired && device.trusted, "{device:?}");
+    assert!(!adapter(&bluetooth, "hci0").discoverable);
+    assert_eq!(bluetooth.wakes(), None);
+    nothing_refused("invitation", &said);
+    not_bondable(port, root);
+
+    // Just Works: nothing is put to the person, and no bond is kept.
+    bluetooth.forget(&device.path).expect("forgotten");
+    bluetooth
+        .visible(&machine.path, Duration::from_secs(60))
+        .expect("visible");
+    let script = PHONE.replace("CAPABILITY", "NoInputNoOutput");
+    let (events, (_, said)) = followed_beside(&mut bluetooth, true, || {
+        super::login::logged_in_as("root", port, root, &script)
+    });
+    println!("{events:?}\n{said}");
+    assert!(
+        !events
+            .iter()
+            .any(|event| matches!(event, Event::Asked(_) | Event::Paired(_))),
+        "{events:?}"
+    );
+    assert!(
+        of_the_phone(&bluetooth).is_none_or(|device| !device.paired),
+        "{:?}",
+        of_the_phone(&bluetooth)
+    );
+    if said.contains("Pairing successful") {
+        assert!(
+            events
+                .iter()
+                .any(|event| matches!(event, Event::Unbidden(_))),
+            "{events:?}"
+        );
+    }
+    bluetooth.hide(&machine.path).expect("hidden");
+
+    // The invitation's time up, with nothing come.
+    bluetooth
+        .visible(&machine.path, Duration::from_secs(2))
+        .expect("visible");
+    let deadline = Instant::now() + Timeout::Answer.duration();
+    while bluetooth.wakes().is_some() || adapter(&bluetooth, "hci0").discoverable {
+        assert!(Instant::now() < deadline, "still visible");
+        let mut events = Vec::new();
+        follow(
+            &mut bluetooth,
+            false,
+            &mut events,
+            Duration::from_millis(500),
+        );
+        assert!(
+            !events.iter().any(|event| matches!(event, Event::Asked(_))),
+            "{events:?}"
+        );
+    }
+    not_bondable(port, root);
+}
+
+/// That the first controller is not bondable: no agent is registered,
+/// the client's released.
+fn not_bondable(port: u16, root: &Path) {
+    let (_, settings) = super::login::logged_in_as("root", port, root, SETTINGS);
+    assert!(
+        !words_after(&settings, "current settings:").contains(&"bondable"),
+        "{settings}"
+    );
+}
+
+/// A session's PipeWire as `ada` starts it, WirePlumber told to hold
+/// Bluetooth whatever seat the session is on -- an SSH session is on none
+/// --, and the first controller's service UUIDs read until PipeWire's
+/// endpoints are among them: A2DP's source (`110a`) and sink (`110b`), and
+/// HFP's audio gateway (`111f`).
+const PIPEWIRE: &str = "\
+mkdir -p ~/.config/wireplumber/wireplumber.conf.d
+printf 'wireplumber.profiles = {\\n  main = {\\n    monitor.bluez.seat-monitoring = disabled\\n  }\\n}\\n' \\
+  > ~/.config/wireplumber/wireplumber.conf.d/80-atomos-test.conf
+export XDG_RUNTIME_DIR=/run/user/$(id -u)
+systemctl --user start pipewire.socket pipewire.service wireplumber.service 2>&1
+for _ in $(seq 120); do
+  uuids=$(busctl --system get-property org.bluez /org/bluez/hci0 org.bluez.Adapter1 UUIDs)
+  case \"$uuids\" in *0000110a-*) case \"$uuids\" in *0000110b-*) case \"$uuids\" in *0000111f-*) break ;; esac ;; esac ;; esac
+  sleep 0.5
+done
+echo uuids: $uuids
+echo pipewire: $(systemctl --user show -P ActiveState pipewire.service)
+echo wireplumber: $(systemctl --user show -P ActiveState wireplumber.service)
+journalctl --user -b --no-pager -o short-monotonic -u wireplumber.service -u pipewire.service | tail -n 60
+";
+
+/// PipeWire's media endpoints held by the confined `bluetoothd`, once a
+/// session's PipeWire runs: what [`PIPEWIRE`] says, as `ada` by `key`.
+pub(crate) fn pipewire_s_endpoints_held(port: u16, key: &Path) {
+    let (_, said) = super::login::logged_in_as("ada", port, key, PIPEWIRE);
+    println!("{said}");
+    let uuids = words_after(&said, "uuids:");
+    for (uuid, what) in [
+        ("0000110a", "A2DP's source"),
+        ("0000110b", "A2DP's sink"),
+        ("0000111f", "HFP's audio gateway"),
+    ] {
+        assert!(
+            uuids
+                .iter()
+                .any(|said| said.trim_matches('"').starts_with(uuid)),
+            "{what} ({uuid}) is not among the controller's services:\n{said}"
+        );
+    }
+}
+
+#[test]
+fn a_machine_with_bluetooth_drives_its_controllers_confined_and_under_its_pairing_policy() {
+    // M22.20, measurement 0161: BlueZ from Debian, under atomos's drop-in and
+    // policy, given two virtual controllers -- the kernel's vhci and BlueZ's
+    // emulator -- by the test. Each is powered as it appears and neither is
+    // visible to others; the controller runs Secure Connections and LE
+    // privacy and is neither discoverable nor, with nothing paired,
+    // connectable; the daemon runs under its drop-in at a score under its
+    // ceiling, and neither its journal nor the kernel's says it was refused
+    // anything its work needs.
+    let at = workspace();
+    let (mut machine, port, root, ada) = a_machine_with_bluetooth(&at);
+    let answered = asked_with_controllers(port, &root);
+
+    says(&answered, "active: active");
+    assert!(
+        words_after(&answered, "drop-ins:")
+            .contains(&"/etc/systemd/system/bluetooth.service.d/90-atomos-hardening.conf"),
+        "{answered}"
+    );
+    says(&answered, "under-the-ceiling: 0");
+    // Its own user (M22.104), holding the two capabilities its work
+    // needs and no other -- CAP_NET_BIND_SERVICE (10) and CAP_NET_ADMIN
+    // (12) --, the owner of its bonds, and the group of the devices it
+    // hands input to and switches the radio by.
+    says(&answered, "user: atomos-bluetoothd");
+    says(&answered, "capabilities: 0000000000001400 0000000000001400");
+    // Debian's `LimitNPROC=1` holds for a user that is not root: one task.
+    says(&answered, "threads: 1 of 1");
+    says(&answered, "bonds: atomos-bluetoothd atomos-bluetoothd 700");
+    for (node, mode) in [("uhid", 660), ("uinput", 660), ("rfkill", 664)] {
+        says(
+            &answered,
+            &format!("node /dev/{node}: atomos-bluetoothd {mode}"),
+        );
+    }
+    for hci in ["hci0", "hci1"] {
+        says(&answered, &format!("{hci} Powered: b true"));
+        says(&answered, &format!("{hci} Discoverable: b false"));
+        says(&answered, &format!("{hci} DiscoverableTimeout: u 120"));
+    }
+    let current = words_after(&answered, "current settings:");
+    for setting in ["powered", "secure-conn", "privacy", "le", "br/edr", "ssp"] {
+        assert!(current.contains(&setting), "{setting} in {current:?}");
+    }
+    for setting in ["discoverable", "connectable"] {
+        assert!(!current.contains(&setting), "{setting} in {current:?}");
+    }
+    let (journal, _) = answered
+        .split_once("journal:")
+        .expect("the journal was read back");
+    for refusal in REFUSALS {
+        assert!(!journal.contains(refusal), "{refusal}:\n{journal}");
+    }
+    // And systemd finds the configuration's directory as the drop-in
+    // says the package lays it.
+    assert!(!journal.contains("the mode is different"), "{journal}");
+
+    // Bondable exactly while an agent is registered; a headset paired by
+    // Just Works over Secure Connections, its keys kept; nothing refused
+    // in either phase.
+    let agents = asked_with_agents(port, &root);
+    bondable_while_an_agent_is_registered(&agents);
+    let paired = asked_to_pair(port, &root);
+    a_headset_paired_and_kept(&paired);
+    for (phase, said) in [("agents", &agents), ("pairing", &paired)] {
+        nothing_refused(phase, said);
+    }
+    // The crate over the machine's own bus: a phone invited, a Just Works
+    // bond undone, the invitation ended at its time; and a session's
+    // PipeWire, its endpoints held by BlueZ.
+    invited_over_the_machine_s_bus(port, &root);
+    pipewire_s_endpoints_held(port, &ada);
+    // The interface grants of its policy reach every destination, so the
+    // one service that trusts its bus policy alone is denied by name; and
+    // without that deny, the user's grant would let it in.
+    let (_, supplicant) = logged_in_as("root", port, &root, SUPPLICANT);
+    println!("{supplicant}");
+    says(&supplicant, "as-root: s \"info\"");
+    let refused = words_after(&supplicant, "as-bluetoothd:").join(" ");
+    assert!(
+        refused.starts_with("Failed to get property DebugLevel"),
+        "{supplicant}"
+    );
+    says(&supplicant, "without-the-deny: s \"info\"");
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+}

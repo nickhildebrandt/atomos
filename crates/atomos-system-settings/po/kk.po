@@ -340,6 +340,32 @@ msgstr "_Аты"
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
+msgid "No Bluetooth Found"
+msgstr "Bluetooth адаптерлері табылмады"
+
+msgid "Plug in a dongle to use Bluetooth"
+msgstr "Bluetooth қолдану үшін адаптер жалғаңыз"
+
+msgid "Bluetooth Turned Off"
+msgstr "Bluetooth сөндірілген"
+
+msgid "Turn on to connect devices"
+msgstr ""
+
+msgid "Devices"
+msgstr "Құрылғылар"
+
+msgid "Searching for devices…"
+msgstr ""
+
+msgctxt "Bluetooth device"
+msgid "Disconnected"
+msgstr ""
+
+msgctxt "Bluetooth device"
+msgid "Not Set Up"
+msgstr ""
+
 msgid "This setting is not available yet."
 msgstr ""
 

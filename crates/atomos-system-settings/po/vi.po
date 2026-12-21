@@ -340,6 +340,32 @@ msgstr "Tê_n"
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
+msgid "No Bluetooth Found"
+msgstr "Không tìm thấy Bluetooth"
+
+msgid "Plug in a dongle to use Bluetooth"
+msgstr "Cắm thiết bị để dùng Bluetooth."
+
+msgid "Bluetooth Turned Off"
+msgstr "Bluetooth bị tắt"
+
+msgid "Turn on to connect devices"
+msgstr ""
+
+msgid "Devices"
+msgstr "Thiết bị"
+
+msgid "Searching for devices…"
+msgstr ""
+
+msgctxt "Bluetooth device"
+msgid "Disconnected"
+msgstr ""
+
+msgctxt "Bluetooth device"
+msgid "Not Set Up"
+msgstr ""
+
 msgid "This setting is not available yet."
 msgstr ""
 
