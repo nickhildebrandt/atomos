@@ -26,6 +26,7 @@ use std::collections::{BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use atomos_sound_recorder_model::deletions::Deletions;
 use atomos_sound_recorder_model::peaks::{self, Cache, LONGEST, Origin, amplitude};
 use atomos_sound_recorder_model::{listing, naming};
 use gio::prelude::*;
@@ -89,6 +90,13 @@ struct Shared {
     /// listed, not listed then: a listing that read one before it left
     /// does not list it after.
     left: RefCell<BTreeSet<PathBuf>>,
+    /// The window's deletions: a recording whose deletion is pending -- a
+    /// row deleted, a recording cancelled -- is not listed whatever the
+    /// directory says of it meanwhile, until the deletion is undone. A
+    /// listing still reading the directory read the file of a recording
+    /// cancelled after it was kept, and listed it again (measurement
+    /// 0163).
+    deletions: Rc<RefCell<Deletions<Recording>>>,
     /// The recordings whose durations are to be discovered, in order.
     undiscovered: RefCell<VecDeque<Recording>>,
     /// Whether a duration is being discovered.
@@ -133,16 +141,18 @@ impl Default for RecordingList {
     /// A list of no directory, which nothing loads: a window's until it is
     /// given its own.
     fn default() -> Self {
-        Self::new(Places::new(PathBuf::new(), PathBuf::new()))
+        Self::new(Places::new(PathBuf::new(), PathBuf::new()), Rc::default())
     }
 }
 
 impl RecordingList {
-    /// The list of the recordings in `places`, empty until it is [`load`]ed.
+    /// The list of the recordings in `places`, empty until it is
+    /// [`load`]ed, of which the recordings whose deletion is pending in
+    /// `deletions` are not.
     ///
     /// [`load`]: Self::load
     #[must_use]
-    pub fn new(places: Places) -> Self {
+    pub fn new(places: Places, deletions: Rc<RefCell<Deletions<Recording>>>) -> Self {
         Self {
             shared: Rc::new(Shared {
                 places,
@@ -151,6 +161,7 @@ impl RecordingList {
                 monitor: RefCell::new(None),
                 listing: Cell::new(false),
                 left: RefCell::new(BTreeSet::new()),
+                deletions,
                 undiscovered: RefCell::new(VecDeque::new()),
                 discovering: Cell::new(false),
                 waiting: RefCell::new(VecDeque::new()),
@@ -234,8 +245,9 @@ impl RecordingList {
     /// Lists `directory` in batches, each recording placed as it comes,
     /// but for one the monitor saw leave meanwhile -- what a batch says is
     /// what the directory held as it was read, and the monitor's word of a
-    /// file that left since may come first, at its higher priority -- and
-    /// one listed meanwhile, as the recorder's kept recording is.
+    /// file that left since may come first, at its higher priority -- one
+    /// listed meanwhile, as the recorder's kept recording is, and one whose
+    /// deletion is pending.
     async fn listed(&self, directory: &gio::File) -> Result<(), glib::Error> {
         self.shared.listing.set(true);
         let listed = self.enumerated(directory).await;
@@ -260,11 +272,8 @@ impl RecordingList {
             if infos.is_empty() || self.shared.cancellable.is_cancelled() {
                 return Ok(());
             }
-            for info in infos.iter().filter(|info| is_listed(info)) {
-                let path = self.shared.places.recordings().join(info.name());
-                if !self.shared.left.borrow().contains(&path) && self.find(&path).is_none() {
-                    self.add(&recording(&path, info));
-                }
+            for info in &infos {
+                self.arrived(&self.shared.places.recordings().join(info.name()), info);
             }
         }
     }
@@ -289,10 +298,8 @@ impl RecordingList {
                             glib::Priority::LOW,
                         )
                         .await
-                        && is_listed(&info)
-                        && list.find(&path).is_none()
                     {
-                        list.add(&recording(&path, &info));
+                        list.arrived(&path, &info);
                     }
                 });
             }
@@ -309,6 +316,29 @@ impl RecordingList {
             }
             _ => {}
         }
+    }
+
+    /// Lists the file at `path` that the directory says is there -- read
+    /// by a listing, or moved in -- as `info` describes it: a recording,
+    /// but not one listed already, one the monitor saw leave since, or one
+    /// whose deletion is pending.
+    fn arrived(&self, path: &Path, info: &gio::FileInfo) {
+        if is_listed(info)
+            && !self.shared.left.borrow().contains(path)
+            && !self.deleting(path)
+            && self.find(path).is_none()
+        {
+            self.add(&recording(path, info));
+        }
+    }
+
+    /// Whether the recording at `path` is one whose deletion is pending.
+    fn deleting(&self, path: &Path) -> bool {
+        self.shared
+            .deletions
+            .borrow()
+            .pending()
+            .any(|recording| recording.path() == path)
     }
 
     /// The place of the recording at `path`, if it is listed.
@@ -807,6 +837,9 @@ fn tidied(what: &str, result: Result<(), Error>) {
 
 #[cfg(test)]
 mod tests {
+    use atomos_sound_recorder_model::deletions::Deletions;
+    use gio::prelude::*;
+
     use super::{Error, RecordingList, joined, listing_ended, started};
     use crate::places::Places;
     use crate::recording::Recording;
@@ -844,10 +877,10 @@ mod tests {
     #[test]
     fn a_file_seen_leaving_while_the_directory_is_listed_is_not_listed_after() {
         let root = tempfile::tempdir().expect("a directory");
-        let list = RecordingList::new(Places::new(
-            root.path().join("recordings"),
-            root.path().join("cache"),
-        ));
+        let list = RecordingList::new(
+            Places::new(root.path().join("recordings"), root.path().join("cache")),
+            std::rc::Rc::default(),
+        );
         let directory = list.places().recordings().to_owned();
         std::fs::create_dir_all(&directory).expect("the recordings directory");
         // Files of sound, as a listing lists only those: an Ogg page of
@@ -888,6 +921,62 @@ mod tests {
         assert_eq!(names, ["Kept", "Made again"]);
         assert!(!list.shared.listing.get());
         assert!(list.shared.left.borrow().is_empty());
+        list.close();
+    }
+
+    #[test]
+    fn a_recording_whose_deletion_is_pending_is_listed_by_neither_a_listing_nor_a_move_in() {
+        let root = tempfile::tempdir().expect("a directory");
+        let deletions = std::rc::Rc::new(std::cell::RefCell::new(Deletions::new()));
+        let list = RecordingList::new(
+            Places::new(root.path().join("recordings"), root.path().join("cache")),
+            deletions.clone(),
+        );
+        let directory = list.places().recordings().to_owned();
+        std::fs::create_dir_all(&directory).expect("the recordings directory");
+        // Files of sound, as a listing lists only those (above).
+        let mut opus = [0u8; 36];
+        opus[..4].copy_from_slice(b"OggS");
+        opus[28..].copy_from_slice(b"OpusHead");
+        for name in ["Cancelled.opus", "Kept.opus"] {
+            std::fs::write(directory.join(name), opus).expect("a file");
+        }
+        let path = directory.join("Cancelled.opus");
+        let info = gio::File::for_path(&path)
+            .query_info(
+                super::ATTRIBUTES,
+                gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS,
+                gio::Cancellable::NONE,
+            )
+            .expect("its information");
+        let cancelled = super::recording(&path, &info);
+        // Kept, then cancelled: its deletion pending while the directory
+        // is read, and while the monitor hears it moved in again.
+        let number = deletions.borrow_mut().defer(cancelled.clone());
+        // A context of the test's own, as the other tests of the list run
+        // the default one on threads of their own.
+        let context = glib::MainContext::new();
+        let listed = || {
+            context
+                .with_thread_default(|| {
+                    context.block_on(list.listed(&gio::File::for_path(&directory)))
+                })
+                .expect("the context")
+                .expect("listed");
+        };
+        listed();
+        let names = |list: &RecordingList| -> Vec<String> {
+            let mut names: Vec<String> = list.recordings().iter().map(Recording::name).collect();
+            names.sort();
+            names
+        };
+        assert_eq!(names(&list), ["Kept"]);
+        list.arrived(&path, &info);
+        assert_eq!(names(&list), ["Kept"]);
+        // Undone, the directory's word lists it again.
+        assert_eq!(deletions.borrow_mut().undo(number), Some(cancelled));
+        listed();
+        assert_eq!(names(&list), ["Cancelled", "Kept"]);
         list.close();
     }
 }

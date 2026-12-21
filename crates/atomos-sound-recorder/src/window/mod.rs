@@ -99,7 +99,10 @@ impl Window {
                     .is_none_or(|recording| window.found(recording))
             }
         ));
-        window.listed(RecordingList::new(places.clone()));
+        window.listed(RecordingList::new(
+            places.clone(),
+            window.imp().deletions.clone(),
+        ));
         window.imp().recorder_page.show(&recorder);
         window.watch();
         window
@@ -181,7 +184,10 @@ impl Window {
         }
         self.player().stop();
         old.close();
-        let list = RecordingList::new(Places::new(folder, old.places().cache().to_owned()));
+        let list = RecordingList::new(
+            Places::new(folder, old.places().cache().to_owned()),
+            self.imp().deletions.clone(),
+        );
         self.listed(list.clone());
         list.load();
     }

@@ -33,6 +33,7 @@ use atomos_confinement::system_calls::{AllowList, Entry, REFUSED};
 use atomos_confinement::trace;
 use atomos_syscall::process::{ChildStatus, Resource, Signal};
 use atomos_syscall::seccomp::SystemCall;
+use atomos_syscall::time::{ClockId, clock_gettime};
 use atomos_testkit::timeout::Timeout;
 use libtest_mimic::{Arguments, Failed, Trial};
 
@@ -369,15 +370,24 @@ fn attack(channel: &mut UnixStream, arguments: &[String], took: u128) -> String 
         "execute" => outcome(Err(std::process::Command::new("/bin/true").exec())),
         // A program of the test's, executed in the probe's place.
         "run" => outcome(Err(std::process::Command::new(argument(1)).exec())),
-        // Processor time used until `argument(1)` seconds of it are, as the
-        // kernel counts it for the process.
+        // Processor time used until `argument(1)` seconds of it are, on
+        // the clock the kernel checks the probe's limit against: its
+        // profiling clock, which the tick charges. The scheduler's exact
+        // count, which /proc/self/stat says, ran ahead of it on a loaded
+        // machine, and the probe outran a limit of two seconds by it to
+        // three (measurement 0163: a waker that runs across each tick
+        // leaves a spinner charged nothing).
         "spin" => {
-            let seconds: u64 = argument(1).parse().unwrap_or(0);
-            let mut turns = 0_u64;
-            while processor_seconds() < seconds {
-                turns = std::hint::black_box(turns.wrapping_add(1));
+            let seconds: i64 = argument(1).parse().unwrap_or(0);
+            loop {
+                match clock_gettime(ClockId::ProcessProfiling) {
+                    Ok(used) if used.tv_sec >= seconds => break "ok".to_owned(),
+                    Ok(_) => {}
+                    Err(errno) => {
+                        break format!("the profiling clock: {}", atomos_journal::said(&errno));
+                    }
+                }
             }
-            "ok".to_owned()
         }
         "write" => outcome(
             std::io::stdout()
@@ -420,21 +430,6 @@ fn attack(channel: &mut UnixStream, arguments: &[String], took: u128) -> String 
         })),
         other => format!("unknown attack {other:?}"),
     }
-}
-
-/// The processor time the probe has used, in whole seconds: its user and
-/// system time from `/proc/self/stat`, in the kernel's ticks of a hundredth
-/// of a second.
-fn processor_seconds() -> u64 {
-    let stat = std::fs::read_to_string("/proc/self/stat").unwrap_or_default();
-    let after = stat.rsplit_once(") ").map_or("", |(_, after)| after);
-    let ticks: u64 = after
-        .split(' ')
-        .skip(11)
-        .take(2)
-        .filter_map(|field| field.parse::<u64>().ok())
-        .sum();
-    ticks / 100
 }
 
 /// The reference work, a reader's in small: a request read whole, a
