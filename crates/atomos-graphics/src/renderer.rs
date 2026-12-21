@@ -19,6 +19,7 @@ use crate::format::Format;
 use crate::gbm::Window;
 use crate::geometry::{Colour, Rect, Size};
 use crate::raw;
+use crate::revision::{self, Changed, Revisions};
 use crate::shader;
 use crate::upload::check_upload;
 
@@ -313,7 +314,9 @@ impl Renderer {
     ///
     /// When another renderer made the texture, the region does not lie
     /// inside it, the band does not hold the region's pixels -- each before
-    /// GL is called -- or GL fails.
+    /// GL is called -- or GL fails. Once it succeeded, the texture's
+    /// revision counts it, and `region` is what changed with it
+    /// ([`Texture::changed_since`]).
     pub fn update(
         &mut self,
         texture: &Texture,
@@ -348,7 +351,11 @@ impl Renderer {
         let y = region.y.unsigned_abs();
         let uploaded = raw::texture_sub_image(x, y, region.width, region.height, row_length, rest);
         refused_by_raw(uploaded, Operation::Update)?;
-        checked(Operation::Update)
+        checked(Operation::Update)?;
+        let mut revisions = texture.revisions.get();
+        revisions.record(region);
+        texture.revisions.set(revisions);
+        Ok(())
     }
 
     /// An offscreen framebuffer of `size`, RGBA with eight bits a channel,
@@ -648,6 +655,8 @@ pub(crate) fn linked(vertex: u32, fragment: u32) -> Result<u32, Error> {
 pub struct Texture {
     pub(crate) context: Rc<Context>,
     pub(crate) name: u32,
+    identity: u64,
+    revisions: Cell<Revisions>,
     pub(crate) sampling: Sampling,
     pub(crate) size: Size,
 }
@@ -689,6 +698,8 @@ impl Texture {
         let texture = Self {
             context: Rc::clone(context),
             name: raw::create_texture(),
+            identity: revision::identity(),
+            revisions: Cell::new(Revisions::new()),
             sampling,
             size,
         };
@@ -699,6 +710,45 @@ impl Texture {
         raw::texture_parameter(target, raw::GL_TEXTURE_WRAP_S, raw::GL_CLAMP_TO_EDGE);
         raw::texture_parameter(target, raw::GL_TEXTURE_WRAP_T, raw::GL_CLAMP_TO_EDGE);
         texture
+    }
+
+    /// The texture's identity: no other texture of the process has had it
+    /// or will, so that what a compositor recorded of a texture is never
+    /// read as another's.
+    #[must_use]
+    pub fn identity(&self) -> u64 {
+        self.identity
+    }
+
+    /// How many updates its pixels have had since it was made.
+    #[must_use]
+    pub fn revision(&self) -> u64 {
+        self.revisions.get().current()
+    }
+
+    /// The regions of the texture its updates since `revision` changed,
+    /// oldest first; `None` where that revision is no longer remembered
+    /// ([`crate::KEPT_REVISIONS`]) or was never this texture's: the whole
+    /// texture is new.
+    #[must_use]
+    pub fn changed_since(&self, revision: u64) -> Option<Changed> {
+        self.revisions.get().since(revision)
+    }
+
+    /// Its pixels changed in `region` where they lie, outside GL: a
+    /// client's buffer it samples ([`crate::Importer::import`]), drawn into
+    /// and committed again. The revision counts it, as an update's
+    /// ([`Renderer::update`]); a region not wholly inside the texture is
+    /// counted as the whole of it.
+    pub fn drawn_into(&self, region: Rect) {
+        let region = if region.is_inside(self.size) {
+            region
+        } else {
+            Rect::of(self.size)
+        };
+        let mut revisions = self.revisions.get();
+        revisions.record(region);
+        self.revisions.set(revisions);
     }
 
     /// The texture's size.
@@ -768,6 +818,7 @@ pub struct Frame<'r> {
     flip: f32,
     flipped: bool,
     failed: Option<Error>,
+    layer_by_layer: bool,
 }
 
 impl<'r> Frame<'r> {
@@ -792,7 +843,30 @@ impl<'r> Frame<'r> {
             flip: flip(flipped),
             flipped,
             failed: None,
+            layer_by_layer: false,
         })
+    }
+
+    /// Whether each clear, texture and fill drawn from now on is in the
+    /// target's own pixels before the next is blended over it: GL waits
+    /// for it (`glFinish`). A frame drawn so blends every layer over the
+    /// stored pixels, wherever its pieces lie. Mesa's software rasteriser
+    /// softpipe keeps the colours it blends in its tile cache at more
+    /// precision than the target's, and rounds a tile only when it writes
+    /// it back, as the cache evicts it; the same layers drawn in other
+    /// pieces then differ by a step at a translucent pixel, for no
+    /// difference in what was drawn (measurement 0155). Off by default:
+    /// it costs a wait for each layer.
+    pub fn set_layer_by_layer(&mut self, on: bool) {
+        self.layer_by_layer = on;
+    }
+
+    /// What was drawn last, in the target's pixels where the frame is
+    /// drawn layer by layer ([`Frame::set_layer_by_layer`]).
+    fn layered(&self) {
+        if self.layer_by_layer {
+            raw::finish();
+        }
     }
 
     /// Whether the frame may call GL: nothing failed before, the object it
@@ -825,6 +899,7 @@ impl<'r> Frame<'r> {
             self.scissor(*rect);
             raw::clear();
         }
+        self.layered();
     }
 
     /// `source` of `texture`, in its pixels, drawn at `destination`, scaled
@@ -884,6 +959,30 @@ impl<'r> Frame<'r> {
         self.quads(damage);
     }
 
+    /// Every pixel the frame holds so far, RGBA bytes, rows from the top,
+    /// whichever way the target stores them: what was drawn into the
+    /// buffer, and what it kept of the frames before -- what a check holds
+    /// to the same frame drawn otherwise. Waits for GL to draw it.
+    ///
+    /// # Errors
+    ///
+    /// The frame's failure so far, which it then no longer keeps; GL's
+    /// error, as [`Operation::Read`]'s.
+    pub fn read(&mut self) -> Result<Vec<u8>, Error> {
+        if !self.ready(None, "")
+            && let Some(failed) = self.failed.take()
+        {
+            return Err(failed);
+        }
+        let pixels =
+            raw::read_pixels(0, 0, self.size.width, self.size.height).ok_or(Error::Outside {
+                rect: Rect::of(self.size),
+                size: self.size,
+            })?;
+        checked(Operation::Read)?;
+        Ok(rows_from_the_top(pixels, self.size, self.flipped))
+    }
+
     /// Whether the frame failed, or GL failed any of it.
     ///
     /// # Errors
@@ -922,6 +1021,7 @@ impl<'r> Frame<'r> {
             self.scissor(*rect);
             raw::draw_quad();
         }
+        self.layered();
     }
 
     /// GL's scissor set to `rect`.
@@ -946,6 +1046,20 @@ fn sampled(source: Rect, size: Size, y_inverted: bool) -> [f32; 4] {
     } else {
         [left, top, across, down]
     }
+}
+
+/// `pixels` read from a target of `size`, RGBA rows from the top: as read
+/// where the target stores its rows top first (`flipped`), turned over
+/// where GL stores them bottom first, as it does a window's.
+fn rows_from_the_top(mut pixels: Vec<u8>, size: Size, flipped: bool) -> Vec<u8> {
+    let row = usize::try_from(size.width)
+        .unwrap_or(usize::MAX)
+        .saturating_mul(4);
+    if !flipped && row > 0 {
+        let rows: Vec<&[u8]> = pixels.chunks(row).rev().collect();
+        pixels = rows.concat();
+    }
+    pixels
 }
 
 /// The vertex shader's `flip`: -1 for a target whose rows are stored top
@@ -988,7 +1102,8 @@ mod tests {
 
     use super::{
         Context, IMPLICIT_MODIFIER, Renderer, checked, compiled, complete, errors_cleared, flip,
-        in_context, linked, program, programs, refused_by_raw, required, spares, with_implicit,
+        in_context, linked, program, programs, refused_by_raw, required, rows_from_the_top, spares,
+        with_implicit,
     };
     use crate::display::Display;
     use crate::error::{Error, Operation};
@@ -1219,6 +1334,29 @@ mod tests {
             said.len() > "a program did not link: ".len()
                 && said.starts_with("a program did not link: "),
             "{said}"
+        );
+    }
+
+    #[test]
+    fn rows_read_bottom_first_are_turned_over_and_those_top_first_kept() {
+        let size = Size {
+            width: 1,
+            height: 3,
+        };
+        let read: Vec<u8> = [[1; 4], [2; 4], [3; 4]].concat();
+        assert_eq!(rows_from_the_top(read.clone(), size, true), read);
+        assert_eq!(
+            rows_from_the_top(read, size, false),
+            [[3; 4], [2; 4], [1; 4]].concat()
+        );
+        // A target of no width has no rows to turn.
+        let empty = Size {
+            width: 0,
+            height: 3,
+        };
+        assert_eq!(
+            rows_from_the_top(Vec::new(), empty, false),
+            Vec::<u8>::new()
         );
     }
 

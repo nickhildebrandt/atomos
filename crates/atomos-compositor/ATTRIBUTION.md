@@ -88,6 +88,19 @@ documentation where it is followed.
   Mutter's `org.gnome.mutter.keybindings` -> `input::bindings`: the keys
   on windows and workspaces.
 
+The scene (roadmap M22.6's first slice) follows these files of Mutter's
+`main` of 2026-12 in behaviour, read for it and not translated; no code of
+theirs is in the crate:
+
+- `clutter/clutter/clutter-damage-history.c` and
+  `clutter/clutter/clutter-stage-view.c` -> `scene`: each frame's damage
+  kept, and a buffer of a known age repainted where the frames since
+  changed it.
+- `src/compositor/meta-cullable.c` and `meta-window-actor.c`'s culling ->
+  `scene`: what opaque windows hide is not drawn.
+- `clutter/clutter/clutter-stage.c`'s redraw clips -> `scene`: a raised
+  actor's own area queued for redraw.
+
 ## What was left out, for now
 
 Of `clutter-frame-clock.c`: variable refresh, the passive mode, timelines,

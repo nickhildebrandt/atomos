@@ -6,23 +6,29 @@
 //! session draw on. Mutter's `MetaBackendNative` in headless mode and its
 //! virtual monitors play this part.
 //!
+//! Its framebuffer is one buffer, which keeps what the last frame drew:
+//! every frame after the first draws on a buffer of age 1, only what
+//! changed ([`crate::scene`]).
+//!
 //! EGL's surfaceless platform chooses the device; with Mesa's software
 //! rasteriser (`LIBGL_ALWAYS_SOFTWARE=1`) it is llvmpipe, which every test
 //! machine has.
 
-use atomos_graphics::{Display, Error, Offscreen, Rect, Renderer, Size};
+use atomos_graphics::{Display, Error, Frame, Offscreen, Rect, Renderer, Size};
 
+use crate::compose::{Check, Composer, Target};
 use crate::desktop::Desktop;
 use crate::frame_clock::extrapolate_next_interval_boundary;
-use crate::paint::paint;
-use crate::session::{self, Screen};
+use crate::scene::Painted;
+use crate::session::{self, Rendered, Screen};
 
 /// A headless output: a renderer and the framebuffer it draws the desktop
 /// into.
 #[derive(Debug)]
 pub struct Headless {
     renderer: Renderer,
-    target: Offscreen,
+    target: Kept,
+    composer: Composer,
     size: Size,
     refresh_millihertz: u32,
     epoch_us: i64,
@@ -43,7 +49,11 @@ impl Headless {
         let target = renderer.offscreen(size)?;
         Ok(Self {
             renderer,
-            target,
+            target: Kept {
+                framebuffer: target,
+                drawn: false,
+            },
+            composer: Composer::new(size),
             size,
             refresh_millihertz,
             epoch_us,
@@ -63,7 +73,8 @@ impl Headless {
     ///
     /// When the renderer cannot read them.
     pub fn read(&mut self) -> Result<Vec<u8>, Error> {
-        self.renderer.read(&self.target, Rect::of(self.size))
+        self.renderer
+            .read(&self.target.framebuffer, Rect::of(self.size))
     }
 }
 
@@ -80,18 +91,20 @@ impl Screen for Headless {
         &mut self.renderer
     }
 
-    /// Draws `desktop` and waits until the GPU is done, so that the time
-    /// this takes is the frame's whole cost; it is shown at the first
-    /// vertical blank after, and never two frames at one.
+    /// Draws what of `desktop` changed and waits until the GPU is done, so
+    /// that the time this takes is the frame's whole cost; it is shown at
+    /// the first vertical blank after, and never two frames at one.
     fn render(
         &mut self,
         desktop: &mut Desktop,
         interval_us: i64,
-    ) -> Result<Option<i64>, session::Error> {
-        desktop.upload(&mut self.renderer);
-        let mut frame = self.renderer.frame(&mut self.target)?;
-        paint(desktop, &mut frame, self.size);
-        frame.finish()?;
+    ) -> Result<Rendered, session::Error> {
+        if !self
+            .composer
+            .compose(&mut self.renderer, &mut self.target, desktop)?
+        {
+            return Ok(Rendered::Unchanged);
+        }
         self.renderer.finish()?;
         let done_us = crate::time::now_us()?;
         let shown = extrapolate_next_interval_boundary(
@@ -101,6 +114,41 @@ impl Screen for Headless {
         )
         .max(self.last_shown_us.saturating_add(interval_us));
         self.last_shown_us = shown;
-        Ok(Some(shown))
+        Ok(Rendered::Shown(shown))
+    }
+
+    fn painted(&self) -> Painted {
+        self.composer.painted()
+    }
+
+    fn invalidate(&mut self) {
+        self.composer.invalidate();
+    }
+
+    fn set_checking(&mut self, on: bool) {
+        self.composer.set_checking(on);
+    }
+
+    fn check(&self) -> Check {
+        self.composer.check()
+    }
+}
+
+/// The headless screen's one framebuffer, which keeps what the last frame
+/// drew: of age 0 until a frame was begun on it, then 1.
+#[derive(Debug)]
+struct Kept {
+    framebuffer: Offscreen,
+    drawn: bool,
+}
+
+impl Target for Kept {
+    fn age(&mut self, _renderer: &mut Renderer) -> Result<u32, Error> {
+        Ok(u32::from(self.drawn))
+    }
+
+    fn begin<'r>(&mut self, renderer: &'r mut Renderer) -> Result<Frame<'r>, Error> {
+        self.drawn = true;
+        renderer.frame(&mut self.framebuffer)
     }
 }
