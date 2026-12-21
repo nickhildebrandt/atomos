@@ -319,21 +319,6 @@ pub enum Error {
     )]
     Manual(bool),
 
-    /// The alarms' programs could not be laid where their units run them
-    /// (decision 0138).
-    #[error("laying the Clocks' alarms into the image, where their units run them: {0}")]
-    AlarmsLaid(Box<rootfs::Error>),
-
-    /// The configuration has a desktop session and the build was handed no
-    /// alarms' programs for it, or the build was handed them for a
-    /// configuration that has none (decision 0138).
-    #[error(
-        "the configuration {}, and the build was handed {}",
-        if *.0 { "has a desktop session" } else { "has no desktop session" },
-        if *.0 { "no atomos-wake and atomos-clocks-alarms for it" } else { "the alarms' programs for it" }
-    )]
-    Alarms(bool),
-
     /// The atomos Desktop could not be laid into the image (M12.1).
     #[error("laying the atomos Desktop into the image: {0}")]
     DesktopLaid(Box<rootfs::Error>),
@@ -428,11 +413,6 @@ pub struct Delivery<'a> {
     /// The atomos Manual's HTML, for a machine with a desktop session, where
     /// every app's Help opens its page (M12.16, Q-465).
     pub manual: Option<&'a crate::manual::Manual>,
-    /// The Clocks' alarms -- the broker that wakes the machine and the
-    /// service of each person's session -- for a machine with a desktop
-    /// session (decision 0138).
-    pub alarms: Option<crate::alarms::Alarms<'a>>,
-
     /// The atomos Desktop's programs and data, for a machine with a desktop
     /// session (M12.1, Q-465).
     pub desktop: Option<&'a crate::desktop::Desktop>,
@@ -489,7 +469,6 @@ impl std::fmt::Debug for Delivery<'_> {
                 &format_args!("{} bytes", self.ingress.map_or(0, <[u8]>::len)),
             )
             .field("manual", &self.manual)
-            .field("alarms", &self.alarms)
             .field("desktop", &self.desktop)
             .field("vault", &self.vault)
             .field("prover", &self.prover.is_some())
@@ -1216,9 +1195,9 @@ fn codename(rootfs: &Rootfs) -> String {
 /// `atomos-pools`, for a machine with a pool, `atomos-update`, for one an
 /// administrator pushes versions to, `atomos-feeds`, for one that fetches
 /// feeds, `atomos-ingress`, for one with an interface to attach the XDP program
-/// to, the atomos Manual, the Clocks' alarms and the atomos Desktop, for one
-/// with a desktop session, and the vault and the keyring, for a vault that
-/// opens at boot.
+/// to, the atomos Manual and the atomos Desktop -- the Clocks' alarms among
+/// its programs -- for one with a desktop session, and the vault and the
+/// keyring, for a vault that opens at boot.
 fn fit_out(
     config: &Config,
     rootfs: &mut Rootfs,
@@ -1230,7 +1209,6 @@ fn fit_out(
     crate::fetcher::written(config, rootfs, delivery.threats)?;
     crate::ingress::written(config, rootfs, delivery.ingress)?;
     crate::manual::written(config, rootfs, delivery.manual)?;
-    crate::alarms::written(config, rootfs, delivery.alarms.as_ref())?;
     crate::desktop::written(config, rootfs, delivery.desktop)?;
     match (delivery.vault, at.vault) {
         (Some(vaulted), Some(stage)) => progress::stage(delivery.progress, stage, || {

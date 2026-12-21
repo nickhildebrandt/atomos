@@ -15,6 +15,7 @@ use atomos_testkit::qemu::{Machine, asked, booted_from, card, described, plain};
 use atomos_testkit::screen::Picture;
 use atomos_testkit::timeout::Timeout;
 
+use super::alarms::CALL;
 use super::booted::tail;
 use super::building::{built_with_its_desktop, enrolled_firmware, signing_keys, started_from};
 use super::kept::with_ssh_forwarded;
@@ -280,6 +281,96 @@ pub(crate) fn every_app_draws(machine: &Machine, port: u16, key: &Path) {
         );
         let _ = settled(machine, "the app gone");
     }
+}
+
+/// An alarm rung while the Clocks are closed opens them, where no
+/// notification server runs to show its Stop and Snooze: the stand-in for
+/// the notification daemon (M22.12). The alarm, set through the alarm
+/// service's interface to ring two minutes on, rings; the bus starts the
+/// Clocks for their name by their unit, and their window -- the ringing
+/// page -- is on the screen; then the alarm is stopped and taken away.
+pub(crate) fn an_alarm_opens_the_clocks(machine: &Machine, port: u16, key: &Path) {
+    let clocks = format!("app-{}.service", atomos_config::schema::desktop::CLOCKS);
+    let state = |what: &str| {
+        as_ada(
+            port,
+            key,
+            &format!("systemctl --user is-active {clocks} || true"),
+            what,
+        )
+        .trim()
+        .to_owned()
+    };
+    assert_eq!(
+        state("the Clocks' state"),
+        "inactive",
+        "the Clocks are not closed"
+    );
+    let empty = settled(machine, "no app on the screen");
+    assert!(
+        empty.share_of(BACKGROUND, 2) > 0.99,
+        "a window is on the screen"
+    );
+    let id = "a1a2a3a4a5a6a7a8a9aaabacadaeafb0";
+    let at = as_ada(port, key, "date -d '+2 min' '+%-H %-M'", "the time read");
+    let (hour, minute) = at
+        .trim()
+        .split_once(' ')
+        .unwrap_or_else(|| panic!("an hour and a minute: {at}"));
+    as_ada(
+        port,
+        key,
+        &format!(
+            "{CALL} SetAlarm 'a{{sv}}' 9 id s {id} name s Tea hour x {hour} minute x {minute} \
+             days ax 7 1 2 3 4 5 6 7 state s ready snooze-minutes x 5 ring-minutes x 5 \
+             sound s beep-beep"
+        ),
+        "the alarm could not be set",
+    );
+    println!("the alarm rings at {hour}:{minute:0>2}");
+    let deadline = Instant::now() + Timeout::Boot.duration();
+    while state("the Clocks' state") != "active" {
+        assert!(
+            Instant::now() < deadline,
+            "the Clocks were not opened for the ringing alarm:\n{}",
+            as_ada(
+                port,
+                key,
+                "journalctl --user -b -q --no-pager -u atomos-clocks-alarms.service || true",
+                "the alarm service's journal",
+            )
+        );
+        std::thread::sleep(Duration::from_secs(2));
+    }
+    let alarms = as_ada(port, key, &format!("{CALL} Get"), "the alarms read");
+    assert!(
+        alarms.contains("\"ringing\""),
+        "opened, and the alarm not ringing: {alarms}"
+    );
+    let opened = loop {
+        let shown = settled(machine, "the Clocks");
+        if shown.share_of(BACKGROUND, 2) < 0.95 {
+            break shown;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the Clocks drew no window\n{}",
+            tail(&plain(&machine.said()))
+        );
+        std::thread::sleep(Duration::from_secs(1));
+    };
+    println!(
+        "the Clocks opened for the ringing alarm: {:.3} of the screen the background",
+        opened.share_of(BACKGROUND, 2)
+    );
+    as_ada(
+        port,
+        key,
+        &format!(
+            "{CALL} StopAlarm s {id} && {CALL} RemoveAlarm s {id} && systemctl --user stop {clocks}"
+        ),
+        "the alarm could not be stopped",
+    );
 }
 
 #[test]

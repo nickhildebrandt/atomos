@@ -252,6 +252,7 @@ crates/atomos-clocks-alarms/tests/service.rs	Duration::from_secs(1)	a second, th
 crates/atomos-clocks-alarms/tests/service.rs	Duration::from_millis(1)	a millisecond, the unit of the spans the tests read a clock in
 crates/atomos-clocks-alarms/tests/service.rs	Duration::from_mins(1)	a minute, the unit the tests move a fixed clock by: an alarm's
 crates/atomos-clocks-alarms/tests/service.rs	Duration::from_hours(1)	an hour, the offset of London from Berlin the tests change the zone across
+crates/atomos-clocks-alarms/tests/service.rs	Duration::from_hours(24)	a day, after which the tests' alarm, set for every day, rings again
 crates/atomos-wake/src/wakes.rs	Duration::from_secs(1)	a moment of the boot clock the generated requests start from
 crates/atomos-wake/tests/serving.rs	Duration::from_mins(1)	a wake a minute ahead of the boot clock, the instant a person asks for
 crates/atomos-wake/tests/serving.rs	Duration::from_hours(1)	a wake an hour ahead of the boot clock, the instant a person asks for

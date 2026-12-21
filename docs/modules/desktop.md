@@ -9,12 +9,15 @@ and every app of the kit in it -- Text Editor, Calculator, Clocks, Sound
 Recorder and Archive Manager -- with **the atomos Manual**, which every
 app's Help opens, and **the browser** it opens in, offline.
 
-- **The atomos Desktop's own programs and data** -- `atomos-compositor` at
-  `/usr/lib/atomos/atomos-compositor`, each app at `/usr/bin/<app>`, their
-  desktop entries with every language's translations, their icons in the
-  hicolor theme, their message catalogues, and their settings schemas,
-  compiled, at `/usr/share/atomos/desktop/schemas` -- are atomos's own, as
-  its programs are: no package brings them, and no `files` entry may. The
+- **The atomos Desktop's own programs and data** -- its internal programs
+  under `/usr/lib/atomos`, which a unit runs and no person starts by name
+  (`atomos-compositor`, the broker that wakes the machine, `atomos-wake`,
+  and the Clocks' alarm service, `atomos-clocks-alarms`), each app at
+  `/usr/bin/<app>`, the apps' desktop entries with every language's
+  translations, their icons in the hicolor theme, their message
+  catalogues, and their settings schemas, compiled, at
+  `/usr/share/atomos/desktop/schemas` -- are atomos's own, as its programs
+  are: no package brings them, and no `files` entry may. The
   build lays them into the image from beside the `atomos` that runs it -- a
   release puts them there, `/usr/lib/atomos/desktop` in the Debian package
   -- or from where `--desktop` says, once the steps have run, and holds each
@@ -98,9 +101,9 @@ app's Help opens, and **the browser** it opens in, offline.
     control group's `cgroup.procs` lists them, logind says the person is
     `online` or `active`, and the process is still there once all of that
     was read.
-  - Both programs are atomos's own, laid by the build beside the others in
-    `/usr/lib/atomos`, as the manual is: from beside `atomos`, or where
-    `--wake` and `--alarms` say.
+  - Both programs are internal programs of the atomos Desktop, laid by the
+    build from its bundle with the compositor and the apps: one delivery
+    for every program of the desktop's own.
 
 ### What stands in for what is not built yet
 
@@ -114,6 +117,21 @@ app's Help opens, and **the browser** it opens in, offline.
 - **The shell** (the dock and the overview): there is nothing yet to start
   an app from, so the session starts every app of the kit, and starts one
   again two seconds after it is closed. Every window opens centred.
+- **The notifications** (M22.12, the shell's notification daemon): no
+  notification server runs in the session yet, so an alarm's or a timer's
+  notification, which the alarm service sends to
+  `org.freedesktop.Notifications`, reaches nobody (the QEMU test sees it
+  sent, and the bus answers that no one serves the name). For a ringing
+  alarm, which asks the person to Stop or Snooze it, the alarm service
+  opens the Clocks instead: where no notification server owns that name,
+  it calls `Activate` of the Clocks' `org.freedesktop.Application` at
+  `de.ts13.atomos.Clocks`, which the session bus's file
+  `/usr/share/dbus-1/services/de.ts13.atomos.Clocks.service` starts by
+  their unit, `app-de.ts13.atomos.Clocks.service`, where they do not run;
+  their ringing page has Stop and Snooze. A timer asks nothing of the
+  person and opens nothing. The stand-in goes when M22.12 lands. Whether
+  the bell is heard -- GStreamer's `autoaudiosink` reaching a sound card --
+  is not yet measured in QEMU.
 - **The apps' own confinement** (M22.3, the sandbox helper): an app runs as
   the person in the person's service manager, unconfined, as a GNOME app
   does today.
@@ -145,9 +163,9 @@ PAM service, the environment, the person's units and the alarm service's
 unit and files; [`systemd-unit`](systemd-unit.md) writes the session's unit
 under the baseline, and the broker's service and socket;
 [`memory`](memory.md) installs what opens a login session in logind. The
-desktop's programs, the alarms' two programs and the manual are laid by the
-build itself as it lays atomos's programs, after every module, and need no
-module.
+desktop's programs -- the alarms' two among them -- and the manual are laid
+by the build itself as it lays atomos's programs, after every module, and
+need no module.
 
 ## Declared ports
 
@@ -281,10 +299,6 @@ from, `/etc/xdg` above all -- and F1 then opens the manual in it. The claim
 follows: where the project lays such a list, `desktop:opens/text/html` holds
 that the type opens in an application installed on the machine, whichever
 the list names, rather than in Chromium.
-
-**The alarms' programs are the build's.** A desktop session's image is
-built only where `atomos-wake` and `atomos-clocks-alarms` are found beside
-`atomos`, or where `--wake` and `--alarms` say; a release puts them there.
 
 **A wake needs the real-time clock's alarm.** The broker wakes a machine
 whose firmware programs the real-time clock's alarm and resumes from

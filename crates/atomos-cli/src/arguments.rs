@@ -178,22 +178,10 @@ pub enum Command {
         #[arg(long)]
         manual: Option<PathBuf>,
 
-        /// The broker that wakes the suspended machine for a person's
-        /// alarm, for a machine with a desktop session. Defaults to
-        /// `atomos-wake` beside this program.
-        #[arg(long)]
-        wake: Option<PathBuf>,
-
-        /// The service of each person's session that rings the Clocks'
-        /// alarms and timers, for a machine with a desktop session.
-        /// Defaults to `atomos-clocks-alarms` beside this program.
-        #[arg(long)]
-        alarms: Option<PathBuf>,
-
-        /// The atomos Desktop -- its compositor and its apps, with their
-        /// desktop entries, icons, message catalogues and settings schemas -- for
-        /// a machine with a desktop session. Defaults to `desktop` beside this
-        /// program.
+        /// The atomos Desktop -- its internal programs and its apps, with the
+        /// apps' desktop entries, icons, message catalogues and settings schemas
+        /// -- for a machine with a desktop session. Defaults to `desktop` beside
+        /// this program.
         #[arg(long)]
         desktop: Option<PathBuf>,
 
@@ -407,22 +395,10 @@ pub enum Command {
         #[arg(long)]
         manual: Option<PathBuf>,
 
-        /// The broker that wakes the suspended machine for a person's
-        /// alarm, for a machine with a desktop session. Defaults to
-        /// `atomos-wake` beside this program.
-        #[arg(long)]
-        wake: Option<PathBuf>,
-
-        /// The service of each person's session that rings the Clocks'
-        /// alarms and timers, for a machine with a desktop session.
-        /// Defaults to `atomos-clocks-alarms` beside this program.
-        #[arg(long)]
-        alarms: Option<PathBuf>,
-
-        /// The atomos Desktop -- its compositor and its apps, with their
-        /// desktop entries, icons, message catalogues and settings schemas -- for
-        /// a machine with a desktop session. Defaults to `desktop` beside this
-        /// program.
+        /// The atomos Desktop -- its internal programs and its apps, with the
+        /// apps' desktop entries, icons, message catalogues and settings schemas
+        /// -- for a machine with a desktop session. Defaults to `desktop` beside
+        /// this program.
         #[arg(long)]
         desktop: Option<PathBuf>,
 
@@ -1099,22 +1075,10 @@ pub struct PublishArguments {
     #[arg(long)]
     pub manual: Option<PathBuf>,
 
-    /// The broker that wakes the suspended machine for a person's
-    /// alarm, for a machine with a desktop session. Defaults to
-    /// `atomos-wake` beside this program.
-    #[arg(long)]
-    pub wake: Option<PathBuf>,
-
-    /// The service of each person's session that rings the Clocks'
-    /// alarms and timers, for a machine with a desktop session.
-    /// Defaults to `atomos-clocks-alarms` beside this program.
-    #[arg(long)]
-    pub alarms: Option<PathBuf>,
-
-    /// The atomos Desktop -- its compositor and its apps, with their
-    /// desktop entries, icons, message catalogues and settings schemas -- for
-    /// a machine with a desktop session. Defaults to `desktop` beside this
-    /// program.
+    /// The atomos Desktop -- its internal programs and its apps, with the
+    /// apps' desktop entries, icons, message catalogues and settings schemas
+    /// -- for a machine with a desktop session. Defaults to `desktop` beside
+    /// this program.
     #[arg(long)]
     pub desktop: Option<PathBuf>,
 
@@ -1360,22 +1324,10 @@ pub struct TestArguments {
     #[arg(long)]
     pub manual: Option<PathBuf>,
 
-    /// The broker that wakes the suspended machine for a person's
-    /// alarm, for a machine with a desktop session. Defaults to
-    /// `atomos-wake` beside this program.
-    #[arg(long)]
-    pub wake: Option<PathBuf>,
-
-    /// The service of each person's session that rings the Clocks'
-    /// alarms and timers, for a machine with a desktop session.
-    /// Defaults to `atomos-clocks-alarms` beside this program.
-    #[arg(long)]
-    pub alarms: Option<PathBuf>,
-
-    /// The atomos Desktop -- its compositor and its apps, with their
-    /// desktop entries, icons, message catalogues and settings schemas -- for
-    /// a machine with a desktop session. Defaults to `desktop` beside this
-    /// program.
+    /// The atomos Desktop -- its internal programs and its apps, with the
+    /// apps' desktop entries, icons, message catalogues and settings schemas
+    /// -- for a machine with a desktop session. Defaults to `desktop` beside
+    /// this program.
     #[arg(long)]
     pub desktop: Option<PathBuf>,
 
@@ -1650,22 +1602,10 @@ pub enum Pins {
         #[arg(long)]
         manual: Option<PathBuf>,
 
-        /// The broker that wakes the suspended machine for a person's
-        /// alarm, for a machine with a desktop session. Defaults to
-        /// `atomos-wake` beside this program.
-        #[arg(long)]
-        wake: Option<PathBuf>,
-
-        /// The service of each person's session that rings the Clocks'
-        /// alarms and timers, for a machine with a desktop session.
-        /// Defaults to `atomos-clocks-alarms` beside this program.
-        #[arg(long)]
-        alarms: Option<PathBuf>,
-
-        /// The atomos Desktop -- its compositor and its apps, with their
-        /// desktop entries, icons, message catalogues and settings schemas -- for
-        /// a machine with a desktop session. Defaults to `desktop` beside this
-        /// program.
+        /// The atomos Desktop -- its internal programs and its apps, with the
+        /// apps' desktop entries, icons, message catalogues and settings schemas
+        /// -- for a machine with a desktop session. Defaults to `desktop` beside
+        /// this program.
         #[arg(long)]
         desktop: Option<PathBuf>,
 

@@ -70,7 +70,8 @@ use acceptance::building::{
     the_keys_of, wire,
 };
 use acceptance::desktop::{
-    SERVED_WITHIN, a_desktop_machine, every_app_draws, its_hardware, served,
+    SERVED_WITHIN, a_desktop_machine, an_alarm_opens_the_clocks, every_app_draws, its_hardware,
+    served,
 };
 use acceptance::kept::{
     KEPT_CLAIMS, agent_and_sshd_after, host_keys_at, kept_in_its_project, machine_id, said_times,
@@ -377,9 +378,10 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // opens (M12.16): the atomos Manual's HTML at /usr/share/doc/atomos/html,
     // claimed whole by the machine itself -- every page of its desktop part,
     // what it loads and links to, its search index -- and a page handed to
-    // the desktop opening in Chromium, as GIO resolves it. Booted once more,
-    // each claim is broken: a page moved aside, the browser's program moved
-    // aside.
+    // the desktop opening in Chromium, as GIO resolves it. And an alarm
+    // rung with the Clocks closed opens them, as no notification server
+    // runs yet (the stand-in for M22.12). Booted once more, each claim is
+    // broken: a page moved aside, the browser's program moved aside.
     let at = workspace("built-desktop");
     let (mut machine, port, key) = a_desktop_machine(&at);
     let after = served(&machine);
@@ -426,6 +428,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     every_claim_it_makes_about_itself(&said, &[], 30);
     nothing_failed_to_start(&said);
     every_app_draws(&machine, port, &key);
+    an_alarm_opens_the_clocks(&machine, port, &key);
     nothing_failed_to_start(&plain(&machine.said()));
     machine
         .power_off(Timeout::Boot.duration())

@@ -100,10 +100,11 @@ enum OraclesTask {
 /// What can be done with the desktop.
 #[derive(Debug, Subcommand)]
 enum DesktopTask {
-    /// Gather the compositor and the kit's apps, as the target directory's
-    /// `release` holds them, with their desktop entries, message
-    /// catalogues, icons and settings schemas, into a tree rooted as the
-    /// image is.
+    /// Gather the desktop's internal programs -- the compositor, the wake
+    /// broker and the alarm service -- and the kit's apps, as the target
+    /// directory's `release` holds them, with the apps' desktop entries,
+    /// message catalogues, icons and settings schemas, into a tree rooted
+    /// as the image is.
     Build {
         /// The directory the tree goes into. Defaults to
         /// `target/release/desktop`, beside the programs, where `atomos`

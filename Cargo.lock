@@ -520,7 +520,6 @@ dependencies = [
  "atomos-template",
  "atomos-test-world",
  "atomos-testkit",
- "atomos-wake",
  "atomos-yaml",
  "flate2",
  "hex",

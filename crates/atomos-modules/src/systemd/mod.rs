@@ -38,8 +38,6 @@ pub mod person;
 
 mod escaping;
 mod sayable;
-// A person's own services, which their service manager runs.
-mod user;
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -59,7 +57,6 @@ use sayable::{is_condition, left_behind, sayable_value, unsayable};
 
 pub(crate) use mounts::written_at_boot;
 pub use mounts::{Dataset, Held, Mount, bpf, dataset, held, in_memory, mount};
-pub use user::{USER_DIRECTORY, UserService, install_user, rendered as rendered_user};
 
 /// The name the configuration and the build log use.
 pub const ID: &str = "systemd-unit";

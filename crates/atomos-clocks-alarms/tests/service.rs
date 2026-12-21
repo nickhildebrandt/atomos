@@ -42,6 +42,9 @@ const SECOND: Duration = Duration::from_secs(1);
 /// A millisecond, the unit of the spans the tests read a clock in.
 const MILLISECOND: Duration = Duration::from_millis(1);
 
+/// A day, after which the tests' alarm, set for every day, rings again.
+const DAY: Duration = Duration::from_hours(24);
+
 fn main() -> ExitCode {
     // In this order: the tests that register on the bus at the interface's
     // path come before the one that leaves the service registered there.
@@ -238,6 +241,9 @@ fn timer_record(seconds: u32) -> record::Record {
 enum Happened {
     /// A notification shown, by its identifier.
     Notified(String),
+    /// A ringing alarm's notification shown, which the person answers, by
+    /// its identifier.
+    Rang(String),
     /// A notification withdrawn, by its identifier.
     Withdrawn(String),
     /// The clients told, with how many alarms and timers.
@@ -260,6 +266,10 @@ impl Recorded {
 impl Outside for Recorded {
     fn notify(&self, id: &str, _: &gio::Notification) {
         self.0.borrow_mut().push(Happened::Notified(id.to_owned()));
+    }
+
+    fn rings(&self, id: &str, _: &gio::Notification) {
+        self.0.borrow_mut().push(Happened::Rang(id.to_owned()));
     }
 
     fn withdraw(&self, id: &str) {
@@ -363,7 +373,7 @@ fn an_alarm_rings_at_its_time_and_stops_when_stopped() {
     assert_eq!(
         recorded.taken(),
         vec![
-            Happened::Notified(notification.clone()),
+            Happened::Rang(notification.clone()),
             Happened::Changed(1, 0)
         ]
     );
@@ -418,7 +428,7 @@ fn a_snoozed_alarm_rings_again_after_its_snooze_minutes() {
     assert_eq!(
         recorded.taken(),
         vec![
-            Happened::Notified(engine::alarm_notification(ALARM)),
+            Happened::Rang(engine::alarm_notification(ALARM)),
             Happened::Changed(1, 0)
         ]
     );
@@ -510,7 +520,7 @@ fn alarms_and_timers_are_kept_across_a_restart_of_the_machine() {
     assert!(
         recorded
             .taken()
-            .contains(&Happened::Notified(engine::alarm_notification(ALARM)))
+            .contains(&Happened::Rang(engine::alarm_notification(ALARM)))
     );
 }
 
@@ -534,7 +544,7 @@ fn an_alarm_ringing_as_the_service_ended_is_said_and_rung_again() {
     assert_eq!(
         recorded.taken(),
         vec![
-            Happened::Notified(engine::alarm_notification(ALARM)),
+            Happened::Rang(engine::alarm_notification(ALARM)),
             Happened::Held(true),
         ],
         "said, and nothing changed"
@@ -731,7 +741,7 @@ fn clocks_that_cannot_be_read_refuse_every_command_and_ring_nothing() {
         recorded
             .taken()
             .iter()
-            .filter(|happened| **happened == Happened::Notified(engine::alarm_notification(ALARM)))
+            .filter(|happened| **happened == Happened::Rang(engine::alarm_notification(ALARM)))
             .count(),
         1,
         "its ringing said once"
@@ -925,6 +935,14 @@ fn the_service_refuses_calls_before_it_starts_and_starts_once() {
     engine.clocks().pass(90 * SECOND);
     assert!(engine.is_ringing());
     assert_eq!(engine.schedule().timers()[0].state(), timer::State::Stopped);
+    // And an alarm that rings the next day, its notification shown nowhere
+    // and nothing opened for it.
+    carried(&engine, Call::RemoveTimer(TIMER.to_owned()));
+    carried(&engine, Call::SetAlarm(alarm_record("bird")));
+    engine.clocks().pass(DAY);
+    assert_eq!(the_alarm(&engine).state(), alarm::State::Ringing);
+    carried(&engine, Call::StopAlarm(ALARM.to_owned()));
+    assert_eq!(the_alarm(&engine).state(), alarm::State::Ready);
 }
 
 fn a_service_whose_object_is_taken_on_the_bus_does_not_register() {
@@ -1247,7 +1265,63 @@ impl Notifications {
     }
 }
 
-/// The notification server served, until it is dropped.
+/// The Clocks app the test plays on the bus: how often its
+/// `org.freedesktop.Application` was activated.
+#[derive(Debug, Clone, Default)]
+struct ClocksPlayed(Rc<std::cell::Cell<usize>>);
+
+/// As much of `org.freedesktop.Application` as is asked.
+const APPLICATION: &str = r#"<node>
+  <interface name="org.freedesktop.Application">
+    <method name="Activate">
+      <arg type="a{sv}" direction="in"/>
+    </method>
+  </interface>
+</node>"#;
+
+impl ClocksPlayed {
+    /// The Clocks served on `connection` under their name, until what
+    /// comes back second is dropped.
+    fn served(connection: &gio::DBusConnection) -> (Self, Served) {
+        let clocks = Self::default();
+        let node = gio::DBusNodeInfo::for_xml(APPLICATION)
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        let info = node
+            .lookup_interface("org.freedesktop.Application")
+            .unwrap_or_else(|| panic!("the interface"));
+        let kept = clocks.clone();
+        let registration = connection
+            .register_object(interface::CLOCKS_PATH, &info)
+            .method_call(move |_, _, _, _, method, _, invocation| {
+                if method == "Activate" {
+                    kept.0.set(kept.0.get() + 1);
+                }
+                invocation.return_value(None);
+            })
+            .build()
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        let owner = gio::bus_own_name_on_connection(
+            connection,
+            interface::CLOCKS,
+            gio::BusNameOwnerFlags::NONE,
+            |_, _| {},
+            |_, _| {},
+        );
+        let served = Served {
+            connection: connection.clone(),
+            registration: Some(registration),
+            owner: Some(owner),
+        };
+        (clocks, served)
+    }
+
+    /// How often they were activated.
+    fn activated(&self) -> usize {
+        self.0.get()
+    }
+}
+
+/// What is served on the bus, until it is dropped.
 struct Served {
     /// The connection it is served on.
     connection: gio::DBusConnection,
@@ -1308,6 +1382,7 @@ fn asked(
 fn the_service_answers_its_interface_and_notifies_on_the_bus() {
     let connection = bus();
     let (notifications, served) = Notifications::served(&connection);
+    let (clocks, clocks_served) = ClocksPlayed::served(&connection);
     let name = "de.ts13.atomos.Clocks.Alarms.Test";
     let state = directory();
     let service = Service::new(
@@ -1383,8 +1458,28 @@ fn the_service_answers_its_interface_and_notifies_on_the_bus() {
     // keeps what it holds.
     service.activate();
     assert_eq!(the_alarm(&engine).state(), alarm::State::Ready);
-    drop(subscription);
+    // A notification server ran: the Clocks were not opened. The bus
+    // answered the service's question before it answers what the test
+    // asks after it, on the one connection.
+    asked(&connection, name, "Get", None).unwrap_or_else(|why| panic!("{why}"));
+    asked(&connection, name, "Get", None).unwrap_or_else(|why| panic!("{why}"));
+    assert_eq!(clocks.activated(), 0, "opened beside a notification server");
+    // None runs as the alarm rings the next day: the Clocks are opened,
+    // whose ringing page has Stop and Snooze (the stand-in for M22.12).
     drop(served);
+    engine.clocks().pass(DAY);
+    until("the Clocks opened", Timeout::Answer, || {
+        clocks.activated() > 0
+    });
+    assert_eq!(the_alarm(&engine).state(), alarm::State::Ringing);
+    assert_eq!(
+        notifications.shown().len(),
+        1,
+        "shown nowhere the second time"
+    );
+    service.activate_action(engine::STOP_ACTION, Some(&ALARM.to_variant()));
+    drop(subscription);
+    drop(clocks_served);
     // Not finalised while it is registered, as the program does not
     // finalise it either (`src/main.rs`).
     std::mem::forget(service);

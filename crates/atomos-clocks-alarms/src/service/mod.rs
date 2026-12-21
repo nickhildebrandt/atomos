@@ -10,6 +10,16 @@
 //! are its actions -- `stop-alarm` and `snooze-alarm`, each taking the
 //! alarm's identifier -- which the notification server calls on it, and
 //! which starts it where it is not running.
+//!
+//! **What stands in for the notification server** (the atomos Desktop's
+//! notification daemon, roadmap M22.12, is not built yet): an alarm's
+//! notification offers the person the only Stop and Snooze there is while
+//! the Clocks are closed. Where no notification server owns
+//! [`NOTIFICATIONS`] on the bus as an alarm rings, the service opens the
+//! Clocks for it -- `Activate` of their `org.freedesktop.Application`,
+//! which the bus starts them for where they are not running -- whose
+//! ringing page has both. A timer's notification asks nothing of the
+//! person and opens nothing. The stand-in goes when M22.12 lands.
 
 mod imp;
 
@@ -26,6 +36,10 @@ use crate::clocks::Clocks;
 use crate::engine::{self, Engine, Outside};
 use crate::journal;
 use crate::wake::Waker;
+
+/// The name a notification server owns on the session bus (the freedesktop
+/// Desktop Notifications Specification).
+pub const NOTIFICATIONS: &str = "org.freedesktop.Notifications";
 
 /// How long the service stays once nothing is pending or rings, in
 /// milliseconds: long enough that a client's next call finds it, short
@@ -157,6 +171,36 @@ impl Service {
         Ok(())
     }
 
+    /// Opens the Clocks for a ringing alarm where no notification server
+    /// runs to show its notification: the stand-in for the notification
+    /// daemon (M22.12). Asked of the bus and answered without waiting.
+    fn answerable(&self) {
+        if let Some(connection) = self.imp().connection.borrow().clone() {
+            let asking = connection.clone();
+            connection.call(
+                Some("org.freedesktop.DBus"),
+                "/org/freedesktop/DBus",
+                "org.freedesktop.DBus",
+                "NameHasOwner",
+                Some(&(NOTIFICATIONS,).to_variant()),
+                None,
+                gio::DBusCallFlags::NONE,
+                -1,
+                gio::Cancellable::NONE,
+                move |answer| {
+                    // Anything but "it has one" -- none, or no answer -- opens
+                    // them: an alarm no one can answer is worse than a window
+                    // that opens. What the activation meets is said.
+                    let served =
+                        answer.ok().and_then(|answer| answer.get::<(bool,)>()) == Some((true,));
+                    if !served {
+                        clocks_opened(&asking);
+                    }
+                },
+            );
+        }
+    }
+
     /// Carries out a call: a client's or a notification's. The service is
     /// held for its length, so that its idle time starts again after it.
     ///
@@ -193,6 +237,13 @@ impl Outside for Reached {
         }
     }
 
+    fn rings(&self, id: &str, notification: &gio::Notification) {
+        if let Some(service) = self.service.upgrade() {
+            service.send_notification(Some(id), notification);
+            service.answerable();
+        }
+    }
+
     fn withdraw(&self, id: &str) {
         if let Some(service) = self.service.upgrade() {
             service.withdraw_notification(id);
@@ -226,4 +277,37 @@ impl Outside for Reached {
             service.imp().held.replace(guard);
         }
     }
+}
+
+/// The Clocks activated on `connection` -- started by the bus where they
+/// do not run -- for the ringing alarm, which their window shows on its
+/// ringing page; said to the journal either way.
+fn clocks_opened(connection: &gio::DBusConnection) {
+    journal::say(
+        Priority::Info,
+        &format!(
+            "no notification server answers for {NOTIFICATIONS}: the Clocks are opened for \
+             the ringing alarm"
+        ),
+    );
+    // `Activate(a{sv} platform_data)`, with no platform data.
+    let nothing = glib::VariantDict::new(None).end();
+    connection.call(
+        Some(interface::CLOCKS),
+        interface::CLOCKS_PATH,
+        "org.freedesktop.Application",
+        "Activate",
+        Some(&glib::Variant::tuple_from_iter([nothing])),
+        None,
+        gio::DBusCallFlags::NONE,
+        -1,
+        gio::Cancellable::NONE,
+        |answer| {
+            journal::failed_if(
+                answer.map(drop),
+                Priority::Warning,
+                "the Clocks could not be opened for the ringing alarm",
+            );
+        },
+    );
 }

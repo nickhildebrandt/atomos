@@ -33,6 +33,15 @@ pub const INTERFACE: &str = "de.ts13.atomos.Clocks.Alarms";
 /// The signal that says every alarm and timer after a change.
 pub const CHANGED: &str = "Changed";
 
+/// The Clocks app's application identifier: its name on the session bus,
+/// where it serves the freedesktop `org.freedesktop.Application` interface,
+/// as every `GApplication` does, at [`CLOCKS_PATH`].
+pub const CLOCKS: &str = "de.ts13.atomos.Clocks";
+
+/// The object the Clocks app serves `org.freedesktop.Application` at: its
+/// identifier as a path.
+pub const CLOCKS_PATH: &str = "/de/ts13/atomos/Clocks";
+
 /// The interface's introspection, as GDBus serves it.
 pub const XML: &str = r#"<node>
   <interface name="de.ts13.atomos.Clocks.Alarms">
@@ -259,7 +268,7 @@ mod tests {
     use gio::prelude::DBusMethodCall as _;
     use glib::prelude::*;
 
-    use super::{Call, INTERFACE, Refusal, XML};
+    use super::{CLOCKS, CLOCKS_PATH, Call, INTERFACE, Refusal, XML};
 
     /// Every call, with arguments.
     fn calls() -> Vec<Call> {
@@ -293,6 +302,14 @@ mod tests {
             .filter(|line| line.contains("direction=\"in\""))
             .filter_map(|line| line.split("type=\"").nth(1)?.split('"').next())
             .collect()
+    }
+
+    #[test]
+    fn the_clocks_are_reached_at_the_path_gio_makes_of_their_identifier() {
+        // GApplication serves org.freedesktop.Application at its identifier
+        // made a path: each dot a slash.
+        assert_eq!(CLOCKS_PATH, format!("/{}", CLOCKS.replace('.', "/")));
+        assert!(gio::Application::id_is_valid(CLOCKS));
     }
 
     #[test]

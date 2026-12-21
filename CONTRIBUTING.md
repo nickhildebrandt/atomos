@@ -807,11 +807,12 @@ inherited from the workspace, each by the crate it is:
   `protocol` -- a pure reader and writer of a request and an answer -- is
   the format decision 0138 states; the alarm service writes the same eight
   bytes by its own copy, held to the same vectors, as a program's library
-  is no other program's dependency (§5d rule 4). `atomos-modules` and
-  `atomos-engine` read where its socket and its program are
-  (`serving::SOCKET`, `serving::PROGRAM`) -- constants, no process -- so
-  that the units the desktop writes and the program the build lays are
-  where the broker is.
+  is no other program's dependency (§5d rule 4). `atomos-modules` reads
+  where its socket is (`serving::SOCKET`) -- a constant, no process -- so
+  that the units the desktop writes are where the broker listens. Where
+  its program is, the configuration says, with the desktop's other
+  internal programs (`atomos_config::schema::desktop::WAKE`): it reaches
+  an image in the atomos Desktop's bundle.
 - `atomos-peer` depends on `atomos-syscall` alone, whose `SO_PEERPIDFD`
   and `poll(2)` name the peer and tell that it is still there (decision
   0216). It reads the files that say who a process is -- its pidfd's

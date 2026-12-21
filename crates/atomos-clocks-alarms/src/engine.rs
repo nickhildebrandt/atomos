@@ -64,6 +64,9 @@ pub fn alarm_notification(id: &str) -> String {
 pub trait Outside {
     /// Shows `notification` as `id`, in place of the one shown as `id`.
     fn notify(&self, id: &str, notification: &gio::Notification);
+    /// Shows the notification of an alarm that rings as `id`, in place of
+    /// the one shown as `id`: one the person answers, with Stop or Snooze.
+    fn rings(&self, id: &str, notification: &gio::Notification);
     /// Withdraws the notification shown as `id`.
     fn withdraw(&self, id: &str);
     /// Says every alarm and every timer to the clients, whole.
@@ -386,7 +389,7 @@ impl Engine {
                     &format!("app.{SNOOZE_ACTION}"),
                     Some(&target),
                 );
-                self.outside.notify(&alarm_notification(id), &note);
+                self.outside.rings(&alarm_notification(id), &note);
                 self.shown.borrow_mut().insert(id.clone());
             }
             Event::Ended(_) => {

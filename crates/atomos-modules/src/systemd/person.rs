@@ -15,9 +15,13 @@
 //! the person, holds no right the person does not, and confines its units
 //! only as far as an unprivileged manager can -- an app's own confinement
 //! is the sandbox helper's (M22.3). What they are is a closed list of
-//! three, each said by what it is for, never by directive:
+//! four, each said by what it is for, never by directive:
 //!
 //! - [`Unit::App`]: an app of the person's graphical session;
+//! - [`Unit::Infrastructure`]: a service of the session's infrastructure,
+//!   a D-Bus service started with the graphical session and by its name --
+//!   the Clocks' alarm service (decision 0138) -- which lays on itself all
+//!   an unprivileged process may lay on itself;
 //! - [`Unit::Session`]: a desktop's session target, the apps it starts and
 //!   the graphical session bound to it, as `systemd.special(7)` has one;
 //! - [`Unit::Watch`]: a path unit that starts a unit once a path exists,
@@ -40,6 +44,19 @@ const DEFAULT: &str = "default.target";
 /// The target every graphical session of the person's binds.
 const GRAPHICAL: &str = "graphical-session.target";
 
+/// What a service of the session's infrastructure lays on itself: all an
+/// unprivileged process may -- no new privileges, which every filter after
+/// it needs, then no other personality, no realtime scheduling, no
+/// set-user programs and the native system calls alone. The rest is the
+/// person's account: what runs as the person reaches what the person may.
+const UNPRIVILEGED_BASELINE: &[(&str, &str)] = &[
+    ("NoNewPrivileges", "yes"),
+    ("LockPersonality", "yes"),
+    ("RestrictRealtime", "yes"),
+    ("RestrictSUIDSGID", "yes"),
+    ("SystemCallArchitectures", "native"),
+];
+
 /// A unit of a person's service manager.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Unit {
@@ -57,6 +74,25 @@ pub enum Unit {
         /// How long after it ended it is started again, as systemd writes
         /// a time span: `2s`.
         restarted_after: String,
+    },
+    /// A service of the session's infrastructure, `<name>.service` in
+    /// `session.slice`, where `systemd.special(7)` has the session's
+    /// essential services: a D-Bus service that owns `bus_name` on the
+    /// session bus, started with the graphical session and by its name,
+    /// stopped with the graphical session, and started again where it
+    /// failed.
+    Infrastructure {
+        /// Its name, without `.service`.
+        name: String,
+        /// What it is.
+        description: String,
+        /// The name it owns on the session bus (`Type=dbus`).
+        bus_name: String,
+        /// Its program, by its absolute path, with no arguments.
+        program: String,
+        /// Why it is part of the session's infrastructure: a comment line
+        /// each, above its slice.
+        because: Vec<String>,
     },
     /// A desktop's session target: `wants`, and the graphical session bound
     /// to it. No order to the graphical session: a target is ordered after
@@ -91,15 +127,21 @@ impl Unit {
     pub fn file(&self) -> String {
         match self {
             Self::App { identifier, .. } => format!("app-{identifier}.service"),
+            Self::Infrastructure { name, .. } => format!("{name}.service"),
             Self::Session { name, .. } => format!("{name}.target"),
             Self::Watch { name, .. } => format!("{name}.path"),
         }
     }
 
-    /// The target that starts it, where one does: a watch, with the
-    /// person's service manager.
+    /// The target that starts it, where one does: a service of the
+    /// session's infrastructure, with the graphical session; a watch, with
+    /// the person's service manager.
     fn started_with(&self) -> Option<&'static str> {
-        matches!(self, Self::Watch { .. }).then_some(DEFAULT)
+        match self {
+            Self::Infrastructure { .. } => Some(GRAPHICAL),
+            Self::Watch { .. } => Some(DEFAULT),
+            Self::App { .. } | Self::Session { .. } => None,
+        }
     }
 
     /// The unit file, of `person`'s service manager alone.
@@ -120,6 +162,30 @@ impl Unit {
                 let _ = writeln!(out, "ExecStart={program}");
                 let _ = writeln!(out, "Restart=always");
                 let _ = writeln!(out, "RestartSec={restarted_after}");
+            }
+            Self::Infrastructure {
+                description,
+                bus_name,
+                program,
+                because,
+                ..
+            } => {
+                let _ = writeln!(out, "Description={}", description.replace('%', "%%"));
+                let _ = writeln!(out, "ConditionUser={person}");
+                let _ = writeln!(out, "PartOf={GRAPHICAL}");
+                let _ = writeln!(out, "After={GRAPHICAL}");
+                let _ = writeln!(out, "\n[Service]");
+                let _ = writeln!(out, "Type=dbus");
+                let _ = writeln!(out, "BusName={bus_name}");
+                let _ = writeln!(out, "ExecStart={program}");
+                for line in because {
+                    let _ = writeln!(out, "# {line}");
+                }
+                let _ = writeln!(out, "Slice=session.slice");
+                let _ = writeln!(out, "Restart=on-failure");
+                for (directive, value) in UNPRIVILEGED_BASELINE {
+                    let _ = writeln!(out, "{directive}={value}");
+                }
             }
             Self::Session {
                 description, wants, ..
@@ -187,11 +253,7 @@ pub fn install(rootfs: &mut Rootfs, person: &str, unit: &Unit) -> Result<(), Err
         rootfs
             .link(&link(target, unit), &format!("../{file}"))
             .map_err(|source| {
-                Error::tree(
-                    super::ID,
-                    format!("starting {file} with the person's service manager"),
-                    source,
-                )
+                Error::tree(super::ID, format!("starting {file} with {target}"), source)
             })?;
     }
     Ok(())
@@ -201,6 +263,8 @@ pub fn install(rootfs: &mut Rootfs, person: &str, unit: &Unit) -> Result<(), Err
 mod tests {
     //! Each kind of a person's unit, as written; what an image holds of them
     //! is the desktop module's tests'.
+
+    use atomos_modulekit::effects::Place;
 
     use super::{Unit, written_by};
 
@@ -220,6 +284,31 @@ mod tests {
              Slice=app.slice\nExecStart=/usr/bin/atomos-clocks\nRestart=always\nRestartSec=2s\n"
         );
         assert_eq!(written_by(&app).len(), 1);
+        let infrastructure = Unit::Infrastructure {
+            name: "alarms".to_owned(),
+            description: "Alarms, 100%".to_owned(),
+            bus_name: "de.ts13.Alarms".to_owned(),
+            program: "/usr/lib/atomos/alarms".to_owned(),
+            because: vec!["Where the broker looks.".to_owned()],
+        };
+        assert_eq!(infrastructure.file(), "alarms.service");
+        assert_eq!(
+            infrastructure.render("ada"),
+            "[Unit]\nDescription=Alarms, 100%%\nConditionUser=ada\n\
+             PartOf=graphical-session.target\nAfter=graphical-session.target\n\n\
+             [Service]\nType=dbus\nBusName=de.ts13.Alarms\nExecStart=/usr/lib/atomos/alarms\n\
+             # Where the broker looks.\nSlice=session.slice\nRestart=on-failure\n\
+             NoNewPrivileges=yes\nLockPersonality=yes\nRestrictRealtime=yes\n\
+             RestrictSUIDSGID=yes\nSystemCallArchitectures=native\n\n\
+             [Install]\nWantedBy=graphical-session.target\n"
+        );
+        assert_eq!(
+            written_by(&infrastructure),
+            [
+                Place::path("/etc/systemd/user/alarms.service"),
+                Place::path("/etc/systemd/user/graphical-session.target.wants/alarms.service"),
+            ]
+        );
         let session = Unit::Session {
             name: "desk".to_owned(),
             description: "a desk".to_owned(),

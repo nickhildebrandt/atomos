@@ -207,7 +207,6 @@ dependencies = [
  "atomos-syscall",
  "atomos-template",
  "atomos-test-world",
- "atomos-wake",
  "atomos-yaml",
  "flate2",
  "hex",

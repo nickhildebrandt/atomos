@@ -137,7 +137,7 @@ done <<<"$shipped"
 while read -r tool; do
     packages+=(-p "$tool")
 done < <(release_tools)
-while read -r program; do
+while read -r program _; do
     PROGRAMS+=("$program")
     packages+=(-p "$program")
 done < <(release_desktop_programs)

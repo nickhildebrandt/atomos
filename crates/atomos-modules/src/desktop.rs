@@ -45,10 +45,11 @@
 //!   notifications carry the Clocks' name and icon; and the broker that
 //!   wakes the suspended machine for them, `atomos-wake`, a user of the
 //!   moment whose one capability is `CAP_WAKE_ALARM`, started by its socket.
-//!   The two programs are atomos's own, laid by the build beside the
-//!   others; the units and files that run them are this module's, with the
-//!   libraries the service links (GLib, GIO, `GStreamer`), the plugins that
-//!   play the bell's Ogg Vorbis, and the session's bus.
+//!   The two programs are internal programs of the atomos Desktop, laid by
+//!   the build from its bundle with the compositor; the units and files
+//!   that run them are this module's, with the libraries the service links
+//!   (GLib, GIO, `GStreamer`), the plugins that play the bell's Ogg Vorbis,
+//!   and the session's bus.
 //!
 //! ## What stands in for what is not built yet
 //!
@@ -66,6 +67,13 @@
 //!   nothing yet to start an app from, so the session starts every app of
 //!   the kit and starts one again two seconds after it is closed; the
 //!   person can always reach each.
+//! - **The notifications** (M22.12, the shell's notification daemon): no
+//!   notification server runs in the session yet, so the notification an
+//!   alarm or a timer sends reaches nobody. For a ringing alarm, which asks
+//!   the person to Stop or Snooze it, the alarm service opens the Clocks
+//!   instead -- by their name on the session bus, which this module's
+//!   [`CLOCKS_BUS_FILE`] starts them for by their unit -- whose ringing page
+//!   has both. Whether the bell is heard is not yet measured in QEMU.
 //! - **The apps' own confinement** (M22.3, the sandbox helper): an app runs
 //!   as the person, in the person's service manager, unconfined, as a
 //!   GNOME app does.
@@ -78,7 +86,7 @@
 
 use atomos_config::error::Location;
 use atomos_config::schema::desktop::{
-    ALARMS, ALARMS_BUS_NAME, ALARMS_UNIT, APPS, BROWSER, CLOCKS_ICON, COMPOSITOR, SCHEMAS,
+    ALARMS, ALARMS_BUS_NAME, ALARMS_UNIT, APPS, BROWSER, CLOCKS, COMPOSITOR, SCHEMAS, WAKE,
 };
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
@@ -202,6 +210,11 @@ const ALARMS_UNIT_NAME: &str = "atomos-clocks-alarms";
 /// systemd.
 pub const ALARMS_BUS_FILE: &str = "/usr/share/dbus-1/services/de.ts13.atomos.Clocks.Alarms.service";
 
+/// The session bus's file that starts the Clocks app for its name, through
+/// systemd: what the alarm service activates for a ringing alarm where no
+/// notification server runs (the stand-in for M22.12).
+pub const CLOCKS_BUS_FILE: &str = "/usr/share/dbus-1/services/de.ts13.atomos.Clocks.service";
+
 /// The hidden desktop entry the service's notifications are shown under.
 pub const ALARMS_ENTRY: &str = "/usr/share/applications/de.ts13.atomos.Clocks.Alarms.desktop";
 
@@ -310,7 +323,7 @@ fn session_step(person: &str, declared: Location) -> Step {
 fn alarms_step(person: &str, declared: Location) -> Step {
     systemd::written_by(&broker())
         .into_iter()
-        .chain(alarms_unit(person).written())
+        .chain(person::written_by(&alarms_unit()))
         .fold(
             apt::installing(
                 Step::new(
@@ -324,6 +337,7 @@ fn alarms_step(person: &str, declared: Location) -> Step {
             Step::writes,
         )
         .writes(Place::path(ALARMS_BUS_FILE))
+        .writes(Place::path(CLOCKS_BUS_FILE))
         .writes(Place::path(ALARMS_ENTRY))
         .declared("desktop", declared)
         .with("person", person.to_owned())
@@ -416,28 +430,25 @@ pub fn broker() -> Service {
             BROKER,
             "Wake the suspended machine when a person's alarm or timer is due",
         )
-        .running(&[atomos_wake::serving::PROGRAM])
+        .running(&[WAKE])
         .reaching(Network::Unix)
     }
 }
 
-/// The alarm service's user unit: a D-Bus service of the session's
-/// infrastructure, started with the graphical session or by its name, its
-/// process in the control group the broker answers -- in `person`'s
-/// service manager alone.
+/// The alarm service's unit, of the person's service manager: a D-Bus
+/// service of the session's infrastructure, started with the graphical
+/// session or by its name, its process in the control group the broker
+/// answers.
 #[must_use]
-pub fn alarms_unit(person: &str) -> systemd::UserService<'_> {
-    systemd::UserService {
-        name: ALARMS_UNIT_NAME,
-        person,
-        description: "The Clocks' alarms and timers, rung while the Clocks are closed",
-        bus_name: ALARMS_BUS_NAME,
-        program: ALARMS,
-        slice: "session.slice",
-        with: "graphical-session.target",
-        because: &[
-            "The session's infrastructure, where the broker that wakes the",
-            "machine looks for it (decision 0138).",
+pub fn alarms_unit() -> Unit {
+    Unit::Infrastructure {
+        name: ALARMS_UNIT_NAME.to_owned(),
+        description: "The Clocks' alarms and timers, rung while the Clocks are closed".to_owned(),
+        bus_name: ALARMS_BUS_NAME.to_owned(),
+        program: ALARMS.to_owned(),
+        because: vec![
+            "The session's infrastructure, where the broker that wakes the".to_owned(),
+            "machine looks for it (decision 0138).".to_owned(),
         ],
     }
 }
@@ -454,6 +465,21 @@ pub fn alarms_bus_file() -> String {
     )
 }
 
+/// The session bus's file that starts the Clocks app for its name: by
+/// systemd, as the session starts it -- its unit,
+/// `app-de.ts13.atomos.Clocks.service` -- never by the bus itself. What
+/// stands in for the notification server (M22.12): the alarm service
+/// activates the Clocks for a ringing alarm where none runs.
+#[must_use]
+pub fn clocks_bus_file() -> String {
+    format!(
+        "[D-BUS Service]\n\
+         Name={CLOCKS}\n\
+         Exec=/bin/false\n\
+         SystemdService=app-{CLOCKS}.service\n"
+    )
+}
+
 /// The alarm service's desktop entry: hidden from every list, there so
 /// that its notifications carry the Clocks' name and icon.
 #[must_use]
@@ -462,23 +488,30 @@ pub fn alarms_entry() -> String {
         "[Desktop Entry]\n\
          Type=Application\n\
          Name=Clocks\n\
-         Icon={CLOCKS_ICON}\n\
+         Icon={CLOCKS}\n\
          Exec={ALARMS}\n\
          NoDisplay=true\n\
          X-GNOME-UsesNotifications=true\n"
     )
 }
 
-/// The alarms' units and files laid into the image: the broker's, through
-/// the unit module, and the service's, which no system unit is.
+/// The alarms' units and files laid into the image: the broker's, a unit
+/// of the system's, and the service's, a unit of `person`'s service
+/// manager.
 fn alarms_laid(build: &mut Build<'_>, person: &str) -> Result<(), Error> {
     systemd::install(build.image, &broker())?;
-    systemd::install_user(build.image, &alarms_unit(person))?;
+    person::install(build.image, person, &alarms_unit())?;
     for (path, contents, because) in [
         (
             ALARMS_BUS_FILE,
             alarms_bus_file(),
             "the alarm service started for its name on the session bus (desktop)",
+        ),
+        (
+            CLOCKS_BUS_FILE,
+            clocks_bus_file(),
+            "the Clocks started for their name on the session bus, for a ringing alarm \
+             where no notification server runs (desktop)",
         ),
         (
             ALARMS_ENTRY,
