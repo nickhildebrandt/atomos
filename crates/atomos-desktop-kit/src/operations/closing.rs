@@ -21,9 +21,14 @@
 //!   pie, title, progress and Cancel, kept current while it is asked.
 //! - **Keep Running** (the default) closes the window and lets the work run
 //!   on, the application held until it ends and its end told in one
-//!   notification (decision 0140). **Cancel Operations** cancels every
-//!   operation of the app and closes the window; the application ends as
-//!   the last has stopped. **Back** (Escape) leaves the window open.
+//!   notification (decision 0140). **Cancel Operations** closes the
+//!   window, then cancels every operation of the app; the application ends
+//!   as the last has stopped. **Back** (Escape) leaves the window open.
+//! - The close is the cause of that cancel, so the window's close request
+//!   -- where an app records that its window closed -- runs before any
+//!   operation hears of it: work that ends at once, however its end and
+//!   the close are ordered on the main loop, finds its window closed, and
+//!   ends as the close rather than as a cancel of its own.
 //! - Work that ends while it is asked makes it moot: once none that writes
 //!   runs, it goes and the window's close is requested anew -- it closes,
 //!   or asks about work that writes started in the meantime.
@@ -56,9 +61,11 @@ enum Closing {
     /// Back, or gone unanswered: the window stays.
     #[default]
     Stays,
-    /// Keep Running or Cancel Operations: the window closes past the
-    /// question.
+    /// Keep Running: the window closes past the question.
     Closes,
+    /// Cancel Operations: the window closes past the question, then every
+    /// operation is cancelled.
+    Cancels,
     /// The question went moot: the window's close is requested anew, so
     /// that work that writes started since is asked about.
     Requested,
@@ -171,11 +178,9 @@ impl Operations {
         dialog.connect_response(
             None,
             glib::clone!(
-                #[weak(rename_to = operations)]
-                self,
                 #[strong]
                 closing,
-                move |_, response| operations.answered(response, &closing)
+                move |_, response| answered(response, &closing)
             ),
         );
         dialog.connect_closed(glib::clone!(
@@ -237,17 +242,6 @@ impl Operations {
         asking.dialog.force_close();
     }
 
-    /// Carries out the person's `response` to the question: what becomes
-    /// of the window, `closing`, as the question has gone.
-    fn answered(&self, response: &str, closing: &Cell<Closing>) {
-        match response {
-            KEEP => {}
-            CANCEL => self.cancel_all(),
-            _ => return,
-        }
-        closing.set(Closing::Closes);
-    }
-
     /// Follows the question's going: it is asked no more, and a main-loop
     /// turn later `window` closes as `closing` says. libadwaita says a
     /// dialog's going (`closed`) before its answer (`response`), and lets
@@ -279,6 +273,13 @@ impl Operations {
                     operations.permitted(&window);
                     window.close();
                 }
+                // The close first: the cancel it causes is sent once the
+                // window's own close request has run.
+                Closing::Cancels => {
+                    operations.permitted(&window);
+                    window.close();
+                    operations.cancel_all();
+                }
                 Closing::Requested => window.close(),
             }
         ));
@@ -288,4 +289,16 @@ impl Operations {
     fn permitted(&self, window: &gtk::Window) {
         self.imp().permitted.borrow_mut().push(window.downgrade());
     }
+}
+
+/// Records the person's `response` to the question: what becomes of the
+/// window and its work, `closing`, once the question has gone -- carried
+/// out a main-loop turn later, as the question's going says, the close
+/// before any cancel.
+fn answered(response: &str, closing: &Cell<Closing>) {
+    closing.set(match response {
+        KEEP => Closing::Closes,
+        CANCEL => Closing::Cancels,
+        _ => return,
+    });
 }

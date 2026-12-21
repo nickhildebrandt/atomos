@@ -103,8 +103,10 @@ why)` holds what `reason` names off until the inhibitor is dropped (R23.15):
   indicator's rows -- pie, title, status, Cancel -- kept current; its
   answers are **Keep Running** (suggested, the default: the window closes and
   the work runs on, 0140's hold and notification), **Cancel Operation(s)**
-  (destructive: every operation is cancelled and the window closes) and
-  **Back** (the close response, Escape: the window stays). The owner's
+  (destructive: the window closes, then every operation is cancelled --
+  the close is the cause, so the window's close request runs before any
+  work hears of the cancel, and work that ends at once ends as the close)
+  and **Back** (the close response, Escape: the window stays). The owner's
   "Cancel operations" stays beside "Back", so that "Cancel" never means
   "dismiss" here.
   - It is asked only by the last window shown: with another open, the work

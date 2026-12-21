@@ -1186,6 +1186,31 @@ fn cancelled_on_close() {
     let first = operations.start("First", Scope::Write);
     let second = operations.start("Second", Scope::Write);
     let reading = operations.start("Reading", Scope::View);
+    // The close is the cause: the window's own close request -- where an
+    // app records that its window closed -- has run before any operation
+    // hears of its cancel, so that work ending at once still finds its
+    // window closed.
+    let close_ran = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    window.connect_close_request({
+        let close_ran = close_ran.clone();
+        move |_| {
+            close_ran.store(true, std::sync::atomic::Ordering::SeqCst);
+            glib::Propagation::Proceed
+        }
+    });
+    let heard = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    for operation in [&first, &second, &reading] {
+        let (close_ran, heard, title) = (close_ran.clone(), heard.clone(), operation.title());
+        operation.cancellable().connect_cancelled(move |_| {
+            heard
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push((
+                    title.clone(),
+                    close_ran.load(std::sync::atomic::Ordering::SeqCst),
+                ));
+        });
+    }
     window.close();
     let asked = question(&operations);
     assert_eq!(said(&asked).0, "Operations Still Running");
@@ -1199,6 +1224,20 @@ fn cancelled_on_close() {
             operation.title()
         );
     }
+    let mut heard = heard
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    heard.sort();
+    assert_eq!(
+        heard,
+        [
+            ("First".to_owned(), true),
+            ("Reading".to_owned(), true),
+            ("Second".to_owned(), true),
+        ],
+        "each cancel heard after the window's close request ran"
+    );
     // The application ends as the last has stopped.
     assert!(operations.holds());
     for operation in [&first, &second, &reading] {

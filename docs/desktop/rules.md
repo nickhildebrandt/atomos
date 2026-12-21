@@ -1445,15 +1445,16 @@ own test.
     the window closes and a notification tells when it has ended, the
     work listed in the indicator's rows, kept current. **Keep Running**
     (suggested, the default) closes the window and the work runs on;
-    **Cancel Operation(s)** (destructive) cancels every operation and
-    closes; **Back** (the close response, Escape) keeps the window. With
-    another window of the app open, or only work for a view running -- an
-    app that only plays or shows -- the window closes unasked; work that
-    ends while it is asked makes it moot, and the window's close is asked
-    anew: it closes, or asks about work that writes started meanwhile. An app's
-    own closing logic is its window's `close_request` override, which runs
-    after the question, never a handler of its own connected to the
-    signal.
+    **Cancel Operation(s)** (destructive) closes, then cancels every
+    operation -- the close is the cause, so the window's close request runs
+    before any work hears of the cancel; **Back** (the close response,
+    Escape) keeps the window. With another window of the app open, or only
+    work for a view running -- an app that only plays or shows -- the window
+    closes unasked; work that ends while it is asked makes it moot, and the
+    window's close is asked anew: it closes, or asks about work that writes
+    started meanwhile. An app's own closing logic is its window's
+    `close_request` override, which runs after the question, never a handler
+    of its own connected to the signal.
   - **Results** are toasts with one action ("Show the Files", "Open the
     Archive"), a newer result's toast in place of the one shown; a
     destructive action that can be undone is an Undo toast, not a

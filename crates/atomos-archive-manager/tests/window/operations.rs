@@ -1449,14 +1449,30 @@ fn answer(question: &adw::AlertDialog, label: &str) {
 }
 
 /// Closing the window while a write runs, and cancelling it: the engine's
-/// control is cancelled, the write ends as cancelled, and the window
-/// closes.
+/// control is cancelled, the write ends as the window's close, and the
+/// window closes.
+///
+/// The close is the cause, so the session has it before the work hears
+/// of the cancel: the work's end, however soon it comes, finds the window
+/// closed. Under load, with the cancel sent first, a write that ended
+/// before the window's close ran came back as the engine's cancel.
 fn closed_and_cancelled() {
     let (window, _root, _path) = operated("project.tar.gz");
     let session = window.session();
     let operations = operations_of_application();
     let written = started(&session, Scope::Write, "cancelled", waiting);
     let writing = shown_operation(&operations, "cancelled");
+    let closed_when_cancelled = std::sync::Arc::new(std::sync::Mutex::new(None));
+    writing.cancellable().connect_cancelled({
+        let seen = closed_when_cancelled.clone();
+        let session = glib::SendWeakRef::from(session.downgrade());
+        move |_| {
+            let closed = session.upgrade().map(|session| session.is_closed());
+            *seen
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = closed;
+        }
+    });
     window.close();
     let asked = question(&operations);
     assert_eq!(asked.heading().as_deref(), Some("Operation Still Running"));
@@ -1464,6 +1480,13 @@ fn closed_and_cancelled() {
     answer(&asked, "_Cancel Operation");
     until("the window closed", || !window.is_visible());
     until("the write stops", || written.borrow().is_some());
+    assert_eq!(
+        *closed_when_cancelled
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner),
+        Some(true),
+        "the session had the window's close before the work heard of the cancel"
+    );
     assert!(matches!(written.take(), Some(Err(Failure::Closed))));
     assert_eq!(writing.state(), State::Cancelled);
     until("the application let go", || !operations.holds());
