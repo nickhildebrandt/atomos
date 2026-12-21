@@ -41,6 +41,7 @@
 #![deny(unsafe_code)]
 #![warn(missing_docs)]
 
+mod age;
 mod display;
 mod dmabuf;
 mod error;
@@ -50,6 +51,7 @@ mod geometry;
 mod layout;
 mod raw;
 mod renderer;
+mod revision;
 mod shader;
 mod upload;
 
@@ -61,4 +63,5 @@ pub use gbm::{GbmTarget, ScanoutBuffer};
 pub use geometry::{Colour, Rect, Size};
 pub use layout::{LINEAR_MODIFIER, Misplaced, PlacedPlane, check_dmabuf_layout};
 pub use renderer::{DmabufFormat, Frame, IMPLICIT_MODIFIER, Offscreen, Renderer, Texture};
+pub use revision::{Changed, KEPT_REVISIONS};
 pub use upload::{Misfit, check_upload};

@@ -282,11 +282,42 @@ fn the_headless_program_serves_until_sigterm_and_removes_its_socket() {
     queue.roundtrip(&mut ()).expect("a round trip");
     let (succeeded, said, runtime) = stopped(program);
     assert!(succeeded, "{said}");
-    assert_eq!(said, "<5>stopping, as SIGTERM asked\n");
+    // Its last word is its frame statistics.
+    let lines: Vec<&str> = said.lines().collect();
+    assert_eq!(lines.len(), 2, "{said}");
+    assert_eq!(lines[0], "<5>stopping, as SIGTERM asked");
+    assert!(lines[1].starts_with("<6>frames: "), "{said}");
+    assert!(
+        lines[1].contains(" late; 0 checked against them drawn whole, 0 differing; drawing p50 "),
+        "{said}"
+    );
     assert!(runtime.path().exists());
     assert!(
         !runtime.path().join("wayland-1").exists(),
         "the socket is removed"
+    );
+}
+
+#[test]
+fn sigusr1_switches_the_check_of_every_frame_on_and_off_again() {
+    let mut program = started();
+    let pid = Pid::from_raw(i32::try_from(program.child.0.id()).expect("a pid")).expect("a pid");
+    for now in ["on", "off"] {
+        kill_process(pid, Signal::USR1).expect("SIGUSR1 sent");
+        let wanted = format!("<5>the check of every frame against it drawn whole is {now}\n");
+        let mut line = String::new();
+        while line != wanted {
+            line.clear();
+            let read = program.lines.read_line(&mut line).expect("its lines");
+            assert!(read > 0, "it ended before it said {wanted:?}");
+        }
+    }
+    let (succeeded, said, _runtime) = stopped(program);
+    assert!(succeeded, "{said}");
+    assert_eq!(
+        said.lines().next(),
+        Some("<5>stopping, as SIGTERM asked"),
+        "{said}"
     );
 }
 

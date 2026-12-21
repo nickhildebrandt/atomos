@@ -5,8 +5,9 @@
 //! that shows the person a picture was taken (rulebook R22.37: every
 //! capture shows its indicator).
 //!
-//! **Drawn anew, not read from the screen.** The picture is the desktop
-//! painted as a frame paints it, into an offscreen framebuffer of the
+//! **Drawn anew, not read from the screen.** The picture is the desktop's
+//! elements drawn whole, as the frame check draws them
+//! ([`crate::scene::draw_whole`]), into an offscreen framebuffer of the
 //! output's size: the scanout buffer is not read, so a capture neither
 //! waits for a page flip nor holds one, the pointer is in the picture only
 //! where the caller asks for it, and what a capture must leave out -- the
@@ -40,6 +41,7 @@ use atomos_motion::Curve;
 
 use crate::desktop::Desktop;
 use crate::paint;
+use crate::scene;
 
 /// How long a capture's flash lasts, in microseconds: the desktop's one
 /// duration. The next capture waits as long.
@@ -117,9 +119,11 @@ pub fn area(asked: Option<Rect>, size: Size) -> Result<Rect, Error> {
 
 /// The picture of `area` of `desktop` on an output of `size`, drawn by
 /// `renderer` into a framebuffer of its own, the pointer in it where
-/// `cursor` says. The buffers clients committed since the last frame are
-/// read first, as a frame reads them; the next frame then draws the whole
-/// screen, which those buffers' damage no longer says.
+/// `cursor` says, drawn whole ([`scene::draw_whole`]). The buffers
+/// clients committed since the last frame are read first, as a frame reads
+/// them; the next frame is then asked for, and the scene finds what they
+/// changed by the textures' revisions, which keep the damage the upload
+/// took.
 ///
 /// # Errors
 ///
@@ -133,12 +137,13 @@ pub fn take(
 ) -> Result<Picture, Error> {
     desktop.upload(renderer);
     desktop.redraw();
+    let mut elements = paint::windows(desktop, size);
+    if cursor {
+        elements.extend(paint::cursor(desktop, size));
+    }
     let mut target = renderer.offscreen(size)?;
     let mut frame = renderer.frame(&mut target)?;
-    paint::scene(desktop, &mut frame, size);
-    if cursor {
-        paint::cursor(desktop, &mut frame, size);
-    }
+    scene::draw_whole(&elements, &mut frame, size, paint::BACKGROUND);
     frame.finish()?;
     let pixels = renderer.read(&target, area)?;
     Ok(Picture {

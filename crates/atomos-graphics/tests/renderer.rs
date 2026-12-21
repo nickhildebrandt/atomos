@@ -714,3 +714,347 @@ fn what_another_renderer_made_is_refused_and_never_reaches_gl_gr_3() {
         .expect("A's pixels");
     assert_eq!(pixel(&pixels, 2, 1, 1), RED);
 }
+
+#[test]
+fn a_frame_reads_what_it_holds_so_far_rows_from_the_top() {
+    let mut renderer = renderer();
+    let size = Size {
+        width: 3,
+        height: 2,
+    };
+    let mut output = output(&mut renderer, size);
+    let mut frame = renderer.frame(&mut output).expect("a frame");
+    // A red pixel at the top left, drawn in this frame; the rest is the
+    // black the frame before left.
+    frame.fill(
+        Rect {
+            x: 0,
+            y: 0,
+            width: 1,
+            height: 1,
+        },
+        Colour {
+            red: 1.0,
+            green: 0.0,
+            blue: 0.0,
+            alpha: 1.0,
+        },
+        &[Rect::of(size)],
+    );
+    let read = frame.read().expect("the frame's pixels");
+    frame.finish().expect("the frame");
+    assert_eq!(read.len(), 3 * 2 * 4);
+    assert_eq!(pixel(&read, 3, 0, 0), RED);
+    assert_eq!(pixel(&read, 3, 2, 1), BLACK);
+    assert_eq!(
+        read,
+        renderer.read(&output, Rect::of(size)).expect("the pixels")
+    );
+}
+
+#[test]
+fn a_failed_frame_reads_nothing_and_says_why() {
+    let size = Size {
+        width: 2,
+        height: 2,
+    };
+    let mut first = renderer();
+    let mut second = renderer();
+    let theirs = first
+        .upload(Format::Abgr8888, size, 8, &RED.repeat(4))
+        .expect("A's texture");
+    let mut output = output(&mut second, size);
+    let mut frame = second.frame(&mut output).expect("B's frame");
+    frame.draw(
+        &theirs,
+        Rect::of(size),
+        Rect::of(size),
+        1.0,
+        &[Rect::of(size)],
+    );
+    let error = frame.read().expect_err("refused");
+    assert!(
+        matches!(error, Error::Foreign { what } if what == "texture"),
+        "{}",
+        atomos_error::said(&error)
+    );
+}
+
+/// The texture of `size` that changes at every texel: what shows a
+/// sampler's rounding.
+fn ramp(size: Size) -> Vec<u8> {
+    (0..size.width * size.height)
+        .flat_map(|texel| {
+            let value = u8::try_from(texel * 37 % 251).expect("a byte");
+            [value, 255 - value, value / 2, 255]
+        })
+        .collect()
+}
+
+#[test]
+fn a_translucent_texture_drawn_in_pieces_or_over_itself_reads_as_drawn_whole() {
+    // What the compositor's check relies on: within one framebuffer, a
+    // frame drawn by its damage, in pieces, over what the buffer held, and
+    // the same drawn whole over it match to the bit (`OpenGL` ES 3.2,
+    // appendix A). This holds them so on whichever renderer runs it.
+    let mut renderer = renderer();
+    let size = Size {
+        width: 37,
+        height: 23,
+    };
+    let texture = renderer
+        .upload(Format::Abgr8888, size, 37 * 4, &ramp(size))
+        .expect("a texture");
+    let output_size = Size {
+        width: 64,
+        height: 48,
+    };
+    let mut output = renderer.offscreen(output_size).expect("an output");
+    let mut drawn = |renderer: &mut Renderer, pieces: &[Rect]| {
+        let mut frame = renderer.frame(&mut output).expect("a frame");
+        // Not 8-bit exact: a value a rasteriser may round either way.
+        let grey = Colour {
+            red: 0.14,
+            green: 0.12,
+            blue: 0.19,
+            alpha: 1.0,
+        };
+        frame.clear(grey, pieces);
+        let place = Rect {
+            x: 5,
+            y: 7,
+            width: 37,
+            height: 23,
+        };
+        frame.draw(&texture, Rect::of(size), place, 0.75, pieces);
+        let pixels = frame.read().expect("the pixels");
+        frame.finish().expect("the frame");
+        pixels
+    };
+    let whole = drawn(&mut renderer, &[Rect::of(output_size)]);
+    let pieces = [
+        Rect {
+            x: 0,
+            y: 0,
+            width: 20,
+            height: 15,
+        },
+        Rect {
+            x: 20,
+            y: 0,
+            width: 44,
+            height: 15,
+        },
+        Rect {
+            x: 0,
+            y: 15,
+            width: 20,
+            height: 33,
+        },
+        Rect {
+            x: 20,
+            y: 15,
+            width: 44,
+            height: 33,
+        },
+    ];
+    assert_eq!(drawn(&mut renderer, &pieces), whole);
+    assert_eq!(drawn(&mut renderer, &pieces[1..2]), whole);
+    assert_eq!(drawn(&mut renderer, &[Rect::of(output_size)]), whole);
+}
+
+/// The environment variable that marks the run of this test binary that
+/// [`on_softpipe`] starts.
+const ON_SOFTPIPE: &str = "ATOMOS_TEST_ON_SOFTPIPE";
+
+/// Whether this is the run on Mesa's softpipe; where not, the test named
+/// `test` runs again in a process of its own on softpipe, which must
+/// pass. Mesa chooses its rasteriser once, from the environment, so one
+/// test of a process cannot choose another.
+fn on_softpipe(test: &str) -> bool {
+    if std::env::var_os(ON_SOFTPIPE).is_some() {
+        return true;
+    }
+    let run = std::process::Command::new(std::env::current_exe().expect("this test binary"))
+        .args(["--exact", test, "--nocapture", "--test-threads=1"])
+        .env(ON_SOFTPIPE, "1")
+        .env("LIBGL_ALWAYS_SOFTWARE", "1")
+        .env("GALLIUM_DRIVER", "softpipe")
+        .output()
+        .expect("the test run again");
+    assert!(
+        run.status.success(),
+        "on softpipe:\n{}{}",
+        String::from_utf8_lossy(&run.stdout),
+        String::from_utf8_lossy(&run.stderr)
+    );
+    false
+}
+
+/// A window's pixels of `size`, `seed` apart from another's: light greys
+/// of every shade, opaque but for a translucent border 12 pixels wide, as
+/// a window's shadow.
+fn windowed(size: Size, seed: u32) -> Vec<u8> {
+    let mut state = seed.wrapping_mul(2_654_435_761).wrapping_add(1);
+    let mut pixels = Vec::new();
+    for y in 0..size.height {
+        for x in 0..size.width {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            let border = x < 12 || y < 12 || x + 12 >= size.width || y + 12 >= size.height;
+            let [low, high, ..] = state.to_le_bytes();
+            let alpha = if border { low } else { 255 };
+            let grey = u16::from(200 + high % 50) * u16::from(alpha) / 255;
+            let grey = u8::try_from(grey).expect("a byte");
+            pixels.extend_from_slice(&[grey, grey, grey, alpha]);
+        }
+    }
+    pixels
+}
+
+#[test]
+fn a_frame_drawn_layer_by_layer_in_pieces_is_the_frame_drawn_whole() {
+    // Measured in the desktop's QEMU test (measurement 0155): softpipe
+    // keeps the colours it blends at more precision in its tile cache and
+    // rounds a tile only as it evicts it, so five overlapping windows on a
+    // 1280x800 output, drawn by the damage of one frame there, differed
+    // from the same drawn whole by a step at 20 translucent pixels. Drawn
+    // layer by layer, each layer in the target's pixels before the next,
+    // they are the same to the bit.
+    if !on_softpipe("a_frame_drawn_layer_by_layer_in_pieces_is_the_frame_drawn_whole") {
+        return;
+    }
+    let mut renderer = renderer();
+    let size = Size {
+        width: 1280,
+        height: 800,
+    };
+    let place = |x, y, width, height| Rect {
+        x,
+        y,
+        width,
+        height,
+    };
+    let windows = [
+        place(99, 105, 1082, 602),
+        place(144, 0, 992, 812),
+        place(189, 105, 902, 602),
+        place(241, 198, 798, 416),
+        place(399, 152, 482, 508),
+    ];
+    let textures: Vec<_> = windows
+        .iter()
+        .zip(1..)
+        .map(|(window, seed)| {
+            let of = Size {
+                width: window.width,
+                height: window.height,
+            };
+            renderer
+                .upload(
+                    Format::Abgr8888,
+                    of,
+                    usize::try_from(of.width * 4).expect("a stride"),
+                    &windowed(of, seed),
+                )
+                .expect("a texture")
+        })
+        .collect();
+    // The damage of that frame, as the compositor's scene found it.
+    let damage = [
+        place(256, 166, 90, 34),
+        place(241, 200, 798, 414),
+        place(241, 198, 15, 2),
+        place(346, 198, 693, 2),
+        place(399, 152, 482, 46),
+        place(399, 614, 482, 46),
+    ];
+    let background = Colour {
+        red: 36.0 / 255.0,
+        green: 31.0 / 255.0,
+        blue: 49.0 / 255.0,
+        alpha: 1.0,
+    };
+    let mut output = renderer.offscreen(size).expect("an output");
+    let mut frame = renderer.frame(&mut output).expect("a frame");
+    frame.set_layer_by_layer(true);
+    frame.clear(background, &damage);
+    for (texture, window) in textures.iter().zip(&windows) {
+        frame.draw(texture, Rect::of(texture.size()), *window, 1.0, &damage);
+    }
+    let drawn = frame.read().expect("the frame drawn by its damage");
+    frame.clear(background, &[Rect::of(size)]);
+    for (texture, window) in textures.iter().zip(&windows) {
+        frame.draw(
+            texture,
+            Rect::of(texture.size()),
+            *window,
+            1.0,
+            &[Rect::of(size)],
+        );
+    }
+    let whole = frame.read().expect("the frame drawn whole");
+    frame.finish().expect("the frame");
+    let inside = |index: usize| {
+        let (x, y) = (index % 1280, index / 1280);
+        damage.iter().any(|piece| {
+            let (left, top) = (
+                piece.x.unsigned_abs() as usize,
+                piece.y.unsigned_abs() as usize,
+            );
+            (left..left + piece.width as usize).contains(&x)
+                && (top..top + piece.height as usize).contains(&y)
+        })
+    };
+    let differing: Vec<usize> = drawn
+        .chunks(4)
+        .zip(whole.chunks(4))
+        .enumerate()
+        .filter(|(index, (one, other))| inside(*index) && one != other)
+        .map(|(index, _)| index)
+        .collect();
+    assert_eq!(differing, Vec::<usize>::new());
+}
+
+#[test]
+fn pixels_drawn_into_where_they_lie_are_the_texture_s_next_revision() {
+    // An imported buffer is never uploaded: its client draws into it where
+    // it lies, and what it damaged is counted as an update's region is.
+    let mut renderer = renderer();
+    let size = Size {
+        width: 4,
+        height: 4,
+    };
+    let texture = renderer
+        .upload(Format::Abgr8888, size, 16, &[0; 64])
+        .expect("the texture");
+    let first = texture.revision();
+    let region = Rect {
+        x: 1,
+        y: 1,
+        width: 2,
+        height: 2,
+    };
+    texture.drawn_into(region);
+    assert_eq!(texture.revision(), first + 1);
+    assert_eq!(
+        texture
+            .changed_since(first)
+            .map(Iterator::collect::<Vec<_>>),
+        Some(vec![region])
+    );
+    // A region reaching past the texture is the whole of it.
+    texture.drawn_into(Rect {
+        x: 3,
+        y: 3,
+        width: 2,
+        height: 2,
+    });
+    assert_eq!(
+        texture
+            .changed_since(first + 1)
+            .map(Iterator::collect::<Vec<_>>),
+        Some(vec![Rect::of(size)])
+    );
+}
