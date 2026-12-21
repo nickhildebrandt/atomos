@@ -46,7 +46,9 @@ use std::os::fd::OwnedFd;
 
 use bitflags::bitflags;
 
-use crate::marshalling::{self, Endianness, LONGEST_ARRAY, LONGEST_MESSAGE, Reader, Writer};
+use crate::marshalling::{
+    self, Endianness, LONGEST_ARRAY, LONGEST_MESSAGE, Located, Reader, Writer,
+};
 use crate::names::{self, BusName, ErrorName, InterfaceName, MemberName, ObjectPath};
 use crate::signature::{self, Signature, Type};
 use crate::value::{Array, Value};
@@ -287,16 +289,29 @@ enum Body {
     /// The values a message made here carries.
     Values(Vec<Value>),
     /// The bytes a message read carries, in the byte order it was read in,
-    /// the descriptors its header declared, and their values once asked
-    /// for. The declared number is kept apart from the message's own, which
-    /// taking its descriptors sets to none: an `h` read after they are
-    /// taken is still within those that came.
+    /// the descriptors its header declared, their values once asked for,
+    /// and once checked in place, where its first arguments are. The
+    /// declared number is kept apart from the message's own, which taking
+    /// its descriptors sets to none: an `h` read after they are taken is
+    /// still within those that came.
     Read {
         bytes: Vec<u8>,
         endianness: Endianness,
         unix_fds: u32,
         decoded: OnceCell<Result<Vec<Value>, marshalling::Error>>,
+        checked: OnceCell<Result<Vec<Located>, marshalling::Error>>,
     },
+}
+
+/// One of a body's arguments, as a match rule reads it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Argument<'a> {
+    /// A `s`, its text.
+    Text(&'a str),
+    /// An `o`, its path.
+    Path(&'a str),
+    /// A value of any other type.
+    Other,
 }
 
 impl Message {
@@ -361,6 +376,26 @@ impl Message {
         message.reply_serial = Some(serial);
         message.destination.clone_from(&call.sender);
         Ok(message)
+    }
+
+    /// The refusal of the call `serial` of `destination` as the error
+    /// `name`, saying `text`: what a bus answers a call by that it holds
+    /// only the serial of -- one whose callee left without replying.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Name`] where `destination` or `name` breaks its grammar.
+    pub fn error_to(
+        destination: &str,
+        serial: NonZeroU32,
+        name: &str,
+        text: &str,
+    ) -> Result<Self, Error> {
+        let mut message = Self::empty(Kind::Error);
+        message.reply_serial = Some(serial);
+        message.destination = Some(BusName::read(destination).map_err(Error::Name)?);
+        message.error_name = Some(ErrorName::read(name).map_err(Error::Name)?);
+        message.with_body(vec![Value::from(text)])
     }
 
     /// The refusal of `call` as the error `name`, saying `text`, to its
@@ -535,12 +570,70 @@ impl Message {
                 endianness,
                 unix_fds,
                 decoded,
+                ..
             } => decoded
                 .get_or_init(|| {
                     marshalling::decode(bytes, self.signature.types(), *endianness, *unix_fds)
                 })
                 .as_deref()
                 .map_err(|error| Error::Body(error.clone())),
+        }
+    }
+
+    /// Its body held to its signature and its descriptors in full, as
+    /// [`Message::body`] holds it, without a value made: of a message read,
+    /// once, and the first arguments' places kept. What a bus checks before
+    /// it forwards a body as the bytes it came in.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Body`] where the body read breaks the wire's rules.
+    pub fn check_body(&self) -> Result<(), Error> {
+        self.located().map(drop)
+    }
+
+    /// Where the first arguments of a body read are, checked once.
+    fn located(&self) -> Result<&[Located], Error> {
+        match &self.body {
+            Body::Values(_) => Ok(&[]),
+            Body::Read {
+                bytes,
+                endianness,
+                unix_fds,
+                checked,
+                ..
+            } => checked
+                .get_or_init(|| marshalling::check(bytes, &self.signature, *endianness, *unix_fds))
+                .as_deref()
+                .map_err(|error| Error::Body(error.clone())),
+        }
+    }
+
+    /// Its argument `index`, of the first [`marshalling::INDEXED`], as a
+    /// match rule reads it; `None` past its last, past those indexed, or
+    /// where its body breaks the wire's rules. A body read is checked in
+    /// place for it and not decoded: a bus holding a stranger's signal to
+    /// a rule reads its texts where they are.
+    #[must_use]
+    pub fn argument(&self, index: usize) -> Option<Argument<'_>> {
+        if index >= marshalling::INDEXED {
+            return None;
+        }
+        match &self.body {
+            Body::Values(values) => values.get(index).map(|value| match value {
+                Value::String(text) => Argument::Text(text),
+                Value::ObjectPath(path) => Argument::Path(path),
+                _ => Argument::Other,
+            }),
+            Body::Read { bytes, .. } => {
+                let located = self.located().ok()?.get(index)?;
+                let text = || std::str::from_utf8(&bytes[located.start..located.end]).ok();
+                Some(match located.code {
+                    b's' => Argument::Text(text()?),
+                    b'o' => Argument::Path(text()?),
+                    _ => Argument::Other,
+                })
+            }
         }
     }
 
@@ -674,6 +767,7 @@ impl Message {
             endianness,
             unix_fds: message.unix_fds,
             decoded: OnceCell::new(),
+            checked: OnceCell::new(),
         };
         Ok(message)
     }
@@ -779,8 +873,22 @@ impl Message {
     /// with a NUL, a descriptor index past those it carries, too deep --
     /// and [`Error::TooLong`] for more than 128 MiB.
     pub fn encode(&self, serial: NonZeroU32) -> Result<Vec<u8>, Error> {
-        let body = marshalling::encode(self.body()?, self.endianness, self.unix_fds)
-            .map_err(Error::Body)?;
+        let body = match &self.body {
+            // A body read in the order it is written in, declaring the
+            // descriptors it declared, is its very bytes once checked: the
+            // wire has one writing of each value.
+            Body::Read {
+                bytes,
+                endianness,
+                unix_fds,
+                ..
+            } if *endianness == self.endianness && *unix_fds == self.unix_fds => {
+                self.check_body()?;
+                bytes.clone()
+            }
+            _ => marshalling::encode(self.body()?, self.endianness, self.unix_fds)
+                .map_err(Error::Body)?,
+        };
         let mut fields = Vec::new();
         let mut field = |code: u8, value: Value| {
             fields.push(Value::Struct(vec![
@@ -871,7 +979,7 @@ impl Message {
 mod tests {
     use std::num::NonZeroU32;
 
-    use super::{Error, FIXED, Flags, Kind, Message, header_entry};
+    use super::{Argument, Error, FIXED, Flags, Kind, Message, header_entry};
     use crate::marshalling::{self, Endianness, Writer};
     use crate::names::ObjectPath;
     use crate::signature::Signature;
@@ -1008,6 +1116,156 @@ mod tests {
         ));
         assert!(matches!(
             Message::error(&call, "Failed", "no"),
+            Err(Error::Name(_))
+        ));
+    }
+
+    #[test]
+    fn the_arguments_a_rule_reads_are_found_in_a_body_made_or_read() {
+        let made = Message::method_call("/a", "Get")
+            .and_then(|call| {
+                call.with_body(vec![
+                    "text".into(),
+                    ObjectPath::read("/x").expect("good").into(),
+                    Value::Uint32(7),
+                ])
+            })
+            .expect("a call");
+        let read = round_trip(&made);
+        for message in [&made, &read] {
+            assert_eq!(message.argument(0), Some(Argument::Text("text")));
+            assert_eq!(message.argument(1), Some(Argument::Path("/x")));
+            assert_eq!(message.argument(2), Some(Argument::Other));
+            assert_eq!(message.argument(3), None);
+            assert_eq!(message.argument(64), None);
+            assert_eq!(message.check_body(), Ok(()));
+        }
+        assert!(!read.decoded());
+        // A body that breaks its rules has no argument.
+        let leftover = Message::read(&raw(1, 1, call_fields(), &[0, 0, 0, 0])).expect("read");
+        assert_eq!(leftover.argument(0), None);
+        assert!(matches!(leftover.check_body(), Err(Error::Body(_))));
+    }
+
+    /// Any value a body may hold of a few levels, texts and paths among
+    /// them behind every container: what the property below reads in
+    /// place.
+    fn any_argument() -> proptest::strategy::BoxedStrategy<Value> {
+        use proptest::prelude::{Just, Strategy, any, prop_oneof};
+        let leaf = prop_oneof![
+            any::<u8>().prop_map(Value::Byte),
+            any::<bool>().prop_map(Value::Boolean),
+            any::<u32>().prop_map(Value::Uint32),
+            any::<i64>().prop_map(Value::Int64),
+            "[a-z./]{0,6}".prop_map(Value::String),
+            prop_oneof![Just("/"), Just("/a"), Just("/a/b")]
+                .prop_map(|path| Value::ObjectPath(ObjectPath::read(path).expect("a path"))),
+        ];
+        leaf.prop_recursive(3, 16, 3, |inner| {
+            prop_oneof![
+                inner
+                    .clone()
+                    .prop_map(|value| Value::Variant(Box::new(value))),
+                proptest::collection::vec(inner, 1..3).prop_map(Value::Struct),
+                proptest::collection::vec("[a-z]{0,3}", 0..3).prop_map(|texts| {
+                    Value::Array(
+                        Array::new(
+                            crate::signature::Type::String,
+                            texts.into_iter().map(Value::String).collect(),
+                        )
+                        .expect("one type"),
+                    )
+                }),
+            ]
+        })
+        .boxed()
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn every_argument_read_in_place_is_the_value_decoded(
+            values in proptest::collection::vec(any_argument(), 0..70),
+        ) {
+            for order in [Endianness::Little, Endianness::Big] {
+                let made = Message::signal("/a", "a.b", "M")
+                    .and_then(|signal| signal.with_body(values.clone()))
+                    .expect("a signal")
+                    .with_endianness(order);
+                let read = Message::read(&made.encode(NonZeroU32::MIN).expect("written"))
+                    .expect("read");
+                for index in 0..=values.len() {
+                    let expected = (index < marshalling::INDEXED)
+                        .then(|| values.get(index))
+                        .flatten()
+                        .map(|value| match value {
+                            Value::String(text) => Argument::Text(text),
+                            Value::ObjectPath(path) => Argument::Path(path),
+                            _ => Argument::Other,
+                        });
+                    proptest::prop_assert_eq!(read.argument(index), expected, "{}", index);
+                    proptest::prop_assert_eq!(made.argument(index), expected, "{}", index);
+                }
+                proptest::prop_assert!(!read.decoded());
+                proptest::prop_assert_eq!(read.body().map(<[Value]>::to_vec), Ok(values.clone()));
+            }
+        }
+    }
+
+    #[test]
+    fn a_body_read_is_written_as_its_bytes_or_anew_in_another_order() {
+        let made = Message::method_call("/a", "Get")
+            .and_then(|call| call.with_body(vec!["text".into(), Value::UnixFd(0)]))
+            .expect("a call")
+            .with_fds(vec![std::fs::File::open("/dev/null").expect("null").into()]);
+        let mut read = round_trip(&made);
+        read.attach(vec![std::fs::File::open("/dev/null").expect("null").into()])
+            .expect("one");
+        // As it came: the very bytes.
+        assert_eq!(read.encode(SERIAL), made.encode(SERIAL));
+        // In the other order: written anew.
+        let other = match read.endianness() {
+            Endianness::Little => Endianness::Big,
+            Endianness::Big => Endianness::Little,
+        };
+        let mut turned = round_trip(&made);
+        turned
+            .attach(vec![std::fs::File::open("/dev/null").expect("null").into()])
+            .expect("one");
+        let turned = turned.with_endianness(other);
+        let written = turned.encode(SERIAL).expect("written");
+        assert_eq!(written[0], other.byte());
+        assert_eq!(Message::read(&written).expect("read").body(), made.body());
+        // Its descriptors taken, its `h` indexes none: refused, not written
+        // as bytes that declare none.
+        let _ = read.take_fds();
+        assert!(matches!(
+            read.encode(SERIAL),
+            Err(Error::Body(marshalling::Error::UnixFd {
+                index: 0,
+                count: 0
+            }))
+        ));
+    }
+
+    #[test]
+    fn an_error_to_a_serial_alone_reads_as_the_error_to_its_call() {
+        let serial = NonZeroU32::new(9).expect("not nought");
+        let error = Message::error_to(":1.4", serial, "org.freedesktop.DBus.Error.NoReply", "gone")
+            .expect("an error");
+        let read = round_trip(&error);
+        assert_eq!(read.kind(), Kind::Error);
+        assert_eq!(read.reply_serial(), Some(serial));
+        assert_eq!(
+            read.destination().map(std::convert::AsRef::as_ref),
+            Some(":1.4")
+        );
+        assert_eq!(read.error_text(), Some("gone"));
+        assert!(matches!(
+            Message::error_to("a", serial, "a.b", "no"),
+            Err(Error::Name(_))
+        ));
+        assert!(matches!(
+            Message::error_to(":1.4", serial, "a", "no"),
             Err(Error::Name(_))
         ));
     }

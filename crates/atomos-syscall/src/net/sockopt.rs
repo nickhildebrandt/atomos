@@ -215,6 +215,42 @@ pub fn socket_peercred(socket: impl AsFd) -> Result<UCred, Errno> {
     credentials(peer)
 }
 
+/// `getsockopt(SO_PEERGROUPS)`: the supplementary groups of the process at
+/// the other end of a Unix socket, as they were when it connected -- what
+/// a bus says a peer's `UnixGroupIDs` are.
+///
+/// # Errors
+///
+/// [`Errno::NODATA`] for a socket with no peer; what the kernel answered.
+pub fn socket_peergroups(socket: impl AsFd) -> Result<Vec<Gid>, Errno> {
+    // Most processes have few groups: a first guess, and the kernel's count
+    // where it is short.
+    peergroups(socket, 16)
+}
+
+/// The peer's groups, room for `guess` of them made first. The groups are
+/// the peer's at its connect, so the kernel's count holds for the second
+/// call.
+fn peergroups(socket: impl AsFd, guess: usize) -> Result<Vec<Gid>, Errno> {
+    let mut groups: Vec<libc::gid_t> = vec![0; guess];
+    loop {
+        let (answered, count) = raw::net::getsockopt_groups(
+            socket.as_fd(),
+            libc::SOL_SOCKET,
+            libc::SO_PEERGROUPS,
+            &mut groups,
+        );
+        match answered {
+            Ok(()) => {
+                groups.truncate(count.min(groups.len()));
+                return Ok(groups.into_iter().map(Gid::from_raw).collect());
+            }
+            Err(Errno::RANGE) if count > groups.len() => groups.resize(count, 0),
+            Err(errno) => return Err(errno),
+        }
+    }
+}
+
 /// What `SO_PEERCRED` answered, read: a socket with no peer the kernel says
 /// as user and group -1 (`cred_to_ucred`), which no process holds -- one
 /// whose user the reader's user namespace does not map is said as the
@@ -445,6 +481,59 @@ mod tests {
             "{information}"
         );
         drop(theirs);
+    }
+
+    #[test]
+    fn a_peer_s_groups_are_those_of_the_process_that_connected() {
+        let (ours, theirs) = UnixStream::pair().expect("a pair");
+        let mut groups: Vec<u32> = super::socket_peergroups(&ours)
+            .expect("its groups")
+            .into_iter()
+            .map(crate::process::Gid::as_raw)
+            .collect();
+        groups.sort_unstable();
+        let status = std::fs::read_to_string("/proc/self/status").expect("its status");
+        let mut own: Vec<u32> = status
+            .lines()
+            .find_map(|line| line.strip_prefix("Groups:"))
+            .expect("a Groups line")
+            .split_whitespace()
+            .map(|group| group.parse().expect("a number"))
+            .collect();
+        own.sort_unstable();
+        assert_eq!(groups, own);
+        // Room for none made first: the kernel's count, and the groups.
+        let mut again: Vec<u32> = super::peergroups(&ours, 0)
+            .expect("its groups")
+            .into_iter()
+            .map(crate::process::Gid::as_raw)
+            .collect();
+        again.sort_unstable();
+        assert_eq!(again, own);
+        drop(theirs);
+    }
+
+    #[test]
+    fn a_short_buffer_is_told_how_many_groups_there_are() {
+        // SC-3: the kernel writes no more than it is told, and says how
+        // many there are where they do not fit.
+        let (ours, _theirs) = UnixStream::pair().expect("a pair");
+        let all = super::socket_peergroups(&ours).expect("its groups");
+        let mut none: [libc::gid_t; 0] = [];
+        let (answered, count) = crate::raw::net::getsockopt_groups(
+            std::os::fd::AsFd::as_fd(&ours),
+            libc::SOL_SOCKET,
+            libc::SO_PEERGROUPS,
+            &mut none,
+        );
+        if all.is_empty() {
+            assert_eq!((answered, count), (Ok(()), 0));
+        } else {
+            assert_eq!((answered, count), (Err(Errno::RANGE), all.len()));
+        }
+        let socket =
+            crate::net::socket(AddressFamily::UNIX, SocketType::STREAM, None).expect("a socket");
+        assert_eq!(super::socket_peergroups(&socket), Err(Errno::NODATA));
     }
 
     #[test]
