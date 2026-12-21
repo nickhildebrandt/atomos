@@ -17,7 +17,12 @@ as it comes in, as a waveform, and the time recorded so far. Space pauses
 the recording and continues it; while it is paused, the time blinks. S
 stops it, and Delete throws it away: a notification at the bottom of the
 window offers **Undo** for a while, which keeps it after all. While a
-recording runs, the machine does not suspend.
+recording runs, paused or not, Sound Recorder asks the session, the
+standard way every GTK app asks, to hold off the machine's sleep and the
+session's end: where the session does, the machine does not suspend by
+itself, and logging off or shutting down says that a recording is in
+progress. The atomos Desktop's own session does not hold such requests
+yet; until it does, they hold nothing.
 
 A stopped recording is added to the list under the name `Recording 1`, or
 the next number that is free, and its row opens for you to name it. Type
@@ -38,7 +43,10 @@ Select a recording in the list to open its row. Space plays it and pauses
 it, B goes back ten seconds and N forward ten seconds. While it plays, the
 time reached shows beside its length. The waveform shows where the
 playback is: drag on it to move there, or give it the focus and move with
-the arrow keys, five seconds at a time, and with Home and End.
+the arrow keys, five seconds at a time, and with Home and End. While a
+recording plays, Sound Recorder asks in the same way for the screen to
+stay on and the machine awake; closing the window stops the playback
+without asking.
 
 ## Find a recording
 

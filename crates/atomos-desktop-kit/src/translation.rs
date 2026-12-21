@@ -104,9 +104,30 @@ pub const CANCELLED: Message = Message::new("Cancelled");
 pub const OPERATIONS_ENDED: Message =
     Message::counted("%d operation has ended", "%d operations have ended");
 
-/// Why the session should not end while work runs: what a logout's
-/// question names.
+/// Why the session should not end nor the machine sleep while work that
+/// writes runs: what the session lists, and what the end of the session asks
+/// with.
 pub const OPERATIONS_RUNNING: Message = Message::new("Operations are running");
+
+/// The heading of the question closing an app's last window asks while
+/// work that writes runs (R23.5).
+pub const CLOSING_HEADING: Message =
+    Message::counted("Operation Still Running", "Operations Still Running");
+
+/// What the question says of the work that runs.
+pub const CLOSING_BODY: Message = Message::counted(
+    "It can keep running after the window closes, and a notification tells when it has ended.",
+    "They can keep running after the window closes, and a notification tells when they have ended.",
+);
+
+/// The question's answer that lets the work run on.
+pub const KEEP_RUNNING: Message = Message::new("_Keep Running");
+
+/// The question's answer that cancels the work, and closes.
+pub const CANCEL_OPERATIONS: Message = Message::counted("_Cancel Operation", "_Cancel Operations");
+
+/// The question's answer that leaves the window open.
+pub const BACK: Message = Message::new("_Back");
 
 /// The path bar's search: its toggle and its entry (R23.4).
 pub const SEARCH: Message = Message::new("Search");
@@ -123,7 +144,7 @@ pub const VIEW_OPTIONS: Message = Message::new("View Options");
 /// new in every app at once: each app whose catalogues do not already
 /// translate it lists it in its `po/untranslated.tsv`, or blessing takes
 /// every language out of that app's `po/LINGUAS` (R9.5).
-pub const MESSAGES: [Message; 27] = [
+pub const MESSAGES: [Message; 32] = [
     Message::new(SHORTCUTS),
     Message::new(TRANSLATOR_CREDITS),
     MENU_PREFERENCES,
@@ -148,6 +169,11 @@ pub const MESSAGES: [Message; 27] = [
     CANCELLED,
     OPERATIONS_ENDED,
     OPERATIONS_RUNNING,
+    CLOSING_HEADING,
+    CLOSING_BODY,
+    KEEP_RUNNING,
+    CANCEL_OPERATIONS,
+    BACK,
     SEARCH,
     LOCATION,
     VIEW_OPTIONS,

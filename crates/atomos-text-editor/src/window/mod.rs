@@ -17,6 +17,7 @@ use std::time::Duration;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::inhibit::{Inhibitor, Reason};
 use sourceview5::prelude::BufferExt as _;
 
 use crate::application::Windows;
@@ -595,38 +596,26 @@ impl Window {
         self.update_inhibit();
     }
 
-    /// Holds the logout off while a page of the window is modified, and
-    /// lets it go when none is (upstream's `editor_window_update_inhibit`):
-    /// the session manager then asks before the desktop ends.
+    /// Holds the session's end off while a page of the window is modified,
+    /// and lets it go when none is (upstream's
+    /// `editor_window_update_inhibit`, on the kit's inhibitor, R23.15): the
+    /// end of the session then asks before the desktop ends. A window of no
+    /// application asks no one.
     fn update_inhibit(&self) {
         let imp = self.imp();
         let modified = self.pages().iter().any(Page::is_modified);
-        match (modified, imp.inhibition.take()) {
-            (true, None) => self.inhibit(),
-            (true, held @ Some(_)) => {
-                imp.inhibition.replace(held);
-            }
-            (false, Some((application, cookie))) => application.uninhibit(cookie.get()),
-            (false, None) => {}
+        if !modified {
+            imp.inhibition.replace(None);
+        } else if imp.inhibition.borrow().is_none()
+            && let Some(application) = GtkWindowExt::application(self)
+        {
+            imp.inhibition.replace(Some(Inhibitor::hold(
+                &application,
+                Some(self),
+                Reason::Unsaved,
+                &crate::messages::translated(messages::UNSAVED_DOCUMENTS),
+            )));
         }
-    }
-
-    /// Asks the application to hold the logout off. A window of no
-    /// application asks no one; where GTK cannot ask at all it answers 0,
-    /// and the window asks again at the next change, as upstream's does.
-    fn inhibit(&self) {
-        let Some(application) = GtkWindowExt::application(self) else {
-            return;
-        };
-        // GTK's 0 is no hold, which holds nothing to let go.
-        let cookie = std::num::NonZeroU32::new(application.inhibit(
-            Some(self),
-            gtk::ApplicationInhibitFlags::LOGOUT,
-            Some(&crate::messages::translated(messages::UNSAVED_DOCUMENTS)),
-        ));
-        self.imp()
-            .inhibition
-            .replace(cookie.map(|cookie| (application, cookie)));
     }
 
     /// A page is about to close: the session remembers its document for

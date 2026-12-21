@@ -185,6 +185,8 @@ such work in one place, the **operations indicator**:
   as each goes on. With the sidebar hidden, or with no archive open, it is
   a button with one pie of all the work, in the header bar beside the main
   menu.
+- The pie of all the work counts each operation by its size, so that a
+  large extraction weighs more than a small one beside it.
 - Press it to see every operation, with what it is doing now and a
   **Cancel** button each. A file being written when you cancel is removed,
   and an archive being changed stays as it was.
@@ -206,15 +208,36 @@ archive, testing it, opening a file from it) stops with the window,
 because nobody is left to see its result. This is how a file manager
 treats copying, too.
 
-While any work runs, Archive Manager keeps running even with no window
-open, and asks the session not to end while it runs: logging off then
-says that operations are running, so that no change is cut short
-unawares. When the last of the work ends while no window of Archive
-Manager is open, one notification says so: for one operation, its name
-and how it ended, a failure in words; for several, how many ended.
+Closing the last window of Archive Manager while work that writes runs
+asks first, as every app of the atomos Desktop does. The question lists
+that work with its progress and offers three answers:
 
-Quitting is not closing. Ctrl+Q closes every window and cancels all the
-work still running, the work that writes included.
+- **Keep Running**, the default: the window closes and the work goes on
+  to its end.
+- **Cancel Operations**: all the work stops, and the window closes.
+- **Back**, or Escape: the window stays open.
+
+If the work ends while the question is shown, there is nothing left to
+ask, and the window closes -- unless new work that writes started in the
+meantime, which the question then names. With another Archive Manager
+window open, or with only work that reads running, the window closes
+without asking; work that only reads, such as listing an archive, stops
+once no Archive Manager window is left, as nobody is left to see it.
+
+While any work runs, Archive Manager keeps running even with no window
+open. While work that writes runs, it asks the session to hold off its
+end and the machine's sleep, the standard way every GTK app asks: where
+the session does, logging off or shutting down says that operations are
+running, and the machine does not suspend by itself, so that no change is
+cut short unawares. The atomos Desktop's own session does not hold such
+requests yet; until it does, they hold nothing. Closing a laptop's lid
+still suspends it. When the last of the work that writes ends while no
+window of Archive Manager is open, one notification says so: for one
+operation, its name and how it ended, a failure in words; for several,
+how many ended.
+
+Quitting is not closing. Ctrl+Q closes every window, asking first over
+the last one as closing does; work that only reads is cancelled.
 
 ## How it keeps extraction safe
 

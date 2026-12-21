@@ -40,6 +40,7 @@ use atomos_archive_manager_model::sources;
 use atomos_archive_manager_model::writing;
 use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::{Harness, Test};
+use atomos_desktop_testkit::session::Services;
 use atomos_desktop_testkit::{accessibility, picture, translations};
 use atomos_testkit::timeout::Timeout;
 use glib::translate::IntoGlib;
@@ -120,6 +121,9 @@ thread_local! {
 /// image installs are found where the crate keeps them, its `data/` being
 /// the first of the tests' data directories.
 fn registered() -> adw::Application {
+    // the session manager's and the notification server's fakes, before GTK looks for the
+    // session manager as the application starts up.
+    let _ = Services::get().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     let application = APPLICATION.with(Clone::clone);
     application
         .register(gio::Cancellable::NONE)

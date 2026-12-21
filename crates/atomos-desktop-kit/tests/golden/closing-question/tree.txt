@@ -1,0 +1,48 @@
+AlertDialog AdwAlertDialog [named] [described]
+  Generic AdwBreakpointBin
+    Generic AdwFloatingSheet
+      Generic GtkWindowHandle
+      Generic AdwGizmo
+        Generic AdwBreakpointBin
+          Generic AdwGizmo
+            Generic GtkWindowHandle
+              Generic GtkBox
+                Generic GtkScrolledWindow
+                  Generic GtkViewport
+                    Generic GtkBox
+                      Generic AdwGizmo
+                        Label GtkLabel "Operations Still Running" [named]
+                      Label GtkLabel "They can keep running after the window closes, and a notification tells when they have ended." [named]
+                      Generic AdwBin
+                        List GtkListBox
+                          ListItem GtkListBoxRow
+                            Generic AtomosKitOperationRow
+                              Generic GtkBox
+                                Group GtkStack
+                                  TabPanel GtkStackPage
+                                    ProgressBar AtomosKitPie [named]
+                                  TabPanel GtkStackPage
+                                Generic GtkBox
+                                  Label GtkLabel "Extracting \u{201c}photos.zip\u{201d}" [named]
+                                  Label GtkLabel "30 MB of 40 MB" [named]
+                                Button GtkButton [named] [described]
+                                  Presentation GtkImage
+                          ListItem GtkListBoxRow
+                            Generic AtomosKitOperationRow
+                              Generic GtkBox
+                                Group GtkStack
+                                  TabPanel GtkStackPage
+                                    ProgressBar AtomosKitPie [named]
+                                  TabPanel GtkStackPage
+                                Generic GtkBox
+                                  Label GtkLabel "Saving \u{201c}notes.txt\u{201d}" [named]
+                                  Label GtkLabel "1 MB of 4 MB" [named]
+                                Button GtkButton [named] [described]
+                                  Presentation GtkImage
+                Generic AdwGizmo
+                  Button GtkButton "_Back" [named]
+                    Label GtkLabel "_Back" [named]
+                  Button GtkButton "_Cancel Operations" [named]
+                    Label GtkLabel "_Cancel Operations" [named]
+                  Button GtkButton "_Keep Running" [named]
+                    Label GtkLabel "_Keep Running" [named]

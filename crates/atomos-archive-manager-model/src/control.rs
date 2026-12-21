@@ -84,18 +84,17 @@ impl Control {
         self.done.fetch_add(bytes, Ordering::Relaxed);
     }
 
-    /// How far the operation has come, from 0 to 1; nothing where its size
-    /// is not known.
+    /// How far the operation has come: the bytes done, at most all, and
+    /// all the bytes it does; nothing where its size is not known. The
+    /// size is what the operation weighs in the progress of all the work
+    /// shown together.
     #[must_use]
-    pub fn fraction(&self) -> Option<f64> {
+    pub fn progress(&self) -> Option<(u64, u64)> {
         let total = self.total.load(Ordering::Relaxed);
         if total == 0 {
             return None;
         }
-        let done = self.done.load(Ordering::Relaxed).min(total);
-        // Precision beyond 2^53 bytes is not what a progress bar shows.
-        #[expect(clippy::cast_precision_loss, reason = "a fraction for a progress bar")]
-        Some(done as f64 / total as f64)
+        Some((self.done.load(Ordering::Relaxed).min(total), total))
     }
 }
 
@@ -204,14 +203,14 @@ mod tests {
     }
 
     #[test]
-    fn progress_is_a_fraction_of_what_was_expected() {
+    fn progress_is_the_bytes_done_of_what_was_expected() {
         let control = Control::new();
-        assert_eq!(control.fraction(), None);
+        assert_eq!(control.progress(), None);
         control.begin(200);
         control.advance(50);
-        assert_eq!(control.fraction(), Some(0.25));
+        assert_eq!(control.progress(), Some((50, 200)));
         control.advance(500);
-        assert_eq!(control.fraction(), Some(1.0));
+        assert_eq!(control.progress(), Some((200, 200)));
         assert!(control.checked().is_ok());
         control.cancel();
         assert!(matches!(control.checked(), Err(Error::Cancelled)));

@@ -653,7 +653,10 @@ Every test kind that applies is written (CONTRIBUTING §7, the owner's
     tests on the thread GTK was started on.
   - The private bus activates no service: no portal, file system daemon or
     settings service of the machine's runs beside a test, and a name
-    nobody owns is refused at once. A run, passed or failed, leaves
+    nobody owns is refused at once. What an app asks of the session's
+    services -- the session manager's inhibitions, notifications -- a test
+    answers with the test kit's fakes (`session::Services`) and reads back.
+    A run, passed or failed, leaves
     nothing behind: the display reaps its programs and takes its runtime
     directory away whole, and fails the run where it could not. Only a
     harness killed by a signal leaves its directory.
@@ -1360,7 +1363,8 @@ own test.
     sort, toggles for the rest).
 - **R23.5 Long work** (the owner: "one central, Nautilus-like operations
   indicator, everywhere";
-  [decision 0140](../decisions/0140-long-work-is-one-kit-operation-and-writes-outlive-the-window.md)).
+  [decision 0140](../decisions/0140-long-work-is-one-kit-operation-and-writes-outlive-the-window.md),
+  amended by [decision 0209](../decisions/0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md)).
   Work that can outlast a second -- opening, loading, saving, extracting,
   testing, printing -- is an operation of the kit's
   `atomos_desktop_kit::operations`, and shown in one place, the kit's
@@ -1369,16 +1373,20 @@ own test.
   - **The model.** The application `program::application` makes is the
     kit's (R7.1); it carries the app's one `Operations`, a `gio::ListModel`
     of the operations shown, so that every window of the app shows all of
-    its work. The app starts an `Operation` with `Operations::start` and
-    its title (`Extracting “photos.zip”`), says how far it is
-    (`progress`, a fraction; none said is indeterminate) and what it does
-    (`say`), and ends it whatever happens -- `finish`, `fail` with the
+    its work. The app starts an `Operation` with `Operations::start`, its
+    title (`Extracting “photos.zip”`) and its scope -- `Scope::View`, a
+    look for a window's view, or `Scope::Write`, a change written -- says
+    how far it is (`progress_in_bytes`, the bytes done of all it does,
+    where it knows them; `progress`, a fraction, where it does not; none
+    said is indeterminate) and what it does (`say`), and ends it whatever
+    happens -- `finish`, `fail` with the
     reason in words, or `cancelled`. The person's Cancel cancels the
     operation's `gio::Cancellable`, which the work listens to.
   - **The indicator** (`operations::Indicator`) has two placements
     (R23.1): `header`, a button at a header bar's end that shows one pie of
-    all the work -- the mean of the fractions known, a spinner where none
-    is -- and `sidebar`, at a sidebar's bottom, which lists the first three
+    all the work -- the bytes done of all the bytes, an operation of
+    unknown size weighing the mean known size; a spinner where nothing
+    knows how far it is -- and `sidebar`, at a sidebar's bottom, which lists the first three
     operations with their pies and titles and an ellipsis where there are
     more. Either opens a popover of every operation shown, each with its
     pie, title, status and Cancel; an operation that has ended shows the
@@ -1391,30 +1399,53 @@ own test.
     only after about three seconds: one second tells the person sooner that
     something long runs, and nothing shorter is ever shown.
   - **The work outlives its window.** While any operation runs the
-    application is held, and once one is shown the session's logout is
-    inhibited ("Operations are running"), as Files does; work under a
-    second never asks the session to wait. Closing a window stops only
-    the work of its view -- reading, testing, opening something to show
-    it, finding what an extraction would replace -- whose result nobody is
-    left to see, and never work that writes: an extraction, an addition, a
-    deletion, a rename, a save runs to its end. Work that ends while no
-    window of the app is shown is told in one notification once the last
-    operation has ended: one by its title and how it ended, several by
-    their count; cancelled work is not told. Quitting is not closing:
+    application is held, and once work that writes is shown the session's
+    end and the machine's sleep are held off ("Operations are running",
+    R23.15's `Writing`) until the last of it has ended, as Files holds the
+    logout; work under a second never asks the session to wait, and work
+    for a view holds nothing off. As the app's last window shown hides or
+    goes, the kit cancels its work for views -- reading, testing, opening
+    something to show it, finding what an extraction would replace --
+    whose result nobody is left to see, and never work that writes: an
+    extraction, an addition, a deletion, a rename, a save runs to its end.
+    Work that writes and ends while no window of the app is shown is told
+    in one notification once the last operation has ended: one by its
+    title and how it ended, several by their count; cancelled work, and
+    work for a view, is not told. Quitting is not closing:
     `program::quit` (`Ctrl+Q`) cancels every operation still running once
     no window is left, and the app ends when the last has ended (R7.1).
+  - **Closing asks while work writes** (the owner, Q-629;
+    `operations::closing`). Closing the app's last window shown -- its
+    close button, `Ctrl+W`, or quitting -- while work that writes runs
+    asks first, in an `AdwAlertDialog` the kit connects to every window's
+    close request, ahead of the window's own: "Operation Still Running"
+    or "Operations Still Running", that the work can keep running after
+    the window closes and a notification tells when it has ended, the
+    work listed in the indicator's rows, kept current. **Keep Running**
+    (suggested, the default) closes the window and the work runs on;
+    **Cancel Operation(s)** (destructive) cancels every operation and
+    closes; **Back** (the close response, Escape) keeps the window. With
+    another window of the app open, or only work for a view running -- an
+    app that only plays or shows -- the window closes unasked; work that
+    ends while it is asked makes it moot, and the window's close is asked
+    anew: it closes, or asks about work that writes started meanwhile. An app's
+    own closing logic is its window's `close_request` override, which runs
+    after the question, never a handler of its own connected to the
+    signal.
   - **Results** are toasts with one action ("Show the Files", "Open the
     Archive"), a newer result's toast in place of the one shown; a
     destructive action that can be undone is an Undo toast, not a
     confirmation; a failure is said as R13.2 says it, and in the indicator.
     The view the work is for may show where it happens as an overlay on
     itself, a progress bar with `.osd`, beside the indicator.
-  - **The dock**: the model's aggregate -- `count`, `fraction`,
-    `determinate`, `active` -- is what the dock shows under the app's
-    icon, emitted by the kit through `com.canonical.Unity.LauncherEntry`
-    (the owner, Q4; roadmap M12.33), once the shell has its dock and R14.2's
-    amendment is recorded as a decision; until then the kit says nothing on
-    the bus.
+  - **The dock** (the owner, Q4 and Q-629; `operations::launcher`): the
+    model's aggregate is what the dock shows under the app's icon. The kit
+    emits `com.canonical.Unity.LauncherEntry`'s `Update` from the
+    application's object on the session bus, `application://<id>.desktop`
+    with `progress` and `progress-visible`, while the indicator shows work
+    that knows how far it is, in whole percent and only when the percent
+    changes or the progress shows or goes; no `count`. The dock accepts it
+    only from the app the broker identifies (roadmap M12.33).
 - **R23.6 Empty, loading and error states.** An empty view is an
   `AdwStatusPage` with a symbolic icon, a heading in title case and a hint
   that names the first action; a search without results says "No Results"
@@ -1514,6 +1545,27 @@ own test.
   fixed. It is written with the port, renewed at each upstream release
   (R19.3), and the coordinator's review of a port checks it as it checks
   the porting record.
+- **R23.15 Holding the session off** (the owner, Q-629;
+  [decision 0209](../decisions/0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md)).
+  An app holds off what would end or interrupt a person's work with the
+  kit's `inhibit::Inhibitor`, and in no other way: no call of
+  `gtk::Application::inhibit` of its own, and nothing asked of logind --
+  the session holds an app's inhibitions and forwards them to logind for
+  the machine, as GNOME's session manager does.
+  - The reason says what is held off: `Writing` -- an operation that
+    writes, a recording -- the session's end and sleep (GTK's LOGOUT and
+    SUSPEND); `Playing` -- a video, music, a slideshow, a recording played
+    back -- the screen's blanking and sleep (IDLE and SUSPEND); `Unsaved`
+    -- a document with unsaved changes -- the session's end (LOGOUT).
+  - It is held through GTK's standard path, `gtk::Application::inhibit`,
+    in the app's words and with the window it is shown in, and let go when
+    it is dropped -- on every path, a panic's and the process's end among
+    them. An app keeps it in its window's or model's state for exactly as
+    long as its reason lasts.
+  - `check_kit_inhibitor` fails any other call of GTK's inhibit, or
+    `Inhibit` asked by name, in the kit and the crates on it. Its tests
+    read it back from the test kit's session manager fake
+    (`session::Services`).
 
 ## What this page adds to CONTRIBUTING
 
@@ -1543,4 +1595,4 @@ own test.
 | R20.1-R20.5 | §7, §14 | GSK's GPU renderers, no renderer variables; frame-time budgets; zero dropped frames at 60/120/144 Hz; tick callbacks and libadwaita's animations |
 | R21.1-R21.5 | §7 | the shell's and Settings' acceptance criteria: top bar, notifications, Do Not Disturb, power, screenshots and recording |
 | R22.1-R22.60 | §3, §6, §7, §14, §15 | desktop-quality §15's rules, those pending an owner question marked with its DQ number |
-| R23.1-R23.14 | §6b, §8 | the interaction patterns: header bars, the primary menu and its kit-made standard group, tabs, search in the kit's path bar and the View Options, long work as the kit's operations and its one indicator (decision 0140), states, the three widths and 360×294, dialogs, keys, preferences without look settings, help through the local manual, the about dialog, window state, the interaction review; the test kit's checks that hold them |
+| R23.1-R23.15 | §6b, §8 | the interaction patterns: header bars, the primary menu and its kit-made standard group, tabs, search in the kit's path bar and the View Options, long work as the kit's operations and its one indicator (decision 0140), the question at closing while work writes, the dock's progress and the one inhibitor through the session (decision 0209), states, the three widths and 360×294, dialogs, keys, preferences without look settings, help through the local manual, the about dialog, window state, the interaction review; the test kit's checks that hold them |

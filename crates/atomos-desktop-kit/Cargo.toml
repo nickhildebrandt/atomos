@@ -24,6 +24,12 @@ harness = false
 name = "operations"
 harness = false
 
+# The inhibitor, with logind's and the session manager's fakes, on its own
+# display.
+[[test]]
+name = "inhibit"
+harness = false
+
 # The sidebar in libadwaita 1.9's shape, on its own display.
 [[test]]
 name = "sidebar"

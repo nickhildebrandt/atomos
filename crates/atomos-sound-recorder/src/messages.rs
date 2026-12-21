@@ -70,9 +70,14 @@ pub const DELETE_FAILED: Message = Message::new("The recording could not be dele
 pub const NAME_TAKEN: Message = Message::new("A recording with that name already exists");
 /// A rename the file system refused otherwise (new in the port).
 pub const RENAME_FAILED: Message = Message::new("The recording could not be renamed");
-/// Why suspend is held off while a recording runs, as the session shows it
-/// (new in the port: upstream held nothing off).
+/// Why the session's end and the machine's sleep are held off while a
+/// recording runs, as the session shows it (new in the port:
+/// upstream held nothing off).
 pub const RECORDING_RUNS: Message = Message::new("A recording is in progress");
+/// Why the screen stays on and the machine awake while a recording plays
+/// (new in the port: upstream held nothing off while it played; the
+/// rulebook, R23.15).
+pub const PLAYBACK_RUNS: Message = Message::new("A recording is playing");
 /// The player's waveform, as a screen reader names it (new in the port:
 /// upstream's waveform could not be reached by keyboard).
 pub const POSITION: Message = Message::new("Playback position");
@@ -153,6 +158,7 @@ pub fn all() -> Vec<Message> {
         NAME_TAKEN,
         RENAME_FAILED,
         RECORDING_RUNS,
+        PLAYBACK_RUNS,
         POSITION,
         PLAYBACK_FAILED,
         OPTION_VERSION,

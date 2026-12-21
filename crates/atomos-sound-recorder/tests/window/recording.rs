@@ -5,9 +5,13 @@
 //! cancelled and undone, failed, and finished as the window closes.
 
 use adw::prelude::*;
+use atomos_desktop_kit::inhibit::Reason;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::session::{self, Services};
 use atomos_desktop_testkit::{accessibility, picture};
+use atomos_sound_recorder::application;
 use atomos_sound_recorder::devices::Devices;
+use atomos_sound_recorder::messages::{self, translated};
 use atomos_sound_recorder::recorder::Status;
 use atomos_sound_recorder::recorder_page::RecorderPage;
 use atomos_sound_recorder::settings::keys;
@@ -39,6 +43,10 @@ pub(crate) fn recording_tests() -> Vec<Test> {
             closed_while_recording,
         ),
         Test::new("the_recorder_s_page_is_named", recorder_tree),
+        Test::new(
+            "a_recording_holds_off_the_session_s_end_and_sleep",
+            inhibited_while_recording,
+        ),
     ]
 }
 
@@ -364,5 +372,45 @@ fn recorder_tree() {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     act(&window, "recorder.stop", None);
     finished(&window);
+    window.destroy();
+}
+
+/// While a recording runs, paused or not, the session holds its end
+/// and the machine's sleep off for the Sound Recorder, through the kit's
+/// inhibitor; it loses the inhibitor as the recording is kept.
+fn inhibited_while_recording() {
+    let root = scratch("inhibited-");
+    let places = places(root.path());
+    let window = window(&places);
+    let services =
+        Services::get().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    services.forget();
+    let held = session::Inhibition {
+        application: application::PROGRAM.identifier.to_owned(),
+        why: translated(messages::RECORDING_RUNS),
+        flags: Reason::Writing.flags().bits(),
+    };
+    assert_eq!(services.held(), []);
+    started(&window);
+    until("the session holds the recording's inhibition", || {
+        services.held() == [held.clone()]
+    });
+    act(&window, "recorder.pause", None);
+    settled();
+    assert_eq!(
+        services.held(),
+        std::slice::from_ref(&held),
+        "let go while paused"
+    );
+    act(&window, "recorder.resume", None);
+    act(&window, "recorder.stop", None);
+    finished(&window);
+    until("the session lets it go", || services.held().is_empty());
+    assert_eq!(
+        services.inhibited(),
+        [held],
+        "asked more than once a recording"
+    );
+    kept(&window);
     window.destroy();
 }

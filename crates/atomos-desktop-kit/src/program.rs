@@ -9,7 +9,7 @@
 use adw::prelude::*;
 
 use crate::application::{self, Application};
-use crate::operations::Operations;
+use crate::operations::{self, Operations};
 use crate::shortcuts::{self, Shortcut};
 use crate::{about, help, menu, translation};
 
@@ -274,9 +274,17 @@ pub fn application(program: &'static Program, flags: gio::ApplicationFlags) -> a
         application.set_accels_for_action(action, &[key]);
     }
     // A window's content may be set after it joins the application: its
-    // menu is completed when it is realized, before its first frame.
+    // menu is completed when it is realized, before its first frame. Its
+    // closing asks first while work that writes runs (R23.5), before the
+    // window's own close request, its class handler, runs; as the last
+    // shown goes, the app's work for views stops.
     application.connect_window_added(move |_, window| {
         window.connect_realize(move |window| menu::complete(window, program));
+        window.connect_close_request(operations::closing::requested);
+        window.connect_visible_notify(operations::closing::hidden);
+    });
+    application.connect_window_removed(|application, _| {
+        operations::closing::unshown(application.upcast_ref());
     });
     application.connect_startup(move |_| styled(program));
     application
@@ -287,9 +295,11 @@ pub fn application(program: &'static Program, flags: gio::ApplicationFlags) -> a
 /// and the application ends where none is left shown (the desktop's
 /// rulebook, R7.1). A window that refuses to close keeps it running.
 ///
-/// Work that still runs once no window is left is cancelled, and the
-/// application ends when the last of it has ended (R23.5): closing a
-/// window never stops its work, quitting does.
+/// The last window asks first while work that writes runs, as closing it
+/// does (`operations::closing`): its answer decides whether that work runs
+/// on. Work that still runs once no window is left -- the work of views,
+/// which their windows' closing stopped -- is cancelled, and the
+/// application ends when the last of it has ended (R23.5).
 ///
 /// The dialogs over a window are closed first, the top one first:
 /// libadwaita hands a window's close request to the dialog over it, which

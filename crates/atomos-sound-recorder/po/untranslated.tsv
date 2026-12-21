@@ -44,6 +44,11 @@
 	Cancelled	new in the atomos Desktop's kit: what the indicator says of an operation cancelled (the rulebook, R23.5)
 	%d operation has ended	new in the atomos Desktop's kit: the notification of operations that ended with no window open (the rulebook, R23.5)
 	Operations are running	new in the atomos Desktop's kit: why the session's logout waits while work runs (the rulebook, R23.5)
+	Operation Still Running	new in the atomos Desktop's kit: the heading of the question closing the last window asks while work that writes runs (the rulebook, R23.5)
+	It can keep running after the window closes, and a notification tells when it has ended.	new in the atomos Desktop's kit: what the question says of the work that writes (the rulebook, R23.5)
+	_Keep Running	new in the atomos Desktop's kit: the question's answer that lets the work run on (the rulebook, R23.5)
+	_Cancel Operation	new in the atomos Desktop's kit: the question's answer that cancels the work (the rulebook, R23.5)
+	_Back	new in the atomos Desktop's kit: the question's answer that leaves the window open (the rulebook, R23.5)
 	View Options	new in the atomos Desktop's kit: the View Options button's name (the rulebook, R23.4)
 	_About Sound Recorder	the primary menu's About with its access key (the rulebook, R23.2): upstream's "About Vocalis" and 43.beta's "About Sound Recorder" have none
 	"%s" is not connected: recording from the default microphone	new in the port, step 4 of the desktop's unification (decision 0143): the toast where the chosen microphone is unplugged
@@ -55,6 +60,7 @@
 	A recording with that name already exists	new in the port: a rename refused with its reason, where upstream logged it
 	The recording could not be renamed	new in the port: a failure said, where upstream logged it
 	A recording is in progress	new in the port: why suspend is held off while a recording runs
+	A recording is playing	new in the port: why the screen stays on and the machine awake while a recording plays, where upstream held nothing off (the rulebook, R23.15)
 	Playback position	new in the port: the waveform's accessible name, which upstream's waveform lacked
 	The recording could not be played	new in the port: a failure said, where upstream said nothing
 	Print version information and exit	upstream's --version option, which upstream did not mark for translation

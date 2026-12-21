@@ -13,20 +13,28 @@
 //!   each has its Cancel;
 //! - while any operation runs the application is held, so that it outlives
 //!   its last window -- closing a window never stops its work -- and, once
-//!   one has been shown, the session's logout is inhibited, as GNOME Files
-//!   does: work under a second never asks the session to wait;
+//!   work that writes ([`Scope::Write`]) has been shown, the session's end
+//!   and the machine's sleep are held off by the kit's [`Inhibitor`]
+//!   (`crate::inhibit`), as GNOME Files holds the logout: work under a
+//!   second never asks the session to wait, and work that only reads for a
+//!   view holds nothing off;
+//! - closing the app's last window while work that writes runs asks first
+//!   ([`closing`]): keep it running, cancel it, or go back;
 //! - work that ends while no window of the app is shown is told in one
 //!   notification once the last of it has ended; work that was cancelled
 //!   is not, as cancelling is the person's own doing or the app's quitting.
 //!
 //! The model is a `gio::ListModel` of the operations shown, and its
-//! aggregate -- how many run, how far they are together -- is what the
-//! dock reads once the shell draws it (the owner, Q4: through
-//! `com.canonical.Unity.LauncherEntry`, emitted by the kit, with no change
-//! to GTK).
+//! aggregate -- how many run, how far they are together, each weighing its
+//! size in bytes -- is what the indicator's pie shows and what the dock
+//! shows under the app's icon, told it through
+//! `com.canonical.Unity.LauncherEntry` ([`launcher`]; the owner,
+//! 2026-12-20, Q4 and Q-629).
 
+pub mod closing;
 mod imp;
 mod indicator;
+pub mod launcher;
 mod operation;
 mod operation_row;
 mod pie;
@@ -37,11 +45,12 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 
 use crate::application::{self, Application};
+use crate::inhibit::{Inhibitor, Reason};
 use crate::program::Program;
 use crate::translation;
 
 pub use indicator::{Indicator, Placement};
-pub use operation::{Operation, State};
+pub use operation::{Operation, Scope, State};
 
 /// How long work runs before the indicator shows it: work under a second
 /// never flashes. The HIG shows a spinner only after about three; a second
@@ -68,6 +77,7 @@ impl Operations {
         imp.application.set(Some(application));
         imp.domain.set(program.domain);
         imp.name.set(program.name);
+        imp.identifier.set(program.identifier);
         operations
     }
 
@@ -88,13 +98,13 @@ impl Operations {
     }
 
     /// Starts an operation named `title` -- `Extracting “photos.zip”` --
-    /// which the app ends with [`Operation::finish`], [`Operation::fail`] or
-    /// [`Operation::cancelled`] whatever happens, so that the application is
-    /// let go. Its result is the app's to say, in a toast with one action
-    /// (R23.5); the indicator says how it ended.
+    /// of `scope`, which the app ends with [`Operation::finish`],
+    /// [`Operation::fail`] or [`Operation::cancelled`] whatever happens, so
+    /// that the application is let go. Its result is the app's to say, in a
+    /// toast with one action (R23.5); the indicator says how it ended.
     #[must_use]
-    pub fn start(&self, title: &str) -> Operation {
-        let operation = Operation::new(title);
+    pub fn start(&self, title: &str, scope: Scope) -> Operation {
+        let operation = Operation::new(title, scope);
         let imp = self.imp();
         if imp.running.borrow().is_empty() {
             self.held();
@@ -130,18 +140,50 @@ impl Operations {
         running.iter().for_each(Operation::cancel);
     }
 
+    /// Cancels the work for views: what an app with no window shown has
+    /// nobody left to see.
+    fn cancel_views(&self) {
+        let running = self.imp().running.borrow().clone();
+        running
+            .iter()
+            .filter(|operation| !operation.writes())
+            .for_each(Operation::cancel);
+    }
+
     /// Whether the application is held for work that runs.
     #[must_use]
     pub fn holds(&self) -> bool {
         self.imp().hold.borrow().is_some()
     }
 
-    /// Shows `operation` once it has run for [`DELAY`], and inhibits the
-    /// session's logout as the first is shown; one that has ended before is
-    /// never shown.
+    /// Whether the session's end and the machine's sleep are held off for
+    /// work that writes.
+    #[must_use]
+    pub fn inhibits(&self) -> bool {
+        self.imp().inhibitor.borrow().is_some()
+    }
+
+    /// The operations that run and write, in the order started: what
+    /// closing the app's last window asks about.
+    #[must_use]
+    pub fn writing(&self) -> Vec<Operation> {
+        self.imp()
+            .running
+            .borrow()
+            .iter()
+            .filter(|operation| operation.writes())
+            .cloned()
+            .collect()
+    }
+
+    /// Shows `operation` once it has run for [`DELAY`], and holds the
+    /// session's end and the machine's sleep off as the first that writes
+    /// is shown; one that has ended before is never shown.
     fn delayed(&self, operation: &Operation) {
         if operation.running() {
-            self.inhibited();
+            if operation.writes() {
+                self.inhibited();
+            }
             self.imp().shown.append(operation);
             self.aggregated();
         }
@@ -160,6 +202,11 @@ impl Operations {
         imp.running
             .borrow_mut()
             .retain(|running| running != operation);
+        self.ended_while_asked(operation);
+        if self.writing().is_empty() {
+            // The last work that writes has ended: nothing is held off.
+            imp.inhibitor.replace(None);
+        }
         self.counted();
         self.aggregated();
         if imp.shown.find(operation).is_some() {
@@ -174,7 +221,9 @@ impl Operations {
                 ),
             );
         }
-        if operation.state() != State::Cancelled && !self.windowed() {
+        // Only work that writes outlives its window: the end of work for a
+        // view, cancelled with the last window, is nobody's news.
+        if operation.writes() && operation.state() != State::Cancelled && !self.windowed() {
             imp.unseen.borrow_mut().push(operation.clone());
         }
         if imp.running.borrow().is_empty() {
@@ -202,35 +251,28 @@ impl Operations {
         }
     }
 
-    /// Inhibits the session's logout while work is shown, once: as the
-    /// first operation is shown.
+    /// Holds the session's end and the machine's sleep off while work that
+    /// writes runs, once: as the first of it is shown.
     fn inhibited(&self) {
         let imp = self.imp();
-        if imp.inhibiting.replace(true) {
+        if imp.inhibitor.borrow().is_some() {
             return;
         }
         let Some(application) = imp.application.upgrade() else {
             return;
         };
-        let reason = self.words(&translation::OPERATIONS_RUNNING);
-        imp.inhibited.set(application.inhibit(
+        let why = self.words(&translation::OPERATIONS_RUNNING);
+        imp.inhibitor.replace(Some(Inhibitor::hold(
+            &application,
             None::<&gtk::Window>,
-            gtk::ApplicationInhibitFlags::LOGOUT,
-            Some(&reason),
-        ));
+            Reason::Writing,
+            &why,
+        )));
     }
 
     /// Lets the application go, as the last operation ends.
     fn released(&self) {
-        let imp = self.imp();
-        if let Some(application) = imp.application.upgrade() {
-            let cookie = imp.inhibited.replace(0);
-            if cookie != 0 {
-                application.uninhibit(cookie);
-            }
-        }
-        imp.inhibiting.set(false);
-        imp.hold.replace(None);
+        self.imp().hold.replace(None);
     }
 
     /// Tells, in one notification, of the work that ended while no window
@@ -239,7 +281,12 @@ impl Operations {
     fn notified(&self) {
         let imp = self.imp();
         let unseen = imp.unseen.take();
-        let Some(application) = imp.application.upgrade() else {
+        // GIO sends a notification of a registered application only.
+        let Some(application) = imp
+            .application
+            .upgrade()
+            .filter(gio::prelude::ApplicationExt::is_registered)
+        else {
             return;
         };
         let domain = imp.domain.get();
@@ -284,17 +331,18 @@ impl Operations {
         self.notify_count();
     }
 
-    /// Says what the indicator shows together: whether it shows anything,
-    /// and how far the shown work that runs is.
+    /// Says what the indicator shows together -- whether it shows
+    /// anything, and how far the shown work that runs is -- and tells the
+    /// dock.
     fn aggregated(&self) {
         let imp = self.imp();
         let shown: Vec<Operation> = imp.shown.iter::<Operation>().flatten().collect();
-        let known: Vec<f64> = shown
+        let known: Vec<(f64, u64)> = shown
             .iter()
             .filter(|operation| operation.running() && operation.determinate())
-            .map(Operation::fraction)
+            .map(|operation| (operation.fraction(), operation.size()))
             .collect();
-        let fraction = mean(&known);
+        let fraction = weighted(&known);
         if imp.fraction.replace(fraction).to_bits() != fraction.to_bits() {
             self.notify_fraction();
         }
@@ -306,6 +354,21 @@ impl Operations {
         if imp.active.replace(active) != active {
             self.notify_active();
         }
+        self.launched();
+    }
+
+    /// Tells the dock the progress of all the work, where it has changed
+    /// by a percent or more, or shows or goes: the indicator's aggregate,
+    /// while the indicator shows work that knows how far it is.
+    fn launched(&self) {
+        let imp = self.imp();
+        let progress = (imp.active.get() && imp.determinate.get())
+            .then(|| launcher::percent(imp.fraction.get()));
+        if imp.launched.replace(progress) != progress
+            && let Some(application) = imp.application.upgrade()
+        {
+            launcher::told(&application, imp.identifier.get(), progress);
+        }
     }
 
     /// `message` in the language of the application's program.
@@ -314,44 +377,110 @@ impl Operations {
     }
 }
 
-/// The mean of `fractions`; zero for none.
-fn mean(fractions: &[f64]) -> f64 {
-    if fractions.is_empty() {
+/// How far `parts` are together, each a fraction and the size in bytes it
+/// weighs, zero where it has said none; zero for no part.
+///
+/// A part of a known size weighs its size, so that a gigabyte half done
+/// beside a kilobyte done is half done, as the person waits for it. A part
+/// of no known size weighs what a part of known size weighs on average --
+/// the mean of the sizes known, or one where none is -- so that it counts
+/// as an average piece of the work rather than as nothing or everything.
+fn weighted(parts: &[(f64, u64)]) -> f64 {
+    let sized: Vec<u64> = parts
+        .iter()
+        .map(|&(_, size)| size)
+        .filter(|&size| size > 0)
+        .collect();
+    let typical = if sized.is_empty() {
+        1.0
+    } else {
+        sized.iter().map(|&size| bytes(size)).sum::<f64>() / bytes(sized.len() as u64)
+    };
+    let weight = |size: u64| if size > 0 { bytes(size) } else { typical };
+    let total: f64 = parts.iter().map(|&(_, size)| weight(size)).sum();
+    if total <= 0.0 {
         return 0.0;
     }
-    let count = u32::try_from(fractions.len()).map_or(f64::from(u32::MAX), f64::from);
-    fractions.iter().sum::<f64>() / count
+    let done: f64 = parts
+        .iter()
+        .map(|&(fraction, size)| fraction * weight(size))
+        .sum();
+    (done / total).clamp(0.0, 1.0)
+}
+
+/// A count of bytes as the floating-point weight it is in [`weighted`].
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a weight of a progress bar: precision beyond 2^53 bytes is not shown"
+)]
+const fn bytes(count: u64) -> f64 {
+    count as f64
 }
 
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;
 
-    use super::mean;
+    use super::weighted;
 
     proptest! {
-        /// The indicator's aggregate of fractions lies between the least
-        /// and the greatest of them, and is one of them where all are one.
+        /// The aggregate lies between the least and the greatest fraction,
+        /// whatever the sizes, the unknown among them.
         #[test]
-        fn the_mean_lies_between_the_fractions(
+        fn the_aggregate_lies_between_the_fractions(
+            parts in prop::collection::vec((0.0_f64..=1.0, prop_oneof![Just(0_u64), 1_u64..=u64::MAX]), 1..64),
+        ) {
+            let aggregate = weighted(&parts);
+            let least = parts.iter().map(|&(fraction, _)| fraction).fold(f64::INFINITY, f64::min);
+            let greatest = parts.iter().map(|&(fraction, _)| fraction).fold(f64::NEG_INFINITY, f64::max);
+            prop_assert!(least - 1e-9 <= aggregate && aggregate <= greatest + 1e-9);
+            prop_assert!((0.0..=1.0).contains(&aggregate));
+        }
+
+        /// Where every size is known, the aggregate is the bytes done of
+        /// all the bytes.
+        #[test]
+        fn known_sizes_give_the_bytes_done_of_all(
+            parts in prop::collection::vec((0_u64..=1_000_000, 1_u64..=1_000_000), 1..32),
+        ) {
+            let parts: Vec<(u64, u64)> = parts.into_iter().map(|(done, size)| (done.min(size), size)).collect();
+            let fractions: Vec<(f64, u64)> = parts
+                .iter()
+                .map(|&(done, size)| (super::operation::fraction(done, size), size))
+                .collect();
+            let done: u64 = parts.iter().map(|&(done, _)| done).sum();
+            let all: u64 = parts.iter().map(|&(_, size)| size).sum();
+            prop_assert!((weighted(&fractions) - super::operation::fraction(done, all)).abs() < 1e-9);
+        }
+
+        /// Where no size is known, every part weighs alike: the aggregate
+        /// is the mean of the fractions.
+        #[test]
+        fn unknown_sizes_weigh_alike(
             fractions in prop::collection::vec(0.0_f64..=1.0, 1..64),
         ) {
-            let mean = mean(&fractions);
-            let least = fractions.iter().copied().fold(f64::INFINITY, f64::min);
-            let greatest = fractions.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-            prop_assert!(least - 1e-9 <= mean && mean <= greatest + 1e-9);
-            prop_assert!((0.0..=1.0).contains(&mean));
+            let parts: Vec<(f64, u64)> = fractions.iter().map(|&fraction| (fraction, 0)).collect();
+            let mean = fractions.iter().sum::<f64>() / f64::from(u32::try_from(fractions.len()).unwrap_or(u32::MAX));
+            prop_assert!((weighted(&parts) - mean).abs() < 1e-9);
         }
     }
 
     #[test]
-    fn the_mean_of_no_fraction_is_zero() {
-        assert!(mean(&[]).abs() < f64::EPSILON);
+    fn the_aggregate_of_no_part_is_zero() {
+        assert!(weighted(&[]).abs() < f64::EPSILON);
     }
 
     #[test]
-    fn the_mean_of_fractions_is_their_average() {
-        assert!((mean(&[0.25, 0.75, 0.5]) - 0.5).abs() < f64::EPSILON);
-        assert!((mean(&[1.0]) - 1.0).abs() < f64::EPSILON);
+    fn a_large_part_outweighs_a_small_one() {
+        // A gigabyte half done beside a kilobyte done.
+        let aggregate = weighted(&[(0.5, 1 << 30), (1.0, 1 << 10)]);
+        assert!((aggregate - 0.500_000_5).abs() < 1e-6, "{aggregate}");
+    }
+
+    #[test]
+    fn a_part_of_unknown_size_weighs_the_mean_known_size() {
+        // Sizes 100 and 300 known: the unknown part weighs 200.
+        let aggregate = weighted(&[(1.0, 100), (0.0, 300), (0.5, 0)]);
+        assert!((aggregate - 200.0 / 600.0).abs() < 1e-9, "{aggregate}");
     }
 }

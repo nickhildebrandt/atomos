@@ -1,7 +1,7 @@
 # 0140 — Long work of every app is one kit operation, shown by one indicator, and work that writes outlives its window
 
 **Date:** 2026-12-20
-**Status:** accepted
+**Status:** accepted · amended by [decision 0209](0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md): only work that writes holds anything off, at logind and in the session; closing the last window asks while it runs; the dock's progress is emitted, weighted by bytes
 
 ## Context
 

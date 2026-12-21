@@ -967,16 +967,17 @@ Found while the window tests were written:
 100. **F** printing composes from the live document. Port: a copy made when
      printing begins (`print::copied`).
 101. **D** #660 header and footer always printed. Kept (`print::composed`).
-102. **D** #737 unsaved documents inhibit logout. Kept: a window holds the
-     logout off through `gtk_application_inhibit` while one of its pages is
-     modified, with upstream's reason "There are unsaved documents", and
-     lets go when none is or the window goes away
+102. **D** #737 unsaved documents inhibit logout. Kept, on the kit's
+     inhibitor (R23.15, decision 0209): a window holds `Unsaved` -- the
+     session's end, through `gtk_application_inhibit` -- while one of its
+     pages is modified, with upstream's reason "There are unsaved
+     documents", and lets go when none is or the window goes away
      (`window::Window::update_inhibit`, as `editor_window_update_inhibit`,
-     `editor-window.c:1152`). Where GTK answers no cookie (0: the session
-     manager's refusal on X11, or a backend without a session) the window
-     holds nothing and asks again at the next change; on Wayland GTK
-     answers a cookie of its own whatever the session manager answered
-     (GTK 4.18 `gtk/gtkapplication-wayland.c:151-176`).
+     `editor-window.c:1152`). On Wayland GTK answers a cookie of its own
+     whatever the session manager answered (GTK 4.18
+     `gtk/gtkapplication-wayland.c:151-176`), so a refusal holds nothing
+     and nothing is given back to the session; the inhibitor is let go
+     when no page is modified and asked anew at the next change.
 103. **F** a latent wrong cast in `_editor_document_guess_language_finish`.
      Port: not ported.
 104. **F** `add_closed_document` compares `GFile` and draft-id pointers

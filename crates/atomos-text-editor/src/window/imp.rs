@@ -102,9 +102,9 @@ pub struct Window {
     /// The handler on each page of the window that follows whether it is
     /// modified, for the inhibition of the logout.
     pub(super) page_watches: RefCell<Vec<(Page, glib::SignalHandlerId)>>,
-    /// The logout held off while a page is modified: the application that
-    /// granted it, and its cookie.
-    pub(super) inhibition: RefCell<Option<(gtk::Application, std::num::NonZeroU32)>>,
+    /// The session's end held off while a page is modified (the kit's
+    /// `inhibit`, R23.15).
+    pub(super) inhibition: RefCell<Option<atomos_desktop_kit::inhibit::Inhibitor>>,
     /// Whether the window may close without asking again: the person
     /// answered for its unsaved documents.
     pub(super) closing: Cell<bool>,
@@ -151,9 +151,7 @@ impl ObjectImpl for Window {
         for (page, handler) in self.page_watches.take() {
             page.disconnect(handler);
         }
-        if let Some((application, cookie)) = self.inhibition.take() {
-            application.uninhibit(cookie.get());
-        }
+        self.inhibition.replace(None);
         self.dispose_template();
     }
 }

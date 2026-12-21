@@ -15,11 +15,12 @@ use adw::prelude::*;
 use atomos_archive_manager_model::format;
 use atomos_archive_manager_model::path::EntryPath;
 use atomos_archive_manager_model::reading;
+use atomos_desktop_kit::operations::Scope;
 
 use crate::extract_dialog::{ExtractChoice, ExtractDialog, Selection};
 use crate::messages::{self, filled, translated};
 use crate::new_archive::NewArchive;
-use crate::session::{Scope, probe};
+use crate::session::probe;
 use crate::window::Window;
 use crate::window::operations::{self, Which, alert, failed};
 
