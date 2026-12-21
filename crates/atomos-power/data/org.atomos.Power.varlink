@@ -1,0 +1,67 @@
+# The machine's power profiles (decision 0202): the profile in force, the
+# one the person chose, those the hardware offers, the holds programs place
+# and the one a low battery places, what holds performance back, what
+# powers the machine, and every setting of the profile in force that the
+# hardware did not take as written. Anyone may read; root and the user in
+# front of the machine's first seat may change the profile and hold one.
+interface org.atomos.Power
+
+# A program's hold of a profile, as long as its call lasts; its holder's
+# user is not told, as anyone may read the state.
+type Hold (
+  profile: string,
+  application: string,
+  reason: string
+)
+
+# The machine's batteries, taken together: how full, in percent, where
+# they say, and whether one is being charged.
+type Battery (
+  percent: ?int,
+  charging: bool
+)
+
+# A setting of the profile in force that did not read back as written:
+# the file under sysfs, the value written, and the value read, none where
+# it could not be written or read.
+type Unmet (
+  place: string,
+  wanted: string,
+  read: ?string
+)
+
+# The machine's power. A profile is power-saver, balanced or performance;
+# degraded lists lap-detected and high-operating-temperature. While
+# defaults is true nothing is kept or held: the settings the kernel and
+# the firmware chose stand, as the service found them.
+type State (
+  defaults: bool,
+  profile: string,
+  chosen: string,
+  profiles: []string,
+  holds: []Hold,
+  lowBattery: bool,
+  degraded: []string,
+  mains: bool,
+  battery: ?Battery,
+  unmet: []Unmet
+)
+
+# The state now.
+method GetState() -> (state: State)
+
+# The state now and, with more, the state again at every change.
+method Subscribe() -> (state: State)
+
+# The person's choice: it ends every hold, the low battery's among them.
+method SetProfile(profile: string) -> ()
+
+# power-saver or performance held while the call lasts, with more: one
+# reply once held, and the last when a person's choice ends the hold.
+method HoldProfile(profile: string, application: string, reason: string) -> ()
+
+# The hardware offers no such profile.
+error ProfileNotOffered (profile: string)
+
+# Only power-saver and performance are held.
+error ProfileNotHeld (profile: string)

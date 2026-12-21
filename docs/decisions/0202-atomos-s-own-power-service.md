@@ -1,0 +1,121 @@
+# 0202 — atomos's own power service
+
+**Date:** 2026-12-21
+**Status:** accepted
+
+## Context
+
+The owner decided on 2026-12-20 (Q-631, P-5 to P-8) that power management is thorough where it matters -- laptops and mobile devices first, then desktops, then servers -- and driven by what the hardware has, never by a machine's role:
+
+- power profiles in the quick settings, as GNOME has them;
+- power-saver at 20 % battery or less, with a notification, undone on mains, and the person able to switch back at once (P-5);
+- no power caps on servers, neither in band nor through a BMC, and no power budgets for sites (P-6, P-7);
+- a declared UPS brings a clean shutdown before its battery runs out, with no throttling steps (P-8, as the coordinator reads it).
+
+The research (`location-and-power.md` §4, §5 and its strand `power-desktop.md`) compared power-profiles-daemon 0.30, TuneD 2.29, TLP 1.11, auto-cpufreq and system76-power:
+
+- ppd writes only what the firmware and the kernel decide well: the energy-performance preference (EPP) and bias (EPB), the governor, AMD's boost and lowest frequency, and the ACPI platform profile.
+  - It leaves ASPM, SATA link power, USB autosuspend and runtime PM alone, as a data risk or the kernel's business.
+  - AMD's and Framework's engineers recommend it.
+  - A forum measurement on an AMD 7040 took idle from about 9 W to 4.3 W with the platform profile and EPP set together.
+- TLP and ppd overwrite each other, as TLP's own FAQ says.
+- M5.27 was to write the same knobs at boot, so ppd would be a second writer of them.
+
+Debian 13's kernel (6.12) has no platform-profile class devices (6.14), no amd-pstate dynamic EPP (7.2), no `teo` governor and no AMD HSMP. This host is an AMD Ryzen 7 PRO 8700G under `amd-pstate-epp`.
+
+## Decision
+
+**One crate and one program, `atomos-power`, are the one writer of the knobs the profiles set.** They replace power-profiles-daemon, which no image installs (SP-19 dropped).
+
+**What it writes.** It writes what the machine's sysfs offers, each value read back.
+
+| Knob | power-saver | balanced | performance |
+| --- | --- | --- | --- |
+| EPP (`intel_pstate`, `amd-pstate-epp`) | `power` | `balance_performance`, on battery `balance_power` | `performance` |
+| governor, `intel_pstate` | `powersave` | `powersave` | `powersave` (`performance` without HWP) |
+| governor, `amd-pstate-epp` | `powersave` | `powersave` | `performance` |
+| governor, any other driver | `schedutil` | `schedutil` | `performance` |
+| boost: the policy's own, else the one switch | off | on | on |
+| lowest frequency (`amd-pstate-epp`) | the processor's lowest | `amd_pstate_lowest_nonlinear_freq` | the same |
+| EPB (Intel, per processor) | 15 | 6, on battery 8 | 0 |
+| ACPI platform profile | `low-power`, `cool` or `quiet`, else `balanced` | `balanced` | `performance` or `balanced-performance`, else `balanced` |
+
+How the rows are made:
+
+- These are ppd 0.30's values.
+- The two departures act only where ppd does nothing: a governed driver's `schedutil`/`performance` and its boost.
+- The governor is written before the EPP, because `amd-pstate-epp` refuses another EPP under the `performance` governor.
+- A profile whose row changes nothing beyond balanced's is not offered, nor one whose row writes a file balanced's does not: balanced could not undo it. An older desktop whose governors lack `schedutil` thus offers no performance. A machine without knobs, such as the Azure build VM, offers none.
+- The EPP is written only by name. Once the kernel has dynamic EPP (7.2 and later), this row is measured again before the kernel's own is preferred.
+
+**When.** The service starts at boot.
+
+- Where a profile is kept in `/var/lib/atomos-power/profile`, or the machine has a battery, it writes that profile's row (`balanced` where none is kept) before it tells systemd it is ready. That is M5.27's processor part.
+- Where neither is, as on a server or a desktop never switched, it writes nothing: the kernel's and the firmware's defaults stay, as Q-631 keeps a server's governor and EPP. The state says so (`defaults`).
+  - At its start the service reads what the machine has at every place balanced's row writes.
+  - A hold makes it write while the hold lasts. Once no hold remains and nothing is kept, it writes those values back, and `defaults` is true again.
+  - A choice is kept, for the next boot too, and the service writes from then on.
+- After that it writes a row only when it differs from the row in force: on a call, on the kernel's announcement of a power supply's change (`NETLINK_KOBJECT_UEVENT`, group 1), on the firmware's switch of its platform profile, or on battery once a minute.
+- A setting that does not read back as written is written again: after a second, then after twice the wait each time, up to an hour. The journal hears it again only when other settings than the last time did not take.
+- **The firmware's own switch is followed**, as ppd follows it. Some makers switch the platform profile by a key (ThinkPad Fn+L/M/H, ASUS Fn+F5).
+  - The service holds the file open and waits for the kernel's mark on it (`sysfs_notify`, `POLLPRI`). It also reads it at every wakeup.
+  - A choice other hands made that stands for another profile is the person's choice of that profile: `low-power`, `cool` and `quiet` stand for power-saver, `balanced` for balanced, `performance` and `balanced-performance` for performance. It ends every hold and is kept, and the rest of the row follows.
+  - A choice of the maker's own (`custom`), or one standing for a profile the machine does not offer, is said and left.
+- On mains nothing wakes it but its callers and announcements of a power supply (`SUBSYSTEM=power_supply`); every other subsystem's is read and passed over. An announcement is only a cue to read `/sys/class/power_supply` again, never trusted for its content. Announcements lost to a full socket buffer (`ENOBUFS`, as a coldplug burst makes) count as one.
+
+**The policy.** It decides and does nothing (`policy.rs`):
+
+- A person's choice ends every hold.
+- A program's hold of `power-saver` or `performance` lasts as long as its Varlink call (`more`). It ends with the connection, so a crashed holder leaves nothing held, as a logind inhibitor's descriptor does.
+- `power-saver` held wins over `performance` held. `balanced` cannot be held.
+- On battery at 20 % or less, the service holds `power-saver` itself and its state says `lowBattery`. On mains the hold ends.
+  - A choice made while the battery is low is obeyed. The battery's hold is not placed again until the machine has been on mains.
+  - The batteries are one: their energies summed, as UPower's composite. A device's battery (`POWER_SUPPLY_SCOPE=Device`) does not count.
+  - The machine is on battery only where a battery discharges and no supply from outside is on line, as UPower decides: a battery charging behind a charger the kernel does not list (some USB-C ones) says mains.
+
+**The interface** is `org.atomos.Power` over Varlink (decision 0136), at `/run/atomos-power/org.atomos.Power`.
+
+- `GetState` and `Subscribe` give the profile in force and the chosen one, the profiles offered, the holds with their applications and reasons (not their users, which ppd does not show either), `lowBattery`, what holds performance back (`lap-detected`, `high-operating-temperature`), the supply, and every setting of the row in force that did not read back as written.
+- `SetProfile` makes a choice. `HoldProfile` places a hold.
+- Anyone may read.
+- Only root and the user in front of the first seat may change the profile. That user is `ACTIVE_UID` of logind's `/run/systemd/seats/seat0`.
+  - This departs from ppd's polkit actions (`allow_active`), which judge the caller's session: here the caller's user is judged, so the same user's SSH session may change the profile too. A socket's peer credentials carry no session; the session is asked once the login daemon (M22.16) can say a process's.
+- A call that changes the policy ends its round: every later call, of any connection, is answered with the state the change made. The next round begins after the caller that made it, so no connection is starved.
+- A hold's application is one word of at most 255 bytes. Its reason is at most 256 bytes, and refused where it has a character that is not shown as itself or breaks the line, so that a reason shown to the person cannot pass for another program's:
+  - a control character (Cc);
+  - a format character (Cf), such as the bidirectional controls and invisible joiners;
+  - a line or paragraph separator (Zl, Zp);
+  - a default-ignorable character, such as the Hangul fillers, variation selectors and tag characters (Unicode 16).
+- The service takes 64 connections, 16 a user; root and the user in front are taken past the 64.
+  - A connection whose unread replies pass 64 KiB is answered no further until it reads them.
+  - What it sends meanwhile is held, up to four messages' length (`AHEAD` of `atomos-varlink`); past that the connection is ended.
+  - A subscriber that far behind is cut off.
+
+**No `org.freedesktop.UPower.PowerProfiles`.** Its consumers on Debian are GNOME's shell, settings daemon and Settings, which the atomos Desktop replaces, and unconfined GIO. The portal front end (M22.10) serves `PowerProfileMonitor` from `org.atomos.Power`.
+
+**Servers.** A server's processor offers what a laptop's does, and gets the same rows once someone chooses or holds a profile; until then its defaults stand. No caps, no BMC setpoints, no budgets (Q-631).
+
+**A UPS** is M12.52: NUT's own `upsmon` shuts the machine down when the UPS says its battery is low (`LB`, forced shutdown). There are no throttling steps, and the power service has no part in it.
+
+## Alternatives
+
+- **power-profiles-daemon, as SP-19 had it.** Its values are taken. Not taken itself, for three reasons:
+  - It would be a second writer beside M5.27's boot.
+  - It never switches profiles by itself. The low battery is the settings daemon's, which atomos replaces.
+  - Its interface is D-Bus, where atomos's own interfaces are Varlink.
+  - Its holds are no reason: ppd 0.30 releases a hold when its holder leaves the bus, as atomos ends one with its call.
+- **TuneD or TLP.** They write far more, and some of it is a data risk (SATA ALPM, USB autosuspend). They overwrite one another. TuneD costs about 200 ms of CPU and 29 MB at boot.
+- **A compatibility facade `org.freedesktop.UPower.PowerProfiles`.** A second way to the same state, with no consumer left on an atomos Desktop. Revived only if a program the owner wants needs it.
+- **Polling the batteries all the time.** A machine on mains would wake for nothing. Announcements and a minute's look on battery suffice: on battery the look is needed, since not every firmware announces every percent.
+- **Asking logind over D-Bus who is in front.** atomos's own D-Bus client landed on develop after this work's base, so the service could not use it yet. The seat file is what `sd_seat_get_active(3)` itself reads (but see Consequences).
+
+## Consequences
+
+- One code path sets a processor's power knobs. The contract stage holds it so (`check_one_power_writer`): no source but `crates/atomos-power/` names a knob's file, and it asks its breakers first (CONTRIBUTING §10): a second writer in a crate's code, in a script, in a udev rule, and in a crate whose name only begins as the service's does, each of which it must refuse.
+- The settings restored once nothing is kept or held are those read at the service's start. A service restarted after it wrote a row reads that row as the machine's own, until the next boot.
+- The same code path is tested against this host's real tree (`tests/fixtures/machines/ryzen-8700g`), an Intel laptop's and an older desktop's made after the kernel's ABI, and the build VM's empty one.
+- Reading logind's seat file is a stopgap. logind marks the file "private data. Do not parse", and only sd-login's API is stable. Once this work stands on atomos's own D-Bus client, `seat.rs` asks logind for the caller's session instead, or the atomos login daemon (M22.16) once it serves.
+- Lap mode and the firmware's turbo are read at each wakeup, not watched (`dytc_lapmode` notifies by `POLLPRI`, as the platform profile does, which is watched). A subscriber learns of a lap at the next change. Watching it is part of M12.50, where a real ThinkPad can be tested through QA, as the following of the platform profile's switch is, on a machine whose firmware has the key.
+- The platform profile is written through the legacy file, which kernels from 6.14 apply to every handler offering the choice. Class devices with disjoint choices (ppd master) wait for Debian 14's kernel.
+- Intel hybrid processors without SMT could use EAS with `schedutil` in passive mode instead of EPP. That is measured on hardware before a row changes (research L-1), not decided here.
+- Reversal costs a crate and a unit. The interface's consumers (M12.51) would then need another source.

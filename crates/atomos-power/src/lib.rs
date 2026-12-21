@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! atomos's power service (decision 0202, Q-631): the power profiles a
+//! person chooses in the quick settings -- `power-saver`, `balanced`,
+//! `performance` -- written to what the machine's hardware has, a low
+//! battery's hold of `power-saver`, and the interface `org.atomos.Power`
+//! the shell, Settings and programs ask over. The program is
+//! `src/main.rs`; this library is what its tests and the fuzz targets
+//! `read_power_supply` and `read_power_call` link.
+//!
+//! - [`profile`]: the three profiles;
+//! - [`machine`]: what the hardware lets them change, found under sysfs;
+//! - [`row`]: a profile's value of every knob, written and read back;
+//! - [`supply`]: the power supplies, read, and taken together;
+//! - [`policy`]: which profile is in force -- choices, holds and the low
+//!   battery -- decided, nothing done;
+//! - [`seat`]: who may change it;
+//! - [`interface`]: the calls of `org.atomos.Power`, read, and the state
+//!   it carries;
+//! - [`server`]: the socket and its connections;
+//! - [`program`]: the service's loop.
+//!
+//! It is one writer of the knobs it writes (location-and-power §5.1): the
+//! one place atomos sets a processor's governor, energy-performance
+//! preference and bias, boost and lowest frequency, and the platform
+//! profile.
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+pub mod interface;
+pub mod machine;
+pub mod policy;
+pub mod profile;
+pub mod program;
+pub mod row;
+pub mod seat;
+pub mod server;
+pub mod supply;

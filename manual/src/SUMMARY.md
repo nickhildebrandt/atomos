@@ -141,6 +141,7 @@
   - [Projects, machines and settings](concepts/projects-machines-and-settings.md)
   - [The configuration language](concepts/the-configuration-language.md)
   - [Expectations and claims](concepts/expectations-and-claims.md)
+  - [Power profiles](concepts/power-profiles.md)
 - [Trust, keys and updates](concepts/trust-keys-and-updates.md)
   - [Trust and keys](concepts/trust-and-keys.md)
   - [Administrators and their rights](concepts/administrators-and-rights.md)

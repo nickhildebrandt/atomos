@@ -73,6 +73,9 @@ atomos-mounts = { path = "../crates/atomos-mounts" }
 # (`read_model_snapshot`).
 atomos-network-manager = { path = "../crates/atomos-network-manager" }
 atomos-network-plan = { path = "../crates/atomos-network-plan" }
+# A power supply's uevent file (`read_power_supply`) and the calls on the
+# power service's socket (`read_power_call`), as atomos-power reads them.
+atomos-power = { path = "../crates/atomos-power" }
 # An attachment of the XDP program as `atomos-ingress` reads it from its units'
 # command lines (`read_xdp_attachment`), Kea's lease file (`read_kea_leases`),
 # a link's descriptor information (`read_link_fdinfo`) and a network's
@@ -486,6 +489,14 @@ path = "targets/read_control_messages.rs"
 [[bin]]
 name = "read_varlink_message"
 path = "targets/read_varlink_message.rs"
+
+[[bin]]
+name = "read_power_supply"
+path = "targets/read_power_supply.rs"
+
+[[bin]]
+name = "read_power_call"
+path = "targets/read_power_call.rs"
 
 [[bin]]
 name = "read_model_snapshot"

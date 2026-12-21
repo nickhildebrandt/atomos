@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Power profiles (manual/src/concepts/power-profiles.md): what decides the
+// profile in force, and how its row reaches the hardware. A dashed edge is
+// decided and not built yet.
+
+digraph "What decides the profile in force, and how it reaches the hardware" {
+    person [label="The person in front\nchooses in the quick settings"];
+    program [label="A program\nholds while its call lasts"];
+    supplies [label="The power supplies\nannounced by the kernel,\nlooked at each minute on battery"];
+    key [label="The firmware's key\nswitches its platform profile"];
+
+    subgraph cluster_service {
+        label="atomos-power";
+        policy [label="The policy\na choice ends every hold;\npower-saver held wins;\nlow battery holds power-saver", class="accent"];
+        row [label="The profile's row\nwhat this machine has,\non mains or on battery"];
+        kept [label="The kept profile\nwritten again at the next boot"];
+    }
+
+    knobs [label="sysfs\ngovernor, EPP, EPB, boost,\nlowest frequency, platform profile"];
+    state [label="Its Varlink interface\nthe state, every setting\nnot taken as written"];
+    shell [label="Quick settings, Settings,\nthe settings service's\nlow-battery notification"];
+    portal [label="The portal's\nPowerProfileMonitor"];
+
+    person -> policy [label="SetProfile"];
+    program -> policy [label="HoldProfile"];
+    supplies -> policy;
+    key -> policy [label="followed as a choice"];
+    policy -> kept;
+    policy -> row [label="the profile in force"];
+    row -> knobs [label="written, read back"];
+    knobs -> state [label="what read back"];
+    policy -> state;
+    state -> shell [label="Subscribe", class="planned"];
+    state -> portal [label="planned", class="planned"];
+}

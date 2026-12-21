@@ -30,6 +30,9 @@ bitflags! {
         /// `POLLNVAL`: the number is no open descriptor; answered, never
         /// asked for.
         const NVAL = libc::POLLNVAL as u16;
+        /// `POLLPRI`: something exceptional -- for a sysfs attribute, that
+        /// the kernel changed it (`sysfs_notify`), read again to wait anew.
+        const PRI = libc::POLLPRI as u16;
 
         // What the kernel answers keeps every bit it set, the ones it says
         // unasked (`POLLERR`, `POLLHUP`) too.
@@ -173,6 +176,7 @@ mod tests {
             (PollFlags::ERROR, kernel::POLLERR),
             (PollFlags::HUP, kernel::POLLHUP),
             (PollFlags::NVAL, kernel::POLLNVAL),
+            (PollFlags::PRI, kernel::POLLPRI),
         ] {
             assert_eq!(u32::from(ours.bits()), theirs);
         }

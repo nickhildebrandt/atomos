@@ -261,3 +261,6 @@ crates/atomos-wake/tests/serving.rs	Duration::from_millis(50)	a wake a moment ah
 crates/atomos-wake/tests/serving.rs	Duration::from_millis(20)	a wake a moment ahead, due before the service leaves
 crates/atomos-qemu/src/monitor.rs	Duration::from_secs(30)	the time an event is awaited for, an argument whose use the test is about
 crates/atomos-qemu/src/monitor.rs	Duration::from_millis(200)	a window: the event is never to come within it
+crates/atomos-power/tests/service.rs	Duration::from_millis(50)	how often the service looks at the supplies again on battery, which the test shortens from a minute to see a change no announcement brought
+crates/atomos-power/tests/service.rs	Duration::from_millis(10)	the first wait before a setting that did not read back is written again, which the test shortens from a second
+crates/atomos-power/tests/service.rs	Duration::from_millis(20)	the longest wait before writing again, which the test shortens from an hour to see the waits doubled and capped

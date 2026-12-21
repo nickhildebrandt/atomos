@@ -23,6 +23,11 @@ pub const SOCK_DIAG: Protocol = Protocol::of(libc::NETLINK_SOCK_DIAG);
 /// tracker.
 pub const NETFILTER: Protocol = Protocol::of(libc::NETLINK_NETFILTER);
 
+/// `NETLINK_KOBJECT_UEVENT`: the kernel's announcements of its devices --
+/// added, removed, changed -- which a process without privilege may hear
+/// in the kernel's group.
+pub const KOBJECT_UEVENT: Protocol = Protocol::of(libc::NETLINK_KOBJECT_UEVENT);
+
 /// A netlink socket's address, `struct sockaddr_nl`: a port, nought for
 /// the kernel, and the multicast groups.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -72,7 +77,7 @@ impl SocketAddress for SocketAddrNetlink {
 
 #[cfg(test)]
 mod tests {
-    use super::{NETFILTER, ROUTE, SOCK_DIAG, SocketAddrNetlink};
+    use super::{KOBJECT_UEVENT, NETFILTER, ROUTE, SOCK_DIAG, SocketAddrNetlink};
     use crate::Errno;
     use crate::fs::OFlags;
     use crate::io::FdFlags;
@@ -84,6 +89,18 @@ mod tests {
         assert_eq!(ROUTE.as_raw(), kernel::NETLINK_ROUTE);
         assert_eq!(SOCK_DIAG.as_raw(), kernel::NETLINK_SOCK_DIAG);
         assert_eq!(NETFILTER.as_raw(), kernel::NETLINK_NETFILTER);
+        assert_eq!(KOBJECT_UEVENT.as_raw(), kernel::NETLINK_KOBJECT_UEVENT);
+    }
+
+    #[test]
+    fn the_kernel_s_announcements_are_heard_without_privilege() {
+        let socket = super::socket(KOBJECT_UEVENT, Waiting::Returns).expect("a uevent socket");
+        // The kernel's own group, the first: joined by anyone.
+        crate::net::bind(&socket, &SocketAddrNetlink::new(0, 1)).expect("bound");
+        // Nothing waits, or an announcement the machine just made.
+        let mut buffer = [0_u8; 64];
+        let heard = crate::net::recv(&socket, &mut buffer, RecvFlags::empty());
+        assert!(matches!(heard, Ok(_) | Err(Errno::AGAIN)), "{heard:?}");
     }
 
     /// A route netlink request for every link, as rtnetlink(7) frames one:

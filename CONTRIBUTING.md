@@ -492,13 +492,13 @@ named exception of this section (Q-500).
 
 ## §5 Workspace and dependency direction
 
-All seventy-two crates are created on day one, even while empty. Cutting a grown
+All seventy-three crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
 The list grew from twelve to thirteen, then fourteen, then sixteen, then
 seventeen, then nineteen, then twenty, then twenty-one, then twenty-two, then
-twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, then sixty-seven, then seventy, then seventy-one, then seventy-two, and back to seventy-one, then seventy-two, each time deliberately and with the reason written down
+twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, then sixty-seven, then seventy, then seventy-one, then seventy-two, and back to seventy-one, then seventy-two, then seventy-three, each time deliberately and with the reason written down
 (`Q-015`, `Q-019`, `Q-054`,
 the owner's order of 2026-10-10 that put showing and asking each in a crate of
 its own, §6b, that of 2026-10-11 that made the template engine atomos's own,
@@ -602,7 +602,13 @@ and was never placed: the installer is atomos Setup (roadmap M8.24), and
 and [decision 0159](docs/decisions/0159-the-dependency-model-s-engine.md),
 which made the one place atomos's graphs are read -- an order with every
 cycle and why, closures, the structure function of what fails with what --
-a pure leaf every side reaches, in place of a walk written for each place).
+a pure leaf every side reaches, in place of a walk written for each place);
+and [decision
+0202](docs/decisions/0202-atomos-s-own-power-service.md), which made the
+power profiles -- the one writer of a processor's governor, preference,
+bias, boost and floor and of the firmware's platform profile, the holds and
+the low battery's -- a program of atomos's own on the target, in place of
+power-profiles-daemon).
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -639,6 +645,7 @@ can test.
 | `atomos-network-manager` | The atomos Network Manager (decision 0121): the one writer of a machine's links, their addresses, routes and rules, driving the kernel towards the network plan over route netlink, telling systemd when it holds it, and serving its model over Varlink -- a stream of whole objects, the facts agents tell and the enforcement they ask for, each made in one transaction (decision 0136) |
 | `atomos-wake` | The one process that holds CAP_WAKE_ALARM (decision 0138): a suspended machine woken at the instant a logged-in person's alarm service asks for, one instant on the boot clock per person, kept as long as the service's connection, and asked by nobody else |
 | `atomos-varlink` | Varlink, synchronous (decision 0136): its messages read and written, a connection over a Unix stream socket that passes descriptors beside its messages, a client that waits by its deadline, and the service interface every Varlink service answers |
+| `atomos-power` | The power service of atomos (decision 0202): the power profiles written to what the machine's hardware has -- the processor's governor, energy-performance preference and bias, boost and lowest frequency, and the firmware's platform profile -- each value read back; holds by programs, power-saver held at a low battery, and the profiles served over Varlink as org.atomos.Power |
 | `atomos-testd` | Assertion daemon running inside the guest |
 | `atomos-vault` | Secrets, keys and TPM sealing |
 | `atomos-keyring` | The open vault on a running machine (Q-115), and the runtime Unix socket: networks, WireGuard profiles, access |
@@ -823,6 +830,13 @@ inherited from the workspace, each by the crate it is:
   0136). The Network Manager serves over it, and its engines, the firewall's
   writer and the agents that read the model call over it; it knows no
   interface but Varlink's own service interface.
+- `atomos-power` depends on `atomos-journal`, through which it says what it
+  does and tells systemd it is ready, on `atomos-syscall`, the kernel's
+  announcements of its devices and the poll its loop waits in, on
+  `atomos-varlink`, over which it serves `org.atomos.Power`, and on
+  `atomos-version` (decision 0202). It runs on the target, the one writer
+  of the knobs its profiles set, and nothing from the build side reaches
+  it.
 - `atomos-output` and `atomos-tui` depend on nothing of this project but
   `atomos-syscall`, the terminal's calls, and -- `atomos-tui` alone --
   `atomos-cryptography`, itself on `atomos-journal` and OpenSSL, whose

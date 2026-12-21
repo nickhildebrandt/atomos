@@ -1,0 +1,38 @@
+[package]
+name = "atomos-power"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The power service of atomos (decision 0202): the power profiles written to what the machine's hardware has -- the processor's governor, energy-performance preference and bias, boost and lowest frequency, and the firmware's platform profile -- each value read back; holds by programs, power-saver held at a low battery, and the profiles served over Varlink as org.atomos.Power"
+
+[dependencies]
+# What it says, as every program in an image says it, and systemd told it
+# is ready.
+atomos-journal = { workspace = true }
+# The kernel's announcements of its devices and the poll of the loop,
+# without unsafe code of its own (§3, decision 0125).
+atomos-syscall = { workspace = true }
+# The interface org.atomos.Power: Varlink, atomos's own (decision 0136).
+atomos-varlink = { workspace = true }
+# What the program says to `--version`, as every atomos program says it
+# (decision 0068), and what its service interface says it is.
+atomos-version = { workspace = true }
+# A call's parameters and the state the interface carries.
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# How long a test waits for the service (§5d rule 35), and what the
+# program is linked against (tests/linked.rs, decision 0039).
+atomos-testkit = { workspace = true }
+# Property tests over supplies, machines and the policy's sequences (§7).
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052): the sysfs tree, the socket and the kept profile.
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

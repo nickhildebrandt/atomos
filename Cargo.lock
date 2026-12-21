@@ -849,6 +849,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-power"
+version = "0.1.0"
+dependencies = [
+ "atomos-journal",
+ "atomos-syscall",
+ "atomos-testkit",
+ "atomos-varlink",
+ "atomos-version",
+ "proptest",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-pppoe"
 version = "0.1.0"
 dependencies = [

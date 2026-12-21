@@ -1,0 +1,1194 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The service whole (decision 0202), on a machine's sysfs in a test's
+//! directory and its socket: the row of the profile kept written before it
+//! is ready, a person's choice written, kept and sent to the subscribers,
+//! a hold that lasts as long as its call, a choice that ends every hold,
+//! the low battery's hold placed at 20 % on battery and ended on mains
+//! (P-5, Q-631), and every caller but root and the user in front refused
+//! a change. The kernel's announcements come on a stream the test holds,
+//! and its end ends the service.
+
+mod common;
+
+use std::io::Write as _;
+use std::os::fd::OwnedFd;
+use std::os::unix::fs::MetadataExt as _;
+use std::os::unix::net::UnixStream;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::thread::JoinHandle;
+use std::time::Duration;
+
+use atomos_journal::notify::Supervisor;
+use atomos_power::interface::State;
+use atomos_power::interface::{LONGEST, NOT_HELD, NOT_OFFERED};
+use atomos_power::policy::Policy;
+use atomos_power::profile::Profile;
+use atomos_power::program::{Error, Kernel, Pace, Places, Waiting, names_a_supply, serve};
+use atomos_power::seat::Seat;
+use atomos_power::server::{PER_USER, Server};
+use atomos_power::supply::Supply;
+use atomos_testkit::timeout::Timeout;
+use atomos_varlink::client::Client;
+use atomos_varlink::message::{Call, Reply};
+use serde_json::{Map, Value, json};
+use tempfile::TempDir;
+
+/// systemd, as the test hears what it is told.
+struct Told(Sender<String>);
+
+impl Supervisor for Told {
+    fn tell(&mut self, state: &str) {
+        let _ = self.0.send(state.to_owned());
+    }
+
+    fn watchdog(&self) -> Option<Duration> {
+        None
+    }
+}
+
+/// A service started on a test's directories.
+struct Service {
+    /// The machine's directory: its sysfs, its seat, its kept profile.
+    root: TempDir,
+    /// The socket's directory.
+    run: TempDir,
+    announce: UnixStream,
+    told: Receiver<String>,
+    running: JoinHandle<(u8, String)>,
+}
+
+/// The places of a service on `root` and `run`.
+fn places(root: &Path, run: &Path) -> Places {
+    Places {
+        sysfs: root.join("sys"),
+        socket: run.join("org.atomos.Power"),
+        seat: root.join("seat0"),
+        remembered: root.join("state/profile"),
+    }
+}
+
+/// The user the test runs as.
+fn uid(root: &Path) -> u32 {
+    std::fs::metadata(root)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .uid()
+}
+
+/// A pace that looks at the supplies on battery each `look`, and writes a
+/// setting that did not take again only after a test's wait for an answer.
+fn slow(look: Duration) -> Pace {
+    Pace {
+        look,
+        retry: Timeout::Answer.duration(),
+        patience: Timeout::Answer.duration(),
+    }
+}
+
+/// The service started on the machine `make` lays out, its seat's user the
+/// test's, its supplies looked at again each `look` on battery; returned
+/// once it says it is ready.
+fn started(make: impl FnOnce(&Path), look: Duration) -> Service {
+    paced(make, slow(look))
+}
+
+/// The service started on the machine `make` lays out at `pace`, its
+/// seat's user the test's; returned once it says it is ready.
+fn paced(make: impl FnOnce(&Path), pace: Pace) -> Service {
+    let root = common::directory();
+    // The service binds its socket by its path, which an address holds
+    // only 107 bytes of: a shallow directory, wherever the checkout lies
+    // (§5d rule 31).
+    let run = atomos_testkit::shallow::directory("power")
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    make(&root.path().join("sys"));
+    let user = uid(root.path());
+    common::write(
+        root.path(),
+        "seat0",
+        &format!("IS_SEAT0=1\nACTIVE_UID={user}\n"),
+    );
+    std::fs::create_dir_all(root.path().join("state"))
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let places = places(root.path(), run.path());
+    let (announce, heard) =
+        UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let (sender, told) = channel();
+    let running = std::thread::spawn(move || {
+        let mut journal = Vec::new();
+        let kernel = Kernel::over(OwnedFd::from(heard));
+        let code = serve(&places, &mut Told(sender), Ok(kernel), &mut journal, pace);
+        (code, String::from_utf8_lossy(&journal).into_owned())
+    });
+    let ready = told
+        .recv_timeout(Timeout::Start.duration())
+        .unwrap_or_else(|error| {
+            panic!("the service said nothing: {}", atomos_journal::said(&error))
+        });
+    assert_eq!(ready, "READY=1");
+    Service {
+        root,
+        run,
+        announce,
+        told,
+        running,
+    }
+}
+
+impl Service {
+    /// A client of the service.
+    fn client(&self) -> Client {
+        Client::connect(&self.run.path().join("org.atomos.Power"), LONGEST * 16)
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+    }
+
+    /// The machine's sysfs.
+    fn sysfs(&self) -> PathBuf {
+        self.root.path().join("sys")
+    }
+
+    /// The kernel's announcement that a supply changed.
+    fn announce(&mut self) {
+        self.announce
+            .write_all(
+                b"change@/devices/LNXSYSTM:00/ACPI0003:00/power_supply/AC\0ACTION=change\0\
+                  SUBSYSTEM=power_supply\0POWER_SUPPLY_NAME=AC\0",
+            )
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    }
+
+    /// The service ended, as the kernel's announcements end: its status and
+    /// what it said.
+    fn stopped(self) -> (u8, String) {
+        drop(self.announce);
+        let said = self
+            .running
+            .join()
+            .unwrap_or_else(|_| panic!("the service's thread panicked"));
+        assert!(self.told.try_recv().is_err());
+        said
+    }
+}
+
+/// `method` of `org.atomos.Power` called with `parameters`, with `more`.
+fn call(method: &str, parameters: &Value, more: bool) -> Call {
+    let Value::Object(parameters) = parameters.clone() else {
+        unreachable!("every test hands an object")
+    };
+    let mut call = Call::new(&format!("org.atomos.Power.{method}"), parameters);
+    call.more = more;
+    call
+}
+
+/// The next reply `client` receives.
+fn received(client: &mut Client) -> Reply {
+    client
+        .receive(Timeout::Answer.duration())
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .reply
+}
+
+/// The reply to `call`.
+fn asked(client: &mut Client, call: &Call) -> Reply {
+    client
+        .call(call, Vec::new(), Timeout::Answer.duration())
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .reply
+}
+
+/// The state a reply carries.
+fn state(reply: &Reply) -> &Value {
+    assert_eq!(reply.error, None, "{reply:?}");
+    &reply.parameters["state"]
+}
+
+/// The energy-performance preference of the laptop's first policy.
+fn preference(sysfs: &Path) -> String {
+    common::read(
+        sysfs,
+        "devices/system/cpu/cpufreq/policy0/energy_performance_preference",
+    )
+}
+
+#[test]
+fn a_person_s_choice_is_written_kept_and_sent_to_every_subscriber() {
+    let service = started(common::intel_laptop, Timeout::Answer.duration());
+    assert_eq!(preference(&service.sysfs()), "balance_performance");
+    let mut subscriber = service.client();
+    let first = asked(&mut subscriber, &call("Subscribe", &json!({}), true));
+    assert!(first.continues);
+    assert_eq!(
+        state(&first),
+        &json!({
+            "defaults": false,
+            "profile": "balanced",
+            "chosen": "balanced",
+            "profiles": ["power-saver", "balanced", "performance"],
+            "holds": [],
+            "lowBattery": false,
+            "degraded": [],
+            "mains": true,
+            "battery": {"percent": 64, "charging": true},
+            "unmet": [],
+        })
+    );
+    let mut person = service.client();
+    let chosen = asked(
+        &mut person,
+        &call("SetProfile", &json!({"profile": "performance"}), false),
+    );
+    assert_eq!(chosen, Reply::new(Map::new()));
+    assert_eq!(preference(&service.sysfs()), "performance");
+    assert_eq!(
+        common::read(&service.sysfs(), "firmware/acpi/platform_profile"),
+        "performance"
+    );
+    assert_eq!(
+        common::read(service.root.path(), "state/profile"),
+        "performance"
+    );
+    let changed = received(&mut subscriber);
+    assert!(changed.continues);
+    assert_eq!(state(&changed)["profile"], "performance");
+    assert_eq!(state(&changed)["chosen"], "performance");
+    // The same profile chosen again changes nothing that is sent.
+    asked(
+        &mut person,
+        &call("SetProfile", &json!({"profile": "performance"}), false),
+    );
+    let read = asked(&mut person, &call("GetState", &json!({}), false));
+    assert!(!read.continues);
+    assert_eq!(state(&read)["profile"], "performance");
+    let (code, journal) = service.stopped();
+    assert_eq!(code, 1);
+    assert!(
+        journal.starts_with(
+            "<6>atomos-power: 4 frequency policies (intel_pstate), 4 processors with a bias, a \
+             platform profile of low-power, balanced, performance; it offers power-saver, \
+             balanced, performance\n<6>atomos-power: balanced is in force, on mains, the \
+             battery at 64 %, charging: 13 of 13 settings read back as written\n<6>atomos-power: \
+             performance is in force, on mains, the battery at 64 %, charging: 13 of 13 settings \
+             read back as written\n"
+        ),
+        "{journal}"
+    );
+    assert!(
+        journal.ends_with("<3>atomos-power: the kernel's announcements ended\n"),
+        "{journal}"
+    );
+}
+
+#[test]
+fn the_profile_kept_is_written_at_the_start() {
+    let service = started(
+        |sysfs| {
+            common::intel_laptop(sysfs);
+            common::write(
+                sysfs.parent().unwrap_or(sysfs),
+                "state/profile",
+                "power-saver\n",
+            );
+        },
+        Timeout::Answer.duration(),
+    );
+    assert_eq!(preference(&service.sysfs()), "power");
+    let mut client = service.client();
+    assert_eq!(
+        state(&asked(&mut client, &call("GetState", &json!({}), false)))["chosen"],
+        "power-saver"
+    );
+    let (code, _) = service.stopped();
+    assert_eq!(code, 1);
+}
+
+#[test]
+fn a_hold_lasts_as_long_as_its_call_and_power_saver_wins() {
+    let service = started(common::intel_laptop, Timeout::Answer.duration());
+    let mut subscriber = service.client();
+    asked(&mut subscriber, &call("Subscribe", &json!({}), true));
+    let mut game = service.client();
+    let held = asked(
+        &mut game,
+        &call(
+            "HoldProfile",
+            &json!({"profile": "performance", "application": "org.example.Game", "reason": "a game runs"}),
+            true,
+        ),
+    );
+    assert!(held.continues);
+    assert_eq!(preference(&service.sysfs()), "performance");
+    // The holder's user is not told: anyone may read the state.
+    assert_eq!(
+        state(&received(&mut subscriber))["holds"],
+        json!([{"profile": "performance", "application": "org.example.Game", "reason": "a game runs"}])
+    );
+    let mut build = service.client();
+    asked(
+        &mut build,
+        &call(
+            "HoldProfile",
+            &json!({"profile": "power-saver", "application": "org.example.Build", "reason": "on a train"}),
+            true,
+        ),
+    );
+    assert_eq!(state(&received(&mut subscriber))["profile"], "power-saver");
+    assert_eq!(preference(&service.sysfs()), "power");
+    // The saver's program ends: its hold with it, and performance is held.
+    drop(build);
+    assert_eq!(state(&received(&mut subscriber))["profile"], "performance");
+    drop(game);
+    let released = received(&mut subscriber);
+    assert_eq!(state(&released)["profile"], "balanced");
+    assert_eq!(state(&released)["holds"], json!([]));
+    assert_eq!(preference(&service.sysfs()), "balance_performance");
+    service.stopped();
+}
+
+#[test]
+fn a_person_s_choice_ends_every_hold_and_tells_its_holder() {
+    let service = started(common::intel_laptop, Timeout::Answer.duration());
+    let mut game = service.client();
+    asked(
+        &mut game,
+        &call(
+            "HoldProfile",
+            &json!({"profile": "performance", "application": "org.example.Game", "reason": "a game runs"}),
+            true,
+        ),
+    );
+    let mut person = service.client();
+    asked(
+        &mut person,
+        &call("SetProfile", &json!({"profile": "power-saver"}), false),
+    );
+    let ended = received(&mut game);
+    assert_eq!(ended, Reply::new(Map::new()));
+    assert!(!ended.continues);
+    // The connection goes on, and may call again.
+    let read = asked(&mut game, &call("GetState", &json!({}), false));
+    assert_eq!(state(&read)["holds"], json!([]));
+    assert_eq!(state(&read)["profile"], "power-saver");
+    service.stopped();
+}
+
+#[test]
+fn the_low_battery_holds_power_saver_until_the_machine_is_on_mains() {
+    let mut service = started(
+        |sysfs| {
+            common::intel_laptop(sysfs);
+            common::mains(sysfs, false);
+            common::battery(sysfs, "BAT0", "Discharging", 25_000_000);
+        },
+        Timeout::Answer.duration(),
+    );
+    let mut subscriber = service.client();
+    let first = asked(&mut subscriber, &call("Subscribe", &json!({}), true));
+    assert_eq!(state(&first)["lowBattery"], false);
+    assert_eq!(state(&first)["mains"], false);
+    // Balanced on battery leans to saving.
+    assert_eq!(preference(&service.sysfs()), "balance_power");
+    common::battery(&service.sysfs(), "BAT0", "Discharging", 10_000_000);
+    service.announce();
+    let low = received(&mut subscriber);
+    assert_eq!(state(&low)["lowBattery"], true);
+    assert_eq!(state(&low)["profile"], "power-saver");
+    assert_eq!(state(&low)["chosen"], "balanced");
+    assert_eq!(
+        state(&low)["battery"],
+        json!({"percent": 20, "charging": false})
+    );
+    assert_eq!(preference(&service.sysfs()), "power");
+    common::mains(&service.sysfs(), true);
+    common::battery(&service.sysfs(), "BAT0", "Charging", 10_000_000);
+    service.announce();
+    let mains = received(&mut subscriber);
+    assert_eq!(state(&mains)["lowBattery"], false);
+    assert_eq!(state(&mains)["profile"], "balanced");
+    assert_eq!(preference(&service.sysfs()), "balance_performance");
+    let (_, journal) = service.stopped();
+    assert!(
+        journal.contains(
+            "<5>atomos-power: on battery, the battery at 20 %: power-saver is held until the \
+             machine is on mains\n"
+        ),
+        "{journal}"
+    );
+    assert!(
+        journal.contains(
+            "<6>atomos-power: on mains again: the low battery's hold of power-saver ended\n"
+        ),
+        "{journal}"
+    );
+}
+
+#[test]
+fn on_battery_the_supplies_are_looked_at_without_an_announcement() {
+    let service = started(
+        |sysfs| {
+            common::intel_laptop(sysfs);
+            common::mains(sysfs, false);
+            common::battery(sysfs, "BAT0", "Discharging", 25_000_000);
+        },
+        Duration::from_millis(50),
+    );
+    let mut subscriber = service.client();
+    asked(&mut subscriber, &call("Subscribe", &json!({}), true));
+    common::battery(&service.sysfs(), "BAT0", "Discharging", 5_000_000);
+    let low = received(&mut subscriber);
+    assert_eq!(state(&low)["lowBattery"], true);
+    assert_eq!(state(&low)["battery"]["percent"], 10);
+    service.stopped();
+}
+
+#[test]
+fn a_caller_not_in_front_of_the_machine_may_read_and_not_change() {
+    let service = started(common::intel_laptop, Timeout::Answer.duration());
+    let user = uid(service.root.path());
+    common::write(
+        service.root.path(),
+        "seat0",
+        &format!("IS_SEAT0=1\nACTIVE_UID={}\n", user + 1),
+    );
+    let mut client = service.client();
+    let refused = asked(
+        &mut client,
+        &call("SetProfile", &json!({"profile": "performance"}), false),
+    );
+    let held = asked(
+        &mut client,
+        &call(
+            "HoldProfile",
+            &json!({"profile": "performance", "application": "a", "reason": "b"}),
+            true,
+        ),
+    );
+    if user == 0 {
+        // Root may always.
+        assert_eq!(refused.error, None);
+        assert!(held.continues);
+    } else {
+        assert_eq!(
+            refused.error.as_deref(),
+            Some("org.varlink.service.PermissionDenied")
+        );
+        assert_eq!(
+            held.error.as_deref(),
+            Some("org.varlink.service.PermissionDenied")
+        );
+        assert_eq!(preference(&service.sysfs()), "balance_performance");
+        assert_eq!(
+            state(&asked(&mut client, &call("GetState", &json!({}), false)))["profile"],
+            "balanced"
+        );
+    }
+    service.stopped();
+}
+
+#[test]
+fn what_the_hardware_does_not_offer_and_balanced_are_refused() {
+    let service = started(
+        |sysfs| {
+            common::write(sysfs, "firmware/acpi/platform_profile", "balanced\n");
+            common::write(
+                sysfs,
+                "firmware/acpi/platform_profile_choices",
+                "quiet balanced\n",
+            );
+        },
+        Timeout::Answer.duration(),
+    );
+    let mut client = service.client();
+    let not_offered = asked(
+        &mut client,
+        &call("SetProfile", &json!({"profile": "performance"}), false),
+    );
+    assert_eq!(not_offered.error.as_deref(), Some(NOT_OFFERED));
+    assert_eq!(not_offered.parameters["profile"], "performance");
+    let not_held = asked(
+        &mut client,
+        &call(
+            "HoldProfile",
+            &json!({"profile": "balanced", "application": "a", "reason": "b"}),
+            true,
+        ),
+    );
+    assert_eq!(not_held.error.as_deref(), Some(NOT_HELD));
+    assert!(!not_held.continues);
+    let read = asked(&mut client, &call("GetState", &json!({}), false));
+    assert_eq!(state(&read)["profiles"], json!(["power-saver", "balanced"]));
+    assert_eq!(state(&read)["battery"], Value::Null);
+    service.stopped();
+}
+
+#[test]
+fn a_setting_the_hardware_does_not_take_is_said_and_carried() {
+    let service = started(common::intel_laptop, Timeout::Answer.duration());
+    let sysfs = service.sysfs();
+    // After the knobs were found: a preference that reads back nothing of
+    // what it is written, as a firmware that keeps its own, and a platform
+    // profile that cannot be written at all.
+    let preference = sysfs.join("devices/system/cpu/cpufreq/policy0/energy_performance_preference");
+    std::fs::remove_file(&preference)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    std::os::unix::fs::symlink("/dev/null", &preference)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let platform = sysfs.join("firmware/acpi/platform_profile");
+    std::fs::remove_file(&platform)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    std::fs::create_dir(&platform)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let mut client = service.client();
+    asked(
+        &mut client,
+        &call("SetProfile", &json!({"profile": "power-saver"}), false),
+    );
+    let read = asked(&mut client, &call("GetState", &json!({}), false));
+    assert_eq!(
+        state(&read)["unmet"],
+        json!([
+            {
+                "place": "devices/system/cpu/cpufreq/policy0/energy_performance_preference",
+                "wanted": "power",
+                "read": "",
+            },
+            {"place": "firmware/acpi/platform_profile", "wanted": "low-power", "read": null},
+        ])
+    );
+    let (_, journal) = service.stopped();
+    assert!(
+        journal.contains(
+            "<6>atomos-power: power-saver is in force, on mains, the battery at 64 %, charging: \
+             11 of 13 settings read back as written\n<4>atomos-power: \
+             devices/system/cpu/cpufreq/policy0/energy_performance_preference was set to power \
+             and reads \n<4>atomos-power: firmware/acpi/platform_profile could not be set to \
+             low-power: Is a directory (os error 21)\n"
+        ),
+        "{journal}"
+    );
+}
+
+#[test]
+fn a_kept_profile_that_cannot_be_read_or_kept_is_said() {
+    let service = started(
+        |sysfs| {
+            common::intel_laptop(sysfs);
+            let root = sysfs.parent().unwrap_or(sysfs);
+            // The kept profile a directory: it can be neither read nor
+            // replaced.
+            std::fs::create_dir_all(root.join("state/profile/x"))
+                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        },
+        Timeout::Answer.duration(),
+    );
+    let mut client = service.client();
+    asked(
+        &mut client,
+        &call("SetProfile", &json!({"profile": "power-saver"}), false),
+    );
+    let (_, journal) = service.stopped();
+    let lines: Vec<&str> = journal.lines().collect();
+    assert!(
+        lines.iter().any(|line| line
+            .starts_with("<4>atomos-power: the profile chosen last could not be read from ")
+            && line
+                .ends_with("state/profile, and balanced is taken: Is a directory (os error 21)")),
+        "{journal}"
+    );
+    assert!(
+        lines.iter().any(|line| line.starts_with(
+            "<4>atomos-power: the profile chosen, power-saver, could not be kept at "
+        )),
+        "{journal}"
+    );
+}
+
+#[test]
+fn a_kept_profile_of_no_name_is_said_and_balanced_taken() {
+    let service = started(
+        |sysfs| {
+            common::intel_laptop(sysfs);
+            common::write(sysfs.parent().unwrap_or(sysfs), "state/profile", "turbo\n");
+        },
+        Timeout::Answer.duration(),
+    );
+    assert_eq!(preference(&service.sysfs()), "balance_performance");
+    let (_, journal) = service.stopped();
+    assert!(
+        journal.contains(
+            "state/profile names no profile, and balanced is taken: \"turbo\" is no power \
+             profile: power-saver, balanced or performance\n"
+        ),
+        "{journal}"
+    );
+}
+
+#[test]
+fn a_supply_that_cannot_be_read_is_said_and_passed_over() {
+    let service = started(
+        |sysfs| {
+            common::intel_laptop(sysfs);
+            common::write(
+                sysfs,
+                "class/power_supply/odd/uevent",
+                "POWER_SUPPLY_TYPE\n",
+            );
+        },
+        Timeout::Answer.duration(),
+    );
+    let (_, journal) = service.stopped();
+    assert!(
+        journal.contains(
+            "<4>atomos-power: the power supply odd could not be understood: line 1 is no KEY=value\n"
+        ),
+        "{journal}"
+    );
+}
+
+#[test]
+fn calls_the_interface_refuses_are_answered_or_said() {
+    let service = started(common::intel_laptop, Timeout::Answer.duration());
+    let mut client = service.client();
+    let unknown = asked(&mut client, &call("Overclock", &json!({}), false));
+    assert_eq!(
+        unknown.error.as_deref(),
+        Some("org.varlink.service.MethodNotFound")
+    );
+    let info = asked(
+        &mut client,
+        &Call::new("org.varlink.service.GetInfo", Map::new()),
+    );
+    assert_eq!(info.parameters["product"], "atomos-power");
+    assert_eq!(
+        info.parameters["interfaces"],
+        json!(["org.varlink.service", "org.atomos.Power"])
+    );
+    // A refused call that wants no reply is said, not answered.
+    let mut oneway = call("SetProfile", &json!({"profile": "turbo"}), false);
+    oneway.oneway = true;
+    client
+        .send(&oneway, Vec::new(), Timeout::Answer.duration())
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    // A choice that wants no reply is made.
+    let mut chosen = call("SetProfile", &json!({"profile": "power-saver"}), false);
+    chosen.oneway = true;
+    client
+        .send(&chosen, Vec::new(), Timeout::Answer.duration())
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let read = asked(&mut client, &call("GetState", &json!({}), false));
+    assert_eq!(state(&read)["profile"], "power-saver");
+    // A subscription without more is the state once.
+    let once = asked(&mut client, &call("Subscribe", &json!({}), false));
+    assert!(!once.continues);
+    asked(&mut client, &call("GetState", &json!({}), false));
+    // A reply where calls are answered ends the connection.
+    let mut wrong = UnixStream::connect(service.run.path().join("org.atomos.Power"))
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    wrong
+        .write_all(b"{\"parameters\":{}}\0")
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let mut wrong = Client::over(wrong, LONGEST);
+    assert!(wrong.receive(Timeout::Answer.duration()).is_err());
+    let (_, journal) = service.stopped();
+    assert!(
+        journal.contains("was refused: org.varlink.service.InvalidParameter (profile)\n"),
+        "{journal}"
+    );
+    assert!(
+        journal.contains("was ended: it sent a reply where calls are answered\n"),
+        "{journal}"
+    );
+}
+
+#[test]
+fn a_user_s_connections_past_its_share_are_ended_at_once() {
+    let service = started(common::intel_laptop, Timeout::Answer.duration());
+    let mut held: Vec<Client> = (0..PER_USER).map(|_| service.client()).collect();
+    for client in &mut held {
+        asked(client, &call("GetState", &json!({}), false));
+    }
+    let mut past = service.client();
+    assert!(
+        past.call(
+            &call("GetState", &json!({}), false),
+            Vec::new(),
+            Timeout::Answer.duration()
+        )
+        .is_err()
+    );
+    drop(held);
+    let (_, journal) = service.stopped();
+    assert!(
+        journal.contains(&format!(
+            "was ended at once: {PER_USER} are held, {PER_USER} of them its user's\n"
+        )),
+        "{journal}"
+    );
+}
+
+#[test]
+fn a_subscriber_too_far_behind_is_cut_off() {
+    let mut service = started(common::intel_laptop, Timeout::Answer.duration());
+    let mut slow = service.client();
+    asked(&mut slow, &call("Subscribe", &json!({}), true));
+    let mut person = service.client();
+    // Ten holds, each with a long reason, make every state long.
+    let reason = "a long build of many parts, ".repeat(9);
+    let holders: Vec<Client> = (0..10)
+        .map(|_| {
+            let mut holder = service.client();
+            asked(
+                &mut holder,
+                &call(
+                    "HoldProfile",
+                    &json!({"profile": "performance", "application": "build", "reason": reason}),
+                    true,
+                ),
+            );
+            holder
+        })
+        .collect();
+    // Every plug and unplug changes the state; the slow subscriber reads
+    // none. The supply, not choices: a choice is kept, made lasting on the
+    // disk each time.
+    for index in 0..400 {
+        let online = index % 2 == 0;
+        common::mains(&service.sysfs(), online);
+        common::battery(
+            &service.sysfs(),
+            "BAT0",
+            if online { "Charging" } else { "Discharging" },
+            32_000_000,
+        );
+        service.announce();
+        asked(&mut person, &call("GetState", &json!({}), false));
+    }
+    drop(holders);
+    let (_, journal) = service.stopped();
+    assert!(
+        journal.contains("was ended: its subscriber was more than 65536 bytes behind\n"),
+        "{journal}"
+    );
+}
+
+#[test]
+fn a_hold_whose_connection_cannot_be_answered_ends() {
+    let service = started(common::intel_laptop, Timeout::Answer.duration());
+    let mut subscriber = service.client();
+    asked(&mut subscriber, &call("Subscribe", &json!({}), true));
+    let mut deaf = UnixStream::connect(service.run.path().join("org.atomos.Power"))
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    // It reads nothing more: what is sent to it fails.
+    deaf.shutdown(std::net::Shutdown::Read)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let mut bytes = call(
+        "HoldProfile",
+        &json!({"profile": "performance", "application": "a", "reason": "b"}),
+        true,
+    )
+    .json();
+    bytes.push(0);
+    deaf.write_all(&bytes)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    // The hold is placed, and ended once its reply cannot be sent.
+    let mut seen = Vec::new();
+    loop {
+        let reply = received(&mut subscriber);
+        seen.push(state(&reply)["profile"].clone());
+        if seen.len() >= 2 {
+            break;
+        }
+    }
+    assert_eq!(seen, [json!("performance"), json!("balanced")]);
+    let (_, journal) = service.stopped();
+    assert!(
+        journal.contains("was ended: the connection's socket failed: Broken pipe (os error 32)\n"),
+        "{journal}"
+    );
+}
+
+#[test]
+fn a_socket_that_cannot_be_bound_ends_the_service() {
+    let root = common::directory();
+    // Its directory missing, in a shallow one: not too long a path (§5d
+    // rule 31), so that what fails is the directory.
+    let run = atomos_testkit::shallow::directory("power-absent")
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let mut places = places(root.path(), run.path());
+    places.socket = run.path().join("absent/org.atomos.Power");
+    let (_announce, heard) =
+        UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let (sender, told) = channel();
+    let mut journal = Vec::new();
+    let code = serve(
+        &places,
+        &mut Told(sender),
+        Ok(Kernel::over(OwnedFd::from(heard))),
+        &mut journal,
+        slow(Timeout::Answer.duration()),
+    );
+    assert_eq!(code, 1);
+    assert!(told.try_recv().is_err());
+    let journal = String::from_utf8_lossy(&journal);
+    assert!(
+        journal.ends_with(
+            "org.atomos.Power could not be bound: No such file or directory (os error 2)\n"
+        ),
+        "{journal}"
+    );
+    assert!(journal.contains("it offers no profile"), "{journal}");
+}
+
+#[test]
+fn a_machine_whose_announcements_cannot_be_heard_keeps_its_boot_row() {
+    let root = common::directory();
+    common::intel_laptop(&root.path().join("sys"));
+    common::write(root.path(), "state/profile", "performance\n");
+    let places = places(root.path(), root.path());
+    let (sender, told) = channel();
+    let mut journal = Vec::new();
+    let code = serve(
+        &places,
+        &mut Told(sender),
+        Err::<Kernel, _>(Error::Listen(atomos_syscall::Errno::ACCESS)),
+        &mut journal,
+        slow(Timeout::Answer.duration()),
+    );
+    assert_eq!(code, 1);
+    assert!(told.try_recv().is_err());
+    assert_eq!(preference(&places.sysfs), "performance");
+    let journal = String::from_utf8_lossy(&journal);
+    assert!(
+        journal.ends_with(
+            "<3>atomos-power: the kernel's announcements of power supplies could not be listened \
+             to: Permission denied (os error 13)\n"
+        ),
+        "{journal}"
+    );
+}
+
+#[test]
+fn a_listener_that_cannot_accept_is_said() {
+    let (stream, _peer) =
+        UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let listener = std::os::unix::net::UnixListener::from(OwnedFd::from(stream));
+    let mut server = Server::listening(listener)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let mut policy = Policy::new(Profile::Balanced, Profile::ALL.to_vec(), Supply::MAINS);
+    let state = State::of(&policy, &[], &[], false);
+    server.serve(&mut policy, &state, &Seat::at(Path::new("/nonexistent")));
+    let notes = server.notes();
+    assert_eq!(notes.len(), 1);
+    assert_eq!(notes[0].0, atomos_journal::Priority::Error);
+    assert!(
+        notes[0]
+            .1
+            .starts_with("a connection could not be accepted: "),
+        "{notes:?}"
+    );
+}
+
+#[test]
+fn the_kernel_s_announcements_are_listened_to_and_their_failure_said() {
+    let mut kernel =
+        Kernel::open().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    // Nothing waited for: told at once, whether or not this machine
+    // announced a supply's change just now.
+    let heard = kernel.wait(&[], Some(Duration::ZERO));
+    assert!(heard.is_ok(), "{heard:?}");
+    // What is no socket cannot be read as one.
+    let (reader, mut writer) =
+        std::io::pipe().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    writer
+        .write_all(b"x")
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let mut piped = Kernel::over(OwnedFd::from(reader));
+    let failed = piped.wait(&[], None);
+    assert!(matches!(failed, Err(Error::Wait(_))), "{failed:?}");
+    assert_eq!(
+        failed.map_or_else(|error| atomos_journal::said(&error), |_| String::new()),
+        "the kernel's announcements could not be waited for: Socket operation on non-socket (os \
+         error 88)"
+    );
+    assert_eq!(
+        atomos_journal::said(&Error::Listen(atomos_syscall::Errno::ACCESS)),
+        "the kernel's announcements of power supplies could not be listened to: Permission \
+         denied (os error 13)"
+    );
+}
+
+#[test]
+fn a_machine_without_a_battery_keeps_its_defaults_until_someone_acts() {
+    let service = started(common::older_desktop, Timeout::Answer.duration());
+    let boost = |sysfs: &Path| common::read(sysfs, "devices/system/cpu/cpufreq/boost");
+    let governor =
+        |sysfs: &Path| common::read(sysfs, "devices/system/cpu/cpufreq/policy0/scaling_governor");
+    let mut client = service.client();
+    let first = asked(&mut client, &call("GetState", &json!({}), false));
+    assert_eq!(state(&first)["defaults"], true);
+    assert_eq!(state(&first)["profile"], "balanced");
+    assert_eq!(state(&first)["battery"], Value::Null);
+    // Nothing written: the governor and the boost the machine had stand,
+    // where balanced would write schedutil and the boost on.
+    assert_eq!(governor(&service.sysfs()), "ondemand");
+    assert_eq!(boost(&service.sysfs()), "0");
+    // A hold acts, and is not kept: once it ends, the machine's own
+    // settings are written back, and its defaults stand again.
+    let mut holder = service.client();
+    let held = asked(
+        &mut holder,
+        &call(
+            "HoldProfile",
+            &json!({"profile": "performance", "application": "build", "reason": "a build runs"}),
+            true,
+        ),
+    );
+    assert!(held.continues);
+    assert_eq!(governor(&service.sysfs()), "performance");
+    assert_eq!(boost(&service.sysfs()), "1");
+    let mut subscriber = service.client();
+    let told = asked(&mut subscriber, &call("Subscribe", &json!({}), true));
+    assert_eq!(state(&told)["defaults"], false);
+    assert_eq!(state(&told)["profile"], "performance");
+    drop(holder);
+    let released = received(&mut subscriber);
+    assert_eq!(state(&released)["holds"], json!([]));
+    assert_eq!(state(&released)["profile"], "balanced");
+    assert_eq!(state(&released)["defaults"], true);
+    assert_eq!(state(&released)["unmet"], json!([]));
+    assert_eq!(governor(&service.sysfs()), "ondemand");
+    assert_eq!(boost(&service.sysfs()), "0");
+    assert!(!service.root.path().join("state/profile").exists());
+    // A choice is kept.
+    asked(
+        &mut client,
+        &call("SetProfile", &json!({"profile": "performance"}), false),
+    );
+    assert_eq!(
+        common::read(service.root.path(), "state/profile"),
+        "performance"
+    );
+    assert_eq!(governor(&service.sysfs()), "performance");
+    let (code, journal) = service.stopped();
+    assert_eq!(code, 1);
+    assert!(
+        journal.contains(
+            "<6>atomos-power: nothing is kept or held: the machine's own settings are back: 3 \
+             of 3 settings read back as written\n"
+        ),
+        "{journal}"
+    );
+}
+
+#[test]
+fn only_a_power_supply_s_announcement_makes_the_supplies_be_read() {
+    assert!(names_a_supply(
+        b"change@/devices/platform/ACPI0003:00/power_supply/AC\0ACTION=change\0\
+          SUBSYSTEM=power_supply\0SEQNUM=4211\0"
+    ));
+    assert!(!names_a_supply(
+        b"add@/devices/virtual/net/veth0\0ACTION=add\0SUBSYSTEM=net\0SEQNUM=4212\0"
+    ));
+    // A field only beginning so, or the path naming it, is no supply's.
+    assert!(!names_a_supply(
+        b"change@/class/power_supply\0SUBSYSTEM=power_supply_x\0"
+    ));
+    assert!(!names_a_supply(b""));
+}
+
+#[test]
+fn a_machine_started_on_a_low_battery_saves_at_once_and_says_so_once() {
+    let mut service = started(
+        |sysfs| {
+            common::intel_laptop(sysfs);
+            common::mains(sysfs, false);
+            common::battery(sysfs, "BAT0", "Discharging", 5_000_000);
+        },
+        Timeout::Answer.duration(),
+    );
+    assert_eq!(preference(&service.sysfs()), "power");
+    // An announcement that changes nothing turns nothing.
+    service.announce();
+    let mut client = service.client();
+    let read = asked(&mut client, &call("GetState", &json!({}), false));
+    assert_eq!(state(&read)["lowBattery"], true);
+    assert_eq!(state(&read)["profile"], "power-saver");
+    assert_eq!(state(&read)["chosen"], "balanced");
+    let (_, journal) = service.stopped();
+    assert_eq!(
+        journal
+            .matches(
+                "<5>atomos-power: on battery, the battery at 10 %: power-saver is held until \
+                 the machine is on mains\n"
+            )
+            .count(),
+        1,
+        "{journal}"
+    );
+}
+
+/// The laptop's platform profile, switched as its firmware switches it on
+/// a maker's key: written in place, where the service holds it open.
+fn switched(sysfs: &Path, choice: &str) {
+    std::fs::write(
+        sysfs.join("firmware/acpi/platform_profile"),
+        format!("{choice}\n"),
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+}
+
+#[test]
+fn the_firmware_s_switch_of_its_platform_profile_is_followed_as_a_choice() {
+    let service = started(common::intel_laptop, Timeout::Answer.duration());
+    let mut holder = service.client();
+    let held = asked(
+        &mut holder,
+        &call(
+            "HoldProfile",
+            &json!({"profile": "performance", "application": "build", "reason": "a build runs"}),
+            true,
+        ),
+    );
+    assert!(held.continues);
+    assert_eq!(
+        common::read(&service.sysfs(), "firmware/acpi/platform_profile"),
+        "performance"
+    );
+    // The maker's key for quiet: power-saver chosen, the hold ended and
+    // its holder told, the rest of the row following.
+    switched(&service.sysfs(), "low-power");
+    let mut client = service.client();
+    let read = asked(&mut client, &call("GetState", &json!({}), false));
+    assert_eq!(state(&read)["chosen"], "power-saver");
+    assert_eq!(state(&read)["profile"], "power-saver");
+    assert_eq!(state(&read)["holds"], json!([]));
+    let ended = received(&mut holder);
+    assert!(!ended.continues && ended.error.is_none(), "{ended:?}");
+    asked(&mut client, &call("GetState", &json!({}), false));
+    assert_eq!(preference(&service.sysfs()), "power");
+    assert_eq!(
+        common::read(service.root.path(), "state/profile"),
+        "power-saver"
+    );
+    // Another saving choice of the firmware's stands for the same profile:
+    // nothing changes, and the firmware's choice is left as it is.
+    switched(&service.sysfs(), "quiet");
+    let read = asked(&mut client, &call("GetState", &json!({}), false));
+    assert_eq!(state(&read)["chosen"], "power-saver");
+    assert_eq!(
+        common::read(&service.sysfs(), "firmware/acpi/platform_profile"),
+        "quiet"
+    );
+    // A choice of the maker's own stands for no profile.
+    switched(&service.sysfs(), "custom");
+    let read = asked(&mut client, &call("GetState", &json!({}), false));
+    assert_eq!(state(&read)["chosen"], "power-saver");
+    let (_, journal) = service.stopped();
+    assert!(
+        journal.contains(
+            "<6>atomos-power: the firmware switched its platform profile to low-power: \
+             power-saver is chosen\n"
+        ),
+        "{journal}"
+    );
+    assert!(
+        journal.contains(
+            "<6>atomos-power: the firmware switched its platform profile to custom, which no \
+             power profile stands for\n"
+        ),
+        "{journal}"
+    );
+    assert!(!journal.contains("to quiet"), "{journal}");
+}
+
+#[test]
+fn a_firmware_switch_to_a_profile_not_offered_is_said_and_not_followed() {
+    let service = started(
+        |sysfs| {
+            common::write(sysfs, "firmware/acpi/platform_profile", "balanced\n");
+            common::write(
+                sysfs,
+                "firmware/acpi/platform_profile_choices",
+                "low-power balanced\n",
+            );
+        },
+        Timeout::Answer.duration(),
+    );
+    // A call answered first: the service waits, its first round over, when
+    // the firmware switches.
+    let mut client = service.client();
+    asked(&mut client, &call("GetState", &json!({}), false));
+    switched(&service.sysfs(), "performance");
+    let read = asked(&mut client, &call("GetState", &json!({}), false));
+    assert_eq!(state(&read)["profiles"], json!(["power-saver", "balanced"]));
+    assert_eq!(state(&read)["chosen"], "balanced");
+    assert_eq!(state(&read)["defaults"], true);
+    let (_, journal) = service.stopped();
+    assert!(
+        journal.contains(
+            "<6>atomos-power: the firmware switched its platform profile to performance, and \
+             this machine offers no performance profile\n"
+        ),
+        "{journal}"
+    );
+}
+
+#[test]
+fn a_setting_not_taken_is_written_again_ever_later_until_it_is() {
+    // On battery, where the look at the supplies waits beside the write
+    // again.
+    let service = paced(
+        |sysfs| {
+            common::intel_laptop(sysfs);
+            common::mains(sysfs, false);
+            common::battery(sysfs, "BAT0", "Discharging", 32_000_000);
+        },
+        Pace {
+            look: Timeout::Answer.duration(),
+            retry: Duration::from_millis(10),
+            patience: Duration::from_millis(20),
+        },
+    );
+    // The first policy's preference cannot be written for a while.
+    let place = service
+        .sysfs()
+        .join("devices/system/cpu/cpufreq/policy0/energy_performance_preference");
+    std::fs::remove_file(&place).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    std::fs::create_dir(&place).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let mut subscriber = service.client();
+    asked(&mut subscriber, &call("Subscribe", &json!({}), true));
+    let mut client = service.client();
+    asked(
+        &mut client,
+        &call("SetProfile", &json!({"profile": "performance"}), false),
+    );
+    let failed = received(&mut subscriber);
+    assert_eq!(
+        state(&failed)["unmet"],
+        json!([{
+            "place": "devices/system/cpu/cpufreq/policy0/energy_performance_preference",
+            "wanted": "performance",
+            "read": null,
+        }])
+    );
+    // Written again after 10 ms, 20 ms, 20 ms and on, quietly.
+    std::thread::sleep(Duration::from_millis(100));
+    std::fs::remove_dir(&place).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    std::fs::write(&place, "balance_performance\n")
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let taken = received(&mut subscriber);
+    assert_eq!(state(&taken)["unmet"], json!([]));
+    assert_eq!(preference(&service.sysfs()), "performance");
+    let (_, journal) = service.stopped();
+    let said = |text: &str| journal.matches(text).count();
+    assert_eq!(
+        said("performance is in force, on battery, the battery at 64 %: 12 of 13"),
+        1,
+        "{journal}"
+    );
+    assert_eq!(
+        said("performance is in force, on battery, the battery at 64 %: 13 of 13"),
+        1,
+        "{journal}"
+    );
+}
