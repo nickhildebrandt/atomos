@@ -193,7 +193,7 @@ reads beside the machine's keys.
 
 | Target | What it writes |
 | --- | --- |
-| a machine pulled, its vault opened at boot | `openssh-client`, `openssh-server`, the accounts, the nine programs below `/usr/lib/atomos`, the settings, `known_hosts`, `authorized_keys`, `allowed_signers`, `sshd_config`, its part of the keyring's table, the units above, and the restore order's file and units where its image carries one |
+| a machine pulled, its vault opened at boot | `openssh-client`, `openssh-server`, the accounts, the programs below `/usr/lib/atomos`, the settings, `known_hosts`, `authorized_keys`, `allowed_signers`, `sshd_config`, its part of the keyring's table, the units above, and the restore order's file and units where its image carries one |
 | a hub, its vault opened at boot | the same, with `/etc/atomos/backup/sources/<machine>` -- its address, its pools and the account it is received as -- per machine it pulls, the pulls and the thinning in place of the snapshots and the restore |
 | the vault opened by a TPM | Nothing |
 
