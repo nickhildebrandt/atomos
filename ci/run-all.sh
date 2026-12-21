@@ -136,11 +136,7 @@ SKIP_BREAKER_ASKED=0
 skip() {
     STAGE_SKIPS=$((STAGE_SKIPS + 1))
     SKIP_REASONS+=("$*")
-    # The list proves it allows not everything, once a run, where it is read.
-    if [ "$SKIP_BREAKER_ASKED" -eq 0 ]; then
-        SKIP_BREAKER_ASKED=1
-        ask_breakers skip
-    fi
+    skip_breaker_asked_once
     local why
     if ! why="$(skip_allowed "$*")"; then
         printf '  %sSKIP%s  %s\n' "$RED" "$OFF" "$*" >&2
@@ -153,6 +149,16 @@ skip() {
         printf '  %sSKIP%s  %s\n' "$YELLOW" "$OFF" "$*"
         note "allowed: $why"
     fi
+}
+
+# The list proves it allows not everything, once a run, where it is read:
+# asked by the first skip, or by a stage before its checks run side by side
+# (checks_side_by_side), each in a subshell of its own that would otherwise
+# ask it again, and say a broken list once a check that skips.
+skip_breaker_asked_once() {
+    [ "$SKIP_BREAKER_ASKED" -eq 1 ] && return 0
+    SKIP_BREAKER_ASKED=1
+    ask_breakers skip
 }
 
 # The list's breaker: a check whose tool is not installed, which no row may
@@ -509,6 +515,28 @@ BREAKERS=(
     "check_skips_allowed|breaker_skips_allow_a_tool|-|allows a check whose tool is missing"
     "check_skips_allowed|breaker_skips_printed_by_a_test|-|crates/atomos-alpha/tests/a.rs:2 prints a skip of its own"
     "check_host_tools|breaker_host_tools_uninstalled|-|cargo-frobnicate, which ci/host-setup.sh does not install"
+    "check_test_programs|breaker_test_programs_broken|-|the test programs' runner: the planted rule is broken"
+    "check_test_programs|breaker_test_programs_silent|-|ci/test-programs.py check said nothing of its planted cases"
+    "check_test_programs|breaker_test_programs_moved|-|ci/test-programs.py is not there"
+    "check_test_steps|breaker_test_steps_uncounted|-|was not refused, saying: cargo ran 2 program(s), and ci/test-programs.py recorded 1"
+    "check_test_steps|breaker_test_steps_doc_tests|-|was not refused, saying: doc tests are run by rustdoc"
+    "check_test_steps|breaker_test_steps_without_cargo|-|was not refused, saying: could not be recorded: its command starts no cargo"
+    "check_test_steps|breaker_test_steps_asked_again|-|was asked of cargo again"
+    "check_test_steps|breaker_test_steps_clash_unseen|-|did not run first, built again"
+    "check_test_steps|breaker_test_steps_jobs_unread|-|a count of programs at once that is no count did not fail its step"
+    "check_test_steps|breaker_test_steps_history_of_the_tree|-|were not kept in one history of the machine"
+    "check_test_steps|breaker_test_steps_failure_passes|-|a step whose test failed passed"
+    "check_test_steps|breaker_test_steps_hang_passes|-|a step whose test hung passed"
+    "check_test_steps|breaker_test_steps_silence_passes|-|a step the runner said nothing of passed"
+    "check_test_steps|breaker_test_steps_interrupt_unpassed|-|an interrupt of the steps' run left a test program running"
+    "check_test_steps|breaker_test_steps_nested|-|a batch of test steps begun inside an open one was not refused"
+    "check_own_binaries|breaker_own_binaries_named|-|crates/atomos-alpha/tests/a.rs:1 names the test build's directory"
+    "check_own_binaries|breaker_own_binaries_stale|-|lists crates/atomos-alpha/tests/a.rs, which names no path of the test build's directory any more"
+    "check_own_binaries|breaker_own_binaries_moved|-|crates is not there"
+    "check_side_by_side|breaker_side_by_side_apart|-|said a check's failure apart from the notes around it"
+    "check_side_by_side|breaker_side_by_side_clobbered|-|the planted checks were counted as counted 3 1 1, not 2 findings and 2 skips"
+    "check_side_by_side|breaker_side_by_side_left_running|-|an interrupt of the stage left a check's process running"
+    "check_side_by_side|breaker_side_by_side_asked_each|-|was said 3 times in one stage, not once"
     "check_links|breaker_links_reference|-|links to \"missing.md\": no such file"
     "check_links|breaker_links_undefined|-|uses the reference [nowhere], which no line defines"
     "check_links|breaker_links_encoding|-|latin.md is not UTF-8"
@@ -2356,20 +2384,67 @@ check_cryptography_dependents() {
 # program of the build directory running, a clock that jumped, the bound.
 check_build_sweep() {
     have_python "the build directories' sweep" || return
-    local said status=0 kind text
+    local said status=0
     said="$(timeout 300 python3 -I "$REPO_ROOT/ci/build-sweep.py" check)" || status=$?
+    said_by_planted_cases "the build directories' sweep" ci/build-sweep.py "$status" "$said" \
+        "ci/build-sweep.py's breakers say what it must remove and keep; mend the rule, not the case"
+}
+
+# What a check's program that runs planted cases said -- a line each, `FAIL`
+# or `NOTE`, a tab, and what -- said as the stage says it, under `what`, the
+# rule `program` holds: each FAIL a failure, `action` after it, each NOTE a
+# note. A program that ended otherwise than 0 and named no FAIL failed of
+# itself, its error shown above; one that passed saying nothing ran no case.
+said_by_planted_cases() {
+    local what="$1" program="$2" status="$3" said="$4" action="$5" kind text cases=0
     if [ "$status" -ne 0 ] && ! grep -q '^FAIL' <<<"$said"; then
-        fail "the build directories' sweep: ci/build-sweep.py failed; its error is above"
+        fail "$what: $program failed; its error is above"
         return
     fi
     while IFS=$'\t' read -r kind text; do
         case "$kind" in
             FAIL)
-                fail "the build directories' sweep: $text"
-                action "ci/build-sweep.py's breakers say what it must remove and keep; mend the rule, not the case" ;;
-            NOTE) note "$text" ;;
+                fail "$what: $text"
+                action "$action"
+                cases=1 ;;
+            NOTE) note "$text"; cases=1 ;;
         esac
     done <<<"$said"
+    [ "$cases" -eq 1 ] || fail "$what: $program said nothing of its planted cases"
+}
+
+# How a step's test programs run side by side (decision 0144): before any
+# step relies on it, ci/test-programs.py runs planted programs and holds
+# itself to what it must do -- every program run as recorded and said in
+# cargo's order, a failure said by name, a program past its deadline ended
+# with its group and named, the slowest first and one never timed before
+# them, no more at once than the machine's cores and a program's measured
+# need leave room for, the oracle groups' arguments taken over exactly, what
+# cargo hands its runner noted whole, and a signal ending every group.
+check_test_programs() {
+    ask_breakers check_test_programs || return
+    have_python "the test programs' runner" || return
+    local runner="$REPO_ROOT/ci/test-programs.py" said status=0
+    [ -f "$runner" ] || { missing ci/test-programs.py check_test_programs; return; }
+    said="$(timeout 300 python3 -I "$runner" check)" || status=$?
+    said_by_planted_cases "the test programs' runner" "ci/test-programs.py check" "$status" "$said" \
+        "ci/test-programs.py's breakers say what it must do; mend the runner, not the case"
+}
+
+# check_test_programs's breakers: a runner whose planted steps find a rule
+# broken, one that passes saying nothing, and none at all.
+breaker_test_programs_broken() {
+    mkdir -p "$1/ci"
+    printf 'print("FAIL\\tthe planted rule is broken")\nraise SystemExit(1)\n' >"$1/ci/test-programs.py"
+    check_test_programs
+}
+breaker_test_programs_silent() {
+    mkdir -p "$1/ci"
+    printf 'raise SystemExit(0)\n' >"$1/ci/test-programs.py"
+    check_test_programs
+}
+breaker_test_programs_moved() {
+    check_test_programs
 }
 
 check_processor_target() {
@@ -6243,71 +6318,366 @@ check_module_contract() {
     note "every module's oracle, scenario and fault injections named, $yet part(s) not yet"
 }
 
+# The process `pid` and every one it started, sent TERM: each held stopped
+# while its children are read from /proc, so that none it starts meanwhile
+# is missed, and none is left to init before it is found.
+tree_ended() {
+    local pid="$1" child children=()
+    kill -STOP "$pid" 2>/dev/null || return 0
+    # Process numbers, a space between, a line no more for each thread.
+    read -r -d '' -a children < <(cat /proc/"$pid"/task/*/children 2>/dev/null)
+    for child in "${children[@]}"; do
+        tree_ended "$child"
+    done
+    kill -TERM "$pid" 2>/dev/null
+    kill -CONT "$pid" 2>/dev/null
+}
+
+# The checks of checks_side_by_side still running -- each subshell, and what
+# it started -- ended, and the directory of what they said removed.
+checks_ended() {
+    local said="$1" check
+    # Only those still running: the number of one that ended, and that this
+    # shell has reaped, may be another process's by now.
+    for check in $(jobs -pr); do
+        [ -n "${checking[$check]:-}" ] && tree_ended "$check"
+    done
+    wait "${!checking[@]}" 2>/dev/null
+    rm -rf -- "$said"
+}
+
+# How many checks checks_side_by_side runs at once: the machine's cores,
+# where this does not say fewer -- its own planted checks, one at a time.
+CHECKS_AT_ONCE=""
+
+# The checks $@ of a stage, side by side (Q-546, measurement 0133): each a
+# function that reads the tree, said apart from the others' and counted as
+# the stage counts it -- most of them a few seconds of one core, which one
+# after another were three minutes of a build VM of 64. Each runs in a
+# subshell of its own (run_check_apart), as many at once as the machine has
+# cores; then each is said, in the order given, and its findings and skips
+# are the stage's. The skip list's breaker is asked once, before any runs
+# (skip_breaker_asked_once). A check sets nothing another reads: what a
+# check needs, it works out itself.
+checks_side_by_side() {
+    local said check index=0 at_once ended
+    local -A checking=()
+    at_once="${CHECKS_AT_ONCE:-$(nproc)}"
+    said="$(mktemp -d)"
+    # An interrupt ends the checks still running and their files, then this
+    # shell by the same signal, as it would have ended it.
+    local signal
+    for signal in INT TERM HUP; do
+        # shellcheck disable=SC2064 # this call's files, fixed as it starts
+        trap "trap - $signal; checks_ended \"$said\"; kill -$signal \$BASHPID" "$signal"
+    done
+    skip_breaker_asked_once
+    for check in "$@"; do
+        # Waited for by their own numbers: the run's other children -- the
+        # holder of the build directories -- end only with the run.
+        while [ "${#checking[@]}" -ge "$at_once" ]; do
+            ended=""
+            wait -n -p ended "${!checking[@]}"
+            [ -n "$ended" ] && unset 'checking[$ended]'
+        done
+        run_check_apart "$check" "$said/$index" &
+        checking[$!]=1
+        index=$((index + 1))
+    done
+    [ "${#checking[@]}" -eq 0 ] || wait "${!checking[@]}"
+    trap - INT TERM HUP
+    local findings skips reason
+    index=0
+    for check in "$@"; do
+        # On standard error, where its failures always were.
+        cat -- "$said/$index.said" >&2
+        # The stage's counts, which the checks' subshells left as they were.
+        # shellcheck disable=SC2031
+        if read -r findings skips 2>/dev/null <"$said/$index.counts"; then
+            FINDINGS=$((FINDINGS + findings))
+            STAGE_SKIPS=$((STAGE_SKIPS + skips))
+            if [ -f "$said/$index.skips" ]; then
+                while IFS= read -r reason; do
+                    SKIP_REASONS+=("$reason")
+                done <"$said/$index.skips"
+            fi
+        else
+            fail "$check ended before it said what it found"
+        fi
+        index=$((index + 1))
+    done
+    rm -rf -- "$said"
+}
+
+# The check $1 in a subshell of its own, with counts of its own, which
+# $2.counts keeps -- its findings and skips -- and $2.skips the reasons of
+# its skips: what it said, its output and its errors, in $2.said, in the
+# order it said them, so that a failure stays beside the notes it came
+# between. Held in the positional parameters, which no function the check
+# calls can change: a local variable of this function is any of theirs
+# that assigns its name undeclared (`file`, in fifteen checks).
+run_check_apart() {
+    # shellcheck disable=SC2030
+    (
+        FINDINGS=0
+        STAGE_SKIPS=0
+        SKIP_REASONS=()
+        "$1"
+        printf '%s %s\n' "$FINDINGS" "$STAGE_SKIPS" >"$2.counts"
+        if [ ${#SKIP_REASONS[@]} -gt 0 ]; then
+            printf '%s\n' "${SKIP_REASONS[@]}" >"$2.skips"
+        fi
+    ) >"$2.said" 2>&1
+}
+
+# §10 and decision 0144, point 2: a test starts its own crate's binaries by
+# CARGO_BIN_EXE_<name> alone, never a binary of the test build's directory --
+# target/debug, coverage's llvm-cov-target -- by its path. Steps run side by
+# side, and one whose build links that binary anew would replace it under
+# the test unseen: the clash rule sees a crate's own binaries, as cargo
+# names them, alone. The release build, which the effect stage's acceptance
+# tests start, is no test step's. ci/own-binaries.tsv lists a source that
+# names such a path for another reason, with why; an entry whose source
+# names none any more is refused.
+check_own_binaries() {
+    ask_breakers check_own_binaries || return
+    local listed="$REPO_ROOT/ci/own-binaries.tsv" entry reason path line text found=0 kept=0
+    local -A excepted=()
+    [ -d "$REPO_ROOT/crates" ] || { missing crates check_own_binaries; return; }
+    if [ -f "$listed" ]; then
+        while IFS=$'\t' read -r entry reason; do
+            case "$entry" in '' | '#'*) continue ;; esac
+            [ -n "$reason" ] || fail "ci/own-binaries.tsv lists $entry without its reason (§10)"
+            excepted["$entry"]=0
+        done <"$listed"
+    fi
+    while IFS=: read -r path line text; do
+        if [ -n "${excepted[$path]+listed}" ]; then
+            excepted["$path"]=1
+            continue
+        fi
+        fail "$path:$line names the test build's directory: a test starts its own crate's binaries by CARGO_BIN_EXE_<name> alone (§10, decision 0144)"
+        note "  $(sed 's/^[[:space:]]*//' <<<"$text" | cut -c1-70)"
+        found=$((found + 1))
+    done < <(cd "$REPO_ROOT" && grep -rnE --include='*.rs' 'target/debug/|llvm-cov-target' crates)
+    for entry in "${!excepted[@]}"; do
+        if [ "${excepted[$entry]}" -eq 0 ]; then
+            fail "ci/own-binaries.tsv lists $entry, which names no path of the test build's directory any more: take it off (§10)"
+        else
+            kept=$((kept + 1))
+        fi
+    done
+    [ "$found" -gt 0 ] \
+        || note "no test names the test build's directory but $kept on ci/own-binaries.tsv, each with why"
+}
+
+# check_own_binaries's breakers: a test that starts another crate's binary
+# by its path in the test build's directory, a listed source that names
+# none any more, and no crates to read.
+breaker_own_binaries_named() {
+    mkdir -p "$1/crates/atomos-alpha/tests"
+    printf 'const OTHER: &str = "target/debug/atomos-beta";\n' >"$1/crates/atomos-alpha/tests/a.rs"
+    check_own_binaries
+}
+breaker_own_binaries_stale() {
+    mkdir -p "$1/crates/atomos-alpha/tests" "$1/ci"
+    printf 'fn a() {}\n' >"$1/crates/atomos-alpha/tests/a.rs"
+    printf 'crates/atomos-alpha/tests/a.rs\tonce named one\n' >"$1/ci/own-binaries.tsv"
+    check_own_binaries
+}
+breaker_own_binaries_moved() {
+    check_own_binaries
+}
+
+# How a stage's checks run side by side (checks_side_by_side, decision 0144),
+# held to planted checks before the stage relies on it: what a check said
+# shown whole and in the order it said it -- a failure beside the notes it
+# came between -- each check's findings and skips the stage's, and the skip
+# list's breaker, which planted here cannot fail, asked once for the stage,
+# not once a check: one finding for one cause.
+check_side_by_side() {
+    ask_breakers check_side_by_side || return
+    local list said order found="$FINDINGS"
+    list="$(mktemp)" || { fail "checks run side by side: mktemp failed"; return; }
+    printf 'planted: *\tthe planted checks skip on purpose\n' >"$list"
+    said="$(
+        # Its own breakers' runs ask the skip list's breaker all the same.
+        unset ASKING_BREAKER
+        # One at a time: the second waits for the first.
+        CHECKS_AT_ONCE=1
+        SKIPS_ALLOWED="$list"
+        SKIP_BREAKER_ASKED=0
+        FINDINGS=0
+        STAGE_SKIPS=0
+        SKIP_REASONS=()
+        breaker_skip_unlisted() { :; }
+        planted_first() {
+            note "first: before"
+            fail "first: found"
+            action "first: mend"
+            note "first: after"
+            skip "planted: first"
+        }
+        # A check that assigns, undeclared, the names a runner of checks
+        # would hold where it is said and counted, as fifteen checks do.
+        planted_second() {
+            note "second: before"
+            skip "planted: second"
+            # shellcheck disable=SC2034
+            file=elsewhere check=another said=nothing index=9
+        }
+        checks_side_by_side planted_first planted_second 2>&1
+        printf 'counted %s %s %s\n' "$FINDINGS" "$STAGE_SKIPS" "${#SKIP_REASONS[@]}"
+    )"
+    rm -f -- "$list"
+    said="$(sed -E 's/\x1b\[[0-9;]*m//g' <<<"$said")"
+    order="$(grep -oE '(FAIL|SKIP)?  *(→ )?(first|second): [a-z]+' <<<"$said" | sed -E 's/^ +//; s/  +/ /g' | paste -sd'|')"
+    [ "$order" = "first: before|FAIL first: found|→ first: mend|first: after|second: before" ] \
+        || fail "checks run side by side: checks_side_by_side said a check's failure apart from the notes around it: $order"
+    local asked
+    asked="$(grep -c 'skip cannot fail' <<<"$said")"
+    [ "$asked" -eq 1 ] \
+        || fail "checks run side by side: the skip list's breaker, broken, was said $asked times in one stage, not once"
+    grep -qx 'counted 2 2 2' <<<"$said" \
+        || fail "checks run side by side: the planted checks were counted as $(grep '^counted' <<<"$said"), not 2 findings and 2 skips"
+    # An interrupt ends the checks still running, with what each started.
+    local waiting running pid
+    waiting="$(mktemp)" || { fail "checks run side by side: mktemp failed"; return; }
+    (
+        SKIP_BREAKER_ASKED=1
+        planted_waiting() {
+            sleep 60 &
+            printf '%s\n' "$!" >"$waiting"
+            wait
+        }
+        checks_side_by_side planted_waiting >/dev/null 2>&1
+    ) &
+    running=$!
+    for _ in $(seq 300); do [ -s "$waiting" ] && break; sleep 0.1; done
+    kill -TERM "$running" 2>/dev/null
+    wait "$running" 2>/dev/null
+    pid="$(cat -- "$waiting")"
+    for _ in $(seq 50); do [ -n "$pid" ] && [ -e "/proc/$pid" ] || break; sleep 0.1; done
+    if [ -z "$pid" ] || [ -e "/proc/$pid" ]; then
+        fail "checks run side by side: an interrupt of the stage left a check's process running"
+        [ -n "$pid" ] && kill -KILL "$pid" 2>/dev/null
+    fi
+    rm -f -- "$waiting"
+    [ "$FINDINGS" -ne "$found" ] \
+        || note "checks run side by side: said in order and counted, the skip list's breaker asked once"
+}
+
+# check_side_by_side's breakers: a check's errors said after its output, a
+# check's counts written where a name the check assigned points, the checks
+# left running by an interrupt, and the skip list's breaker asked by every
+# check that skips.
+breaker_side_by_side_apart() {
+    run_check_apart() {
+        (
+            FINDINGS=0
+            STAGE_SKIPS=0
+            SKIP_REASONS=()
+            "$1"
+            printf '%s %s\n' "$FINDINGS" "$STAGE_SKIPS" >"$2.counts"
+            [ ${#SKIP_REASONS[@]} -eq 0 ] || printf '%s\n' "${SKIP_REASONS[@]}" >"$2.skips"
+        ) >"$2.said" 2>"$2.errors"
+        cat -- "$2.errors" >>"$2.said"
+    }
+    check_side_by_side
+}
+breaker_side_by_side_clobbered() {
+    run_check_apart() {
+        local check="$1" file="$2"
+        (
+            FINDINGS=0
+            STAGE_SKIPS=0
+            SKIP_REASONS=()
+            "$check"
+            printf '%s %s\n' "$FINDINGS" "$STAGE_SKIPS" >"$file.counts"
+            [ ${#SKIP_REASONS[@]} -eq 0 ] || printf '%s\n' "${SKIP_REASONS[@]}" >"$file.skips"
+        ) >"$file.said" 2>&1
+    }
+    check_side_by_side
+}
+breaker_side_by_side_left_running() {
+    checks_ended() { rm -rf -- "$1"; }
+    check_side_by_side
+}
+breaker_side_by_side_asked_each() {
+    skip_breaker_asked_once() { ask_breakers skip; }
+    check_side_by_side
+}
+
 stage_contract() {
-    check_module_golden_cases
-    check_module_contract
-    check_language
-    check_no_unwrap
-    check_error_causes
-    check_error_names
-    check_error_impls
-    check_error_bindings
-    check_string_errors
-    check_test_helpers
-    check_test_modules
-    check_test_names
-    check_test_gates
-    check_property_cases
-    check_test_durations
-    check_executables_written_apart
-    check_released_ports
-    check_uninterrupted_streams
-    check_bounded_programs
-    check_error_chains
-    check_text_methods
-    check_identifier_words
-    check_module_names
-    check_parser_names
-    check_long_files
-    check_one_hypervisor_command_line
-    check_one_power_writer
-    check_public_surfaces
-    check_data_places
-    check_module_docs
-    check_item_docs
-    check_attributes
-    check_shared_helpers
-    check_one_way_of_speaking
-    check_no_configuration_from_code
-    check_no_external_commands
-    check_stale_components
-    check_modules_resolve_nothing
-    check_modules_leave_the_record
-    check_toolchain
-    check_license_headers
-    check_anyhow
-    check_no_async
-    check_desktop_conformance
-    check_shipped_languages
-    check_kit_inhibitor
-    check_allow_comments
-    check_dependency_direction
-    check_cryptography_dependents
-    check_build_sweep
-    check_processor_target
-    check_cache_epoch
-    check_test_levels
-    check_hardening
-    check_expectation_coverage
-    check_schema_words
-    check_field_kinds
-    check_documented_schema_fields
-    check_core_paths
-    check_test_kinds
-    check_readme
-    check_breaker_list
-    check_skips_allowed
-    check_host_tools
+    checks_side_by_side \
+        check_module_golden_cases \
+        check_module_contract \
+        check_language \
+        check_no_unwrap \
+        check_error_causes \
+        check_error_names \
+        check_error_impls \
+        check_error_bindings \
+        check_string_errors \
+        check_test_helpers \
+        check_test_modules \
+        check_test_names \
+        check_test_gates \
+        check_property_cases \
+        check_test_durations \
+        check_executables_written_apart \
+        check_released_ports \
+        check_uninterrupted_streams \
+        check_bounded_programs \
+        check_error_chains \
+        check_text_methods \
+        check_identifier_words \
+        check_module_names \
+        check_parser_names \
+        check_long_files \
+        check_one_hypervisor_command_line \
+        check_one_power_writer \
+        check_public_surfaces \
+        check_data_places \
+        check_module_docs \
+        check_item_docs \
+        check_attributes \
+        check_shared_helpers \
+        check_one_way_of_speaking \
+        check_no_configuration_from_code \
+        check_no_external_commands \
+        check_stale_components \
+        check_modules_resolve_nothing \
+        check_modules_leave_the_record \
+        check_toolchain \
+        check_license_headers \
+        check_anyhow \
+        check_no_async \
+        check_desktop_conformance \
+        check_shipped_languages \
+        check_kit_inhibitor \
+        check_allow_comments \
+        check_dependency_direction \
+        check_cryptography_dependents \
+        check_build_sweep \
+        check_test_programs \
+        check_test_steps \
+        check_side_by_side \
+        check_own_binaries \
+        check_processor_target \
+        check_cache_epoch \
+        check_test_levels \
+        check_hardening \
+        check_expectation_coverage \
+        check_schema_words \
+        check_field_kinds \
+        check_documented_schema_fields \
+        check_core_paths \
+        check_test_kinds \
+        check_readme \
+        check_breaker_list \
+        check_skips_allowed \
+        check_host_tools
 }
 
 # §8, the owner's of 2026-12-17: the README, the repository's front door,
@@ -8375,26 +8745,47 @@ cargo_test_step() {
     local nothing_fails=0
     if [ "$1" = --nothing-fails ]; then nothing_fails=1; shift; fi
     local what="$1" nothing="$2"; shift 2
-    if ! have_workspace; then skip "$what: no workspace yet"; return 0; fi
-    if ! command -v cargo >/dev/null 2>&1; then
-        skip "$what: cargo is not installed"
+    test_steps_begin || return 1
+    test_step_record "$nothing_fails" "$what" "$nothing" "$@"
+    test_steps_finish
+}
+
+# Every step recorded since test_steps_begin run together (test_steps_run),
+# then each said in the order recorded (test_step_said), and the steps'
+# files removed (test_steps_end); fails where one step did.
+test_steps_finish() {
+    local step status=0
+    test_steps_run
+    for step in "${!TEST_STEP_NAMES[@]}"; do
+        test_step_said "$step" || status=1
+    done
+    test_steps_end
+    return "$status"
+}
+
+# What the step numbered $1 of the steps run together came to, said as
+# cargo_test_step says it: its log shown and the step failed where it did
+# not pass, each `skipped:` line a skip, no test counted a skip -- or, for a
+# step recorded so, a failure, named by what it said of nothing -- and
+# otherwise how many passed and in what time.
+test_step_said() {
+    local step="$1"
+    local what="${TEST_STEP_NAMES[step]}" log="$TEST_STEPS/$step.log" status total reason
+    local nothing_fails="${TEST_STEP_NOTHING_FAILS[step]}" nothing="${TEST_STEP_NOTHINGS[step]}"
+    if [ -f "$TEST_STEPS/$step.skipped" ]; then
+        skip "$what: $(cat -- "$TEST_STEPS/$step.skipped")"
         return 0
     fi
-    local log status total
-    log="$(mktemp)"
-    bounded_test_run "$what" "$log" "$@"; status=$?
+    status="$(cat -- "$TEST_STEPS/$step.status")"
     total="$(awk '/^test result:/ { for (i = 1; i <= NF; i++) if ($i == "passed;") sum += $(i - 1) } END { print sum + 0 }' "$log")"
     if [ "$status" -ne 0 ]; then
-        cat "$log" >&2
+        cat -- "$log" >&2
         fail "$(past_deadline "$log" || printf '%s failed' "$what")"
-        rm -f "$log"
         return 1
     fi
-    local reason
     while IFS= read -r reason; do
         skip "$what: $reason"
     done < <(sed -n 's/^skipped: //p' "$log")
-    rm -f "$log"
     if [ "$total" -eq 0 ] && [ "$nothing_fails" -eq 1 ]; then
         fail "$what: $nothing"
         return 1
@@ -8403,7 +8794,7 @@ cargo_test_step() {
         skip "$what: $nothing"
         return 0
     fi
-    note "$what passed ($total tests, $BOUNDED_TOOK s of its $BOUNDED_DEADLINE s)"
+    note "$what passed ($total tests $(cat -- "$TEST_STEPS/$step.said"))"
     return 0
 }
 
@@ -8422,54 +8813,776 @@ cargo_test_step() {
 # long the next time, where a hung test fails every run until it is mended;
 # a run that failed is measured by nothing. A hung run raises it no further
 # than STEP_UNMEASURED, so a test that hangs for good costs that at most.
+#
+# A step's programs run side by side (Q-334, measurement 0133): cargo starts
+# them one after another, each when the one before has ended, and a program
+# whose last test waits on a server, or that has fewer tests than the
+# machine has cores, holds every program after it; the oracle steps, a
+# hundred and more, ran one after another too, each a few seconds' work on
+# one core of 64. So cargo is asked only how it starts each program -- its
+# arguments, its directory, its whole environment, taken from cargo itself as
+# its runner (ci/test-programs.py record) -- and the programs of every step
+# run together are run by ci/test-programs.py, as many at a time as
+# test_programs_jobs says, the slowest first by the times the machine kept
+# (machine_program_times), as many at once as the cores each kept busy leave
+# room for. Each program runs to a deadline of its own from its own start,
+# the rule above over its own runs in this tree (PROGRAM_TIMES) -- its
+# step's where it has none -- and the steps
+# together to the sum of theirs; a step's time is its programs' together,
+# what they took one after another, as cargo ran them, so that the times
+# kept before still measure it.
 STEP_TIMES="$TIMES/steps.tsv"
+PROGRAM_TIMES="$TIMES/programs.tsv"
 STEP_FLOOR=300
 STEP_UNMEASURED=1800
-BOUNDED_TOOK=""
-BOUNDED_DEADLINE=""
+TEST_PROGRAMS="$PIPELINE_ROOT/ci/test-programs.py"
+TEST_STEPS=""
+HOST_TRIPLE=""
+TEST_STEP_ASIDE=""
+TEST_STEP_NAMES=()
+TEST_STEP_NOTHING_FAILS=()
+TEST_STEP_NOTHINGS=()
+declare -A TEST_STEP_PREFIXES=()
 
-# The cargo test command of the step `what`, the rest -- `env` and its
-# variables before it, where it has them -- built, then run to the step's
-# deadline, all it says in `log`. Its status is the command's: the build's
-# where that failed, 124 or 137 where the tests ran past their deadline, in
-# which case the log's last line says so (past_deadline).
-bounded_test_run() {
-    local what="$1" log="$2"; shift 2
-    local built=() word
+# The steps run together, from test_steps_begin to test_steps_finish: each
+# recorded (test_step_record), then all run and each said from TEST_STEPS --
+# <step>.log what it said, <step>.status its status, <step>.said its times
+# in words.
+test_steps_begin() {
+    # A batch begun inside an open one would take its steps away unsaid.
+    if [ -n "$TEST_STEPS" ]; then
+        fail "test steps were begun inside the open batch of ${TEST_STEP_NAMES[*]:-no step yet}: finish it first"
+        return 1
+    fi
+    TEST_STEPS="$(mktemp -d)"
+    TEST_STEP_NAMES=()
+    TEST_STEP_NOTHING_FAILS=()
+    TEST_STEP_NOTHINGS=()
+    TEST_STEP_PREFIXES=()
+}
+
+test_steps_end() {
+    rm -rf -- "$TEST_STEPS"
+    TEST_STEPS=""
+    TEST_STEP_NAMES=()
+    TEST_STEP_NOTHING_FAILS=()
+    TEST_STEP_NOTHINGS=()
+    TEST_STEP_PREFIXES=()
+}
+
+# Where the machine keeps each test program's times, for the order the
+# programs start in and the cores each is given: one history for the
+# machine, under its key (Q-269), in the XDG base directories' state
+# directory -- a relative XDG_STATE_HOME is none, as the specification says
+# -- which every tree gated on the machine reads and adds to. A program is
+# known in it by what it runs, not by the tree it was built in
+# (ci/test-programs.py's key_of), so a tree's first gate -- a new
+# worktree's, QA's clean tree, a build VM's after an eviction emptied its
+# /srv/work -- runs its programs side by side as a tree's second does, where
+# each one not measured would have needed the whole machine to itself
+# (measurement 0133). A program's deadline, a verdict, is its own tree's
+# (PROGRAM_TIMES), which no other tree's runs move.
+machine_program_times() {
+    local state="${XDG_STATE_HOME:-}"
+    [[ "$state" == /* ]] || state="$HOME/.local/state"
+    printf '%s/atomos/test-times/%s/programs.tsv' "$state" "$(machine_key)"
+}
+
+# How many programs run at once, at most: a quarter of the cores, as each
+# runs its tests on a thread a core, as libtest does (measurement 0133);
+# ATOMOS_TEST_PROGRAMS_JOBS says how many instead. Fails, saying why, where
+# that is no count of at least one.
+test_programs_jobs() {
+    local jobs="${ATOMOS_TEST_PROGRAMS_JOBS:-$(( ($(nproc) + 3) / 4 ))}"
+    if [[ ! "$jobs" =~ ^[1-9][0-9]*$ ]]; then
+        printf 'ATOMOS_TEST_PROGRAMS_JOBS is "%s", not a count of programs at once of at least 1\n' "$jobs"
+        return 1
+    fi
+    printf '%s\n' "$jobs"
+}
+
+# The words $@ as the strings of a TOML array.
+toml_strings() {
+    local word separator=""
     for word in "$@"; do
-        [ "$word" = -- ] && break
-        built+=("$word")
+        word="${word//\\/\\\\}"
+        printf '%s"%s"' "$separator" "${word//\"/\\\"}"
+        separator=", "
     done
-    "${built[@]}" --no-run >"$log" 2>&1 || return
-    local began status result=failed
-    BOUNDED_DEADLINE="$(deadlines_of "$STEP_TIMES" "$STEP_FLOOR" "$STEP_UNMEASURED" "ok hung" "$what" \
-        | cut -f1)"
-    began="$(date +%s.%N)"
-    # timeout leads a process group of its own, which it ends whole at the
-    # deadline -- the tests a cargo started among it -- and which a signal
-    # to the run's group no longer reaches: an interrupt, or the bound of a
-    # timeout around the whole run, is passed on to it, and then raised
-    # again on this shell, which ends by it as it would have -- a subshell
-    # too, so that the shell waiting for it ends as well.
-    timeout -k 60 "$BOUNDED_DEADLINE" "$@" >>"$log" 2>&1 &
-    local running=$! signal
+}
+
+# The step `what` -- a run that counts no test failing it where $1 is 1,
+# and said as a skip otherwise, as `nothing` says why -- its cargo test
+# command the rest, `env` and its variables before it where it has them,
+# built and recorded: run with ci/test-programs.py as cargo's runner
+# (cargo_with_runner), which notes how cargo starts each program and starts
+# none. What cargo said begins the step's log; a build that failed is the
+# step's status, and a step whose command starts no cargo fails. A step
+# whose command, up to the arguments its programs are handed, is one
+# recorded before among the steps run together starts the same programs, as
+# cargo would, and is recorded from that step with its own arguments
+# (test_step_again): the groups of a crate that name their tests, which run
+# the same targets with the same features and environment, are so asked of
+# cargo once, its general group, which runs every target, once more.
+test_step_record() {
+    local nothing_fails="$1" what="$2" nothing="$3"; shift 3
+    local step="${#TEST_STEP_NAMES[@]}" started=() handed=() word prefix why=""
+    TEST_STEP_NAMES+=("$what")
+    TEST_STEP_NOTHING_FAILS+=("$nothing_fails")
+    TEST_STEP_NOTHINGS+=("$nothing")
+    printf '0\n' >"$TEST_STEPS/$step.status"
+    if ! have_workspace; then printf 'no workspace yet\n' >"$TEST_STEPS/$step.skipped"; return; fi
+    if ! command -v cargo >/dev/null 2>&1; then
+        printf 'cargo is not installed\n' >"$TEST_STEPS/$step.skipped"
+        return
+    fi
+    for word in "$@"; do
+        if [ ${#handed[@]} -gt 0 ] || [ "$word" = -- ]; then
+            handed+=("$word")
+            continue
+        fi
+        started+=("$word")
+    done
+    prefix="$(printf '%q ' "${started[@]}")"
+    if [ ${#handed[@]} -gt 1 ]; then
+        printf '%s\0' "${handed[@]:1}" >"$TEST_STEPS/$step.handed"
+    else
+        : >"$TEST_STEPS/$step.handed"
+    fi
+    test_step_again "$step" "${TEST_STEP_PREFIXES[$prefix]:-}" && return
+    : >"$TEST_STEPS/$step.recorded"
+    [ -n "$HOST_TRIPLE" ] || HOST_TRIPLE="$(cd "$REPO_ROOT" && rustc -vV 2>/dev/null | sed -n 's/^host: //p')"
+    if [ -z "$HOST_TRIPLE" ]; then
+        why="rustc -vV names no host"
+    elif ! cargo_with_runner "target.$HOST_TRIPLE.runner = [$(toml_strings python3 -I "$TEST_PROGRAMS" record \
+        "$TEST_STEPS/$step.recorded")]" "${started[@]}" >"$TEST_STEPS/$step.command"; then
+        why="its command starts no cargo, which would run its tests itself"
+    fi
+    if [ -n "$why" ]; then
+        printf 'the step could not be recorded: %s\n' "$why" >"$TEST_STEPS/$step.log"
+        printf '1\n' >"$TEST_STEPS/$step.status"
+        return
+    fi
+    [ ${#handed[@]} -eq 0 ] || printf '%s\0' "${handed[@]}" >>"$TEST_STEPS/$step.command"
+    TEST_STEP_PREFIXES[$prefix]="$step"
+    printf '%s\n' "$step" >"$TEST_STEPS/$step.source"
+    # Whatever the record's status: a build that went on to fail, or that
+    # cargo ran more than the runner noted, may have linked a binary anew.
+    test_step_recorded "$step" "$TEST_STEPS/$step.log"
+    test_steps_clash "$step"
+}
+
+# The words $@ of a step's command, each ended by a zero byte, with
+# `runner` -- the TOML of a runner for the host's own triple -- given on
+# cargo's command line right after the word `cargo`, where it goes before a
+# runner of the environment or of a configuration file. Fails, saying
+# nothing, where no word is `cargo`: such a command would run its tests
+# itself, past ci/test-programs.py, unbounded and one after another.
+cargo_with_runner() {
+    local runner="$1" word words=()
+    shift
+    for word in "$@"; do
+        words+=("$word")
+        if [ -n "$runner" ] && [ "$word" = cargo ]; then
+            words+=(--config "$runner")
+            runner=""
+        fi
+    done
+    [ -z "$runner" ] || return 1
+    printf '%s\0' "${words[@]}"
+}
+
+# Whether the step `step` is recorded from the step `earlier`, the one
+# recorded before it whose command is this step's up to the arguments its
+# programs are handed: the programs `earlier` noted, as cargo would start
+# them handed this step's arguments (ci/test-programs.py again), which
+# refuses where one was not handed exactly `earlier`'s. Never from a step
+# that has run, nor from one whose record failed: a step waiting to run is
+# then recorded by a command of a step waiting too, which test_steps_clash
+# may build again.
+test_step_again() {
+    local step="$1" earlier="$2"
+    [ -n "$earlier" ] && [ "$(cat -- "$TEST_STEPS/$earlier.status")" -eq 0 ] \
+        && [ ! -f "$TEST_STEPS/$earlier.done" ] \
+        && python3 -I "$TEST_PROGRAMS" again "$TEST_STEPS/$earlier.recorded" "$TEST_STEPS/$earlier.handed" \
+            "$TEST_STEPS/$step.recorded" "$TEST_STEPS/$step.handed" >"$TEST_STEPS/$step.log" 2>&1 \
+        || return 1
+    printf 'the programs of %s, recorded with this step'"'"'s arguments\n' "${TEST_STEP_NAMES[earlier]}" \
+        >>"$TEST_STEPS/$step.log"
+    cp -- "$TEST_STEPS/$earlier.source" "$TEST_STEPS/$step.source"
+}
+
+# The step `step` recorded by its command, as test_step_record wrote it,
+# what cargo said in `log`: its status the build's, or 1 where cargo ran
+# doc tests (doc_tests_run) or a program the runner did not note
+# (programs_unrecorded), each said in the log.
+test_step_recorded() {
+    local step="$1" log="$2" status refused
+    local -a command=()
+    mapfile -d '' -t command <"$TEST_STEPS/$step.command"
+    : >"$TEST_STEPS/$step.recorded"
+    "${command[@]}" >"$log" 2>&1
+    status=$?
+    if [ "$status" -eq 0 ]; then
+        for refused in "$(doc_tests_run "$log")" "$(programs_unrecorded "$log" "$TEST_STEPS/$step.recorded")"; do
+            [ -n "$refused" ] || continue
+            printf '%s\n' "$refused" >>"$log"
+            status=1
+        done
+    fi
+    printf '%s\n' "$status" >"$TEST_STEPS/$step.status"
+    return "$status"
+}
+
+# Why a step is refused whose cargo ran doc tests, by what it said in `log`:
+# rustdoc runs them whatever the runner does, so they ran past
+# ci/test-programs.py, unbounded, and would not be run again. Nothing where
+# it ran none; no step runs them today.
+doc_tests_run() {
+    if grep -q '^ *Doc-tests ' "$1"; then
+        printf 'doc tests are run by rustdoc, not by ci/test-programs.py: a step does not run them'
+    fi
+}
+
+# Why a step is refused whose cargo, by what it said in `log`, ran more or
+# fewer programs than ci/test-programs.py noted in `recorded`: one it ran
+# past the runner -- another runner's, given where it goes before ours --
+# ran unbounded here, and would not be run again. Nothing where the two
+# agree.
+programs_unrecorded() {
+    local started noted
+    started="$(grep -c '^ *Running ' "$1")"
+    noted="$(wc -l <"$2")"
+    if [ "$started" -ne "$noted" ]; then
+        printf 'cargo ran %s program(s), and ci/test-programs.py recorded %s: another runner took them' \
+            "$started" "$noted"
+    fi
+}
+
+# How a test step is recorded and run (test_step_record, test_steps_run,
+# decision 0144), held to planted steps before any step relies on it -- a
+# planted cargo, which starts its programs through the runner it is given as
+# cargo does, and a planted test program: a step is refused where cargo ran a
+# program the runner did not note, where it ran doc tests, and where its
+# command starts no cargo; a group whose command is another's but for its
+# programs' arguments is recorded from it, not asked of cargo again; a step
+# whose binary another step's build replaced runs first, built again as it
+# was recorded; a count of programs at once that is no count fails its
+# steps, saying so; and the programs' times of two trees are kept in one
+# history, the machine's.
+check_test_steps() {
+    ask_breakers check_test_steps || return
+    have_python "the test steps" || return
+    local root said
+    root="$(mktemp -d)" || { fail "the test steps: mktemp failed"; return; }
+    said="$(planted_test_steps "$root" 2>&1)"
+    rm -rf -- "$root"
+    said_by_planted_cases "the test steps" "check_test_steps's planted steps" 0 "$said" \
+        "test_step_record and test_steps_run hold every step to the programs cargo starts; mend them, not the case"
+}
+
+# check_test_steps's planted steps, laid in `root`, in a subshell of their
+# own: a line `FAIL<tab>why` for each rule they find broken, and a NOTE where
+# none is.
+planted_test_steps() {
+    local root="$1" wrong=0 step asked history before pid tree
+    mkdir -p "$root/bin" "$root/one" "$root/two" "$root/state" || return
+    : >"$root/one/Cargo.toml"
+    : >"$root/two/Cargo.toml"
+    planted_cargo >"$root/bin/cargo"
+    printf '#!/bin/sh\nprintf "planted: %%s\\n" "$*"\nprintf "test result: ok. 1 passed; 0 failed\\n"\n' \
+        >"$root/program"
+    cp -- "$root/program" "$root/other"
+    printf '#!/bin/sh\nprintf "test result: FAILED. 0 passed; 1 failed\\n"\nexit 101\n' >"$root/failing"
+    printf '#!/bin/sh\nprintf "test planted::hangs ... "\necho $$ >"%s/hanging.pid"\nexec sleep 60\n' "$root" \
+        >"$root/hanging"
+    printf 'raise SystemExit(1)\n' >"$root/crashing.py"
+    chmod +x "$root/bin/cargo" "$root/program" "$root/other" "$root/failing" "$root/hanging"
+    printf 'the first build\n' >"$root/binary"
+    PATH="$root/bin:$PATH"
+    REPO_ROOT="$root/one"
+    STEP_TIMES="$root/steps.tsv"
+    PROGRAM_TIMES="$root/one/programs.tsv"
+    HOST_TRIPLE=x86_64-planted-linux-gnu
+    export XDG_STATE_HOME="$root/state" PLANTED_CALLS="$root/calls"
+    unset ATOMOS_TEST_PROGRAMS_JOBS
+
+    # Refused: cargo ran a program past the runner; doc tests; no cargo.
+    if planted_case refused; then
+        local -a refusals=("cargo ran 2 program(s), and ci/test-programs.py recorded 1"
+            "doc tests are run by rustdoc" "could not be recorded: its command starts no cargo")
+        test_steps_begin
+        test_step_record 0 "uncounted" - cargo test unrecorded "$root/program" "$root/program"
+        test_step_record 0 "with doc tests" - cargo test doc "$root/program"
+        test_step_record 0 "without cargo" - env PLANTED=1 true
+        for step in "${!refusals[@]}"; do
+            if [ "$(cat -- "$TEST_STEPS/$step.status")" -eq 0 ] \
+                || ! grep -qF -- "${refusals[step]}" "$TEST_STEPS/$step.log"; then
+                printf 'FAIL\tthe step "%s" was not refused, saying: %s\n' "${TEST_STEP_NAMES[step]}" "${refusals[step]}"
+                wrong=1
+            fi
+        done
+        test_steps_end
+    fi
+
+    # Two groups of one command, their programs handed other arguments.
+    if planted_case again; then
+        : >"$root/calls"
+        test_steps_begin
+        test_step_record 0 "first group" - cargo test plain "$root/program" -- first
+        test_step_record 0 "second group" - cargo test plain "$root/program" -- second
+        test_steps_run
+        asked="$(grep -c . "$root/calls")"
+        if [ "$asked" -ne 1 ]; then
+            printf 'FAIL\tthe second group, the first'"'"'s command but for its arguments, was asked of cargo again: %s call(s)\n' \
+                "$asked"
+            wrong=1
+        fi
+        if [ "$(cat -- "$TEST_STEPS/1.status")" -ne 0 ] || ! grep -qx 'planted: second' "$TEST_STEPS/1.log"; then
+            printf 'FAIL\tthe second group did not run its programs with its own arguments: %s\n' \
+                "$(tr '\n' ' ' <"$TEST_STEPS/1.log")"
+            wrong=1
+        fi
+        test_steps_end
+    fi
+
+    # A count of programs at once that is no count.
+    if planted_case jobs; then
+        test_steps_begin
+        test_step_record 0 "counted" - cargo test plain "$root/program"
+        ATOMOS_TEST_PROGRAMS_JOBS=many test_steps_run
+        if [ "$(cat -- "$TEST_STEPS/0.status")" -eq 0 ] \
+            || ! grep -qF 'ATOMOS_TEST_PROGRAMS_JOBS is "many", not a count' "$TEST_STEPS/0.log"; then
+            printf 'FAIL\ta count of programs at once that is no count did not fail its step, saying so: %s\n' \
+                "$(tr '\n' ' ' <"$TEST_STEPS/0.log")"
+            wrong=1
+        fi
+        test_steps_end
+    fi
+
+    # A binary the first step's programs start, linked anew by the second's
+    # build: the first runs before it, built again as it was recorded.
+    if planted_case clash; then
+        : >"$root/calls"
+        test_steps_begin
+        test_step_record 0 "built first" - cargo test "relink=$root/binary" "$root/program" -- first
+        test_step_record 0 "built second" - cargo test "relink=$root/binary" "$root/other" -- second
+        test_steps_run
+        for step in 0 1; do
+            if [ "$(cat -- "$TEST_STEPS/$step.status")" -ne 0 ]; then
+                printf 'FAIL\tthe step "%s", whose binary another step'"'"'s build replaced, did not run first, built again: %s\n' \
+                    "${TEST_STEP_NAMES[step]}" "$(tr '\n' ' ' <"$TEST_STEPS/$step.log")"
+                wrong=1
+            fi
+        done
+        if [ "$(cut -d' ' -f2 "$root/calls" | paste -sd' ')" != "program other program other" ]; then
+            printf 'FAIL\tthe steps sharing a binary were built in the order %s, not the first again before it ran\n' \
+                "$(cut -d' ' -f2 "$root/calls" | paste -sd' ')"
+            wrong=1
+        fi
+        test_steps_end
+    fi
+
+    # A test that fails, and one that hangs, fail their steps, named; a
+    # runner that said nothing of a step fails it.
+    if planted_case failing; then
+        test_steps_begin
+        STEP_FLOOR=1 STEP_UNMEASURED=2
+        test_step_record 0 "failing" - cargo test plain "$root/failing"
+        test_step_record 0 "hanging" - cargo test plain "$root/hanging"
+        test_steps_run
+        if [ "$(cat -- "$TEST_STEPS/0.status")" -eq 0 ] || ! grep -q '^error: test failed' "$TEST_STEPS/0.log"; then
+            printf 'FAIL\ta step whose test failed passed: %s\n' "$(tr '\n' ' ' <"$TEST_STEPS/0.log")"
+            wrong=1
+        fi
+        if [ "$(cat -- "$TEST_STEPS/1.status")" -eq 0 ] || ! grep -q '^DEADLINE: hanging ' "$TEST_STEPS/1.log"; then
+            printf 'FAIL\ta step whose test hung passed, or was not named past its deadline: %s\n' \
+                "$(tr '\n' ' ' <"$TEST_STEPS/1.log")"
+            wrong=1
+        fi
+        test_steps_end
+        test_steps_begin
+        test_step_record 0 "unreported" - cargo test plain "$root/program"
+        TEST_PROGRAMS="$root/crashing.py" test_steps_run
+        if [ "$(cat -- "$TEST_STEPS/0.status")" -eq 0 ] || ! grep -q 'said nothing of this step' "$TEST_STEPS/0.log"; then
+            printf 'FAIL\ta step the runner said nothing of passed: %s\n' "$(tr '\n' ' ' <"$TEST_STEPS/0.log")"
+            wrong=1
+        fi
+        test_steps_end
+        STEP_FLOOR=300 STEP_UNMEASURED=1800
+    fi
+
+    # An interrupt of the steps' run ends the programs it started, each in a
+    # group of its own, which the interrupt does not reach by itself.
+    if planted_case interrupt; then
+        test_steps_begin
+        test_step_record 0 "interrupted" - cargo test plain "$root/hanging"
+        rm -f -- "$root/hanging.pid"
+        ( test_steps_run ) &
+        pid=$!
+        for _ in $(seq 300); do [ -s "$root/hanging.pid" ] && break; sleep 0.1; done
+        kill -TERM "$pid" 2>/dev/null
+        wait "$pid" 2>/dev/null
+        for _ in $(seq 50); do [ -e "/proc/$(cat -- "$root/hanging.pid" 2>/dev/null)" ] || break; sleep 0.1; done
+        if [ ! -s "$root/hanging.pid" ] || [ -e "/proc/$(cat -- "$root/hanging.pid")" ]; then
+            printf 'FAIL\tan interrupt of the steps'"'"' run left a test program running\n'
+            wrong=1
+            [ -s "$root/hanging.pid" ] && kill -KILL "$(cat -- "$root/hanging.pid")" 2>/dev/null
+        fi
+        test_steps_end
+    fi
+
+    # A batch begun inside an open one is refused, and the open one kept.
+    if planted_case nested; then
+        test_steps_begin
+        before="$TEST_STEPS"
+        if test_steps_begin >/dev/null 2>&1 || [ "$TEST_STEPS" != "$before" ] || [ ! -d "$before" ]; then
+            printf 'FAIL\ta batch of test steps begun inside an open one was not refused\n'
+            wrong=1
+            [ "$TEST_STEPS" = "$before" ] || rm -rf -- "$TEST_STEPS"
+        fi
+        TEST_STEPS="$before"
+        test_steps_end
+    fi
+
+    # Two trees' runs kept in one history of the machine; each tree's own,
+    # which its deadlines are taken from, holds its own runs alone.
+    if planted_case trees; then
+        history="$(machine_program_times)"
+        before="$(cat -- "$history" 2>/dev/null | wc -l)"
+        for tree in one two; do
+            REPO_ROOT="$root/$tree"
+            PROGRAM_TIMES="$root/$tree/trees.tsv"
+            test_steps_begin
+            test_step_record 0 "in the tree $tree" - cargo test plain "$root/program"
+            test_steps_run
+            test_steps_end
+        done
+        if [[ "$history" == "$root/one/"* || "$history" == "$root/two/"* ]] \
+            || [ "$(cat -- "$history" 2>/dev/null | wc -l)" -ne $((before + 2)) ]; then
+            printf 'FAIL\tthe programs of two trees were not kept in one history of the machine: %s holds %s run(s), not %s\n' \
+                "$history" "$(cat -- "$history" 2>/dev/null | wc -l)" "$((before + 2))"
+            wrong=1
+        fi
+        if [ "$(cat -- "$root/one/trees.tsv" 2>/dev/null | wc -l)" -ne 1 ] \
+            || [ "$(cat -- "$root/two/trees.tsv" 2>/dev/null | wc -l)" -ne 1 ]; then
+            printf 'FAIL\ta tree'"'"'s own history of its programs, its deadlines'"'"', holds another'"'"'s runs or misses its own\n'
+            wrong=1
+        fi
+        if [ "$(XDG_STATE_HOME=relative machine_program_times)" != "$HOME/.local/state/atomos/test-times/$(machine_key)/programs.tsv" ]; then
+            printf 'FAIL\ta relative XDG_STATE_HOME was taken for the state directory\n'
+            wrong=1
+        fi
+    fi
+
+    [ "$wrong" -eq 1 ] \
+        || printf 'NOTE\tthe planted steps were refused, taken again, run apart and kept as they must be\n'
+}
+
+# Whether check_test_steps runs its planted case $1: every case, but where
+# TEST_STEPS_CASES names those a breaker's guard is held by -- each breaker
+# runs its own case alone, so that a broken guard costs no other case's
+# waits, twelve times over.
+TEST_STEPS_CASES=""
+planted_case() {
+    [ -z "$TEST_STEPS_CASES" ] || [[ " $TEST_STEPS_CASES " == *" $1 "* ]]
+}
+
+# The planted cargo of check_test_steps:
+#   cargo --config <runner> test <how> <program>... [-- <argument>...]
+# says `Running` before each program and starts it through the runner, as
+# cargo does, and notes each call. <how>: plain; unrecorded, the runner
+# given the first program alone; doc, doc tests after; relink=<file>, which
+# its build first links anew -- a file of another inode -- and its programs
+# start as CARGO_BIN_EXE_planted.
+planted_cargo() {
+    cat <<'CARGO'
+#!/usr/bin/env bash
+set -u
+runner=()
+if [ "${1:-}" = --config ]; then
+    words="${2#*= [}"
+    words="${words%]}"
+    eval "runner=(${words//\", \"/\" \"})"
+    shift 2
+fi
+shift
+how="$1"
+shift
+programs=()
+while [ $# -gt 0 ] && [ "$1" != -- ]; do programs+=("$1"); shift; done
+[ $# -gt 0 ] && shift
+printf '%s %s %s\n' "${how%%=*}" "${programs[0]##*/}" "$*" >>"$PLANTED_CALLS"
+case "$how" in
+    relink=*)
+        binary="${how#relink=}"
+        cp -- "$binary" "$binary.next" && mv -- "$binary.next" "$binary" || exit 101
+        export CARGO_BIN_EXE_planted="$binary" ;;
+esac
+count=0
+for program in "${programs[@]}"; do
+    printf '     Running %s\n' "$program"
+    count=$((count + 1))
+    [ "$how" = unrecorded ] && [ "$count" -gt 1 ] && continue
+    "${runner[@]}" "$program" "$@" || exit 101
+done
+[ "$how" != doc ] || printf '   Doc-tests planted\n'
+CARGO
+}
+
+# check_test_steps's breakers, each a guard of its taken away.
+breaker_test_steps_uncounted() {
+    TEST_STEPS_CASES=refused
+    programs_unrecorded() { :; }
+    check_test_steps
+}
+breaker_test_steps_doc_tests() {
+    TEST_STEPS_CASES=refused
+    doc_tests_run() { :; }
+    check_test_steps
+}
+breaker_test_steps_without_cargo() {
+    TEST_STEPS_CASES=refused
+    cargo_with_runner() { shift; printf '%s\0' "$@"; }
+    check_test_steps
+}
+breaker_test_steps_asked_again() {
+    TEST_STEPS_CASES=again
+    test_step_again() { return 1; }
+    check_test_steps
+}
+breaker_test_steps_clash_unseen() {
+    TEST_STEPS_CASES=clash
+    test_steps_clash() { :; }
+    check_test_steps
+}
+breaker_test_steps_jobs_unread() {
+    TEST_STEPS_CASES=jobs
+    test_programs_jobs() { printf '%s\n' "${ATOMOS_TEST_PROGRAMS_JOBS:-1}"; }
+    check_test_steps
+}
+breaker_test_steps_history_of_the_tree() {
+    TEST_STEPS_CASES=trees
+    machine_program_times() { printf '%s/target/programs.tsv' "$REPO_ROOT"; }
+    check_test_steps
+}
+breaker_test_steps_failure_passes() {
+    TEST_STEPS_CASES=failing
+    step_status_of() { case "$1" in ok | failed) printf '0\n' ;; hung | ended) printf '124\n' ;; *) printf '1\n' ;; esac; }
+    check_test_steps
+}
+breaker_test_steps_hang_passes() {
+    TEST_STEPS_CASES=failing
+    step_status_of() { case "$1" in ok | hung | ended) printf '0\n' ;; failed) printf '101\n' ;; *) printf '1\n' ;; esac; }
+    check_test_steps
+}
+breaker_test_steps_silence_passes() {
+    TEST_STEPS_CASES=failing
+    step_status_of() { case "$1" in hung | ended) printf '124\n' ;; failed) printf '101\n' ;; *) printf '0\n' ;; esac; }
+    check_test_steps
+}
+breaker_test_steps_interrupt_unpassed() {
+    TEST_STEPS_CASES=interrupt
+    interrupts_end_group() { :; }
+    check_test_steps
+}
+breaker_test_steps_nested() {
+    TEST_STEPS_CASES=nested
+    test_steps_begin() {
+        TEST_STEPS="$(mktemp -d)"
+        TEST_STEP_NAMES=()
+        TEST_STEP_NOTHING_FAILS=()
+        TEST_STEP_NOTHINGS=()
+        TEST_STEP_PREFIXES=()
+    }
+    check_test_steps
+}
+
+# The steps recorded before `step` and not run yet, a number a line.
+test_steps_waiting() {
+    local step="$1" earlier status
+    for ((earlier = 0; earlier < step; earlier++)); do
+        [ -f "$TEST_STEPS/$earlier.skipped" ] || [ -f "$TEST_STEPS/$earlier.done" ] && continue
+        read -r status <"$TEST_STEPS/$earlier.status"
+        [ "$status" -eq 0 ] && printf '%s\n' "$earlier"
+    done
+}
+
+# The steps of $@ whose programs start a binary built again since they were
+# recorded (ci/test-programs.py stale), a number a line.
+test_steps_stale() {
+    local step paths=()
+    for step in "$@"; do paths+=("$TEST_STEPS/$step.recorded"); done
+    [ $# -gt 0 ] || return 0
+    python3 -I "$TEST_PROGRAMS" stale "${paths[@]}" | sed -n "s|^$TEST_STEPS/\([0-9]*\)\.recorded\$|\1|p"
+}
+
+# Where the build of the step `step` just recorded replaced a binary that
+# the programs of a step waiting to run start -- a crate's own, which its
+# tests start by CARGO_BIN_EXE_<name>, a path each build of the crate with
+# other features (`-p` and `--workspace` resolve them apart) links its
+# binary to -- those steps run first, with the builds they were recorded
+# with: each waiting step built again as it was recorded, which links its
+# binaries back, then run, and then this step built again in turn. cargo
+# links its binaries anew when nothing needs building, and a step's
+# programs never run with a binary another step's build linked there
+# (ci/test-programs.py refuses to start one).
+test_steps_clash() {
+    local step="$1" waiting=() stale=() sources=() earlier source
+    mapfile -t waiting < <(test_steps_waiting "$step")
+    [ ${#waiting[@]} -gt 0 ] || return 0
+    mapfile -t stale < <(test_steps_stale "${waiting[@]}")
+    [ ${#stale[@]} -gt 0 ] || return 0
+    note "$(for earlier in "${stale[@]}"; do printf '%s\n' "${TEST_STEP_NAMES[earlier]}"; done | paste -sd ';' \
+        | sed 's/;/; /g') ran first, built again as recorded: ${TEST_STEP_NAMES[step]} built a binary they start anew"
+    # Built again in the order they were first built, each by the command
+    # that recorded its programs: the binaries linked as they were.
+    mapfile -t sources < <(for earlier in "${stale[@]}"; do cat -- "$TEST_STEPS/$earlier.source"; done | sort -nu)
+    for source in "${sources[@]}"; do
+        test_step_recorded "$source" "$TEST_STEPS/$source.again" \
+            || cat -- "$TEST_STEPS/$source.again" >>"$TEST_STEPS/$source.log"
+    done
+    mapfile -t stale < <(test_steps_stale "${waiting[@]}")
+    for earlier in "${stale[@]}"; do
+        printf 'its binaries could not be built again as they were recorded\n' >>"$TEST_STEPS/$earlier.log"
+        printf '1\n' >"$TEST_STEPS/$earlier.status"
+    done
+    TEST_STEP_ASIDE="$step"
+    test_steps_run
+    TEST_STEP_ASIDE=""
+    # A step whose record failed is not run: built again or not, it fails.
+    [ "$(cat -- "$TEST_STEPS/$step.status")" -eq 0 ] || return 0
+    test_step_recorded "$step" "$TEST_STEPS/$step.again" || {
+        cat -- "$TEST_STEPS/$step.again" >>"$TEST_STEPS/$step.log"
+        return
+    }
+    if [ -n "$(test_steps_stale "$step")" ]; then
+        printf 'its binaries could not be built again as they were recorded\n' >>"$TEST_STEPS/$step.log"
+        printf '1\n' >"$TEST_STEPS/$step.status"
+    fi
+}
+
+# Every step recorded and built, run together by ci/test-programs.py: each
+# step's status 0, 101 where a test failed, 124 where a program of it ran
+# past its deadline, or the steps together past the sum of theirs, in which
+# case its log's last line says so (past_deadline); a step whose build failed
+# keeps the build's. Each step's time is kept.
+test_steps_run() {
+    local listed="$TEST_STEPS/steps" commit step=0 deadline name backstop=0 status=0
+    commit="$(git -C "$REPO_ROOT" rev-parse --short HEAD 2>/dev/null || printf -- -)"
+    : >"$listed"
+    local -a running=()
+    local -A waiting=()
+    for step in $(test_steps_waiting "${#TEST_STEP_NAMES[@]}"); do
+        [ "$step" = "$TEST_STEP_ASIDE" ] || waiting[$step]=1
+    done
+    step=0
+    while IFS=$'\t' read -r deadline name; do
+        if [ -n "${waiting[$step]:-}" ]; then
+            printf '%s\t%s\t%s\n' "$step" "$deadline" "$TEST_STEPS/$step.recorded" >>"$listed"
+            running+=("$step")
+            backstop=$((backstop + deadline))
+        fi
+        step=$((step + 1))
+    done < <(deadlines_of "$STEP_TIMES" "$STEP_FLOOR" "$STEP_UNMEASURED" "ok hung" "${TEST_STEP_NAMES[@]}")
+    local jobs
+    if [ -s "$listed" ] && ! jobs="$(test_programs_jobs)"; then
+        for step in "${running[@]}"; do
+            printf '%s\n' "$jobs" >>"$TEST_STEPS/$step.log"
+            printf '1\n' >"$TEST_STEPS/$step.status"
+        done
+        return
+    fi
+    if [ -s "$listed" ]; then
+        # timeout leads a process group of its own, which it ends whole at the
+        # backstop, and which an interrupt reaches through
+        # interrupts_end_group; ci/test-programs.py ends the groups of the
+        # programs it started, each of its own, when it is ended.
+        timeout -k 60 "$backstop" python3 -I "$TEST_PROGRAMS" run "$jobs" "$STEP_FLOOR" \
+            "$STEP_UNMEASURED" "$(machine_program_times)" "$PROGRAM_TIMES" "$TIER" "$commit" "$TEST_STEPS" \
+            <"$listed" &
+        local scheduler=$!
+        interrupts_end_group "$scheduler"
+        wait "$scheduler"; status=$?
+        trap - INT TERM HUP
+    fi
+    local outcome took slowest programs late result
+    for step in "${running[@]}"; do
+        if ! read -r outcome took slowest programs deadline late 2>/dev/null <"$TEST_STEPS/$step.done"; then
+            printf '\nci/test-programs.py ended with status %s and said nothing of this step\n' "$status" \
+                >>"$TEST_STEPS/$step.log"
+            step_status_of unreported >"$TEST_STEPS/$step.status"
+            continue
+        fi
+        cat -- "$TEST_STEPS/$step.ran" >>"$TEST_STEPS/$step.log"
+        step_status_of "$outcome" >"$TEST_STEPS/$step.status"
+        result=failed
+        case "$outcome" in
+            ok) result=ok ;;
+            hung | ended)
+                result=hung
+                [ "$late" = - ] && late="$TEST_STEPS/$step.ran"
+                # On a line of its own: a test's line may still wait for its
+                # result.
+                if [ "$outcome" = hung ]; then
+                    printf '\nDEADLINE: %s ran past its deadline of %s s, %s\n' "${TEST_STEP_NAMES[step]}" \
+                        "$deadline" "$(still_running "$late")" >>"$TEST_STEPS/$step.log"
+                else
+                    printf '\nDEADLINE: %s was ended with the steps run beside it, past their bound of %s s together, %s\n' \
+                        "${TEST_STEP_NAMES[step]}" "$backstop" "$(still_running "$late")" >>"$TEST_STEPS/$step.log"
+                fi ;;
+        esac
+        keep_time "$STEP_TIMES" "$took" "$result" "${TEST_STEP_NAMES[step]}"
+        printf 'in %s program(s), %s s together, the slowest %s s\n' "$programs" "$took" "$slowest" \
+            >"$TEST_STEPS/$step.said"
+    done
+}
+
+# The status of a step that came out as $1 (ci/test-programs.py's `.done`):
+# 0 where it passed, 124 where a program of it ran past its deadline or the
+# run was ended (`hung`, `ended`), 101 where a test failed, and 1 where the
+# runner said nothing of it (`unreported`): a step passes only where it said
+# it did.
+step_status_of() {
+    case "$1" in
+        ok) printf '0\n' ;;
+        hung | ended) printf '124\n' ;;
+        failed) printf '101\n' ;;
+        *) printf '1\n' ;;
+    esac
+}
+
+# An interrupt of this shell -- or the bound of a timeout around the whole
+# run -- passed on to the process group `group` leads, which a signal to the
+# run's group no longer reaches, and then raised again on this shell, which
+# ends by it as it would have; a subshell too, so that the shell waiting for
+# it ends as well. The caller takes the traps back (`trap - INT TERM HUP`).
+interrupts_end_group() {
+    local signal
     for signal in INT TERM HUP; do
         # shellcheck disable=SC2064 # the group of this run, fixed as it starts
-        trap "kill -TERM -- -$running 2>/dev/null; trap - $signal; kill -$signal \$BASHPID" "$signal"
+        trap "kill -TERM -- -$1 2>/dev/null; trap - $signal; kill -$signal \$BASHPID" "$signal"
     done
-    wait "$running"; status=$?
-    trap - INT TERM HUP
-    BOUNDED_TOOK="$(seconds_since "$began")"
-    case "$status" in
-        0) result=ok ;;
-        124 | 137)
-            result=hung
-            # On a line of its own: a test's line may still wait for its
-            # result.
-            printf '\nDEADLINE: %s ran past its deadline of %s s, %s\n' "$what" "$BOUNDED_DEADLINE" \
-                "$(still_running "$log")" >>"$log" ;;
-    esac
-    keep_time "$STEP_TIMES" "$BOUNDED_TOOK" "$result" "$what"
+}
+
+# The one step `what` -- its cargo test command the rest, as test_step_record
+# takes it -- recorded, built and run, all it says appended to `log`. Its
+# status is the step's (test_steps_run).
+bounded_test_run() {
+    local what="$1" log="$2" status; shift 2
+    test_steps_begin || return 1
+    test_step_record 0 "$what" "" "$@"
+    if [ -f "$TEST_STEPS/0.skipped" ]; then
+        # Its caller asks for this run, and fails where it could not be had,
+        # as the command failed when it ran here whole.
+        printf '%s could not run: %s\n' "$what" "$(cat -- "$TEST_STEPS/0.skipped")" >>"$log"
+        test_steps_end
+        return 1
+    fi
+    test_steps_run
+    cat -- "$TEST_STEPS/0.log" >>"$log"
+    status="$(cat -- "$TEST_STEPS/0.status")"
+    test_steps_end
     return "$status"
 }
 
@@ -8496,7 +9609,7 @@ still_running() {
 }
 
 # The step's failure, where it ran past its deadline: the line
-# bounded_test_run left in the log $1. Fails where it did not.
+# test_steps_run left in the log $1. Fails where it did not.
 past_deadline() {
     sed -n 's/^DEADLINE: //p' "$1" | grep .
 }
@@ -8994,6 +10107,9 @@ oracle_tests() {
     # one that is not there fails the group rather than skipping it: nothing
     # of it is the machine's to install, and a machine without it is every
     # machine.
+    #
+    # Each group is a step recorded among the caller's steps run together
+    # (test_step_record), which runs and says them.
     oracle_groups
     local oracle_crates=("${ORACLE_GROUPS[@]}")
     local group
@@ -9066,11 +10182,11 @@ oracle_tests() {
         # whole whatever it is asked: in every named group it ran again, all
         # of it, and its tests were counted as the group's. It runs once, in
         # the crate's general group.
-        local targets=() named=()
+        local targets=() named=0
         if [ -n "$only" ]; then
             # A group that names its tests and finds none names nothing any
             # more: a test renamed, or moved where no target reads the filter.
-            named=(--nothing-fails)
+            named=1
             mapfile -t targets < <(filtered_test_targets "$crate")
             if [ ${#targets[@]} -eq 0 ]; then
                 fail "$crate oracle tests ($only): the crate has no test target that takes a filter"
@@ -9080,7 +10196,7 @@ oracle_tests() {
         else
             targets=(--tests)
         fi
-        cargo_test_step "${named[@]}" "$crate oracle tests${only:+ ($only)}" \
+        test_step_record "$named" "$crate oracle tests${only:+ ($only)}" \
             "${only:+no ignored test is named $only any more}${only:-none are marked #[ignore] yet}" \
             "${pinned[@]}" cargo test -p "$crate" "${features[@]}" "${targets[@]}" -- --ignored ${only:+"$only"} "${skipping[@]}"
     done
@@ -9213,9 +10329,12 @@ stage_affected() {
     fi
     if [ "${crates[*]}" = "*" ]; then
         note "affected tests: a change since $base outside crates/ that tests read: every crate"
-        cargo_test_step "L1-L2 tests" "no crate has a test yet" \
-            cargo test --workspace --lib --bins --tests
+        # The oracle groups, a few seconds of a core most of them, run
+        # beside the L1-L2 step's programs.
+        test_steps_begin || return 1
+        test_step_record 0 "L1-L2 tests" "no crate has a test yet" cargo test --workspace --lib --bins --tests
         oracle_tests
+        test_steps_finish
         return 0
     fi
     note "affected tests since $base: ${crates[*]}"
@@ -9235,10 +10354,12 @@ stage_affected() {
     done
     # Named for its crates, in order: its deadline is measured on the runs
     # of the same tests, never of another set as many.
-    cargo_test_step "L1-L2 tests of $(printf '%s\n' "${crates[@]}" | sort | paste -sd' ')" \
+    test_steps_begin || return 1
+    test_step_record 0 "L1-L2 tests of $(printf '%s\n' "${crates[@]}" | sort | paste -sd' ')" \
         "none of them has a test yet" \
         cargo test --workspace "${excluded[@]}" "${targets[@]}"
     oracle_tests "${crates[@]}"
+    test_steps_finish
 }
 
 # The workspace crates' names, from their manifests.
@@ -9291,10 +10412,10 @@ stage_mechanism() {
             return 1
         fi
     done
-    cargo_test_step "L1-L2 tests" "no crate has a test yet" \
-        cargo test --workspace --lib --bins --tests
-
+    test_steps_begin || return 1
+    test_step_record 0 "L1-L2 tests" "no crate has a test yet" cargo test --workspace --lib --bins --tests
     oracle_tests
+    test_steps_finish
 
     # Talking to a real registry. The protocol is pure and tested without one;
     # what these add is the part only a registry can answer -- the challenge it

@@ -3442,20 +3442,119 @@ changes it into (`tests/common/fixtures.rs`).
 
 **Every step that runs cargo's tests has a deadline of its own, by the
 effect stage's deadline rule.** That covers every oracle group, the L1--L2
-runs, the suites over the network, the documentation's tests and
-coverage's run. Each is built first, bounded only by the run. Its tests
-then run to three times the most they took in their last five runs on the
-machine, in the tier, and never less than five minutes. A step never
-measured there gets half an hour. A step past its deadline fails, naming
-the test still running, or else the test binary. It does not hold its tier
-for hours, as an oracle hung in a FUSE mount once did (2026-12-18). A run
-that hung counts as one that took its deadline, though it raises the next
-no further than half an hour, or three times the most a run that did not
-hang took. So a step that grew on purpose fails once and has longer the
-next time, while a hung test fails every run, half an hour at most, until
-it is mended. Each step's time, the build left
-out, is kept in `steps.tsv`, under the name of what it runs: an affected
-run under its crates, and coverage's breaker apart from coverage's run.
+runs, the suites over the network, the documentation's tests and coverage's
+run. Each is built first, bounded only by the run. Its test programs then
+run each to three times the most it took in its last five runs in this tree
+on the machine, in the tier, and never less than five minutes, counted from
+its own start; a program never measured there runs to its step's deadline,
+the same rule over the step's runs, and half an hour where the step was
+never measured either. The steps run together are bounded by the sum of
+theirs. A program past its deadline fails its step, naming the test still
+running, or else the test binary. It does not hold its tier for hours, as an
+oracle hung in a FUSE mount once did (2026-12-18). A run that hung counts as
+one that took its deadline, though it raises the next no further than half
+an hour, or three times the most a run that did not hang took. So a test
+that grew on purpose fails once and has longer the next time, while a hung
+test fails every run, half an hour at most, until it is mended. Each step's
+time, the build left out, is its programs' together -- what they take one
+after another -- and is kept in `steps.tsv`, under the name of what it runs:
+an affected run under its crates, and coverage's breaker apart from
+coverage's run. Each program's, with the cores it kept busy and how it came
+out, is kept twice: in the tree's `programs.tsv` beside it, which its
+deadlines are taken from, and in the machine's own history,
+`$XDG_STATE_HOME/atomos/test-times/<machine>/programs.tsv` (the XDG base
+directories' state directory, `~/.local/state` by default), which every tree
+gated on the machine reads and adds to, under a lock, and which orders the
+programs and gives each its cores. A verdict is the tree's alone: another
+tree's runs of a program of the same name -- a test split, or hung, on
+another branch -- move no deadline. A history that cannot be written is
+said, and fails no step.
+
+**A step's test programs run side by side, and the steps of a stage
+together** ([decision
+0144](docs/decisions/0144-test-programs-side-by-side.md), Q-334, Q-546,
+[measurement 0133](docs/measurements/0133-where-stage-2-s-time-goes.md)).
+cargo starts a step's programs one after another, each when the one before
+it has ended, and the stages ran their steps so too: a program whose last
+test waits on a server held every program after it, and the hundred and more
+oracle groups, each a few seconds of one core, ran one at a time on a build
+VM of 64. So cargo is asked only how it starts each program: it runs them
+through `ci/test-programs.py record` as its runner, which notes each
+program's arguments, directory and whole environment and starts nothing, and
+a step fails where cargo says it ran a program the runner did not note, or
+doc tests, which rustdoc runs past it, and where its command starts no
+cargo, which would run its tests itself. A crate's binary, which its
+integration tests start by `CARGO_BIN_EXE_<name>`, is linked to one path by
+every build of the crate, whatever the features its dependencies were
+resolved with -- `-p` and `--workspace` resolve them apart -- so a step
+whose build replaces a binary that a step waiting to run starts lets that
+step run first: built again as it was recorded, which links its binary back,
+then run, and this step built again after. A program is never started with a
+binary another step's build linked there. A test starts its own crate's
+binaries by `CARGO_BIN_EXE_<name>` alone, never a binary of the test build's
+directory -- `target/debug`, coverage's `llvm-cov-target` -- by its path,
+whose replacement by a step built beside it no step would see;
+`check_own_binaries` holds it, a source that names such a path for another
+reason listed with why in `ci/own-binaries.tsv`. The release build, which
+the effect stage's acceptance tests start, is no test step's. A step whose
+cargo command differs from one asked before only in the arguments it hands
+the programs -- an oracle group naming its tests -- is not asked again: the
+programs noted for the earlier one are handed its arguments instead
+(`again`). `ci/test-programs.py run` then starts every program of every step
+run together, the slowest first by the median of its last five passing times
+in the tier on the machine, one never timed before all of them, and as many
+at once as the machine has cores for, as the effect stage admits its tests
+by their memory: each program needs the most cores it kept busy in those
+runs -- its processes' CPU time over its wall time -- and the whole machine
+where it never passed there, in any tree: a program is known by what it
+runs, not by the tree it was built in, so a tree's first gate runs side by
+side as its second does. The next that fits starts where the next in order
+does not, while the cores the running programs need, or the threads the
+whole machine ran or waited for in the last half second where they were
+more, leave room for it; one always runs, and a quarter as many as there are
+cores at most (`ATOMOS_TEST_PROGRAMS_JOBS` says how many instead, and a
+value that is no count fails the steps, saying so). Asked more of than it
+has, the machine made the desktop apps' window tests lose their race with
+their own timeouts. Each program runs in a process group of its own, its
+standard input closed, ended whole at its deadline and by an interrupt of
+the run, and killed by the kernel where the runner dies first; what each
+said is shown in the order cargo started them, and one that failed is named
+as cargo names it. The same tests run as before, with the same arguments, in
+the same directories and environments; only programs now run beside each
+other. §5d's rules 31, 36, 37 and 40 require every test to be safe for that
+-- the tests of one program always ran side by side -- but a test that waits
+on time rather than on the event it needs loses its race more often on a
+busier machine: measurement 0133 found two, a completion list read before
+the frame clock's tick filled it and arms of a bus watch reached only where
+`GStreamer`'s messages came in time, and each was mended at its cause, as
+were the defects of three more tests the gates of its review found
+(decision 0144). Such a test found later is mended so, never given a
+slower gate. The contract
+stage's checks, each a function that reads the tree, run side by side too:
+what each said, its output and its errors in the order said, shown in their
+order, and the skip list's breaker asked once for the stage.
+`check_test_programs` runs the runner on planted programs in the contract
+stage: their output in the recorded order and directory, a failure named, a
+program past its deadline ended with its group and one deaf to the end
+killed, the order, the room and a whole-machine program alone, the deadline
+rule and the deadline the tree's, the cores kept, a program that cannot
+start, the history kept short, written under its lock and failing nothing
+where it cannot be written, a count that is none refused, `again` and
+`record`, a binary built again found and not started, an interrupt ending
+every group, and a runner killed outright leaving no program.
+`check_test_steps` holds the shell's half to planted steps and a planted
+cargo: a step refused where cargo ran a program past the runner, ran doc
+tests, or did not start at all; a group taken `again`, not asked of cargo
+twice; a step whose binary another step's build replaced run first, built
+again; a test that fails, one that hangs and a runner that says nothing each
+failing its step; an interrupt ending the programs; a batch begun inside an
+open one refused; a count that is none failing its steps; two trees'
+programs kept in the machine's history and each in its own.
+`check_side_by_side` holds the checks' own: said in order, one at a time
+where so asked, counted even where a check assigns, undeclared, a name the
+runner holds, an interrupt ending them, and the skip list's breaker asked
+once. A breaker takes each of these guards away, and the check fails; each
+breaker runs the planted case that holds its guard alone.
 
 ### Three stages
 

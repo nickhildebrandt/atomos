@@ -1,0 +1,9 @@
+# Sources that name a path of the test build's directory -- target/debug/
+# or coverage's llvm-cov-target -- though a test starts its own crate's
+# binaries by CARGO_BIN_EXE_<name> alone, never another build's by its path,
+# whose replacement by a step built beside it no step would see
+# (CONTRIBUTING.md §10, decision 0144, point 2). Each line: <path>, a tab,
+# then why it names one. Held by the contract stage (check_own_binaries),
+# which fails a source that names one and is not here, and an entry whose
+# source names none any more.
+crates/atomos-xtask/tests/tasks.rs	Lays out a target directory of its own, in the test's temporary directory, as cargo lays one out, and hard-links its own crate's binary (CARGO_BIN_EXE_atomos-xtask) into it: the path is that planted tree's, not the build's.
