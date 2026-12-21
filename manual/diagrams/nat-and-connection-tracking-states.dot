@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// NAT and connection tracking
+// (manual/src/foundations/networking/nat-and-connection-tracking.md): how
+// the connection tracker places each packet, and what a stateful firewall
+// does with each state.
+
+digraph "How the connection tracker places a packet, and what a stateful filter does with it" {
+    packet [label="A packet arrives\nits five-tuple looked up"];
+    table [label="The connection table\none entry a conversation", class="store"];
+    known [label="Part of a known conversation\nseen answered", class="check"];
+    new [label="new\nthe first packet of one"];
+    est [label="established or related\nan answer, or an error about one", class="good"];
+    invalid [label="invalid\nfits no conversation", class="refused"];
+    judged [label="Judged by the rules\nan opening accepts it or not", class="check"];
+    full [label="Table full\nno entry, the packet dropped", class="refused"];
+
+    packet -> table [label="lookup"];
+    table -> known [label="found"];
+    table -> new [label="not found"];
+    table -> invalid [label="cannot place"];
+    known -> est;
+    new -> judged;
+    new -> full [label="no room"];
+}

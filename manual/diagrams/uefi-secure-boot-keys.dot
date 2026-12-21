@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// UEFI Secure Boot (manual/src/foundations/boot/uefi-secure-boot.md): the
+// four key stores, who may change each, and what the firmware checks
+// against them.
+
+digraph "Who may change each of Secure Boot's key stores, and what each decides" {
+    owner [label="The platform's owner\nholds the PK's private key", class="external"];
+
+    subgraph cluster_variables {
+        label="Authenticated firmware variables";
+        labelloc=t;
+        labeljust=l;
+        pk [label="PK\nthe Platform Key, one", class="store"];
+        kek [label="KEK\nKey Exchange Keys", class="store"];
+        db [label="db\nallowed: certificates, hashes", class="store good"];
+        dbx [label="dbx\nforbidden: certificates, hashes", class="store refused"];
+    }
+
+    firmware [label="The firmware's check\nof every program it starts", class="check accent"];
+
+    owner -> pk [label="signs changes"];
+    pk -> kek [label="signs changes"];
+    kek -> db [label="signs changes"];
+    kek -> dbx [label="signs changes"];
+    db -> firmware [label="allows"];
+    dbx -> firmware [label="forbids, wins"];
+}

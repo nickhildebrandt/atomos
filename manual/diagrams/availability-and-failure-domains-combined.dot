@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Availability and failure domains
+// (manual/src/foundations/availability/availability-and-failure-domains.md):
+// parts a service needs all of, against parts of which one suffices.
+
+digraph "How the availability of parts combines in series and in parallel" {
+    subgraph cluster_series {
+        label="In series: each needed, 99.7 % together";
+        labelloc=t;
+        s_client [label="Client", class="external"];
+        s_power [label="Power supply\n99.9 %"];
+        s_disk [label="Disk\n99.9 %"];
+        s_service [label="Service\n99.9 %"];
+    }
+
+    subgraph cluster_parallel {
+        label="In parallel: one suffices, 99.99 % together";
+        labelloc=t;
+        p_client [label="Client", class="external"];
+        p_one [label="Server one\n99 %"];
+        p_two [label="Server two\n99 %"];
+    }
+
+    s_client -> s_power -> s_disk -> s_service;
+    p_client -> p_one [label="either"];
+    p_client -> p_two [label="or"];
+}

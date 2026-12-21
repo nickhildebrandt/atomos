@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// D-Bus and Varlink (manual/src/foundations/linux/d-bus-and-varlink.md): a
+// call over the system bus, routed and checked by the broker, beside a
+// Varlink call straight to the service's own socket.
+
+digraph "A D-Bus call through the broker beside a Varlink call straight to a service" {
+    subgraph cluster_dbus {
+        label="D-Bus";
+        labelloc=t;
+        client [label="A client\nunique name :1.42"];
+        bus [label="The system bus\nroutes, checks its policy", class="accent check"];
+        logind [label="org.freedesktop.login1\nobject, interface, method"];
+        other [label="Other connections\nthat asked for the signal"];
+    }
+
+    subgraph cluster_varlink {
+        label="Varlink";
+        labelloc=t;
+        tool [label="A client\nconnects to the socket"];
+        service [label="One service\nits own socket, its own checks", class="accent"];
+    }
+
+    client -> bus [label="method call"];
+    bus -> logind [label="routed"];
+    logind -> bus [label="reply, signal"];
+    bus -> other [label="signal"];
+    tool -> service [label="JSON, NUL-ended"];
+    service -> tool [label="replies, with more"];
+}

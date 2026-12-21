@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Continuity objectives
+// (manual/src/foundations/availability/continuity-objectives.md): the four
+// terms of ISO 22300 on the timeline of one disruption.
+
+digraph "Where RPO, RTO, MBCO and MTPD lie on the timeline of a disruption" {
+    rankdir=LR;
+
+    copy [label="Last good copy\na recovery starts here", class="store"];
+    disruption [label="Disruption\nthe activity stops", class="refused"];
+    minimum [label="Minimum service\nthe MBCO, within the RTO", class="good"];
+    full [label="Full service\nback to normal", class="good"];
+    limit [label="Point of no return\nthe end of the MTPD", class="refused"];
+
+    copy -> disruption [label="RPO, data lost"];
+    disruption -> minimum [label="RTO"];
+    minimum -> full [label="capacity restored"];
+    disruption -> limit [label="MTPD"];
+}

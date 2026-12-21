@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Routing and gateways (manual/src/foundations/networking/routing.md): the
+// rules of policy routing tried in order, each asking a table of its own,
+// on a router with two internet lines.
+
+digraph "How rules choose a routing table on a router with two lines" {
+    packet [label="A packet to route\nits source, its mark, its interface"];
+
+    subgraph cluster_rules {
+        label="Rules in order";
+        labelloc=t;
+        labeljust=l;
+        local [label="local\nthe machine's own addresses"];
+        main [label="main\nthe networks, no default route"];
+        answer [label="By the line it came on\nanswers keep their line", class="check"];
+        first [label="First line's table\nwhile it is up"];
+        second [label="Second line's table\nwhen the first is gone"];
+    }
+
+    fibre [label="Fibre\ndefault route, metric 100", class="external"];
+    mobile [label="Mobile line\ndefault route, metric 200", class="external"];
+    {rank=same; fibre; mobile;}
+
+    packet -> local;
+    local -> main -> answer -> first -> second [label="no match"];
+    answer -> fibre [label="came by fibre"];
+    answer -> mobile [label="came by mobile"];
+    first -> fibre [label="up"];
+    second -> mobile [label="up"];
+}

@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Bonding and LACP (manual/src/foundations/networking/bonding.md): a host's
+// two cards bundled into one bond, both cables to one switch that bundles
+// its two ports the same way, agreed by LACP.
+
+digraph "How a bond makes two cards one interface towards a switch" {
+    subgraph cluster_host {
+        label="The host";
+        addresses [label="Addresses, VLANs, routes\nall on the bond"];
+        bond [label="Bond\none interface, one MAC address", class="accent"];
+        card1 [label="Card 1\na member"];
+        card2 [label="Card 2\na member"];
+    }
+
+    subgraph cluster_switch {
+        label="The switch";
+        port1 [label="Port 1"];
+        port2 [label="Port 2"];
+        lag [label="Port bundle\nthe same, seen from the switch"];
+    }
+
+    addresses -> bond [arrowhead=none];
+    bond -> card1 [arrowhead=none];
+    bond -> card2 [arrowhead=none];
+    card1 -> port1 [arrowhead=none, label="cable, LACP"];
+    card2 -> port2 [arrowhead=none, label="cable, LACP"];
+    port1 -> lag [arrowhead=none];
+    port2 -> lag [arrowhead=none];
+}

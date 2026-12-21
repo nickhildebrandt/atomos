@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Passphrases and key stretching
+// (manual/src/foundations/cryptography/passphrases.md): a passphrase
+// stretched by Argon2id into a key that opens a random key.
+
+digraph "How a passphrase is stretched into a key that opens a random key" {
+    passphrase [label="Passphrase\ntyped by a person"];
+
+    subgraph cluster_stored {
+        label="Stored in the clear, beside the result";
+        labelloc=t;
+        salt [label="Salt\n128 random bits", class="store"];
+        cost [label="Parameters\nm, t, p, held to a floor", class="store"];
+    }
+
+    stretch [label="Argon2id\nmemory and passes, about a second", class="accent"];
+    opening [label="Opening key\nnever stored"];
+    wrapped [label="Wrapped key\nrandom, sealed", class="store"];
+    open [label="Open the wrapped key", class="check"];
+    key [label="The random key\nopens the data", class="good"];
+    refused [label="Refused\nwrong passphrase", class="refused"];
+
+    passphrase -> stretch;
+    salt -> stretch;
+    cost -> stretch;
+    stretch -> opening;
+    opening -> open;
+    wrapped -> open;
+    open -> key [label="tag matches"];
+    open -> refused [label="does not"];
+}

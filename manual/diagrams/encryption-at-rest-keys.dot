@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Encryption at rest (manual/src/foundations/storage/encryption-at-rest.md):
+// ZFS's two keys, the wrapping key the operator supplies and the master key
+// that encrypts the data.
+
+digraph "How ZFS wraps the key that encrypts a dataset" {
+    source [label="Wrapping key\npassphrase, raw bytes or a credential", class="external"];
+    wrapped [label="Wrapped master key\nstored in the pool", class="store"];
+    master [label="Master key\nrandom, never shown", class="accent"];
+    blocks [label="Every block\nAES-256-GCM, a tag each", class="store"];
+    change [label="zfs change-key\nrewrites the wrapping only", class="check"];
+
+    source -> wrapped [label="unwraps"];
+    wrapped -> master;
+    master -> blocks [label="encrypts"];
+    change -> wrapped [label="rewrites"];
+}

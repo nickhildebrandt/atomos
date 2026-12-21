@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Disks, partitions and filesystems
+// (manual/src/foundations/storage/disks-and-filesystems.md): the layers
+// between the blocks of a disk and the files a program opens.
+
+digraph "How a disk's blocks become the files a program opens" {
+    program [label="A program\nopens /var/lib/app/data"];
+    tree [label="The one directory tree\nfilesystems mounted into it"];
+    fs [label="A filesystem\nsuperblock, inodes, directories", class="accent"];
+    partition [label="A partition\na range of blocks, a type GUID"];
+    gpt [label="The GUID Partition Table\na CRC32 over every entry", class="store"];
+    disk [label="The disk\nnumbered blocks, nothing else", class="store"];
+
+    program -> tree [label="a path"];
+    tree -> fs [label="its mount point"];
+    fs -> partition [label="blocks it owns"];
+    partition -> gpt [label="listed in"];
+    gpt -> disk [label="at both ends"];
+    partition -> disk [label="blocks"];
+}

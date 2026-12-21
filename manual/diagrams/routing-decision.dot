@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Routing and gateways (manual/src/foundations/networking/routing.md): how
+// a machine decides where a packet goes next, by the longest matching
+// prefix of its routing table.
+
+digraph "How a machine decides where a packet goes next" {
+    packet [label="A packet to send\nits destination address"];
+    lookup [label="Look up the routing table\nthe longest matching prefix wins", class="check accent"];
+    none [label="No route matches\ndropped, the sender told", class="refused"];
+    link [label="The route has no gateway\nthe destination is on the link"];
+    gateway [label="The route names a gateway\na router on the link"];
+    arp [label="Find the hardware address\nof the destination, by ARP"];
+    arpgw [label="Find the hardware address\nof the gateway, by ARP"];
+    sent [label="The frame leaves\nthe packet unchanged inside", class="good"];
+
+    packet -> lookup;
+    lookup -> none [label="no match"];
+    lookup -> link [label="on the link"];
+    lookup -> gateway [label="elsewhere"];
+    link -> arp;
+    gateway -> arpgw;
+    arp -> sent;
+    arpgw -> sent;
+}

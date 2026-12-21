@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Snapshots, send and receive
+// (manual/src/foundations/storage/snapshots-and-replication.md): a
+// snapshot keeps the blocks the live dataset has since replaced.
+
+digraph "How a snapshot keeps the blocks the live dataset replaced" {
+    snap [label="tank/db@monday\nthe tree as it stood", class="store"];
+    live [label="tank/db\nthe live dataset", class="accent"];
+
+    a [label="Block A\nborn before Monday"];
+    b [label="Block B\nborn before Monday"];
+    b2 [label="Block B, changed\nborn after Monday", class="good"];
+    c [label="Block C\nborn after Monday", class="good"];
+
+    snap -> a;
+    snap -> b;
+    live -> a [label="shared"];
+    live -> b2;
+    live -> c;
+}

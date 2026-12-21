@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Tunnels and WireGuard
+// (manual/src/foundations/networking/tunnels-and-wireguard.md): how the
+// allowed IPs choose the peer a packet is encrypted for, and check the
+// source of a packet that arrives.
+
+digraph "How WireGuard ties addresses to keys, going out and coming in" {
+    subgraph cluster_out {
+        label="Going out";
+        labelloc=t;
+        labeljust=l;
+        send [label="A packet to send\nits destination address"];
+        pick [label="Find the peer\nwhose allowed IPs hold it", class="check"];
+        encrypt [label="Encrypted for that peer\nsent to its endpoint", class="good"];
+        nopeer [label="No peer holds it\ndropped", class="refused"];
+    }
+
+    subgraph cluster_in {
+        label="Coming in";
+        labelloc=t;
+        labeljust=l;
+        arrive [label="A datagram arrives\nfrom some peer"];
+        decrypt [label="Decrypt with its key\nforged or changed: dropped", class="check"];
+        source [label="Check the inner source\nagainst the peer's allowed IPs", class="check"];
+        deliver [label="Delivered\nthe source proven", class="good"];
+        spoofed [label="Another source\ndropped", class="refused"];
+    }
+
+    send -> pick;
+    pick -> encrypt [label="found"];
+    pick -> nopeer [label="none"];
+    arrive -> decrypt -> source;
+    source -> deliver [label="yes"];
+    source -> spoofed [label="no"];
+}

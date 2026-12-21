@@ -9,6 +9,7 @@
 
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
+use std::path::{Component, Path};
 
 use serde::Deserialize;
 
@@ -43,6 +44,11 @@ pub(super) struct Entry {
     /// Written only as it is, even at the start of a sentence: `atomos`.
     #[serde(default)]
     pub(super) exact: bool,
+    /// The page that explains it from the ground up, by its path beneath
+    /// `src/`: `foundations/services/dhcp.md`. The glossary links the term
+    /// to it.
+    #[serde(default)]
+    pub(super) explained: Option<String>,
 }
 
 /// Why the terminology cannot be taken.
@@ -60,6 +66,12 @@ pub(super) enum Malformed {
     /// A word to avoid that is a term too, or that two terms both avoid.
     #[error("{0:?} is a word to avoid and a term, or one two terms avoid")]
     Contradictory(String),
+    /// The page said to explain a term is no page beneath `src/`.
+    #[error(
+        "{0:?} is explained by {1:?}, which is no page's path beneath src/: \
+         `<directory>/<page>.md`, without `..`"
+    )]
+    Unexplained(String, String),
 }
 
 /// The terminology, every term checked.
@@ -80,6 +92,9 @@ pub(super) fn read(text: &str) -> Result<Vec<Entry>, Malformed> {
         if definition.is_empty() || !definition.ends_with('.') {
             return Err(Malformed::Undefined(term.term.clone()));
         }
+        if let Some(page) = term.explained.as_deref().filter(|page| !is_page(page)) {
+            return Err(Malformed::Unexplained(term.term.clone(), page.to_owned()));
+        }
     }
     let mut avoided = BTreeSet::new();
     for word in terms.iter().flat_map(|term| &term.not) {
@@ -89,6 +104,20 @@ pub(super) fn read(text: &str) -> Result<Vec<Entry>, Malformed> {
     }
     Ok(terms)
 }
+
+/// Whether `path` names a page beneath `src/`: relative, every part a name,
+/// ending in `.md`.
+fn is_page(path: &str) -> bool {
+    let path = Path::new(path);
+    path.extension() == Some("md".as_ref())
+        && path
+            .components()
+            .all(|part| matches!(part, Component::Normal(_)))
+}
+
+/// Where the glossary is beneath `src/`, from which its links to the pages
+/// that explain a term begin.
+const FROM_GLOSSARY: &str = "../";
 
 /// What the glossary writes before the words the manual does not use for a
 /// term: mentioned, not used, and so the one text Vale's rules of words
@@ -102,7 +131,13 @@ pub(super) fn glossary(terms: &[Entry]) -> String {
     sorted.sort_by_key(|term| term.term.to_lowercase());
     let mut entries = String::from("\n");
     for term in sorted {
-        let _ = write!(entries, "{}\n: {}", term.term, term.definition.trim());
+        match &term.explained {
+            Some(page) => {
+                let _ = write!(entries, "[{}]({FROM_GLOSSARY}{page})", term.term);
+            }
+            None => entries.push_str(&term.term),
+        }
+        let _ = write!(entries, "\n: {}", term.definition.trim());
         if let Some(code) = &term.code {
             let _ = write!(entries, " Written `{code}`.");
         }
@@ -214,6 +249,7 @@ mod tests {
                 also: vec!["WAN".into()],
                 code: None,
                 exact: false,
+                explained: None,
             }
         );
         assert!(terms[1].exact);
@@ -252,6 +288,43 @@ mod tests {
              Written `reachable_from`.\n\nuplink\n: A network the machine reaches the internet \
              over. Also called WAN. Not: way out, WAN port.\n\n"
         );
+    }
+
+    #[test]
+    fn a_term_explained_is_linked_from_the_glossary_to_its_page() {
+        let terms = read(
+            "- term: lease\n  definition: An address lent.\n  explained: \
+             foundations/services/dhcp.md\n- term: atomos\n  definition: The tool.\n",
+        )
+        .expect("it reads");
+        assert_eq!(
+            terms[0].explained.as_deref(),
+            Some("foundations/services/dhcp.md")
+        );
+        assert_eq!(
+            glossary(&terms),
+            "\natomos\n: The tool.\n\n[lease](../foundations/services/dhcp.md)\n: An address \
+             lent.\n\n"
+        );
+    }
+
+    #[test]
+    fn a_term_explained_by_no_page_beneath_the_sources_is_refused() {
+        for page in [
+            "../docs/dhcp.md",
+            "/foundations/dhcp.md",
+            "./foundations/dhcp.md",
+            "foundations/dhcp.html",
+            "foundations/dhcp",
+        ] {
+            assert_eq!(
+                read(&format!(
+                    "- term: lease\n  definition: An address lent.\n  explained: \"{page}\"\n"
+                )),
+                Err(Malformed::Unexplained("lease".into(), page.into())),
+                "{page}"
+            );
+        }
     }
 
     #[test]

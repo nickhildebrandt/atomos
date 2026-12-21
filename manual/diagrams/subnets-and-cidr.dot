@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Subnets, prefixes and CIDR
+// (manual/src/foundations/networking/subnets-and-cidr.md): a /24 cut into
+// four /26 subnets by two more bits of prefix, and the addresses of one of
+// them.
+
+digraph "How a /24 is cut into four /26 subnets and what addresses one of them holds" {
+    whole [label="192.168.10.0/24\n256 addresses", class="accent"];
+
+    s0 [label="192.168.10.0/26\n.0 to .63"];
+    s1 [label="192.168.10.64/26\n.64 to .127"];
+    s2 [label="192.168.10.128/26\n.128 to .191"];
+    s3 [label="192.168.10.192/26\n.192 to .255"];
+
+    subgraph cluster_one {
+        label="The addresses of 192.168.10.64/26";
+        net [label="Network address\n.64, given to no interface"];
+        hosts [label="Interfaces\n.65 to .126, 62 places"];
+        bcast [label="Broadcast address\n.127, every interface at once"];
+    }
+
+    whole -> s0 [label="prefix + 2 bits"];
+    whole -> s1;
+    whole -> s2;
+    whole -> s3;
+    s1 -> net;
+    s1 -> hosts;
+    s1 -> bcast;
+}

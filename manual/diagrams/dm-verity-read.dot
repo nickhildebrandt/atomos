@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// dm-verity (manual/src/foundations/boot/dm-verity.md): how the kernel
+// checks a block as it is read.
+
+digraph "How the kernel checks a block as it is read" {
+    read [label="A program reads\na block of the system"];
+    hash [label="Hash the block\nwith the salt, SHA-256"];
+    compare [label="Matches its digest?\nin the hash block", class="check"];
+    parent [label="Hash block verified?\nup to the root, once", class="check"];
+    repair [label="Forward error correction\nif the table has parity", class="check"];
+    data [label="Data returned", class="good"];
+    error [label="I/O error\nno data returned", class="refused"];
+
+    read -> hash;
+    hash -> compare;
+    compare -> parent [label="yes"];
+    compare -> repair [label="no"];
+    repair -> hash [label="repaired"];
+    repair -> error [label="cannot"];
+    parent -> data [label="yes"];
+    parent -> error [label="no"];
+}

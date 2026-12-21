@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// DNSSEC (manual/src/foundations/services/dnssec.md): the chain of trust a
+// validating resolver follows from the root's key down to one answer.
+
+digraph "How a resolver follows the chain of signatures from the root's key to an answer" {
+    anchor [label="Trust anchor\nthe root's key, held in advance", class="store"];
+    rootkey [label="DNSKEY of the root\nin the root zone"];
+    orgds [label="DS of org\nin the root zone, a hash of org's key"];
+    orgkey [label="DNSKEY of org\nin the zone org"];
+    exds [label="DS of example.org\nin the zone org"];
+    exkey [label="DNSKEY of example.org\nin the zone example.org"];
+    answer [label="A of www.example.org\nwith its RRSIG", class="accent"];
+    secure [label="Secure\npassed on", class="good"];
+    bogus [label="Bogus\nSERVFAIL", class="refused"];
+
+    anchor -> rootkey [label="matches"];
+    rootkey -> orgds [label="signs"];
+    orgds -> orgkey [label="matches"];
+    orgkey -> exds [label="signs"];
+    exds -> exkey [label="matches"];
+    exkey -> answer [label="signs"];
+    answer -> secure [label="checks"];
+    answer -> bogus [label="does not"];
+}

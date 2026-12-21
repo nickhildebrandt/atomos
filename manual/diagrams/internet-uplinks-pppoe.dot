@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Internet uplinks (manual/src/foundations/networking/internet-uplinks.md):
+// how a router finds a PPPoE access concentrator, opens a session, logs in
+// and is given its address. A sequence diagram from the house template
+// (manual/STYLE.md, "Sequence diagrams").
+
+digraph "How a router opens a PPPoE session and is given its address" {
+    class="sequence";
+
+    router [label="Router\nthe customer's", class="accent"];
+    concentrator [label="Access concentrator\nthe provider's", class="external"];
+
+    edge [style=invis];
+    {rank=same; router -> concentrator;}
+    subgraph instants {
+        node [shape=point, class="instant"];
+        {rank=same; router_1 -> concentrator_1;}
+        {rank=same; router_2 -> concentrator_2;}
+        {rank=same; router_3 -> concentrator_3;}
+        {rank=same; router_4 -> concentrator_4;}
+        {rank=same; router_5 -> concentrator_5;}
+        {rank=same; router_6 -> concentrator_6;}
+        {rank=same; router_7 -> concentrator_7;}
+    }
+
+    edge [style=solid, class="lifeline", arrowhead=none, weight=100];
+    router -> router_1 -> router_2 -> router_3 -> router_4 -> router_5 -> router_6 -> router_7;
+    concentrator -> concentrator_1 -> concentrator_2 -> concentrator_3 -> concentrator_4 -> concentrator_5 -> concentrator_6 -> concentrator_7;
+
+    edge [class="", arrowhead=normal, weight=1];
+    router_1 -> concentrator_1 [label="PADI\nbroadcast, any concentrator?"];
+    concentrator_2 -> router_2 [label="PADO\nan offer", class="reply"];
+    router_3 -> concentrator_3 [label="PADR\nthe chosen one asked"];
+    concentrator_4 -> router_4 [label="PADS\na session identifier", class="reply"];
+    router_5 -> concentrator_5 [label="LCP\nthe link and its size agreed"];
+    router_6 -> concentrator_6 [label="PAP or CHAP\nthe account proved"];
+    concentrator_7 -> router_7 [label="IPCP\nthe address, the resolvers", class="reply"];
+}

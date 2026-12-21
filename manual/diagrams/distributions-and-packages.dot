@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Distributions and packages
+// (manual/src/foundations/linux/distributions-and-packages.md): how one
+// signature on InRelease and a chain of SHA-256 sums cover every package a
+// mirror serves.
+
+digraph "How one signed file and a chain of hashes cover every Debian package" {
+    keyring [label="Archive keys\nthe archive keyring, on every system", class="store"];
+
+    subgraph cluster_mirror {
+        label="Served by any mirror";
+        labelloc=t;
+        inrelease [label="InRelease\nindex hashes, date, a signature", class="accent"];
+        packages [label="Packages index\nversion, size, SHA-256 per package"];
+        deb [label="A .deb\ncontrol and data"];
+    }
+
+    sigcheck [label="Signature check\nby an archive key", class="check"];
+    hashcheck [label="Hash checks\neach file against the index that lists it", class="check"];
+    installed [label="Installed by dpkg", class="good"];
+    refused [label="Refused\none byte changed anywhere", class="refused"];
+
+    keyring -> sigcheck;
+    inrelease -> sigcheck;
+    sigcheck -> hashcheck [label="holds"];
+    packages -> hashcheck;
+    deb -> hashcheck;
+    hashcheck -> installed [label="all match"];
+    sigcheck -> refused [label="fails"];
+    hashcheck -> refused [label="a mismatch"];
+}

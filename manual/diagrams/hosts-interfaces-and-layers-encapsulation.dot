@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Hosts, interfaces and layers
+// (manual/src/foundations/networking/hosts-interfaces-and-layers.md): how
+// each layer puts its header in front of what the layer over it hands it,
+// and the receiver takes them off again in the reverse order.
+
+digraph "How each layer wraps the data of the layer over it on the way down and unwraps it on the way up" {
+    subgraph cluster_sender {
+        label="Sending host";
+        labelloc=t;
+        app_s [label="Applications\nthe program's data"];
+        transport_s [label="Transport\n+ TCP header: the two ports"];
+        internet_s [label="Internet\n+ IP header: the two hosts"];
+        link_s [label="Link\n+ frame header, checksum"];
+    }
+
+    subgraph cluster_receiver {
+        label="Receiving host";
+        labelloc=t;
+        link_r [label="Link\nchecks and removes the frame"];
+        internet_r [label="Internet\nreads the IP header"];
+        transport_r [label="Transport\nfinds the program by port"];
+        app_r [label="Applications\nthe same data"];
+    }
+
+    {rank=same; app_s; app_r;}
+    {rank=same; transport_s; transport_r;}
+    {rank=same; internet_s; internet_r;}
+    {rank=same; link_s; link_r;}
+
+    app_s -> transport_s -> internet_s -> link_s;
+    link_s -> link_r [label="signals on the link", class="accent"];
+    link_r -> internet_r -> transport_r -> app_r;
+}

@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Packet filtering and nftables
+// (manual/src/foundations/networking/packet-filtering.md): the five hooks
+// of netfilter a packet passes, for this machine, routed through it, or
+// sent by it.
+
+digraph "Where netfilter's hooks meet a packet on its way through Linux" {
+    wire_in [label="A packet arrives\non any interface", class="external"];
+    prerouting [label="prerouting\nevery packet that arrives", class="check"];
+    decide [label="Routing decision\nfor this machine, or onwards"];
+    input [label="input\naddressed to this machine", class="check accent"];
+    program [label="A program\non this machine"];
+    forward [label="forward\nrouted between networks", class="check accent"];
+    output [label="output\nsent by this machine", class="check"];
+    postrouting [label="postrouting\nevery packet that leaves", class="check"];
+    wire_out [label="The packet leaves\nby its interface", class="external"];
+
+    wire_in -> prerouting -> decide;
+    decide -> input [label="for this machine"];
+    decide -> forward [label="onwards"];
+    input -> program;
+    program -> output;
+    output -> postrouting;
+    forward -> postrouting;
+    postrouting -> wire_out;
+}

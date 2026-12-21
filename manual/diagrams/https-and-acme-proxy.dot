@@ -1,0 +1,24 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// HTTPS, reverse proxies and ACME
+// (manual/src/foundations/services/https-and-acme.md): a reverse proxy
+// ending TLS for several services and choosing one by the host name.
+
+digraph "How a reverse proxy ends TLS and passes each request to its service" {
+    browser [label="Browser\nasks for shop.example.org", class="external"];
+    proxy [label="Reverse proxy\nends TLS, chooses by name", class="accent"];
+    certs [label="Certificates\none per name, renewed by ACME", class="store"];
+    refused [label="Refused\nunknown name or malformed", class="refused"];
+
+    subgraph cluster_inside {
+        label="Not reachable from outside";
+        shop [label="Shop\nshop.example.org"];
+        wiki [label="Wiki\nwiki.example.org"];
+    }
+
+    browser -> proxy [label="TLS, port 443"];
+    certs -> proxy [label="shown"];
+    proxy -> shop [label="Host is shop"];
+    proxy -> wiki [label="Host is wiki"];
+    proxy -> refused [label="neither"];
+}

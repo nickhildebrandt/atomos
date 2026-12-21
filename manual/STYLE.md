@@ -56,6 +56,42 @@ A tutorial teaches by doing one thing from start to end and works every
 time; a how-to answers one task for someone who knows what they want; a
 reference is looked up and is complete; an explanation says why.
 
+## Foundations
+
+The Foundations teach the standards, protocols and principles atomos
+rests on, from the ground up, for a reader who knows none of them
+(decision 0087, Q-503). They say nothing of atomos beyond where it uses
+each. A chapter is an overview, `src/foundations/<chapter>/index.md`, that
+lists its pages with what each explains; every page beneath it is an
+explanation with one arc:
+
+1. **The opening paragraph**: the problem the technology solves, in a
+   sentence, then what the page explains. Where the page assumes others,
+   a sentence names them, each a link to it: "This page builds on
+   *Subnets, prefixes and CIDR*."
+2. **How it works**, in sections of its own, at whatever depth the subject
+   needs, with at least one diagram: a protocol's exchange as a sequence
+   diagram, a life cycle as states, a network as its topology.
+3. **Caveats**: what fails, misleads or is attacked, stated openly.
+4. **Where atomos uses it**: the chapters of atomos that use it, each
+   linked. A planned use says it is planned.
+5. **Specifications**: the standards, specifications, manual pages or
+   papers that define it, each linked by `https://`, with its title.
+6. **Related**: the neighbouring pages of the Foundations.
+
+The last four are the page's last sections, in that order, and the build
+refuses a page of the Foundations without its diagram, without them, with
+no specification linked by `https://`, with no page outside the
+Foundations linked under *Where atomos uses it*, or with a heading that
+speaks of atomos anywhere else. A deeper heading groups what its section
+holds -- specifications by their publisher, `### IETF` -- and its links
+count in that section. A work is cited in a list as a link and then its
+title in italics, as its publisher writes it: `- [RFC 2131](https://...),
+*Dynamic Host Configuration Protocol*`. Vale leaves such a title as it is
+and reads everything else. A term a page introduces
+goes into `terminology.yaml` with `explained:`, the page's path beneath
+`src/`, and the glossary links the term to the page.
+
 ## Examples
 
 A page shows no configuration of its own. Every configuration is a whole

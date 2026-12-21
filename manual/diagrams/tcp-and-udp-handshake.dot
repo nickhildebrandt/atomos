@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// TCP, UDP and ports (manual/src/foundations/networking/tcp-and-udp.md):
+// TCP's three-way handshake, the data that follows, and the close. A
+// sequence diagram from the house template (manual/STYLE.md, "Sequence
+// diagrams").
+
+digraph "How TCP opens a connection, carries data and closes it" {
+    class="sequence";
+
+    client [label="Client\nan ephemeral port"];
+    server [label="Server\nlistening, port 443", class="accent"];
+
+    edge [style=invis];
+    {rank=same; client -> server;}
+    subgraph instants {
+        node [shape=point, class="instant"];
+        {rank=same; client_1 -> server_1;}
+        {rank=same; client_2 -> server_2;}
+        {rank=same; client_3 -> server_3;}
+        {rank=same; client_4 -> server_4;}
+        {rank=same; client_5 -> server_5;}
+        {rank=same; client_6 -> server_6;}
+        {rank=same; client_7 -> server_7;}
+    }
+
+    edge [style=solid, class="lifeline", arrowhead=none, weight=100];
+    client -> client_1 -> client_2 -> client_3 -> client_4 -> client_5 -> client_6 -> client_7;
+    server -> server_1 -> server_2 -> server_3 -> server_4 -> server_5 -> server_6 -> server_7;
+
+    edge [class="", arrowhead=normal, weight=1];
+    client_1 -> server_1 [label="SYN\nthe client's random number, its options"];
+    server_2 -> client_2 [label="SYN-ACK\nthe server's number, the client's acknowledged", class="reply"];
+    client_3 -> server_3 [label="ACK\nthe connection is open"];
+    client_4 -> server_4 [label="data\nbytes numbered in sequence"];
+    server_5 -> client_5 [label="ACK, data\nwhat arrived, and the answer", class="reply"];
+    client_6 -> server_6 [label="FIN\nthe client has finished"];
+    server_7 -> client_7 [label="FIN, ACK\nthe server too", class="reply"];
+}

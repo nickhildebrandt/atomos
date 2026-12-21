@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Internet uplinks (manual/src/foundations/networking/internet-uplinks.md):
+// how DS-Lite carries a customer's IPv4 inside IPv6 to the provider, which
+// translates it for many customers at once.
+
+digraph "How DS-Lite carries IPv4 over a provider's IPv6 network" {
+    host [label="A device\nprivate IPv4 address"];
+
+    subgraph cluster_customer {
+        label="At the customer";
+        labelloc=t;
+        labeljust=l;
+        b4 [label="B4 in the router\nputs IPv4 inside IPv6", class="accent"];
+    }
+
+    subgraph cluster_provider {
+        label="At the provider";
+        labelloc=t;
+        labeljust=l;
+        ipv6 [label="Access network\nIPv6 only"];
+        aftr [label="AFTR\ntakes IPv4 out, translates", class="check"];
+    }
+
+    internet [label="IPv4 internet\nsees a shared public address", class="external"];
+    outside [label="A client outside\nopens an IPv4 connection", class="external"];
+    {rank=same; internet; outside;}
+
+    host -> b4 [label="IPv4"];
+    b4 -> ipv6 [label="IPv4 in IPv6"];
+    ipv6 -> aftr;
+    aftr -> internet [label="IPv4, translated"];
+    outside -> aftr [label="no mapping, dropped", class="refused"];
+}

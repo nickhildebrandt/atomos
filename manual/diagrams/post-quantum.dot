@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Post-quantum cryptography
+// (manual/src/foundations/cryptography/post-quantum.md): the hybrid key
+// exchange X25519MLKEM768, secure while either part holds.
+
+digraph "How a hybrid key exchange stays secure while either part holds" {
+    subgraph cluster_hello {
+        label="One handshake";
+        labelloc=t;
+        labeljust=l;
+        classical [label="X25519\nclassical, studied for decades"];
+        lattice [label="ML-KEM-768\npost-quantum, FIPS 203"];
+        secret1 [label="Shared secret 1\n32 bytes"];
+        secret2 [label="Shared secret 2\n32 bytes"];
+    }
+
+    joined [label="Both secrets joined\nthen the key derivation", class="accent"];
+    keys [label="Session keys\nsafe if either part holds", class="good"];
+    quantum [label="A quantum computer\nbreaks X25519", class="refused"];
+    flaw [label="A flaw in ML-KEM\nbreaks ML-KEM", class="refused"];
+
+    classical -> secret1;
+    lattice -> secret2;
+    secret1 -> joined;
+    secret2 -> joined;
+    joined -> keys;
+    quantum -> classical [label="defeats"];
+    flaw -> lattice [label="defeats"];
+}

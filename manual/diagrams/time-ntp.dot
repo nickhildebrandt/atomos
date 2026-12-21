@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Time, NTP and NTS (manual/src/foundations/services/time.md): the four
+// timestamps of one NTP exchange, from which the client computes the round
+// trip and the offset of its clock. A sequence diagram from the house
+// template (manual/STYLE.md, "Sequence diagrams").
+
+digraph "How one NTP exchange yields four timestamps" {
+    class="sequence";
+
+    client [label="Client\nits own clock"];
+    server [label="Time server\na clock it trusts", class="accent"];
+
+    edge [style=invis];
+    {rank=same; client -> server;}
+    subgraph instants {
+        node [shape=point, class="instant"];
+        {rank=same; client_1 -> server_1;}
+        {rank=same; client_2 -> server_2;}
+    }
+
+    edge [style=solid, class="lifeline", arrowhead=none, weight=100];
+    client -> client_1 -> client_2;
+    server -> server_1 -> server_2;
+
+    edge [class="", arrowhead=normal, weight=1];
+    client_1 -> server_1 [label="question\nsent at t1, received at t2"];
+    server_2 -> client_2 [label="answer with t1, t2, t3\nsent at t3, received at t4", class="reply"];
+}

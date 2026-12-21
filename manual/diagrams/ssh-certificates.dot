@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// SSH and its keys (manual/src/foundations/services/ssh.md): one
+// certificate authority signs hosts' and users' keys, and each side trusts
+// the other by one line naming the authority.
+
+digraph "How one SSH certificate authority replaces lists of keys" {
+    ca [label="SSH certificate authority\nsigns keys, nothing else", class="accent store"];
+    hostcert [label="Host certificate\nthe host's key, its names, valid until"];
+    usercert [label="User certificate\nthe user's key, principals, hours"];
+    server [label="SSH server\nTrustedUserCAKeys names the CA"];
+    client [label="SSH client\n@cert-authority names the CA"];
+
+    ca -> hostcert [label="signs"];
+    ca -> usercert [label="signs"];
+    hostcert -> server [label="installed on"];
+    usercert -> client [label="held by"];
+    client -> server [label="both shown"];
+}

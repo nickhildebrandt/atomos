@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Synchronous and asynchronous replication
+// (manual/src/foundations/availability/replication.md): a write confirmed
+// only once a replica holds it. A sequence diagram from the house template
+// (manual/STYLE.md, "Sequence diagrams").
+
+digraph "How a synchronous write waits for the replica before it is done" {
+    class="sequence";
+
+    client [label="Client\nwrites", class="external"];
+    primary [label="Primary\norders every write", class="accent"];
+    replica [label="Replica\nanother failure domain", class="store"];
+
+    edge [style=invis];
+    {rank=same; client -> primary -> replica;}
+    subgraph instants {
+        node [shape=point, class="instant"];
+        {rank=same; client_1 -> primary_1 -> replica_1;}
+        {rank=same; client_2 -> primary_2 -> replica_2;}
+        {rank=same; client_3 -> primary_3 -> replica_3;}
+        {rank=same; client_4 -> primary_4 -> replica_4;}
+    }
+
+    edge [style=solid, class="lifeline", arrowhead=none, weight=100];
+    client -> client_1 -> client_2 -> client_3 -> client_4;
+    primary -> primary_1 -> primary_2 -> primary_3 -> primary_4;
+    replica -> replica_1 -> replica_2 -> replica_3 -> replica_4;
+
+    edge [class="", arrowhead=normal, weight=1];
+    client_1 -> primary_1 [label="write"];
+    primary_2 -> replica_2 [label="the change\nwritten to its log first"];
+    replica_3 -> primary_3 [label="held durably", class="reply"];
+    primary_4 -> client_4 [label="done\none round trip later", class="reply"];
+}

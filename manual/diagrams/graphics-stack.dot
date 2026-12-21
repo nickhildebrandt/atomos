@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Graphics and Wayland (manual/src/foundations/linux/graphics-and-wayland.md):
+// clients hand the compositor buffers, the compositor composes them for
+// KMS, and input reaches only the focused window.
+
+digraph "How Wayland clients, the compositor and the kernel share the screen" {
+    subgraph cluster_clients {
+        label="Clients, each its own windows only";
+        labelloc=t;
+        browser [label="A browser\ndraws with Mesa"];
+        editor [label="An editor\ndraws into shared memory"];
+    }
+
+    compositor [label="The compositor\ncomposes, routes input", class="accent"];
+    logind [label="logind\nhands over the devices", class="check"];
+
+    subgraph cluster_kernel {
+        label="The kernel";
+        labelloc=t;
+        kms [label="DRM and KMS\nplanes, CRTC, connector"];
+        input [label="Input devices\nkeyboard, pointer"];
+    }
+
+    screen [label="The screen", class="external"];
+
+    browser -> compositor [label="buffer, commit"];
+    editor -> compositor [label="buffer, commit"];
+    compositor -> editor [label="keys, focused only"];
+    logind -> compositor [label="open devices"];
+    compositor -> kms [label="atomic commit"];
+    input -> compositor [label="events"];
+    kms -> screen;
+}

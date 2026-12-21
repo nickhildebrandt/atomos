@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Quorum, consensus and split brain
+// (manual/src/foundations/availability/quorum-and-consensus.md): the three
+// roles of a Raft server and what moves it between them.
+
+digraph "How a Raft server moves between follower, candidate and leader" {
+    follower [label="Follower\nanswers the leader, votes"];
+    candidate [label="Candidate\nnew term, asks for votes", class="check"];
+    leader [label="Leader\nappends and replicates", class="accent"];
+
+    follower -> candidate [label="election timeout"];
+    candidate -> leader [label="majority of votes"];
+    candidate -> candidate [label="split vote"];
+    candidate -> follower [label="a leader appears"];
+    leader -> follower [label="higher term seen"];
+}

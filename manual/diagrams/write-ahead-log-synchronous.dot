@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// PostgreSQL and the write-ahead log
+// (manual/src/foundations/services/postgresql.md): a commit with
+// synchronous_commit on, answered only once a standby has flushed the log.
+// A sequence diagram from the house template (manual/STYLE.md, "Sequence
+// diagrams").
+
+digraph "How a synchronous commit waits for a standby to flush the log" {
+    class="sequence";
+
+    client [label="Client\na service"];
+    primary [label="Primary\ntakes the writes", class="accent"];
+    standby [label="Standby\non another server"];
+
+    edge [style=invis];
+    {rank=same; client -> primary -> standby;}
+    subgraph instants {
+        node [shape=point, class="instant"];
+        {rank=same; client_1 -> primary_1 -> standby_1;}
+        {rank=same; client_2 -> primary_2 -> standby_2;}
+        {rank=same; client_3 -> primary_3 -> standby_3;}
+        {rank=same; client_4 -> primary_4 -> standby_4;}
+    }
+
+    edge [style=solid, class="lifeline", arrowhead=none, weight=100];
+    client -> client_1 -> client_2 -> client_3 -> client_4;
+    primary -> primary_1 -> primary_2 -> primary_3 -> primary_4;
+    standby -> standby_1 -> standby_2 -> standby_3 -> standby_4;
+
+    edge [class="", arrowhead=normal, weight=1];
+    client_1 -> primary_1 [label="COMMIT"];
+    primary_2 -> standby_2 [label="WAL records\nflushed on both"];
+    standby_3 -> primary_3 [label="flushed up to the LSN", class="reply"];
+    primary_4 -> client_4 [label="committed", class="reply"];
+}

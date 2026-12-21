@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// PostgreSQL and the write-ahead log
+// (manual/src/foundations/services/postgresql.md): a change goes to the log
+// and is flushed before its commit is answered; the data files follow at a
+// checkpoint; the same log feeds recovery, the archive and the standbys.
+
+digraph "How a change reaches the write-ahead log before its commit is answered" {
+    txn [label="A transaction commits\nits changes as WAL records"];
+    flush [label="The log flushed\nto stable storage", class="accent"];
+    answered [label="Commit answered\nthe change is durable", class="good"];
+    pages [label="Changed pages in memory\nwritten at a checkpoint"];
+    files [label="Data files\nwith their checksums", class="store"];
+    archive [label="WAL archive\nfor point-in-time recovery", class="store"];
+    standby [label="Standby\nreplays the log"];
+    recovery [label="After a crash\nreplay from the checkpoint"];
+
+    txn -> flush [label="first"];
+    flush -> answered [label="then"];
+    txn -> pages [label="also"];
+    pages -> files [label="later"];
+    flush -> archive [label="each segment"];
+    flush -> standby [label="streamed"];
+    flush -> recovery [label="read by"];
+}

@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Certificates and TLS
+// (manual/src/foundations/cryptography/certificates-and-tls.md): a chain
+// of certificates from a server's leaf to a root in the trust store.
+
+digraph "How a verifier checks a certificate chain up to a root it trusts" {
+    rankdir=BT;
+
+    leaf [label="Server certificate\nwww.example.org, 90 days", class="accent"];
+    intermediate [label="Intermediate CA\nmay issue, one level"];
+    root [label="Root CA\nself-signed", class="store"];
+    store [label="Trust store\non the verifier", class="store good"];
+    name [label="The name wanted\ngiven by the client", class="check"];
+
+    leaf -> intermediate [label="signed by, checked"];
+    intermediate -> root [label="signed by, checked"];
+    root -> store [label="found in"];
+    name -> leaf [label="among its names"];
+}

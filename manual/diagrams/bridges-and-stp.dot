@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Bridges and the spanning tree
+// (manual/src/foundations/networking/bridges-and-stp.md): three switches
+// joined in a ring, the root elected, and the one link that would close a
+// loop blocked until another fails.
+
+digraph "How the spanning tree turns a ring of switches into a tree by blocking one link" {
+    root [label="Switch A, the root bridge\nlowest bridge identifier", class="accent"];
+    b [label="Switch B\nroot port towards A"];
+    c [label="Switch C\nroot port towards A"];
+    hostb [label="Hosts\non edge ports, forwarding at once"];
+    hostc [label="Hosts\non edge ports, forwarding at once"];
+
+    {rank=same; b; c;}
+
+    root -> b [arrowhead=none, label="forwarding"];
+    root -> c [arrowhead=none, label="forwarding"];
+    b -> c [arrowhead=none, label="blocked at C", class="refused"];
+    b -> hostb [arrowhead=none];
+    c -> hostc [arrowhead=none];
+}

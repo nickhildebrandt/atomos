@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Authenticated encryption
+// (manual/src/foundations/cryptography/authenticated-encryption.md): what
+// an authenticated cipher seals, and how opening refuses any change.
+
+digraph "How an authenticated cipher seals a message and refuses any change" {
+    subgraph cluster_seal {
+        label="Sealing";
+        labelloc=t;
+        key [label="Key\nsecret, shared", class="store"];
+        nonce [label="Nonce\nnever twice under one key"];
+        plaintext [label="Plaintext\nthe message"];
+        data [label="Associated data\nauthenticated, not encrypted"];
+        seal [label="Seal\nencrypt, then compute the tag", class="accent"];
+    }
+
+    sent [label="Ciphertext and tag\nsent or stored, with the nonce"];
+
+    subgraph cluster_open {
+        label="Opening";
+        open [label="Open\nrecompute the tag first", class="check"];
+        clear [label="Plaintext\nonly if the tag matches", class="good"];
+        refused [label="Refused\nnothing decrypted is handed out", class="refused"];
+    }
+
+    key -> seal;
+    nonce -> seal;
+    plaintext -> seal;
+    data -> seal;
+    seal -> sent;
+    sent -> open;
+    open -> clear [label="tag matches"];
+    open -> refused [label="any bit changed"];
+}

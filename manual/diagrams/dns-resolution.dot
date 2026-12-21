@@ -1,0 +1,24 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// DNS: names, resolvers and zones (manual/src/foundations/services/dns.md):
+// a recursive resolver following the referrals down the tree, then
+// remembering the answer.
+
+digraph "How a recursive resolver finds an answer by following referrals" {
+    stub [label="Stub resolver\nin the client's system", class="external"];
+    resolver [label="Recursive resolver\nasks, follows, caches", class="accent"];
+    root [label="Root server\nknows who runs org"];
+    tld [label="Server of org\nknows who runs example.org"];
+    auth [label="Server of example.org\nauthoritative"];
+    cache [label="Cache\nkept for the TTL", class="store"];
+
+    stub -> resolver [label="1 www.example.org?"];
+    resolver -> root [label="2 ask"];
+    root -> resolver [label="3 refer to org"];
+    resolver -> tld [label="4 ask"];
+    tld -> resolver [label="5 refer onwards"];
+    resolver -> auth [label="6 ask"];
+    auth -> resolver [label="7 the answer"];
+    resolver -> cache [label="8 kept"];
+    resolver -> stub [label="9 the answer"];
+}

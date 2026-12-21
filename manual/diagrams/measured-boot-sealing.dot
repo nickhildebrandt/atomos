@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// TPM 2.0 and measured boot (manual/src/foundations/boot/tpm.md): a secret
+// sealed to a policy, and the checks the TPM makes before it unseals it.
+
+digraph "How the TPM decides whether to unseal a secret" {
+    request [label="Unseal asked\nin a policy session"];
+    pcrs [label="PolicyPCR\ndo the PCRs hold the values?", class="check"];
+    signed [label="PolicyAuthorize\nis that policy signed by the key?", class="check"];
+    pin [label="PolicyAuthValue\nis the PIN right, if asked?", class="check"];
+    lockout [label="Lockout counter\none more failure counted", class="refused"];
+    released [label="Secret released\nonly to this session", class="good"];
+    kept [label="Secret kept\nnothing released", class="refused"];
+
+    request -> pcrs;
+    pcrs -> signed [label="hold"];
+    pcrs -> kept [label="differ"];
+    signed -> pin [label="signed"];
+    signed -> kept [label="not signed"];
+    pin -> released [label="right"];
+    pin -> lockout [label="wrong"];
+    lockout -> kept;
+}

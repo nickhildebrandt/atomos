@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// VLANs, tags and trunks (manual/src/foundations/networking/vlans.md): one
+// switch carrying two VLANs, its hosts on untagged ports and a router on a
+// tagged trunk with one interface per VLAN.
+
+digraph "How one switch carries two VLANs to a router over one tagged trunk" {
+    subgraph cluster_router {
+        label="Router on the trunk";
+        r10 [label="Interface for VLAN 10\n192.168.10.1/24"];
+        r20 [label="Interface for VLAN 20\n192.168.20.1/24"];
+        firewall [label="Firewall\ndecides what crosses", class="check"];
+    }
+
+    switch [label="VLAN-aware switch\nforwards each frame within its VLAN", class="accent"];
+
+    office [label="Office laptop\nuntagged port, VLAN 10"];
+    printer [label="Printer\nuntagged port, VLAN 10"];
+    guest [label="Guest phone\nuntagged port, VLAN 20"];
+
+    office -> switch [arrowhead=none, label="untagged"];
+    printer -> switch [arrowhead=none, label="untagged"];
+    guest -> switch [arrowhead=none, label="untagged"];
+    switch -> r10 [arrowhead=none, label="trunk, tag 10"];
+    switch -> r20 [arrowhead=none, label="trunk, tag 20"];
+    r10 -> firewall [dir=both];
+    r20 -> firewall [dir=both];
+}

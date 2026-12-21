@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// SSH and its keys (manual/src/foundations/services/ssh.md): the transport
+// layer's handshake and the user's authentication after it. A sequence
+// diagram from the house template (manual/STYLE.md, "Sequence diagrams").
+
+digraph "How an SSH client and server agree on keys and the user proves who they are" {
+    class="sequence";
+
+    client [label="SSH client\nknows the host key or its CA"];
+    server [label="SSH server\nholds the host key", class="accent"];
+
+    edge [style=invis];
+    {rank=same; client -> server;}
+    subgraph instants {
+        node [shape=point, class="instant"];
+        {rank=same; client_1 -> server_1;}
+        {rank=same; client_2 -> server_2;}
+        {rank=same; client_3 -> server_3;}
+        {rank=same; client_4 -> server_4;}
+        {rank=same; client_5 -> server_5;}
+        {rank=same; client_6 -> server_6;}
+    }
+
+    edge [style=solid, class="lifeline", arrowhead=none, weight=100];
+    client -> client_1 -> client_2 -> client_3 -> client_4 -> client_5 -> client_6;
+    server -> server_1 -> server_2 -> server_3 -> server_4 -> server_5 -> server_6;
+
+    edge [class="", arrowhead=normal, weight=1];
+    client_1 -> server_1 [label="version, KEXINIT\nthe algorithms it supports"];
+    server_2 -> client_2 [label="version, KEXINIT", class="reply"];
+    client_3 -> server_3 [label="its ephemeral public value"];
+    server_4 -> client_4 [label="its value, the host key\na signature over the exchange", class="reply"];
+    client_5 -> server_5 [label="NEWKEYS, then encrypted\nthe user's signature"];
+    server_6 -> client_6 [label="accepted\nchannels may open", class="reply"];
+}

@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Availability and failure domains
+// (manual/src/foundations/availability/availability-and-failure-domains.md):
+// failure domains nest, and a copy protects only against a failure of the
+// domain it sits outside of.
+
+digraph "Where three copies of a service sit, and which failure each survives" {
+    subgraph cluster_site_one {
+        label="Site one\nbuilding, uplinks, people";
+        subgraph cluster_rack_a {
+            label="Rack A\npower feed, switch";
+            one [label="Copy one\nserver 1, the copy that serves", class="accent"];
+            mirror [label="Disk mirror\nin server 1"];
+        }
+        subgraph cluster_rack_b {
+            label="Rack B\nanother power feed";
+            two [label="Copy two\nserver 2"];
+        }
+    }
+
+    subgraph cluster_site_two {
+        label="Site two\nanother building";
+        three [label="Copy three\nserver 3"];
+    }
+
+    one -> mirror [label="survives a disk"];
+    one -> two [label="survives a rack"];
+    one -> three [label="survives a site"];
+}

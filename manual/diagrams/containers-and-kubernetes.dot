@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Containers and Kubernetes
+// (manual/src/foundations/availability/containers-and-kubernetes.md): the
+// control loop by which Kubernetes keeps what is declared running.
+
+digraph "How Kubernetes turns a declared state into running containers" {
+    declared [label="Declared state\nthree replicas of an image", class="external"];
+
+    subgraph cluster_control {
+        label="Control plane";
+        api [label="API server\nevery object, validated"];
+        etcd [label="etcd\nreplicated by Raft", class="store"];
+        controllers [label="Controllers\ncompare declared and observed", class="check accent"];
+        scheduler [label="Scheduler\npicks a node"];
+    }
+
+    subgraph cluster_node {
+        label="Each node";
+        kubelet [label="kubelet\nstarts and probes pods"];
+        pods [label="Pods\ncontainers on the node", class="good"];
+    }
+
+    declared -> api [label="written"];
+    api -> etcd [label="stored"];
+    controllers -> api [label="watch and correct"];
+    scheduler -> api [label="assigns"];
+    api -> kubelet [label="pods for this node"];
+    kubelet -> pods [label="runs"];
+    kubelet -> api [label="status"];
+}

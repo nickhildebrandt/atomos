@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// IPv4 and IPv6 addresses
+// (manual/src/foundations/networking/ip-addresses.md): how an address of
+// either version splits into the network part, which routers forward by,
+// and the host part, which names the interface on that network.
+
+digraph "How an IPv4 and an IPv6 address split into a network part and a host part" {
+    subgraph cluster_v4 {
+        label="IPv4, 32 bits";
+        labelloc=t;
+        v4 [label="192.168.10.5/24\nprefix length 24", class="accent"];
+        v4net [label="Network part, 24 bits\n192.168.10, what routers forward by"];
+        v4host [label="Host part, 8 bits\n5, the interface on it"];
+    }
+
+    subgraph cluster_v6 {
+        label="IPv6, 128 bits";
+        labelloc=t;
+        v6 [label="2001:db8:0:10::5/64\nprefix length 64", class="accent"];
+        v6net [label="Network prefix, 64 bits\n2001:db8:0:10, what routers forward by"];
+        v6host [label="Interface identifier, 64 bits\n::5, the interface on it"];
+    }
+
+    v4 -> v4net;
+    v4 -> v4host;
+    v6 -> v6net;
+    v6 -> v6host;
+}

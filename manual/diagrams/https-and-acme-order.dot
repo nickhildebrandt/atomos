@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// HTTPS, reverse proxies and ACME
+// (manual/src/foundations/services/https-and-acme.md): one ACME order with
+// the http-01 challenge, from the order to the certificate. A sequence
+// diagram from the house template (manual/STYLE.md, "Sequence diagrams").
+
+digraph "How an ACME client proves control of a name and obtains a certificate" {
+    class="sequence";
+
+    client [label="ACME client\non the web server, holds the account key"];
+    server [label="ACME server\nof the certificate authority", class="accent"];
+
+    edge [style=invis];
+    {rank=same; client -> server;}
+    subgraph instants {
+        node [shape=point, class="instant"];
+        {rank=same; client_1 -> server_1;}
+        {rank=same; client_2 -> server_2;}
+        {rank=same; client_3 -> server_3;}
+        {rank=same; client_4 -> server_4;}
+        {rank=same; client_5 -> server_5;}
+        {rank=same; client_6 -> server_6;}
+        {rank=same; client_7 -> server_7;}
+    }
+
+    edge [style=solid, class="lifeline", arrowhead=none, weight=100];
+    client -> client_1 -> client_2 -> client_3 -> client_4 -> client_5 -> client_6 -> client_7;
+    server -> server_1 -> server_2 -> server_3 -> server_4 -> server_5 -> server_6 -> server_7;
+
+    edge [class="", arrowhead=normal, weight=1];
+    client_1 -> server_1 [label="new order\nthe names, signed"];
+    server_2 -> client_2 [label="a challenge per name\na token", class="reply"];
+    client_3 -> server_3 [label="ready\nthe token is served"];
+    server_4 -> client_4 [label="GET the token\nover port 80, from several places"];
+    server_5 -> client_5 [label="the name is valid", class="reply"];
+    client_6 -> server_6 [label="finalise\nthe CSR with the public key"];
+    server_7 -> client_7 [label="the certificate", class="reply"];
+}

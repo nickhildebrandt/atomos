@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Quorum, consensus and split brain
+// (manual/src/foundations/availability/quorum-and-consensus.md): a cluster
+// of five split by the network, where only the side with a majority carries
+// on.
+
+digraph "How a cluster of five split by the network keeps one side writing" {
+    subgraph cluster_majority {
+        label="Three of five: a majority, carries on";
+        labelloc=t;
+        a [label="Server A\nleader", class="good accent"];
+        b [label="Server B", class="good"];
+        c [label="Server C", class="good"];
+    }
+
+    subgraph cluster_minority {
+        label="Two of five: no majority, stops writing";
+        labelloc=t;
+        d [label="Server D", class="refused"];
+        e [label="Server E\nthe old leader", class="refused"];
+    }
+
+    a -> b [label="replicates"];
+    a -> c [label="replicates"];
+    e -> d [label="no quorum"];
+}

@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// A/B updates and boot counting (manual/src/foundations/boot/ab-updates.md):
+// how a boot entry's counter of tries decides between the new version and
+// the one before it.
+
+digraph "How a counter of tries decides between the new version and the old" {
+    fresh [label="New entry\n+3-0, three tries left"];
+    choose [label="Boot loader renames it\none try fewer, then starts it"];
+    complete [label="boot-complete.target?\nevery check passed", class="check"];
+    good [label="Counter taken off\nthe version is good", class="good accent"];
+    left [label="Tries left?\nafter a restart", class="check"];
+    bad [label="Entry is bad\nsorted last", class="refused"];
+    previous [label="Previous version starts\nunchanged in its slot", class="good"];
+
+    fresh -> choose;
+    choose -> complete [label="starts"];
+    complete -> good [label="yes"];
+    complete -> left [label="no or hangs"];
+    left -> choose [label="yes"];
+    left -> bad [label="none"];
+    bad -> previous;
+}

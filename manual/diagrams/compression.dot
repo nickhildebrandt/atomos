@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Compression and memory (manual/src/foundations/storage/compression.md):
+// the two steps of a modern lossless compressor, and what each compressor
+// takes of them.
+
+digraph "How a modern compressor makes data smaller in two steps" {
+    input [label="Input\nbytes that repeat"];
+    lz [label="Match finding, LZ77\nrepeats become references", class="accent"];
+    entropy [label="Entropy coding\nfrequent symbols, short codes"];
+    out [label="Compressed block\nexactly reversible", class="store"];
+    raw [label="Stored as it is\nnothing to remove", class="check"];
+
+    input -> lz;
+    lz -> entropy [label="zstd"];
+    lz -> out [label="LZ4"];
+    entropy -> out;
+    input -> raw [label="incompressible"];
+}

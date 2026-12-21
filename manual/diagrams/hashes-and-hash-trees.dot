@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Hashes and hash trees
+// (manual/src/foundations/cryptography/hashes-and-hash-trees.md): a hash
+// tree over four blocks, and the path that checks block 3 alone.
+
+digraph "How a hash tree checks one block against the root alone" {
+    rankdir=BT;
+
+    root [label="Root hash\ntrusted, signed", class="good accent"];
+
+    h12 [label="Hash of 1 and 2\nthe sibling, read"];
+    h34 [label="Hash of 3 and 4\ncomputed", class="check"];
+
+    h1 [label="Hash 1"];
+    h2 [label="Hash 2"];
+    h3 [label="Hash 3\ncomputed", class="check"];
+    h4 [label="Hash 4\nthe sibling, read"];
+
+    b1 [label="Block 1", class="store"];
+    b2 [label="Block 2", class="store"];
+    b3 [label="Block 3\nthe block read", class="store accent"];
+    b4 [label="Block 4", class="store"];
+
+    b1 -> h1;
+    b2 -> h2;
+    b3 -> h3 [label="hashed"];
+    b4 -> h4;
+    h1 -> h12;
+    h2 -> h12;
+    h3 -> h34 [label="with hash 4"];
+    h4 -> h34;
+    h12 -> root;
+    h34 -> root [label="must match"];
+}

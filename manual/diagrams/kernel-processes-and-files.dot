@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// The kernel, processes and files
+// (manual/src/foundations/linux/kernel-processes-and-files.md): programs in
+// user space ask the kernel for everything by system calls, and the kernel
+// alone reaches the hardware.
+
+digraph "How programs in user space reach the hardware only through the kernel" {
+    subgraph cluster_user {
+        label="User space, user mode";
+        labelloc=t;
+        shell [label="A shell\nprocess 812, your user"];
+        server [label="A web server\nprocess 455, a service user"];
+        libc [label="The C library\nwraps each system call"];
+    }
+
+    subgraph cluster_kernel {
+        label="The kernel, kernel mode";
+        labelloc=t;
+        calls [label="System call entry\nchecks every request", class="check accent"];
+        sched [label="Scheduler and memory\nprocessors, page tables"];
+        vfs [label="Files and file systems\none tree from /"];
+        net [label="Network stack\nsockets, routes"];
+        drivers [label="Drivers\none per kind of device"];
+    }
+
+    hw [label="Hardware\nprocessors, memory, disks, network cards", class="external"];
+
+    shell -> libc;
+    server -> libc;
+    libc -> calls [label="syscall"];
+    calls -> sched;
+    calls -> vfs;
+    calls -> net;
+    vfs -> drivers;
+    net -> drivers;
+    sched -> hw;
+    drivers -> hw;
+}
