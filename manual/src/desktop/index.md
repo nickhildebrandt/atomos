@@ -22,6 +22,19 @@ This part has a page for each app:
 | [Archive Manager](archive-manager.md) | Opens, makes and extracts archives such as ZIP and tar files |
 | [Text Editor](text-editor.md) | Edits plain text files, with highlighting for code |
 
+## Starting the desktop
+
+A machine whose configuration has a `desktop` block starts straight into
+its person's session: there is no login screen yet, so the machine logs
+in the one person its `desktop` block names, with nothing asked. Whoever
+can reach the machine's keyboard uses it as that person, so keep such a
+machine where only that person can.
+
+There is no dock or app overview yet either. Every app starts with the
+session, each in a window of its own, and an app you close opens again
+two seconds later, so that every app is always within reach. Alt+Tab
+brings the next window to the front, and Shift+Alt+Tab the one before.
+
 ## What every app has
 
 Every app has a **main menu** in its header bar, the bar at the top of the
@@ -31,7 +44,8 @@ window, and F10 opens it. It always holds:
   with Ctrl+?.
 - **Help**, which opens the app's page of this manual, also opened with F1.
 - **About**, which names the app, its version and its licence, and the
-  GNOME app it is rewritten from.
+  GNOME app it is rewritten from. Its Troubleshooting page holds the
+  exact build, for a bug report.
 
 An app that has settings has **Preferences** in its main menu too, opened
 with Ctrl+, (Ctrl and the comma). An app without settings has no

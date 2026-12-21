@@ -74,6 +74,30 @@ const SYSCTL: &str = "/etc/sysctl.d/90-atomos.conf";
 /// files, so a later one cannot quietly undo it.
 const BLOCKLIST: &str = "/etc/modprobe.d/90-atomos-blocklist.conf";
 
+/// Where systemd looks for a generator of the administrator's, before its
+/// own under `/usr/lib/systemd/system-generators`: a link here to
+/// `/dev/null` by a generator's name keeps that one from running, as
+/// `systemd.generator(7)` says a generator is disabled.
+const GENERATORS: &str = "/etc/systemd/system-generators";
+
+/// What a masked generator's link points at.
+const MASKED: &str = "/dev/null";
+
+/// systemd's generators no atomos machine runs, each with why.
+///
+/// `systemd-ssh-generator` binds `sshd` -- wherever a configuration's `ssh`
+/// block, or a package, installed it -- to sockets of its own: `AF_VSOCK`
+/// port 22 in a virtual machine, `/run/ssh-unix-local/socket` always, and
+/// whatever `systemd.ssh_listen=` or the `ssh.listen` credential names. Each
+/// is a way in by SSH that the `ssh` block did not declare, past the
+/// firewall's rules for `reachable_from`; and in a virtual machine without
+/// vsock it fails at every boot (`Failed to query local AF_VSOCK CID`). atomos
+/// uses none of them: SSH is the `ssh` block's, on the networks it names.
+pub const MASKED_GENERATORS: &[(&str, &str)] = &[(
+    "systemd-ssh-generator",
+    "binds sshd to vsock and local sockets the ssh block does not declare",
+)];
+
 /// What every image gets, whatever it is for.
 ///
 /// Each line is a promise the derived expectations already make, so the two
@@ -200,20 +224,22 @@ impl Module for Hardening {
             .iter()
             .any(|network| network.role.value == Role::Provider);
 
+        let step = Step::new(
+            ID,
+            if routes {
+                "Harden kernel settings, and enable IP forwarding"
+            } else {
+                "Harden kernel settings"
+            },
+            crate::limits::WRITES,
+        )
+        .reads_nothing()
+        .writes(Place::path(SYSCTL))
+        .writes(Place::path(BLOCKLIST));
         Ok(vec![
-            Step::new(
-                ID,
-                if routes {
-                    "Harden kernel settings, and enable IP forwarding"
-                } else {
-                    "Harden kernel settings"
-                },
-                crate::limits::WRITES,
-            )
-            .reads_nothing()
-            .writes(Place::path(SYSCTL))
-            .writes(Place::path(BLOCKLIST))
-            .with("forwards", routes.to_string()),
+            masked()
+                .fold(step, |step, (link, _)| step.writes(Place::path(link)))
+                .with("forwards", routes.to_string()),
         ])
     }
 
@@ -260,8 +286,22 @@ impl Module for Hardening {
                           can have a use for"
                     .to_owned(),
             },
-        )
+        )?;
+
+        for (link, why) in masked() {
+            image.link(&link, MASKED).map_err(|source| {
+                Error::tree(ID, format!("masking {link}, which {why}"), source)
+            })?;
+        }
+        Ok(())
     }
+}
+
+/// Each masked generator's link, with why it is masked.
+fn masked() -> impl Iterator<Item = (String, &'static str)> {
+    MASKED_GENERATORS
+        .iter()
+        .map(|(generator, why)| (format!("{GENERATORS}/{generator}"), *why))
 }
 
 /// The blocklist, as `modprobe` reads it.

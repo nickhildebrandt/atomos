@@ -202,7 +202,7 @@ def metadata_of(packages, edges, members):
     }
 
 
-POLICY = {"Apache-2.0", "MIT", "AFL-2.1"}
+POLICY = {"Apache-2.0", "MIT"}
 FIXED = [
     # (what, packages, edges, members, exceptions, attributed, findings)
     ("a desktop crate on an Apache crate and an LGPL library",
@@ -227,7 +227,7 @@ FIXED = [
     ("a member under a licence of its own choosing",
      {"tool": "MIT"}, [], {"tool"}, [], set(), 1),
     ("a dual licence section 11 satisfies",
-     {"tool": ATOMOS, "dbus": "AFL-2.1 OR GPL-2.0-or-later"}, [("tool", "dbus")], {"tool"},
+     {"tool": ATOMOS, "either": "MIT OR GPL-2.0-or-later"}, [("tool", "either")], {"tool"},
      [], set(), 0),
     ("the fuzz targets, under both, on a desktop reader",
      {"fuzz": BOTH, "model": DESKTOP}, [("fuzz", "model")], {"fuzz", "model"},

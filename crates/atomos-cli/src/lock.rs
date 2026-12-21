@@ -413,6 +413,7 @@ fn raise(
         manual,
         wake,
         alarms,
+        desktop,
         cache,
         cache_size,
     } = what;
@@ -447,6 +448,7 @@ fn raise(
                 manual: manual.as_ref(),
                 wake: wake.as_ref(),
                 alarms: alarms.as_ref(),
+                desktop: desktop.as_ref(),
                 cache: Some(&root),
                 cache_size: *cache_size,
                 keys: None,
@@ -1069,6 +1071,7 @@ mod tests {
             manual: None,
             wake: None,
             alarms: None,
+            desktop: None,
             cache: Some(at.join(cache)),
             cache_size: None,
         }

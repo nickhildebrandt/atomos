@@ -18,6 +18,8 @@ Window AtomosClocksWindow [named]
                                   Group AdwClamp
                                     Generic GtkBox
                                       Presentation GtkImage
+                                      Label GtkLabel "09\u{200e}\u{2236}41" [named]
+                                      Label GtkLabel "Tuesday" [named]
                                   Button GtkButton "_Add World Clock\u{2026}" [named]
                                     Label GtkLabel "_Add World Clock\u{2026}" [named]
                         TabPanel AdwViewStackPage

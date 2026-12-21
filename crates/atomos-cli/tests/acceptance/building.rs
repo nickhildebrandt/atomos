@@ -192,19 +192,33 @@ pub(crate) fn built_answering(
 }
 
 /// [`built`] for a test, of a configuration with a desktop session, handed
-/// the atomos Manual as a release lays it beside `atomos` (M12.16): the
-/// effect stage builds it into `target/release/manual`, beside the programs
-/// it builds there.
-pub(crate) fn built_with_its_manual(at: &Path, configuration: &str) -> Vec<u8> {
-    let manual = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/release/manual");
+/// the atomos Manual and the atomos Desktop as a release lays them beside
+/// `atomos` (M12.16, M12.1): the effect stage builds them into
+/// `target/release/manual` and `target/release/desktop`, beside the
+/// programs it builds there.
+pub(crate) fn built_with_its_desktop(at: &Path, configuration: &str) -> Vec<u8> {
+    let release = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/release");
+    let manual = release.join("manual");
     assert!(
         manual.join("index.html").is_file(),
         "{} is not there. The effect stage builds it; running this test by hand needs\n  \
          ci/manual-diagrams.sh && cargo xtask manual build --into target/release/manual",
         manual.display()
     );
-    let build =
-        atomos_build(at, configuration, None).args(["--manual".as_ref(), manual.as_os_str()]);
+    let desktop = release.join("desktop");
+    assert!(
+        desktop.join("usr/lib/atomos/atomos-compositor").is_file(),
+        "{} is not there. The effect stage builds it; running this test by hand needs\n  \
+         cargo build --release --workspace --bins && . ci/release-flags.sh && release_desktop \
+         target",
+        desktop.display()
+    );
+    let build = atomos_build(at, configuration, None).args([
+        "--manual".as_ref(),
+        manual.as_os_str(),
+        "--desktop".as_ref(),
+        desktop.as_os_str(),
+    ]);
     built_by(
         build,
         (at, configuration),

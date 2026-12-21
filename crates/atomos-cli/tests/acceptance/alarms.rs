@@ -23,7 +23,7 @@ use atomos_testkit::qemu::{Machine, asked, booted_from, card, described, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, tail};
-use super::building::{built_with_its_manual, enrolled_firmware, started_from};
+use super::building::{built_with_its_desktop, enrolled_firmware, started_from};
 use super::kept::with_ssh_forwarded;
 use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY, logged_in_as};
 use super::vm::changed_in_its_project;
@@ -157,7 +157,7 @@ pub(crate) fn a_desktop_to_log_in_to(at: &Path) -> Desktop {
             edited(&fixture, EXAMPLE_KEY, public.trim())
         )
     });
-    built_with_its_manual(at, &configuration.display().to_string());
+    built_with_its_desktop(at, &configuration.display().to_string());
     let (machine, port) = with_ssh_forwarded(|network| {
         Machine::start(
             &enrolled_firmware(&at.join("keys"), at),

@@ -16,8 +16,8 @@ use atomos_modulekit::sandbox::Refusing;
 use atomos_modulekit::sources::Sources;
 use atomos_modules::systemd::{
     self, Backoff, Bounded, Capability, Changed, Checked, Device, Directories, Exception, Kind,
-    Limits, Mount, Network, Output, Recovery, Restart, Root, Service, Session, Stopped,
-    SystemCalls, Timer, User, Watch,
+    Limits, Mount, Network, Output, Recovery, Restart, Root, Service, Stopped, SystemCalls, Timer,
+    User, Watch,
 };
 
 use common::units::{PACKAGED_KEYGEN, directives, plain, unit_of};
@@ -613,141 +613,6 @@ fn nothing_may_make_a_page_writable_and_then_executable() {
     // downloading. It is in the baseline, so every unit has it.
     let rendered = directives(&unit_of(&plain()));
     assert_eq!(rendered["MemoryDenyWriteExecute"], "yes");
-}
-
-/// A service that draws on the screen, as the kiosk's does.
-fn on_the_screen() -> Service {
-    Service {
-        user: User::Fixed("kiosk".to_owned()),
-        session: Some(Session {
-            pam: "atomos-kiosk".to_owned(),
-            console: 1,
-            text: false,
-        }),
-        ..plain()
-    }
-}
-
-#[test]
-fn a_session_on_a_console_is_the_console_s_and_logind_s() {
-    let unit = unit_of(&on_the_screen());
-    let rendered = directives(&unit);
-    for (directive, value) in [
-        ("PAMName", "atomos-kiosk"),
-        ("TTYPath", "/dev/tty1"),
-        ("TTYReset", "yes"),
-        ("TTYVHangup", "yes"),
-        ("TTYVTDisallocate", "yes"),
-        ("StandardInput", "tty-fail"),
-        ("StandardOutput", "journal"),
-        ("StandardError", "journal"),
-        ("UtmpIdentifier", "tty1"),
-        ("UtmpMode", "user"),
-        ("RuntimeDirectoryMode", "0700"),
-        ("Conflicts", "getty@tty1.service"),
-        // The console is the one device it opens, and that closes the rest:
-        // the screen and the input are logind's to hand over.
-        ("DeviceAllow", "/dev/tty1 rw"),
-    ] {
-        assert_eq!(
-            rendered.get(directive).map(String::as_str),
-            Some(value),
-            "{directive}: {unit}"
-        );
-    }
-    assert!(
-        unit.contains("After=getty@tty1.service systemd-user-sessions.service"),
-        "{unit}"
-    );
-    // Whatever network it reaches, a compositor's clients talk to it locally
-    // and udev tells it about screens and keyboards over netlink.
-    assert_eq!(rendered["RestrictAddressFamilies"], "AF_UNIX AF_NETLINK");
-    let reaching = directives(&unit_of(&on_the_screen().reaching(Network::Internet)));
-    assert_eq!(
-        reaching["RestrictAddressFamilies"],
-        "AF_UNIX AF_INET AF_INET6 AF_NETLINK"
-    );
-    // A program that draws in text: what it writes is the console's.
-    let text = directives(&unit_of(&Service {
-        session: Some(Session {
-            pam: "atomos-kiosk".to_owned(),
-            console: 1,
-            text: true,
-        }),
-        ..on_the_screen()
-    }));
-    assert_eq!(text["StandardOutput"], "tty");
-    assert_eq!(text["StandardError"], "journal");
-    let granted = unit_of(&Service {
-        devices: vec![Device::GraphicsCompute],
-        ..on_the_screen()
-    });
-    assert!(
-        granted.contains("DeviceAllow=/dev/dri/renderD128 rw\nDeviceAllow=/dev/tty1 rw\n"),
-        "{granted}"
-    );
-}
-
-#[test]
-fn a_session_that_cannot_be_said_is_refused() {
-    for (service, why) in [
-        (
-            Service {
-                user: User::Dynamic,
-                ..on_the_screen()
-            },
-            "a dynamic user is nobody's",
-        ),
-        (
-            Service {
-                session: Some(Session {
-                    pam: "../login".to_owned(),
-                    console: 1,
-                    text: false,
-                }),
-                ..on_the_screen()
-            },
-            "is not the name of a PAM service",
-        ),
-        (
-            Service {
-                session: Some(Session {
-                    pam: String::new(),
-                    console: 1,
-                    text: false,
-                }),
-                ..on_the_screen()
-            },
-            "is not the name of a PAM service",
-        ),
-        (
-            Service {
-                session: Some(Session {
-                    pam: "kiosk".to_owned(),
-                    console: 0,
-                    text: false,
-                }),
-                ..on_the_screen()
-            },
-            "is not a virtual console",
-        ),
-        (
-            Service {
-                session: Some(Session {
-                    pam: "kiosk".to_owned(),
-                    console: 64,
-                    text: false,
-                }),
-                ..on_the_screen()
-            },
-            "is not a virtual console",
-        ),
-    ] {
-        let said = systemd::install(&mut Rootfs::new(), &service)
-            .expect_err(why)
-            .to_string();
-        assert!(said.contains(why), "{said}");
-    }
 }
 
 #[test]

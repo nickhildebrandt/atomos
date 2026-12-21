@@ -22,7 +22,10 @@
 //! the connection go on, much as a bus refuses a message its receiver has
 //! no room for. A stranger's flood costs a waiting program the bound, not
 //! its memory and not its connection; a program that follows state by
-//! signals asks again where some were let go. A program with an event loop
+//! signals asks again where some were let go -- or, where it listens to
+//! only a few senders, keeps only what they send
+//! ([`Connection::keep_only_from`]), and a stranger's flood costs it
+//! nothing that it heeds. A program with an event loop
 //! of its own waits on the connection's descriptor ([`AsFd`]) and asks
 //! [`Connection::pending`] after each call, since what came during it is
 //! already read.
@@ -168,6 +171,9 @@ struct Wire {
     queued_fds: usize,
     /// How many messages were let go, the queue full, since last asked.
     let_go: u64,
+    /// The senders whose messages alone are kept while a call waits, where
+    /// the program named them ([`Connection::keep_only_from`]).
+    kept_from: Option<Vec<String>>,
     /// What a read is made into, made once.
     chunk: Vec<u8>,
     /// Whether the stream lost its framing.
@@ -194,6 +200,7 @@ impl Connection {
             queued_bytes: 0,
             queued_fds: 0,
             let_go: 0,
+            kept_from: None,
             chunk: vec![0_u8; CHUNK],
             broken: false,
         };
@@ -266,6 +273,18 @@ impl Connection {
     /// that follows state by signals asks for it again.
     pub const fn let_go(&mut self) -> u64 {
         std::mem::replace(&mut self.wire.let_go, 0)
+    }
+
+    /// While a call waits, keeps only what `senders` send -- unique names,
+    /// or `org.freedesktop.DBus` for the bus itself -- and discards
+    /// everything else as it comes, neither kept nor counted as let go. For
+    /// a program that heeds no other sender: a stranger who sends it more
+    /// than the connection keeps ([`QUEUED_BYTES`], [`QUEUED_FDS`]) can then
+    /// no longer make it lose what those senders said. What
+    /// [`Connection::receive`] reads with no call waiting is handed on
+    /// whoever sent it, for the program to judge.
+    pub fn keep_only_from(&mut self, senders: Vec<String>) {
+        self.wire.kept_from = Some(senders);
     }
 
     /// `message` sent, within `within`: its serial.
@@ -447,9 +466,17 @@ impl Wire {
     }
 
     /// `message`, of `length` bytes, kept for [`Connection::receive`]: where
-    /// it would take the queue past its bounds, and is not the first in it,
+    /// it is of a sender the program does not keep, discarded; where it
+    /// would take the queue past its bounds, and is not the first in it,
     /// let go -- its descriptors closed -- and counted.
     fn queue(&mut self, length: usize, message: Message) {
+        if let Some(senders) = &self.kept_from
+            && !message
+                .sender()
+                .is_some_and(|sender| senders.iter().any(|kept| *sender == kept.as_str()))
+        {
+            return;
+        }
         let bytes = self.queued_bytes + length;
         let fds = self.queued_fds + message.fds().len();
         if !self.queued.is_empty() && (bytes > QUEUED_BYTES || fds > QUEUED_FDS) {

@@ -257,6 +257,24 @@ it is decided. Issues are `https://gitlab.gnome.org/World/vocalis/-/issues/N`;
    (`recorder.ts:229-262`), and an absent microphone yields an empty file
    (#33). Every failure reaches the journal whole and the person as a
    toast, and the recorder returns to its idle state.
+3a. **F** No microphone, and Record still records: upstream has no device
+   monitor at all (902c7ee's `src/` lists no source), so a machine without
+   one records an empty file (#33, open since 2017), and #140 ("How do I
+   even record?") is the person who met it. The port's device provider
+   already followed the sources (decision 0143); now a listing with no
+   microphone -- nothing, or an output's monitor alone -- and a provider
+   that cannot start, since no sound server answers, disable
+   `recorder.start`, and an `AdwBanner` under the header bar and both
+   Record buttons' tooltips say which of the two it is ("No microphone is
+   connected"; "No sound service is running, so no microphone can be
+   found"); a microphone plugged in enables it at once, and a sound
+   service that refused is asked again every two seconds
+   (`microphones::RETRY`, the session's `RestartSec`), so one that starts
+   late -- after the app, or restarted -- enables Record as soon as it
+   answers; a provider that is not installed is not asked again. Before the
+   provider has listed, Record stays enabled, as nothing says there is no
+   microphone (`microphone::unavailable`). A visible change, made on the
+   coordinator's brief of 2026-12-21 (the live demonstration's defect 6).
 4. **F** The directories are made once at start-up, and the error
    `EXISTS` is ignored, so a recordings directory that is a dangling link
    fails every recording (#164). The directory is made before each

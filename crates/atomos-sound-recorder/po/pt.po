@@ -295,6 +295,12 @@ msgstr "Anular"
 msgid "\"%s\" is not connected: recording from the default microphone"
 msgstr ""
 
+msgid "No microphone is connected"
+msgstr ""
+
+msgid "No sound service is running, so no microphone can be found"
+msgstr ""
+
 msgid "Export Recording"
 msgstr "Exportar gravações"
 

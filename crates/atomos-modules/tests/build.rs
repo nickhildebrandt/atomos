@@ -402,6 +402,7 @@ fn a_step_any_module_is_given_without_what_it_needs_is_refused() {
         ("trust", Box::new(atomos_modules::trust::TrustModule)),
         ("journal", Box::new(atomos_modules::journal::Journal)),
         ("wireguard", Box::new(atomos_modules::wireguard::WireGuard)),
+        ("desktop", Box::new(atomos_modules::desktop::Desktop)),
     ];
     let mut workspace = Tree::new();
     for (id, module) in &modules {

@@ -57,7 +57,9 @@ use atomos_modulekit::module::{Error, Module};
 use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
-use crate::systemd::{self, Device, Exception, Kind, Network, Restart, Service, Session, User};
+use crate::systemd::{
+    self, Device, Exception, Kind, Network, Restart, Screen, Service, Session, User,
+};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -526,7 +528,11 @@ fn unit(shown: &Shown<'_>) -> Service {
     service.session = Some(Session {
         pam: PAM.to_owned(),
         console: CONSOLE,
-        text: shown.text,
+        screen: if shown.text {
+            Screen::Text
+        } else {
+            Screen::NodesBound
+        },
     });
     service.directories.state.push(STATE.to_owned());
     // Not on the layer underneath: the file system of its own it is bounded

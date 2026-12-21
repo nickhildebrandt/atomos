@@ -18,12 +18,11 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use atomos_compositor::logind::{Change, Error, Logind, Pausing};
+use atomos_dbus::connection::{BUS, BUS_PATH, Connection};
+use atomos_dbus::message::Message;
 use atomos_testkit::timeout::Timeout;
-use dbus::Message;
-use dbus::blocking::LocalConnection;
-use dbus::channel::Sender as _;
 
-use common::logind::{Bus, FakeLogind, Keeping, NULL, SESSION, Say};
+use common::logind::{Bus, FakeLogind, Flooder, Keeping, Misanswer, NULL, SESSION, Say};
 
 /// How long a signal is waited for.
 const ANSWER: Duration = Timeout::Answer.duration();
@@ -125,6 +124,7 @@ fn a_session_logind_does_not_know_or_no_logind_at_all_is_refused() {
     let refused = Logind::connect_to_session(Some("unix:path=/nonexistent/atomos-bus"), None)
         .expect_err("no bus");
     assert!(matches!(refused, Error::Connect(_)), "{refused:?}");
+    assert_eq!(refused.to_string(), "the system bus could not be reached");
 }
 
 #[test]
@@ -207,10 +207,10 @@ fn a_file_that_is_no_device_is_refused_before_logind_is_asked() {
     assert!(matches!(refused, Error::NotADevice { .. }), "{refused:?}");
     assert!(refused.to_string().ends_with("is no character device"));
     let refused = logind
-        .take_device(Path::new("/nonexistent/event0"))
-        .expect_err("no file");
+        .take_device(Path::new("/dev/atomos-no-such-device"))
+        .expect_err("no device of the kernel's");
     assert!(
-        matches!(&refused, Error::Device { path, .. } if path == "/nonexistent/event0"),
+        matches!(&refused, Error::Device { path, .. } if path == "/dev/atomos-no-such-device"),
         "{refused:?}"
     );
     assert!(
@@ -309,23 +309,32 @@ fn a_signal_from_anybody_but_logind_is_not_taken() {
     let bus = Bus::start();
     let fake = FakeLogind::start(&bus, Keeping::default());
     let mut logind = session(&bus);
-    let impostor = LocalConnection::new_address(&bus.address).expect("another connection");
+    let mut impostor = Connection::open(&bus.address, ANSWER).expect("another connection");
     let pause = || {
-        Message::new_signal(SESSION, "org.freedesktop.login1.Session", "PauseDevice")
+        Message::signal(SESSION, "org.freedesktop.login1.Session", "PauseDevice")
+            .and_then(|pause| {
+                pause.with_body(vec![NULL.major.into(), NULL.minor.into(), "force".into()])
+            })
             .expect("a signal")
-            .append3(NULL.major, NULL.minor, "force")
     };
-    impostor.send(pause()).expect("sent to all");
+    impostor.send(&pause(), ANSWER).expect("sent to all");
     // Sent to every connection by name, the compositor's among them, past
     // every match rule.
-    let names: (Vec<String>,) = impostor
-        .with_proxy("org.freedesktop.DBus", "/org/freedesktop/DBus", ANSWER)
-        .method_call("org.freedesktop.DBus", "ListNames", ())
-        .expect("the names");
-    for name in names.0.iter().filter(|name| name.starts_with(':')) {
-        let mut addressed = pause();
-        addressed.set_destination(Some(name.clone().into()));
-        impostor.send(addressed).expect("sent by name");
+    let listed = Message::method_call(BUS_PATH, "ListNames")
+        .and_then(|call| call.with_interface(BUS))
+        .and_then(|call| call.with_destination(BUS))
+        .expect("a call");
+    let names = impostor.call(&listed, ANSWER).expect("the names");
+    let names: Vec<String> = names.body().expect("its body")[0]
+        .array()
+        .expect("an array")
+        .items()
+        .iter()
+        .filter_map(|name| name.string().map(str::to_owned))
+        .collect();
+    for name in names.iter().filter(|name| name.starts_with(':')) {
+        let addressed = pause().with_destination(name).expect("addressed");
+        impostor.send(&addressed, ANSWER).expect("sent by name");
     }
     // logind's own, last.
     fake.say(Say::Pause("pause"));
@@ -393,6 +402,130 @@ fn the_watched_descriptor_is_readable_when_logind_said_something() {
     drop(watched);
     // The connection goes on without the duplicate.
     logind.switch_to(3).expect("still connected");
+}
+
+#[test]
+fn a_stranger_s_flood_is_discarded_and_logind_s_word_after_it_kept() {
+    let bus = Bus::start();
+    let fake = FakeLogind::start(
+        &bus,
+        Keeping {
+            floods_before: Some(("SwitchTo", Flooder::Stranger)),
+            ..Keeping::default()
+        },
+    );
+    let mut logind = session(&bus);
+    assert!(logind.is_active());
+    // While the switch waits for its answer, more than the connection
+    // keeps comes from a stranger, and then logind's word: /dev/null given
+    // back, and the session leaving the front. The stranger's is discarded
+    // as it comes; logind's is kept whole, the descriptor with it.
+    logind.switch_to(3).expect("switched");
+    let read = changes(&mut logind, 2);
+    assert!(
+        matches!(
+            read[..],
+            [Change::Resumed { device, .. }, Change::Active(false)] if device == NULL
+        ),
+        "{read:?}"
+    );
+    assert!(!logind.is_active());
+    assert_eq!(
+        fake.calls()
+            .iter()
+            .filter(|call| *call == "Get org.freedesktop.login1.Session Active")
+            .count(),
+        1,
+        "asked once at the start, and never again: {:?}",
+        fake.calls()
+    );
+}
+
+#[test]
+fn logind_s_own_word_past_the_connection_s_bound_ends_the_session_said() {
+    let bus = Bus::start();
+    let _fake = FakeLogind::start(
+        &bus,
+        Keeping {
+            floods_before: Some(("SwitchTo", Flooder::Logind)),
+            ..Keeping::default()
+        },
+    );
+    let mut logind = session(&bus);
+    // logind's own flood, then its word: what was let go cannot be asked
+    // for again -- a device given back, a pause waiting for its answer --
+    // so the session's devices are no longer known, and it ends, said.
+    let error = logind.switch_to(3).expect_err("logind's word let go");
+    let said = atomos_journal::said(&error);
+    assert!(matches!(error, Error::Overrun(lost) if lost >= 2), "{said}");
+    assert!(
+        said.contains(
+            "messages were let go, and what the session's devices are is no longer known"
+        ),
+        "{said}"
+    );
+}
+
+#[test]
+fn an_answer_of_another_shape_than_its_method_s_is_refused() {
+    let bus = Bus::start();
+    for (misanswered, asked, method) in [
+        (
+            ("GetSession", Misanswer::Empty),
+            "name the compositor's session",
+            "GetSession",
+        ),
+        (
+            ("Get Seat", Misanswer::WrongType),
+            "name the session's seat",
+            "Get",
+        ),
+        (
+            ("Get VTNr", Misanswer::WrongType),
+            "name the session's virtual terminal",
+            "Get",
+        ),
+        (
+            ("Get Active", Misanswer::WrongType),
+            "say whether the session is in front",
+            "Get",
+        ),
+        (
+            ("Get Active", Misanswer::Empty),
+            "say whether the session is in front",
+            "Get",
+        ),
+    ] {
+        let _fake = FakeLogind::start(
+            &bus,
+            Keeping {
+                misanswers: Some(misanswered),
+                ..Keeping::default()
+            },
+        );
+        let refused =
+            Logind::connect_to_session(Some(&bus.address), Some("31")).expect_err(misanswered.0);
+        assert_eq!(
+            atomos_journal::said(&refused),
+            format!("logind did not {asked}: the answer to {method} is not of its method's shape"),
+            "{misanswered:?}"
+        );
+    }
+    let _fake = FakeLogind::start(
+        &bus,
+        Keeping {
+            misanswers: Some(("TakeDevice", Misanswer::Empty)),
+            ..Keeping::default()
+        },
+    );
+    let refused = session(&bus)
+        .take_device(Path::new("/dev/null"))
+        .expect_err("no descriptor");
+    assert_eq!(
+        atomos_journal::said(&refused),
+        "logind did not open a device for the session: the answer to TakeDevice is not of its \
+         method's shape"
+    );
 }
 
 #[test]

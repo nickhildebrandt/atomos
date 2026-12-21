@@ -22,10 +22,12 @@
 //! (`pointer`). While the session is away from the front of its seat, no
 //! client has the keyboard or the pointer (`focus`). Popups are placed
 //! against their parent and kept on the output, stacked directly above
-//! their window, drawn and picked only inside the geometry they were
-//! configured with, and dismissed with a parent no longer shown; a popup
-//! that grabs is dismissed by a click outside its client (`popup`). Resizing and maximising come with the shell
-//! (`docs/desktop/ports/compositor.md`).
+//! their window, drawn with a bounded margin around the geometry they were
+//! configured with -- the shadow and the rounded corners a client draws
+//! there, as Mutter draws a popup -- but picked only inside it, and
+//! dismissed with a parent no longer shown; a popup that grabs is dismissed
+//! by a click outside its client (`popup`). Resizing and maximising come
+//! with the shell (`docs/desktop/ports/compositor.md`).
 
 mod focus;
 mod pointer;
@@ -94,6 +96,14 @@ pub const TEXTURE_BYTES: u64 = 16 * 3840 * 2160 * 4;
 /// before it is read, so that a tall, narrow buffer cannot make a frame
 /// read a whole pool for a few pixels.
 pub const STRIDE_PADDING: usize = 4096;
+
+/// How far around its configured geometry a popup is drawn, in logical
+/// pixels: room for the shadow and the outside of the rounded corners a
+/// client draws there, which takes no input. Adwaita's popover shadow
+/// reaches 19 (its widest `box-shadow`, 2 down, blurred 14 and spread 3);
+/// the rest is room for a theme's, and the bound is what a menu may cover
+/// of another window beyond what it was configured with (D-8, D-18).
+pub const SHADOW: i32 = 32;
 
 /// The most bytes the buffer of rows read for an upload keeps between
 /// frames: a 1920x1080 frame of four bytes a pixel. A larger read is given
@@ -363,7 +373,7 @@ impl Desktop {
 
     /// Every root surface shown, bottom to top, with where its window
     /// geometry's corner is and, for a popup, the geometry it was configured
-    /// with, outside which nothing of it shows or takes input: the windows
+    /// with, outside which it takes no input: the windows
     /// as they are stacked, the one the switcher chooses above them, each
     /// directly followed by its popups, a child above its parent -- as
     /// Mutter stacks a popup in its window's layer, so that a window above
@@ -399,8 +409,14 @@ impl Desktop {
 
     /// Every surface to draw, bottom to top, with its texture, where it
     /// goes on the output in logical pixels, and the part of the output it
-    /// may show on: the output, or what of a popup's configured geometry
-    /// is on it.
+    /// may show on: the output, or, for a popup, what of its configured
+    /// geometry grown by [`SHADOW`] is on it. What a client draws around a
+    /// popup's geometry -- its shadow, and the outside of its rounded
+    /// corners -- is drawn with it, as Mutter draws it: cut to the geometry,
+    /// a popover's shadow stopped at a hard edge, and each corner showed a
+    /// square of it (the live demo, 2026-12-21). Bounded, so that no
+    /// client's menu covers another window further than its shadow reaches
+    /// (D-8).
     pub fn visible(
         &self,
     ) -> impl Iterator<Item = (&Texture, Rectangle<Logical>, Rectangle<Logical>)> {
@@ -409,7 +425,9 @@ impl Desktop {
         self.placed()
             .into_iter()
             .filter_map(move |(root, at, clip)| {
-                let shown = clip.map_or(Some(output), |clip| clip.intersection(output))?;
+                let shown = clip.map_or(Some(output), |clip| {
+                    grown(clip, SHADOW).intersection(output)
+                })?;
                 Some((root, at, shown))
             })
             .flat_map(move |(root, at, shown)| {
@@ -491,6 +509,21 @@ impl Desktop {
             (mode.height - geometry.size.height) / 2,
         ));
     }
+}
+
+/// `rectangle` grown by `margin` on every side.
+fn grown(rectangle: Rectangle<Logical>, margin: i32) -> Rectangle<Logical> {
+    let twice = margin.saturating_mul(2);
+    Rectangle::new(
+        Point::new(
+            rectangle.location.x.saturating_sub(margin),
+            rectangle.location.y.saturating_sub(margin),
+        ),
+        Size::new(
+            rectangle.size.width.saturating_add(twice),
+            rectangle.size.height.saturating_add(twice),
+        ),
+    )
 }
 
 /// The bytes `texture` holds.
@@ -837,7 +870,20 @@ mod tests {
     use atomos_wayland::compositor::Damage;
     use atomos_wayland::geometry::{Point, Rectangle, Size};
 
-    use super::buffer_damage;
+    use super::{buffer_damage, grown};
+
+    #[test]
+    fn a_rectangle_grows_by_its_margin_on_every_side_and_saturates() {
+        let menu = Rectangle::new(Point::new(10, 20), Size::new(40, 30));
+        assert_eq!(
+            grown(menu, 5),
+            Rectangle::new(Point::new(5, 15), Size::new(50, 40))
+        );
+        let far = Rectangle::new(Point::new(i32::MIN, 0), Size::new(i32::MAX, 1));
+        let huge = grown(far, 32);
+        assert_eq!(huge.location.x, i32::MIN);
+        assert_eq!(huge.size.width, i32::MAX);
+    }
 
     #[test]
     fn damage_is_bounded_and_kept_inside_the_buffer() {

@@ -1471,8 +1471,10 @@ check_dependency_direction() {
         # An earlier list's tree taken away whole, as the command line takes
         # a kept version away (§5d rule 41). A page's front matter and the
         # terminology, read as every YAML file of the project is (decision
-        # 0126). Nothing depends on it.
-        "atomos-xtask: atomos-cli atomos-output atomos-journal atomos-engine atomos-modulekit atomos-modules atomos-oci atomos-cryptography atomos-config atomos-removal atomos-yaml"
+        # 0126). The desktop's message catalogues, written as MO files and
+        # merged into each app's desktop entry, as msgfmt would (decision
+        # 0105). Nothing depends on it.
+        "atomos-xtask: atomos-cli atomos-output atomos-journal atomos-engine atomos-modulekit atomos-modules atomos-oci atomos-cryptography atomos-config atomos-removal atomos-yaml atomos-gettext"
         # Rendering, with no process and no filesystem: the pure half of §15.7.
         # It depends on nothing of this project but the engine it renders
         # with, and the modules that render something pull it in rather than
@@ -1595,10 +1597,11 @@ check_dependency_direction() {
         # crate, a leaf (decision 0113); the Wayland protocol as atomos's own
         # fork of Smithay's frontend, which says a refused connection as the
         # journal's accepting does; and the program on both, GPL as it ports
-        # Mutter, which nothing else depends on.
+        # Mutter, which nothing else depends on, speaking to logind over the
+        # system bus through atomos-dbus (decision 0150).
         "atomos-graphics:"
         "atomos-wayland: atomos-journal atomos-syscall"
-        "atomos-compositor: atomos-graphics atomos-journal atomos-wayland atomos-syscall"
+        "atomos-compositor: atomos-graphics atomos-journal atomos-wayland atomos-syscall atomos-dbus"
         # A bill of materials held to CycloneDX's own JSON Schema (decision
         # 0119): on no line's right-hand side, so that it is only ever a
         # development dependency -- atomos-engine's tests hold every bill a
@@ -7807,6 +7810,9 @@ oracle_groups() {
         # output the committed fixture the kit's settings are opened from
         # is held to (decision 0104).
         "atomos-gettext:msgfmt"
+        # The desktop entries a release gathers, each app's translations
+        # merged in by atomos-gettext, held to msgfmt --desktop byte for byte.
+        "atomos-xtask:msgfmt"
         # The three implementations of D-Bus the machine speaks with besides
         # atomos's own -- systemd's sd-bus, GLib's GDBus and libdbus -- each
         # calling an object atomos-dbus serves and signalling it, through
@@ -9369,8 +9375,10 @@ stage_effect() {
     fi
     while read -r program _; do packages+=(-p "$program"); done <<<"$shipped"
     # And the tools a release is made with, which the release step asks
-    # cargo for again as it asks for the programs.
+    # cargo for again as it asks for the programs; and the atomos Desktop's
+    # programs, which release_desktop gathers into the tree beside them.
     while read -r program; do packages+=(-p "$program"); done < <(release_tools)
+    while read -r program; do packages+=(-p "$program"); done < <(release_desktop_programs)
     if ! cargo_step "the programs a release ships, the way they ship: $(cut -d' ' -f2 <<<"$shipped" | paste -sd' ')" cargo \
          cargo build --quiet "${release_config[@]}" "${packages[@]}" --release; then
         return
@@ -9380,6 +9388,13 @@ stage_effect() {
     if ! release_manual "$REPO_ROOT" "$REPO_ROOT/target"; then
         fail "L3-L4 tests: the atomos Manual could not be built beside the programs (above)"
         action "ci/release-flags.sh's release_manual says what failed: Graphviz, or a page of manual/"
+        return
+    fi
+    # And the atomos Desktop beside them, which `atomos` lays into an image
+    # with a desktop session, as a release lays it (M12.1).
+    if ! release_desktop "$REPO_ROOT/target"; then
+        fail "L3-L4 tests: the atomos Desktop could not be gathered beside the programs (above)"
+        action "ci/release-flags.sh's release_desktop says what failed: a program not built, a catalogue, or GLib's schema compiler"
         return
     fi
 

@@ -771,11 +771,18 @@ sits at the machine**, `users`, persons' accounts `users` declares, each
 once. A service's account is refused there, as is a name `users` does not
 declare, and so is a session for nobody: a machine whose screen is for
 nobody writes no `desktop` (Q-465: what a configuration has decides what a
-machine is, never a label).
+machine is, never a label). Until the login screen exists (roadmap M22.17)
+the session opens at boot for its **one** person, and a second is refused.
 
 Everything else follows from the block and is not written ([the desktop
 module](../modules/desktop.md)):
 
+- **The atomos Desktop**: the person's session at boot, on the first
+  console -- the compositor under the baseline every unit carries, its
+  devices handed over by logind alone -- and every app of the kit in it,
+  with their libraries, entries, icons, catalogues and settings schemas.
+  The build takes the desktop's own programs from beside the `atomos` that
+  runs it, where a release puts them, or from `--desktop`.
 - **The atomos Manual**, built as HTML with its own offline search, at
   `/usr/share/doc/atomos/html`, where every app's Help opens its page --
   the build takes it from beside the `atomos` that runs it, where a release
@@ -790,9 +797,9 @@ module](../modules/desktop.md)):
 one program; a desktop session is the screen given to people. The two are
 refused together, at `desktop`.
 
-The compositor, the login and the session itself are the desktop's
-milestone's (M12.1), which grows this block; until then a desktop session is
-what the apps' Help needs of the machine.
+The login screen, the shell and the apps' own confinement are rows of their
+own (M22.17, the shell's rows, M22.3); until they are built, the session
+opens without a login, and starts every app of the kit itself.
 
 ## SSH, because it is the case everything else follows
 

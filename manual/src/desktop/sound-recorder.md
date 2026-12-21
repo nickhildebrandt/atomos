@@ -24,8 +24,13 @@ the next number that is free, and its row opens for you to name it. Type
 the name and press Enter, or Escape to keep the number. While you type, the
 recording can already be played and deleted.
 
-A recording that fails, such as one with no microphone, says so at the
-bottom of the window.
+Where no microphone is connected, **Record** is greyed out, and a banner
+under the header bar says that no microphone is connected. The same
+reason shows when you point at **Record**. A machine with no sound service
+running cannot find a microphone at all, and the banner says that instead.
+Plug in a microphone and **Record** is enabled again, with no restart.
+
+A recording that fails says so at the bottom of the window.
 
 ## Play a recording
 

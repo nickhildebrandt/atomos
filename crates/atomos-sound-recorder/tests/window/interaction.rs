@@ -324,7 +324,6 @@ fn recorder_keys() {
 /// hold; a choice is written at once and is the next recording's, a change
 /// from elsewhere shows, and the quality is not offered for FLAC.
 fn preferences_chosen() {
-    super::provider::plug(&[]);
     let settings = fresh_settings();
     let root = scratch("preferences-");
     let places = places(root.path());

@@ -9,6 +9,10 @@ rust-version.workspace = true
 description = "The atomos Desktop's compositor: one program for the desktop, the login screen and the kiosk, drawing on the GPU"
 
 [dependencies]
+# logind over the system bus, atomos's own client (decision 0150): the
+# session's control, its devices taken and given back, and a switch of the
+# virtual terminal, the descriptors logind hands over beside its answers.
+atomos-dbus = { workspace = true }
 # The pixels: EGL, GLES and GBM behind a safe interface, the graphics
 # exception of CONTRIBUTING section 3 (decision 0113).
 atomos-graphics = { workspace = true }
@@ -16,10 +20,9 @@ atomos-graphics = { workspace = true }
 atomos-journal = { workspace = true }
 # Kernel mode setting -- connectors, modes, framebuffers, page flips and
 # their events (decision 0157); CLOCK_MONOTONIC, the clock page flips and
-# Wayland's presentation times are counted in; a device logind hands over,
-# asked its numbers; the descriptor logind's connection reads, taken by
-# pidfd_getfd; and in a test, SIGTERM sent to the program it started and a
-# descriptor polled.
+# Wayland's presentation times are counted in, and the errors libinput and
+# KMS are told in; a device logind hands over, asked its numbers; and in a
+# test, SIGTERM sent to the program it started and a descriptor polled.
 atomos-syscall = { workspace = true }
 # The Wayland protocol: atomos's own fork of Smithay's frontend (decision
 # 0112).
@@ -28,11 +31,6 @@ atomos-wayland = { workspace = true }
 # events and SIGTERM and SIGINT, by signalfd, are sources of (decision
 # 0112).
 calloop = { workspace = true, features = ["signals"] }
-# logind over the system bus, through Debian's libdbus (decision 0041):
-# the session's control, its devices taken and given back, and a switch of
-# the virtual terminal. With std's own descriptor type for the devices
-# logind hands over.
-dbus = { workspace = true, features = ["stdfd"] }
 # libinput, through its udev backend: keyboards, mice and touchpads, each
 # device opened through logind.
 input = { workspace = true }
@@ -46,6 +44,9 @@ xcursor = { workspace = true }
 xkbcommon = { workspace = true }
 
 [dev-dependencies]
+# The shadow test's client styled as every app of the desktop is, by
+# libadwaita's stylesheet, so that its shadows are the ones people see.
+adw = { workspace = true }
 # The categories a test waits by (§7, §5d rule 35).
 atomos-testkit = { workspace = true }
 # A GTK 4 window, shown on the compositor by a client process the test

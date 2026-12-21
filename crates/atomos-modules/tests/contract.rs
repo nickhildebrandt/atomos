@@ -406,7 +406,9 @@ const ROWS: &[Row] = &[
             "what reads its file is GIO, whose resolution the claim `desktop:opens/text/html` \
              asks of the booted machine; Debian's `gio` is no oracle package yet",
         ),
-        scenario: Tests(&["a_desktop_session_carries_its_manual_and_opens_it_in_the_browser"]),
+        scenario: Tests(&[
+            "a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws",
+        ]),
         faults: Not(RUNS_NOTHING),
     },
     Row {

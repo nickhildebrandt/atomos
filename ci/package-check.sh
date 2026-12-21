@@ -63,7 +63,9 @@ WORK="${ATOMOS_PACKAGE_WORK:-$REPO_ROOT/target/package-check}"
 MACHINE_WITHIN=1200
 # The second package compiles the nine programs anew: the whole check took
 # under four minutes on half of the build machine's cores (2026-12-13); a
-# slower machine may take ten times as long.
+# slower machine may take ten times as long. The atomos Desktop's six
+# programs, with atomos-xtask, compiled from nothing in 100 seconds on 32
+# cores of atomos-build3 (2026-12-21), well within it.
 WITNESS_WITHIN=1800
 
 # What the command line links, by the trixie packages that hold it: what
@@ -80,6 +82,9 @@ shipped="$(release_programs "$REPO_ROOT")" || {
 }
 PROGRAMS=()
 while read -r _ program; do PROGRAMS+=("$program"); done <<<"$shipped"
+# And the atomos Desktop's, which the package carries in its tree at
+# /usr/lib/atomos/desktop (release_desktop).
+mapfile -t DESKTOP < <(release_desktop_programs)
 
 say() { printf '  %s\n' "$*"; }
 FAILED=0
@@ -132,6 +137,13 @@ declare -A tested
 for program in "${PROGRAMS[@]}"; do
     [ -f "$target/release/$program" ] || {
         echo "package-check: $target/release/$program is not built: the package is made of the effect stage's programs" >&2
+        exit 2
+    }
+    tested[$program]="$(sha256sum "$target/release/$program" | cut -d' ' -f1)"
+done
+for program in "${DESKTOP[@]}"; do
+    [ -f "$target/release/$program" ] || {
+        echo "package-check: $target/release/$program is not built: the package's desktop is made of the effect stage's programs" >&2
         exit 2
     }
     tested[$program]="$(sha256sum "$target/release/$program" | cut -d' ' -f1)"
@@ -248,6 +260,11 @@ expected+=" ./usr/share/zsh/vendor-completions/_atomos"
 expected+=" ./usr/share/atomos/ ./usr/share/atomos/manual/ ./usr/share/doc/atomos/html ./usr/lib/atomos/manual"
 expected+=" $(cd "$target/release/manual" && find . -mindepth 1 \( -type d -printf './usr/share/atomos/manual/%P/\n' \
     -o -printf './usr/share/atomos/manual/%P\n' \) | sort | paste -sd' ')"
+# The desktop: the tree the release step gathered beside the programs,
+# whole, in /usr/lib/atomos/desktop.
+expected+=" ./usr/lib/atomos/desktop/"
+expected+=" $(cd "$target/release/desktop" && find . -mindepth 1 \( -type d -printf './usr/lib/atomos/desktop/%P/\n' \
+    -o -printf './usr/lib/atomos/desktop/%P\n' \) | sort | paste -sd' ')"
 expected="$(tr ' ' '\n' <<<"$expected" | sort | tr '\n' ' ')"
 [ "$paths" = "$expected" ] || failed "it holds other files than declared:"$'\n'"$(diff <(tr ' ' '\n' <<<"$expected") <(tr ' ' '\n' <<<"$paths") | sed 's/^/    /')"
 pages="$(grep -c '\./usr/share/man/man1/atomos.*\.1\.gz$' <<<"$listing" || true)"
@@ -258,6 +275,19 @@ for program in "${PROGRAMS[@]}"; do
     [ "$(sha256sum "$WORK/unpacked/usr/lib/atomos/$program" | cut -d' ' -f1)" = "${tested[$program]}" ] \
         || failed "$program in the package is not the program the effect stage built"
 done
+# The desktop's programs, where an image takes them from: the effect
+# stage's, and the compositor where the configuration names it.
+desktop="$WORK/unpacked/usr/lib/atomos/desktop"
+for program in "${DESKTOP[@]}"; do
+    case "$program" in
+        atomos-compositor) at="$desktop/usr/lib/atomos/$program" ;;
+        *) at="$desktop/usr/bin/$program" ;;
+    esac
+    [ -f "$at" ] && [ "$(sha256sum "$at" | cut -d' ' -f1)" = "${tested[$program]}" ] \
+        || failed "$program in the package's desktop is not the program the effect stage built"
+done
+[ -f "$desktop/usr/share/atomos/desktop/schemas/gschemas.compiled" ] \
+    || failed "the package's desktop has no compiled settings schemas"
 changelog="$(printf 'atomos (%s) trixie; urgency=medium\n\n  * atomos %s,\n%s\n\n -- %s  %s' \
     "$debian_version" "$version" "$built_from" "$maintainer" "$(date -u -d "@$SOURCE_DATE_EPOCH" -R)")"
 [ "$(gzip -dc "$WORK/unpacked/usr/share/doc/atomos/changelog.Debian.gz")" = "$changelog" ] \
@@ -316,7 +346,8 @@ fi
 manual_files="$(find "$manual" -type f | wc -l)"
 crates="$(grep -c '^Files: vendor/' "$WORK/unpacked/usr/share/doc/atomos/copyright" || true)"
 standard="$(grep -c '^Files: rust/library/' "$WORK/unpacked/usr/share/doc/atomos/copyright" || true)"
-say "it holds the nine programs the effect stage built, $pages manual pages, the atomos Manual's $manual_files files, and the licences of $crates crates and $standard of Rust's standard library"
+desktop_files="$(find "$desktop" -type f | wc -l)"
+say "it holds the nine programs the effect stage built, $pages manual pages, the atomos Manual's $manual_files files, the atomos Desktop's $desktop_files files, and the licences of $crates crates and $standard of Rust's standard library"
 
 # 3. and 4. On a new Debian 13: installed, used, removed; then lintian. What
 # goes in is staged under one relative name, which no space in the checkout's

@@ -26,6 +26,9 @@ atomos-cryptography = { workspace = true }
 # fetched and checked by the engine as a build's are, from the archive the
 # package module describes, and unpacked by its reader of Debian packages.
 atomos-engine = { workspace = true }
+# The desktop's message catalogues, read and written as MO files, and
+# merged into each app's desktop entry, as msgfmt would (decision 0105).
+atomos-gettext = { workspace = true }
 # An error said with every cause under it, as every program says its
 # last word (§5d rule 39).
 atomos-journal = { workspace = true }

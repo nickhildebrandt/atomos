@@ -53,7 +53,7 @@ sudo bash ci/host-setup.sh
 
 - the C libraries atomos links against, Debian's own
   ([CONTRIBUTING §3](../CONTRIBUTING.md#linked-dynamically-against-debians)):
-  OpenSSL, liblzma, libzstd, zlib, jemalloc and libdbus, as their `-dev`
+  OpenSSL, liblzma, libzstd, zlib and jemalloc, as their `-dev`
   packages, and pkg-config;
 - what a build's sandbox needs: `uidmap`, and a range of subordinate user
   and group ids for the user who ran it, where the account has none
@@ -154,8 +154,10 @@ configured="$(release_build_config "$PWD")" && mapfile -t release_config <<<"$co
 packages=()
 while read -r package _; do packages+=(-p "$package"); done < <(release_programs "$PWD")
 while read -r package; do packages+=(-p "$package"); done < <(release_tools)
+while read -r package; do packages+=(-p "$package"); done < <(release_desktop_programs)
 cargo build --locked --release "${release_config[@]}" "${packages[@]}"
 release_manual "$PWD" "$PWD/target"
+release_desktop "$PWD/target"
 ```
 
 `release_tools` names what a release is made with and never ships,
@@ -164,6 +166,18 @@ Manual's HTML with it into `target/release/manual`, beside the programs,
 its diagrams drawn by Graphviz first. `atomos` takes the manual from there
 for every image with a desktop session, whose apps' Help opens it
 ([the desktop module](modules/desktop.md)), and the release step packs it.
+
+`release_desktop_programs` names the atomos Desktop's programs -- the
+compositor and every app of the kit -- built the same way;
+`release_desktop` gathers them with `atomos-xtask desktop build` into
+`target/release/desktop`, a tree rooted as an image is: the compositor in
+`/usr/lib/atomos`, the apps in `/usr/bin`, each app's desktop entry with
+its translations merged in as `msgfmt --desktop` merges them, its message
+catalogues, its icons and its settings schema, all written by atomos's own
+code (decision 0105); then GLib's `glib-compile-schemas` compiles the
+schemas, the one program the tree needs. `atomos` lays the tree into every
+image with a desktop session, and the release step packs it into
+`/usr/lib/atomos/desktop`.
 
 ## 5. The checks
 

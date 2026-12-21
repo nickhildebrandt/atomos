@@ -207,8 +207,9 @@ program carrying a C library of its own. It follows that:
   the ones its decision record names, and none carries a copy of a library
   Debian ships.
 
-**Status:** libzstd, liblzma, zlib, jemalloc, OpenSSL and libdbus are
-Debian's, every program is built for the GNU target, and what each links is
+**Status:** libzstd, liblzma, zlib, jemalloc and OpenSSL are Debian's
+(libdbus left atomos's own code with decision 0150 and its amendment of
+2026-12-21), every program is built for the GNU target, and what each links is
 checked; the last bundled C, `ring` under `rustls`, went when HTTPS moved to
 OpenSSL ([Q-237](docs/QUESTIONS.md#settled), `atomos-https`).
 
@@ -977,8 +978,11 @@ inherited from the workspace, each by the crate it is:
   `atomos-modulekit`, `atomos-modules` and `atomos-oci`, whose resolver,
   fetch scheduler and extractor pin and lay out the oracles' packages (decision
   0077), on `atomos-cryptography`, whose digest names a laid-out
-  environment (decision 0074), and on `atomos-removal`, by which it takes
-  an earlier list's tree away whole (§5d rule 41); nothing depends on it. It runs in the repository, never on a
+  environment (decision 0074), on `atomos-removal`, by which it takes
+  an earlier list's tree away whole (§5d rule 41), and on
+  `atomos-gettext`, by which it writes the desktop's message catalogues and
+  merges them into each app's desktop entry (decision 0105); nothing
+  depends on it. It runs in the repository, never on a
   machine atomos builds, and nothing it links is shipped.
 - `atomos-cyclonedx` depends on nothing of this project, and nothing
   depends on it but as a development dependency: `atomos-engine`'s tests
@@ -3342,10 +3346,10 @@ setting. Apache 2.0 solves both.
 
 What atomos depends on carries a licence from one list, kept in `deny.toml`:
 Apache-2.0 (with or without the LLVM exception), MIT, BSD-2-Clause,
-BSD-3-Clause, ISC, Unicode-3.0, Zlib — and
-**AFL-2.1** (Q-192), for Debian's libdbus, which is offered under AFL-2.1 or
-GPL-2.0-or-later and is taken under the first: a permissive licence that asks
-nothing of the code that links it but its notices. Nothing copyleft.
+BSD-3-Clause, ISC, Unicode-3.0, Zlib. Nothing copyleft. (AFL-2.1 was on the
+list for Debian's libdbus, Q-192, until libdbus left atomos on 2026-12-21:
+every atomos process that links no GLib speaks D-Bus through `atomos-dbus`,
+decision 0150.)
 
 One exception is scoped (Q-407): the tool that builds the manual,
 mdBook, is MPL-2.0 -- copyleft per file, touching nothing of ours -- and

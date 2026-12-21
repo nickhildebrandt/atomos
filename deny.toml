@@ -24,9 +24,6 @@ allow = [
     "ISC",
     "Unicode-3.0",
     "Zlib",
-    # Debian's libdbus is AFL-2.1 OR GPL-2.0-or-later, taken under the first
-    # (CONTRIBUTING §11, Q-192).
-    "AFL-2.1",
 ]
 confidence-threshold = 0.93
 # The list is §11's policy, word for word, not what the tree holds today: a

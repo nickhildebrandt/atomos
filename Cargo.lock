@@ -319,15 +319,16 @@ dependencies = [
 name = "atomos-compositor"
 version = "0.1.0"
 dependencies = [
+ "atomos-dbus",
  "atomos-graphics",
  "atomos-journal",
  "atomos-syscall",
  "atomos-testkit",
  "atomos-wayland",
  "calloop",
- "dbus",
  "gtk4",
  "input",
+ "libadwaita",
  "proptest",
  "tempfile",
  "thiserror",
@@ -1035,6 +1036,7 @@ dependencies = [
  "atomos-oci",
  "atomos-qemu",
  "atomos-syscall",
+ "flate2",
  "liblzma",
  "proptest",
  "serde_json",
@@ -1195,6 +1197,7 @@ dependencies = [
  "atomos-config",
  "atomos-cryptography",
  "atomos-engine",
+ "atomos-gettext",
  "atomos-journal",
  "atomos-modulekit",
  "atomos-modules",
@@ -1541,17 +1544,6 @@ dependencies = [
  "darling_core",
  "quote",
  "syn 2.0.119",
-]
-
-[[package]]
-name = "dbus"
-version = "0.9.12"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3ab69f03cc8c4340c9c8e315114e1658e6775a9b16a04357973aa21cec22b32e"
-dependencies = [
- "libc",
- "libdbus-sys",
- "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2490,15 +2482,6 @@ name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
-
-[[package]]
-name = "libdbus-sys"
-version = "0.2.7"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "328c4789d42200f1eeec05bd86c9c13c7f091d2ba9a6ea35acdf51f31bc0f043"
-dependencies = [
- "pkg-config",
-]
 
 [[package]]
 name = "liblzma"

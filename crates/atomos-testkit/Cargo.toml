@@ -30,6 +30,9 @@ atomos-qemu = { workspace = true }
 # caller's; and a program a test runs waited for without being reaped, and
 # its process group killed whole (the run module).
 atomos-syscall = { workspace = true }
+# A screen's reference picture, kept as a gzip-compressed binary PPM:
+# QEMU's own format, a twentieth of its size.
+flate2 = { workspace = true }
 thiserror = { workspace = true }
 # The log of a test's process, listened to: what its code says, kept for its
 # tests to ask -- one listener, as every crate's tests listen.

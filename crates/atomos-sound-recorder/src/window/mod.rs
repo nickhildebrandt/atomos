@@ -30,6 +30,10 @@
 //! - it records from the microphone the preferences choose, or from the
 //!   default with a toast where that one is not connected, into the folder
 //!   they choose, which the list follows when it changes;
+//! - Record is disabled where no microphone is connected or no sound
+//!   server answers, the reason said in a banner under the header bar and
+//!   in Record's tooltip, and enabled again as one is plugged in (#33:
+//!   upstream recorded an empty file);
 //! - the recordings are searched by name (R23.4): a search bar under the
 //!   header bar, opened by its toggle, `Ctrl+F` or typing, and a status
 //!   page where nothing matches;
@@ -43,6 +47,7 @@ use adw::subclass::prelude::*;
 use atomos_desktop_kit::{journal, window_state};
 use atomos_gettext::Message;
 use atomos_journal::Priority;
+use atomos_sound_recorder_model::microphone::Unavailable;
 use atomos_sound_recorder_model::recorder::Command;
 use atomos_sound_recorder_model::text::Text;
 use atomos_sound_recorder_model::{listing, naming};
@@ -400,7 +405,51 @@ impl Window {
                 }
             }
         ));
+        self.microphones().connect_changed(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_| window.enabled()
+        ));
         self.recorder_moved(recorder.status());
+    }
+
+    /// Why no recording can be made, where none can: no microphone is
+    /// connected, or no sound server answers.
+    #[must_use]
+    pub fn unavailable(&self) -> Option<Unavailable> {
+        self.microphones().unavailable()
+    }
+
+    /// Enables each of the recorder's actions its state allows -- Record
+    /// only where a recording can be made -- and says why Record is
+    /// disabled where the microphones are the reason: in the banner, and
+    /// in each Record button's tooltip, the icon's own "Record" given back
+    /// where it is enabled again.
+    fn enabled(&self) {
+        let recorder = self.recorder();
+        let unavailable = self.unavailable();
+        for command in Command::ALL {
+            let allowed =
+                recorder.allows(command) && (command != Command::Start || unavailable.is_none());
+            self.action_set_enabled(&format!("recorder.{}", command.word()), allowed);
+        }
+        let imp = self.imp();
+        let reason = unavailable.map(|unavailable| {
+            translated(match unavailable {
+                Unavailable::NoMicrophone => messages::NO_MICROPHONE,
+                Unavailable::NoSoundServer => messages::NO_SOUND_SERVER,
+            })
+        });
+        let record = imp
+            .record_tooltip
+            .get_or_init(|| imp.record_icon_button.tooltip_text())
+            .clone();
+        imp.record_button.set_tooltip_text(reason.as_deref());
+        imp.record_icon_button
+            .set_tooltip_text(reason.as_deref().or(record.as_deref()));
+        imp.microphone_banner
+            .set_title(reason.as_deref().unwrap_or_default());
+        imp.microphone_banner.set_revealed(reason.is_some());
     }
 
     /// Carries out `command`, one of the recorder's actions.
@@ -420,12 +469,7 @@ impl Window {
     /// (action states and a call, the rulebook R4.5).
     fn recorder_moved(&self, status: Status) {
         let recorder = self.recorder();
-        for command in Command::ALL {
-            self.action_set_enabled(
-                &format!("recorder.{}", command.word()),
-                recorder.allows(command),
-            );
-        }
+        self.enabled();
         let imp = self.imp();
         let active = recorder.state().is_active();
         if active && imp.inhibition.get().is_none() {

@@ -35,6 +35,8 @@ Dialog AtomosSoundRecorderPreferences [named]
                                                         ListItem GtkListItemWidget
                                                           Generic GtkBox
                                                             Label GtkLabel "System Default" [named]
+                                                      Generic GtkBox
+                                                        Presentation GtkImage
                                                 ListItem AdwActionRow [named] [described]
                                                   Generic GtkBox
                                                     Generic GtkBox

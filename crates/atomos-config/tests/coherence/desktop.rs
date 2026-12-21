@@ -63,3 +63,25 @@ fn a_desktop_session_shares_no_screen_with_a_kiosk() {
     assert_eq!(error.primary.field, "desktop");
     assert_eq!(error.related[0].field, "kiosk");
 }
+
+#[test]
+fn a_desktop_session_is_for_one_person_until_the_login_screen_exists() {
+    let error = expect_contradiction(
+        "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\n  - name: ben\n    \
+         service: false\n    shell: /bin/bash\ndesktop:\n  users: [ada, ben]\n",
+    );
+    assert!(
+        error
+            .to_string()
+            .contains("a desktop session for more than one person, which has no login screen yet"),
+        "{}",
+        atomos_journal::said(&error)
+    );
+    assert!(
+        error.to_string().contains("roadmap M22.17"),
+        "{}",
+        atomos_journal::said(&error)
+    );
+    assert_eq!(error.primary.field, "desktop.users");
+    assert_eq!(error.related.len(), 0, "{:?}", error.related);
+}

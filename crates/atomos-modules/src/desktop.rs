@@ -1,27 +1,43 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `desktop` — what a desktop session needs of the image (Q-465): the
-//! browser, and the browser as what a page opens in.
+//! `desktop` — the atomos Desktop on the machine's screen, for the person
+//! the configuration names (Q-465, roadmap M12.1).
 //!
-//! The seed of the atomos Desktop's module (roadmap M12.1), which grows it by
-//! the compositor, the login and the session's units. What it does today is
-//! what every app's Help needs (M12.16, the owner, 2026-12-20: no Help app,
-//! no online fallback): F1 hands the app's page of the manual,
-//! `file:///usr/share/doc/atomos/html/<page>.html`, to `GtkUriLauncher`, and
-//! the page has to open in a browser, offline, with the manual's own search.
+//! The desktop's own programs -- `atomos-compositor` and the kit's apps --
+//! and what each needs beside its program, its desktop entry, icons,
+//! catalogues and compiled settings schema, are atomos's own, and the build
+//! lays them once the steps have run (`atomos_engine::desktop`), as it lays
+//! its other programs. What this module does is everything around them:
 //!
-//! - **The browser**: Chromium with its languages, as every module installs
-//!   it ([`crate::browser`]).
-//! - **The browser as the default** for web pages, the freedesktop way: a
-//!   `mimeapps.list` in `/usr/share/applications`, the place the MIME
-//!   applications associations specification gives the distribution's
-//!   defaults, naming Chromium's desktop entry for `text/html`,
-//!   `application/xhtml+xml` and the `http` and `https` schemes. GIO reads it
-//!   for every person of the machine; a person's own choice, in their
-//!   `~/.config/mimeapps.list`, comes before it, as the specification has it.
-//! - **The manual** itself is not a module's: it is atomos's own, laid into
-//!   the image from beside the program that builds it, as its own programs
-//!   are, at `atomos_config::schema::desktop::MANUAL`.
+//! - **The libraries and what they load**, by Debian's packages: GTK 4,
+//!   libadwaita, GtkSourceView and GStreamer for the apps, libinput, GBM and
+//!   EGL for the compositor; Mesa's drivers, the keymaps, the fonts, the
+//!   Adwaita and hicolor icon themes, the MIME database, the SVG loader the
+//!   themes' symbolic icons need, GStreamer's plugins and PipeWire, which
+//!   the Sound Recorder records through (decision 0111); dconf, which keeps
+//!   a person's settings; and the person's own **session bus**
+//!   (`dbus-user-session`), which every GLib app's GDBus talks on
+//!   (decision 0150).
+//! - **The session** ([`SESSION`]): a unit of atomos's that opens a login
+//!   session for the person on the first console, through PAM, as logind
+//!   keeps every session, and runs the compositor in it. logind starts the
+//!   person's own service manager beside the session, with the session bus
+//!   in it. The compositor runs under the baseline every unit of atomos's
+//!   carries, as the person, never as root; it takes the graphics card and
+//!   every input device from logind by their numbers, read from `/sys`, and
+//!   its `/dev` holds none of them ([`systemd::Screen::NodesFromLogind`]):
+//!   the one descriptor it has of a card or a keyboard is the one logind
+//!   hands over and takes back while another session is in front.
+//! - **The apps**, each a unit of the person's service manager
+//!   (`app-<identifier>.service`, the freedesktop naming of an app's unit),
+//!   started once the compositor serves -- a path unit watches for its
+//!   socket ([`SOCKET`]) and starts the session's target, which binds
+//!   `graphical-session.target` -- with the compositor's socket and the
+//!   kit's settings schemas in the service manager's environment
+//!   ([`ENVIRONMENT`]).
+//! - **The browser** that a page opens in, Chromium, the default for
+//!   `text/html` the freedesktop way (M12.16): a `mimeapps.list` in
+//!   `/usr/share/applications` naming Chromium's entry.
 //! - **The Clocks' alarms** (decision 0138): each person's alarm service, a
 //!   user unit of the session's infrastructure (`session.slice`) started
 //!   with the graphical session and by its bus name, D-Bus activating it
@@ -33,9 +49,38 @@
 //!   others; the units and files that run them are this module's, with the
 //!   libraries the service links (GLib, GIO, `GStreamer`), the plugins that
 //!   play the bell's Ogg Vorbis, and the session's bus.
+//!
+//! ## What stands in for what is not built yet
+//!
+//! Said plainly, as the roadmap's rows of the desktop are each built:
+//!
+//! - **The login** (M22.16, M22.17: the login daemon and the greeter):
+//!   there is no login screen yet, so the session opens at boot for the
+//!   machine's **one** person, with nothing asked -- an automatic login.
+//!   The check step refuses a desktop for more than one person until the
+//!   greeter exists. Whoever reaches the machine's keyboard is that person,
+//!   and nothing warns of it yet: whether the risk analysis warns of an
+//!   automatic login, by the machine's physical security, is the owner's
+//!   open question (F49.1, Q-338).
+//! - **The shell** (the dock and the overview, M22's shell rows): there is
+//!   nothing yet to start an app from, so the session starts every app of
+//!   the kit and starts one again two seconds after it is closed; the
+//!   person can always reach each.
+//! - **The apps' own confinement** (M22.3, the sandbox helper): an app runs
+//!   as the person, in the person's service manager, unconfined, as a
+//!   GNOME app does.
+//!
+//! ## What it takes from where it already lives
+//!
+//! The keyboard is the machine's (`keyboard`), which the compositor reads
+//! from `/etc/default/keyboard`; the language is the machine's locale, which
+//! every app reads; the person is a person `users` declares, with a home.
 
-use atomos_config::schema::Config;
-use atomos_config::schema::desktop::{ALARMS, ALARMS_BUS_NAME, ALARMS_UNIT, BROWSER, CLOCKS_ICON};
+use atomos_config::error::Location;
+use atomos_config::schema::desktop::{
+    ALARMS, ALARMS_BUS_NAME, ALARMS_UNIT, APPS, BROWSER, CLOCKS_ICON, COMPOSITOR, SCHEMAS,
+};
+use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
@@ -43,7 +88,10 @@ use atomos_modulekit::module::{Error, Module};
 use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
-use crate::systemd::{self, Capability, Listening, Network, Service};
+use crate::systemd::person::{self, Unit};
+use crate::systemd::{
+    self, Capability, Kind, Listening, Network, Restart, Screen, Service, Session, User,
+};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -52,12 +100,85 @@ pub const ID: &str = "desktop";
 /// The distribution's defaults of what a type opens in.
 pub const DEFAULTS: &str = "/usr/share/applications/mimeapps.list";
 
-/// What opens in the browser: a page, as a file and by its address.
-const OPENED: &[&str] = &[
-    "text/html",
-    "application/xhtml+xml",
-    "x-scheme-handler/http",
-    "x-scheme-handler/https",
+/// The session's unit: the person logged in on the first console, and the
+/// compositor in the session.
+pub const SESSION: &str = "atomos-desktop";
+
+/// The PAM service the session is opened through, and its file.
+const PAM: &str = "atomos-desktop";
+
+/// Where it is.
+const PAM_FILE: &str = "/etc/pam.d/atomos-desktop";
+
+/// The console the session is on.
+const CONSOLE: u8 = 1;
+
+/// The compositor's runtime directory: the session unit's own, which
+/// systemd makes before the confinement exists -- the one logind makes under
+/// `/run/user` comes after it, and inside the confinement it is not there --
+/// the person's alone (mode 0700), and gone when the session ends.
+const RUNTIME: &str = "/run/atomos-desktop";
+
+/// The compositor's socket: the first name it binds in a runtime directory
+/// that is new at every start, which the apps connect to by its path.
+pub const SOCKET: &str = "/run/atomos-desktop/wayland-1";
+
+/// The person's service manager's environment, from the image: what every
+/// app started in it reads.
+pub const ENVIRONMENT: &str = "/etc/environment.d/60-atomos-desktop.conf";
+
+/// The name of the person's units of the session: the path unit that
+/// starts the session's target once the compositor serves, and the target,
+/// which starts every app of the kit and binds `graphical-session.target`.
+const UNITS: &str = "atomos-desktop";
+
+/// What an app is started again after, once it was closed or ended.
+const RESTARTED_AFTER: &str = "2s";
+
+/// What the desktop installs beside the browser: the libraries its programs
+/// link and what those load while they run, each named by Debian's package.
+pub const PACKAGES: &[&str] = &[
+    // The apps' toolkit, their editor widget, and their sound.
+    "libgtk-4-1",
+    "libadwaita-1-0",
+    "libgtksourceview-5-0",
+    "libgstreamer1.0-0",
+    "libgstreamer-plugins-base1.0-0",
+    // The kit's About and release notes read AppStream data.
+    "libappstream5",
+    // The Calculator's numbers (decision 0131).
+    "libmpc3",
+    // The compositor: input, buffers, and the drawing.
+    "libinput10",
+    "libgbm1",
+    "libegl1",
+    "libgles2",
+    "libxkbcommon0",
+    // Mesa's drivers, the software rasteriser among them, for a machine
+    // whose graphics has no driver of its own; and the keymaps.
+    "libegl-mesa0",
+    "libgl1-mesa-dri",
+    "xkb-data",
+    // The fonts, the icons, the types of files, and the loader the icon
+    // themes' symbolic SVG pictures are drawn by.
+    "fonts-cantarell",
+    "fonts-dejavu-core",
+    "adwaita-icon-theme",
+    "hicolor-icon-theme",
+    "shared-mime-info",
+    "librsvg2-common",
+    // Sound: GStreamer's plugins, and PipeWire with its session manager and
+    // its PulseAudio server, which the Sound Recorder's device monitor
+    // lists the microphones through.
+    "gstreamer1.0-plugins-base",
+    "gstreamer1.0-plugins-good",
+    "gstreamer1.0-pipewire",
+    "pipewire",
+    "pipewire-pulse",
+    "wireplumber",
+    // The person's settings, kept; and the person's own bus.
+    "dconf-gsettings-backend",
+    "dbus-user-session",
 ];
 
 /// The packages the alarm service needs: the libraries it links -- GLib,
@@ -111,66 +232,158 @@ impl Module for Desktop {
     }
 
     fn after(&self) -> &'static [&'static str] {
-        &[systemfile::ID, apt::ID]
+        // After the memory module, whose package opens the session.
+        &[systemfile::ID, systemd::ID, apt::ID, crate::memory::ID]
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         let Some(desktop) = &config.desktop else {
             return Ok(Vec::new());
         };
-        let packages = crate::browser::PACKAGES;
-        let alarms = apt::installing(
-            Step::new(
-                ID,
-                "Install the Clocks' alarm service and the broker that wakes the machine for it",
-                crate::limits::INSTALLS,
-            ),
-            ALARMS_PACKAGES.iter().copied(),
-        );
-        let alarms = systemd::written_by(&broker())
-            .into_iter()
-            .chain(alarms_unit().written())
-            .fold(alarms, Step::writes)
-            .writes(Place::path(ALARMS_BUS_FILE))
-            .writes(Place::path(ALARMS_ENTRY))
-            .declared("desktop", atomos_config::schema::at(desktop))
-            .with(PART, ALARMS_PART)
-            .with("packages", ALARMS_PACKAGES.join(" "));
-        Ok(vec![
-            apt::installing(
-                Step::new(
-                    ID,
-                    "Install desktop session's browser, the default for web pages",
-                    crate::limits::INSTALLS,
-                ),
-                packages.iter().copied(),
-            )
-            .writes(Place::path(DEFAULTS))
-            .declared("desktop", atomos_config::schema::at(desktop))
-            // The run installs what the step declared.
-            .with("packages", packages.join(" ")),
-            alarms,
-        ])
+        // The one person the session opens for: the check step refused a
+        // desktop for more than one until the login screen exists.
+        Ok(desktop
+            .value
+            .users
+            .iter()
+            .take(1)
+            .flat_map(|person| {
+                let declared = at(desktop);
+                [
+                    session_step(&person.value, declared),
+                    alarms_step(&person.value, declared),
+                ]
+            })
+            .collect())
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+        let person = step
+            .inputs
+            .get("person")
+            .ok_or_else(|| Error::Unsupported {
+                module: ID,
+                problem: "a step with no person in it, which the planner does not produce"
+                    .to_owned(),
+            })?;
         apt::install(build, &Request::declared(step)?)?;
         if step.inputs.get(PART).map(String::as_str) == Some(ALARMS_PART) {
-            return alarms_laid(build);
+            return alarms_laid(build, person);
         }
-        systemfile::install(
-            build.image,
-            &SystemFile {
-                path: DEFAULTS.to_owned(),
-                contents: defaults(),
-                because: "what a page opens in on the desktop session (desktop)".to_owned(),
-            },
-        )
+        for file in files() {
+            systemfile::install(build.image, &file)?;
+        }
+        systemd::install(build.image, &unit(person))?;
+        for unit in units() {
+            person::install(build.image, person, &unit)?;
+        }
+        Ok(())
     }
+}
+
+/// The step that installs the atomos Desktop and opens `person`'s session,
+/// declared by the block at `declared`.
+fn session_step(person: &str, declared: Location) -> Step {
+    let packages = installed();
+    written(person)
+        .into_iter()
+        .fold(
+            apt::installing(
+                Step::new(
+                    ID,
+                    format!("Install the atomos Desktop, {person}'s session, and the browser"),
+                    crate::limits::INSTALLS,
+                ),
+                packages.iter().copied(),
+            ),
+            Step::writes,
+        )
+        .declared("desktop", declared)
+        .with("person", person.to_owned())
+        // The run installs what the step declared.
+        .with("packages", packages.join(" "))
+}
+
+/// The step that installs the Clocks' alarm service for `person` and the
+/// broker that wakes the machine for it, declared by the block at
+/// `declared`.
+fn alarms_step(person: &str, declared: Location) -> Step {
+    systemd::written_by(&broker())
+        .into_iter()
+        .chain(alarms_unit(person).written())
+        .fold(
+            apt::installing(
+                Step::new(
+                    ID,
+                    "Install the Clocks' alarm service and the broker that wakes the machine \
+                     for it",
+                    crate::limits::INSTALLS,
+                ),
+                ALARMS_PACKAGES.iter().copied(),
+            ),
+            Step::writes,
+        )
+        .writes(Place::path(ALARMS_BUS_FILE))
+        .writes(Place::path(ALARMS_ENTRY))
+        .declared("desktop", declared)
+        .with("person", person.to_owned())
+        .with(PART, ALARMS_PART)
+        .with("packages", ALARMS_PACKAGES.join(" "))
+}
+
+/// What the desktop installs: the browser, and the desktop's packages.
+fn installed() -> Vec<&'static str> {
+    crate::browser::PACKAGES
+        .iter()
+        .chain(PACKAGES)
+        .copied()
+        .collect()
+}
+
+/// Every file the module writes but the units: the browser's defaults, the
+/// session's PAM service, and the person's service manager's environment.
+fn files() -> Vec<SystemFile> {
+    vec![
+        SystemFile {
+            path: DEFAULTS.to_owned(),
+            contents: defaults(),
+            because: "what a page opens in on the desktop session (desktop)".to_owned(),
+        },
+        SystemFile {
+            path: PAM_FILE.to_owned(),
+            contents: pam(),
+            because: "the desktop's session, opened at boot for its person (desktop.users)"
+                .to_owned(),
+        },
+        SystemFile {
+            path: ENVIRONMENT.to_owned(),
+            contents: environment(),
+            because: "what the desktop's apps find the compositor and their settings by \
+                      (desktop)"
+                .to_owned(),
+        },
+    ]
+}
+
+/// Every place the step writes, the packages it installs aside.
+fn written(person: &str) -> Vec<Place> {
+    let mut places: Vec<Place> = files()
+        .into_iter()
+        .map(|file| Place::path(file.path))
+        .collect();
+    places.extend(units().iter().flat_map(person::written_by));
+    places.extend(systemd::written_by(&unit(person)));
+    places
 }
 
 /// The defaults: every type a page is, opened in the browser.
 fn defaults() -> String {
+    const OPENED: &[&str] = &[
+        "text/html",
+        "application/xhtml+xml",
+        "x-scheme-handler/http",
+        "x-scheme-handler/https",
+    ];
     std::iter::once("[Default Applications]".to_owned())
         .chain(OPENED.iter().map(|opened| format!("{opened}={BROWSER}")))
         .map(|line| line + "\n")
@@ -210,11 +423,13 @@ pub fn broker() -> Service {
 
 /// The alarm service's user unit: a D-Bus service of the session's
 /// infrastructure, started with the graphical session or by its name, its
-/// process in the control group the broker answers.
+/// process in the control group the broker answers -- in `person`'s
+/// service manager alone.
 #[must_use]
-pub fn alarms_unit() -> systemd::UserService<'static> {
+pub fn alarms_unit(person: &str) -> systemd::UserService<'_> {
     systemd::UserService {
         name: ALARMS_UNIT_NAME,
+        person,
         description: "The Clocks' alarms and timers, rung while the Clocks are closed",
         bus_name: ALARMS_BUS_NAME,
         program: ALARMS,
@@ -256,9 +471,9 @@ pub fn alarms_entry() -> String {
 
 /// The alarms' units and files laid into the image: the broker's, through
 /// the unit module, and the service's, which no system unit is.
-fn alarms_laid(build: &mut Build<'_>) -> Result<(), Error> {
+fn alarms_laid(build: &mut Build<'_>, person: &str) -> Result<(), Error> {
     systemd::install(build.image, &broker())?;
-    systemd::install_user(build.image, &alarms_unit())?;
+    systemd::install_user(build.image, &alarms_unit(person))?;
     for (path, contents, because) in [
         (
             ALARMS_BUS_FILE,
@@ -281,4 +496,135 @@ fn alarms_laid(build: &mut Build<'_>) -> Result<(), Error> {
         )?;
     }
     Ok(())
+}
+
+/// The PAM service: the account checked as `login` checks it, and a session
+/// logind knows about -- which is what gives it the screen and starts the
+/// person's own service manager. Nothing asks for a password: there is no
+/// login screen yet, and the session opens at boot.
+fn pam() -> String {
+    "account  required  pam_unix.so\n\
+     session  required  pam_unix.so\n\
+     session  required  pam_systemd.so\n"
+        .to_owned()
+}
+
+/// The person's service manager's environment: the compositor's socket,
+/// by its path, and the kit's settings schemas beside Debian's.
+fn environment() -> String {
+    format!(
+        "WAYLAND_DISPLAY={SOCKET}\n\
+         XDG_SESSION_TYPE=wayland\n\
+         GSETTINGS_SCHEMA_DIR={SCHEMAS}\n"
+    )
+}
+
+/// The person's units of the session: the path unit that starts the
+/// session's target once the compositor's socket is there, which is once it
+/// serves; the target, which starts every app of the kit and binds the
+/// graphical session; and each app, started again two seconds after it
+/// ended -- the stand-in for the shell's dock, which is not built yet.
+fn units() -> Vec<Unit> {
+    let apps = APPS.iter().map(|app| Unit::App {
+        identifier: app.identifier.to_owned(),
+        description: format!("{}, an app of the atomos Desktop", app.program),
+        program: format!("/usr/bin/{}", app.program),
+        restarted_after: RESTARTED_AFTER.to_owned(),
+    });
+    let session = Unit::Session {
+        name: UNITS.to_owned(),
+        description: "The atomos Desktop's session".to_owned(),
+        wants: apps.clone().map(|app| app.file()).collect(),
+    };
+    let watch = Unit::Watch {
+        name: UNITS.to_owned(),
+        description: "The atomos Desktop's compositor, serving".to_owned(),
+        exists: SOCKET.to_owned(),
+        unit: session.file(),
+    };
+    [watch, session].into_iter().chain(apps).collect()
+}
+
+/// The session's unit: the person logged in on the first console, and the
+/// compositor in the session, under the baseline.
+fn unit(person: &str) -> Service {
+    let mut service = Service::new(SESSION, format!("The atomos Desktop, {person}'s session"))
+        // No network: the clients reach it by its socket, and udev says over
+        // netlink that a screen or a keyboard came or went -- which it says in
+        // the machine's own network namespace alone.
+        .reaching(Network::Kernel)
+        .wanted_by("multi-user.target");
+    // The compositor's runtime directory is the unit's own; the session's
+    // variable for one is set last of all, by PAM, which is why it is set
+    // again here, in front of the compositor.
+    service.start = vec![
+        "/usr/bin/env".to_owned(),
+        format!("XDG_RUNTIME_DIR={RUNTIME}"),
+        COMPOSITOR.to_owned(),
+    ];
+    service.kind = Kind::Simple;
+    service.user = User::Fixed(person.to_owned());
+    service.restart = Restart::Always;
+    service.session = Some(Session {
+        pam: PAM.to_owned(),
+        console: CONSOLE,
+        screen: Screen::NodesFromLogind,
+    });
+    service
+        .directories
+        .runtime
+        .push(RUNTIME.trim_start_matches("/run/").to_owned());
+    service.environment = [
+        // A person's session on the seat, which logind starts the person's
+        // own service manager beside.
+        ("XDG_SESSION_CLASS", "user"),
+        ("XDG_SESSION_TYPE", "wayland"),
+        ("XDG_SESSION_DESKTOP", "atomos"),
+        // Where the machine's graphics has no driver of its own, Mesa draws
+        // in software: by softpipe, which interprets, never by llvmpipe,
+        // which compiles each shader into machine code while it runs and so
+        // needs memory both writable and executable -- what
+        // `MemoryDenyWriteExecute` forbids, and llvmpipe dies of (measured,
+        // the block's report). A graphics card's own driver compiles for the
+        // card, and is not touched by this.
+        ("GALLIUM_DRIVER", "softpipe"),
+    ]
+    .into_iter()
+    .map(|(name, value)| (name.to_owned(), value.to_owned()))
+    .collect();
+    service
+}
+
+#[cfg(test)]
+mod tests {
+    //! What the module writes, by itself; what it does to an image is
+    //! `tests/desktop.rs`'s.
+
+    use atomos_config::schema::desktop::APPS;
+
+    use super::{SOCKET, environment, units};
+    use crate::systemd::person::Unit;
+
+    #[test]
+    fn the_session_s_target_starts_every_app_once_the_compositor_serves() {
+        let units = units();
+        let [watch, session, apps @ ..] = units.as_slice() else {
+            panic!("{units:?}");
+        };
+        assert!(
+            matches!(watch, Unit::Watch { exists, unit, .. }
+                if exists == SOCKET && *unit == session.file()),
+            "{watch:?}"
+        );
+        let Unit::Session { wants, .. } = session else {
+            panic!("{session:?}");
+        };
+        assert_eq!(apps.len(), APPS.len());
+        assert_eq!(
+            *wants,
+            apps.iter().map(Unit::file).collect::<Vec<_>>(),
+            "{session:?}"
+        );
+        assert!(environment().starts_with(&format!("WAYLAND_DISPLAY={SOCKET}\n")));
+    }
 }

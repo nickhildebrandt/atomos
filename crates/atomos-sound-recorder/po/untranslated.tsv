@@ -40,6 +40,8 @@
 	The manual could not be opened	Help's failure said, new in the atomos Desktop's kit (the rulebook, R23)
 	_About Sound Recorder	the primary menu's About with its access key (the rulebook, R23.2): upstream's "About Vocalis" and 43.beta's "About Sound Recorder" have none
 	"%s" is not connected: recording from the default microphone	new in the port, step 4 of the desktop's unification (decision 0143): the toast where the chosen microphone is unplugged
+	No microphone is connected	new in the port: why Record is disabled, in the banner and its tooltip, where upstream recorded an empty file (#33)
+	No sound service is running, so no microphone can be found	new in the port: why Record is disabled where no sound server answers, in the banner and its tooltip (#33)
 	The recording failed	new in the port: a failure said, where upstream said nothing
 	The recording could not be exported	new in the port: a failure said, where upstream said nothing
 	The recording could not be deleted	new in the port: a failure said, where upstream said nothing

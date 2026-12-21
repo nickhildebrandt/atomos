@@ -79,10 +79,10 @@ fn a_device_without_a_system_bus_is_said() {
 fn a_device_that_cannot_be_read_is_said() {
     let bus = Bus::start();
     let logind = FakeLogind::start(&bus, Keeping::default());
-    let (code, said) = refused_on(&bus.address, &["--device", "/nonexistent/card9"]);
+    let (code, said) = refused_on(&bus.address, &["--device", "/dev/dri/card9"]);
     assert_eq!(code, Some(1));
     assert!(
-        said.starts_with("<3>the device /nonexistent/card9 could not be read"),
+        said.starts_with("<3>the device /dev/dri/card9 could not be read: no device of the kernel's has this name"),
         "{said}"
     );
     // The seat was taken, its input devices offered and refused, before

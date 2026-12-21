@@ -42,6 +42,16 @@ pub const UNDO: Message = Message::new("Undo");
 pub const MICROPHONE_MISSING: Message =
     Message::new("\"%s\" is not connected: recording from the default microphone");
 
+/// Why Record is disabled where the sound server has no microphone, said
+/// in the banner under the header bar and in Record's tooltip (new in the
+/// port: upstream recorded an empty file, #33).
+pub const NO_MICROPHONE: Message = Message::new("No microphone is connected");
+/// Why Record is disabled where no sound server answers, so that no
+/// microphone can be found, said as [`NO_MICROPHONE`] is (new in the
+/// port).
+pub const NO_SOUND_SERVER: Message =
+    Message::new("No sound service is running, so no microphone can be found");
+
 /// The export dialog's title.
 pub const EXPORT_TITLE: Message = Message::new("Export Recording");
 /// The export dialog's button.
@@ -133,6 +143,8 @@ pub fn all() -> Vec<Message> {
         DELETED,
         UNDO,
         MICROPHONE_MISSING,
+        NO_MICROPHONE,
+        NO_SOUND_SERVER,
         EXPORT_TITLE,
         EXPORT,
         RECORDING_FAILED,

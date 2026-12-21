@@ -70,7 +70,7 @@ env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     libinput-dev libudev-dev libxkbcommon-dev xkb-data linux-libc-dev \
     weston dbus-daemon fonts-dejavu-core adwaita-icon-theme \
     gettext libglib2.0-bin libxml2-utils gnome-calculator \
-    libssl-dev libdbus-1-dev liblzma-dev libzstd-dev zlib1g-dev \
+    libssl-dev liblzma-dev libzstd-dev zlib1g-dev \
     libbz2-dev \
     libjemalloc-dev pkg-config uidmap \
     dosfstools fdisk mtools efibootmgr \

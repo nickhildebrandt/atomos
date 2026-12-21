@@ -126,7 +126,6 @@ calloop = "0.14.5"
 clap = { version = "4.6.7", default-features = false, features = ["std", "help", "usage", "error-context", "suggestions"] }
 clap_complete = "4.6.11"
 clap_mangen = "0.3.4"
-dbus = "0.9.12"
 # Mesa's buffer manager, scanout buffers for KMS (decision 0113), without
 # its drm-rs support, which would bring the drm crate the compositor no
 # longer takes (decision 0157): it makes a framebuffer of the

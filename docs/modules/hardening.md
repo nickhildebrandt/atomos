@@ -4,8 +4,10 @@
 
 The kernel settings every image gets, the one the role decides, and the kernel
 modules no atomos machine may load. Two files, `/etc/sysctl.d/90-atomos.conf`
-and `/etc/modprobe.d/90-atomos-blocklist.conf`, and the kernel's command line,
-which the UKI carries ([below](#the-kernels-command-line)). There is no block
+and `/etc/modprobe.d/90-atomos-blocklist.conf`, a link that masks the one
+generator of systemd's no machine runs
+([below](#the-generators-no-atomos-machine-runs)), and the kernel's command
+line, which the UKI carries ([below](#the-kernels-command-line)). There is no block
 for this in the configuration and there will not be one —
 [§12](../../CONTRIBUTING.md#12-the-hardening-maxim) says hardening is the
 default and not switchable — so every image gets one `hardening` step, and the
@@ -132,6 +134,25 @@ way is refused all the same. A Mac's HFS+ disk, a UDF disc or a FireWire audio
 interface does not work on an atomos machine. ISO 9660 discs are not
 affected: `isofs` is not blocked. A reader of UDF media in user space, for
 the desktop, is not built, and no roadmap row plans one yet.
+
+### The generators no atomos machine runs
+
+One of systemd's own generators is masked on every image, by a link to
+`/dev/null` at `/etc/systemd/system-generators/<name>`, the way
+[`systemd.generator(7)`](https://www.freedesktop.org/software/systemd/man/257/systemd.generator.html)
+disables one. The list is `atomos_modules::hardening::MASKED_GENERATORS`,
+each with its reason.
+
+| Generator | Why it does not run |
+| --- | --- |
+| `systemd-ssh-generator` | Wherever `sshd` is installed -- by the [`ssh`](ssh.md) block or by a package -- it binds it to sockets of its own: `AF_VSOCK` port 22 in a virtual machine, `/run/ssh-unix-local/socket` always, and whatever `systemd.ssh_listen=` on the kernel's command line or the `ssh.listen` credential names. Each is a way in by SSH the `ssh` block did not declare, past the firewall's rules for `reachable_from`. atomos uses none of them: SSH is the `ssh` block's, on the networks it names. And in a virtual machine without vsock the generator fails at every boot (`Failed to query local AF_VSOCK CID: Cannot assign requested address`, the desktop demonstration of 2026-12-21) |
+
+Masked on every image rather than on those with `sshd`: the generator does
+nothing where there is no `sshd`, and one way on every image is one fewer
+case to reason about. A boot of every QEMU acceptance test fails where any
+generator says it failed (`no_generator_failed`, beside the check that
+nothing failed to start): what a failed generator would have made is missing
+without any unit failing, so its line is its only trace.
 
 ## Prerequisites
 
@@ -283,8 +304,9 @@ tie the two halves together: every sysctl claim is a line the module writes, for
 a provider and for a consumer configuration; the empty configuration gets every
 setting; forwarding is `1` and `0` for the two roles and the line is never left
 out; neither `modules_disabled` nor the unit that used to apply it can come back;
-every blocked module is refused by name and by alias; and what the owner named is
-blocked while what the owner kept is not.
+every blocked module is refused by name and by alias; what the owner named is
+blocked while what the owner kept is not; and `systemd-ssh-generator` is masked
+on the empty configuration and on a router's.
 
 The **oracle** — `modprobe_reads_the_blocklist_the_way_it_is_meant`, run by the
 `mechanism` stage on a Debian kernel — asks the three things a test of our own

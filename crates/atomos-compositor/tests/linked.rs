@@ -12,16 +12,15 @@ fn it_links_debian_s_libraries_and_no_others() {
         atomos_testkit::linked::read(env!("CARGO_BIN_EXE_atomos-compositor")).expect("the program");
     assert_eq!(linked.loader.as_deref(), Some("ld-linux-x86-64.so.2"));
     // The C library; Mesa's EGL, GLES and GBM (0113; DRM is spoken through
-    // atomos-syscall's own ioctls, 0157, never libdrm); libdbus,
-    // to ask logind; libinput and libudev, to read the seat's devices; and
-    // xkbcommon, to compile keymaps (0116).
+    // atomos-syscall's own ioctls, 0157, never libdrm); libinput and libudev,
+    // to read the seat's devices; and xkbcommon, to compile keymaps (0116).
+    // logind is asked through atomos-dbus (0150), which links nothing.
     assert_eq!(
         linked.libraries,
         [
             "libEGL.so.1",
             "libGLESv2.so.2",
             "libc.so.6",
-            "libdbus-1.so.3",
             "libgbm.so.1",
             "libgcc_s.so.1",
             "libinput.so.10",

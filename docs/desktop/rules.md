@@ -1470,7 +1470,8 @@ own test.
   `AdwAboutDialog`, laid out as every GNOME app's, the same for every app:
   - the app's name, icon and summary in the person's language, followed by
     "Part of the atomos Desktop.", and the website;
-  - the version and commit it was built from (decision 0068);
+  - the release version alone, `0.1.0`, as every GNOME app shows its
+    version (the owner, 2026-12-21: no commit beside it);
   - developer and copyright holder Nick Hildebrandt, "© 2026 Nick
     Hildebrandt", the name alone;
   - upstream's authors credited, as upstream's own about dialog lists them,
@@ -1481,8 +1482,11 @@ own test.
   - every licence readable offline: each notice links the text Debian's
     `base-files` installs under `/usr/share/common-licenses/`, never a
     page on the network (GPL-3.0 §0's "Appropriate Legal Notices");
-  - troubleshooting information without anything of the person: the
-    versions of atomos, GTK and libadwaita and the app's identifier.
+  - troubleshooting information without anything of the person, under
+    Troubleshooting's Debug Info, where GNOME apps keep it: the exact
+    atomos -- its version, the commit it was built from and that commit's
+    day (decision 0068) -- the versions of GTK and libadwaita and the
+    app's identifier.
 - **R23.13 Window state.** The kit remembers a main window's size and
   maximised state in the app's own schema, `window-width`,
   `window-height` and `window-maximized`, written when the window closes

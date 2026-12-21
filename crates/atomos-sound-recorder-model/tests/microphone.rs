@@ -4,7 +4,9 @@
 //! order whatever order the sound server lists them in, and the chosen one
 //! captured where it is connected, the default where it is not.
 
-use atomos_sound_recorder_model::microphone::{Capture, Source, capture, offered};
+use atomos_sound_recorder_model::microphone::{
+    Capture, Listing, Source, Unavailable, capture, offered, unavailable,
+};
 use proptest::prelude::*;
 
 /// The sources of a laptop with a headset plugged in: the default is the
@@ -123,7 +125,42 @@ fn before_the_sources_are_read_the_chosen_one_is_asked_for() {
     );
 }
 
+#[test]
+fn a_recording_needs_a_microphone_and_a_sound_server_to_list_it() {
+    assert_eq!(unavailable(Listing::Listed(&SOURCES)), None);
+    // A headset alone, the laptop's own array gone.
+    assert_eq!(unavailable(Listing::Listed(&SOURCES[1..2])), None);
+    // A sound card with outputs and no input: the speakers' monitor alone.
+    assert_eq!(
+        unavailable(Listing::Listed(&SOURCES[..1])),
+        Some(Unavailable::NoMicrophone)
+    );
+    // No sound card at all.
+    assert_eq!(
+        unavailable(Listing::Listed(&[])),
+        Some(Unavailable::NoMicrophone)
+    );
+    // No sound server answered.
+    assert_eq!(
+        unavailable(Listing::Unlistable),
+        Some(Unavailable::NoSoundServer)
+    );
+    // Not read yet: nothing says there is none.
+    assert_eq!(unavailable(Listing::Pending), None);
+}
+
 proptest! {
+    #[test]
+    fn a_recording_is_unavailable_exactly_where_no_microphone_is_offered(
+        sources in proptest::sample::subsequence(SOURCES.to_vec(), 0..=SOURCES.len())
+            .prop_shuffle(),
+    ) {
+        prop_assert_eq!(
+            unavailable(Listing::Listed(&sources)).is_some(),
+            offered(&sources).is_empty()
+        );
+    }
+
     #[test]
     fn the_sources_decide_alike_in_every_order(
         order in Just(SOURCES.to_vec()).prop_shuffle(),
@@ -136,5 +173,9 @@ proptest! {
     ) {
         prop_assert_eq!(offered(&order), offered(&SOURCES));
         prop_assert_eq!(capture(chosen, Some(&order)), capture(chosen, Some(&SOURCES)));
+        prop_assert_eq!(
+            unavailable(Listing::Listed(&order)),
+            unavailable(Listing::Listed(&SOURCES))
+        );
     }
 }

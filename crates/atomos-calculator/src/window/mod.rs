@@ -120,6 +120,7 @@ impl Window {
         let mode = Mode::of_word(&settings.string(keys::BUTTON_MODE));
         self.show_mode_unsaved(mode.unwrap_or_default());
         self.mode_changed();
+        self.follow_content(default_width(self.mode()));
         // The first tick comes as the first frame is drawn; the names are
         // read once it is.
         self.add_tick_callback(|window, _| {
@@ -414,6 +415,48 @@ impl Window {
         if let Some(mode) = mode {
             self.show_mode_unsaved(mode);
         }
+    }
+
+    /// Gives the window its content's height while the person has not
+    /// sized it: the content's natural height at `width`, taken before the
+    /// window is first shown, with no size remembered, at its mode's width,
+    /// and after every layout of a window still of its content's height, at
+    /// the width it was laid out at -- a mode chosen among them. A window
+    /// the person sized, or one that opened at its remembered size, keeps
+    /// its height, and its keys scroll where they need more (`keys`).
+    ///
+    /// After every layout, since the parts take the style and the
+    /// breakpoints of their width only when they are laid out at it -- the
+    /// clamp's size class, which sets the margins, among them: a mode's
+    /// height is known then, and the window is laid out at it in the next
+    /// frame.
+    ///
+    /// Upstream's window is never shorter than 616 (`height-request` in
+    /// `src/ui/math-window.blp`), which its history tape fills: the tape is
+    /// a scrolled list above the display that expands
+    /// (`src/ui/history-view.blp`). Here the history is the pane beside the
+    /// keys, and nothing would fill a window of upstream's height, which
+    /// left a quarter of it empty below the keys.
+    fn follow_content(&self, width: i32) {
+        if !self.untouched() {
+            return;
+        }
+        let (_, natural, _, _) = self.measure(gtk::Orientation::Vertical, width);
+        if self.imp().fitted.get() != Some(natural) {
+            self.imp().fitted.set(Some(natural));
+            self.set_default_height(natural);
+        }
+    }
+
+    /// Whether the window is as high as it last took from its content, or,
+    /// before it first did, opens at no height of its own: a window the
+    /// person has not sized.
+    fn untouched(&self) -> bool {
+        let height = self.default_height();
+        self.imp()
+            .fitted
+            .get()
+            .map_or(height <= 0, |fitted| fitted == height)
     }
 
     /// Sets the mode without writing it to the settings.

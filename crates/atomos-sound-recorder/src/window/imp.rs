@@ -30,6 +30,15 @@ pub struct Window {
     /// Where failures and deletions are said.
     #[template_child]
     pub(super) toasts: TemplateChild<adw::ToastOverlay>,
+    /// Record, with its label.
+    #[template_child]
+    pub(super) record_button: TemplateChild<gtk::Button>,
+    /// Record at the compact width, its icon alone.
+    #[template_child]
+    pub(super) record_icon_button: TemplateChild<gtk::Button>,
+    /// Why Record is disabled, where it is.
+    #[template_child]
+    pub(super) microphone_banner: TemplateChild<adw::Banner>,
     /// The main menu's button.
     #[template_child]
     pub(super) menu_button: TemplateChild<gtk::MenuButton>,
@@ -93,6 +102,9 @@ pub struct Window {
     pub(super) inhibition: Cell<Option<u32>>,
     /// Whether the window closes once the recording is finished.
     pub(super) closing: Cell<bool>,
+    /// The compact Record's own tooltip, as its template translated it:
+    /// given back where a reason it was disabled for is gone.
+    pub(super) record_tooltip: OnceCell<Option<glib::GString>>,
 }
 
 #[glib::object_subclass]

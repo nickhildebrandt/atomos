@@ -29,6 +29,11 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+/// The release of atomos, the workspace's version every atomos crate
+/// shares: `0.1.0`. What [`STATED`] begins with, and what an app's about
+/// dialog shows alone.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
 /// What a program says after its name: the version, and in brackets the
 /// commit and its day, or `unknown`.
 pub const STATED: &str = env!("ATOMOS_VERSION_STATED");
@@ -86,10 +91,7 @@ impl std::fmt::Display for Identity {
 
 #[cfg(test)]
 mod tests {
-    use super::{COMMIT, DAY, Identity, STATED, asked};
-
-    /// The workspace's version, which every atomos crate shares.
-    const VERSION: &str = env!("CARGO_PKG_VERSION");
+    use super::{COMMIT, DAY, Identity, STATED, VERSION, asked};
 
     /// Whether `commit` is one as a program says it: forty hexadecimal
     /// digits in lower case, and `-dirty` after them or nothing.
