@@ -568,7 +568,7 @@ that PID 1 holds no `unsafe` of its own; and [decision 0126](docs/decisions/0126
 which made the YAML every file of atomos is written in a language read by
 a reader of atomos's own -- one grammar for the configuration, the
 settings file, the editor and the template, every refusal in the file's
-terms); and [decision 0131](docs/decisions/0131-multiprecision-adopted-from-rug.md),
+terms; and [decision 0131](docs/decisions/0131-multiprecision-adopted-from-rug.md),
 which adopted rug as a crate of atomos's own, the one place atomos talks to
 GNU GMP, MPFR and MPC, its `unsafe` held to one module (§3); and [decision
 0135](docs/decisions/0135-tar-and-zip-are-atomos-s-own.md) of the same day,
@@ -589,20 +589,20 @@ the test daemon's server and the installer's probe share; and [decision
 0136](docs/decisions/0136-varlink-synchronous-for-the-network-manager-s-model.md),
 which made Varlink -- the protocol the Network Manager serves its model
 over and its engines, the firewall's writer and the agents call it by -- a
-leaf of its own that none of them owns);
+leaf of its own that none of them owns;
 and the owner's decision of 2026-12-20 that the archive reader waits for
 the desktop's mechanism of confined helpers, built early, [decision
 0139](docs/decisions/0139-the-desktop-s-helpers-confine-themselves.md),
 which made the start of a helper and the layers it confines itself by a
-crate of their own, the first slice of every app's confinement);
+crate of their own, the first slice of every app's confinement;
 and [decision 0156](docs/decisions/0156-simplification-audit-first-measured-cuts.md),
 which removed `atomos-installer`, a program that said it was not built yet
 and was never placed: the installer is atomos Setup (roadmap M8.24), and
-`atomos install` and `atomos installer write` are the command line's);
+`atomos install` and `atomos installer write` are the command line's;
 and [decision 0159](docs/decisions/0159-the-dependency-model-s-engine.md),
 which made the one place atomos's graphs are read -- an order with every
 cycle and why, closures, the structure function of what fails with what --
-a pure leaf every side reaches, in place of a walk written for each place);
+a pure leaf every side reaches, in place of a walk written for each place;
 and [decision 0201](docs/decisions/0201-the-location-service.md), which made
 where the machine is a system service of its own, `atomos-location`, in
 place of GeoClue: one process that holds the access points, the lookup's
@@ -612,7 +612,7 @@ which made the judgment of a caller by its pidfd a crate of its own,
 `atomos-peer`, so that every service that judges one judges it one way; and [decision 0228](docs/decisions/0228-the-d-bus-broker-s-core.md), which
 made the D-Bus broker's core a crate of its own beside the codec: the
 bus's names, match rules and routing are one program's, and the codec is
-every client's).
+every client's.
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
