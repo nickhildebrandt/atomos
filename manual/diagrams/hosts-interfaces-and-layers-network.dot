@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Hosts, interfaces and layers
+// (manual/src/foundations/networking/hosts-interfaces-and-layers.md): two
+// local networks, each joined by a switch, and the router that joins them
+// to each other and to the internet.
+
+digraph "How switches join hosts into local networks and a router joins the networks" {
+    subgraph cluster_office {
+        label="Local network: the office";
+        labelloc=t;
+        laptop [label="Laptop\none interface"];
+        printer [label="Printer\none interface"];
+        switch1 [label="Switch\nforwards frames by hardware address"];
+    }
+
+    subgraph cluster_servers {
+        label="Local network: the servers";
+        labelloc=t;
+        server [label="Server\none interface"];
+        switch2 [label="Switch\nforwards frames by hardware address"];
+    }
+
+    router [label="Router\nforwards packets by IP address", class="accent"];
+    internet [label="The internet\nother networks, other routers", class="external"];
+
+    laptop -> switch1 [arrowhead=none, label="link"];
+    printer -> switch1 [arrowhead=none, label="link"];
+    server -> switch2 [arrowhead=none, label="link"];
+    switch1 -> router [arrowhead=none, label="link"];
+    switch2 -> router [arrowhead=none, label="link"];
+    router -> internet [arrowhead=none, label="uplink"];
+}

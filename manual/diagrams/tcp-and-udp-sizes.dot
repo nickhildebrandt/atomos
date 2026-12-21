@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// TCP, UDP and ports (manual/src/foundations/networking/tcp-and-udp.md):
+// how a TCP segment's payload fits in an IP packet, and the packet in an
+// Ethernet frame, with the sizes that give the MSS.
+
+digraph "How a TCP segment fits in a packet, and the packet in a frame" {
+    subgraph cluster_frame {
+        label="Ethernet frame, carries an MTU of 1500 bytes";
+        subgraph cluster_packet {
+            label="IPv4 packet, at most 1500 bytes";
+            ip [label="IPv4 header\n20 bytes"];
+            subgraph cluster_segment {
+                label="TCP segment";
+                tcp [label="TCP header\n20 bytes"];
+                data [label="Payload\nat most 1460 bytes, the MSS", class="accent"];
+            }
+        }
+    }
+    ip -> tcp [label="followed by"];
+    tcp -> data [label="followed by"];
+}

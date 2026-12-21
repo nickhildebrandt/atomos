@@ -8,8 +8,13 @@
 //!
 //! The shapes are `manual/STYLE.md`'s templates: what a reader of a
 //! tutorial, a guide or an explanation can count on finding, in its place.
+//! A page of the Foundations, which teach the standards, protocols and
+//! principles atomos rests on (decision 0087, Q-503), has a shape of its
+//! own besides: it draws its principle, states its caveats, links the
+//! chapters of atomos that use it and names the specifications that
+//! define it.
 
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
 
 use mdbook_markdown::pulldown_cmark::{Event, HeadingLevel, Tag, TagEnd};
 use mdbook_markdown::{MarkdownOptions, new_cmark_parser};
@@ -131,6 +136,34 @@ pub(super) fn read(page: &str) -> Result<(FrontMatter, &str), Malformed> {
     Ok((front, &rest[end + "---\n".len()..]))
 }
 
+/// The Foundations' directory beneath `src/`: a chapter's overview,
+/// `index.md`, and its pages, each an explanation.
+const FOUNDATIONS: &str = "foundations";
+
+/// The page of a Foundations chapter that lists its pages.
+const CHAPTER: &str = "index.md";
+
+/// The sections a Foundations page closes with, in this order: what fails
+/// or misleads, the chapters of atomos that use it, the specifications that
+/// define it, and its neighbours.
+const FOUNDATION: [&str; 4] = [CAVEATS, USES, SPECIFICATIONS, RELATED];
+
+/// What fails, misleads or is attacked, stated openly.
+const CAVEATS: &str = "Caveats";
+
+/// The chapters of atomos that use what a page explains: the one section
+/// of a Foundations page that speaks of atomos.
+const USES: &str = "Where atomos uses it";
+
+/// The standards, protocols and papers that define it, each linked.
+const SPECIFICATIONS: &str = "Specifications";
+
+/// The neighbouring pages of the Foundations.
+const RELATED: &str = "Related";
+
+/// The class of the figure a diagram is drawn into (`diagrams::inline`).
+const FIGURE: &str = "<figure class=\"diagram\"";
+
 /// One heading, its level and its text.
 #[derive(Debug, PartialEq, Eq)]
 struct Heading {
@@ -145,12 +178,18 @@ struct Outline {
     /// How many blocks -- paragraphs, lists, fences, tables -- after the
     /// title.
     blocks: usize,
+    /// Every link's destination, with the second-level section it is in,
+    /// none before the first.
+    links: Vec<(Option<String>, String)>,
+    /// How many diagrams are drawn into the page.
+    figures: usize,
 }
 
 /// The headings and blocks of a page, as mdBook reads it.
 fn outline(body: &str) -> Outline {
     let mut found = Outline::default();
     let mut heading: Option<Heading> = None;
+    let mut section: Option<String> = None;
     let mut depth = 0_usize;
     for event in new_cmark_parser(body, &MarkdownOptions::default()) {
         match event {
@@ -160,11 +199,28 @@ fn outline(body: &str) -> Outline {
                     text: String::new(),
                 });
             }
-            Event::End(TagEnd::Heading(_)) => found.headings.extend(heading.take()),
+            Event::End(TagEnd::Heading(_)) => {
+                // A second-level heading opens a section, and a deeper one
+                // stays in the section it is in. A title is the page's
+                // first heading, before any section; a second one is
+                // refused by `heading_faults`.
+                let ended = heading.take();
+                section = match ended.as_ref().map(|ended| (ended.level, &ended.text)) {
+                    Some((2, text)) => Some(text.clone()),
+                    _ => section.take(),
+                };
+                found.headings.extend(ended);
+            }
             Event::Text(ref text) | Event::Code(ref text) => {
                 if let Some(heading) = heading.as_mut() {
                     heading.text.push_str(text);
                 }
+            }
+            Event::Start(Tag::Link { ref dest_url, .. }) => {
+                found.links.push((section.clone(), dest_url.to_string()));
+            }
+            Event::Html(ref html) | Event::InlineHtml(ref html) if html.contains(FIGURE) => {
+                found.figures += 1;
             }
             _ => {}
         }
@@ -200,9 +256,11 @@ fn level_of(level: HeadingLevel) -> usize {
 
 /// The second-level headings a type asks for: those it opens with, and
 /// those it closes with, in order. Between them, whatever the page needs,
-/// and at least one more where a type has both.
-fn shape(kind: Kind) -> (&'static [&'static str], &'static [&'static str]) {
+/// and at least one more where a type has both. A Foundations page is an
+/// explanation that closes with [`FOUNDATION`].
+fn shape(kind: Kind, foundation: bool) -> (&'static [&'static str], &'static [&'static str]) {
     match kind {
+        Kind::Explanation if foundation => (&[], &FOUNDATION),
         Kind::Tutorial => (
             &["What you build", "Before you begin"],
             &["What you learned", "Next"],
@@ -223,8 +281,17 @@ pub(super) fn page(path: &Path, text: &str, root: &Path) -> Result<String, Vec<S
     let at = path.display().to_string();
     let (front, body) = read(text).map_err(|why| vec![format!("{at}: {why}")])?;
     let outline = outline(body);
+    let foundation = foundation(path);
     let mut faults = heading_faults(&at, &outline);
-    faults.extend(section_faults(&at, &front, &outline));
+    faults.extend(section_faults(
+        &at,
+        &front,
+        &outline,
+        foundation == Some(false),
+    ));
+    if let Some(chapter) = foundation {
+        faults.extend(foundation_faults(&at, path, chapter, &front, &outline));
+    }
     faults.extend(listing_fault(&at, &front, root));
     faults.extend(unresolved(&at, body));
     if !faults.is_empty() {
@@ -271,7 +338,12 @@ fn heading_faults(at: &str, outline: &Outline) -> Vec<String> {
 
 /// What is wrong with a page's sections: a planned page more than its title
 /// and a paragraph, a written one without its kind's sections in order.
-fn section_faults(at: &str, front: &FrontMatter, outline: &Outline) -> Option<String> {
+fn section_faults(
+    at: &str,
+    front: &FrontMatter,
+    outline: &Outline,
+    foundation: bool,
+) -> Option<String> {
     if front.status == Some(Status::Planned) {
         return (outline.headings.len() != 1 || outline.blocks != 1).then(|| {
             format!(
@@ -286,7 +358,7 @@ fn section_faults(at: &str, front: &FrontMatter, outline: &Outline) -> Option<St
         .filter(|heading| heading.level == 2)
         .map(|heading| heading.text.as_str())
         .collect();
-    let (opening, closing) = shape(front.kind);
+    let (opening, closing) = shape(front.kind, foundation);
     let fits = sections.starts_with(opening)
         && sections.ends_with(closing)
         && (opening.is_empty()
@@ -301,6 +373,133 @@ fn section_faults(at: &str, front: &FrontMatter, outline: &Outline) -> Option<St
             listed(&sections)
         )
     })
+}
+
+/// Whether a page is one of the Foundations', and if so whether it is a
+/// chapter's overview (`true`) or a page of a chapter (`false`).
+fn foundation(path: &Path) -> Option<bool> {
+    let mut parts = path.components();
+    (parts.next() == Some(Component::Normal(FOUNDATIONS.as_ref())))
+        .then(|| path.file_name() == Some(CHAPTER.as_ref()))
+}
+
+/// What is wrong with a written page of the Foundations: a chapter's page
+/// that is no overview, a page that is no explanation, or one that draws
+/// nothing, names no specification by a link to it, or links no chapter of
+/// atomos that uses what it explains.
+fn foundation_faults(
+    at: &str,
+    path: &Path,
+    chapter: bool,
+    front: &FrontMatter,
+    outline: &Outline,
+) -> Vec<String> {
+    if front.status == Some(Status::Planned) {
+        return Vec::new();
+    }
+    if chapter {
+        return (front.kind != Kind::Overview)
+            .then(|| {
+                format!(
+                    "{at}: a Foundations chapter's page lists its pages, and is of the type \
+                     `overview`"
+                )
+            })
+            .into_iter()
+            .collect();
+    }
+    if front.kind != Kind::Explanation {
+        return vec![format!(
+            "{at}: a page of the Foundations explains a principle, and is of the type \
+             `explanation`"
+        )];
+    }
+    let mut faults = Vec::new();
+    if outline.figures == 0 {
+        faults.push(format!(
+            "{at}: a page of the Foundations draws the principle it explains, and it shows no \
+             diagram (manual/STYLE.md, \"Foundations\")"
+        ));
+    }
+    let linked = |under: &str, holds: &dyn Fn(&str) -> bool| {
+        outline
+            .links
+            .iter()
+            .any(|(section, link)| section.as_deref() == Some(under) && holds(link))
+    };
+    if !linked(SPECIFICATIONS, &|link| link.starts_with("https://")) {
+        faults.push(format!(
+            "{at}: it names no specification: its section \"{SPECIFICATIONS}\" links none, by \
+             `https://`, of the standards, protocols or papers that define what it explains"
+        ));
+    }
+    if !linked(USES, &|link| uses(path, link)) {
+        faults.push(format!(
+            "{at}: its section \"{USES}\" links no page of the manual outside the Foundations: \
+             it names the chapters that use what it explains"
+        ));
+    }
+    faults.extend(atomos_named(at, outline));
+    faults
+}
+
+/// The headings of a Foundations page that name atomos outside its closing
+/// sections: the page explains the technology, and says what atomos does
+/// with it under [`USES`] alone (manual/STYLE.md, "Foundations").
+fn atomos_named(at: &str, outline: &Outline) -> Vec<String> {
+    let mut section = "";
+    let mut faults = Vec::new();
+    for heading in outline.headings.iter().filter(|heading| heading.level >= 2) {
+        if heading.level == 2 {
+            section = &heading.text;
+        }
+        let named = heading
+            .text
+            .split(|character: char| !character.is_ascii_alphanumeric())
+            .any(|word| word.eq_ignore_ascii_case("atomos"));
+        if named && !FOUNDATION.contains(&section) {
+            faults.push(format!(
+                "{at}: its heading \"{}\" speaks of atomos: a page of the Foundations explains \
+                 the technology, and what atomos does with it under \"{USES}\" alone \
+                 (manual/STYLE.md, \"Foundations\")",
+                heading.text
+            ));
+        }
+    }
+    faults
+}
+
+/// Whether a link from the page at `path` is to a page of the manual
+/// outside the Foundations: a chapter of atomos that uses a principle.
+fn uses(path: &Path, link: &str) -> bool {
+    if link.contains("://") {
+        return false;
+    }
+    let file = link.split('#').next().unwrap_or_default();
+    let Some(within) = resolved(path.parent().unwrap_or(Path::new("")), file) else {
+        return false;
+    };
+    within.extension() == Some("md".as_ref())
+        && within.components().next() != Some(Component::Normal(FOUNDATIONS.as_ref()))
+}
+
+/// `link` taken from `directory`, both beneath `src/`, with its `.` and
+/// `..` worked out; none where it leaves `src/`.
+fn resolved(directory: &Path, link: &str) -> Option<PathBuf> {
+    let mut within = PathBuf::new();
+    for part in directory.join(link).components() {
+        match part {
+            Component::Normal(name) => within.push(name),
+            Component::ParentDir => {
+                if !within.pop() {
+                    return None;
+                }
+            }
+            Component::CurDir => {}
+            Component::RootDir | Component::Prefix(_) => return None,
+        }
+    }
+    Some(within)
 }
 
 /// What is wrong with a page's listing: one that is no project. What runs
@@ -374,7 +573,9 @@ mod tests {
     use mdbook_markdown::{MarkdownOptions, new_cmark_parser};
     use proptest::prelude::{any, proptest};
 
-    use super::{Area, FrontMatter, Kind, Malformed, Status, outline, page, read};
+    use super::{
+        Area, FrontMatter, Kind, Malformed, Status, foundation, outline, page, read, resolved, uses,
+    };
 
     const TUTORIAL: &str = "---\ntype: tutorial\n---\n\n# Your first image\n\n## What you \
                             build\n\nA machine.\n\n## Before you begin\n\natomos.\n\n## 1. Make a \
@@ -535,6 +736,227 @@ mod tests {
               a file that is not there, or a name it does not know",
             ]
         );
+    }
+
+    /// A written page of the Foundations with all its shape asks for: a
+    /// diagram drawn into it, its four closing sections, a specification
+    /// linked and a chapter of atomos that uses it.
+    const FOUNDATION_PAGE: &str = "---\ntype: explanation\n---\n\n# DHCP\n\nHow a host gets an \
+                                   address.\n\n## The four messages\n\n<figure \
+                                   class=\"diagram\" id=\"diagram-dhcp\">\n<svg></svg>\n</figure>\n\n\
+                                   ## Caveats\n\nAnyone may answer.\n\n## Where atomos uses \
+                                   it\n\n- [Rate limits](../../concepts/rate-limits.md#dhcp)\n\n\
+                                   ## Specifications\n\n- \
+                                   [RFC 2131](https://www.rfc-editor.org/rfc/rfc2131)\n\n## \
+                                   Related\n\n- [DNS](dns.md)\n";
+
+    fn checked(path: &str, text: &str) -> Vec<String> {
+        page(Path::new(path), text, Path::new("."))
+            .err()
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn a_foundations_page_with_its_diagram_sections_and_links_is_kept() {
+        assert_eq!(
+            checked("foundations/services/dhcp.md", FOUNDATION_PAGE),
+            Vec::<String>::new()
+        );
+        // The same page elsewhere in the manual is an explanation like any
+        // other, which closes with "Related" alone.
+        let elsewhere = FOUNDATION_PAGE.replace("## Specifications", "### Specifications");
+        assert_eq!(
+            checked("concepts/dhcp.md", &elsewhere),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn a_foundations_page_without_its_diagram_specification_or_user_is_refused_for_each() {
+        let bare = FOUNDATION_PAGE
+            .replace(
+                "<figure class=\"diagram\" id=\"diagram-dhcp\">\n<svg></svg>\n</figure>",
+                "Text.",
+            )
+            .replace("https://www.rfc-editor.org/rfc/rfc2131", "dhcp-rfc.md")
+            .replace("../../concepts/rate-limits.md#dhcp", "dns.md");
+        assert_eq!(
+            checked("foundations/services/dhcp.md", &bare),
+            [
+                "foundations/services/dhcp.md: a page of the Foundations draws the principle it \
+                 explains, and it shows no diagram (manual/STYLE.md, \"Foundations\")",
+                "foundations/services/dhcp.md: it names no specification: its section \
+                 \"Specifications\" links none, by `https://`, of the standards, protocols or \
+                 papers that define what it explains",
+                "foundations/services/dhcp.md: its section \"Where atomos uses it\" links no page \
+                 of the manual outside the Foundations: it names the chapters that use what it \
+                 explains",
+            ]
+        );
+        // A link counts in its own section only: the specification linked
+        // under "Related" names none.
+        let misplaced = FOUNDATION_PAGE.replace(
+            "- [RFC 2131](https://www.rfc-editor.org/rfc/rfc2131)\n\n## Related\n\n",
+            "None.\n\n## Related\n\n- [RFC 2131](https://www.rfc-editor.org/rfc/rfc2131)\n",
+        );
+        let faults = checked("foundations/services/dhcp.md", &misplaced);
+        assert_eq!(faults.len(), 1, "{faults:?}");
+        assert!(faults[0].contains("names no specification"), "{faults:?}");
+        // A specification by `http://` is not named by the manual.
+        let plain = FOUNDATION_PAGE.replace("https://www.rfc", "http://www.rfc");
+        assert!(checked("foundations/services/dhcp.md", &plain)[0].contains("no specification"));
+    }
+
+    #[test]
+    fn a_link_under_a_deeper_heading_counts_in_the_section_the_heading_is_in() {
+        // Specifications grouped by their publisher, `### IETF`, are the
+        // section's still.
+        let grouped =
+            FOUNDATION_PAGE.replace("## Specifications\n\n", "## Specifications\n\n### IETF\n\n");
+        assert_eq!(
+            checked("foundations/services/dhcp.md", &grouped),
+            Vec::<String>::new()
+        );
+        // And a chapter of atomos listed under a heading of its own is
+        // still a use.
+        let grouped = FOUNDATION_PAGE.replace(
+            "## Where atomos uses it\n\n",
+            "## Where atomos uses it\n\n### On a router\n\n",
+        );
+        assert_eq!(
+            checked("foundations/services/dhcp.md", &grouped),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn a_foundations_page_speaks_of_atomos_under_its_uses_alone() {
+        let own = FOUNDATION_PAGE.replace(
+            "## The four messages",
+            "## The four messages\n\nText.\n\n### What atomos-cli sends",
+        );
+        assert_eq!(
+            checked("foundations/services/dhcp.md", &own),
+            [
+                "foundations/services/dhcp.md: its heading \"What atomos-cli sends\" speaks of \
+                 atomos: a page of the Foundations explains the technology, and what atomos does \
+                 with it under \"Where atomos uses it\" alone (manual/STYLE.md, \"Foundations\")"
+            ]
+        );
+        let section = FOUNDATION_PAGE.replace("## The four messages", "## Why Atomos serves it");
+        assert_eq!(checked("foundations/services/dhcp.md", &section).len(), 1);
+        // Under its uses, and in a word that only begins with the name,
+        // it may.
+        let under = FOUNDATION_PAGE.replace(
+            "## Where atomos uses it\n\n",
+            "## Where atomos uses it\n\n### On an atomos router\n\n",
+        );
+        let atmosphere = FOUNDATION_PAGE.replace("## The four messages", "## Atomospheres");
+        for page in [under, atmosphere] {
+            assert_eq!(
+                checked("foundations/services/dhcp.md", &page),
+                Vec::<String>::new()
+            );
+        }
+        // A page elsewhere in the manual is about atomos.
+        let concept = FOUNDATION_PAGE.replace("## The four messages", "## Why atomos serves it");
+        assert_eq!(checked("concepts/dhcp.md", &concept), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_foundations_page_closes_with_caveats_users_specifications_and_related() {
+        let short = FOUNDATION_PAGE.replace("## Caveats", "## Limits");
+        assert_eq!(
+            checked("foundations/services/dhcp.md", &short),
+            [
+                "foundations/services/dhcp.md: a page of its type has the sections none, then its \
+                 own, then \"Caveats\", \"Where atomos uses it\", \"Specifications\", \
+                 \"Related\" (manual/STYLE.md); it has \"The four messages\", \"Limits\", \
+                 \"Where atomos uses it\", \"Specifications\", \"Related\""
+            ]
+        );
+    }
+
+    #[test]
+    fn a_foundations_chapter_is_an_overview_and_its_pages_are_explanations() {
+        let overview =
+            "---\ntype: overview\n---\n\n# Network services\n\n| Page | What |\n|---|---|\n";
+        assert_eq!(
+            checked("foundations/services/index.md", overview),
+            Vec::<String>::new()
+        );
+        let explained = overview.replace("overview", "explanation") + "\n## Related\n";
+        assert_eq!(
+            checked("foundations/services/index.md", &explained),
+            [
+                "foundations/services/index.md: a Foundations chapter's page lists its pages, and \
+                 is of the type `overview`"
+            ]
+        );
+        let how_to = "---\ntype: how-to\n---\n\n# Lease\n\n## Before you begin\n\n## Do\n\n## \
+                      Verify\n\n## Related\n";
+        assert_eq!(
+            checked("foundations/services/lease.md", how_to),
+            [
+                "foundations/services/lease.md: a page of the Foundations explains a principle, \
+                 and is of the type `explanation`"
+            ]
+        );
+        // Planned, a chapter and its pages are a title and a paragraph.
+        for path in [
+            "foundations/services/index.md",
+            "foundations/services/dhcp.md",
+        ] {
+            let planned = "---\ntype: explanation\nstatus: planned\n---\n\n# DHCP\n\nSoon.\n";
+            assert_eq!(checked(path, planned), Vec::<String>::new(), "{path}");
+        }
+    }
+
+    #[test]
+    fn a_page_is_of_the_foundations_by_its_first_directory() {
+        assert_eq!(
+            foundation(Path::new("foundations/services/dhcp.md")),
+            Some(false)
+        );
+        assert_eq!(
+            foundation(Path::new("foundations/services/index.md")),
+            Some(true)
+        );
+        assert_eq!(foundation(Path::new("concepts/foundations/x.md")), None);
+        assert_eq!(foundation(Path::new("foundations.md")), None);
+    }
+
+    #[test]
+    fn a_chapter_that_uses_a_principle_is_a_page_of_the_manual_outside_the_foundations() {
+        let from = Path::new("foundations/services/dhcp.md");
+        assert!(uses(from, "../../concepts/backups.md"));
+        assert!(uses(from, "../../guides/networking/index.md#vlans"));
+        assert!(uses(from, "./../.././concepts/backups.md"));
+        // Within the Foundations, out of the manual, or no page.
+        assert!(!uses(from, "dns.md"));
+        assert!(!uses(from, "../networking/vlans.md"));
+        assert!(!uses(from, "https://www.rfc-editor.org/rfc/rfc2131"));
+        assert!(!uses(from, "#the-four-messages"));
+        assert!(!uses(from, "mailto:someone"));
+        assert!(!uses(from, "../../../docs/decisions/README.md"));
+        assert!(!uses(from, "../../concepts/"));
+        assert!(!uses(from, "/concepts/backups.md"));
+        assert!(!uses(Path::new("dhcp.md"), ""));
+        // From a page at the top of the sources, a link may begin with `./`.
+        assert!(uses(Path::new("index.md"), "./concepts/backups.md"));
+    }
+
+    #[test]
+    fn a_link_is_resolved_within_the_sources_or_not_at_all() {
+        assert_eq!(
+            resolved(
+                Path::new("foundations/services"),
+                "../../concepts/./backups.md"
+            ),
+            Some("concepts/backups.md".into())
+        );
+        assert_eq!(resolved(Path::new("foundations"), "../../x.md"), None);
+        assert_eq!(resolved(Path::new("foundations"), "/x.md"), None);
     }
 
     #[test]

@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// UEFI Secure Boot (manual/src/foundations/boot/uefi-secure-boot.md): how
+// the firmware decides whether to start a program.
+
+digraph "How the firmware decides whether a program starts" {
+    program [label="A PE program\nboot loader, kernel, option ROM"];
+    hash [label="Authenticode hash\nSHA-256 over the signed ranges"];
+    forbidden [label="In dbx?\nthe hash, or a signer's certificate", class="check"];
+    allowed [label="Allowed by db?\nthe hash, or a signature under db", class="check"];
+    starts [label="Started", class="good"];
+    refused [label="Refused\nnot run", class="refused"];
+
+    program -> hash;
+    hash -> forbidden;
+    forbidden -> refused [label="yes"];
+    forbidden -> allowed [label="no"];
+    allowed -> starts [label="yes"];
+    allowed -> refused [label="no"];
+}

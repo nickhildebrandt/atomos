@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Declarative configuration
+// (manual/src/foundations/linux/declarative-configuration.md): one
+// description made true three ways -- converged, replaced, reconciled.
+
+digraph "One description made true by convergence, replacement or reconciliation" {
+    description [label="The description\nwhat each machine is", class="accent store"];
+    check [label="Checked first\nschema, rules across it", class="check"];
+
+    subgraph cluster_converge {
+        label="Convergence";
+        apply [label="Apply again and again\nchange what differs"];
+        drift [label="Drift where it is silent\nwhat it never mentions stays", class="refused"];
+    }
+
+    subgraph cluster_replace {
+        label="Replacement";
+        build [label="Build a whole system\ninputs pinned by hash"];
+        swap [label="Exchange the running one\nnothing else survives", class="good"];
+    }
+
+    subgraph cluster_reconcile {
+        label="Reconciliation";
+        loop [label="A controller's loop\nobserve, compare, act"];
+        state [label="State that changes itself\na link down, a node lost"];
+    }
+
+    description -> check;
+    check -> apply;
+    check -> build;
+    check -> loop;
+    apply -> drift;
+    build -> swap;
+    loop -> state [label="corrects"];
+    state -> loop [label="observed"];
+}

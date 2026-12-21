@@ -1,0 +1,24 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Tunnels and WireGuard
+// (manual/src/foundations/networking/tunnels-and-wireguard.md): a packet
+// of the private network carried, encrypted, inside a UDP datagram between
+// the tunnel's two ends.
+
+digraph "How WireGuard carries a private packet inside a public one" {
+    subgraph cluster_outer {
+        label="Outer packet, between the two ends";
+        outer_ip [label="IPv4 header\npublic addresses, 20 bytes", class="external"];
+        udp [label="UDP header\nport 51820, 8 bytes"];
+        wg [label="WireGuard header\nthe receiver, a counter, 16 bytes"];
+        subgraph cluster_inner {
+            label="Encrypted, authenticated";
+            inner [label="The inner packet\nprivate addresses, whole", class="accent"];
+        }
+        tag [label="Authentication tag\n16 bytes", class="check"];
+    }
+    outer_ip -> udp [label="followed by"];
+    udp -> wg [label="followed by"];
+    wg -> inner [label="followed by"];
+    inner -> tag [label="followed by"];
+}

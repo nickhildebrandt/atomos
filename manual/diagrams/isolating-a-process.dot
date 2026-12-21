@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Isolating a process (manual/src/foundations/linux/isolating-a-process.md):
+// the layers a request of a confined service passes before the kernel acts
+// on it, each able to refuse it on its own.
+
+digraph "The layers a confined service's request passes, each able to refuse it" {
+    request [label="A request of the service\nopen, connect, mount", class="accent"];
+
+        seccomp [label="seccomp\nis this system call allowed?", class="check"];
+        ns [label="Namespaces\nis the object even visible?", class="check"];
+        caps [label="Credentials and capabilities\nis the privilege held?", class="check"];
+        perms [label="Permissions\ndo the mode bits allow it?", class="check"];
+        lsm [label="Landlock, AppArmor\ndoes the policy allow it?", class="check"];
+        cg [label="Control groups\nis there budget left?", class="check"];
+
+    done [label="The kernel acts", class="good"];
+    refused [label="Refused\nEPERM, EACCES or not found", class="refused"];
+
+    request -> seccomp;
+    seccomp -> ns;
+    ns -> caps;
+    caps -> perms;
+    perms -> lsm;
+    lsm -> cg;
+    cg -> done [label="all pass"];
+    seccomp -> refused [label="no"];
+    lsm -> refused [label="no"];
+    perms -> refused [label="no"];
+}

@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Services and systemd
+// (manual/src/foundations/linux/services-and-systemd.md): the targets a boot
+// passes, and how a service is pulled in by one and ordered after another.
+
+digraph "How systemd pulls units into a boot and orders them" {
+    subgraph cluster_early {
+        label="Early boot";
+        labelloc=t;
+        sysinit [label="sysinit.target\nfile systems, udev, the journal"];
+        basic [label="basic.target\nsockets, timers, paths"];
+    }
+
+    network [label="network-online.target\nthe network configured"];
+    server [label="example-server.service\nWants and After the network", class="accent"];
+    multi [label="multi-user.target\nthe default target"];
+    complete [label="boot-complete.target\nthe boot judged good", class="good"];
+    check [label="A health check\nrequired by boot-complete", class="check"];
+
+    sysinit -> basic;
+    basic -> network;
+    network -> server [label="After="];
+    server -> multi [label="WantedBy="];
+    multi -> complete [label="After="];
+    check -> complete [label="Requires="];
+}

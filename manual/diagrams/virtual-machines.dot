@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Virtual machines (manual/src/foundations/availability/virtual-machines.md):
+// how the processor, KVM in the host's kernel and QEMU in user space divide
+// the work of running a guest.
+
+digraph "How a virtual machine runs on Linux with KVM and QEMU" {
+    subgraph cluster_guest {
+        label="The guest";
+        labelloc=t;
+        programs [label="Guest programs"];
+        kernel [label="Guest kernel\nvirtio drivers", class="accent"];
+    }
+
+    subgraph cluster_qemu {
+        label="One QEMU process on the host";
+        labelloc=t;
+        firmware [label="OVMF firmware\nvariable store, Secure Boot keys", class="store"];
+        devices [label="Emulated devices\nvirtio disks and network"];
+    }
+
+    tpm [label="swtpm\na virtual TPM, a process of its own", class="store"];
+
+    kvm [label="KVM in the host kernel\nvirtual processors"];
+    cpu [label="Processor and IOMMU\nguest mode, second-level paging"];
+
+    programs -> kernel [label="system calls"];
+    kernel -> devices [label="virtqueues"];
+    devices -> tpm [label="TPM commands"];
+    firmware -> kernel [label="starts"];
+    kernel -> kvm [label="VM exits"];
+    kvm -> cpu [label="enters guest mode"];
+}

@@ -2701,8 +2701,9 @@ markers below -- is [`manual/STYLE.md`](manual/STYLE.md).
   developer documentation style as `manual/.vale.ini` adapts it -- British
   English, no Oxford comma, no contractions -- and to the terminology:
   `manual/terminology.yaml` names each term once, with its definition, the
-  words not to use for it and how the code writes it, and generates Vale's
-  vocabulary and the glossary (decision 0073).
+  words not to use for it, how the code writes it and the page that
+  explains it, and generates Vale's vocabulary and the glossary, each term
+  linked to the page that explains it (decision 0073).
 - **The manual asks nothing of anyone else.** No font, script, stylesheet,
   image or import -- in a page or in a style sheet -- is loaded from another
   site, no analytics, nothing a reader's browser fetches beyond the
@@ -2767,7 +2768,17 @@ markers below -- is [`manual/STYLE.md`](manual/STYLE.md).
   the standards, protocols and technology a feature rests on, its caveats
   stated openly, in an explanation page every feature adds or extends, its
   diagrams generated in the docs build from text in the sources, never
-  pasted as pictures nobody can make again.
+  pasted as pictures nobody can make again. **The Foundations** teach them
+  from the ground up, for a reader who knows none of them (Q-503): a
+  chapter's overview, `manual/src/foundations/<chapter>/index.md`, and a
+  page per standard, protocol or principle, which draws it, states its
+  caveats, links the chapters of atomos that use it and names, by a link,
+  the specifications that define it -- in the sections *Caveats*, *Where
+  atomos uses it*, *Specifications* and *Related*, last and in that
+  order. It says what atomos does with it under *Where atomos uses it*
+  alone. `cargo xtask manual check` refuses a page of the Foundations that
+  lacks any of them, or that speaks of atomos in a heading elsewhere
+  (`manual/STYLE.md`, "Foundations").
 - **A diagram is a Graphviz source**, `manual/diagrams/<name>.dot`
   ([`manual/STYLE.md`](manual/STYLE.md#diagrams) says how to write one).
   Graphviz is the one tool for every kind, sequence diagrams too (Q-502).

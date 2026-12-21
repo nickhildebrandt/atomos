@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// How Linux receives a packet
+// (manual/src/foundations/networking/how-linux-receives-a-packet.md): the
+// stages a frame passes from the card to a program's socket, or onwards,
+// in Linux 6.12's order.
+
+digraph "The stages a frame passes in Linux, from the card to a program" {
+    card [label="Network card\nchecks, writes into a ring", class="external"];
+    driver [label="Driver and native XDP\nnothing built yet, cheapest drop", class="check accent"];
+    buffer [label="Socket buffer built\ngeneric XDP, receive offload"];
+    taps [label="Packet taps\ncopies to tcpdump, DHCP servers"];
+    tc [label="tc and nftables ingress\nafter the taps", class="check"];
+    devices [label="VLAN, bond, bridge\ntags taken off, ports joined"];
+    prerouting [label="prerouting\nraw rules, the connection tracker", class="check"];
+    route [label="Routing decision\nhere, or onwards"];
+    input [label="input\nthe machine's own filter", class="check"];
+    socket [label="The program's socket\nits receive buffer", class="good"];
+    forward [label="forward, postrouting\nthen the outgoing queue", class="check"];
+
+    card -> driver -> buffer -> taps -> tc -> devices -> prerouting -> route;
+    route -> input [label="for this machine"];
+    route -> forward [label="onwards"];
+    input -> socket;
+}

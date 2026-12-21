@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Unified kernel images (manual/src/foundations/boot/unified-kernel-images.md):
+// what one signed file holds, and where its stub hands each part.
+
+digraph "What a unified kernel image holds, and where its stub hands each part" {
+    firmware [label="Firmware\nchecks the signature first", class="check"];
+
+    subgraph cluster_uki {
+        label="One PE file, signed whole";
+        stub [label="EFI stub\nsystemd-stub, the code", class="accent"];
+        linux [label=".linux\nthe kernel"];
+        initrd [label=".initrd\nthe initial file system"];
+        cmdline [label=".cmdline\nthe command line"];
+        policy [label=".pcrsig, .pcrpkey\nsigned PCR 11 policy", class="store"];
+        subgraph sections {
+            edge [style=invis];
+            stub -> linux -> initrd -> cmdline -> policy;
+        }
+    }
+
+    pcr [label="TPM PCR 11\nevery section measured", class="store"];
+    kernel [label="The kernel runs\nwith that file system and line", class="good"];
+
+    {rank=same; firmware; stub;}
+    {rank=same; pcr; linux;}
+    {rank=same; kernel; policy;}
+
+    firmware -> stub [label="starts"];
+    stub -> pcr [label="measures"];
+    stub -> kernel [label="hands over"];
+}

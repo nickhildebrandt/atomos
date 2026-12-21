@@ -1,37 +1,153 @@
+ACME
+ARP
 Archive Manager
+Boot Loader Specification
+D-Bus
+DHCP
+DNS
+DNSSEC
+DS-Lite
 Debian
+EFI System Partition
+GUID Partition Table
+IP address
+MAC address
+MBCO
+MSS
+MTPD
+MTU
+NAT
+NTS
+PCR
+PPPoE
+Platform Key
+PostgreSQL
 QEMU
+RAID-Z
+RPO
+RTO
+SMART
+SSH certificate
 Secure Boot
 Sound Recorder
 TPM
 Text Editor
+UEFI
+VLAN
+VRRP
+Varlink
+Wayland
+WireGuard
+XDP
 [Aa]cknowledgement
 [Aa]dministrator
+[Aa]synchronous replication
 atomos
 atomos Desktop
 atomos Manual
+[Aa]uthenticated encryption
+[Aa]vailability
 [Bb]ill of materials
+[Bb]ond
+[Bb]ookmark
+[Bb]oot counting
+[Bb]oot loader
 [Bb]reaker
+[Bb]ridge
+[Bb]roadcast domain
 [Bb]uild record
+[Cc]apability
+[Cc]arrier-grade NAT
+[Cc]ertificate
+[Cc]ertificate authority
 [Cc]laim
+[Cc]ompositor
+[Cc]onnection table
+[Cc]ontainer
+[Cc]ontrol group
+[Dd]ataset
+[Dd]eclarative configuration
 [Dd]erived decision
+[Dd]igital signature
 [Dd]omain
+[Ee]ncryption root
+[Ee]nvelope encryption
 [Ee]xpectation
+[Ff]ailure domain
+[Ff]encing token
+[Ff]ilesystem
+[Ff]orward secrecy
+[Ff]rame
+[Gg]ateway
+[Hh]ash function
+[Hh]ash tree
+[Hh]ybrid key exchange
 [Ii]mage
+[Ii]nitial file system
+[Ii]nterface
+[Kk]ernel
+[Kk]ey agreement
+[Kk]ey stretching
+[Ll]ease
+[Ll]east privilege
 [Ll]ock list
 [Mm]achine
 [Mm]achine file
+[Mm]easured boot
+[Mm]irror
 [Mm]odule
+[Nn]amespace
 [Nn]etwork
+nftables
+[Nn]once
+[Pp]ackage
+[Pp]acket
+[Pp]artition
+[Pp]olicy routing
+[Pp]ool
+[Pp]ort
+[Pp]ost-quantum cryptography
+[Pp]refix length
+[Pp]rocess
 [Pp]roject
 [Pp]roject file
+[Qq]uorum
+[Rr]aw send
 [Rr]eachable from
 [Rr]ecovery key
+[Rr]eplication lag
+[Rr]esilver
+[Rr]esolver
+[Rr]everse proxy
+[Rr]oot hash
+[Rr]outing table
+[Ss]alt
+[Ss]crub
+[Ss]ealing
+[Ss]ecret sharing
 [Ss]ettings file
+[Ss]ignature database
 [Ss]ite
+[Ss]napshot
+[Ss]panning tree
+[Ss]plit brain
+[Ss]tateful filtering
+[Ss]ubnet
+[Ss]ynchronous replication
+[Ss]ystem call
 [Ss]ystem slot
+[Tt]ime to live
+[Tt]runk
+[Tt]rust anchor
 [Uu]nified kernel image
+[Uu]nit
 [Uu]plink
 [Vv]ault
+[Vv]dev
 [Vv]erity
+[Vv]irtual address
+[Vv]irtual machine
 [Ww]arning
+[Ww]rite-ahead log
+[Zz]one
+zram

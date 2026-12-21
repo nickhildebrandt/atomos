@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// DHCP (manual/src/foundations/services/dhcp.md): the states of a client's
+// lease, from RFC 2131's figure 5, as far as a reader needs them.
+
+digraph "How a DHCP client holds, renews and loses its lease" {
+    init [label="INIT\nno address"];
+    selecting [label="SELECTING\nDISCOVER sent, offers collected"];
+    requesting [label="REQUESTING\none offer chosen"];
+    bound [label="BOUND\nthe address in use", class="good accent"];
+    renewing [label="RENEWING\nasks its own server"];
+    rebinding [label="REBINDING\nasks any server"];
+    expired [label="Lease expired\nthe address dropped at once", class="refused"];
+
+    init -> selecting;
+    selecting -> requesting [label="an OFFER"];
+    requesting -> bound [label="ACK"];
+    requesting -> init [label="NAK or in use"];
+    bound -> renewing [label="T1"];
+    renewing -> bound [label="ACK"];
+    renewing -> rebinding [label="T2"];
+    rebinding -> bound [label="ACK"];
+    rebinding -> expired [label="no answer"];
+    expired -> init;
+}

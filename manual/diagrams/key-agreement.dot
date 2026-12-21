@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Public keys and key agreement
+// (manual/src/foundations/cryptography/key-agreement.md): an ephemeral
+// X25519 key agreement, as an eavesdropper sees it. A sequence diagram
+// from the house template (manual/STYLE.md, "Sequence diagrams").
+
+digraph "How two parties agree a secret that an eavesdropper cannot compute" {
+    class="sequence";
+
+    alice [label="Alice\nprivate a, public A"];
+    wire [label="The network\nan eavesdropper reads all", class="external"];
+    bob [label="Bob\nprivate b, public B"];
+
+    edge [style=invis];
+    {rank=same; alice -> wire -> bob;}
+    subgraph instants {
+        node [shape=point, class="instant"];
+        {rank=same; alice_1 -> wire_1 -> bob_1;}
+        {rank=same; alice_2 -> wire_2 -> bob_2;}
+        {rank=same; alice_3 -> wire_3 -> bob_3;}
+        {rank=same; alice_4 -> wire_4 -> bob_4;}
+    }
+
+    edge [style=solid, class="lifeline", arrowhead=none, weight=100];
+    alice -> alice_1 -> alice_2 -> alice_3 -> alice_4;
+    wire -> wire_1 -> wire_2 -> wire_3 -> wire_4;
+    bob -> bob_1 -> bob_2 -> bob_3 -> bob_4;
+
+    edge [class="", arrowhead=normal, weight=1];
+    alice_1 -> wire_1 [label="public key A"];
+    wire_2 -> bob_2 [label="A, seen by all"];
+    bob_3 -> wire_3 [label="public key B", class="reply"];
+    wire_4 -> alice_4 [label="B, seen by all\neach computes a times b times G", class="reply"];
+}

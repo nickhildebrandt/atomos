@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Users, permissions and capabilities
+// (manual/src/foundations/linux/users-and-permissions.md): how the kernel
+// decides whether a process may open a file, the first matching set alone
+// counting.
+
+digraph "How the kernel decides whether a process may open a file" {
+    open [label="A process opens a file\nits UID, its groups, what it asks", class="accent"];
+    root [label="Root, or a capability\nthat overrides the check?", class="check"];
+    owner [label="Its UID owns the file?", class="check"];
+    group [label="One of its groups\nis the file's group?", class="check"];
+    ubits [label="The owner's bits decide\nrw- in 0640"];
+    gbits [label="The group's bits decide\nr-- in 0640"];
+    obits [label="The others' bits decide\n--- in 0640"];
+    allowed [label="Allowed", class="good"];
+    denied [label="EACCES\npermission denied", class="refused"];
+
+    open -> root;
+    root -> allowed [label="yes"];
+    root -> owner [label="no"];
+    owner -> ubits [label="yes"];
+    owner -> group [label="no"];
+    group -> gbits [label="yes"];
+    group -> obits [label="no"];
+    ubits -> allowed [label="bit set"];
+    gbits -> allowed [label="bit set"];
+    gbits -> denied [label="not set"];
+    obits -> denied [label="not set"];
+}

@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Redundancy and parity
+// (manual/src/foundations/storage/redundancy-and-parity.md): the states of
+// a redundant group as a member fails and is replaced.
+
+digraph "How a redundant group loses a disk and is made whole again" {
+    healthy [label="Healthy\nfull redundancy", class="good"];
+    degraded [label="Degraded\nevery block still served", class="check"];
+    resilver [label="Resilvering\nthe new disk filled from the others", class="accent"];
+    lost [label="Data lost\nmore disks gone than there is parity", class="refused"];
+
+    healthy -> degraded [label="a disk fails"];
+    degraded -> resilver [label="disk replaced"];
+    resilver -> healthy [label="filled"];
+    degraded -> lost [label="another fails"];
+    resilver -> lost [label="another fails"];
+}

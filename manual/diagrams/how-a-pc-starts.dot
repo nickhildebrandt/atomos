@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// How a PC starts (manual/src/foundations/boot/how-a-pc-starts.md): from
+// the firmware to the system's first program, each step loading the next.
+
+digraph "How a PC starts, each step loading the next" {
+    subgraph cluster_firmware {
+        label="The firmware, in flash";
+        reset [label="Reset\nthe processor runs the flash"];
+        init [label="Hardware set up\nmemory, buses, option ROMs"];
+        order [label="BootOrder\nthe first entry that starts", class="check"];
+    }
+
+    variables [label="Firmware variables\nBoot0000, Boot0001, BootOrder", class="store"];
+
+    subgraph cluster_disk {
+        label="The disk";
+        esp [label="EFI System Partition\nFAT32, .efi files", class="store"];
+        loader [label="Boot loader\nchooses an entry", class="accent"];
+    }
+
+    subgraph cluster_memory {
+        label="In memory";
+        kernel [label="Kernel\nafter ExitBootServices()"];
+        initrd [label="Initial file system\n/init, process 1"];
+        system [label="The system\nsystemd, the services", class="good"];
+    }
+
+    reset -> init;
+    init -> order;
+    variables -> order [label="read"];
+    order -> esp [label="opens"];
+    esp -> loader [label="starts"];
+    loader -> kernel [label="loads"];
+    kernel -> initrd [label="unpacks"];
+    initrd -> system [label="mounts the root"];
+}

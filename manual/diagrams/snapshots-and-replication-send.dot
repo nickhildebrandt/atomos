@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Snapshots, send and receive
+// (manual/src/foundations/storage/snapshots-and-replication.md): an
+// incremental raw stream pulled from a bookmark to a new snapshot, received
+// by a pool that holds no key. A sequence diagram from the house template
+// (manual/STYLE.md, "Sequence diagrams").
+
+digraph "How a receiver pulls an incremental raw stream without the key" {
+    class="sequence";
+
+    receiver [label="Receiving pool\nholds no key", class="store"];
+    sender [label="Sending machine\nholds the key", class="accent"];
+
+    edge [style=invis];
+    {rank=same; receiver -> sender;}
+    subgraph instants {
+        node [shape=point, class="instant"];
+        {rank=same; receiver_1 -> sender_1;}
+        {rank=same; receiver_2 -> sender_2;}
+        {rank=same; receiver_3 -> sender_3;}
+        {rank=same; receiver_4 -> sender_4;}
+    }
+
+    edge [style=solid, class="lifeline", arrowhead=none, weight=100];
+    receiver -> receiver_1 -> receiver_2 -> receiver_3 -> receiver_4;
+    sender -> sender_1 -> sender_2 -> sender_3 -> sender_4;
+
+    edge [class="", arrowhead=normal, weight=1];
+    receiver_1 -> sender_1 [label="Which snapshots?"];
+    sender_2 -> receiver_2 [label="monday, tuesday\nby name and GUID", class="reply"];
+    receiver_3 -> sender_3 [label="From monday to tuesday\nmonday's GUID held here"];
+    sender_4 -> receiver_4 [label="Raw incremental stream\nonly blocks born since, encrypted", class="reply"];
+}

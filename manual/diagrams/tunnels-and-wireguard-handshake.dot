@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Tunnels and WireGuard
+// (manual/src/foundations/networking/tunnels-and-wireguard.md): WireGuard's
+// handshake of one round trip, the first data that confirms its keys, and
+// the next handshake two minutes on. A sequence diagram from the house
+// template (manual/STYLE.md, "Sequence diagrams").
+
+digraph "How two WireGuard peers agree their session keys" {
+    class="sequence";
+
+    initiator [label="Initiator\nknows the other's public key"];
+    responder [label="Responder\nsilent to strangers", class="accent"];
+
+    edge [style=invis];
+    {rank=same; initiator -> responder;}
+    subgraph instants {
+        node [shape=point, class="instant"];
+        {rank=same; initiator_1 -> responder_1;}
+        {rank=same; initiator_2 -> responder_2;}
+        {rank=same; initiator_3 -> responder_3;}
+        {rank=same; initiator_4 -> responder_4;}
+        {rank=same; initiator_5 -> responder_5;}
+    }
+
+    edge [style=solid, class="lifeline", arrowhead=none, weight=100];
+    initiator -> initiator_1 -> initiator_2 -> initiator_3 -> initiator_4 -> initiator_5;
+    responder -> responder_1 -> responder_2 -> responder_3 -> responder_4 -> responder_5;
+
+    edge [class="", arrowhead=normal, weight=1];
+    initiator_1 -> responder_1 [label="Initiation\nephemeral key, own key and time encrypted"];
+    responder_2 -> initiator_2 [label="Response\nephemeral key, proof of its private key", class="reply"];
+    initiator_3 -> responder_3 [label="First data\nconfirms the session keys"];
+    responder_4 -> initiator_4 [label="Data\nencrypted, counted against replays", class="reply"];
+    initiator_5 -> responder_5 [label="Initiation again\nafter two minutes, new keys"];
+}

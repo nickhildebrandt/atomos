@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Synchronous and asynchronous replication
+// (manual/src/foundations/availability/replication.md): a write confirmed
+// at once and sent to the replica after it. A sequence diagram from the
+// house template (manual/STYLE.md, "Sequence diagrams").
+
+digraph "How an asynchronous write is done before the replica has it" {
+    class="sequence";
+
+    client [label="Client\nwrites", class="external"];
+    primary [label="Primary\norders every write", class="accent"];
+    replica [label="Replica\nbehind by the lag", class="store"];
+
+    edge [style=invis];
+    {rank=same; client -> primary -> replica;}
+    subgraph instants {
+        node [shape=point, class="instant"];
+        {rank=same; client_1 -> primary_1 -> replica_1;}
+        {rank=same; client_2 -> primary_2 -> replica_2;}
+        {rank=same; client_3 -> primary_3 -> replica_3;}
+    }
+
+    edge [style=solid, class="lifeline", arrowhead=none, weight=100];
+    client -> client_1 -> client_2 -> client_3;
+    primary -> primary_1 -> primary_2 -> primary_3;
+    replica -> replica_1 -> replica_2 -> replica_3;
+
+    edge [class="", arrowhead=normal, weight=1];
+    client_1 -> primary_1 [label="write"];
+    primary_2 -> client_2 [label="done\nheld by the primary alone", class="reply"];
+    primary_3 -> replica_3 [label="the change, later\nlost if the primary fails first"];
+}

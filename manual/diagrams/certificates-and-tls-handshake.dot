@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Certificates and TLS
+// (manual/src/foundations/cryptography/certificates-and-tls.md): the
+// TLS 1.3 handshake in one round trip. A sequence diagram from the house
+// template (manual/STYLE.md, "Sequence diagrams").
+
+digraph "How a TLS 1.3 client and server agree keys and prove the server in one round trip" {
+    class="sequence";
+
+    client [label="Client\nknows the name it wants"];
+    server [label="Server\nholds a certified key", class="accent"];
+
+    edge [style=invis];
+    {rank=same; client -> server;}
+    subgraph instants {
+        node [shape=point, class="instant"];
+        {rank=same; client_1 -> server_1;}
+        {rank=same; client_2 -> server_2;}
+        {rank=same; client_3 -> server_3;}
+        {rank=same; client_4 -> server_4;}
+        {rank=same; client_5 -> server_5;}
+        {rank=same; client_6 -> server_6;}
+    }
+
+    edge [style=solid, class="lifeline", arrowhead=none, weight=100];
+    client -> client_1 -> client_2 -> client_3 -> client_4 -> client_5 -> client_6;
+    server -> server_1 -> server_2 -> server_3 -> server_4 -> server_5 -> server_6;
+
+    edge [class="", arrowhead=normal, weight=1];
+    client_1 -> server_1 [label="ClientHello\nkey share, groups, server name"];
+    server_2 -> client_2 [label="ServerHello\nits key share; encrypted from here", class="reply"];
+    server_3 -> client_3 [label="Certificate\nthe chain", class="reply"];
+    server_4 -> client_4 [label="CertificateVerify, Finished\nsignature over the transcript", class="reply"];
+    client_5 -> server_5 [label="Finished\nMAC over the transcript"];
+    client_6 -> server_6 [label="the data\nunder the derived keys"];
+}

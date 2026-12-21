@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// What cryptography gives
+// (manual/src/foundations/cryptography/what-cryptography-gives.md): the
+// tools of cryptography and the properties each gives.
+
+digraph "Which tool gives which of the three properties" {
+    rankdir=LR;
+
+    agreement [label="Key agreement\na key pair each"];
+
+    subgraph cluster_tools {
+        label="The tools";
+        labelloc=t;
+        aead [label="Authenticated encryption\none shared key"];
+        hash [label="Hash function\nno key"];
+        mac [label="Authentication code\none shared key"];
+        signature [label="Digital signature\na key pair"];
+    }
+
+    subgraph cluster_properties {
+        label="The properties";
+        confidentiality [label="Confidentiality\nonly key holders read it", class="accent"];
+        integrity [label="Integrity\nany change is detected", class="accent"];
+        authenticity [label="Authenticity\nfrom a holder of the key", class="accent"];
+    }
+
+    agreement -> aead [label="a shared key"];
+    aead -> confidentiality;
+    aead -> integrity;
+    aead -> authenticity;
+    hash -> integrity [label="if the hash is trusted"];
+    mac -> integrity;
+    mac -> authenticity;
+    signature -> integrity;
+    signature -> authenticity [label="checked by anyone"];
+}

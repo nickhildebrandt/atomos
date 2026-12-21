@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Digital signatures (manual/src/foundations/cryptography/signatures.md):
+// signing with the private key, verifying with the public key, and what
+// the verifier must already trust.
+
+digraph "How a signature is made with the private key and checked with the public key" {
+    subgraph cluster_signer {
+        label="The signer";
+        labelloc=t;
+        private [label="Signing key\nprivate, kept by the signer", class="store"];
+        message [label="Message\nhashed first"];
+        sign [label="Sign", class="accent"];
+    }
+
+    sent [label="Message and signature\nsent in the open"];
+
+    subgraph cluster_verifier {
+        label="Any verifier";
+        public [label="Verification key\npublic, obtained by a trusted path", class="store"];
+        verify [label="Verify", class="check"];
+        valid [label="Valid\nthe key holder signed these bytes", class="good"];
+        invalid [label="Invalid\nchanged, or another key", class="refused"];
+    }
+
+    private -> sign;
+    message -> sign;
+    sign -> sent;
+    sent -> verify;
+    public -> verify;
+    verify -> valid [label="matches"];
+    verify -> invalid [label="does not"];
+}

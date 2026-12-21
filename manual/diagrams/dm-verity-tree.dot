@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// dm-verity (manual/src/foundations/boot/dm-verity.md): the hash tree over
+// a read-only file system, and where its root is trusted from.
+
+digraph "The hash tree over every block, and the signed root over it" {
+    cmdline [label="Signed command line\nroothash=, the tree's options", class="check"];
+    root [label="Root hash\n32 bytes", class="accent"];
+    top [label="Top hash block\n128 digests of the level below", class="store"];
+    level_a [label="Hash block\n128 digests of data blocks", class="store"];
+    level_b [label="Hash block\n128 digests of data blocks", class="store"];
+    data_a [label="Data blocks\n4096 bytes each"];
+    data_b [label="Data blocks\n4096 bytes each"];
+
+    cmdline -> root [label="carries"];
+    root -> top [label="hash of"];
+    top -> level_a [label="holds hash of"];
+    top -> level_b [label="holds hash of"];
+    level_a -> data_a [label="holds hashes of"];
+    level_b -> data_b [label="holds hashes of"];
+}

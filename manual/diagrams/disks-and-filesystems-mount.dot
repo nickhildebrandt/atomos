@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Disks, partitions and filesystems
+// (manual/src/foundations/storage/disks-and-filesystems.md): several
+// filesystems mounted into one tree, an overlay among them.
+
+digraph "How several filesystems are mounted into one tree" {
+    root [label="/\nthe root of the tree", class="accent"];
+
+    subgraph cluster_root {
+        label="The root, an overlay";
+        upper [label="Upper layer\nwritable, in memory"];
+        lower [label="Lower layer\nread-only system image", class="store"];
+    }
+
+    tmp [label="/tmp\na tmpfs in memory"];
+    data [label="/var/lib/db\na dataset of a pool", class="store"];
+    esp [label="/efi\nthe ESP, FAT"];
+
+    root -> upper [label="writes go to"];
+    root -> lower [label="reads fall through"];
+    root -> tmp [label="mounted at"];
+    root -> data [label="mounted at"];
+    root -> esp [label="mounted at"];
+}

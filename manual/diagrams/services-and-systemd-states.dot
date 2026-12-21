@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Services and systemd
+// (manual/src/foundations/linux/services-and-systemd.md): the states a
+// service passes through, and what a failure leads to.
+
+digraph "The states of a systemd service, from started to stopped or failed" {
+    inactive [label="inactive\nnot running"];
+    activating [label="activating\nits program starting"];
+    active [label="active\nstarted, as its Type= says", class="good accent"];
+    deactivating [label="deactivating\nasked to stop"];
+    failed [label="failed\nan error, a signal or no watchdog", class="refused"];
+
+    inactive -> activating [label="start"];
+    activating -> active [label="ready"];
+    activating -> failed [label="exits early"];
+    active -> deactivating [label="stop"];
+    deactivating -> inactive;
+    active -> failed [label="crashes"];
+    failed -> activating [label="Restart="];
+}

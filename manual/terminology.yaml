@@ -2,7 +2,9 @@
 # definition, one sentence; `not`, the words the manual does not use for it,
 # which Vale replaces with the term; `also`, the words a reader may search
 # for it by; `code`, how the configuration or the command line writes it,
-# where that is not the term; `exact`, a term written only as it is.
+# where that is not the term; `exact`, a term written only as it is;
+# `explained`, the page beneath src/ that explains it from the ground up,
+# which the glossary links the term to.
 #
 # From this file `cargo xtask manual vocabulary` writes what Vale reads, and
 # the build writes the glossary's entries. The words are the schema's and the
@@ -24,11 +26,13 @@
 - term: Secure Boot
   definition: The firmware's check that the boot image it starts is signed by a key it trusts, the project's own.
   exact: true
+  explained: foundations/boot/uefi-secure-boot.md
 
 - term: TPM
   definition: The Trusted Platform Module, the chip that measures what a machine boots and keeps secrets sealed to those measurements.
   also: [Trusted Platform Module]
   exact: true
+  explained: foundations/boot/tpm.md
 
 - term: QEMU
   definition: The emulator `atomos test` starts an image in, with KVM, UEFI firmware and a software TPM.
@@ -57,14 +61,17 @@
 - term: unified kernel image
   definition: The one signed file the firmware starts, which holds the kernel, its command line and the initial file system.
   also: [UKI]
+  explained: foundations/boot/unified-kernel-images.md
 
 - term: system slot
   definition: One of the two partitions a machine's system is written to, so that an update goes into the slot not in use and the machine can roll back.
   not: [A/B partition]
+  explained: foundations/boot/ab-updates.md
 
 - term: verity
   definition: The kernel's check of every block of the system against a hash tree whose root the signed boot image carries.
   also: [dm-verity]
+  explained: foundations/boot/dm-verity.md
 
 - term: vault
   definition: The project's sealed file of secrets, `atomos.project.vault`, which only its administrators and the recovery key can open.
@@ -111,6 +118,7 @@
   definition: A network a machine reaches the internet over.
   not: [way out, WAN port]
   also: [WAN]
+  explained: foundations/networking/internet-uplinks.md
 
 - term: network
   definition: A network the project declares once, by name, and its machines say they are on.
@@ -150,3 +158,568 @@
   definition: The atomos Desktop's editor of plain text, rewritten in Rust from GNOME's.
   also: [GNOME Text Editor]
   exact: true
+
+# The Foundations: Linux from the ground up.
+- term: D-Bus
+  definition: The message bus over which the programs of a Linux system call each other's methods and receive each other's signals, through one broker per bus.
+  exact: true
+  explained: foundations/linux/d-bus-and-varlink.md
+
+- term: Varlink
+  definition: A protocol for calling one service directly over its own Unix socket, in JSON messages described by an interface definition, with no broker between.
+  exact: true
+  explained: foundations/linux/d-bus-and-varlink.md
+
+- term: Wayland
+  definition: The display protocol in which each program draws its own windows and a compositor combines them on the screen and sends input only to the focused window.
+  exact: true
+  explained: foundations/linux/graphics-and-wayland.md
+
+- term: kernel
+  definition: The one program that runs with the processor's full privilege, schedules every other program, gives each its memory and drives the devices.
+  explained: foundations/linux/kernel-processes-and-files.md
+
+- term: system call
+  definition: A request a program makes of the kernel, the only way a program in user space acts on the machine.
+  also: [syscall]
+  explained: foundations/linux/kernel-processes-and-files.md
+
+- term: process
+  definition: A program while it runs, with its own memory, its open files and the identity it acts under.
+  explained: foundations/linux/kernel-processes-and-files.md
+
+- term: package
+  definition: One unit of software a distribution publishes, a Debian `.deb` file with its files, its relations to other packages and its maintainer scripts.
+  explained: foundations/linux/distributions-and-packages.md
+
+- term: unit
+  definition: What systemd manages, a service, a socket, a mount, a timer or a target, declared in a unit file.
+  also: [unit file]
+  explained: foundations/linux/services-and-systemd.md
+
+- term: control group
+  definition: A kernel object that holds a set of processes and everything they start, and limits and accounts for the resources they use together.
+  also: [cgroup]
+  explained: foundations/linux/isolating-a-process.md
+
+- term: capability
+  definition: One of the separate privileges Linux splits the power of root into, each checked by the kernel on its own.
+  explained: foundations/linux/users-and-permissions.md
+
+- term: namespace
+  definition: A kernel object that gives the processes in it their own instance of something otherwise shared, such as the mounted file systems, the process numbers or the network.
+  explained: foundations/linux/isolating-a-process.md
+
+- term: least privilege
+  definition: The principle that every program and every person works with the fewest privileges their task needs.
+  explained: foundations/linux/users-and-permissions.md
+
+- term: compositor
+  definition: The program that, under Wayland, combines the windows of every program into the picture on the screen and routes the input.
+  explained: foundations/linux/graphics-and-wayland.md
+
+- term: declarative configuration
+  definition: A configuration that says what a machine is rather than the steps that set it up, from which a tool makes the machine.
+  explained: foundations/linux/declarative-configuration.md
+
+# The Foundations: Networking from the ground up.
+- term: interface
+  definition: The part of a host, a network card or a virtual device made in software, through which it sends and receives on one network.
+  also: [network interface]
+  explained: foundations/networking/hosts-interfaces-and-layers.md
+
+- term: frame
+  definition: The unit of data on one link, with a header that names the sending and the receiving interface by their hardware addresses.
+  explained: foundations/networking/hosts-interfaces-and-layers.md
+
+- term: packet
+  definition: The unit of data the Internet Protocol carries from one host to another across every network between them, named by its IP addresses.
+  explained: foundations/networking/hosts-interfaces-and-layers.md
+
+
+- term: MAC address
+  definition: The 48-bit hardware address an Ethernet or Wi-Fi interface sends from and is sent to on its local network.
+  also: [hardware address]
+  explained: foundations/networking/ethernet-and-arp.md
+
+- term: ARP
+  definition: The Address Resolution Protocol, by which a host asks its local network which MAC address belongs to an IPv4 address.
+  also: [Address Resolution Protocol]
+  exact: true
+  explained: foundations/networking/ethernet-and-arp.md
+
+- term: broadcast domain
+  definition: The part of a network that a frame sent to every interface reaches, which switches extend and routers end.
+  explained: foundations/networking/ethernet-and-arp.md
+
+- term: IP address
+  definition: The address of an interface on the internet layer, 32 bits in IPv4 and 128 in IPv6, made of a network part and a host part.
+  explained: foundations/networking/ip-addresses.md
+
+- term: prefix length
+  definition: The number of leading bits of an IP address that name its network, written after a slash, as in `192.168.10.0/24`.
+  also: [netmask, CIDR]
+  explained: foundations/networking/subnets-and-cidr.md
+
+- term: subnet
+  definition: A network made by giving part of a larger range of addresses a longer prefix, usually one broadcast domain behind a router.
+  explained: foundations/networking/subnets-and-cidr.md
+
+- term: VLAN
+  definition: A virtual local network, kept apart from the others on the same switches and cables by a number in each frame's 802.1Q tag.
+  also: [virtual LAN, VLAN identifier]
+  code: vlan
+  exact: true
+  explained: foundations/networking/vlans.md
+
+- term: trunk
+  definition: A link that carries several VLANs at once, each frame with its tag.
+  also: [tagged port]
+  explained: foundations/networking/vlans.md
+
+- term: bond
+  definition: One logical interface made of several network cards, which keeps the connection when a card or cable fails and in some modes shares the traffic.
+  also: [link aggregation, LAG, port channel]
+  explained: foundations/networking/bonding.md
+
+- term: bridge
+  definition: A switch in software, which joins several interfaces of a machine into one local network and forwards frames between them by MAC address.
+  also: [software switch]
+  explained: foundations/networking/bridges-and-stp.md
+
+- term: spanning tree
+  definition: The protocol by which switches agree on one loop-free path between any two of them and block the redundant links until one is needed.
+  also: [STP, RSTP]
+  explained: foundations/networking/bridges-and-stp.md
+
+- term: WireGuard
+  definition: The VPN protocol in the Linux kernel that carries packets between peers identified by their public keys, encrypted inside UDP datagrams.
+  exact: true
+  explained: foundations/networking/tunnels-and-wireguard.md
+
+- term: nftables
+  definition: The language and kernel framework in which Linux's packet filter is written, as tables of chains of rules attached to netfilter's hooks.
+  exact: true
+  explained: foundations/networking/packet-filtering.md
+
+- term: routing table
+  definition: The list of routes a machine decides by where each packet goes next, the most specific matching prefix winning.
+  explained: foundations/networking/routing.md
+
+- term: gateway
+  definition: The router on a machine's own link to which it sends every packet for a destination outside the link.
+  also: [next hop, default gateway]
+  explained: foundations/networking/routing.md
+
+- term: policy routing
+  definition: Choosing among several routing tables by rules that look at a packet's source, mark or interface as well as its destination.
+  explained: foundations/networking/routing.md
+
+- term: connection table
+  definition: The kernel's record of every conversation passing through or ending at a machine, which stateful filtering and address translation both decide by.
+  also: [conntrack, connection tracking]
+  explained: foundations/networking/nat-and-connection-tracking.md
+
+- term: NAT
+  definition: Network address translation, the rewriting of a packet's addresses and ports by a router, most often so that many private addresses share one public one.
+  also: [masquerading, network address translation]
+  exact: true
+  explained: foundations/networking/nat-and-connection-tracking.md
+
+- term: stateful filtering
+  definition: Packet filtering that lets through what belongs to a conversation already accepted and judges only what starts a new one.
+  explained: foundations/networking/packet-filtering.md
+
+- term: port
+  definition: The 16-bit number that names one program's endpoint on a machine for TCP or UDP.
+  explained: foundations/networking/tcp-and-udp.md
+
+- term: MTU
+  definition: The maximum transmission unit, the largest packet a link carries in one frame, 1500 bytes on Ethernet.
+  exact: true
+  explained: foundations/networking/tcp-and-udp.md
+
+- term: MSS
+  definition: The maximum segment size, the largest payload of one TCP segment, which each side announces in the handshake.
+  exact: true
+  explained: foundations/networking/tcp-and-udp.md
+
+- term: XDP
+  definition: The eXpress Data Path, the hook in a network driver where a verified program decides on a frame before the kernel builds anything for it.
+  exact: true
+  explained: foundations/networking/how-linux-receives-a-packet.md
+
+- term: PPPoE
+  definition: The Point-to-Point Protocol over Ethernet, by which a router logs in to its provider's access concentrator and is given its address.
+  exact: true
+  explained: foundations/networking/internet-uplinks.md
+
+- term: DS-Lite
+  definition: Dual-Stack Lite, the carrying of a customer's IPv4 inside IPv6 to the provider, which translates it to a shared public address.
+  exact: true
+  explained: foundations/networking/internet-uplinks.md
+
+- term: carrier-grade NAT
+  definition: Address translation in the provider's own network, which shares a few public IPv4 addresses among many customers.
+  also: [CGNAT]
+  explained: foundations/networking/internet-uplinks.md
+
+# The Foundations: Network services.
+- term: DHCP
+  definition: The Dynamic Host Configuration Protocol, by which a server lends a client its address and tells it its network's router, resolver and clock.
+  also: [Dynamic Host Configuration Protocol]
+  exact: true
+  explained: foundations/services/dhcp.md
+
+- term: lease
+  definition: An address a DHCP server lends a client for a limited time, which the client renews before it runs out.
+  explained: foundations/services/dhcp.md
+
+- term: DNS
+  definition: The Domain Name System, the distributed tree of names that turns a name into an address and the other records of the name.
+  also: [Domain Name System]
+  exact: true
+  explained: foundations/services/dns.md
+
+- term: resolver
+  definition: The server that answers a client's questions about names by asking the authoritative servers or another resolver, and caches what it learns.
+  also: [recursive resolver, DNS server]
+  explained: foundations/services/dns.md
+
+- term: zone
+  definition: The part of the tree of names that one organisation answers for, from its own name down to the names it delegates to others.
+  explained: foundations/services/dns.md
+
+- term: time to live
+  definition: The number of seconds a resolver may keep a DNS record before it has to ask again.
+  also: [TTL]
+  explained: foundations/services/dns.md
+
+- term: DNSSEC
+  definition: The DNS Security Extensions, by which a zone's owner signs its records so that a resolver can prove an answer is the owner's.
+  exact: true
+  explained: foundations/services/dnssec.md
+
+- term: trust anchor
+  definition: The key a validating resolver holds in advance, the root zone's, from which every chain of DNSSEC signatures starts.
+  explained: foundations/services/dnssec.md
+
+- term: NTS
+  definition: Network Time Security, which proves with keys established over TLS that a time server's answer came from that server unchanged.
+  also: [Network Time Security]
+  exact: true
+  explained: foundations/services/time.md
+
+- term: SSH certificate
+  definition: A user's or host's public key signed by an SSH certificate authority, with the names it is valid for and a validity period.
+  explained: foundations/services/ssh.md
+
+- term: reverse proxy
+  definition: A server that answers clients in place of the services behind it, ends their TLS and passes each request to the service its name selects.
+  explained: foundations/services/https-and-acme.md
+
+- term: ACME
+  definition: The Automatic Certificate Management Environment, the protocol by which a server proves control of a name to a certificate authority and obtains its certificate.
+  exact: true
+  explained: foundations/services/https-and-acme.md
+
+- term: PostgreSQL
+  definition: The free relational database that keeps every committed change by writing it to its write-ahead log first.
+  exact: true
+  explained: foundations/services/postgresql.md
+
+- term: write-ahead log
+  definition: The log a database appends every change to and flushes before it answers that a transaction committed, from which it recovers, archives and replicates.
+  also: [WAL]
+  explained: foundations/services/postgresql.md
+
+# The Foundations: Cryptography.
+- term: hash function
+  definition: A public function without a key that computes a short fingerprint of any data, from which nobody can find the data or other data with the same fingerprint.
+  also: [hash, digest, SHA-256]
+  explained: foundations/cryptography/hashes-and-hash-trees.md
+
+- term: hash tree
+  definition: A tree of hashes over the blocks of some data, whose one root hash lets any single block be checked by the hashes on its path alone.
+  also: [Merkle tree]
+  explained: foundations/cryptography/hashes-and-hash-trees.md
+
+- term: authenticated encryption
+  definition: Encryption that keeps data secret and refuses to decrypt it when any bit of it, or of the data bound to it, has changed.
+  also: [AEAD]
+  explained: foundations/cryptography/authenticated-encryption.md
+
+- term: nonce
+  definition: A value used only once with a key, which makes each encryption under that key different and which must never repeat under it.
+  explained: foundations/cryptography/authenticated-encryption.md
+
+- term: key agreement
+  definition: An exchange of public keys by which two parties compute the same secret that nobody watching the exchange can compute.
+  also: [key exchange, Diffie-Hellman, X25519]
+  explained: foundations/cryptography/key-agreement.md
+
+- term: forward secrecy
+  definition: The property of a protocol that a long-term key stolen later does not reveal the keys of sessions agreed before.
+  also: [perfect forward secrecy]
+  explained: foundations/cryptography/key-agreement.md
+
+- term: envelope encryption
+  definition: Encrypting data once under a random data key and that data key once for each recipient, so that recipients are added or removed by their wrapped key alone.
+  explained: foundations/cryptography/key-agreement.md
+
+- term: digital signature
+  definition: A value only the holder of a private key can compute over some bytes and anyone with the matching public key can check.
+  also: [signature]
+  explained: foundations/cryptography/signatures.md
+
+- term: key stretching
+  definition: Deriving a key from a passphrase by a deliberately slow and memory-hungry function, so that every guess costs an attacker the same.
+  also: [Argon2id, scrypt, password hashing]
+  explained: foundations/cryptography/passphrases.md
+
+- term: salt
+  definition: A random value stored in the clear beside a key derived from a passphrase, which makes each derivation unique and precomputed guesses useless.
+  explained: foundations/cryptography/passphrases.md
+
+- term: certificate
+  definition: A statement, signed by an issuer, that a public key belongs to a name for a period and for given purposes.
+  also: [X.509]
+  explained: foundations/cryptography/certificates-and-tls.md
+
+- term: certificate authority
+  definition: An issuer of certificates whose own key the verifiers trust, directly or through a chain of certificates up to a root.
+  also: [CA]
+  explained: foundations/cryptography/certificates-and-tls.md
+
+- term: post-quantum cryptography
+  definition: Key agreement and signatures built on problems a quantum computer is not known to solve, such as ML-KEM and ML-DSA.
+  also: [ML-KEM, ML-DSA, PQC]
+  explained: foundations/cryptography/post-quantum.md
+
+- term: hybrid key exchange
+  definition: A key agreement that runs a classical and a post-quantum exchange in one handshake and derives its keys from both, so that it holds while either part does.
+  also: [X25519MLKEM768]
+  explained: foundations/cryptography/post-quantum.md
+
+- term: secret sharing
+  definition: Splitting a secret into shares so that any given number of them recovers it and fewer reveal nothing about it.
+  also: [Shamir's secret sharing, threshold]
+  explained: foundations/cryptography/secret-sharing.md
+
+# The Foundations: Boot and platform trust.
+- term: UEFI
+  definition: The Unified Extensible Firmware Interface, the firmware standard by which a PC reads its partition table and starts a program from its EFI System Partition.
+  also: [Unified Extensible Firmware Interface]
+  exact: true
+  explained: foundations/boot/how-a-pc-starts.md
+
+- term: EFI System Partition
+  definition: The FAT32 partition of a disk from which UEFI firmware starts boot loaders and unified kernel images.
+  also: [ESP]
+  exact: true
+  explained: foundations/boot/how-a-pc-starts.md
+
+- term: boot loader
+  definition: The first program of an operating system's own, which chooses what to start and starts it, on atomos systemd-boot.
+  explained: foundations/boot/how-a-pc-starts.md
+
+- term: initial file system
+  definition: The archive the kernel unpacks into memory at start, whose first program finds, checks and mounts the system.
+  also: [initramfs, initrd]
+  explained: foundations/boot/how-a-pc-starts.md
+
+- term: Platform Key
+  definition: The one certificate in a machine's firmware whose holder decides which keys may change Secure Boot's lists.
+  also: [PK]
+  exact: true
+  explained: foundations/boot/uefi-secure-boot.md
+
+- term: signature database
+  definition: The firmware's list of certificates and hashes of the programs Secure Boot allows to start, db, beside dbx, the list of those it forbids.
+  also: [db, dbx]
+  explained: foundations/boot/uefi-secure-boot.md
+
+- term: PCR
+  definition: A platform configuration register of the TPM, which cannot be written but only extended by a hash, so that it records every measurement made into it since the last reset.
+  also: [platform configuration register]
+  exact: true
+  explained: foundations/boot/tpm.md
+
+- term: measured boot
+  definition: A start in which each step measures the next into the TPM's registers before it runs it.
+  explained: foundations/boot/tpm.md
+
+- term: sealing
+  definition: Storing a secret under the TPM with a policy, so that the TPM releases it only while the policy's conditions hold.
+  also: [seal, unseal]
+  explained: foundations/boot/tpm.md
+
+- term: root hash
+  definition: The hash at the top of a verity hash tree, which commits to every block of the system and which the signed command line carries.
+  explained: foundations/boot/dm-verity.md
+
+- term: boot counting
+  definition: The boot loader's counter of tries in a boot entry's filename, which falls back to the previous version when a new one does not come up healthy in time.
+  also: [automatic boot assessment]
+  explained: foundations/boot/ab-updates.md
+
+# The Foundations: Storage and data.
+- term: partition
+  definition: A contiguous range of a disk's blocks that the system treats as a disk of its own, listed in the disk's partition table.
+  explained: foundations/storage/disks-and-filesystems.md
+
+- term: GUID Partition Table
+  definition: The partition table the UEFI Specification defines, kept at the start of a disk and copied at its end, with a checksum and a type GUID for every partition.
+  also: [GPT]
+  exact: true
+  explained: foundations/storage/disks-and-filesystems.md
+
+- term: Boot Loader Specification
+  definition: The UAPI Group's specification of boot entries as files on the EFI System Partition, which any program can add or remove and which counts the tries of a new entry.
+  exact: true
+  explained: foundations/boot/how-a-pc-starts.md
+
+- term: filesystem
+  definition: The data structure written into a partition that turns its blocks into named files in directories, with owners, permissions and times.
+  also: [file system]
+  explained: foundations/storage/disks-and-filesystems.md
+
+- term: mirror
+  definition: A group of disks that each hold every block, so that the group survives the loss of all but one of them.
+  also: [RAID 1]
+  explained: foundations/storage/redundancy-and-parity.md
+
+- term: RAID-Z
+  definition: ZFS's parity layout, which writes every block as a stripe of its own with one, two or three parity sectors and so survives as many lost disks.
+  also: [RAIDZ, RAID-Z1, RAID-Z2, RAID-Z3]
+  exact: true
+  explained: foundations/storage/redundancy-and-parity.md
+
+- term: resilver
+  definition: ZFS's rebuild of a redundant group, in which a new or returning disk is filled with the blocks it lacks from the other members.
+  also: [rebuild]
+  explained: foundations/storage/redundancy-and-parity.md
+
+- term: pool
+  definition: The ZFS store made of one or more virtual devices, whose space every dataset in it draws on.
+  also: [zpool]
+  explained: foundations/storage/zfs.md
+
+- term: vdev
+  definition: One virtual device of a ZFS pool, a single disk, a mirror or a parity group, whose loss loses the whole pool.
+  also: [virtual device]
+  explained: foundations/storage/zfs.md
+
+- term: dataset
+  definition: A filesystem, volume, snapshot or bookmark within a ZFS pool, named in a tree and given properties of its own.
+  explained: foundations/storage/zfs.md
+
+- term: scrub
+  definition: A pass in which ZFS reads every block of a pool, checks it against its checksum and repairs what fails from a redundant copy.
+  explained: foundations/storage/zfs.md
+
+- term: snapshot
+  definition: A read-only image of a ZFS dataset at one moment, kept by holding on to the blocks the dataset has since replaced.
+  explained: foundations/storage/snapshots-and-replication.md
+
+- term: bookmark
+  definition: A mark of a snapshot's moment that keeps no data and can begin an incremental stream.
+  explained: foundations/storage/snapshots-and-replication.md
+
+- term: raw send
+  definition: A ZFS stream of an encrypted dataset's blocks as they lie on disk, still encrypted, which a receiver stores without holding the key.
+  explained: foundations/storage/snapshots-and-replication.md
+
+- term: encryption root
+  definition: A ZFS dataset that has a key of its own, which its descendants inherit unless they are encryption roots themselves.
+  explained: foundations/storage/encryption-at-rest.md
+
+- term: zram
+  definition: A block device in memory whose contents are compressed, used as swap so that idle pages take less memory.
+  exact: true
+  explained: foundations/storage/compression.md
+
+- term: SMART
+  definition: The self-monitoring a disk does of its own health, read as attributes on a SATA disk and as the health log on an NVMe drive.
+  also: [Self-Monitoring, Analysis and Reporting Technology]
+  exact: true
+  explained: foundations/storage/disk-health.md
+
+# The Foundations: Availability and replication.
+- term: availability
+  definition: The share of a period in which a service does its job as its users see it, usually written in nines.
+  explained: foundations/availability/availability-and-failure-domains.md
+
+- term: failure domain
+  definition: A set of parts that one fault can take down together, such as a server, a rack, a power feed or a site.
+  explained: foundations/availability/availability-and-failure-domains.md
+
+- term: virtual address
+  definition: An IP address that belongs to no machine in particular and is held by whichever machine of a group is serving.
+  also: [virtual IP, VIP]
+  explained: foundations/availability/virtual-addresses-and-vrrp.md
+
+- term: VRRP
+  definition: The Virtual Router Redundancy Protocol, by which routers elect the one that holds a virtual address on a network.
+  also: [Virtual Router Redundancy Protocol]
+  exact: true
+  explained: foundations/availability/virtual-addresses-and-vrrp.md
+
+- term: synchronous replication
+  definition: Replication in which a write counts as done only once a replica holds it too, so that a failover loses nothing.
+  explained: foundations/availability/replication.md
+
+- term: asynchronous replication
+  definition: Replication in which a write counts as done when the primary holds it and reaches the replicas afterwards, so that a failover loses the replication lag.
+  explained: foundations/availability/replication.md
+
+- term: replication lag
+  definition: How far a replica is behind its primary, which an asynchronous failover loses.
+  explained: foundations/availability/replication.md
+
+- term: split brain
+  definition: The state in which two machines each believe they are in charge of the same service or data and act on it unaware of each other.
+  explained: foundations/availability/quorum-and-consensus.md
+
+- term: quorum
+  definition: The number of machines of a group that must agree before a decision counts, a majority of the group.
+  also: [majority]
+  explained: foundations/availability/quorum-and-consensus.md
+
+- term: fencing token
+  definition: A number that rises with every new holder of a right and that storage holds each write to, so that a former holder can write nothing that counts.
+  also: [generation, epoch, term]
+  explained: foundations/availability/quorum-and-consensus.md
+
+- term: RTO
+  definition: The recovery time objective, the time within which an activity or the system it needs is to be resumed after a disruption.
+  also: [recovery time objective]
+  exact: true
+  explained: foundations/availability/continuity-objectives.md
+
+- term: RPO
+  definition: The recovery point objective, the point in time to which data must be restored, which says how much data may be lost.
+  also: [recovery point objective]
+  exact: true
+  explained: foundations/availability/continuity-objectives.md
+
+- term: MTPD
+  definition: The maximum tolerable period of disruption, after which the impact of an activity's outage becomes unacceptable.
+  also: [maximum tolerable period of disruption]
+  exact: true
+  explained: foundations/availability/continuity-objectives.md
+
+- term: MBCO
+  definition: The minimum business continuity objective, the least level of service that is acceptable during a disruption.
+  also: [minimum business continuity objective]
+  exact: true
+  explained: foundations/availability/continuity-objectives.md
+
+- term: container
+  definition: A group of processes on the host's kernel that namespaces, control groups and filters confine to their own view and share of the machine.
+  explained: foundations/availability/containers-and-kubernetes.md
+
+- term: virtual machine
+  definition: A whole computer made of software, with firmware and a kernel of its own, that a hypervisor runs isolated by the processor's guest mode.
+  also: [VM, guest]
+  explained: foundations/availability/virtual-machines.md

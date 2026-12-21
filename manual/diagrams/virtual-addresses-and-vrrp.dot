@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Virtual addresses and VRRP
+// (manual/src/foundations/availability/virtual-addresses-and-vrrp.md): the
+// three states of a VRRP router, after RFC 9568's state machine.
+
+digraph "How a VRRP router becomes master or backup" {
+    init [label="Starting up\nthe first state"];
+    backup [label="Backup\nlistens for advertisements"];
+    master [label="Master\nholds the virtual addresses", class="accent"];
+
+    init -> master [label="owns the address"];
+    init -> backup [label="any other"];
+    backup -> master [label="master down interval"];
+    master -> backup [label="higher priority heard"];
+}

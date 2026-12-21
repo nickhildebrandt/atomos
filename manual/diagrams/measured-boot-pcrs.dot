@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// TPM 2.0 and measured boot (manual/src/foundations/boot/tpm.md): each step
+// of the start measures the next into the TPM's registers before it runs it.
+
+digraph "Each step measures the next into the TPM before it runs it" {
+    subgraph cluster_start {
+        label="The start, in order";
+        firmware [label="Firmware\nits own code and settings"];
+        loader [label="Boot loader\nstarted by the firmware"];
+        stub [label="Kernel image's stub\nsystemd-stub"];
+        kernel [label="Kernel\nand the initial file system"];
+    }
+
+    subgraph cluster_tpm {
+        label="The TPM";
+        pcr0 [label="PCR 0, 1, 7\nfirmware, Secure Boot state", class="store"];
+        pcr4 [label="PCR 4\nprograms the firmware started", class="store"];
+        pcr11 [label="PCR 11\nthe image's parts", class="store accent"];
+    }
+
+    log [label="Event log\nevery measurement, in order", class="store"];
+
+    {rank=same; firmware; pcr0; log;}
+    {rank=same; loader; pcr4;}
+    {rank=same; stub; pcr11;}
+
+    firmware -> loader [label="runs"];
+    loader -> stub [label="runs"];
+    stub -> kernel [label="runs"];
+    firmware -> pcr0 [label="extends"];
+    firmware -> pcr4 [label="the loader"];
+    stub -> pcr11 [label="extends"];
+    pcr0 -> log [label="recorded in"];
+}

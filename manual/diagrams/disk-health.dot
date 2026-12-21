@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Disk health and SMART (manual/src/foundations/storage/disk-health.md):
+// what a disk reports about itself, what the filesystem adds, and where
+// both go so that a person hears of it.
+
+digraph "How a disk's own reports and the filesystem's checks reach a person" {
+    subgraph cluster_disk {
+        label="The disk";
+        labelloc=t;
+        counts [label="Its own counts\nSMART attributes, NVMe health log", class="store"];
+        tests [label="Self-tests\nshort weekly, long monthly"];
+    }
+
+    zfs [label="ZFS\nread, write and checksum errors", class="check"];
+    monitor [label="The monitor\nasks every half hour", class="accent"];
+    journal [label="The journal\na failing disk at critical level", class="store"];
+    person [label="A person\nreplaces the disk", class="external"];
+
+    counts -> monitor [label="asked"];
+    tests -> monitor [label="results"];
+    zfs -> journal [label="events"];
+    monitor -> journal [label="findings"];
+    journal -> person [label="alert"];
+}

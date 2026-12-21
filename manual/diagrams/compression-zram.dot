@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Compression and memory (manual/src/foundations/storage/compression.md):
+// zram as swap, idle pages moved into compressed memory and back.
+
+digraph "How zram keeps idle pages in compressed memory" {
+    subgraph cluster_memory {
+        label="Physical memory";
+        active [label="Pages in use\nprograms, the page cache"];
+        zram [label="zram swap device\ncompressed with zstd", class="accent"];
+    }
+    idle [label="An idle page\nconfiguration, a log", class="check"];
+    full [label="Kept at full size\nno memory gained", class="refused"];
+
+    active -> idle [label="not used lately"];
+    idle -> zram [label="compressed"];
+    zram -> active [label="read again"];
+    idle -> full [label="incompressible"];
+}

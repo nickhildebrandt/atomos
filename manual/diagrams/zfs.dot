@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// ZFS pools and datasets (manual/src/foundations/storage/zfs.md): a pool
+// built from virtual devices, and the datasets that draw on its space.
+
+digraph "How a ZFS pool is built from virtual devices and shared by datasets" {
+    subgraph cluster_datasets {
+        label="Datasets, drawing on one store";
+        labelloc=t;
+        fs [label="tank/db\na filesystem, 16 KiB records"];
+        vol [label="tank/vm\na volume, a block device"];
+        snap [label="tank/db@monday\na snapshot, read-only"];
+    }
+
+    pool [label="The pool tank\nall space shared", class="accent"];
+
+    subgraph cluster_vdevs {
+        label="Virtual devices";
+        raidz_a [label="RAID-Z2\nsix disks", class="store"];
+        raidz_b [label="RAID-Z2\nsix more disks", class="store"];
+        special [label="Special\nmetadata on flash, mirrored", class="store"];
+    }
+
+    fs -> pool;
+    vol -> pool;
+    snap -> fs [label="of"];
+    pool -> raidz_a [label="data"];
+    pool -> raidz_b [label="data"];
+    pool -> special [label="metadata"];
+}

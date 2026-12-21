@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Ethernet, MAC addresses and ARP
+// (manual/src/foundations/networking/ethernet-and-arp.md): how host A finds
+// the MAC address of host B through a switch, and then sends to it. A
+// sequence diagram from the house template (manual/STYLE.md, "Sequence
+// diagrams").
+
+digraph "How a host finds the MAC address that belongs to an IP address" {
+    class="sequence";
+
+    hosta [label="Host A\n192.168.10.20"];
+    switch [label="Switch\nlearns, floods, forwards"];
+    hostb [label="Host B\n192.168.10.5", class="accent"];
+
+    edge [style=invis];
+    {rank=same; hosta -> switch -> hostb;}
+    subgraph instants {
+        node [shape=point, class="instant"];
+        {rank=same; hosta_1 -> switch_1 -> hostb_1;}
+        {rank=same; hosta_2 -> switch_2 -> hostb_2;}
+        {rank=same; hosta_3 -> switch_3 -> hostb_3;}
+        {rank=same; hosta_4 -> switch_4 -> hostb_4;}
+        {rank=same; hosta_5 -> switch_5 -> hostb_5;}
+        {rank=same; hosta_6 -> switch_6 -> hostb_6;}
+    }
+
+    edge [style=solid, class="lifeline", arrowhead=none, weight=100];
+    hosta -> hosta_1 -> hosta_2 -> hosta_3 -> hosta_4 -> hosta_5 -> hosta_6;
+    switch -> switch_1 -> switch_2 -> switch_3 -> switch_4 -> switch_5 -> switch_6;
+    hostb -> hostb_1 -> hostb_2 -> hostb_3 -> hostb_4 -> hostb_5 -> hostb_6;
+
+    edge [class="", arrowhead=normal, weight=1];
+    hosta_1 -> switch_1 [label="ARP request, broadcast\nwho has 192.168.10.5?"];
+    switch_2 -> hostb_2 [label="flooded\nto every other port"];
+    hostb_3 -> switch_3 [label="ARP reply, unicast\n.5 is at B's MAC address", class="reply"];
+    switch_4 -> hosta_4 [label="forwarded\nto A's port alone", class="reply"];
+    hosta_5 -> switch_5 [label="the packet\nin a frame to B's MAC address"];
+    switch_6 -> hostb_6 [label="forwarded\nto B's port alone"];
+}

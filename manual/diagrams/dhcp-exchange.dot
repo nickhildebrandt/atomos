@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// DHCP (manual/src/foundations/services/dhcp.md): the four messages by
+// which a client without an address and a server agree on a lease. A
+// sequence diagram from the house template (manual/STYLE.md, "Sequence
+// diagrams").
+
+digraph "How a client without an address and a DHCP server agree on a lease" {
+    class="sequence";
+
+    client [label="Client\nno address yet, port 68"];
+    server [label="DHCP server\nholds the pool, port 67", class="accent"];
+
+    edge [style=invis];
+    {rank=same; client -> server;}
+    subgraph instants {
+        node [shape=point, class="instant"];
+        {rank=same; client_1 -> server_1;}
+        {rank=same; client_2 -> server_2;}
+        {rank=same; client_3 -> server_3;}
+        {rank=same; client_4 -> server_4;}
+        {rank=same; client_5 -> server_5;}
+    }
+
+    edge [style=solid, class="lifeline", arrowhead=none, weight=100];
+    client -> client_1 -> client_2 -> client_3 -> client_4 -> client_5;
+    server -> server_1 -> server_2 -> server_3 -> server_4 -> server_5;
+
+    edge [class="", arrowhead=normal, weight=1];
+    client_1 -> server_1 [label="DISCOVER\nbroadcast, from 0.0.0.0"];
+    server_2 -> client_2 [label="OFFER\nan address reserved, the options", class="reply"];
+    client_3 -> server_3 [label="REQUEST\nbroadcast, the chosen server named"];
+    server_4 -> client_4 [label="ACK\nthe lease committed", class="reply"];
+    client_5 -> server_5 [label="REQUEST at T1\nunicast, to renew"];
+}

@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// A/B updates and boot counting (manual/src/foundations/boot/ab-updates.md):
+// an update written into the free slot while the running one serves.
+
+digraph "An update is written into the free slot, never over the running one" {
+    update [label="New version\nsystem, hash tree, boot image", class="external"];
+
+    subgraph cluster_disk {
+        label="The boot disk";
+        slot_a [label="Slot A\nthe running version, untouched", class="good"];
+        slot_b [label="Slot B\nfree, written whole", class="accent"];
+        esp [label="EFI System Partition\none boot entry per version", class="store"];
+    }
+
+    {rank=same; slot_a; slot_b;}
+
+    update -> slot_b [label="written"];
+    slot_b -> esp [label="then its entry"];
+    esp -> slot_a [label="starts today"];
+}

@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// NAT and connection tracking
+// (manual/src/foundations/networking/nat-and-connection-tracking.md): a
+// translating router rewriting the source of a request and the destination
+// of its answer. A sequence diagram from the house template
+// (manual/STYLE.md, "Sequence diagrams").
+
+digraph "How a translating router rewrites a request and its answer" {
+    class="sequence";
+
+    laptop [label="Laptop\n192.168.1.20, private"];
+    router [label="Router\n203.0.113.17, public", class="accent"];
+    server [label="Web server\n198.51.100.7", class="external"];
+
+    edge [style=invis];
+    {rank=same; laptop -> router -> server;}
+    subgraph instants {
+        node [shape=point, class="instant"];
+        {rank=same; laptop_1 -> router_1 -> server_1;}
+        {rank=same; laptop_2 -> router_2 -> server_2;}
+        {rank=same; laptop_3 -> router_3 -> server_3;}
+        {rank=same; laptop_4 -> router_4 -> server_4;}
+    }
+
+    edge [style=solid, class="lifeline", arrowhead=none, weight=100];
+    laptop -> laptop_1 -> laptop_2 -> laptop_3 -> laptop_4;
+    router -> router_1 -> router_2 -> router_3 -> router_4;
+    server -> server_1 -> server_2 -> server_3 -> server_4;
+
+    edge [class="", arrowhead=normal, weight=1];
+    laptop_1 -> router_1 [label="from 192.168.1.20:50000\nto 198.51.100.7:443"];
+    router_2 -> server_2 [label="from 203.0.113.17:50000\nthe source rewritten, recorded"];
+    server_3 -> router_3 [label="to 203.0.113.17:50000", class="reply"];
+    router_4 -> laptop_4 [label="to 192.168.1.20:50000\nfound in the table", class="reply"];
+}

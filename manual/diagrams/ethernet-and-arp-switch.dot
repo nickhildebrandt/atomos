@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Ethernet, MAC addresses and ARP
+// (manual/src/foundations/networking/ethernet-and-arp.md): what a switch
+// does with each frame -- learns where its sender is, then forwards it to
+// one port or floods it.
+
+digraph "How a switch learns where each address is and forwards a frame" {
+    arrives [label="A frame arrives\non one port"];
+    learn [label="Learn its source\nsource address and port into the table"];
+    lookup [label="Look up its destination\nin the forwarding table", class="check"];
+    one [label="Forward to one port\nthe port the address was seen on", class="good accent"];
+    flood [label="Flood\nout of every port but the one it came in on"];
+    learned [label="The receiver answers\nits port is learnt too"];
+
+    arrives -> learn -> lookup;
+    lookup -> one [label="found"];
+    lookup -> flood [label="unknown or broadcast"];
+    flood -> learned [label="unicast answer"];
+}

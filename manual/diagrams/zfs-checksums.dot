@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// ZFS pools and datasets (manual/src/foundations/storage/zfs.md): every
+// block's checksum kept in the pointer to it, up to the uberblock, and a
+// block that fails its check read again from a redundant copy.
+
+digraph "How ZFS checks every block against the pointer that names it and heals it" {
+    uber [label="Uberblock\nthe root, rewritten each transaction group", class="accent"];
+    meta [label="Indirect block\npointers, each with a checksum"];
+    bad [label="Data block, from disk 2\nfails its checksum", class="refused"];
+    copy [label="The copy on disk 1\nread and checked", class="check"];
+    heal [label="Returned and rewritten\nthe copy on disk 2 healed", class="good"];
+
+    uber -> meta [label="checksum of"];
+    meta -> bad [label="checksum of"];
+    bad -> copy [label="read instead"];
+    copy -> heal [label="matches"];
+}

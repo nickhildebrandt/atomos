@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Encryption at rest (manual/src/foundations/storage/encryption-at-rest.md):
+// the four layers between a program and the disk at which data can be
+// encrypted, and what each can do.
+
+digraph "Where between a program and the disk data can be encrypted" {
+    program [label="A program\nencrypts what it chooses"];
+    fs [label="Filesystem\nper dataset, authenticated", class="accent"];
+    block [label="Block device\nper sector, no tag"];
+    disk [label="Self-encrypting drive\nits own key, its own firmware", class="store"];
+
+    program -> fs [label="files"];
+    fs -> block [label="blocks"];
+    block -> disk [label="sectors"];
+}

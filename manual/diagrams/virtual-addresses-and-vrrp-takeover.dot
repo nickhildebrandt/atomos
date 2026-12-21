@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Virtual addresses and VRRP
+// (manual/src/foundations/availability/virtual-addresses-and-vrrp.md): a
+// backup takes the virtual address over from a master that failed. A
+// sequence diagram from the house template (manual/STYLE.md, "Sequence
+// diagrams").
+
+digraph "How a backup router takes over the virtual address" {
+    class="sequence";
+
+    master [label="Master\npriority 200, fails after two", class="refused"];
+    backup [label="Backup\npriority 100", class="accent"];
+    switch [label="Switch and clients\nsend to the virtual address", class="external"];
+
+    edge [style=invis];
+    {rank=same; master -> backup -> switch;}
+    subgraph instants {
+        node [shape=point, class="instant"];
+        {rank=same; master_1 -> backup_1 -> switch_1;}
+        {rank=same; master_2 -> backup_2 -> switch_2;}
+        {rank=same; master_3 -> backup_3 -> switch_3;}
+        {rank=same; master_4 -> backup_4 -> switch_4;}
+    }
+
+    edge [style=solid, class="lifeline", arrowhead=none, weight=100];
+    master -> master_1 -> master_2 -> master_3 -> master_4;
+    backup -> backup_1 -> backup_2 -> backup_3 -> backup_4;
+    switch -> switch_1 -> switch_2 -> switch_3 -> switch_4;
+
+    edge [class="", arrowhead=normal, weight=1];
+    master_1 -> backup_1 [label="advertisement\nevery second, to 224.0.0.18"];
+    master_2 -> backup_2 [label="advertisement"];
+    backup_3 -> switch_3 [label="gratuitous ARP\nafter 3.6 s without one"];
+    switch_4 -> backup_4 [label="client traffic\nnow to the new master", class="reply"];
+}

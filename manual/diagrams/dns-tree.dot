@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// DNS: names, resolvers and zones (manual/src/foundations/services/dns.md):
+// the tree of names, and where one zone hands a subtree to another.
+
+digraph "How the tree of names is cut into zones by delegation" {
+    root [label="The root\nthe empty label, the final dot", class="accent"];
+    org [label="org\na top-level domain"];
+    de [label="de\na top-level domain"];
+    example [label="example.org\na zone of its owner's"];
+    other [label="example.de\nanother owner's zone"];
+    www [label="www.example.org\nA 192.0.2.80"];
+    mail [label="mail.example.org\nA 192.0.2.25"];
+
+    root -> org [label="delegates"];
+    root -> de [label="delegates"];
+    org -> example [label="delegates"];
+    de -> other [label="delegates"];
+    example -> www [label="holds"];
+    example -> mail [label="holds"];
+}

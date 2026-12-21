@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Redundancy and parity
+// (manual/src/foundations/storage/redundancy-and-parity.md): the same four
+// blocks of data kept by a mirror and by single parity.
+
+digraph "How a mirror and a parity group keep the same data" {
+    data [label="Data to keep\nblocks A, B, C", class="accent"];
+
+    subgraph cluster_mirror {
+        label="Two-way mirror, half the capacity";
+        m1 [label="Disk 1\nA, B, C", class="store"];
+        m2 [label="Disk 2\nA, B, C", class="store"];
+    }
+
+    subgraph cluster_parity {
+        label="Single parity, three quarters of it";
+        p1 [label="Disk 1\nA", class="store"];
+        p2 [label="Disk 2\nB", class="store"];
+        p3 [label="Disk 3\nC", class="store"];
+        p4 [label="Disk 4\nA XOR B XOR C", class="store"];
+    }
+
+    data -> m1 [label="written whole"];
+    data -> m2 [label="written whole"];
+    data -> p1 [label="split"];
+    data -> p2 [label="split"];
+    data -> p3 [label="split"];
+    data -> p4 [label="parity"];
+}
