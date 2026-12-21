@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `drivers` — the hardware a machine has, in five coarse categories.
+//! `drivers` — the hardware a machine has, in six coarse categories.
 //!
 //! §12c in one module: **take the minimal standard and only add.** Nothing here
 //! removes anything, nothing here is on by default, and a configuration that
@@ -46,7 +46,8 @@
 //! brings, which Debian starts as root with nothing taken from it -- and
 //! which runs here as a user of its own, `atomos-wpa-supplicant`, keeping of
 //! root's power the two capabilities it drives the radio with (decision
-//! 0243, point 9). The
+//! 0243, point 9); and for `bluetooth`: BlueZ's pairing policy and the
+//! confinement of its daemon. The
 //! kernel's own device matching loads the right driver when the hardware is
 //! there, and module loading is open (§12) — so there is no list of modules
 //! to load early. There used to be
@@ -58,7 +59,7 @@
 use std::collections::BTreeSet;
 
 use atomos_config::proprietary::Parts;
-use atomos_config::schema::hardware::{Hardware, chosen};
+use atomos_config::schema::hardware::{BLUETOOTH_ACCOUNT, Hardware, chosen};
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
@@ -148,9 +149,169 @@ const SUPPLICANT_POLICY_TEXT: &str = "<?xml version=\"1.0\"?>\n\
 /// it: NetworkManager asks for it there.
 const SUPPLICANT_ON_THE_BUS: &str = "dbus-fi.w1.wpa_supplicant1.service";
 
+/// What `bluetoothd` can live with (§12e): Debian's unit takes most of
+/// root's capabilities away already -- its bounding set is the two below --
+/// but leaves it every address family, every device and every system call.
+/// Measured offline as the oracle reads the unit and the drop-in, and on a
+/// machine with two virtual controllers (measurement 0161).
+pub(crate) const BLUEZ: systemd::Daemon<'static> = systemd::Daemon {
+    unit: "bluetooth.service",
+    because: &[
+        "bluetoothd drives the machine's Bluetooth controllers for the people at it.",
+        "It manages them over the kernel's management channel (CAP_NET_ADMIN, AF_BLUETOOTH),",
+        "listens on the L2CAP protocol numbers the profiles are reached at, some below",
+        "0x1001 (CAP_NET_BIND_SERVICE), answers on the system bus (AF_UNIX), and computes",
+        "AES-CMAC for private addresses and signed writes through the kernel's ciphers",
+        "(AF_ALG). It watches /dev/rfkill for the radio switched off, hands a keyboard's",
+        "or a mouse's reports to the kernel through /dev/uhid, and a headset's buttons",
+        "through /dev/uinput. What it pairs, it keeps in its state directory.",
+    ],
+    families: &["AF_UNIX", "AF_BLUETOOTH", "AF_ALG"],
+    capabilities: &[
+        systemd::Capability::ManageNetwork,
+        systemd::Capability::BindPrivilegedPort,
+    ],
+    writes: &[],
+    runtime: None,
+    state: Some("bluetooth"),
+    // Debian's unit asks 0555 of /etc/bluetooth, which its package lays
+    // 0755: systemd said at every start that the two differ (measurement
+    // 0161). The package's mode, told.
+    configuration_mode: Some(0o755),
+    devices: &["/dev/rfkill rw", "/dev/uhid rw", "/dev/uinput rw"],
+    system_calls: &[],
+    lifted: &[],
+};
+
+/// The name the bus starts BlueZ by, which its unit's `Alias=` gives it and
+/// its bus activation file's `SystemdService=` names.
+const BLUEZ_ON_THE_BUS: &str = "dbus-org.bluez.service";
+
+/// Where the system bus is told that `bluetoothd`'s user may hold BlueZ's
+/// name (roadmap M22.104).
+pub const BLUEZ_POLICY: &str = "/etc/dbus-1/system.d/atomos-bluetoothd.conf";
+
+/// What Debian's policy grants root for BlueZ
+/// (`/usr/share/dbus-1/system.d/bluetooth.conf`, bluez 5.82), granted
+/// `bluetoothd`'s user instead: its name, and the calls it makes of the
+/// programs that registered with it -- the pairing agent, PipeWire's media
+/// endpoints and players, profiles, GATT services, advertisements and
+/// monitors, and the object managers and properties it reads of them.
+/// Those programs are known by their unique names alone, so the interface
+/// grants reach every destination, and a grant of a user's overrides what
+/// another service's policy denies everyone: `wpa_supplicant`, which
+/// trusts its bus policy alone, is denied by name, so that a `bluetoothd`
+/// taken over from the radio cannot rewrite the Wi-Fi networks through
+/// `org.freedesktop.DBus.Properties`. Who may call it stays Debian's
+/// policy's -- everyone -- until atomos's broker admits the person's
+/// Settings, the shell and PipeWire alone (roadmap M22.105). Debian's
+/// file is left as it is (§12a): root's grant in it stays, and grants a
+/// daemon that no longer runs as root nothing. No document type:
+/// `dbus-daemon` reads none, and it would be a host's address in an image
+/// that never fetches it.
+const BLUEZ_POLICY_TEXT: &str = "<?xml version=\"1.0\"?>\n\
+     <!-- Written by atomos: bluetoothd runs as a user of its own (roadmap M22.104). -->\n\
+     <busconfig>\n  \
+     <policy user=\"atomos-bluetoothd\">\n    \
+     <allow own=\"org.bluez\"/>\n    \
+     <allow send_destination=\"org.bluez\"/>\n    \
+     <allow send_interface=\"org.bluez.AdvertisementMonitor1\"/>\n    \
+     <allow send_interface=\"org.bluez.Agent1\"/>\n    \
+     <allow send_interface=\"org.bluez.MediaEndpoint1\"/>\n    \
+     <allow send_interface=\"org.bluez.MediaPlayer1\"/>\n    \
+     <allow send_interface=\"org.bluez.Profile1\"/>\n    \
+     <allow send_interface=\"org.bluez.GattCharacteristic1\"/>\n    \
+     <allow send_interface=\"org.bluez.GattDescriptor1\"/>\n    \
+     <allow send_interface=\"org.bluez.LEAdvertisement1\"/>\n    \
+     <allow send_interface=\"org.freedesktop.DBus.ObjectManager\"/>\n    \
+     <allow send_interface=\"org.freedesktop.DBus.Properties\"/>\n    \
+     <allow send_interface=\"org.mpris.MediaPlayer2.Player\"/>\n    \
+     <deny send_destination=\"fi.w1.wpa_supplicant1\"/>\n  \
+     </policy>\n\
+     </busconfig>\n";
+
+/// Where udev is told to give `bluetoothd`'s user the devices it needs.
+pub const BLUEZ_DEVICES: &str = "/etc/udev/rules.d/70-atomos-bluetoothd.rules";
+
+/// The devices `bluetoothd` opens, given its user's group: `/dev/uhid`, to
+/// hand a paired keyboard's or mouse's reports to the kernel, and
+/// `/dev/uinput`, a headset's buttons -- each root's alone otherwise, and
+/// each a node the kernel's modules name before they load, so also a
+/// static node (`static_node=`) --, and `/dev/rfkill`, which it switches
+/// the radio back on by when the person powers it, writable to its group
+/// and readable as before. The person's own access to `/dev/rfkill`,
+/// systemd's `uaccess`, is not touched.
+const BLUEZ_DEVICES_TEXT: &str = "\
+KERNEL==\"uhid\", GROUP=\"atomos-bluetoothd\", MODE=\"0660\", OPTIONS+=\"static_node=uhid\"
+KERNEL==\"uinput\", GROUP=\"atomos-bluetoothd\", MODE=\"0660\", OPTIONS+=\"static_node=uinput\"
+KERNEL==\"rfkill\", SUBSYSTEM==\"misc\", GROUP=\"atomos-bluetoothd\", MODE=\"0664\"
+";
+
+/// The target udev pulls in when a Bluetooth controller appears
+/// (`99-systemd.rules`), and the one `bluetooth.service` is wanted by, as
+/// its unit's `[Install]` says.
+const BLUETOOTH_TARGET: &str = "bluetooth.target";
+
+/// BlueZ's configuration: one file of its daemon's, read whole, with no
+/// directory of fragments beside it -- so atomos's to write whole (§12a).
+pub const BLUEZ_MAIN: &str = "/etc/bluetooth/main.conf";
+
+/// The configuration of BlueZ's input profile, one file as well.
+pub const BLUEZ_INPUT: &str = "/etc/bluetooth/input.conf";
+
+/// The pairing policy (M22.20; peripheral-security P6): visible to others
+/// only when a person asks and then for a bounded time, bonding only while
+/// an agent can ask the person, private addresses, no silent re-pairing,
+/// and Secure Connections wherever both sides have them. A person's consent to each pairing is the
+/// agent's (`atomos-bluetooth`); what the controller accepts at all is
+/// this.
+const BLUEZ_MAIN_CONTENTS: &str = "\
+[General]
+# Visible to other devices only when a person asks for it, for two minutes
+# unless they ask for another time -- five at most, in atomos-bluetooth -- as
+# Android is: 0 would be visible until switched off.
+DiscoverableTimeout = 120
+# Bonding only while an agent is there to ask the person.
+AlwaysPairable = false
+# Resolvable private addresses over LE, renewed as the specification says, so
+# that the machine cannot be followed by its address; device privacy mode,
+# which still accepts a peer that advertises its identity address (Core
+# Specification, Vol 3, Part C, 10.7).
+Privacy = device
+# A device already paired that asks to pair again by Just Works is refused:
+# otherwise anybody near could take over its keys without a person knowing.
+JustWorksRepairing = never
+# Secure Connections wherever both sides have them: P-256 keys and
+# AES-CCM. Not \"only\": in that mode the kernel takes a BR/EDR link only
+# with an authenticated key, which a headset, earbuds or a speaker -- no
+# keypad, no display, pairing by Just Works -- can never give. Legacy PIN
+# pairing stays impossible, as the pairing agent refuses every PIN request;
+# against a downgrade of the key's size (KNOB, CVE-2019-9506) or of Secure
+# Connections themselves (BLUFFS, CVE-2023-24023) stand the kernel's checks.
+SecureConnections = on
+
+[Policy]
+# Every controller powered when it appears: neither visible nor, until a
+# device is paired, connectable.
+AutoEnable = true
+";
+
+/// The input profile's policy.
+const BLUEZ_INPUT_CONTENTS: &str = "\
+[General]
+# A keyboard or a mouse over BR/EDR is taken only from a device that is
+# paired: CVE-2023-45866 let an unpaired one type. Debian's default too,
+# said here so that it stays.
+ClassicBondedOnly = true
+";
+
 /// The units of the packages this module installs that start, as it runs
-/// them (Q-398): the supplicant, where a radio is named.
-const UNITS: &[&str] = &[SUPPLICANT.unit];
+/// them (Q-398): the supplicant, where a radio is named, and BlueZ, where
+/// Bluetooth is. BlueZ's script also enables `mpris-proxy`, a user unit
+/// that only mirrors a person's media players to the remote device's
+/// display: a headset's buttons reach the session through `/dev/uinput`
+/// without it, so it stays taken back.
+const UNITS: &[&str] = &[SUPPLICANT.unit, BLUEZ.unit];
 
 /// What every graphics category needs, whoever made the card.
 ///
@@ -217,10 +378,17 @@ pub fn support(
         return Ok(());
     }
     apt::install(build, &Request::of(packages(hardware, taken))?)?;
-
-    if !hardware.contains(&Hardware::Wifi) {
-        return Ok(());
+    if hardware.contains(&Hardware::Wifi) {
+        wireless(build, country)?;
     }
+    if hardware.contains(&Hardware::Bluetooth) {
+        bluetooth(build)?;
+    }
+    Ok(())
+}
+
+/// A wireless card's country, and its supplicant started and confined.
+fn wireless(build: &mut Build<'_>, country: &str) -> Result<(), Error> {
     systemfile::install(
         build.image,
         &SystemFile {
@@ -253,6 +421,61 @@ pub fn support(
     )
 }
 
+/// BlueZ's policy, and its daemon started when a controller appears, by its
+/// name on the bus, and confined.
+fn bluetooth(build: &mut Build<'_>) -> Result<(), Error> {
+    for (path, contents, because) in [
+        (
+            BLUEZ_MAIN,
+            BLUEZ_MAIN_CONTENTS,
+            "Bluetooth visible only when asked, Secure Connections, private addresses \
+             (hardware: bluetooth)",
+        ),
+        (
+            BLUEZ_INPUT,
+            BLUEZ_INPUT_CONTENTS,
+            "keyboards and mice from paired devices alone (hardware: bluetooth)",
+        ),
+    ] {
+        systemfile::install(
+            build.image,
+            &SystemFile {
+                path: path.to_owned(),
+                contents: contents.to_owned(),
+                because: because.to_owned(),
+            },
+        )?;
+    }
+    // Wanted by the target udev starts with a controller, as its package's
+    // script enables it, and by its name on the bus -- which the package
+    // facility took back: a service runs only through a module (Q-398).
+    systemd::enable(build.image, BLUEZ.unit, BLUETOOTH_TARGET)?;
+    systemd::alias(build.image, BLUEZ.unit, BLUEZ_ON_THE_BUS)?;
+    systemd::harden(build.image, &BLUEZ)?;
+    // Its own user (roadmap M22.104), as ChromeOS runs BlueZ: given the
+    // two capabilities its hardening keeps, BlueZ's name on the bus, and
+    // the devices it opens. Its state directory is its user's as systemd
+    // starts it, and kept so on the pool (decision 0094).
+    account::install(build.image, &Account::service(BLUETOOTH_ACCOUNT))?;
+    systemd::run_as(build.image, &BLUEZ, BLUETOOTH_ACCOUNT)?;
+    systemfile::install_value(
+        build.image,
+        &SystemFile {
+            path: BLUEZ_POLICY.to_owned(),
+            contents: BLUEZ_POLICY_TEXT.to_owned(),
+            because: "bluetoothd's user holds BlueZ's name on the system bus (M22.104)".to_owned(),
+        },
+    )?;
+    systemfile::install(
+        build.image,
+        &SystemFile {
+            path: BLUEZ_DEVICES.to_owned(),
+            contents: BLUEZ_DEVICES_TEXT.to_owned(),
+            because: "the devices bluetoothd opens, given its user's group (M22.104)".to_owned(),
+        },
+    )
+}
+
 /// Every package these categories need, each one once: their free parts
 /// always, their firmware where the project's consent takes it, and their
 /// video decoding where it takes codecs under patent pools (Q-521).
@@ -275,6 +498,7 @@ pub fn packages(hardware: &[Hardware], taken: Parts) -> Vec<String> {
             add(codecs_for(driver));
         }
     }
+    add(together(hardware));
     packages.into_iter().collect()
 }
 
@@ -307,7 +531,23 @@ fn free_for(driver: Hardware) -> &'static [&'static str] {
             "iw",
             "rfkill",
         ],
+        // The daemon, its tools (`bluetoothctl`, `btmgmt`) and its bus
+        // policy, all in the one package.
+        Hardware::Bluetooth => &["bluez"],
     }
+}
+
+/// What two categories need together that neither needs alone: `PipeWire`'s
+/// Bluetooth plugin, where a machine has both a sound server and Bluetooth
+/// -- the headset's profiles and their codecs, SBC and mSBC, aptX and aptX
+/// HD, LDAC, LC3, Opus and `FastStream` as Debian builds them. Debian builds
+/// it without AAC, whose encoder is non-free (DQ-21, ME-14): a headset that
+/// offers AAC is spoken to in one of the others.
+fn together(hardware: &[Hardware]) -> &'static [&'static str] {
+    if hardware.contains(&Hardware::Audio) && hardware.contains(&Hardware::Bluetooth) {
+        return &["libspa-0.2-bluetooth"];
+    }
+    &[]
 }
 
 /// A category's firmware -- every package of Debian's `non-free-firmware`
@@ -338,6 +578,22 @@ fn firmware_for(driver: Hardware) -> &'static [&'static str] {
             "firmware-ti-connectivity",
             "firmware-libertas",
         ],
+        // The firmware of every Bluetooth controller Debian can distribute:
+        // Intel's (`intel/ibt-*`, in the Wi-Fi package of the same cards),
+        // Realtek's (`rtl_bt/`), Qualcomm's (`qca/`), MediaTek's (the
+        // `BT_RAM_CODE` of the MT7921, MT7922 and MT7925), Broadcom's
+        // (`brcm/BCM4343*.hcd`, `BCM4345*.hcd`) and TI's (`TIInit_*`).
+        // `firmware-misc-nonfree` is not among them: of Bluetooth it holds
+        // two Broadcom dongles' patches of 2009, in a package of every other
+        // kind of device.
+        Hardware::Bluetooth => &[
+            "firmware-iwlwifi",
+            "firmware-realtek",
+            "firmware-atheros",
+            "firmware-mediatek",
+            "bluez-firmware",
+            "firmware-ti-connectivity",
+        ],
     }
 }
 
@@ -353,7 +609,7 @@ fn codecs_for(driver: Hardware) -> &'static [&'static str] {
         // covers Gen8 and later and `i965-va-driver` everything before it;
         // neither is the non-free variant.
         Hardware::IntelGraphics => INTEL_VIDEO,
-        Hardware::Audio | Hardware::Wifi => &[],
+        Hardware::Audio | Hardware::Wifi | Hardware::Bluetooth => &[],
     }
 }
 
@@ -469,6 +725,7 @@ fn from_name(name: &str) -> Option<Hardware> {
         Hardware::NvidiaGraphics,
         Hardware::Audio,
         Hardware::Wifi,
+        Hardware::Bluetooth,
     ]
     .into_iter()
     .find(|driver| driver.word() == name)

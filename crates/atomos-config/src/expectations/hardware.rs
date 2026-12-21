@@ -19,7 +19,7 @@
 
 use atomos_yaml::Spanned;
 
-use super::{Breaker, Check, Expectation, Level, Origin};
+use super::{Breaker, Check, Expectation, Level, Origin, PathKind, Why};
 use crate::schema::hardware::Hardware;
 
 /// What a category cannot work without, and would therefore be a lie
@@ -39,7 +39,60 @@ fn keystone(driver: Hardware, firmware: bool) -> &'static str {
         // sound server is the media stack's (decision 0220).
         (Hardware::Audio, _) => "alsa-ucm-conf",
         (Hardware::Wifi, _) => "wpasupplicant",
+        (Hardware::Bluetooth, _) => "bluez",
     }
+}
+
+/// The codecs `PipeWire` speaks to a headset in, as its Bluetooth plugin's
+/// modules name them (ME-14): those Debian builds, which DQ-21 accepts.
+const CODECS: [&str; 5] = ["sbc", "aptx", "ldac", "lc3", "opus"];
+
+/// The one codec a headset may offer that the plugin does not speak: AAC,
+/// whose encoder Debian does not build (DQ-21).
+const NOT_BUILT: &str = "aac";
+
+/// Where the plugin's modules lie: the architecture's directory, as every
+/// image is built for x86-64.
+const CODEC_MODULES: &str = "/usr/lib/x86_64-linux-gnu/spa-0.2/bluez5";
+
+/// The plugin's module of `codec`, by its file name.
+fn codec_module(codec: &str) -> String {
+    format!("libspa-codec-bluez5-{codec}.so")
+}
+
+/// The claims of a headset's codecs: each module of [`CODECS`] a file,
+/// each broken by the daemon's own moving it aside; and no module of
+/// [`NOT_BUILT`] among them, as the directory's listing says -- a claim
+/// that something is not so, which nothing breaks without laying one there.
+/// Asked of the filesystem and of one program, never of a shell.
+fn codecs(origin: &Origin) -> Vec<Expectation> {
+    let mut out: Vec<Expectation> = CODECS
+        .into_iter()
+        .map(|codec| Expectation {
+            breaker: Breaker::OfItsKind,
+            id: format!("hardware:bluetooth/codec-{codec}"),
+            level: Level::Two,
+            origin: origin.clone(),
+            check: Check::PathIs {
+                path: format!("{CODEC_MODULES}/{}", codec_module(codec)),
+                kind: PathKind::File,
+            },
+        })
+        .collect();
+    out.push(Expectation {
+        breaker: Breaker::Unbreakable(
+            Why::TurnedRound,
+            "that the plugin has no module of AAC, which nothing breaks without laying one there",
+        ),
+        id: format!("hardware:bluetooth/no-{NOT_BUILT}"),
+        level: Level::Two,
+        origin: origin.clone(),
+        check: Check::CommandOutputExcludes {
+            argv: vec!["ls".to_owned(), CODEC_MODULES.to_owned()],
+            needle: codec_module(NOT_BUILT),
+        },
+    });
+    out
 }
 
 /// One or two claims per category the configuration named.
@@ -54,6 +107,9 @@ pub(super) fn derive(
     // values rather than as bare categories, because each claim points at the
     // line it came from (§6). A category twice is refused by the check step, so
     // there is nothing here to deduplicate.
+    let audio = hardware
+        .iter()
+        .any(|driver| driver.value == Hardware::Audio);
     let mut declared: Vec<&Spanned<Hardware>> = hardware.iter().collect();
     declared.sort_by_key(|driver| driver.value);
     let mut out = Vec::with_capacity(declared.len() * 3);
@@ -91,12 +147,18 @@ pub(super) fn derive(
                 },
                 id: "hardware:wifi/country".to_owned(),
                 level: Level::Three,
-                origin: overridden.cloned().unwrap_or(origin),
+                origin: overridden.cloned().unwrap_or_else(|| origin.clone()),
                 check: Check::CommandOutputContains {
                     argv: vec!["iw".to_owned(), "reg".to_owned(), "get".to_owned()],
                     needle: format!("country {country}:"),
                 },
             });
+        }
+
+        // With a sound server, a headset's codecs: PipeWire's plugin and
+        // what it was built with, asked of its modules (ME-14).
+        if driver == Hardware::Bluetooth && audio {
+            out.extend(codecs(&origin));
         }
     }
 

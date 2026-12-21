@@ -341,6 +341,32 @@ msgstr "_Naziv"
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
+msgid "No Bluetooth Found"
+msgstr "Nema pronađenih Bluetooth uređaja"
+
+msgid "Plug in a dongle to use Bluetooth"
+msgstr ""
+
+msgid "Bluetooth Turned Off"
+msgstr "Bluetooth je isključen"
+
+msgid "Turn on to connect devices"
+msgstr ""
+
+msgid "Devices"
+msgstr "Uređaji"
+
+msgid "Searching for devices…"
+msgstr ""
+
+msgctxt "Bluetooth device"
+msgid "Disconnected"
+msgstr ""
+
+msgctxt "Bluetooth device"
+msgid "Not Set Up"
+msgstr ""
+
 msgid "This setting is not available yet."
 msgstr ""
 
