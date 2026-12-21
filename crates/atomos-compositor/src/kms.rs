@@ -31,15 +31,16 @@ use std::os::fd::{AsFd as _, OwnedFd};
 use std::path::{Path, PathBuf};
 
 use atomos_event_loop::{Generic, LoopHandle, PostAction};
-use atomos_graphics::{Display, GbmTarget, Renderer, ScanoutBuffer, Size};
+use atomos_graphics::{Display, Frame, GbmTarget, Renderer, ScanoutBuffer, Size};
 use atomos_journal::Priority;
 use atomos_syscall::drm::{self, Buffer, ConnectorId, CrtcId, Flip, FramebufferId, Mode};
 use atomos_syscall_process::Errno;
 
+use crate::compose::{self, Check, Composer};
 use crate::desktop::Desktop;
 use crate::journal::say;
-use crate::paint::paint;
-use crate::session::{self, Screen, Session};
+use crate::scene::Painted;
+use crate::session::{self, Rendered, Screen, Session};
 use crate::time::now_us;
 use crate::timing::Timing;
 
@@ -70,6 +71,21 @@ struct Scanout {
     framebuffer: FramebufferId,
 }
 
+/// A GBM surface's back buffers, as the frames draw into them: aged as
+/// EGL says, drawn by [`compose`] like the headless screen's framebuffer.
+impl compose::Target for GbmTarget {
+    fn age(&mut self, renderer: &mut Renderer) -> Result<u32, atomos_graphics::Error> {
+        self.buffer_age(renderer)
+    }
+
+    fn begin<'r>(
+        &mut self,
+        renderer: &'r mut Renderer,
+    ) -> Result<Frame<'r>, atomos_graphics::Error> {
+        self.frame(renderer)
+    }
+}
+
 /// One monitor on a DRM device.
 ///
 /// The fields drop in their order: the buffers on the screen before the
@@ -81,6 +97,7 @@ pub struct Kms {
     flipping: Option<Scanout>,
     target: GbmTarget,
     renderer: Renderer,
+    composer: Composer,
     crtc: CrtcId,
     connector: ConnectorId,
     mode: Mode,
@@ -140,11 +157,13 @@ impl Kms {
                 ),
             );
         }
+        let composer = Composer::new(target.size());
         Ok(Self {
             shown: None,
             flipping: None,
             target,
             renderer,
+            composer,
             crtc,
             connector,
             mode,
@@ -223,19 +242,21 @@ impl Screen for Kms {
         timing(&self.mode).vblank_duration_us()
     }
 
-    /// Draws `desktop` and queues it for the next vertical blank, whose
-    /// flip event says when it was shown. The first frame sets the mode,
-    /// and is shown from then on.
+    /// Draws what of `desktop` changed since the frame the back buffer
+    /// holds -- its age, as EGL says it -- and queues it for the next
+    /// vertical blank, whose flip event says when it was shown. The first
+    /// frame sets the mode, and is shown from then on.
     fn render(
         &mut self,
         desktop: &mut Desktop,
         _interval_us: i64,
-    ) -> Result<Option<i64>, session::Error> {
-        desktop.upload(&mut self.renderer);
-        let size = self.target.size();
-        let mut frame = self.target.frame(&mut self.renderer)?;
-        paint(desktop, &mut frame, size);
-        frame.finish()?;
+    ) -> Result<Rendered, session::Error> {
+        if !self
+            .composer
+            .compose(&mut self.renderer, &mut self.target, desktop)?
+        {
+            return Ok(Rendered::Unchanged);
+        }
         let buffer = self.target.present()?;
         let framebuffer = self.framebuffer(&buffer)?;
         let scanout = Scanout {
@@ -248,7 +269,7 @@ impl Screen for Kms {
                 return Err(refusal("flip a page", source));
             }
             self.flipping = Some(scanout);
-            return Ok(None);
+            return Ok(Rendered::Flipping);
         }
         if let Err(source) = drm::set_crtc(
             &self.card,
@@ -262,7 +283,23 @@ impl Screen for Kms {
         }
         self.set = true;
         self.retire(Some(scanout));
-        Ok(Some(crate::time::now_us()?))
+        Ok(Rendered::Shown(crate::time::now_us()?))
+    }
+
+    fn painted(&self) -> Painted {
+        self.composer.painted()
+    }
+
+    fn invalidate(&mut self) {
+        self.composer.invalidate();
+    }
+
+    fn set_checking(&mut self, on: bool) {
+        self.composer.set_checking(on);
+    }
+
+    fn check(&self) -> Check {
+        self.composer.check()
     }
 
     fn is_busy(&self) -> bool {
@@ -272,7 +309,8 @@ impl Screen for Kms {
     /// The session left the front, or came back to it: while it is away
     /// nothing is drawn; back, the next frame sets the mode again, which
     /// the session in front may have changed, and a flip that was queued
-    /// when it left, whose event never comes, is forgotten.
+    /// when it left, whose event never comes, is forgotten. That it is
+    /// drawn whole the session asks ([`Screen::invalidate`]).
     fn set_active(&mut self, active: bool) {
         self.paused = !active;
         if active {

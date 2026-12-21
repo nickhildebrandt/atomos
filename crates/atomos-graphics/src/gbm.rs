@@ -25,6 +25,7 @@ use std::os::fd::OwnedFd;
 use std::os::unix::fs::MetadataExt as _;
 use std::rc::Rc;
 
+use crate::age;
 use crate::display::{self, Display, Inner};
 use crate::error::Error;
 use crate::geometry::Size;
@@ -95,6 +96,9 @@ pub(crate) struct Device {
     gbm: gbm::Device<OwnedFd>,
     /// The node's device number, where it could be asked.
     pub(crate) number: Option<u64>,
+    /// Whether the display says how old a surface's back buffer is
+    /// (`EGL_EXT_buffer_age`).
+    buffer_age: bool,
 }
 
 impl Drop for Device {
@@ -147,12 +151,14 @@ fn display(node: OwnedFd) -> Result<Display, Error> {
         pointer: device.as_raw_mut().cast(),
     };
     let (handle, version) = raw::display(native)?;
-    let device = Device {
+    let mut device = Device {
         display: handle.clone(),
         gbm: device,
         number,
+        buffer_age: false,
     };
     let extensions = display::checked(&handle, version)?;
+    device.buffer_age = display::required(&extensions, "EGL_EXT_buffer_age").is_ok();
     let attributes = [
         raw::EGL_SURFACE_TYPE,
         raw::EGL_WINDOW_BIT,
@@ -225,6 +231,7 @@ impl Drop for Window {
 pub struct GbmTarget {
     window: Rc<Window>,
     size: Size,
+    buffer_age: bool,
 }
 
 impl GbmTarget {
@@ -244,6 +251,7 @@ impl GbmTarget {
                 name: "EGL_KHR_platform_gbm",
             });
         };
+        let buffer_age = device.buffer_age;
         if is_render_node(device.number) && is_software(renderer.name()) {
             return Err(Error::SoftwareOnRenderNode);
         }
@@ -262,7 +270,11 @@ impl GbmTarget {
             surface,
             gbm,
         });
-        Ok(Self { window, size })
+        Ok(Self {
+            window,
+            size,
+            buffer_age,
+        })
     }
 
     /// Whether the surface is on a render node: its buffers are then that
@@ -298,6 +310,33 @@ impl GbmTarget {
         }
         let window = Some(Rc::clone(&self.window));
         Frame::begin(renderer, 0, window, self.size, false)
+    }
+
+    /// How many frames ago the buffer the next frame draws into was drawn
+    /// (`EGL_EXT_buffer_age`): 1 where it holds the last frame, 2 the one
+    /// before, and 0 where what it holds is unknown -- a buffer never drawn
+    /// into, or a display that cannot say -- so that the whole frame is
+    /// drawn. A compositor that knows its damage of the last frames draws
+    /// only what changed since that frame. Asked before the frame begins,
+    /// as the extension asks: the answer chooses the buffer.
+    ///
+    /// # Errors
+    ///
+    /// When another renderer made the target, every buffer of the surface
+    /// is still held for scanout -- the question would choose one -- the
+    /// context cannot be made current on the surface, or EGL refuses the
+    /// question.
+    pub fn buffer_age(&mut self, renderer: &mut Renderer) -> Result<u32, Error> {
+        made_here(&renderer.context, &self.window.context, "GBM target")?;
+        let window = &self.window;
+        age::decided(window.gbm.has_free_buffers(), self.buffer_age, || {
+            window.context.current(Some(&window.surface))?;
+            raw::query_surface(
+                &window.context.display().handle,
+                Some(&window.surface),
+                raw::EGL_BUFFER_AGE_EXT,
+            )
+        })
     }
 
     /// The frame drawn swapped to the front, and the front buffer locked

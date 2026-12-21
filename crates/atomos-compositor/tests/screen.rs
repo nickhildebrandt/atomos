@@ -15,13 +15,17 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use atomos_compositor::capture::{self, Asked};
+use atomos_compositor::compose::{Check, Composer, Target};
 use atomos_compositor::desktop::Desktop;
 use atomos_compositor::frame_clock::State;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::logind::Logind;
-use atomos_compositor::session::{Error, Flip, Screen, Seat, Session};
+use atomos_compositor::session::{Error, Flip, Rendered, Screen, Seat, Session};
 use atomos_compositor::time::now_us;
 use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction};
+use atomos_graphics::{
+    Colour, Display, Error as GraphicsError, Frame, Offscreen, Rect, Renderer, Size,
+};
 use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::access::ShellRole;
@@ -35,8 +39,8 @@ use common::logind::{FakeLogind, Keeping, Say, said_by_logind, seat, seat_with, 
 use common::world::{Feedback, World, background, near};
 
 /// A headless screen whose frames are shown when the test flips them:
-/// what [`Screen::render`] returns is `None`, and the screen is busy until
-/// its flip is read.
+/// what [`Screen::render`] returns of a frame drawn is
+/// [`Rendered::Flipping`], and the screen is busy until its flip is read.
 #[derive(Debug)]
 struct Flipping {
     inner: Headless,
@@ -57,10 +61,12 @@ impl Screen for Flipping {
         self.inner.renderer()
     }
 
-    fn render(&mut self, desktop: &mut Desktop, interval_us: i64) -> Result<Option<i64>, Error> {
-        self.inner.render(desktop, interval_us)?;
+    fn render(&mut self, desktop: &mut Desktop, interval_us: i64) -> Result<Rendered, Error> {
+        if self.inner.render(desktop, interval_us)? == Rendered::Unchanged {
+            return Ok(Rendered::Unchanged);
+        }
         self.busy = true;
-        Ok(None)
+        Ok(Rendered::Flipping)
     }
 
     fn is_busy(&self) -> bool {
@@ -90,7 +96,7 @@ impl Screen for Refusing {
         self.0.renderer()
     }
 
-    fn render(&mut self, desktop: &mut Desktop, interval_us: i64) -> Result<Option<i64>, Error> {
+    fn render(&mut self, desktop: &mut Desktop, interval_us: i64) -> Result<Rendered, Error> {
         self.0.render(desktop, interval_us)
     }
 
@@ -114,6 +120,7 @@ struct Mastered {
     active: bool,
     told: Vec<bool>,
     renders: usize,
+    invalidated: usize,
 }
 
 impl Mastered {
@@ -125,6 +132,7 @@ impl Mastered {
             active: true,
             told: Vec::new(),
             renders: 0,
+            invalidated: 0,
         }
     }
 }
@@ -142,7 +150,7 @@ impl Screen for Mastered {
         self.inner.renderer()
     }
 
-    fn render(&mut self, desktop: &mut Desktop, interval_us: i64) -> Result<Option<i64>, Error> {
+    fn render(&mut self, desktop: &mut Desktop, interval_us: i64) -> Result<Rendered, Error> {
         if self.broken {
             return Err(Error::Io(std::io::Error::other("the device is gone")));
         }
@@ -160,6 +168,11 @@ impl Screen for Mastered {
     fn set_active(&mut self, active: bool) {
         self.active = active;
         self.told.push(active);
+    }
+
+    fn invalidate(&mut self) {
+        self.invalidated += 1;
+        self.inner.invalidate();
     }
 }
 
@@ -216,6 +229,73 @@ fn a_frame_is_presented_when_its_page_flip_is_read() {
         .flipped(now_us().expect("the clock"))
         .expect("a flip of no frame read");
     assert_eq!(session.clock().state(), State::Idle);
+}
+
+#[test]
+fn a_frame_shown_after_the_blank_it_was_aimed_at_is_counted_late() {
+    let screen = Flipping {
+        inner: headless(),
+        busy: false,
+        flips: Vec::new(),
+    };
+    let session = Session::new(screen, "FLIPPING-1", us(), None).expect("a session");
+    let mut world = World::serving(session);
+    let window = world.window();
+    // The background, drawn as the session started, is shown.
+    assert!(world.session.screen().is_busy());
+    let shown = now_us().expect("the clock");
+    world.session.screen().flips.push(Flip {
+        time_us: shown,
+        sequence: 1,
+    });
+    world.session.flipped(shown).expect("the flip read");
+    // Each frame drawn waits for its flip; `delay` is how long after the
+    // frame the flip is read, its time the moment it is.
+    let frame = |world: &mut World<Flipping>, pixel: u32, delay: bool| {
+        let buffer = world.buffer(8, 8, pixel);
+        window.surface.attach(Some(&buffer), 0, 0);
+        window.surface.damage_buffer(0, 0, 8, 8);
+        window.surface.commit();
+        let drawn = world.session.statistics().drawn();
+        let start = std::time::Instant::now();
+        while world.session.statistics().drawn() == drawn {
+            world.pump();
+            assert!(
+                start.elapsed() < Timeout::Answer.duration(),
+                "a frame drawn"
+            );
+            std::thread::yield_now();
+        }
+        if delay {
+            // Twelve refreshes of 60 Hz, past the three the clock aims a
+            // frame ahead at the most: the blank aimed at is long past.
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+        let shown = now_us().expect("the clock");
+        world.session.screen().flips.push(Flip {
+            time_us: shown,
+            sequence: 1,
+        });
+        world.session.flipped(shown).expect("the flip read");
+    };
+    // The first frames teach the clock the display's grid and how long a
+    // frame takes; from then on each is aimed at a blank.
+    for pixel in [0xff00_0001, 0xff00_0002, 0xff00_0003] {
+        frame(&mut world, pixel, false);
+    }
+    // Whether those were shown in time is the host's load's to say; the
+    // rule itself is `statistics::is_late`'s, tested there.
+    let before = world.session.statistics().clone();
+    assert_eq!(before.presented(), 4, "{}", before.said());
+    frame(&mut world, 0xff00_0004, true);
+    let statistics = world.session.statistics();
+    assert_eq!(statistics.presented(), before.presented() + 1);
+    assert_eq!(
+        statistics.late(),
+        before.late() + 1,
+        "{}",
+        statistics.said()
+    );
 }
 
 #[test]
@@ -393,6 +473,9 @@ fn a_frame_refused_for_want_of_drm_s_master_is_dropped_and_answered_on_coming_ba
         );
     }
     assert_eq!(world.session.screen().told, [false, false, true]);
+    // Back in front, what the screen's buffers hold is the other
+    // session's: it is told to draw whole, once.
+    assert_eq!(world.session.screen().invalidated, 1);
 }
 
 /// Whether a session on `seat` starts away from the front: it draws
@@ -490,6 +573,21 @@ fn a_session_switched_away_while_it_started_is_away_from_its_first_turn() {
     let devices = FakeDevices::holding(vec![Queued::Found("keyboard")]);
     let played = Rc::clone(&devices.played);
     starts_away(Seat::with_devices(logind, devices), &fake, &played);
+}
+
+#[test]
+fn a_screen_that_draws_no_check_says_none_with_the_check_on() {
+    let mut session = Session::new(Mastered::new(), "MASTERED-1", us(), None).expect("a session");
+    session.set_checking(true);
+    assert!(session.is_checking());
+    assert_eq!(session.screen().check(), Check::Off);
+    assert_eq!(
+        session.take_said(),
+        [(
+            Priority::Notice,
+            "the check of every frame against it drawn whole is on".to_owned()
+        )]
+    );
 }
 
 #[test]
@@ -649,8 +747,18 @@ fn a_lock_is_told_locked_only_once_a_frame_drawn_since_it_was_accepted_is_shown(
     window.surface.attach(Some(&buffer), 0, 0);
     window.surface.damage_buffer(0, 0, 30, 20);
     window.surface.commit();
-    // A frame showing the window drawn, its flip not yet come.
-    until_drawn(&mut world);
+    // Frames drawn and flipped until one showing the window is drawn, its
+    // flip not yet come.
+    let mut sequence = 0;
+    loop {
+        until_drawn(&mut world);
+        if !not_background(&mut world).is_empty() {
+            break;
+        }
+        sequence += 1;
+        flip(&mut world, sequence);
+        assert!(sequence < 10, "the window never drawn");
+    }
     let mut locker = world.shell(ShellRole::Lock);
     world.as_guest(&mut locker, |world| {
         let _lock = world.lock();
@@ -658,15 +766,16 @@ fn a_lock_is_told_locked_only_once_a_frame_drawn_since_it_was_accepted_is_shown(
     });
     assert!(world.session.desktop().awaits_lock_frame());
     // The frame flipped was drawn before the lock: it showed the window.
-    flip(&mut world, 1);
+    flip(&mut world, sequence + 1);
     world.as_guest(&mut locker, World::pump);
     assert_eq!(locker.told.lock, Vec::<&str>::new());
     assert!(world.session.desktop().awaits_lock_frame());
-    // The next frame, drawn locked, drawn and flipped: now it is locked.
+    // The next frame, drawn locked -- the window's place drawn over --, and
+    // flipped: now it is locked.
     until_drawn(&mut world);
     world.as_guest(&mut locker, World::pump);
     assert_eq!(locker.told.lock, Vec::<&str>::new(), "drawn, not yet shown");
-    flip(&mut world, 2);
+    flip(&mut world, sequence + 2);
     world.as_guest(&mut locker, |world| {
         world.until(|told| told.lock == ["locked"], "the lock told locked");
     });
@@ -710,9 +819,13 @@ fn a_lock_whose_client_goes_before_its_frame_is_shown_leaves_the_session_locked(
     flip(&mut world, sequence + 1);
     assert!(world.session.desktop().is_locked());
     assert!(!world.session.desktop().awaits_lock_frame());
-    // The next frame shows the solid colour alone.
-    until_drawn(&mut world);
-    flip(&mut world, sequence + 2);
+    // The solid colour alone shows: the frame the lock's going asks for
+    // changes nothing on the screen, and so is neither drawn nor flipped
+    // (rules R22.29).
+    world.until_session(
+        |session| session.clock().state() == State::Idle,
+        "the frames settled",
+    );
     assert_eq!(not_background(&mut world), Vec::<(i32, i32)>::new());
     assert!(world.session.desktop().is_locked());
 }
@@ -755,4 +868,250 @@ fn the_feedback_of_a_frame_dropped_for_want_of_drm_s_master_is_discarded() {
     world.until(|told| !told.feedback.is_empty(), "the feedback");
     assert_eq!(world.told.feedback, [Feedback::Discarded]);
     assert_eq!(world.session.screen().told, [false]);
+}
+
+/// A screen drawn through the compositor's own frames into a framebuffer
+/// of its own. One that `forgets` claims
+/// to keep the last frame and never does: each frame begins on a
+/// new framebuffer cleared black, while its age says 1 -- what a driver that
+/// misreports `EGL_EXT_buffer_age` would do, and what the check is there
+/// to catch.
+#[derive(Debug)]
+struct Stored {
+    renderer: Renderer,
+    target: Storing,
+    composer: Composer,
+}
+
+#[derive(Debug)]
+struct Storing {
+    framebuffer: Offscreen,
+    size: Size,
+    forgets: bool,
+    drawn: bool,
+}
+
+impl Target for Storing {
+    fn age(&mut self, _renderer: &mut Renderer) -> Result<u32, GraphicsError> {
+        Ok(u32::from(self.drawn || self.forgets))
+    }
+
+    fn begin<'r>(&mut self, renderer: &'r mut Renderer) -> Result<Frame<'r>, GraphicsError> {
+        if self.forgets {
+            // A new framebuffer's pixels are undefined; GL may hand back
+            // the memory of the one before, the frame it is to forget.
+            self.framebuffer = renderer.offscreen(self.size)?;
+            let mut frame = renderer.frame(&mut self.framebuffer)?;
+            frame.clear(Colour::BLACK, &[Rect::of(self.size)]);
+            frame.finish()?;
+        }
+        self.drawn = true;
+        renderer.frame(&mut self.framebuffer)
+    }
+}
+
+impl Stored {
+    fn new(forgets: bool, size: Size) -> Self {
+        let mut renderer =
+            Renderer::new(&Display::surfaceless().expect("a display")).expect("a renderer");
+        let framebuffer = renderer.offscreen(size).expect("a framebuffer");
+        Self {
+            renderer,
+            target: Storing {
+                framebuffer,
+                size,
+                forgets,
+                drawn: false,
+            },
+            composer: Composer::new(size),
+        }
+    }
+
+    /// What the framebuffer holds, RGBA rows from the top.
+    fn held(&mut self) -> Vec<u8> {
+        self.renderer
+            .read(&self.target.framebuffer, Rect::of(self.target.size))
+            .expect("the framebuffer read")
+    }
+
+    /// The pixels the last frame drawn repainted.
+    const fn damaged(&self) -> u64 {
+        self.composer.painted().damaged
+    }
+}
+
+impl Screen for Stored {
+    fn size(&self) -> Size {
+        self.target.size
+    }
+
+    fn refresh_millihertz(&self) -> u32 {
+        60_000
+    }
+
+    fn renderer(&mut self) -> &mut Renderer {
+        &mut self.renderer
+    }
+
+    fn render(&mut self, desktop: &mut Desktop, _interval_us: i64) -> Result<Rendered, Error> {
+        if !self
+            .composer
+            .compose(&mut self.renderer, &mut self.target, desktop)?
+        {
+            return Ok(Rendered::Unchanged);
+        }
+        self.renderer.finish()?;
+        Ok(Rendered::Shown(now_us()?))
+    }
+
+    fn set_checking(&mut self, on: bool) {
+        self.composer.set_checking(on);
+    }
+
+    fn check(&self) -> Check {
+        self.composer.check()
+    }
+}
+
+#[test]
+fn switched_on_the_check_draws_the_next_frame_whole() {
+    // The buffers hold frames drawn not layer by layer, which a checked
+    // frame drawn by its damage would keep, and the check would hold to
+    // the bit against its own (measurement 0155).
+    let size = Size {
+        width: 64,
+        height: 48,
+    };
+    let session =
+        Session::new(Stored::new(false, size), "STORED-1", us(), None).expect("a session");
+    let mut world = World::serving(session);
+    let window = world.shown(30, 20, 0xffff_0000);
+    let changed = |world: &mut World<Stored>, pixel: u32| {
+        let frames = world.session.statistics().drawn();
+        let buffer = world.buffer(30, 20, pixel);
+        window.surface.attach(Some(&buffer), 0, 0);
+        window.surface.damage_buffer(0, 0, 1, 1);
+        window.surface.commit();
+        let started = std::time::Instant::now();
+        while world.session.statistics().drawn() == frames {
+            world.pump();
+            assert!(
+                started.elapsed() < Timeout::Answer.duration(),
+                "the changed frame never drawn"
+            );
+        }
+        world.session.screen().damaged()
+    };
+    // Unchecked, a pixel changed repaints that pixel.
+    assert_eq!(changed(&mut world, 0xff00_ff00), 1);
+    world.session.set_checking(true);
+    assert_eq!(changed(&mut world, 0xff00_00ff), 64 * 48);
+    assert_eq!(world.session.screen().check(), Check::Same);
+    // Checked from then on, a pixel changed repaints that pixel again.
+    assert_eq!(changed(&mut world, 0xffff_ffff), 1);
+    assert_eq!(world.session.screen().check(), Check::Same);
+}
+
+#[test]
+fn a_frame_drawn_on_a_buffer_older_than_it_says_is_caught_by_the_check() {
+    let mut session = Session::new(
+        Stored::new(
+            true,
+            Size {
+                width: 64,
+                height: 48,
+            },
+        ),
+        "FORGETFUL-1",
+        us(),
+        None,
+    )
+    .expect("a session");
+    session.set_checking(true);
+    assert!(session.is_checking());
+    let mut world = World::serving(session);
+    let window = world.shown(30, 20, 0xffff_0000);
+    // The first frame is drawn whole, and is what it should be; the
+    // window's is drawn where it appeared, on a buffer that kept nothing,
+    // and differs; the session asks for the next, drawn whole: the same.
+    let started = std::time::Instant::now();
+    while world.session.screen().check() != Check::Same || world.session.statistics().checked() < 3
+    {
+        world.pump();
+        assert!(
+            started.elapsed() < Timeout::Answer.duration(),
+            "never the same again"
+        );
+    }
+    let differing = world.session.statistics().differing();
+    assert!(differing >= 1, "{}", world.session.statistics().said());
+    let _ = world.session.take_said();
+    // A pixel changed: drawn alone on a buffer that kept nothing, the
+    // frame is black but for it, and the check says where.
+    let buffer = world.buffer(30, 20, 0xff00_ff00);
+    window.surface.attach(Some(&buffer), 0, 0);
+    window.surface.damage_buffer(0, 0, 1, 1);
+    let _frame = window.surface.frame(&world.handle(), ());
+    window.surface.commit();
+    // Until it is checked: a frame callback asked for before may be told
+    // done by a frame drawn before the change.
+    let started = std::time::Instant::now();
+    while world.session.statistics().differing() == differing {
+        world.pump();
+        assert!(
+            started.elapsed() < Timeout::Answer.duration(),
+            "the changed frame never checked"
+        );
+    }
+    let said = world.session.take_said();
+    let differs = said
+        .iter()
+        .find(|(priority, line)| {
+            *priority == Priority::Error
+                && line.starts_with("a frame drawn by its damage differs from it drawn whole in ")
+        })
+        .unwrap_or_else(|| panic!("no difference said: {said:?}"));
+    assert!(
+        differs.1.ends_with(": the next is drawn whole"),
+        "{differs:?}"
+    );
+    assert!(
+        matches!(world.session.screen().check(), Check::Differs { pixels, .. } if pixels > 1000),
+        "{:?}",
+        world.session.screen().check()
+    );
+    // What is shown is the frame drawn whole, over the one drawn by its
+    // damage in the same buffer: the background and the window, nowhere
+    // the black the buffer began with.
+    let held = world.session.screen().held();
+    assert_eq!(held.len(), 64 * 48 * 4);
+    assert!(
+        held.chunks(4).all(|pixel| pixel[..3] != [0, 0, 0]),
+        "black shown"
+    );
+    assert!(held.chunks(4).any(|pixel| pixel[..3] == [36, 31, 49]));
+    assert!(held.chunks(4).any(|pixel| pixel[..3] == [0, 255, 0]));
+    assert_eq!(world.session.statistics().differing(), differing + 1);
+    // The next frame, asked for by the session, is drawn whole: the same.
+    let checked = world.session.statistics().checked();
+    let started = std::time::Instant::now();
+    while world.session.statistics().checked() == checked {
+        world.pump();
+        assert!(
+            started.elapsed() < Timeout::Answer.duration(),
+            "never drawn again"
+        );
+    }
+    assert_eq!(world.session.screen().check(), Check::Same);
+    assert_eq!(world.session.statistics().differing(), differing + 1);
+    // Switched off, nothing more is checked.
+    world.session.set_checking(false);
+    assert!(!world.session.is_checking());
+    assert_eq!(
+        world.session.take_said(),
+        [(
+            Priority::Notice,
+            "the check of every frame against it drawn whole is off".to_owned()
+        )]
+    );
 }
