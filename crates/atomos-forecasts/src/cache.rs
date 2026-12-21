@@ -29,6 +29,7 @@
 //! When a cell was last asked is its file's time of modification, set to
 //! the moment each call for it is answered from it.
 
+use std::collections::BTreeMap;
 use std::fs::{File, OpenOptions};
 use std::io::{Read as _, Write as _};
 use std::os::unix::fs::OpenOptionsExt as _;
@@ -252,7 +253,7 @@ pub enum Error {
         why: std::io::Error,
     },
     /// A file holds no forecast of its cell, or no state: taken away, but
-    /// by [`Cache::peek`].
+    /// by [`Cache::peek`] and the state by [`Cache::state`].
     #[error("{} holds nothing that reads", path.display())]
     Unreadable {
         /// The file.
@@ -286,13 +287,88 @@ pub fn evicted(held: &[(String, i64)], now: i64) -> Vec<String> {
 }
 
 /// What a sweep of the cache did: how many cells' files it wrote again,
-/// and why each file it could not sweep was not.
+/// why each file it could not sweep was not, and the users each cell's
+/// file it left names.
 #[derive(Debug, Default)]
 pub struct Swept {
     /// The files written again, rid of users no longer named.
     pub forgotten: usize,
     /// Why each file that could not be swept was not.
     pub failed: Vec<Error>,
+    /// The users each cell's file left names, as the file names them.
+    pub askers: BTreeMap<Cell, Vec<Asker>>,
+}
+
+/// Where the service keeps what it holds: [`Cache`] on a machine, and what
+/// a test puts in its place to see which files a call touches.
+pub trait Store: std::fmt::Debug + Send + Sync {
+    /// [`Cache::forget`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Cache::forget`].
+    fn forget(&self, now: i64) -> Result<Swept, Error>;
+
+    /// [`Cache::peek`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Cache::peek`].
+    fn peek(&self, cell: &Cell, now: i64) -> Result<Option<Kept>, Error>;
+
+    /// [`Cache::held`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Cache::held`].
+    fn held(&self, cell: &Cell, now: i64) -> Result<Option<Kept>, Error>;
+
+    /// [`Cache::keep`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Cache::keep`].
+    fn keep(&self, cell: &Cell, kept: &Kept, now: i64) -> Result<(), Error>;
+
+    /// [`Cache::state`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Cache::state`].
+    fn state(&self) -> Result<State, Error>;
+
+    /// [`Cache::keep_state`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Cache::keep_state`].
+    fn keep_state(&self, state: &State, now: i64) -> Result<(), Error>;
+}
+
+impl Store for Cache {
+    fn forget(&self, now: i64) -> Result<Swept, Error> {
+        Cache::forget(self, now)
+    }
+
+    fn peek(&self, cell: &Cell, now: i64) -> Result<Option<Kept>, Error> {
+        Cache::peek(self, cell, now)
+    }
+
+    fn held(&self, cell: &Cell, now: i64) -> Result<Option<Kept>, Error> {
+        Cache::held(self, cell, now)
+    }
+
+    fn keep(&self, cell: &Cell, kept: &Kept, now: i64) -> Result<(), Error> {
+        Cache::keep(self, cell, kept, now)
+    }
+
+    fn state(&self) -> Result<State, Error> {
+        Cache::state(self)
+    }
+
+    fn keep_state(&self, state: &State, now: i64) -> Result<(), Error> {
+        Cache::keep_state(self, state, now)
+    }
 }
 
 /// `result`, of a file's call: none where the file is gone, which a call
@@ -460,14 +536,15 @@ impl Cache {
     /// be listed.
     pub fn keep(&self, cell: &Cell, kept: &Kept, now: i64) -> Result<(), Error> {
         self.written(&cell.file_name(), &kept.json(), now)?;
-        self.pruned(now)
+        self.pruned(now).map(drop)
     }
 
-    /// The cells past the bounds at `now` taken away: cells' files alone.
-    /// A temporary file is another call's write, still being written, and
-    /// is left to it; a file another call took away since the directory
-    /// was listed is gone already, which is no failure.
-    fn pruned(&self, now: i64) -> Result<(), Error> {
+    /// The cells past the bounds at `now` taken away, by their files'
+    /// names: cells' files alone. A temporary file is another call's
+    /// write, still being written, and is left to it; a file another call
+    /// took away since the directory was listed is gone already, which is
+    /// no failure.
+    fn pruned(&self, now: i64) -> Result<Vec<String>, Error> {
         let mut held = Vec::new();
         for entry in std::fs::read_dir(&self.directory).map_err(Self::failed(&self.directory))? {
             let entry = entry.map_err(Self::failed(&self.directory))?;
@@ -480,11 +557,12 @@ impl Cache {
                 .map_err(Self::failed(&path))?;
             held.extend(asked.map(|asked| (name, crate::time::since_1970(asked))));
         }
-        for name in evicted(&held, now) {
+        let taken = evicted(&held, now);
+        for name in &taken {
             let path = self.directory.join(name);
             present(std::fs::remove_file(&path)).map_err(Self::failed(&path))?;
         }
-        Ok(())
+        Ok(taken)
     }
 
     /// The sweep each start of the service makes before it serves, so that
@@ -496,71 +574,96 @@ impl Cache {
     /// one of [`Swept::failed`], and the others are swept all the same. So
     /// no file names a user longer than [`ASKED_FOR`], and no cell is held
     /// longer than [`OLDEST`] after it was last asked, by more than the
-    /// time until the service next starts.
+    /// time until the service next starts. The users each cell's file left
+    /// names are [`Swept::askers`]: what the service knows of who asked,
+    /// before it reads any cell's file for a call.
     ///
     /// # Errors
     ///
     /// [`Error::File`], where the directory could not be listed.
     pub fn forget(&self, now: i64) -> Result<Swept, Error> {
         let mut swept = Swept::default();
+        let mut left = BTreeMap::new();
         for entry in std::fs::read_dir(&self.directory).map_err(Self::failed(&self.directory))? {
             let entry = entry.map_err(Self::failed(&self.directory))?;
-            match self.swept(&entry, now) {
-                Ok(written) => swept.forgotten += usize::from(written),
+            let name = entry.file_name().to_string_lossy().into_owned();
+            match self.swept(&entry, &name, now) {
+                Ok(Some((written, cell, askers))) => {
+                    swept.forgotten += usize::from(written);
+                    left.insert(name, (cell, askers));
+                }
+                Ok(None) => {}
                 Err(error) => swept.failed.push(error),
             }
         }
-        if let Err(error) = self.pruned(now) {
-            swept.failed.push(error);
+        match self.pruned(now) {
+            Ok(taken) => {
+                for name in taken {
+                    left.remove(&name);
+                }
+            }
+            Err(error) => swept.failed.push(error),
         }
+        swept.askers = left.into_values().collect();
         Ok(swept)
     }
 
-    /// `entry` of the directory swept at `now`: whether it was written
-    /// again.
-    fn swept(&self, entry: &std::fs::DirEntry, now: i64) -> Result<bool, Error> {
-        let name = entry.file_name().to_string_lossy().into_owned();
+    /// `entry` of the directory, `name`, swept at `now`: where it is a
+    /// cell's file left, whether it was written again, its cell, and the
+    /// users it names. One that does not read, or holds another cell than
+    /// its name, is taken away.
+    fn swept(
+        &self,
+        entry: &std::fs::DirEntry,
+        name: &str,
+        now: i64,
+    ) -> Result<Option<(bool, Cell, Vec<Asker>)>, Error> {
         let path = entry.path();
         if name.starts_with('.') && name.ends_with(PARTIAL) {
             return present(std::fs::remove_file(&path))
-                .map(|_| false)
+                .map(|_| None)
                 .map_err(Self::failed(&path));
         }
         if name.starts_with('.') || !name.ends_with(SUFFIX) || name == STATE {
-            return Ok(false);
+            return Ok(None);
         }
         let asked = entry
             .metadata()
             .and_then(|metadata| metadata.modified())
             .map_err(Self::failed(&path))?;
         let Some(bytes) = Self::bytes(&path, LARGEST)? else {
-            return Ok(false);
+            return Ok(None);
         };
-        match read(&bytes) {
-            Ok(mut kept) => {
-                let forgotten = kept.forget(now);
-                if forgotten {
-                    self.written(&name, &kept.json(), crate::time::since_1970(asked))?;
-                }
-                Ok(forgotten)
-            }
-            Err(_) => std::fs::remove_file(&path)
-                .map(|()| false)
-                .map_err(Self::failed(&path)),
+        let read = read(&bytes).ok().and_then(|kept| {
+            kept.cell()
+                .filter(|cell| cell.file_name() == name)
+                .map(|cell| (cell, kept))
+        });
+        let Some((cell, mut kept)) = read else {
+            return std::fs::remove_file(&path)
+                .map(|()| None)
+                .map_err(Self::failed(&path));
+        };
+        let forgotten = kept.forget(now);
+        if forgotten {
+            self.written(name, &kept.json(), crate::time::since_1970(asked))?;
         }
+        Ok(Some((forgotten, cell, kept.askers)))
     }
 
     /// The service's own state: none kept is a state of nothing.
     ///
     /// # Errors
     ///
-    /// [`Error::Unreadable`] where what is kept does not read, taken away;
+    /// [`Error::Unreadable`] where what is kept does not read, which is left
+    /// as it is -- taken away, it would be a state of nothing at the next
+    /// start, which lifts every limit -- until a state is kept over it;
     /// [`Error::File`] where it could not be read.
     pub fn state(&self) -> Result<State, Error> {
         let path = self.directory.join(STATE);
         match Self::bytes(&path, state::LARGEST)? {
             None => Ok(State::default()),
-            Some(bytes) => state::read(&bytes).map_err(|why| Self::unreadable(path, why)),
+            Some(bytes) => state::read(&bytes).map_err(|why| Error::Unreadable { path, why }),
         }
     }
 
@@ -576,6 +679,7 @@ impl Cache {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
     use std::os::unix::fs::PermissionsExt as _;
 
     use proptest::prelude::*;
@@ -733,11 +837,22 @@ mod tests {
         std::fs::write(path(".hidden.json"), b"[]").expect("written");
         std::os::unix::fs::symlink(path("nowhere"), path("0.20,0.00.json")).expect("linked");
         std::fs::create_dir(path("0.30,0.00.json")).expect("a directory");
-        // Within the day, nothing is written again; what does not read and
-        // what a stop left is taken away; the directory is said and the
-        // rest swept all the same.
+        // A cell's file under another cell's name.
+        std::fs::write(path("0.40,0.00.json"), kept(&oslo(), NOW).json()).expect("written");
+        // Within the day, nothing is written again; what does not read, what
+        // is of another cell than its name and what a stop left is taken
+        // away; the directory is said and the rest swept all the same. Who
+        // asked is told as each file left names it.
         let swept = cache.forget(NOW + ASKED_FOR - 1).expect("swept");
         assert_eq!(swept.forgotten, 0);
+        assert!(!path("0.40,0.00.json").exists());
+        assert_eq!(
+            swept.askers,
+            BTreeMap::from([
+                (oslo(), kept(&oslo(), NOW).askers),
+                (berlin, both.askers.clone())
+            ])
+        );
         assert_eq!(swept.failed.len(), 1, "{swept:?}");
         assert!(
             atomos_error::said(&swept.failed[0]).contains("0.30,0.00.json"),
@@ -749,20 +864,23 @@ mod tests {
         std::fs::remove_dir(path("0.30,0.00.json")).expect("removed");
         // A day on, Oslo's one asker and Berlin's first are taken out;
         // Berlin's second stays; when each was asked stays as it was.
-        assert_eq!(cache.forget(NOW + ASKED_FOR).expect("swept").forgotten, 2);
+        let swept = cache.forget(NOW + ASKED_FOR).expect("swept");
+        assert_eq!(swept.forgotten, 2);
+        let berlin_s = [Asker {
+            uid: 2_000,
+            at: NOW + 10,
+        }];
+        assert_eq!(
+            swept.askers,
+            BTreeMap::from([(oslo(), Vec::new()), (berlin, berlin_s.to_vec())])
+        );
         let read_back = |cell: &Cell| {
             read(&std::fs::read(directory.path().join(cell.file_name())).expect("read"))
                 .expect("a kept forecast")
                 .askers
         };
         assert_eq!(read_back(&oslo()), []);
-        assert_eq!(
-            read_back(&berlin),
-            [Asker {
-                uid: 2_000,
-                at: NOW + 10
-            }]
-        );
+        assert_eq!(read_back(&berlin), berlin_s);
         let asked = |cell: &Cell| {
             crate::time::since_1970(
                 std::fs::metadata(directory.path().join(cell.file_name()))
@@ -771,15 +889,11 @@ mod tests {
             )
         };
         assert_eq!((asked(&oslo()), asked(&berlin)), (NOW + 10, NOW + 20));
-        // Seven days after Oslo was last asked, the sweep takes it away;
-        // Berlin, asked later, stays a little longer.
-        assert_eq!(
-            cache
-                .forget(NOW + 10 + OLDEST + 1)
-                .expect("swept")
-                .forgotten,
-            1
-        );
+        // Seven days after Oslo was last asked, the sweep takes it away, and
+        // tells no asker of it; Berlin, asked later, stays a little longer.
+        let swept = cache.forget(NOW + 10 + OLDEST + 1).expect("swept");
+        assert_eq!(swept.forgotten, 1);
+        assert_eq!(swept.askers, BTreeMap::from([(berlin, Vec::new())]));
         assert!(!directory.path().join(oslo().file_name()).exists());
         assert!(directory.path().join(berlin.file_name()).exists());
         // A directory that cannot be listed is said.
@@ -1020,7 +1134,7 @@ mod tests {
     }
 
     #[test]
-    fn the_state_is_kept_whole_and_one_that_does_not_read_taken_away() {
+    fn the_state_is_kept_whole_and_one_that_does_not_read_left_until_kept_over() {
         let directory = directory();
         let cache = Cache::new(directory.path().to_owned());
         assert_eq!(cache.state().expect("none kept"), State::default());
@@ -1041,8 +1155,12 @@ mod tests {
             .expect("kept");
         assert_eq!(cache.state().expect("read"), state);
         std::fs::write(directory.path().join(STATE), b"[]").expect("written");
+        // One that does not read stays, so that every start until one is
+        // kept over it finds it so, and never a state of nothing.
         assert!(matches!(cache.state(), Err(Error::Unreadable { .. })));
-        assert!(!directory.path().join(STATE).exists());
+        assert!(matches!(cache.state(), Err(Error::Unreadable { .. })));
+        cache.keep_state(&state, NOW).expect("kept");
+        assert_eq!(cache.state().expect("read"), state);
     }
 
     #[test]

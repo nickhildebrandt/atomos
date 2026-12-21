@@ -6,15 +6,20 @@
 //! second request before the forecast held expires, and one after it asks
 //! whether it changed; a cell whose request failed waits, longer with each
 //! failure, across a start of the service; a 429 and a 403 are waited out
-//! across a start; at most 60 cells an hour, and 40 to one user; `Held`
-//! asks nothing, and tells a forecast only to a user who asked for it; a
-//! cell's wait after a failure is told only within a user's forty cells; a
-//! user who asked is forgotten a day on, and out of the files at the next
-//! start; a clock set back stretches no wait, forecast or count; a
-//! file held that does not read is fetched again; a failure answers with
-//! what the caller had held.
+//! across a start; at most 60 cells an hour, and 40 to one user, `Held`'s
+//! counted as `Forecast`'s and across a start; `Held` asks nothing, and
+//! tells a forecast only to a user who asked for it; a cell's wait after a
+//! failure is told only within a user's forty cells; a user who asked is
+//! forgotten a day on, and out of the files at the next start; a clock set
+//! back stretches no wait, forecast or count; a file held that does not
+//! read is fetched again; a state that cannot be read or kept answers
+//! `Unavailable` and asks MET nothing; a failure answers with what the
+//! caller had held.
 
 mod common;
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use atomos_forecasts::cache::{self, ASKED_FOR};
 use atomos_forecasts::cell::Cell;
@@ -25,7 +30,8 @@ use atomos_forecasts::service::{
 use atomos_testkit::published::{Document, Published};
 
 use common::{
-    MODIFIED, Moved, NOW, PATH, Said, asked, forecast_document, oslo, path_of, service, status,
+    MODIFIED, Moved, NOW, PATH, Said, asked, fetcher, forecast_document, oslo, path_of, service,
+    status,
 };
 
 /// The user whose program calls, by its number.
@@ -383,7 +389,6 @@ fn a_user_who_asked_is_forgotten_a_day_on_in_the_service_and_on_the_disk_after_a
     clock.to(ASKED_FOR - 1);
     assert_eq!(serving.answer(Request::Held(oslo()), USER), fetched);
     let started = service_again(&directory, &published, &clock, &said);
-    started.forget();
     assert!(names_the_user());
     // A day on, Held tells it nothing, though the file still names it ...
     clock.to(ASKED_FOR);
@@ -392,7 +397,6 @@ fn a_user_who_asked_is_forgotten_a_day_on_in_the_service_and_on_the_disk_after_a
     // ... until the next start, which takes it out of the file, and says
     // so without naming it.
     let started = service_again(&directory, &published, &clock, &said);
-    started.forget();
     assert!(!names_the_user());
     assert!(
         said.lines().ends_with(
@@ -434,7 +438,7 @@ fn a_user_is_given_at_most_forty_cells_an_hour_held_or_fetched() {
         service.answer(Request::Forecast(oslo()), USER),
         Answer::TooMany
     );
-    assert_eq!(service.answer(Request::Held(oslo()), USER), Answer::NotHeld);
+    assert_eq!(service.answer(Request::Held(oslo()), USER), Answer::TooMany);
     assert_eq!(
         service.answer(Request::Forecast(cell(CELLS_A_USER_AN_HOUR)), USER),
         Answer::TooMany
@@ -465,6 +469,127 @@ fn a_user_is_given_at_most_forty_cells_an_hour_held_or_fetched() {
         service.answer(Request::Held(oslo()), USER),
         Answer::Forecast(_)
     ));
+}
+
+/// The cache, with how often anything of it was asked.
+#[derive(Debug)]
+struct Counted {
+    cache: cache::Cache,
+    calls: Arc<AtomicUsize>,
+}
+
+impl Counted {
+    /// One more call.
+    fn called(&self) -> &cache::Cache {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        &self.cache
+    }
+}
+
+impl cache::Store for Counted {
+    fn forget(&self, now: i64) -> Result<cache::Swept, cache::Error> {
+        self.called().forget(now)
+    }
+
+    fn peek(&self, cell: &Cell, now: i64) -> Result<Option<cache::Kept>, cache::Error> {
+        self.called().peek(cell, now)
+    }
+
+    fn held(&self, cell: &Cell, now: i64) -> Result<Option<cache::Kept>, cache::Error> {
+        self.called().held(cell, now)
+    }
+
+    fn keep(&self, cell: &Cell, kept: &cache::Kept, now: i64) -> Result<(), cache::Error> {
+        self.called().keep(cell, kept, now)
+    }
+
+    fn state(&self) -> Result<atomos_forecasts::state::State, cache::Error> {
+        self.called().state()
+    }
+
+    fn keep_state(
+        &self,
+        state: &atomos_forecasts::state::State,
+        now: i64,
+    ) -> Result<(), cache::Error> {
+        self.called().keep_state(state, now)
+    }
+}
+
+#[test]
+fn held_for_a_user_who_did_not_ask_touches_no_file() {
+    let published = Published::start();
+    published.publish(&path_of(&oslo()), forecast_document());
+    let directory = tempfile::tempdir().expect("a directory");
+    let (said, clock) = (Said::default(), Moved::new());
+    let calls = Arc::new(AtomicUsize::new(0));
+    let service = Service::new(
+        Counted {
+            cache: cache::Cache::new(directory.path().to_owned()),
+            calls: Arc::clone(&calls),
+        },
+        fetcher(&published),
+        clock.clock(),
+        said.journal(),
+    );
+    let fetched = service.answer(Request::Forecast(oslo()), USER);
+    assert!(matches!(fetched, Answer::Forecast(_)));
+    // Another user's Held of the cell: no file opened, marked or written --
+    // nothing whose time or trace says that the cell is held.
+    calls.store(0, Ordering::SeqCst);
+    assert_eq!(
+        service.answer(Request::Held(oslo()), OTHER),
+        Answer::NotHeld
+    );
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    // The user's own reads its file, once; a file gone since is nothing
+    // held.
+    assert_eq!(service.answer(Request::Held(oslo()), USER), fetched);
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    std::fs::remove_file(directory.path().join(oslo().file_name())).expect("removed");
+    assert_eq!(service.answer(Request::Held(oslo()), USER), Answer::NotHeld);
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+}
+
+#[test]
+fn held_counts_against_a_user_s_forty_cells_an_hour_across_a_start() {
+    let published = Published::start();
+    let directory = tempfile::tempdir().expect("a directory");
+    let (said, clock) = (Said::default(), Moved::new());
+    let service = service(directory.path(), &published, &clock, &said);
+    // Forty cells asked with Held, none of them held: each counted.
+    for index in 0..CELLS_A_USER_AN_HOUR {
+        assert_eq!(
+            service.answer(Request::Held(cell(index)), USER),
+            Answer::NotHeld
+        );
+    }
+    // A forty-first is refused, and a cell counted already is not counted
+    // again.
+    let next = cell(CELLS_A_USER_AN_HOUR);
+    assert_eq!(service.answer(Request::Held(next), USER), Answer::TooMany);
+    assert_eq!(
+        service.answer(Request::Held(cell(0)), USER),
+        Answer::NotHeld
+    );
+    // Held writes nothing of its own: its counts are kept at the run's end,
+    // and the next start holds the user to them, for Forecast too.
+    assert!(!directory.path().join(cache::STATE).exists());
+    service.stopped();
+    assert!(directory.path().join(cache::STATE).exists());
+    let started = service_again(&directory, &published, &clock, &said);
+    assert_eq!(
+        started.answer(Request::Forecast(next), USER),
+        Answer::TooMany
+    );
+    assert_eq!(published.heard().len(), 0);
+    // An hour on, it is given cells again.
+    clock.to(3_600);
+    assert_eq!(
+        started.answer(Request::Forecast(next), USER),
+        Answer::Unavailable(Cause::Network)
+    );
+    assert_eq!(published.heard().len(), 1);
 }
 
 #[test]
@@ -710,12 +835,20 @@ fn a_held_file_that_does_not_read_is_said_not_held_and_fetched_again() {
     published.publish(&path_of(&oslo()), forecast_document());
     let directory = tempfile::tempdir().expect("a directory");
     let (said, clock) = (Said::default(), Moved::new());
-    std::fs::write(
-        directory.path().join(oslo().file_name()),
-        b"{\"forecast\":[]}",
-    )
-    .expect("written");
-    let service = service(directory.path(), &published, &clock, &said);
+    let file = directory.path().join(oslo().file_name());
+    // One a start finds is taken away by its sweep, and names nobody.
+    std::fs::write(&file, b"{\"forecast\":[]}").expect("written");
+    let started = service(directory.path(), &published, &clock, &said);
+    assert!(!file.exists());
+    assert_eq!(started.answer(Request::Held(oslo()), USER), Answer::NotHeld);
+    assert_eq!(said.lines(), "");
+    // One that breaks after the user asked is read for the user, and said.
+    let service = service_again(&directory, &published, &clock, &said);
+    assert!(matches!(
+        service.answer(Request::Forecast(oslo()), USER),
+        Answer::Forecast(_)
+    ));
+    std::fs::write(&file, b"{\"forecast\":[]}").expect("written");
     assert_eq!(service.answer(Request::Held(oslo()), USER), Answer::NotHeld);
     assert!(
         said.lines()
@@ -727,8 +860,8 @@ fn a_held_file_that_does_not_read_is_said_not_held_and_fetched_again() {
         service.answer(Request::Forecast(oslo()), USER),
         Answer::Forecast(_)
     ));
-    assert_eq!(published.heard().len(), 1);
-    assert!(!published.heard()[0].conditional);
+    assert_eq!(published.heard().len(), 2);
+    assert!(!published.heard()[1].conditional);
     assert!(
         said.lines()
             .contains("the forecast held could not be read, and is fetched again: "),
@@ -738,41 +871,102 @@ fn a_held_file_that_does_not_read_is_said_not_held_and_fetched_again() {
 }
 
 #[test]
-fn a_cache_that_cannot_be_written_or_read_is_said_and_the_forecast_given() {
+fn a_state_that_does_not_read_closes_the_service_for_an_hour_across_starts() {
     let published = Published::start();
     published.publish(&path_of(&oslo()), forecast_document());
     let directory = tempfile::tempdir().expect("a directory");
     let (said, clock) = (Said::default(), Moved::new());
-    // A state that does not read: begun afresh, and said.
-    std::fs::write(directory.path().join("state.json"), b"[]").expect("written");
-    let unread = service(directory.path(), &published, &clock, &said);
-    assert!(matches!(
-        unread.answer(Request::Forecast(oslo()), USER),
-        Answer::Forecast(_)
-    ));
+    std::fs::write(directory.path().join(cache::STATE), b"[]").expect("written");
+    let closed = service(directory.path(), &published, &clock, &said);
     assert!(
-        said.lines().contains(
-            "<4>atomos-forecasts: the state kept could not be read, and is begun afresh: "
+        said.lines().starts_with(
+            "<3>atomos-forecasts: the state kept could not be read, so for an hour no cell is \
+             given and MET is asked nothing: "
         ),
         "{}",
         said.lines()
     );
-    // A cache directory that is gone: nothing kept, each said, the
-    // forecast given all the same.
-    let gone = directory.path().join("gone");
-    let (said, clock) = (Said::default(), Moved::new());
-    let homeless = service(&gone, &published, &clock, &said);
+    // Neither given nor fetched, to anyone; and so after a start within
+    // the hour, since the hour is kept over what did not read.
+    for request in [Request::Forecast(oslo()), Request::Held(oslo())] {
+        assert_eq!(
+            closed.answer(request, USER),
+            Answer::Unavailable(Cause::State)
+        );
+    }
+    clock.to(3_599);
+    let started = service_again(&directory, &published, &clock, &said);
+    assert_eq!(
+        started.answer(Request::Forecast(oslo()), OTHER),
+        Answer::Unavailable(Cause::State)
+    );
+    assert_eq!(published.heard().len(), 0);
+    // An hour on, it gives and fetches again.
+    clock.to(3_600);
     assert!(matches!(
-        homeless.answer(Request::Forecast(oslo()), USER),
+        started.answer(Request::Forecast(oslo()), OTHER),
         Answer::Forecast(_)
     ));
-    let lines = said.lines();
-    assert!(
-        lines.contains("<3>atomos-forecasts: the state could not be kept: "),
-        "{lines}"
+    assert_eq!(published.heard().len(), 1);
+}
+
+#[test]
+fn a_state_that_cannot_be_kept_refuses_every_request_until_it_can() {
+    let published = Published::start();
+    published.publish(&path_of(&oslo()), forecast_document());
+    let directory = tempfile::tempdir().expect("a directory");
+    let (said, clock) = (Said::default(), Moved::new());
+    let service = service(directory.path(), &published, &clock, &said);
+    // A directory where the state's temporary file is to be written.
+    let blocking = directory.path().join(format!(".{}.partial", cache::STATE));
+    std::fs::create_dir(&blocking).expect("a directory");
+    assert_eq!(
+        service.answer(Request::Forecast(oslo()), USER),
+        Answer::Unavailable(Cause::State)
     );
+    assert_eq!(published.heard().len(), 0);
     assert!(
-        lines.contains("<3>atomos-forecasts: the forecast could not be kept: "),
-        "{lines}"
+        said.lines()
+            .contains("<3>atomos-forecasts: the state could not be kept: "),
+        "{}",
+        said.lines()
     );
+    // Once it can be kept, what the refused call counted is kept with the
+    // next, and MET is asked.
+    std::fs::remove_dir(&blocking).expect("removed");
+    assert!(matches!(
+        service.answer(Request::Forecast(oslo()), USER),
+        Answer::Forecast(_)
+    ));
+    assert_eq!(published.heard().len(), 1);
+    let kept = cache::Cache::new(directory.path().to_owned())
+        .state()
+        .expect("the state");
+    assert_eq!(kept.asked.len(), 1);
+    assert_eq!(kept.fetched.len(), 1);
+}
+
+#[test]
+fn a_forecast_that_cannot_be_kept_is_said_and_given() {
+    let published = Published::start();
+    published.publish(&path_of(&oslo()), forecast_document());
+    let directory = tempfile::tempdir().expect("a directory");
+    let (said, clock) = (Said::default(), Moved::new());
+    let service = service(directory.path(), &published, &clock, &said);
+    let blocking = directory
+        .path()
+        .join(format!(".{}.partial", oslo().file_name()));
+    std::fs::create_dir(&blocking).expect("a directory");
+    assert!(matches!(
+        service.answer(Request::Forecast(oslo()), USER),
+        Answer::Forecast(_)
+    ));
+    assert!(
+        said.lines()
+            .contains("<3>atomos-forecasts: the forecast could not be kept: "),
+        "{}",
+        said.lines()
+    );
+    // Nothing kept names the user, so Held tells nothing.
+    assert_eq!(service.answer(Request::Held(oslo()), USER), Answer::NotHeld);
 }

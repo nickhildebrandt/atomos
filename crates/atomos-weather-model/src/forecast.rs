@@ -148,6 +148,8 @@ pub enum Cause {
     Refused,
     /// MET's answer was no forecast.
     Malformed,
+    /// The service could not read or keep its own state.
+    State,
 }
 
 /// What is wrong with a field of the answer.
@@ -241,6 +243,7 @@ impl Cause {
             Self::Throttled => "throttled",
             Self::Refused => "refused",
             Self::Malformed => "malformed",
+            Self::State => "state",
         }
     }
 }
@@ -252,6 +255,7 @@ impl std::fmt::Display for Cause {
             Self::Throttled => "MET Norway throttles the machine for a while",
             Self::Refused => "MET Norway refuses the machine for a while",
             Self::Malformed => "MET Norway's answer was no forecast",
+            Self::State => "the forecast service could not read or keep its own state",
         })
     }
 }
@@ -367,6 +371,7 @@ fn failure(error: &str, parameters: &Value) -> Result<Error, Error> {
                 Cause::Throttled,
                 Cause::Refused,
                 Cause::Malformed,
+                Cause::State,
             ]
             .into_iter()
             .find(|cause| cause.word() == word)
@@ -972,6 +977,7 @@ mod tests {
             Cause::Throttled,
             Cause::Refused,
             Cause::Malformed,
+            Cause::State,
         ] {
             assert_eq!(
                 failed(
@@ -1051,6 +1057,10 @@ mod tests {
             ),
             (Cause::Refused, "MET Norway refuses the machine for a while"),
             (Cause::Malformed, "MET Norway's answer was no forecast"),
+            (
+                Cause::State,
+                "the forecast service could not read or keep its own state",
+            ),
         ];
         for (cause, said) in causes {
             assert_eq!(cause.to_string(), said);

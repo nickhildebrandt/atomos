@@ -86,9 +86,19 @@ The service keeps, in its own directory, which only it can read:
 | --- | --- | --- |
 | The forecast of each area asked for | Seven days after the area was last asked for, taken away within the hour after; one MET gave more than seven days ago is never shown | So that it is not asked again before it expires, and a later request asks MET only whether it changed |
 | For each area, the people whose programs asked for it: their user numbers, at most 16, each with when it last asked | A day after the person last asked; then forgotten at once, and taken out of the file within the hour while the computer runs, or at its next start | So that the desktop's search describes a place only to a person who looked at it today |
-| Each area given to a person, and each area asked of MET | An hour | To hold a person to 40 areas an hour and the computer to 60 |
+| Each area given to a person, by Weather or by the search, and each area asked of MET | An hour | To hold a person to 40 areas an hour and the computer to 60 |
 | An area's pause after a failed request | Until an hour after the pause is over | So that a restart of the service does not lift it |
 | MET's last request to pause all requests, which names no area | Until MET asks again | So that a restart of the service does not lift it |
+
+These limits never lapse by accident. If the service cannot write down
+what it counted, it gives no forecast until it can; if a start finds its
+record of them unreadable, it gives none for an hour, the longest the
+record remembers, rather than begin with nothing counted.
+
+Who asked for an area is known to the service from these files, read
+once at its start: when the search asks about an area the person never
+asked for, the service answers that it holds nothing without opening any
+file, so that how it answers says nothing about other people.
 
 The service's journal names no area and no person: it says what MET
 answered and how long it waits, and names a file only when the file of an
@@ -103,8 +113,9 @@ half hour -- or, after an answer that could not be read, in the last six
 hours. Each costs one of the 40 areas a person is given an hour.
 
 When the service cannot give a forecast, a banner says why: the service
-is not running, it did not answer, there is no network connection, MET is
-not answering for now, or the answer could not be read; a forecast past its expiry is
+is not running, it did not answer, it is not working for now, there is no
+network connection, MET is not answering for now, or the answer could not
+be read; a forecast past its expiry is
 shown with a banner that says it is out of date. The banner's
 **Refresh**, the header's, F5 or Ctrl+R ask again. Weather asks by
 itself when a forecast expires; after a failed or out-of-date answer it

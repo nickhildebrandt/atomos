@@ -65,6 +65,13 @@ desktop and its apps on D-Bus.
      while a person types. A held forecast is told only to the users who
      asked it with `Forecast` within the last day (up to 16 a cell), so
      that `Held` tells no one where another person of the machine looked.
+     Who asked for each cell is known in memory -- read from the cells'
+     files at the start and kept in step with every write of one -- so
+     that `Held` for a user who did not ask opens no file, marks none and
+     writes nothing: neither its answer, nor how long it takes, nor a
+     file's time says whether anyone else asked. `Held` counts against the
+     caller's 40 cells an hour as `Forecast` does (point 4), so that it
+     probes no more cells than a user is given.
 
    **What it keeps of a person, and for how long.** A cell's file names
    the users who asked for it, each with when it last asked: for a day
@@ -76,9 +83,11 @@ desktop and its apps on D-Bus.
    a user leaves the disk within the hour after its day also on a machine
    where nobody opens the Weather again, and on one where it is never
    idle; the sweep runs before a start serves, so that no call writes
-   beside it. The state keeps each cell given to a user, and each
-   cell asked of MET, for an hour, which the bounds of point 4 count; a
-   cell's wait after a failure until an hour after it is over. A cell's
+   beside it. The state keeps each cell given to a user -- by `Forecast`
+   or `Held` -- and each cell asked of MET, for an hour, which the bounds
+   of point 4 count; a cell's wait after a failure until an hour after it
+   is over; and, after a start that found it unreadable, the hour until
+   which nothing is given (point 4). A cell's
    forecast is kept until seven days after the cell was last asked. The
    journal names no cell and no user -- what MET answered and how long the
    service waits, and a cell's file only when it cannot be read or
@@ -124,8 +133,25 @@ desktop and its apps on D-Bus.
      out its lifetime. All of it is kept in the cache directory, so that a
      restart lifts none of it; a 203 (a deprecated product) is said to the
      journal once a day and read.
+   - **The limits fail closed.** The state they are judged by is in
+     memory, read at the start; the file keeps it for the next start. A
+     change a call makes before MET is asked is kept before MET is asked,
+     and where it cannot be kept the call is `Unavailable` with the cause
+     `state`. A start that finds the state unreadable says so, leaves the
+     file as it is, and gives no cell and asks MET nothing for an hour,
+     which it keeps: never a state of nothing, which would lift every
+     limit. An hour is what the hour's lists and MET's longest pause (a
+     403) remember, so the hour restores every limit but a cell's wait
+     after a failure, which may end sooner -- one of the network's is at
+     most half an hour, one after an answer that does not read at most six
+     hours. Refusing until an operator acts was the other choice: it
+     would make a damaged file a lasting outage of the Weather on a
+     machine nobody administers, for a gain of at most those waits.
+     `Held`'s counts are written with the next write, and at the latest at
+     the end of the run, so that `Held` writes nothing of its own.
    - At most 60 distinct cells asked of MET in an hour, and 40 distinct
-     cells -- asked of MET or given from what is held -- to one user, at
+     cells -- asked of MET, given from what is held, or asked with `Held`
+     -- to one user, at
      most 256 in all, `TooMany` beyond: no local program can make the
      machine a scanner of MET's grid, nor one user exhaust the others'
      share.
@@ -143,7 +169,7 @@ desktop and its apps on D-Bus.
    A failure with a forecast held answers the users who asked it with the
    held one, whose `expires` in the past says it is not current; with none
    held it is `Unavailable` with its cause (network, throttled, refused,
-   malformed).
+   malformed, or state where the service could not keep its own).
 
    Two traces of another user's asking remain, and are accepted, each
    bounded by the 40 cells a user is given an hour, which counts a cell

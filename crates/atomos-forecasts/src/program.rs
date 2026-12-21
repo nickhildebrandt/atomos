@@ -4,9 +4,11 @@
 //! it, a thread for each connection on it, and the end once nobody has
 //! connected for [`IDLE`], or once it served [`LONGEST_RUN`].
 //!
-//! **Each start sweeps the cache first** ([`Service::forget`]), before any
+//! **Each start sweeps the cache first** ([`Service::new`]), before any
 //! call is accepted, so that nothing writes beside the sweep; the hourly
-//! timer and the longest run make a start at least once an hour.
+//! timer and the longest run make a start at least once an hour. **Each
+//! end keeps the state** ([`Service::stopped`]), with the counts of `Held`,
+//! which writes nothing of its own.
 //!
 //! **One thread waits for connections**, in poll(2), on the socket alone;
 //! with none open it waits at most what is left of [`IDLE`] since the last
@@ -64,7 +66,7 @@ pub const IDLE: Duration = Duration::from_secs(60);
 /// The longest the program serves before it ends -- accepting nothing more
 /// and letting the calls it has end -- so that the next connection, which
 /// waits in the socket systemd holds, starts it again, and that start
-/// sweeps the cache ([`Service::forget`]) however busy the socket is.
+/// sweeps the cache ([`Service::new`]) however busy the socket is.
 pub const LONGEST_RUN: Duration = Duration::from_secs(3_600);
 
 /// How long a run of the program serves: until nobody connected for
@@ -139,8 +141,9 @@ pub fn run(
         machine_clock(),
         journal.clone(),
     );
-    service.forget();
-    serve(&listener, &Arc::new(service), serving, journal);
+    let service = Arc::new(service);
+    serve(&listener, &service, serving, journal);
+    service.stopped();
     0
 }
 
@@ -517,6 +520,8 @@ mod tests {
             }),
             Journal::new(Vec::new()),
         );
+        // Its start read it once.
+        read.store(0, Ordering::SeqCst);
         (service, read)
     }
 

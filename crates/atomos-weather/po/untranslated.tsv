@@ -110,6 +110,7 @@ rain and snow falling together	Heavy sleet	new in the port's engine (atomos-weat
 	MET Norway is not answering this computer for now. Try again later.	new in the port: the banner where MET Norway throttled or refused the machine (F11)
 	The forecast received could not be read	new in the port: the banner where the answer is no forecast (F11)
 	Too many forecasts were asked for. Try again later.	new in the port: the banner where the service serves as much as it may (F11)
+	The forecast service is not working for now. Try again later.	new in the port: the banner where the service could not read or keep its own state, and gives nothing for a while (decision 0206, point 4)
 	This forecast is out of date: no newer one could be fetched	new in the port: the banner over a forecast past its expiry
 	Polar day	new in the port: the sunrise and sunset of a day the sun does not set; upstream showed no times of the sun
 	Polar night	new in the port: the sunrise and sunset of a day the sun does not rise; upstream showed no times of the sun

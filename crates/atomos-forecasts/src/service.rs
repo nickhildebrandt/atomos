@@ -9,9 +9,14 @@
 //!   the forecast held for the cell -- however old within
 //!   [`crate::cache::OLDEST`] -- only to a user whose program asked for it
 //!   with `Forecast`; to any other it is `NotHeld`, so that no user learns
-//!   which places, and when, another asked for. `Held` never fetches, and
-//!   takes no lock a request holds: it reads a file a request replaces
-//!   whole.
+//!   which places, and when, another asked for. Who asked is known in
+//!   memory -- read from the cells' files at the start and kept in step
+//!   with every write of one -- so that `Held` for a user who did not ask
+//!   opens no file and writes nothing: neither its answer, nor its time,
+//!   nor any trace on the disk tells whether anyone else asked. `Held`
+//!   never fetches, counts like `Forecast` against the caller's cells of
+//!   the hour, and takes no lock a request or a write holds: it reads a
+//!   file a request replaces whole.
 //! - **`Forecast` fetches only once the one held expired**: never before
 //!   its lifetime is over -- `Expires` less MET's `Date` (RFC 9111,
 //!   4.2.1), counted from when it came by the machine's clock, so that a
@@ -37,6 +42,15 @@
 //!   `TooMany`, so that no program on the machine makes the service a
 //!   scanner of MET's grid, or of what others asked. A cell is counted
 //!   before the request is made.
+//! - **The limits fail closed.** The state they are judged by is in
+//!   memory, read at the start; the file keeps it for the next start. A
+//!   change of it a call makes before it asks MET is kept before MET is
+//!   asked, and where it cannot be kept the call is `Unavailable` with the
+//!   cause `state`. A start that finds the state kept unreadable gives no
+//!   cell and asks MET nothing for an hour -- the longest the hour's lists
+//!   and MET's longest pause remember -- and keeps that, so that no start
+//!   until then lifts it; never a state of nothing. `Held`'s counts are
+//!   kept with the next write, at the latest at the end of the run.
 //! - **Concurrent calls for one cell make one request**: the first asks;
 //!   the others wait for it to land and are then answered from what it
 //!   left.
@@ -58,7 +72,7 @@ use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_varlink::message::Reply;
 
-use crate::cache::{CELLS, Cache, Kept};
+use crate::cache::{Asker, CELLS, Kept, Store};
 use crate::cell::Cell;
 use crate::fetch::{Fetch, Fetched, Fetcher};
 use crate::forecast::Forecast;
@@ -168,9 +182,22 @@ impl Drop for Boarded<'_> {
     }
 }
 
+/// What the service holds in memory: under one lock, held for a moment at
+/// a time and never while a file is read or written.
+#[derive(Debug, Default)]
+struct Memory {
+    /// The state, which the limits are judged by: the file keeps it for
+    /// the next start.
+    state: State,
+    /// Whether the state changed since it was last kept.
+    unkept: bool,
+    /// The users each cell's file names, as its last write left them.
+    askers: BTreeMap<Cell, Vec<Asker>>,
+}
+
 /// The service.
 pub struct Service {
-    cache: Cache,
+    cache: Box<dyn Store>,
     fetcher: Fetcher,
     clock: Clock,
     journal: Journal,
@@ -179,9 +206,11 @@ pub struct Service {
     flights: Mutex<BTreeMap<Cell, Arc<Flight>>>,
     /// Told whenever a request landed.
     landed: Condvar,
-    /// The lock the state is read, changed and written under: one call's
-    /// change at a time, never one a `Held` waits for.
-    state: Mutex<()>,
+    /// The state and who asked for each cell.
+    memory: Mutex<Memory>,
+    /// The lock the state is changed and written under: one write at a
+    /// time, in the order of the changes, never one a `Held` waits for.
+    keeping: Mutex<()>,
 }
 
 impl std::fmt::Debug for Service {
@@ -219,29 +248,39 @@ fn waited(failures: u32) -> i64 {
 
 impl Service {
     /// A service of `cache`, asking `fetcher`, by `clock`, saying what it
-    /// does in `journal`.
+    /// does in `journal`, started: what is kept of the users who asked cut
+    /// to what is still needed at the clock's moment -- the cells' askers
+    /// no longer named ([`crate::cache::ASKED_FOR`]) and the state's lists
+    /// of the hour past dropped -- and the state and who asked for each
+    /// cell read into memory. So nothing of a user outlives its need by
+    /// more than the time between two starts, which the hourly timer
+    /// bounds.
     #[must_use]
-    pub fn new(cache: Cache, fetcher: Fetcher, clock: Clock, journal: Journal) -> Self {
-        Self {
-            cache,
+    pub fn new(
+        cache: impl Store + 'static,
+        fetcher: Fetcher,
+        clock: Clock,
+        journal: Journal,
+    ) -> Self {
+        let service = Self {
+            cache: Box::new(cache),
             fetcher,
             clock,
             journal,
             flights: Mutex::new(BTreeMap::new()),
             landed: Condvar::new(),
-            state: Mutex::new(()),
-        }
+            memory: Mutex::new(Memory::default()),
+            keeping: Mutex::new(()),
+        };
+        service.started();
+        service
     }
 
-    /// What is kept of the users who asked, cut to what is still needed at
-    /// the clock's moment: the cells' askers no longer named
-    /// ([`crate::cache::ASKED_FOR`]) and the state's lists of the hour past
-    /// dropped. What a start of the program does before it serves, so that
-    /// nothing of a user outlives its need by more than the time between
-    /// two starts -- which the hourly timer bounds.
-    pub fn forget(&self) {
+    /// The start's sweep, and the state and the askers read into memory: a
+    /// state that does not read closes the service for an hour.
+    fn started(&self) {
         let now = (self.clock)();
-        match self.cache.forget(now) {
+        let askers = match self.cache.forget(now) {
             Ok(swept) => {
                 if swept.forgotten > 0 {
                     self.journal.say(
@@ -259,16 +298,56 @@ impl Service {
                         format!("a file could not be swept: {}", said(&error)),
                     );
                 }
+                swept.askers
             }
-            Err(error) => self.journal.say(
-                Priority::Error,
-                format!(
-                    "the users who asked could not be forgotten: {}",
-                    said(&error)
-                ),
-            ),
-        }
-        self.changed(now, |state| Self::pruned(state, now));
+            Err(error) => {
+                self.journal.say(
+                    Priority::Error,
+                    format!(
+                        "the users who asked could not be forgotten: {}",
+                        said(&error)
+                    ),
+                );
+                BTreeMap::new()
+            }
+        };
+        let (state, unkept) = match self.cache.state() {
+            Ok(state) => (state, false),
+            Err(error) => {
+                self.journal.say(
+                    Priority::Error,
+                    format!(
+                        "the state kept could not be read, so for an hour no cell is given and \
+                         MET is asked nothing: {}",
+                        said(&error)
+                    ),
+                );
+                let closed = State {
+                    closed_until: Some(now + HOUR),
+                    ..State::default()
+                };
+                (closed, true)
+            }
+        };
+        *self.memory() = Memory {
+            state,
+            unkept,
+            askers,
+        };
+        let _ = self.changed(now, |state| Self::pruned(state, now));
+    }
+
+    /// The state kept where a change of it is not yet: what the end of a
+    /// run does, so that the counts of `Held`, which writes nothing of its
+    /// own, reach the next start.
+    pub fn stopped(&self) {
+        let now = (self.clock)();
+        let _ = self.changed(now, |_| ());
+    }
+
+    /// The lock of what is held in memory.
+    fn memory(&self) -> MutexGuard<'_, Memory> {
+        self.memory.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// The lock of the requests in flight.
@@ -284,9 +363,27 @@ impl Service {
         }
     }
 
-    /// The forecast held for `cell`, where `uid` asked for it.
+    /// The forecast held for `cell`, where `uid` asked for it: counted
+    /// against the cells `uid` is given in the hour, in memory, and asked
+    /// of the memory of who asked first, so that for a caller who did not
+    /// ask no file is opened and nothing is written.
     fn held_for(&self, cell: &Cell, uid: u32) -> Answer {
         let now = (self.clock)();
+        {
+            let mut memory = self.memory();
+            if let Err(refused) = self.given(&mut memory.state, cell, uid, now) {
+                return refused;
+            }
+            memory.unkept = true;
+            let named = memory.askers.get(cell).is_some_and(|askers| {
+                askers
+                    .iter()
+                    .any(|asker| asker.uid == uid && asker.named(now))
+            });
+            if !named {
+                return Answer::NotHeld;
+            }
+        }
         match self.cache.peek(cell, now) {
             Ok(Some(kept)) if kept.asked_by(uid, now) => Answer::Forecast(kept.forecast),
             Ok(_) => Answer::NotHeld,
@@ -322,9 +419,10 @@ impl Service {
     }
 
     /// The forecast held for `cell` at `now`: none where a file does not
-    /// read, which is said.
+    /// read, which is said. Where none is, nobody is known to have asked
+    /// for it.
     fn held(&self, cell: &Cell, now: i64) -> Option<Kept> {
-        self.cache.held(cell, now).unwrap_or_else(|error| {
+        let held = self.cache.held(cell, now).unwrap_or_else(|error| {
             self.journal.say(
                 Priority::Warning,
                 format!(
@@ -333,35 +431,44 @@ impl Service {
                 ),
             );
             None
-        })
+        });
+        if held.is_none() {
+            self.memory().askers.remove(cell);
+        }
+        held
     }
 
-    /// `change` made to the state kept, at `now`, under the state's lock:
-    /// written where it changed anything. A state that does not read is
-    /// begun afresh, and one that cannot be written is said.
-    fn changed<T>(&self, now: i64, change: impl FnOnce(&mut State) -> T) -> T {
-        let _state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        let mut state = self.cache.state().unwrap_or_else(|error| {
-            self.journal.say(
-                Priority::Warning,
-                format!(
-                    "the state kept could not be read, and is begun afresh: {}",
-                    said(&error)
-                ),
-            );
-            State::default()
-        });
-        let before = state.clone();
-        let result = change(&mut state);
-        if state != before
-            && let Err(error) = self.cache.keep_state(&state, now)
-        {
+    /// `change` made to the state at `now`, and the state kept where it is
+    /// not: the change's result, and `Unavailable` with the cause `state`
+    /// where the state could not be kept, which is said. The change stays
+    /// in memory, which the limits are judged by, and is kept with the
+    /// next write.
+    fn changed<T>(
+        &self,
+        now: i64,
+        change: impl FnOnce(&mut State) -> T,
+    ) -> (T, Result<(), Answer>) {
+        let _keeping = self.keeping.lock().unwrap_or_else(PoisonError::into_inner);
+        let (result, unkept) = {
+            let mut memory = self.memory();
+            let before = memory.state.clone();
+            let result = change(&mut memory.state);
+            memory.unkept |= memory.state != before;
+            (result, memory.unkept.then(|| memory.state.clone()))
+        };
+        let Some(state) = unkept else {
+            return (result, Ok(()));
+        };
+        if let Err(error) = self.cache.keep_state(&state, now) {
             self.journal.say(
                 Priority::Error,
                 format!("the state could not be kept: {}", said(&error)),
             );
+            return (result, Err(Answer::Unavailable(Cause::State)));
         }
-        result
+        let mut memory = self.memory();
+        memory.unkept = memory.state != state;
+        (result, Ok(()))
     }
 
     /// The forecast of `cell` for `uid`: the one held where it is current,
@@ -373,10 +480,11 @@ impl Service {
         if let Some(mut kept) = held.clone()
             && current(kept.forecast.expires, now)
         {
-            if !kept.asked_by(uid, now)
-                && let Err(refused) = self.changed(now, |state| self.given(state, cell, uid, now))
-            {
-                return refused;
+            if !kept.asked_by(uid, now) {
+                let (given, kept) = self.changed(now, |state| self.given(state, cell, uid, now));
+                if let Err(refused) = kept.and(given) {
+                    return refused;
+                }
             }
             // Named anew, and written, only once its last ask is a minute
             // old, so that a caller asking in a loop writes nothing.
@@ -390,7 +498,8 @@ impl Service {
             .as_ref()
             .filter(|kept| kept.asked_by(uid, now))
             .map(|kept| Answer::Forecast(kept.forecast.clone()));
-        if let Err(refused) = self.changed(now, |state| self.fetching(state, cell, uid, now)) {
+        let (fetching, kept) = self.changed(now, |state| self.fetching(state, cell, uid, now));
+        if let Err(refused) = kept.and(fetching) {
             return theirs.unwrap_or(refused);
         }
         let fetch = self.fetcher.fetch(
@@ -422,14 +531,24 @@ impl Service {
         {
             state.backoff = None;
         }
+        if state
+            .closed_until
+            .is_some_and(|until| !(1..=HOUR).contains(&until.saturating_sub(now)))
+        {
+            state.closed_until = None;
+        }
     }
 
     /// Whether `cell` may be given to `uid` at `now`, counted in `state`
     /// where it may: `TooMany` where `uid` was given its
     /// [`CELLS_A_USER_AN_HOUR`] other cells this hour, or the hour's list
-    /// is full.
+    /// is full; `Unavailable` with the cause `state` in the hour after a
+    /// start found no state that reads.
     fn given(&self, state: &mut State, cell: &Cell, uid: u32, now: i64) -> Result<(), Answer> {
         Self::pruned(state, now);
+        if state.closed_until.is_some() {
+            return Err(Answer::Unavailable(Cause::State));
+        }
         let listed = state
             .asked
             .iter()
@@ -581,14 +700,14 @@ impl Service {
     /// wait after a failure lifted: the answer it is.
     fn renewed(&self, cell: &Cell, kept: Kept, now: i64) -> Answer {
         self.kept(cell, &kept, now);
-        self.changed(now, |state| state.waits.retain(|wait| wait.cell != *cell));
+        let _ = self.changed(now, |state| state.waits.retain(|wait| wait.cell != *cell));
         Answer::Forecast(kept.forecast)
     }
 
     /// `cell` not asked again for a while after a failure for `cause` at
     /// `now`, its answer current for `lifetime`: how long, in seconds.
     fn waiting(&self, cell: &Cell, cause: Cause, lifetime: i64, now: i64) -> i64 {
-        self.changed(now, |state| {
+        let (seconds, _) = self.changed(now, |state| {
             let failures = state
                 .waits
                 .iter()
@@ -615,22 +734,27 @@ impl Service {
                 cause,
             });
             seconds
-        })
+        });
+        seconds
     }
 
-    /// `kept` held for `cell`, or why not said.
+    /// `kept` held for `cell`, and who asked for it known as its file now
+    /// names them, or why not said.
     fn kept(&self, cell: &Cell, kept: &Kept, now: i64) {
-        if let Err(error) = self.cache.keep(cell, kept, now) {
-            self.journal.say(
+        match self.cache.keep(cell, kept, now) {
+            Ok(()) => {
+                self.memory().askers.insert(*cell, kept.askers.clone());
+            }
+            Err(error) => self.journal.say(
                 Priority::Error,
                 format!("the forecast could not be kept: {}", said(&error)),
-            );
+            ),
         }
     }
 
     /// No request for `seconds` after MET answered `status`, kept and said.
     fn backed_off(&self, status: u16, seconds: i64, now: i64) {
-        self.changed(now, |state| {
+        let _ = self.changed(now, |state| {
             state.backoff = Some(Backoff {
                 status,
                 until: now + seconds,
@@ -644,7 +768,7 @@ impl Service {
 
     /// MET's product deprecated, said once a day.
     fn deprecated(&self, now: i64) {
-        let due = self.changed(now, |state| {
+        let (due, _) = self.changed(now, |state| {
             let due = state
                 .deprecation_said
                 .is_none_or(|said| now.saturating_sub(said) >= DEPRECATION_SAID_EVERY);
@@ -777,7 +901,6 @@ mod tests {
         let said = Said::default();
         let gone = directory.path().join("gone");
         let unswept = service(&gone, nowhere(), &said);
-        unswept.forget();
         assert!(
             said.lines().starts_with(&format!(
                 "<3>atomos-forecasts: the users who asked could not be forgotten: {} could not be \
@@ -794,7 +917,7 @@ mod tests {
         // A file it cannot sweep is said, and the rest is swept.
         let said = Said::default();
         std::fs::create_dir(directory.path().join("0.30,0.00.json")).expect("a directory");
-        service(directory.path(), nowhere(), &said).forget();
+        let _ = service(directory.path(), nowhere(), &said);
         assert!(
             said.lines()
                 .starts_with("<3>atomos-forecasts: a file could not be swept: "),
@@ -926,7 +1049,6 @@ mod tests {
     fn waits_past_the_bound_lose_the_soonest_over() {
         let directory = tempfile::tempdir().expect("a directory");
         let said = Said::default();
-        let service = service(directory.path(), nowhere(), &said);
         let cache = Cache::new(directory.path().to_owned());
         let full = State {
             waits: (0..CELLS)
@@ -940,6 +1062,7 @@ mod tests {
             ..State::default()
         };
         cache.keep_state(&full, NOW).expect("kept");
+        let service = service(directory.path(), nowhere(), &said);
         assert_eq!(service.waiting(&oslo(), Cause::Network, LIFETIME, NOW), 60);
         let waits = cache.state().expect("the state").waits;
         assert_eq!(waits.len(), CELLS);
