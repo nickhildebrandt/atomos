@@ -23,6 +23,11 @@ from the configuration)
 > are so superseded (the coordinator's reconciliation of 2026-12-16, B4:
 > "drivers derived, superseding 0015 and Q-096"); Debian as the source and
 > what follows from the hardware being unknown at build stand.
+>
+> **Amended 2026-12-21 ([decision 0226](0226-bluetooth-pairs-only-at-the-person-s-word.md)):**
+> a sixth category, `bluetooth`, named as `audio` is and not derived from
+> a desktop session: one rule for every hardware category (the
+> coordinator, 2026-12-21; M3.51 as amended).
 
 ## Context
 

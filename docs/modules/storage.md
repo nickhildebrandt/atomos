@@ -87,8 +87,10 @@ The root is a verified image with a writable layer in memory over it, so what
 a service writes under `/var/lib` is gone at the next start unless something
 keeps it. Where a service keeps what protects somebody -- Kea's leases on a
 machine that hands out addresses, the threat feeds' zones and lists where
-it runs threat protection -- each place is a **dataset of its own on the first
-pool**, `<pool>/atomos-kea` and `<pool>/atomos-feeds`, mounted at the path
+it runs threat protection, BlueZ's bonds where it has Bluetooth
+(`<pool>/atomos-bluetooth` at `/var/lib/bluetooth`, `root:root 700`, 16 MiB:
+lost, every paired device must be paired again) -- each place is a **dataset
+of its own on the first pool**, `<pool>/atomos-kea` and `<pool>/atomos-feeds`, mounted at the path
 the service and its package know -- `/var/lib/kea`, `/var/lib/atomos-feeds`
 -- as PostgreSQL's is: `noexec`, its root its service's (`_kea:_kea 750`,
 `atomos-feeds 755`, as Debian's unit and the threats module say), with room

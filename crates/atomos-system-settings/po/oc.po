@@ -342,6 +342,32 @@ msgstr "_Nom"
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
+msgid "No Bluetooth Found"
+msgstr "Cap d'adaptador Bluetooth pas trobat"
+
+msgid "Plug in a dongle to use Bluetooth"
+msgstr "Brancatz la clau per utilizar lo Bluetooth"
+
+msgid "Bluetooth Turned Off"
+msgstr "Bluetooth desactivat"
+
+msgid "Turn on to connect devices"
+msgstr ""
+
+msgid "Devices"
+msgstr "Periferics"
+
+msgid "Searching for devices…"
+msgstr ""
+
+msgctxt "Bluetooth device"
+msgid "Disconnected"
+msgstr ""
+
+msgctxt "Bluetooth device"
+msgid "Not Set Up"
+msgstr ""
+
 msgid "This setting is not available yet."
 msgstr ""
 

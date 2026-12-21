@@ -210,7 +210,7 @@ impl Connection {
         );
         wire.write(&bytes, &[], deadline)?;
         wire.authenticate(deadline)?;
-        let welcome = wire.answer(serial, deadline)?;
+        let welcome = wire.answer(serial, None, deadline)?;
         let unique_name = welcome
             .body()?
             .first()
@@ -277,7 +277,11 @@ impl Connection {
     }
 
     /// `call` sent, and its answer, within `within`. What else arrives
-    /// meanwhile is kept for [`Connection::receive`].
+    /// meanwhile is kept for [`Connection::receive`]. A call to a
+    /// connection by its unique name is answered by that connection, or by
+    /// the bus where it cannot be delivered, alone: an answer of the same
+    /// serial from anybody else -- where a bus lets one through -- is no
+    /// answer, and is passed over.
     ///
     /// # Errors
     ///
@@ -286,7 +290,11 @@ impl Connection {
     pub fn call(&mut self, call: &Message, within: Duration) -> Result<Message, Error> {
         let deadline = Deadline::after(within);
         let serial = self.wire.send(call, deadline)?;
-        self.wire.answer(serial, deadline)
+        let callee = call
+            .destination()
+            .filter(|destination| destination.is_unique())
+            .map(ToString::to_string);
+        self.wire.answer(serial, callee.as_deref(), deadline)
     }
 
     /// The next message that came and no call took, within `within`:
@@ -516,10 +524,13 @@ impl Wire {
         Ok(serial)
     }
 
-    /// The answer to the call of `serial`, before `deadline`, the rest kept.
+    /// The answer to the call of `serial`, before `deadline`, the rest kept:
+    /// where the call went to the unique name `callee`, only its answer or
+    /// the bus's, another sender's of that serial passed over.
     pub(crate) fn answer(
         &mut self,
         serial: NonZeroU32,
+        callee: Option<&str>,
         deadline: Deadline,
     ) -> Result<Message, Error> {
         loop {
@@ -530,6 +541,13 @@ impl Wire {
                 && message.reply_serial() == Some(serial);
             if !answers {
                 self.queue(length, message);
+                continue;
+            }
+            let from = message.sender().map(ToString::to_string);
+            let stranger = callee.is_some_and(|callee| {
+                from.as_deref() != Some(callee) && from.as_deref() != Some(BUS)
+            });
+            if stranger {
                 continue;
             }
             if message.kind() == Kind::Error {
