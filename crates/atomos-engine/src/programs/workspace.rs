@@ -258,8 +258,9 @@ pub(super) fn of(
 /// # Errors
 ///
 /// [`Unread::Elsewhere`], naming it: a member that is no relative path below
-/// a folder, a line of the list that is no string, or any other path the
-/// manifest names (`path = "..."`) below no folder of its members.
+/// a folder, a line of the list that is no string, a path whose string is
+/// not closed, or any other path the manifest names (`path = "..."`) below
+/// no folder of its members.
 pub(super) fn folders(manifest: &str) -> Result<BTreeSet<String>, Unread> {
     let elsewhere = |named: &str| Unread::Elsewhere(named.to_owned());
     let mut members: Vec<String> = Vec::new();
@@ -289,7 +290,7 @@ pub(super) fn folders(manifest: &str) -> Result<BTreeSet<String>, Unread> {
         }
         let mut rest = line;
         while let Some((_, after)) = rest.split_once("path = \"") {
-            let (path, beyond) = after.split_once('"').unwrap_or((after, ""));
+            let (path, beyond) = after.split_once('"').ok_or_else(|| elsewhere(after))?;
             paths.push(path);
             rest = beyond;
         }
