@@ -136,4 +136,8 @@ exclude_re = [
     # A FAT directory entry's first cluster, its high sixteen bits shifted
     # past the low sixteen they are put with: or-ing and xor-ing them are one.
     'atomos-image/src/read\.rs:\d+:\d+: replace \| with \^ in Fat<.a>::find$',
+    # A DRM request's number: its direction, its size held below its 14
+    # bits, its type and its number each in bits of their own -- or-ing and
+    # xor-ing them are one.
+    'atomos-syscall/src/raw/drm\.rs:\d+:\d+: replace \| with \^ in read_write$',
 ]

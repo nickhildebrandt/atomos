@@ -126,13 +126,10 @@ clap = { version = "4.6.7", default-features = false, features = ["std", "help",
 clap_complete = "4.6.11"
 clap_mangen = "0.3.4"
 dbus = "0.9.12"
-# The kernel's mode setting, for the compositor's KMS backend (decision
-# 0112).
-drm = "0.15.0"
 # Mesa's buffer manager, scanout buffers for KMS (decision 0113), without
-# its drm-rs support: that would bring drm 0.14 and rustix 0.38 beside the
-# drm 0.15 and rustix 1 the compositor's stack brings; it makes a framebuffer of
-# the handle atomos-graphics reads for it instead.
+# its drm-rs support, which would bring the drm crate the compositor no
+# longer takes (decision 0157): it makes a framebuffer of the
+# handle atomos-graphics reads for it, through atomos-syscall's KMS calls.
 gbm = { version = "0.18.0", default-features = false }
 # GLib and GIO, the event loop and the settings a GTK program is (decision
 # 0104): Debian 13's 2.84.
@@ -180,7 +177,7 @@ openssl = "0.10.81"
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 pulldown-cmark = { version = "0.13.6", default-features = false }
 roff = "1.1.1"
-# rustix is no member's dependency (decision 0125): drm, Wayland, calloop,
+# rustix is no member's dependency (decision 0125): Wayland, calloop,
 # tempfile and xattr pull it in. Its floor, 1.1.6, whose fix of an unsound
 # call (RUSTSEC-2026-0486) no build may go without, is held over both locks
 # by the deps stage's advisories, which fail an affected version.

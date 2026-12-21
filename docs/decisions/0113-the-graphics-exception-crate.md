@@ -2,7 +2,9 @@
 
 **Date:** 2026-12-18 · **Status:** accepted (the owner's graphics exception
 of 2026-12-18 for the desktop's compositor, DESK-2) · **Paragraphs:** §3,
-§5, §7, §15
+§5, §7, §15 · **Amended:** by [decision
+0157](0157-kernel-mode-setting-through-atomos-syscall.md), the scanout
+buffer's dmabuf and modifier gone, and `libdrm-dev`
 
 ## Context
 
@@ -28,12 +30,13 @@ specifications. No code is taken from Smithay.
 1. **What it links.** It links `libEGL` and `libGLESv2` by name
    (`#[link]`, recorded as `DT_NEEDED`), never through `dlopen`. It reaches
    `libgbm` through the `gbm` crate (0.18, without `drm-support`, which
-   would bring drm 0.14 and rustix 0.38 beside the workspace's drm 0.15 and
-   rustix 1; the compositor imports a scanout buffer into KMS by its
-   dma-buf). Extension entry points come only from `eglGetProcAddress`, cast to
-   the signature `eglext.h` gives them. There is no build script, no `cc`
-   and no `bindgen`: the dozens of declarations are written by hand from
-   `egl.h`, `eglext.h` and `gl2.h`.
+   would bring drm 0.14 and rustix 0.38; the compositor makes a scanout
+   buffer a KMS framebuffer of the handle GBM holds for it, through
+   atomos-syscall's KMS calls since decision 0157). Extension entry points
+   come only from `eglGetProcAddress`, cast to the signature `eglext.h`
+   gives them. There is no build script, no `cc` and no `bindgen`: the
+   dozens of declarations are written by hand from `egl.h`, `eglext.h` and
+   `gl2.h`.
 2. **One file holds the unsafe code.** The crate root says
    `#![deny(unsafe_code)]`. `raw.rs` lifts that once with
    `#![allow(unsafe_code)]`, and the `unsafe` stage of `ci/run-all.sh`
@@ -126,13 +129,16 @@ specifications. No code is taken from Smithay.
   Both are rows of `ci/coverage-exceptions.tsv`. The GBM path is held by
   ignored tests, run by hand on a render node and under memcheck.
 - **Build hosts** need `libegl-dev`, `libgles-dev`, `libgbm-dev`,
-  `libdrm-dev`, `libegl-mesa0`, `libgl1-mesa-dri` and `valgrind`
-  (`ci/host-setup.sh`).
+  `libegl-mesa0`, `libgl1-mesa-dri` and `valgrind` (`ci/host-setup.sh`);
+  `libdrm-dev` no more, which nothing links; atomos-syscall makes the KMS
+  requests itself (decision 0157).
 - **GBM stays inside this crate.** The compositor holds a scanned-out
-  buffer as `atomos_graphics::ScanoutBuffer` -- its GEM handle, dmabuf,
-  size, stride, format and modifier, `!Send`, and sharing the surface it came from, so a
+  buffer as `atomos_graphics::ScanoutBuffer` -- its GEM handle, size,
+  stride and format, `!Send`, and sharing the surface it came from, so a
   buffer dropped after its target is given back to a surface that still
-  exists -- and needs no `gbm` dependency of its own.
+  exists -- and needs no `gbm` dependency of its own. Its dmabuf and
+  modifier went with decision 0157, whose framebuffer is made of the
+  handle.
 
 ## Alternatives
 

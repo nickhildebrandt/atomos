@@ -2,8 +2,11 @@
 
 **Date:** 2026-12-18 · **Status:** accepted (the owner's decision of
 2026-12-18: Smithay as atomos's own trimmed fork in the monorepo, Mutter and
-gnome-shell ported on top, no X11 session) · **Paragraphs:** §3, §4, §5,
-§11 · [the porting record](../desktop/ports/compositor.md)
+gnome-shell ported on top, no X11 session) · **Amended:** by [decision
+0157](0157-kernel-mode-setting-through-atomos-syscall.md), the `drm` crate
+replaced by atomos-syscall's KMS calls ·
+**Paragraphs:** §3, §4, §5, §11 · [the porting
+record](../desktop/ports/compositor.md)
 
 ## Context
 
@@ -78,6 +81,8 @@ The porting record lists them, F-1 to F-10.
      second open would need DRM's legacy authentication.) drm-sys 0.8 under it brings `linux-raw-sys` 0.9 beside
      rustix's 0.12: the kernel's constants and structures, no code. This
      is `deny.toml`'s one skip in a shipped binary, with its reason.
+     *Amended by decision 0157:* `drm` is gone, and the skip with it; the
+     compositor sets its mode through `atomos-syscall`.
    - **`wayland-client` 0.31.15**: the compositor's protocol tests only.
 
    Each is MIT. `cargo deny` and `cargo audit` hold them like every
@@ -194,3 +199,11 @@ The porting record lists them, F-1 to F-10.
 - **An event loop of atomos's own on epoll instead of calloop.** That is
   more code to own and test than one line of a manifest, for the same
   result.
+
+## Amendment: kernel mode setting through atomos-syscall
+
+[Decision 0157](0157-kernel-mode-setting-through-atomos-syscall.md)
+replaces point 4's `drm` crate with `atomos_syscall::drm`, as decision 0125
+asks of every system call atomos makes. It records why, where it departs
+from what `drm` did, and how it is tested on vkms ([measurement
+0143](../measurements/0143-kernel-mode-setting-on-vkms.md)).

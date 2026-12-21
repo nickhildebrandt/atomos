@@ -138,17 +138,12 @@ deny = [
 # sourceview5-sys ask pkg-config through, beside the 9 of the rest of
 # gtk-rs: a build dependency alone, in no binary (decision 0104).
 #
-# And the one in a shipped binary: `linux-raw-sys` 0.9, which drm-sys 0.8,
-# under drm 0.15, the newest, generates its kernel bindings from, beside the
-# 0.12 of rustix 1 (under drm, Wayland and tempfile) and of
-# atomos-syscall's tests. It is the kernel's constants and structure layouts and
-# no function, so the two cannot behave apart; it goes when drm-sys moves
-# (decision 0112).
+# None is in a shipped binary: the one that was, `linux-raw-sys` 0.9 under
+# drm-sys, went with the drm crate (decision 0157).
 skip = [
     { crate = "system-deps@7", reason = "libadwaita-sys's and sourceview5-sys's build scripts, in no binary (decision 0104)" },
     { crate = "object@0.39", reason = "ar_archive_writer in psm's build script, under atomos-xtask's manual, in no shipped binary (decisions 0070, 0086)" },
     { crate = "syn@2", reason = "openssl-macros, compiled for the compiler and in no binary (decision 0040)" },
-    { crate = "linux-raw-sys@0.9", reason = "drm-sys 0.8's kernel constants and structures under drm 0.15, the newest; types only, no code that behaves (decision 0112)" },
 ]
 
 [sources]

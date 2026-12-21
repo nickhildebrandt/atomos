@@ -17,34 +17,19 @@
 
 use std::fs::File;
 use std::io;
-use std::num::NonZeroU32;
-use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use std::os::fd::{AsFd as _, OwnedFd};
 
 use atomos_graphics::{Display, GbmTarget, Renderer, ScanoutBuffer, Size};
+use atomos_syscall::Errno;
+use atomos_syscall::drm::{self, Buffer, ConnectorId, CrtcId, Flip, FramebufferId, Mode};
 use calloop::generic::Generic;
 use calloop::{Interest, LoopHandle, PostAction};
-use drm::control::{
-    Device as _, Mode, ModeFlags, ModeTypeFlags, PageFlipFlags, connector, crtc, framebuffer,
-};
 
 use crate::desktop::Desktop;
 use crate::paint::paint;
 use crate::session::{self, Screen, Session};
 use crate::time::now_us;
 use crate::timing::Timing;
-
-/// A DRM device file.
-#[derive(Debug)]
-struct Card(File);
-
-impl AsFd for Card {
-    fn as_fd(&self) -> BorrowedFd<'_> {
-        self.0.as_fd()
-    }
-}
-
-impl drm::Device for Card {}
-impl drm::control::Device for Card {}
 
 /// Why the screen could not be set up or drawn.
 #[derive(Debug, thiserror::Error)]
@@ -58,9 +43,6 @@ pub enum Error {
         #[source]
         source: io::Error,
     },
-    /// GBM gave a scanout buffer no handle on the device.
-    #[error("a scanout buffer has no handle on the DRM device")]
-    NoHandle,
     /// No connector has a display with a mode, or no CRTC can drive it.
     #[error("no connected display with a mode and a free CRTC")]
     NoDisplay,
@@ -69,38 +51,11 @@ pub enum Error {
     Graphics(#[from] atomos_graphics::Error),
 }
 
-/// A scanout buffer as the device knows it: GBM's handle for it.
-#[derive(Debug)]
-struct Scanned {
-    size: (u32, u32),
-    format: drm::buffer::DrmFourcc,
-    pitch: u32,
-    handle: drm::buffer::Handle,
-}
-
-impl drm::buffer::Buffer for Scanned {
-    fn size(&self) -> (u32, u32) {
-        self.size
-    }
-
-    fn format(&self) -> drm::buffer::DrmFourcc {
-        self.format
-    }
-
-    fn pitch(&self) -> u32 {
-        self.pitch
-    }
-
-    fn handle(&self) -> drm::buffer::Handle {
-        self.handle
-    }
-}
-
 /// A frame scanned out, or waiting for its flip.
 #[derive(Debug)]
 struct Scanout {
     _buffer: ScanoutBuffer,
-    framebuffer: framebuffer::Handle,
+    framebuffer: FramebufferId,
 }
 
 /// One monitor on a DRM device.
@@ -114,14 +69,14 @@ pub struct Kms {
     flipping: Option<Scanout>,
     target: GbmTarget,
     renderer: Renderer,
-    crtc: crtc::Handle,
-    connector: connector::Handle,
+    crtc: CrtcId,
+    connector: ConnectorId,
     mode: Mode,
     set: bool,
     /// Whether the session is not in front: logind took DRM's master from
     /// it, and nothing is drawn until it is back.
     paused: bool,
-    card: Card,
+    card: File,
 }
 
 impl Kms {
@@ -133,14 +88,12 @@ impl Kms {
     /// When the device cannot be asked, has no display, or the renderer
     /// cannot be made on it.
     pub fn new(device: OwnedFd) -> Result<Self, Error> {
-        let file = File::from(device);
-        let card = Card(file);
+        let card = File::from(device);
         let (connector, mode, crtc) = choose(&card)?;
         // GBM draws on the same open of the device, as Mutter's does: the
         // framebuffers are made of its buffers' own handles, which GBM owns
         // and which are never closed here.
         let node: OwnedFd = card
-            .0
             .try_clone()
             .map_err(|source| Error::Device {
                 what: "be opened twice",
@@ -172,24 +125,21 @@ impl Kms {
     }
 
     /// A KMS framebuffer of `buffer`, made of the handle GBM holds for it
-    /// on the same open of the device, as Mutter's is. The handle stays
-    /// GBM's: it is never closed here.
-    fn framebuffer(&self, buffer: &ScanoutBuffer) -> Result<framebuffer::Handle, Error> {
-        let handle = NonZeroU32::new(buffer.handle())
-            .map(drm::buffer::Handle::from)
-            .ok_or(Error::NoHandle)?;
-        let scanned = Scanned {
-            size: (buffer.width(), buffer.height()),
-            format: buffer.format(),
+    /// on the same open of the device, in its own format and layout, as
+    /// Mutter's is (`drmModeAddFB2`). The handle stays GBM's: it is never
+    /// closed here.
+    fn framebuffer(&self, buffer: &ScanoutBuffer) -> Result<FramebufferId, Error> {
+        let scanned = Buffer {
+            handle: buffer.handle(),
+            width: buffer.width(),
+            height: buffer.height(),
+            format: buffer.format() as u32,
             pitch: buffer.stride(),
-            handle,
         };
-        self.card
-            .add_framebuffer(&scanned, 24, 32)
-            .map_err(|source| Error::Device {
-                what: "make a framebuffer",
-                source,
-            })
+        drm::add_framebuffer(&self.card, &scanned).map_err(|source| Error::Device {
+            what: "make a framebuffer",
+            source: source.into(),
+        })
     }
 
     /// `scanout` is on the screen now: the one before it is freed.
@@ -197,7 +147,7 @@ impl Kms {
         if let Some(old) = std::mem::replace(&mut self.shown, scanout) {
             // A framebuffer the device no longer shows; failing to free it
             // leaks one handle until the device is closed.
-            let _freed = self.card.destroy_framebuffer(old.framebuffer);
+            let _freed = drm::remove_framebuffer(&self.card, old.framebuffer);
         }
     }
 }
@@ -237,24 +187,21 @@ impl Screen for Kms {
             framebuffer,
         };
         if self.set {
-            if let Err(source) =
-                self.card
-                    .page_flip(self.crtc, framebuffer, PageFlipFlags::EVENT, None)
-            {
-                let _freed = self.card.destroy_framebuffer(framebuffer);
+            if let Err(source) = drm::page_flip(&self.card, self.crtc, framebuffer) {
+                let _freed = drm::remove_framebuffer(&self.card, framebuffer);
                 return Err(refusal("flip a page", source));
             }
             self.flipping = Some(scanout);
             return Ok(None);
         }
-        if let Err(source) = self.card.set_crtc(
+        if let Err(source) = drm::set_crtc(
+            &self.card,
             self.crtc,
-            Some(framebuffer),
-            (0, 0),
+            framebuffer,
             &[self.connector],
-            Some(self.mode),
+            &self.mode,
         ) {
-            let _freed = self.card.destroy_framebuffer(framebuffer);
+            let _freed = drm::remove_framebuffer(&self.card, framebuffer);
             return Err(refusal("set the mode", source));
         }
         self.set = true;
@@ -282,16 +229,14 @@ impl Screen for Kms {
     /// The page flips completed since the last call, in microseconds of
     /// `CLOCK_MONOTONIC`, as the kernel stamped them.
     fn flips(&mut self) -> Result<Vec<i64>, session::Error> {
-        let events = self.card.receive_events().map_err(|source| Error::Device {
+        let events = Flip::read_from(&self.card).map_err(|source| Error::Device {
             what: "say what happened",
-            source,
+            source: source.into(),
         })?;
         let mut flips = Vec::new();
-        for event in events {
-            if let drm::control::Event::PageFlip(flip) = event
-                && flip.crtc == self.crtc
-            {
-                flips.push(i64::try_from(flip.duration.as_micros()).unwrap_or(i64::MAX));
+        for flip in events {
+            if flip.crtc() == Some(self.crtc) {
+                flips.push(flip.time_us());
                 let done = self.flipping.take();
                 self.retire(done);
             }
@@ -316,24 +261,24 @@ impl Screen for Kms {
     }
 }
 
-/// The first connected connector with a mode, its preferred mode (or its
-/// first), and a CRTC its encoders can drive.
-fn choose(card: &Card) -> Result<(connector::Handle, Mode, crtc::Handle), Error> {
-    let resources = card.resource_handles().map_err(|source| Error::Device {
+/// The first connected connector with a mode, probed, its preferred mode
+/// (or its first), and a CRTC its encoders can drive.
+fn choose(card: &File) -> Result<(ConnectorId, Mode, CrtcId), Error> {
+    let resources = drm::get_resources(card).map_err(|source| Error::Device {
         what: "list its resources",
-        source,
+        source: source.into(),
     })?;
-    for &handle in resources.connectors() {
-        let Ok(info) = card.get_connector(handle, false) else {
+    for &connector in resources.connectors() {
+        let Ok(info) = drm::get_connector(card, connector) else {
             continue;
         };
-        if info.state() != connector::State::Connected {
+        if !info.is_connected() {
             continue;
         }
         let Some(mode) = info
             .modes()
             .iter()
-            .find(|mode| mode.mode_type().contains(ModeTypeFlags::PREFERRED))
+            .find(|mode| mode.is_preferred())
             .or_else(|| info.modes().first())
             .copied()
         else {
@@ -342,17 +287,14 @@ fn choose(card: &Card) -> Result<(connector::Handle, Mode, crtc::Handle), Error>
         let crtc = info
             .encoders()
             .iter()
-            .filter_map(|encoder| card.get_encoder(*encoder).ok())
+            .filter_map(|encoder| drm::get_encoder(card, *encoder).ok())
             .find_map(|encoder| {
-                encoder.crtc().or_else(|| {
-                    resources
-                        .filter_crtcs(encoder.possible_crtcs())
-                        .first()
-                        .copied()
-                })
+                encoder
+                    .crtc()
+                    .or_else(|| resources.possible_crtcs(&encoder).next())
             });
         if let Some(crtc) = crtc {
-            return Ok((handle, mode, crtc));
+            return Ok((connector, mode, crtc));
         }
     }
     Err(Error::NoDisplay)
@@ -360,56 +302,53 @@ fn choose(card: &Card) -> Result<(connector::Handle, Mode, crtc::Handle), Error>
 
 /// What the device's refusal `source` of what it was asked, `what`, is to
 /// the session: [`session::Error::Away`] where it refused for want of DRM's
-/// master -- `EACCES`, as the kernel's `drm_master_check_perm` says, or
-/// `EPERM` -- which logind took for another session before it said the
+/// master -- `EACCES`, as the kernel's `drm_ioctl_permit` answers an open
+/// that is not the master (atomos-syscall's `kms` tests show it on vkms),
+/// or `EPERM` -- which logind took for another session before it said the
 /// session left the front; a failure of the device otherwise. A frame
 /// refused so is dropped, as Smithay's `DeviceInactive` and `KWin`'s
 /// inactive session drop it, rather than ending the session.
-fn refusal(what: &'static str, source: io::Error) -> session::Error {
-    let away = [atomos_syscall::Errno::ACCESS, atomos_syscall::Errno::PERM]
-        .iter()
-        .any(|errno| source.raw_os_error() == Some(errno.raw_os_error()));
-    if away {
+fn refusal(what: &'static str, source: Errno) -> session::Error {
+    if source == Errno::ACCESS || source == Errno::PERM {
         session::Error::Away
     } else {
-        Error::Device { what, source }.into()
+        Error::Device {
+            what,
+            source: source.into(),
+        }
+        .into()
     }
 }
 
 /// A mode's timing.
 fn timing(mode: &Mode) -> Timing {
-    let (_, _, htotal) = mode.hsync();
-    let (_, vdisplay) = mode.size();
-    let (_, _, vtotal) = mode.vsync();
     Timing {
-        clock_khz: mode.clock(),
-        htotal,
-        vdisplay,
-        vtotal,
-        double_scan: mode.flags().contains(ModeFlags::DBLSCAN),
-        interlace: mode.flags().contains(ModeFlags::INTERLACE),
+        clock_khz: mode.clock_khz(),
+        htotal: mode.htotal(),
+        vdisplay: mode.size().1,
+        vtotal: mode.vtotal(),
+        double_scan: mode.is_double_scan(),
+        interlace: mode.is_interlaced(),
         vscan: mode.vscan(),
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::io;
+    use atomos_syscall::Errno;
 
     use super::refusal;
     use crate::session;
 
     #[test]
     fn a_refusal_for_want_of_drm_s_master_is_the_session_s_being_away() {
-        for errno in [atomos_syscall::Errno::ACCESS, atomos_syscall::Errno::PERM] {
-            let source = io::Error::from_raw_os_error(errno.raw_os_error());
+        for errno in [Errno::ACCESS, Errno::PERM] {
             assert!(matches!(
-                refusal("flip a page", source),
+                refusal("flip a page", errno),
                 session::Error::Away
             ));
         }
-        let busy = io::Error::from_raw_os_error(atomos_syscall::Errno::BUSY.raw_os_error());
-        let failed = refusal("flip a page", busy);
+        let failed = refusal("flip a page", Errno::BUSY);
         assert_eq!(failed.to_string(), "the DRM device refused to flip a page");
         assert!(matches!(
             failed,

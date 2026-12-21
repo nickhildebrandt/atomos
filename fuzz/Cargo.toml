@@ -91,8 +91,9 @@ atomos-replication = { path = "../crates/atomos-replication" }
 atomos-revision = { path = "../crates/atomos-revision" }
 atomos-scan = { path = "../crates/atomos-scan" }
 atomos-settings = { path = "../crates/atomos-settings" }
-# A directory's entries as getdents64(2) writes them, and a socket's address
-# as the kernel writes it (`read_directory_entries`, `read_socket_address`).
+# A directory's entries as getdents64(2) writes them, a socket's address as
+# the kernel writes it, and the events a read of a DRM device returns
+# (`read_directory_entries`, `read_socket_address`, `read_drm_events`).
 atomos-syscall = { path = "../crates/atomos-syscall" }
 atomos-template = { path = "../crates/atomos-template" }
 # The head of an HTTP answer as the TLS checker reads it (`read_https_head`),
@@ -603,6 +604,10 @@ path = "targets/read_directory_entries.rs"
 [[bin]]
 name = "read_socket_address"
 path = "targets/read_socket_address.rs"
+
+[[bin]]
+name = "read_drm_events"
+path = "targets/read_drm_events.rs"
 
 [[bin]]
 name = "read_yaml"

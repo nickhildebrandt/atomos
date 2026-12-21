@@ -1585,8 +1585,12 @@ groups, both by `ci/source-order.py`, whose `derives --fix` and `imports
     <when>"`; a test ignored for anything else is on `ci/ignore-reasons.tsv`
     with why, a list that only shrinks. **A test that needs something
     outside the machine** is behind the feature named for it — `network`,
-    `qemu` — once per file with `#![cfg(feature = "…")]`, or by
-    `required-features` for a `harness = false` target.
+    `qemu`, `kms` — once per file with `#![cfg(feature = "…")]`, or by
+    `required-features` for a `harness = false` target. One that must
+    reach a crate's private items — atomos-syscall's `kms` tests make the
+    buffers they scan out through its `raw` module — is a module of the
+    file's `mod tests` behind the same `#[cfg(feature = "…")]`, and so
+    are the private helpers only it calls.
 34. **A property test runs its tier's case count**, set by `ci/run-all.sh`
     through `PROPTEST_CASES` (until a tier sets it, proptest's own default,
     256); a test sets its own only with `ProptestConfig::with_cases` and a

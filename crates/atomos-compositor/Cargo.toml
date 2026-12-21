@@ -14,10 +14,12 @@ description = "The atomos Desktop's compositor: one program for the desktop, the
 atomos-graphics = { workspace = true }
 # A failure said whole, with every cause under it (section 5d rule 39).
 atomos-journal = { workspace = true }
-# CLOCK_MONOTONIC, the clock page flips and Wayland's presentation times
-# are counted in; a device logind hands over, asked its numbers; the
-# descriptor logind's connection reads, taken by pidfd_getfd; and in a test,
-# SIGTERM sent to the program it started and a descriptor polled.
+# Kernel mode setting -- connectors, modes, framebuffers, page flips and
+# their events (decision 0157); CLOCK_MONOTONIC, the clock page flips and
+# Wayland's presentation times are counted in; a device logind hands over,
+# asked its numbers; the descriptor logind's connection reads, taken by
+# pidfd_getfd; and in a test, SIGTERM sent to the program it started and a
+# descriptor polled.
 atomos-syscall = { workspace = true }
 # The Wayland protocol: atomos's own fork of Smithay's frontend (decision
 # 0112).
@@ -31,9 +33,6 @@ calloop = { workspace = true, features = ["signals"] }
 # the virtual terminal. With std's own descriptor type for the devices
 # logind hands over.
 dbus = { workspace = true, features = ["stdfd"] }
-# Kernel mode setting: connectors, modes, framebuffers and page flips
-# (decision 0113).
-drm = { workspace = true }
 # libinput, through its udev backend: keyboards, mice and touchpads, each
 # device opened through logind.
 input = { workspace = true }
