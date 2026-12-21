@@ -97,7 +97,7 @@ fn a_shell_starts_as_the_person_on_a_terminal_that_works() {
         ])
         .expect("opened");
     let (mut terminal, unit) = Terminal::of(&mut answer);
-    assert!(shell::is_shell_unit(&unit), "{unit}");
+    assert!(atomos_peer::unit::is_terminal(&unit), "{unit}");
     let started = world.started();
     assert_eq!(started.len(), 1);
     let (name, properties) = &started[0];
@@ -167,7 +167,7 @@ fn the_unit_is_the_shell_s_own_as_a_terminal_s_child_needs() {
         .filter_map(Value::string)
         .collect();
     assert_eq!(environment, ["TERM=xterm-256color", "COLORTERM=truecolor"]);
-    assert!(unit.starts_with(shell::UNIT_PREFIX));
+    assert!(unit.starts_with(atomos_peer::unit::TERMINAL_PREFIX));
     world.end().expect("the service ends with its bus");
 }
 

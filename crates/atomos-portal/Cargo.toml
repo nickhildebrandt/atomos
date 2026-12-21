@@ -1,0 +1,48 @@
+[package]
+name = "atomos-portal"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "atomos's own portal front end (decision 0227): org.freedesktop.portal.Desktop on the person's session bus, each caller told by the unit it runs in, the Settings portal read from dconf without GLib and the Trash portal by descriptor"
+
+[dependencies]
+# The session's bus: atomos's own synchronous client and codec (decision
+# 0150).
+atomos-dbus = { workspace = true }
+# An error said whole, its causes under it (§5d rule 39).
+atomos-error = { workspace = true }
+# Its journal lines' priorities (§5d rule 27).
+atomos-journal = { workspace = true }
+# Who asks: the unit a caller's pidfd runs in (decisions 0216, 0227).
+atomos-peer = { workspace = true }
+# The kernel: a descriptor's flags and status, the trash's directories,
+# and a name moved without replacing (decision 0125).
+atomos-syscall = { workspace = true }
+# The error number a call fails with (decision 0200).
+atomos-syscall-process = { workspace = true }
+# The line it says to `--version`, as every atomos program (decision 0068).
+atomos-version = { workspace = true }
+# A byte of a path the Trash specification escapes, as hexadecimal (§5d
+# rule 28).
+hex = { workspace = true }
+# The local time a trashed file's record says it was deleted at, as the
+# Trash specification asks.
+jiff = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# Every wait of a test bounded by its category (§7, §5d rule 35).
+atomos-testkit = { workspace = true }
+# The readers of GVariant, GVDB and a dconf profile, and the names a file is
+# trashed under, held to any input (§7); the afl target is
+# fuzz/targets/read_portal_input.rs.
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

@@ -20,6 +20,9 @@ atomos-dbus = { workspace = true }
 atomos-error = { workspace = true }
 # A failure said whole, with every cause under it (§5d rule 39).
 atomos-journal = { workspace = true }
+# The name of a shell's unit, defined once beside the reader the portal
+# tells a terminal's shell by (decision 0227).
+atomos-peer = { workspace = true }
 # The pseudo-terminal's multiplexer, its unlocking and its number, and the
 # caller's process by descriptor (decision 0125).
 atomos-syscall = { workspace = true }

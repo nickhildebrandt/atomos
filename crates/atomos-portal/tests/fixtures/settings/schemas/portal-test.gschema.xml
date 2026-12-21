@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Schemas for the Settings portal's tests, written for them: the ids and
+     key names of GNOME's that the portal serves, a few keys of each type and
+     restriction -- an enumeration, an alias, a range, a translated default,
+     a default per desktop -- and one schema it does not serve. -->
+<schemalist gettext-domain="atomos-portal-test">
+  <schema id="org.gnome.desktop.interface" path="/org/gnome/desktop/interface/">
+    <key name="color-scheme" enum="de.ts13.atomos.PortalTest.ColorScheme">
+      <default>'default'</default>
+    </key>
+    <key name="accent-color" enum="de.ts13.atomos.PortalTest.AccentColor">
+      <default>'blue'</default>
+    </key>
+    <key name="gtk-theme" type="s">
+      <default>'Adwaita'</default>
+    </key>
+    <key name="font-name" type="s">
+      <default>'Adwaita Sans 11'</default>
+    </key>
+    <key name="cursor-size" type="i">
+      <default>24</default>
+    </key>
+    <key name="text-scaling-factor" type="d">
+      <range min="0.5" max="3.0"/>
+      <default>1.0</default>
+    </key>
+    <key name="enable-animations" type="b">
+      <default>true</default>
+    </key>
+    <key name="clock-format" enum="de.ts13.atomos.PortalTest.ClockFormat">
+      <default l10n="time">'24h'</default>
+    </key>
+    <key name="gtk-key-theme" type="s">
+      <choices>
+        <choice value="Default"/>
+        <choice value="Emacs"/>
+      </choices>
+      <aliases>
+        <alias value="emacs" target="Emacs"/>
+      </aliases>
+      <default>'Default'</default>
+    </key>
+    <key name="toolkit-accessibility" type="as">
+      <default>[]</default>
+    </key>
+  </schema>
+  <schema id="org.gnome.desktop.a11y.interface" path="/org/gnome/desktop/a11y/interface/">
+    <key name="high-contrast" type="b">
+      <default>false</default>
+    </key>
+  </schema>
+  <schema id="org.gnome.desktop.wm.preferences" path="/org/gnome/desktop/wm/preferences/">
+    <key name="button-layout" type="s">
+      <default>'appmenu:close'</default>
+    </key>
+  </schema>
+  <schema id="org.gnome.desktop.background" path="/org/gnome/desktop/background/">
+    <key name="picture-uri" type="s">
+      <default>'file:///nothing'</default>
+    </key>
+  </schema>
+</schemalist>

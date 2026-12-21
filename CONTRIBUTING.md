@@ -708,7 +708,11 @@ a leaf every list and search reaches, `atomos-matching`, and the central
 search's names index and its change feed a crate of their own,
 `atomos-search`, and the one privileged step that grants the feed a
 program of its own beside it, `atomos-search-feed`, which shares nothing
-with the person's service but the Varlink protocol between them.
+with the person's service but the Varlink protocol between them;
+and [decision 0227](docs/decisions/0227-the-portal-front-end-is-atomos-s-own.md),
+which made the portal front end atomos's own, `atomos-portal`: one program
+on the person's bus that tells each caller by the unit it runs in, and
+serves the person's settings without GLib.
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -806,6 +810,7 @@ can test.
 | `atomos-syscall` | The kernel's interface as atomos calls it: every system call atomos makes beyond the standard library's, safe to call, and the one crate whose unsafe code makes them |
 | `atomos-dbus` | The D-Bus protocol as atomos speaks it: types and signatures, marshalling and validation in both byte orders, messages, names, match rules, SASL EXTERNAL and bus addresses, and a synchronous client for the programs that link no GLib (decision 0150) |
 | `atomos-bus` | atomos's own D-Bus broker, its core: one bus's connections, names and their queues, match rules, every message routed and checked in full, the bus's own interface, file descriptors, monitoring and credentials (decision 0228) |
+| `atomos-portal` | atomos's own portal front end (decision 0227): org.freedesktop.portal.Desktop on the person's session bus, each caller told by the unit it runs in, the Settings portal read from dconf without GLib and the Trash portal by descriptor |
 | `atomos-confinement` | The confinement of the atomos Desktop's helpers: a helper started with an explicit map of descriptors, the layers it confines itself by before its work -- limits, no new privileges, a Landlock domain without paths and a seccomp allow-list -- and the trace its allow-list is made from |
 | `atomos-mdns` | DNS-SD over multicast DNS, asked once (decision 0224): a question for a service sent as a legacy-unicast query from a port of its own (RFC 6762 section 6.7), the answers read -- PTR, SRV, TXT, A, AAAA -- and the instances they describe, bounded in number, size and rate, with no listener left behind |
 | `atomos-escl` | eSCL, the scan protocol of AirScan and Mopria, as a client speaks it (decision 0224): a scanner's capabilities and status read, a job's settings chosen and written, its pages fetched as a stream, retried, and cancelled as devices need, over the one HTTPS client |
@@ -848,10 +853,10 @@ inherited from the workspace, each by the crate it is:
   impossible.
 - `atomos-modules` depends on `atomos-modulekit`, never the other way round.
 - `atomos-init`, `atomos-pools`, `atomos-update`, `atomos-feeds`, `atomos-ingress`,
-  `atomos-wake`, `atomos-peer`, `atomos-location`, `atomos-scand`,
-  `atomos-escl`, `atomos-mdns`, `atomos-testd`, `atomos-vault`,
-  `atomos-keyring`, `atomos-dyndns`, `atomos-login` and `atomos-node` depend
-  on nothing from the build side.
+  `atomos-wake`, `atomos-peer`, `atomos-location`, `atomos-portal`,
+  `atomos-scand`, `atomos-escl`, `atomos-mdns`, `atomos-testd`,
+  `atomos-vault`, `atomos-keyring`, `atomos-dyndns`, `atomos-login` and
+  `atomos-node` depend on nothing from the build side.
   They run on the target
   system and must stay small and independently auditable.
 - `atomos-pools` depends on `atomos-init`, whose reader of a partition table
@@ -912,6 +917,18 @@ inherited from the workspace, each by the crate it is:
   actions out -- so that the program that will run it (roadmap M5.139)
   holds the sockets, and the tests and the fuzz target drive it whole
   (decision 0158).
+- `atomos-portal` depends on `atomos-dbus`, the session's bus it serves
+  on and asks who a caller is, on `atomos-peer`, which reads the unit a
+  caller's pidfd runs in, on `atomos-syscall` and `atomos-syscall-process`,
+  whose descriptors, `openat2` and `renameat2` move a file to the trash and
+  whose error number they fail with, on `atomos-error`, which says
+  an error whole, and on `atomos-journal` and `atomos-version`, as every
+  program of atomos does; of the libraries, on
+  `hex`, which escapes a path, and `jiff`, the local time a trashed file's
+  record says (decision 0227). It runs on the target, a user service of
+  the person's in `session.slice`, and links no GLib: it reads dconf's
+  databases and the compiled schemas itself. None of the atomos Desktop's
+  GTK crates is its, and it starts no program.
 - `atomos-feeds` depends on `atomos-https`, which it fetches the feeds
   over, on `atomos-cryptography`, whose SHA-256 numbers a zone's version, on
   `atomos-journal` and on `atomos-version`; of the libraries, on `flate2`
@@ -1724,8 +1741,8 @@ only shrinks: four files that read another crate's source as source), and a
     A crate whose modules are its vocabulary has `pub` modules and at its root
     only what `lib.rs` defines: archive, config, confinement, cryptography,
     dyndns, engine, escl, hardware, image, init, keyring, location, mdns,
-    modulekit, modules, oci, peer, pppoe, qemu, scan, scand, testkit. A crate
-    with a small surface keeps its modules private behind the root: jinja,
+    modulekit, modules, oci, peer, portal, pppoe, qemu, scan, scand,
+    testkit. A crate with a small surface keeps its modules private behind the root: jinja,
     network-pppoe, output, provider-simulator, settings, template. A crate may
     have a module of each kind -- vault's `authority` is `pub` beside a
     private rest, cache's `arriving`, `collection`, `lease`, `roots` and

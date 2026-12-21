@@ -336,7 +336,7 @@ fn inspect(
     let unit = body
         .first()
         .and_then(Value::string)
-        .filter(|unit| shell::is_shell_unit(unit))
+        .filter(|unit| atomos_peer::unit::is_terminal(unit))
         .ok_or_else(|| (interface::INVALID_ARGS, "the unit is no shell's".to_owned()))?;
     let inspection =
         inspect::inspect(connection, &settings.kernel, unit).map_err(|error| failed(&error))?;

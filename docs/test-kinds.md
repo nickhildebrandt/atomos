@@ -123,6 +123,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-mdns | yes | yes | yes | yes |
 | atomos-escl | yes | yes | yes | yes |
 | atomos-scand | yes | yes | yes | yes |
+| atomos-portal | yes | yes | yes | yes |
 | atomos-wayland | yes | yes | yes | yes |
 | atomos-xtask | no -- its `main` hands its arguments to `atomos_ci::task`, held by `atomos-ci`'s tests | yes | no -- reads nothing itself; the driver's readers are held by `atomos-ci`'s property tests | no -- reads nothing itself; the driver's parsers have their targets |
 | atomos-yaml | yes | yes | yes | yes |

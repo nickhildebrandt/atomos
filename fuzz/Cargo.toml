@@ -128,7 +128,9 @@ atomos-network-pppoe = { path = "../crates/atomos-network-pppoe" }
 # (`judge_partial_answer`).
 atomos-oci = { path = "../crates/atomos-oci" }
 # The files a peer is judged by: a control group's processes, a pidfd's
-# information and logind's record of a person (`read_wake_request`).
+# information and logind's record of a person (`read_wake_request`); and
+# where a process runs in a person's service manager, read from its group
+# file (`read_portal_input`, decision 0227).
 atomos-peer = { path = "../crates/atomos-peer" }
 # PostgreSQL's protocol as the pooler reads it: a client's first packet
 # (`read_pgwire_startup`), a stream of messages (`read_pgwire_messages`),
@@ -138,6 +140,10 @@ atomos-pools = { path = "../crates/atomos-pools" }
 # The pooler's engine driven by its clients' and servers' bytes
 # (`drive_pooler_engine`).
 atomos-pooler = { path = "../crates/atomos-pooler" }
+# The portal front end's readers of the person's settings: GVariant, GVDB,
+# dconf's profile and the compiled schemas (`read_portal_input`, decision
+# 0227).
+atomos-portal = { path = "../crates/atomos-portal" }
 atomos-pppoe = { path = "../crates/atomos-pppoe" }
 atomos-qemu = { path = "../crates/atomos-qemu" }
 # A replicated volume's generation, its fencing token
@@ -995,3 +1001,7 @@ path = "targets/read_result_id.rs"
 [[bin]]
 name = "match_text"
 path = "targets/match_text.rs"
+
+[[bin]]
+name = "read_portal_input"
+path = "targets/read_portal_input.rs"

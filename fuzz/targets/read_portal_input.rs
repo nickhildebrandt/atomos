@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What the portal front end reads (§7: every parser boundary, decision
+//! 0227), the first byte choosing:
+//!
+//! - `0`: the rest as a `GVariant` variant in either byte order, through
+//!   `gvariant::read`: a value read is of the D-Bus type its `GVariant`
+//!   type says, and is one D-Bus can send in a variant;
+//! - `1`: the rest as a GVDB file, through `gvdb::read`: every table it
+//!   names opens or is refused, every value's bytes lie in the file;
+//! - `2`: the rest as a dconf profile, through `dconf::Profile::read`: a
+//!   database read is one file's name;
+//! - `3`: the rest as compiled schemas, through `schemas::read`: a schema
+//!   read is one asked for, and every key's default is of the key's type;
+//! - `4`: the rest as a process's `/proc/<pid>/cgroup`, through
+//!   `atomos_peer::unit::read`: the slices read are slices, outermost
+//!   first, the unit below them a line of the text names, and a unit in
+//!   the apps' slice its app or refused, never the host, but a terminal's
+//!   shell;
+//! - `5`: the rest as a D-Bus message, through `request::read`: every
+//!   message read is a request or a refusal by one of the four errors'
+//!   names, and a method's request is the member the message names.
+//!
+//! The databases and the profile are the person's -- any app of theirs
+//! that writes dconf --, the schemas the image's, the group file the
+//! kernel's, whose path any process of the person's names in part, and the
+//! calls any client's on the person's bus.
+
+use atomos_dbus::marshalling::{self, Endianness};
+use atomos_dbus::message::Message;
+use atomos_dbus::value::Value;
+use atomos_peer::unit;
+use atomos_portal::dconf::{Profile, Source};
+use atomos_portal::request::{self, Request};
+use atomos_portal::settings::SCHEMAS;
+use atomos_portal::{gvariant, gvdb, schemas};
+
+/// The rest as a variant, in both byte orders.
+fn variant(rest: &[u8]) {
+    for order in [Endianness::Little, Endianness::Big] {
+        if let Ok((kind, value)) = gvariant::read(rest, order) {
+            assert_eq!(kind.dbus(), Some(value.type_of()), "a value of another type than its own");
+            let sent = Value::Variant(Box::new(value));
+            assert!(marshalling::encode(&[sent], order, 0).is_ok(), "a value D-Bus cannot send");
+        }
+    }
+}
+
+/// The rest as a GVDB file.
+fn database(rest: &[u8]) {
+    let Ok(table) = gvdb::read(rest) else {
+        return;
+    };
+    for name in table.values() {
+        if let Some(bytes) = table.value(name) {
+            assert!(bytes.len() <= rest.len(), "a value longer than the file");
+        }
+    }
+    let tables: Vec<String> = table.tables().map(str::to_owned).collect();
+    for name in tables {
+        if let Some(Ok(inner)) = table.table(&name) {
+            assert_eq!(inner.endianness(), table.endianness(), "a table of another byte order");
+        }
+    }
+}
+
+/// The rest as a profile.
+fn profile(rest: &[u8]) {
+    let Ok(text) = std::str::from_utf8(rest) else {
+        return;
+    };
+    if let Ok(profile) = Profile::read(text) {
+        for source in profile.sources {
+            let (Source::User(name) | Source::System(name)) = source;
+            assert!(!name.is_empty() && !name.contains('/') && name != "." && name != "..", "no file's name");
+        }
+    }
+}
+
+/// The rest as compiled schemas.
+fn compiled(rest: &[u8]) {
+    if let Ok(read) = schemas::read(rest, &SCHEMAS) {
+        for schema in read {
+            assert!(SCHEMAS.contains(&schema.id.as_str()), "a schema not asked for");
+            for key in schema.keys.values() {
+                assert_eq!(key.kind.dbus(), Some(key.default.type_of()), "a default of another type");
+            }
+        }
+    }
+}
+
+/// The rest as a process's group file.
+fn group(rest: &[u8]) {
+    let Ok(text) = std::str::from_utf8(rest) else {
+        return;
+    };
+    if let Ok(Some(placement)) = unit::read(text, 1000) {
+        assert!(
+            placement.slices.iter().all(|slice| slice.rsplit_once('.').is_some_and(|(_, kind)| kind == "slice")),
+            "a slice that is none"
+        );
+        assert!(!placement.unit.is_empty() && text.contains(&placement.unit), "a unit the text does not name");
+        // Fail closed: what runs in the apps' slice is its app or refused,
+        // but a terminal's shell, which is the host.
+        if placement.slices.first().is_some_and(|slice| slice == unit::APP_SLICE)
+            && !unit::is_terminal(&placement.unit)
+        {
+            assert!(!matches!(placement.app(), Ok(None)), "a unit of the apps' slice taken for the host");
+        }
+    }
+}
+
+/// The rest as a call on the bus.
+fn call(rest: &[u8]) {
+    let Ok(message) = Message::read(rest) else {
+        return;
+    };
+    let member = message.member().map(ToString::to_string).unwrap_or_default();
+    match request::read(&message) {
+        Request::Refused(name, _) => assert!(
+            [request::UNKNOWN_OBJECT, request::UNKNOWN_INTERFACE, request::UNKNOWN_METHOD, request::INVALID_ARGS]
+                .contains(&name),
+            "a refusal by another name: {name}"
+        ),
+        Request::Introspect => assert_eq!(member, "Introspect"),
+        Request::Get { .. } => assert_eq!(member, "Get"),
+        Request::GetAll { .. } => assert_eq!(member, "GetAll"),
+        Request::Set => assert_eq!(member, "Set"),
+        Request::ReadAll { .. } => assert_eq!(member, "ReadAll"),
+        Request::ReadOne { old, .. } => assert_eq!(member, if old { "Read" } else { "ReadOne" }),
+        Request::TrashFile { .. } => assert_eq!(member, "TrashFile"),
+    }
+}
+
+/// One run.
+fn exercise(data: &[u8]) {
+    let Some((&selector, rest)) = data.split_first() else {
+        return;
+    };
+    match selector % 6 {
+        0 => variant(rest),
+        1 => database(rest),
+        2 => profile(rest),
+        3 => compiled(rest),
+        4 => group(rest),
+        _ => call(rest),
+    }
+}
+
+/// Under AFL -- `cargo afl build` sets this -- the loop is AFL's.
+#[cfg(fuzzing)]
+fn main() {
+    afl::fuzz!(|data: &[u8]| {
+        exercise(data);
+    });
+}
+
+/// Without it, one input from stdin: how a crash gets reproduced.
+#[cfg(not(fuzzing))]
+fn main() {
+    use std::io::Read as _;
+    let mut data = Vec::new();
+    if std::io::stdin().read_to_end(&mut data).is_err() {
+        eprintln!("read_portal_input: could not read the input from stdin");
+        std::process::exit(3);
+    }
+    exercise(&data);
+}

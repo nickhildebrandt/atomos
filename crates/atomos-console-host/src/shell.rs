@@ -50,10 +50,6 @@ use crate::manager;
 /// absolute path.
 pub const FALLBACK_SHELL: &str = "/bin/sh";
 
-/// What a shell's unit's name starts with; 32 hexadecimal digits and
-/// `.service` follow.
-pub const UNIT_PREFIX: &str = "app-atomos-console-shell-";
-
 /// The terminal type the shell is told.
 pub const TERM: &str = "xterm-256color";
 
@@ -146,23 +142,16 @@ impl Request {
     }
 }
 
-/// The name of a shell's unit, from 16 random bytes.
+/// The name of a shell's unit, from 16 random bytes: the name
+/// `atomos_peer::unit::is_terminal` holds a terminal's shell's to, which
+/// the portal takes for the host (decision 0227).
 #[must_use]
 pub fn unit_name(random: [u8; 16]) -> String {
-    format!("{UNIT_PREFIX}{}.service", hex::encode(random))
-}
-
-/// Whether `name` is a shell's unit's: the one name [`unit_name`] makes.
-#[must_use]
-pub fn is_shell_unit(name: &str) -> bool {
-    name.strip_prefix(UNIT_PREFIX)
-        .and_then(|rest| rest.strip_suffix(".service"))
-        .is_some_and(|digits| {
-            digits.len() == 32
-                && digits
-                    .bytes()
-                    .all(|digit| matches!(digit, b'0'..=b'9' | b'a'..=b'f'))
-        })
+    format!(
+        "{}{}.service",
+        atomos_peer::unit::TERMINAL_PREFIX,
+        hex::encode(random)
+    )
 }
 
 /// The person's shell, `shell` (`$SHELL`) where it is an absolute path,

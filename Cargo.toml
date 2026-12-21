@@ -114,6 +114,7 @@ members = [
     "crates/atomos-matching",
     "crates/atomos-search",
     "crates/atomos-search-feed",
+    "crates/atomos-portal",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built by the fuzz stage.

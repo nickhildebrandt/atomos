@@ -2035,6 +2035,12 @@ check_dependency_direction() {
         # its offset, a journal line and what it says to --version, and the
         # judgment of a caller by its pidfd; nothing from the build side.
         "atomos-location: atomos-cryptography atomos-https atomos-journal atomos-peer atomos-syscall atomos-varlink atomos-version atomos-error atomos-syscall-process"
+        # The portal front end (decision 0227): the session's bus it serves
+        # on, the unit a caller runs in read by its pidfd, the kernel's
+        # descriptors a file is trashed by, the journal and the version
+        # every program has, and an error said whole -- nothing from the
+        # build side, no GLib.
+        "atomos-portal: atomos-dbus atomos-error atomos-journal atomos-peer atomos-syscall atomos-syscall-process atomos-version"
         # The one entry to the workspace's own tasks, `cargo xtask`
         # (decision 0200): the CI's driver and nothing else. Nothing
         # depends on it.
@@ -2302,11 +2308,13 @@ check_dependency_direction() {
         # project; the host's service, which starts the person's shell
         # outside the app's sandbox, on the model, the D-Bus client of the
         # programs without GLib (decision 0150), the journal and the
-        # kernel's interface, which opens the pseudo-terminal; and the
+        # kernel's interface, which opens the pseudo-terminal, and the name
+        # of a shell's unit, defined in atomos-peer beside the reader the
+        # portal tells a terminal's shell by (decision 0227); and the
         # program on the model and the kit -- never on the service, which
         # it reaches over the session bus.
         "atomos-console-model:"
-        "atomos-console-host: atomos-console-model atomos-dbus atomos-error atomos-journal atomos-syscall atomos-syscall-process"
+        "atomos-console-host: atomos-console-model atomos-dbus atomos-error atomos-journal atomos-peer atomos-syscall atomos-syscall-process"
         "atomos-console: atomos-console-model atomos-desktop-kit atomos-error atomos-gettext atomos-journal atomos-syscall atomos-version"
         # The Camera: the model on the desktop's message type alone, the
         # program GPL as it ports GNOME Camera, on the desktop kit.
@@ -6429,7 +6437,7 @@ check_one_way_of_speaking() {
     # and a helper's one line, that it could not confine itself and ends
     # (decision 0139), in the one file that lays its layers -- a helper
     # links no GTK, so not the kit's.
-    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|login|pools|update|feeds|ingress|network-manager|node|wake|clocks-alarms|location|power|scand|console-host|search-feed)/|^crates/atomos-desktop-kit/src/journal\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
+    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|login|pools|update|feeds|ingress|network-manager|node|wake|clocks-alarms|location|power|scand|console-host|search-feed|portal)/|^crates/atomos-desktop-kit/src/journal\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
     # The compositor is a program inside an image too, which the unit that
     # runs it reads; its journal lines are written in one file, as the kit's.
     exempt="$exempt|^crates/atomos-compositor/src/journal\\.rs\$"
@@ -10499,6 +10507,10 @@ oracle_groups() {
         # The central search's feed interface description, as systemd's
         # own Varlink tooling reads it (decision 0205).
         "atomos-search-feed:varlinkctl:systemd_s_varlinkctl_"
+        # GSettings itself over GLib's dconf back end, which every key the
+        # portal reads from a person's dconf database is held to (decision
+        # 0227).
+        "atomos-portal:/usr/bin/gsettings"
         # The archive's signature, checked here and by the two verifiers that
         # check it elsewhere: sqv, which apt runs, and gpgv (Q-083).
         "atomos-engine:sqv gpgv:every_verdict_is_the_one_sqv_and_gpgv_give"

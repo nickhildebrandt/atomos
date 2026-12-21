@@ -1038,19 +1038,17 @@ mod tests {
         assert!(child.wait().expect("its status").success());
     }
 
-    /// The child's part: end with the status its variable says.
+    /// Started by itself as its own child, the test ends with the status
+    /// its variable says; as itself, it starts that child and holds it --
+    /// one test, which asserts every time it runs alone.
     #[test]
-    fn a_started_child_ends_with_the_status_its_variable_says() {
+    fn a_test_started_alone_is_handed_back_unwaited_with_its_variable() {
         if let Some(status) = std::env::var_os(CHILD) {
             let status = status.to_str().and_then(|status| status.parse().ok());
             std::process::exit(status.expect("a status"));
         }
-    }
-
-    #[test]
-    fn a_test_started_alone_is_handed_back_unwaited_with_its_variable() {
         let mut child = test_started(
-            "run::tests::a_started_child_ends_with_the_status_its_variable_says",
+            "run::tests::a_test_started_alone_is_handed_back_unwaited_with_its_variable",
             CHILD,
             "7",
         )

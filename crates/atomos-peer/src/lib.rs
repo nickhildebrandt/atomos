@@ -51,6 +51,7 @@ pub mod fdinfo;
 pub mod logind;
 pub mod members;
 pub mod session;
+pub mod unit;
 
 use std::os::fd::{AsFd, AsRawFd as _};
 use std::path::{Path, PathBuf};
@@ -195,6 +196,9 @@ pub enum Refusal {
     /// The process ended while it was judged.
     #[error("the process that connected ended while it was judged")]
     Gone,
+    /// The process's control group does not read.
+    #[error("the control group of the process that connected does not read")]
+    Unplaced(#[source] unit::Error),
 }
 
 /// The control group of `unit` of user `uid`'s manager.

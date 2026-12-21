@@ -7,12 +7,13 @@ use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 
 use atomos_console_host::shell::{
-    FALLBACK_SHELL, Invalid, Request, arguments, is_shell_unit, login_shell, start_unit, unit_name,
+    FALLBACK_SHELL, Invalid, Request, arguments, login_shell, start_unit, unit_name,
 };
 use atomos_console_model::interface;
 use atomos_dbus::message::Message;
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
+use atomos_peer::unit::is_terminal;
 use proptest::prelude::*;
 
 fn options(entries: Vec<(&str, Value)>) -> Value {
@@ -116,17 +117,17 @@ fn a_unit_s_name_is_the_one_the_service_makes() {
         name,
         format!("app-atomos-console-shell-{}.service", "ab".repeat(16))
     );
-    assert!(is_shell_unit(&name));
-    assert!(!is_shell_unit("app-atomos-console-shell-AB.service"));
-    assert!(!is_shell_unit(&format!(
+    assert!(is_terminal(&name));
+    assert!(!is_terminal("app-atomos-console-shell-AB.service"));
+    assert!(!is_terminal(&format!(
         "app-atomos-console-shell-{}.service",
         "AB".repeat(16)
     )));
-    assert!(!is_shell_unit(&format!(
+    assert!(!is_terminal(&format!(
         "app-atomos-console-shell-{}.scope",
         "ab".repeat(16)
     )));
-    assert!(!is_shell_unit("sshd.service"));
+    assert!(!is_terminal("sshd.service"));
 }
 
 #[test]
@@ -221,7 +222,7 @@ proptest! {
     /// of that form is.
     #[test]
     fn every_name_made_is_a_shell_unit_s(random in any::<[u8; 16]>()) {
-        prop_assert!(is_shell_unit(&unit_name(random)));
+        prop_assert!(is_terminal(&unit_name(random)));
     }
 }
 

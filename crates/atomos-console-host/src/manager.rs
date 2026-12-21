@@ -267,7 +267,7 @@ pub fn shells(connection: &mut Connection) -> Result<Vec<String>, Error> {
     let states = Array::new(Type::String, Vec::new())?;
     let patterns = Array::new(
         Type::String,
-        vec![format!("{}*", crate::shell::UNIT_PREFIX).into()],
+        vec![format!("{}*", atomos_peer::unit::TERMINAL_PREFIX).into()],
     )?;
     let answer = connection.call(
         &call(
@@ -285,7 +285,7 @@ pub fn shells(connection: &mut Connection) -> Result<Vec<String>, Error> {
         .items()
         .iter()
         .filter_map(|unit| unit.fields()?.first()?.string())
-        .filter(|name| crate::shell::is_shell_unit(name))
+        .filter(|name| atomos_peer::unit::is_terminal(name))
         .map(str::to_owned)
         .collect())
 }
