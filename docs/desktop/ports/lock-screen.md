@@ -1,0 +1,208 @@
+# Porting gnome-shell's lock screen
+
+The porting specification of the atomos Desktop's lock screen
+([the playbook](../porting.md), step 0.2; roadmap M22.11, its integration M22.109): the map of
+upstream's files to Rust modules, every behaviour with its upstream line,
+what is dropped, and the list of upstream's weaknesses the port fixes
+(**F**) or leaves to a product decision (**D**). It was written from
+gnome-shell 48.7 as Debian 13 ships it (`libshell-16.so`'s resources:
+`js/ui/screenShield.js`, `js/ui/unlockDialog.js`, `js/gdm/authPrompt.js`,
+`js/gdm/util.js`, the theme's `gnome-shell-dark.css`) and checked
+against gnome-shell's `main` branch of 2026-12-21 (section 6), from the
+desktop-quality research's security strand (SE-20 to SE-24, the lock
+tests L1 to L15) and from the protocol `ext-session-lock-v1`. Where the
+port departs from this plan, the crates' own documentation is right and
+this page is the record of what was planned.
+
+**What exists.** The first slice built the compositor's side of logind
+(`logind.rs`: the lock, the unlock and sleep read, the inhibitor, the
+hint) and the policy of when to lock and unlock (`screen_lock`). Every
+other part named below -- the session lock of M22.5 (`desktop::lock`),
+the session acting on the policy, the lock screen
+(`atomos-shell-model::lock`, `atomos-shell`'s `lock_screen`, `login` and
+`session_lock`) and their tests -- comes with the integration, roadmap
+M22.109, and is not yet in the repository.
+
+## 1. Architecture
+
+gnome-shell draws its lock screen in the compositor's own process, as a
+St actor tree over every window. The atomos Desktop splits it in three, by
+what each part may know and do:
+
+| Part | Where | What it does |
+|---|---|---|
+| The lock itself | `atomos-compositor`: `desktop::lock` (the protocol, M22.5; to come) and `screen_lock` (when, and what logind is told) | engages at once on logind's `Lock`, before sleep and on Super+L; draws nothing of the session and gives it no input while locked; tells logind `LockedHint`; holds the sleep inhibitor until a lock frame flipped |
+| The lock screen | `atomos-shell lock`, a shell component (`atomos-shell-model::lock`, `atomos-shell`'s `lock_screen`; with M22.109) | the clock, the prompt, the conversation with the login daemon; unlocks through `ext_session_lock_v1` once the daemon said yes |
+| The password's check | `atomos-login`, the login daemon (M22.16) | PAM, the lockout; answers only the leader of the person's desktop session -- the compositor, judged by its pidfd -- which connects and hands the connected socket to the lock screen it starts, as it hands its Wayland socket (SE-17); a lock screen that connects itself is closed unanswered |
+
+The lock screen knows nothing of the desktop: its role is to see the
+session lock alone, not the shell's private protocol (the shell's access
+rules, M22.5), so a lock screen that is compromised learns no window
+title.
+
+The person's idle policy -- dim, blank, lock after `idle-delay` -- is the
+settings daemon's (roadmap M22.19), which locks through logind's `Lock`
+as gnome-settings-daemon and gnome-session do for gnome-shell; how it
+learns that the person is idle (`ext-idle-notify-v1`, served by the
+compositor) is the settings daemon's row to say (M22.19).
+
+## 2. File -> Rust map
+
+| Upstream (48.7) | Content | Rust target | Notes |
+|---|---|---|---|
+| `js/ui/screenShield.js` `_prepareForSleep`, `_syncInhibitor`, `_setLocked`, `Lock`/`Unlock` signals (lines 104-260) | lock before sleep; the `delay` inhibitor while the session is in front and not shown locked; `SetLockedHint` | compositor `logind.rs` (`Change::Lock`, `Change::Unlock`, `Change::Sleep`, `inhibit_sleep`, `set_locked_hint`), `screen_lock.rs` | F1, F2, F3 |
+| `screenShield.js` `lock()`, `_lockScreenShown`, curtain and lightbox | the shield raised over the session, animated | compositor `desktop::lock` (the solid colour at once), the lock screen's window | F3 |
+| `screenShield.js` `_onStatusChanged`, `STANDARD_FADE_TIME` | the idle fade and the lock after `lock-delay` | settings daemon (M22.19) | not here |
+| `js/ui/unlockDialog.js` `Clock` (328-400) | time (`GnomeWallClock`, time only), date `%A %B %-d`, the hint after `HINT_TIMEOUT` (4 s) | model `lock.rs` (`HINT`), `atomos-shell`'s `lock_screen` | the time by `atomos-shell-model::clock` |
+| `unlockDialog.js` `UnlockDialog` (486-929) | clock and prompt pages, a key or click shows the prompt (`vfunc_key_press_event`, the tap action), Escape and `IDLE_TIMEOUT` (2 min) back to the clock, `CROSSFADE_TIME` 300 ms | model `lock.rs` (`Page`, `PROMPT_IDLE`), `lock_screen` (a `GtkStack` crossfade of 300 ms) | |
+| `js/gdm/authPrompt.js` (unlock mode) | the user widget, the password entry with the cancel button and the spinner, the caps-lock warning, the message line, the wiggle on failure, the preemptive answer | model `lock.rs` (`Effect`, `Notice`), `lock_screen` | F4, F5 |
+| `js/gdm/util.js` `ShellUserVerifier` | GDM's reauthentication channel; `allowed-failures` (3); "Authentication error" | the login daemon over `io.atomos.Login`; model `ALLOWED_FAILURES` | |
+| `gnome-shell-dark.css`: `.unlock-dialog-clock*`, `.login-dialog-prompt-entry`, `.user-widget`, `.caps-lock-warning-label`, `.login-dialog-message` | sizes, weights, colours | `atomos-shell`'s `data/style.css` | |
+
+## 3. Behaviour
+
+- **Locking.** The compositor engages the lock itself, from the next
+  frame on: nothing of the session is drawn, no client of it gets input,
+  every grab ends; of the compositor's own key bindings only the
+  virtual-terminal switch works. Whether the settings daemon's media,
+  brightness and power keys work while locked, as in gnome-shell's
+  `LOCK_SCREEN` action mode, is decided where they are bound (M22.19). It then starts
+  the lock screen, which takes the lock (`ext_session_lock_v1.lock`) and
+  shows its window over every output.
+- **The clock** shows the time, large, and the date; after 4 s without
+  input the hint "Click or press a key to unlock" fades in.
+- **An unlock takes two steps.** The lock screen's yes first asks logind
+  for the sleep inhibitor; the session is drawn again only once it is
+  held. A sleep that begins after the unlock then waits for the lock to
+  be shown again.
+- **A sleep under way.** An unlock after logind's `PrepareForSleep(true)`
+  and before its `false` is undone at once: the lock stays engaged and
+  the lock screen is started again. logind refuses the inhibitor once the
+  sleep runs (`OperationInProgress`), which undoes an unlock that came as
+  the sleep began, before `PrepareForSleep(true)` was read. An inhibitor
+  refused for any other reason is logind's policy, which no retry
+  changes: the unlock goes ahead without it. gnome-shell (`main`) cancels
+  the conversation on `PrepareForSleep(true)`; the lock screen does the
+  same.
+- **The prompt.** A key or a click turns to the prompt: the person's
+  picture and name, PAM's question ("Password"), the entry. The key that
+  turned it is typed into the entry. Enter sends the answer; the spinner
+  turns until the daemon answers. Escape, or two minutes without input,
+  turns back to the clock and cancels.
+- **A wrong answer** empties the entry, shakes it and says "Sorry,
+  password authentication didn't work. Please try again." (GDM's words,
+  with GDM's translations), or the PAM module's own error. After three in a row the clock shows again.
+- **A lockout** of the login daemon (four failures an hour, machine-wide,
+  M6.27) says when the next try is taken, and takes none before.
+- **A crash.** A crash of the lock screen leaves the lock (F6); a crash
+  of the compositor ends the session unless it restarts into the locked
+  state (R22.39), which is what gnome-shell's `lockIfWasLocked` does
+  after a crash of the shell.
+- **No password.** A person whose PAM stack asks nothing (upstream's
+  password mode `NONE`, which gnome-shell shields without locking) is
+  authenticated by the daemon's first answer: the first key unlocks.
+- **Unlocking.** Only the daemon's word that the person is authenticated,
+  for the conversation under way, unlocks; the lock screen then calls
+  `unlock_and_destroy` and ends.
+
+## 4. Improvements
+
+| # | Kind | Upstream | Here |
+|---|---|---|---|
+| F1 | fix | the sleep inhibitor goes when the shield's fade ends in the scene (`_setActive`, after `_lockScreenShown`), not when a frame without the session is on the screen, so a machine may sleep, and wake, showing the session (CVE-2016-1000002's class); `LockedHint` is set at once in `lock()` (`_setLocked`), before any frame of the lock is drawn: a false "locked" | both wait for the page flip of a frame drawn since the lock engaged on every lit output, or for nothing when no output is lit (SE-20, SE-22) |
+| F2 | fix | logind's `Unlock` unlocks the screen (`screenShield.js:149`); logind lets every process of the session's person call `UnlockSession` without polkit, so any of them unlocks without the password | said and refused; only the lock screen unlocks, after the daemon's yes (R22.36) |
+| F3 | fix | the lock is raised by the shell's JavaScript, whose garbage collector pauses for up to 200 ms; a sleep waits for it; 48.7 does not lock at all when an app holds a grab ("Unable to lock", dropped in `main`) | the compositor engages the lock itself; a sleep waits for one frame, not for a program to start (R22.48: 200 ms) |
+| F4 | fix | the entry keeps its text across some turns of the conversation | emptied on every turn: a failure, a second question, a turn to the clock, an unlock (SE-24) |
+| F5 | fix | a verdict that arrives after a cancel is taken | let go: each reply belongs to the conversation it was asked in |
+| F6 | fix | a crash of the shell is a crash of the session | a crash of the lock screen leaves the session locked on the solid colour; it is started again with the shell's backoff (R22.38), and after its budget the next key or click starts it afresh (SE-21) |
+| F7 | fix | `lock()` empties the clipboard and the primary selection, so that nothing is pasted into the entry and shown by its peek: the person's clipboard is lost | the compositor offers the lock screen no selection while locked, and the person's clipboard is kept for after the unlock; the compositor keeps no copy (R22.37). This departs from R22.36's wording, "an empty clipboard", and keeps its purpose: nothing the lock shows can read the clipboard, and nothing is lost ([decision 0231](../../decisions/0231-the-lock-screen-gets-no-selection.md), the coordinator, 2026-12-21; built with M22.109) |
+| F8 | fix | an unlock while the machine goes to sleep is taken (48.7); `main` cancels the conversation on `PrepareForSleep(true)`, but a yes already on its way still unlocks, and an unlock as the sleep begins draws the session with no inhibitor | the unlock waits for a held inhibitor; one refused as the sleep runs, or an unlock after `PrepareForSleep(true)`, keeps the lock and starts the lock screen again (`screen_lock`, `Cause::Asleep`) |
+| D1 | decided | notifications with their titles (`details-in-lock-screen`) | app and count alone (Q-616, DQ-15); shown once the notification daemon is on `develop` (roadmap M22.11, after its integration M22.109) |
+| D2 | left | the "Log in as another user" button | not shown: one person per machine until the greeter's switch (M22.17) |
+| D3 | left | the blurred, dimmed wallpaper | the desktop's background colour, dimmed as upstream dims (0.65), until the shell draws a wallpaper |
+| D4 | left | MPRIS media controls on the lock screen (`main`) | not shown |
+| D5 | left | "Swipe up to unlock" and the swipe | a tap turns to the prompt; the swipe follows with the touch gestures |
+| D6 | decided | the settings `lock-enabled` (`org.gnome.desktop.screensaver`) and `disable-lock-screen` (`org.gnome.desktop.lockdown`) switch the lock off | the lock before sleep is always on, best by default; kiosk mode (M22.15) has no lock (the coordinator, 2026-12-21) |
+
+## 5. Tests
+
+| Test (research) | What | Where |
+|---|---|---|
+| L1 | lock client death: still locked, solid colour, `LockedHint` true | compositor lock tests (`tests/lock.rs`) |
+| L4 | input reaches only the lock screen | compositor lock tests |
+| L5 | only the virtual-terminal switch of the compositor's keys | compositor lock tests |
+| L7 | `PrepareForSleep(true)`: the inhibitor closes only after a flipped lock frame; `LockedHint` the same | compositor `screen_lock` property test; session tests with the fake logind |
+| L9 | the entry empty after every turn | model property test |
+| L11 | the daemon unavailable, a hang, a wrong kind of reply: stays locked | model tests; login daemon tests (M22.16) |
+| L12 | `loginctl lock-session` locks; never a false "locked" | session tests with the fake logind |
+| L2, L3, L6, L8, L10, L13 to L15 | compositor restart, hotplug, capture, notifications, exhaustion, USB | roadmap M22.11, after its integration (M22.109) |
+
+The tests of the first slice, in the repository, and how many rows each
+has:
+
+| Test | Rows | What |
+|---|---|---|
+| compositor `screen_lock` unit tests | 12 | the start, the front, a lock, sleep, an early unlock, a refused inhibitor, an unlock during sleep, an unlock as a sleep begins unread, a sleep refused to an unlocked session, a lock or a sleep while an unlock waits, an inhibitor held once no longer wanted, the causes |
+| compositor `screen_lock` property test | 1 (256 cases of up to 64 steps, logind answering each inhibitor at random) | the hint follows the shown lock; an unlock only with an inhibitor held, away from the front or past logind's policy, never during sleep; locked while a sleep runs; the inhibitor held exactly while wanted |
+| compositor `tests/logind.rs` | 4 new of 17 | a lock, an unlock and sleep read from logind alone (forgeries by name turned down); the inhibitor a descriptor; an inhibitor refused as a sleep runs; `SetLockedHint` told, refusals said |
+
+The tests of the integration (M22.109), with the code they test:
+
+| Test | Rows | What |
+|---|---|---|
+| model `lock` unit tests | 9 | the clock and its hint; the prompt and a right answer; a wrong answer, and the third; Escape and the idle return; a stale verdict; an answer typed before the question; a second question and none; a lockout; a reply failed closed |
+| model `lock` property test | 1 | only the daemon unlocks, and every turn empties the entry |
+| shell `login` unit tests | 5 | the requests' wire form; a step read, and one of another shape; the daemon's errors; a connection closed unanswered, and the next one |
+| compositor lock tests | L1, L4, L5, L7, L12 | as above |
+
+## 6. Settings schema and command line
+
+gnome-shell reads five keys for the lock; the port reads none of them
+itself:
+
+| Key | Upstream | Here |
+|---|---|---|
+| `org.gnome.desktop.screensaver lock-enabled` | lock before sleep and after idle | always on (D6) |
+| `org.gnome.desktop.screensaver lock-delay` | the grace after the idle blank | the settings daemon's (M22.19) |
+| `org.gnome.desktop.lockdown disable-lock-screen` | no lock at all | always on (D6) |
+| `org.gnome.desktop.screensaver user-switch-enabled` | the switch-user button | no button (D2) |
+| `org.gnome.desktop.notifications show-in-lock-screen` | notifications on the lock screen | D1 |
+
+There is no command line: the compositor starts the lock screen as
+`/usr/lib/atomos/atomos-shell lock`, the shell's program with its role
+as the one argument (Q-641), and nobody else may.
+
+## 7. Translations
+
+The lock screen's messages are in the shell's domain, `atomos-shell`,
+taken from gnome-shell's catalogues and, for the failure, from GDM's:
+
+| Message | Taken from |
+|---|---|
+| "Click or press a key to unlock", "Unlock Window", "Cancel", "Password", "Authentication error", the date `%A %B %-d` | `gnome-shell.mo` |
+| "Sorry, password authentication didn't work. Please try again." | `gdm.mo` |
+| "Too many failed attempts. Try again in %d minute(s)." | atomos's own (the login daemon's lockout, M6.27): untranslated, to be listed in the shell's `untranslated.tsv` with M22.109 |
+
+Of gnome-shell's 91 languages, 53 have all seven taken messages, 38
+part of them (measured 2026-12-21 from Debian 13's catalogues with
+`msgunfmt`); the shell's translation test is to list the gaps. Nothing is
+dropped with what the port leaves out: the switch-user, MPRIS, swipe and
+parental-controls messages are simply not taken.
+
+## 8. Upstream's `main`
+
+gnome-shell's `main` branch of 2026-12-21 against 48.7, as far as the
+lock is concerned:
+
+- `_setLocked` reads the inhibitor again, and `_syncInhibitor` counts a
+  shown lock screen as ready: the inhibitor still follows the scene, not
+  the screen (F1).
+- `_prepareForSleep(true)` cancels the unlock dialog (F8); an idle lock
+  is not started while a sleep is prepared.
+- `lock()` no longer gives up when it cannot grab ("Unable to lock"), as
+  here (F3).
+- The lock screen shows MPRIS players (D4) and escapes notification
+  titles' markup (with D1).
+- The prompt gains a menu of unlock methods, web login and a parental
+  controls shield (malcontent's timer): not ported; the login daemon
+  decides how a person authenticates.

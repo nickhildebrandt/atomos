@@ -25,6 +25,7 @@ pub mod journal;
 pub mod kms;
 pub mod logind;
 pub mod paint;
+pub mod screen_lock;
 pub mod session;
 pub mod time;
 pub mod timing;
