@@ -794,7 +794,7 @@ msgid "Configured world clocks"
 msgstr "Orlois mondiai configurâts"
 
 msgid "List of world clocks to show."
-msgstr ""
+msgstr "Liste di orlois mondiâi di mostrâ."
 
 msgid "Panel state"
 msgstr "Stât dal panel"

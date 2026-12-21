@@ -800,7 +800,7 @@ msgid "Configured world clocks"
 msgstr "Relógios mundiais configurados"
 
 msgid "List of world clocks to show."
-msgstr ""
+msgstr "Lista de relógios mundiais a mostrar."
 
 msgid "Panel state"
 msgstr "Estado do painel"

@@ -804,7 +804,7 @@ msgid "Configured world clocks"
 msgstr "Podešeni svjetski satovi"
 
 msgid "List of world clocks to show."
-msgstr ""
+msgstr "Popis svjetskih satova za prikaz."
 
 msgid "Panel state"
 msgstr "Stanje panela"

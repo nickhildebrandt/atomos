@@ -800,7 +800,7 @@ msgid "Configured world clocks"
 msgstr "Настроени часовници"
 
 msgid "List of world clocks to show."
-msgstr ""
+msgstr "Списък с показваните часовници."
 
 msgid "Panel state"
 msgstr "Състояние на панела"

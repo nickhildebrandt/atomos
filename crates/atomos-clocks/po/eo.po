@@ -801,7 +801,7 @@ msgid "Configured world clocks"
 msgstr "Agorditaj mondaj horloĝoj"
 
 msgid "List of world clocks to show."
-msgstr ""
+msgstr "Listo de mondaj horloĝoj por montri."
 
 msgid "Panel state"
 msgstr "Panela stato"

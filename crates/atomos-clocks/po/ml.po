@@ -794,7 +794,7 @@ msgid "Configured world clocks"
 msgstr "ക്രമീകരിച്ച ലോകത്തെ മറ്റു സ്ഥലങ്ങളിലെ ക്ലോക്കുകൾ"
 
 msgid "List of world clocks to show."
-msgstr ""
+msgstr "ലോകത്തെ കാണിക്കേണ്ട മറ്റു സ്ഥലങ്ങളിലെ ക്ലോക്കുകളുടെ പട്ടിക."
 
 msgid "Panel state"
 msgstr "പാളിയുടെ അവസ്ഥ"

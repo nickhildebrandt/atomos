@@ -801,7 +801,7 @@ msgid "Configured world clocks"
 msgstr "ᱡᱮᱜᱮᱫ ᱨᱮᱭᱟᱜ ᱜᱷᱟᱹᱰᱤᱠᱚ ᱥᱟᱹᱛ ᱟᱠᱟᱱᱟ ᱾"
 
 msgid "List of world clocks to show."
-msgstr ""
+msgstr "ᱩᱫᱩᱜ ᱞᱟᱹᱜᱤᱫ ᱡᱮᱜᱮᱫ ᱨᱮᱭᱟᱜ ᱜᱷᱟᱹᱲᱤ ᱨᱮᱭᱟᱜ ᱛᱟᱹᱞᱤᱠᱟ ᱾"
 
 msgid "Panel state"
 msgstr "ᱯᱮᱱᱟᱞ ᱨᱮᱭᱟᱜ ᱫᱚᱥᱟ"

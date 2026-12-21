@@ -808,7 +808,7 @@ msgid "Configured world clocks"
 msgstr "Uaireadairean an t-saoghail air an rèiteachadh"
 
 msgid "List of world clocks to show."
-msgstr ""
+msgstr "Liosta de uaireadairean an t-saoghail ri an sealltainn."
 
 msgid "Panel state"
 msgstr "Staid a’ phanail"

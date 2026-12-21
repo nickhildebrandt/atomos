@@ -787,7 +787,7 @@ msgid "Configured world clocks"
 msgstr "Đồng hồ thế giới đã cấu hình"
 
 msgid "List of world clocks to show."
-msgstr ""
+msgstr "Danh sách đồng hồ thế giới cần hiện."
 
 msgid "Panel state"
 msgstr "Trạng thái bảng"

@@ -269,11 +269,12 @@ Upstream has none. The port's:
   licence names, the help's toasts -- are this domain's too (R9.4).
   `_Keyboard Shortcuts`, `_Help` and `translator-credits` keep upstream's
   translations; the rest are listed in `po/untranslated.tsv`.
-- Which languages ship is the owner's (the playbook, step 6.3); the
-  numbers are in the report of the block. No language is complete today:
-  upstream's catalogues do not translate the schema's descriptions of
-  `world-clocks`, `alarms` and `timers`, which `untranslated.tsv` does not
-  list, so `LINGUAS` names none.
+- 39 of the 83 languages are complete and ship. The schema's description
+  of `world-clocks`, "List of world clocks to show.", is 51.0's own message,
+  and 51.0's catalogues translate it in 79 languages. The port's catalogues
+  had left it untranslated, the one schema description written over several
+  lines, and so had kept every language out of `LINGUAS` from the port
+  until the fix of 2026-12-21, which took the 79 translations over.
 
 ## 8. Dropped, and why
 

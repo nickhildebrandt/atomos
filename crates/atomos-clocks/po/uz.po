@@ -794,7 +794,7 @@ msgid "Configured world clocks"
 msgstr "Sozlangan dunyo soatlari"
 
 msgid "List of world clocks to show."
-msgstr ""
+msgstr "Ko'rsatish uchun dunyo soatlari ro'yxati."
 
 msgid "Panel state"
 msgstr "Panel holati"

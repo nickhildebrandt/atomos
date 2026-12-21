@@ -812,7 +812,7 @@ msgid "Configured world clocks"
 msgstr "Подешени светски сатови"
 
 msgid "List of world clocks to show."
-msgstr ""
+msgstr "Списак светских сатова за приказивање."
 
 msgid "Panel state"
 msgstr "Стање панела"

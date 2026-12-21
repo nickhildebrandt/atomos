@@ -2825,10 +2825,42 @@ as authors, a checkable format is the only way to keep the history legible.
   artefact has to be readable, importable or convertible. If a design choice is
   defensible only by resemblance to v1, it is not defensible.
 
-**Enforcement:** the `commit` stage validates the Conventional Commits format
-and fails on any AI-authorship trailer or mention. `.githooks/commit-msg` runs
-it before the commit exists; enable the hooks once with
-`git config core.hooksPath .githooks`.
+**A commit that takes languages out of an app's `po/LINGUAS` names them**,
+in a trailer of its message's closing trailer block, one per app, and says
+why in its body:
+
+    Languages-Dropped: atomos-calculator ab af am
+
+A trailer, not prose: a language's code is often an English word ("it",
+"is", "as"). It names exactly what the commit drops, nothing more; an app
+removed whole, its crate with it, drops nothing. Blessing the translations
+after a new message empties `LINGUAS` of every language that does not
+translate it, unless `po/untranslated.tsv` lists it (the desktop's
+rulebook, R9.5); three apps once stopped shipping any language that way,
+their commit silent about it.
+
+**Enforcement:** the `commit` stage validates the Conventional Commits format,
+fails on any AI-authorship trailer or mention, and fails a commit that
+drops languages its message does not name (`check_dropped_languages`, with
+its breakers). A trailer that names no crate fails, and so does a change
+git cannot read: the check never passes what it did not see. In every
+tier the stage judges the block's own commits, those since the base
+`affected` compares with (§10), in `check_block_commits`. On a branch,
+those are the commits since it parted from `develop`: a branch's run never
+judges a commit `develop` already has, which was judged when it landed. A
+clean checkout of `develop` judges its last commit, the one the run gates.
+A block not yet committed, its change staged, has no message: the stage
+judges the staged change against `HEAD` with an empty message, so a staged
+drop fails, and the failure names the exact trailer its commit is to
+carry. A `LINGUAS` changed in the tree and not staged fails there too: the
+index is what is judged and what will be committed.
+`ci/run-all.sh commit <file>` judges a draft message against the staged
+change, and `ci/run-all.sh commit <range>` every commit of a range.
+The hook judges the staged change against `HEAD`, and, since it cannot
+tell an amend from a new commit, lets a message pass that is exact against
+`HEAD`'s parent instead; the stage then judges the commit against its real
+parent. `.githooks/commit-msg` runs it before the commit exists; enable
+the hooks once with `git config core.hooksPath .githooks`.
 
 ## §10 CI and quality tooling
 

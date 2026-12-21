@@ -801,7 +801,7 @@ msgid "Configured world clocks"
 msgstr "Ρυθμισμένα παγκόσμια ρολόγια"
 
 msgid "List of world clocks to show."
-msgstr ""
+msgstr "Λίστα παγκόσμιων ρολογιών για εμφάνιση."
 
 msgid "Panel state"
 msgstr "Κατάσταση πίνακα"

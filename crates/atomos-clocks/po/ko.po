@@ -787,7 +787,7 @@ msgid "Configured world clocks"
 msgstr "설정한 세계 시계"
 
 msgid "List of world clocks to show."
-msgstr ""
+msgstr "보여줄 세계 시계의 목록입니다."
 
 msgid "Panel state"
 msgstr "패널 상태"

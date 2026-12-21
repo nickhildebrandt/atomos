@@ -472,9 +472,20 @@ Model-View-ViewModel.)*
   - A test fails a listed language that leaves any message untranslated or
     fuzzy, except those listed in `po/untranslated.tsv`. That list holds
     messages new in the port, which no upstream catalogue has, each with its
-    context and why. It only shrinks.
+    context and why. It grows only by messages new in the port, the
+    app's own or the kit's, and shrinks as catalogues translate them.
   - Upstream's identifiers are reused wherever their text fits, so that the
     list stays short.
+  - A message the kit adds is new in every app at once: the same change
+    lists it in the `untranslated.tsv` of each app whose catalogues do not
+    already translate it, or blessing empties that app's `LINGUAS`.
+  - A commit that takes a language out of `LINGUAS` names it in a
+    `Languages-Dropped` trailer, and the commit stage fails one that does
+    not (CONTRIBUTING §9).
+  - An app whose `LINGUAS` names no language beside its catalogues says
+    why in its port document, in the words "`po/LINGUAS` names no
+    language:" followed by the reason, and only while it is so; the
+    contract stage holds both (`check_shipped_languages`).
 - **R9.6** *(extends §7)* The harness runs its tests in a messages locale of its own,
   `qaa` (ISO 639-2 reserves it for local use; the C library translates
   nothing in `C.UTF-8`).

@@ -797,7 +797,7 @@ msgid "Configured world clocks"
 msgstr "設定した世界時計"
 
 msgid "List of world clocks to show."
-msgstr ""
+msgstr "表示する世界時計のリストです。"
 
 msgid "Panel state"
 msgstr "パネルの状態"

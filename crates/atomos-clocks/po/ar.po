@@ -826,7 +826,7 @@ msgid "Configured world clocks"
 msgstr "ساعات العالم المضبوطة"
 
 msgid "List of world clocks to show."
-msgstr ""
+msgstr "قائمة بساعات العالم التي ستُعرض."
 
 msgid "Panel state"
 msgstr "حالة اللوحة"

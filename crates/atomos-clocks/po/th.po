@@ -790,7 +790,7 @@ msgid "Configured world clocks"
 msgstr "นาฬิกาทั่วโลกที่กำหนดไว้"
 
 msgid "List of world clocks to show."
-msgstr ""
+msgstr "รายการนาฬิกาทั่วโลกที่แสดง"
 
 msgid "Panel state"
 msgstr "สถานะพาเนล"

@@ -789,7 +789,7 @@ msgid "Configured world clocks"
 msgstr "سەپلەنگەن دۇنيا سائىتى"
 
 msgid "List of world clocks to show."
-msgstr ""
+msgstr "كۆرسىتىدىغان دۇنيا سائەتلىرىنىڭ تىزىمى."
 
 msgid "Panel state"
 msgstr "كۆزنەكچە ھالىتى"

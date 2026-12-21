@@ -799,7 +799,7 @@ msgid "Configured world clocks"
 msgstr "Ingestelde wereldklokken"
 
 msgid "List of world clocks to show."
-msgstr ""
+msgstr "Lijst van de te tonen wereldklokken."
 
 msgid "Panel state"
 msgstr "Paneelstaat"
