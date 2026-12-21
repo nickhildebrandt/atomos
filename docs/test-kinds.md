@@ -66,6 +66,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-jinja | yes | yes | yes | yes |
 | atomos-journal | yes | no -- a type, a function and the journal's file format, held by their unit tests and by the programs that read and say through them | no -- the readers of the format, the vault's verifier and the shipper, hold it to any input through it | yes |
 | atomos-keyring | yes | yes | yes | no -- its readers are held by property tests, the vault's format by the vault's |
+| atomos-login | yes | yes | yes | yes |
 | atomos-modulekit | yes | yes | no -- what it reads is the step store's, fuzzed as `apply_layer` | yes |
 | atomos-modules | yes | yes | yes | yes |
 | atomos-mounts | yes | no -- one parser and the file it reads, held by its unit tests and its callers' | yes | yes |
@@ -80,7 +81,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-revision | yes | yes | yes | yes |
 | atomos-scan | yes | yes | yes | yes |
 | atomos-settings | no -- a file format, held from its tests against the schema | yes | yes | yes |
-| atomos-syscall | yes | no -- each call is made against the running kernel by its own module's tests, in namespaces of the tests' own where it needs privilege; the twenty crates that call it are its integration | yes | yes |
+| atomos-syscall | yes | yes | yes | yes |
 | atomos-template | yes | yes | yes | yes |
 | atomos-test-world | yes | no -- one format, held by its unit tests and by both its readers' tests of what the build writes | yes | yes |
 | atomos-testd | yes | yes | yes | yes |

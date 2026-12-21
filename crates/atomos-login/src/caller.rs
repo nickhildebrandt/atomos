@@ -1,0 +1,230 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Who is at the other end of the socket, as the kernel and logind say it,
+//! never as the caller says: the process by its pidfd and the user it ran
+//! as, and the logind session it belongs to (atomos-peer, decision 0216).
+//!
+//! The greeter and a person's desktop are system units that open their
+//! session through PAM (`PAMName=`, desktop-quality DQ-3). Their processes
+//! do not stay in the unit's control group: `pam_systemd` moves the unit's
+//! main process into the session's scope, and everything it starts -- the
+//! compositor's role clients among them -- is born there (measurement 0042;
+//! the DQ-3 spike). So a caller is judged by its session: of which class,
+//! opened through which PAM service, whose, and whether the process is the
+//! one that opened it.
+//!
+//! Two callers are answered, each only as **its session's leader** -- the
+//! unit's main process, the compositor:
+//!
+//! - **the greeter**: the leader of a session of class `greeter` opened
+//!   through the PAM service `atomos-greeter`, running as the greeter's
+//!   account;
+//! - **a lock screen**: the leader of a session of class `user` opened
+//!   through `atomos-desktop`, running as a person of this machine, who
+//!   may authenticate that one person and nobody else.
+//!
+//! The roles themselves -- the greeter's window, the lock screen -- are
+//! not the leader: the compositor connects, and hands the connection to
+//! the role it starts (desktop-quality SE-17, as it hands each role its
+//! own pre-connected Wayland socket). A process the session started on its
+//! own -- the panel, an input method, an app -- is not the leader, and is
+//! refused: none of them may spend the machine's guesses. No person's
+//! process can become a session's leader: logind names it once, when the
+//! session opens, and the pidfd names that one process, whatever reuses its
+//! number.
+
+use atomos_peer::{InSession, SessionKind};
+
+use crate::people::Account;
+
+/// The greeter's account, a service user of its own (CONTRIBUTING §12b).
+pub const GREETER_ACCOUNT: &str = "atomos-greeter";
+
+/// The greeter's sessions.
+pub const GREETER_SESSION: SessionKind<'static> = SessionKind {
+    class: "greeter",
+    service: "atomos-greeter",
+};
+
+/// A person's desktop sessions.
+pub const DESKTOP_SESSION: SessionKind<'static> = SessionKind {
+    class: "user",
+    service: "atomos-desktop",
+};
+
+/// The sessions whose leaders are answered, in the order [`of`] reads
+/// their index.
+pub const SESSIONS: [SessionKind<'static>; 2] = [GREETER_SESSION, DESKTOP_SESSION];
+
+/// The session unit's template, whose instance is the person's account.
+pub const SESSION_TEMPLATE: &str = "atomos-desktop@";
+
+/// Who is calling.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Caller {
+    /// The greeter.
+    Greeter,
+    /// A lock screen in the session of the account.
+    Session {
+        /// The person's account.
+        account: String,
+    },
+    /// Anybody else.
+    Other,
+}
+
+impl Caller {
+    /// Who the caller is, for the journal.
+    #[must_use]
+    pub fn who(&self) -> &'static str {
+        match self {
+            Self::Greeter => "the greeter",
+            Self::Session { .. } => "a lock screen",
+            Self::Other => "a caller of no kind answered",
+        }
+    }
+
+    /// The caller's own account, as PAM is told who asks: the greeter's,
+    /// or the person's whose lock screen it is.
+    #[must_use]
+    pub fn account(&self) -> &str {
+        match self {
+            Self::Greeter => GREETER_ACCOUNT,
+            Self::Session { account } => account,
+            Self::Other => "",
+        }
+    }
+}
+
+/// The session unit of `account`.
+#[must_use]
+pub fn session_unit(account: &str) -> String {
+    format!("{SESSION_TEMPLATE}{account}.service")
+}
+
+/// The caller a process is, found `in` a session of one of [`SESSIONS`]
+/// and running as `uid`: `greeter` is the greeter's account's uid, where
+/// the image has the account, and `people` the persons who may log in.
+#[must_use]
+pub fn of(found: &InSession, uid: u32, greeter: Option<u32>, people: &[Account]) -> Caller {
+    if !found.leader {
+        return Caller::Other;
+    }
+    match found.kind {
+        0 if greeter == Some(uid) => Caller::Greeter,
+        1 => people
+            .iter()
+            .find(|person| person.uid == uid)
+            .map_or(Caller::Other, |person| Caller::Session {
+                account: person.person.account.clone(),
+            }),
+        _ => Caller::Other,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_peer::InSession;
+
+    use super::{Caller, DESKTOP_SESSION, GREETER_SESSION, SESSIONS, of, session_unit};
+    use crate::people::Account;
+    use crate::protocol::Person;
+
+    fn people() -> Vec<Account> {
+        vec![Account {
+            person: Person {
+                account: "alice".to_owned(),
+                name: "Alice".to_owned(),
+            },
+            uid: 1000,
+        }]
+    }
+
+    /// Found in a session of the kind `kind`, as its leader or not.
+    fn found(kind: usize, leader: bool) -> InSession {
+        InSession {
+            kind,
+            id: "c1".to_owned(),
+            leader,
+        }
+    }
+
+    #[test]
+    fn the_sessions_answered_are_the_greeter_s_and_the_desktop_s() {
+        assert_eq!(SESSIONS, [GREETER_SESSION, DESKTOP_SESSION]);
+        assert_eq!(
+            (GREETER_SESSION.class, GREETER_SESSION.service),
+            ("greeter", "atomos-greeter")
+        );
+        assert_eq!(
+            (DESKTOP_SESSION.class, DESKTOP_SESSION.service),
+            ("user", "atomos-desktop")
+        );
+    }
+
+    #[test]
+    fn the_greeter_is_its_account_leading_a_greeter_s_session() {
+        assert_eq!(
+            of(&found(0, true), 990, Some(990), &people()),
+            Caller::Greeter
+        );
+        // Another account leading it, an image without the greeter's
+        // account, and a process the leader started.
+        assert_eq!(
+            of(&found(0, true), 1000, Some(990), &people()),
+            Caller::Other
+        );
+        assert_eq!(of(&found(0, true), 990, None, &people()), Caller::Other);
+        assert_eq!(
+            of(&found(0, false), 990, Some(990), &people()),
+            Caller::Other
+        );
+    }
+
+    #[test]
+    fn a_lock_screen_is_a_person_leading_a_desktop_session() {
+        assert_eq!(
+            of(&found(1, true), 1000, Some(990), &people()),
+            Caller::Session {
+                account: "alice".to_owned()
+            }
+        );
+        // Somebody who is no person of this machine; a role, an input
+        // method or an app the session started; the greeter's account.
+        assert_eq!(
+            of(&found(1, true), 1001, Some(990), &people()),
+            Caller::Other
+        );
+        assert_eq!(
+            of(&found(1, false), 1000, Some(990), &people()),
+            Caller::Other
+        );
+        assert_eq!(
+            of(&found(1, true), 990, Some(990), &people()),
+            Caller::Other
+        );
+        // A kind of no index answered.
+        assert_eq!(
+            of(&found(2, true), 1000, Some(990), &people()),
+            Caller::Other
+        );
+    }
+
+    #[test]
+    fn each_caller_is_said_as_what_it_is() {
+        assert_eq!(Caller::Greeter.who(), "the greeter");
+        let lock = Caller::Session {
+            account: "alice".to_owned(),
+        };
+        assert_eq!(lock.who(), "a lock screen");
+        assert_eq!(Caller::Other.who(), "a caller of no kind answered");
+        assert_eq!(Caller::Greeter.account(), "atomos-greeter");
+        assert_eq!(lock.account(), "alice");
+        assert_eq!(Caller::Other.account(), "");
+    }
+
+    #[test]
+    fn a_person_s_session_unit_is_the_template_s_instance() {
+        assert_eq!(session_unit("alice"), "atomos-desktop@alice.service");
+    }
+}

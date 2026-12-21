@@ -1975,6 +1975,10 @@ check_dependency_direction() {
         # over D-Bus through atomos's own client (decision 0150).
         "atomos-keyring: atomos-vault atomos-journal atomos-version atomos-cryptography atomos-syscall atomos-dbus"
         "atomos-dyndns: atomos-https atomos-journal atomos-version atomos-cryptography atomos-syscall"
+        # The login daemon (roadmap M22.16): PAM through atomos-syscall
+        # (DQ-12), systemd asked over D-Bus through atomos's own client
+        # (decision 0150); nothing from the build side.
+        "atomos-login: atomos-cryptography atomos-dbus atomos-journal atomos-peer atomos-syscall atomos-varlink atomos-version"
         # The fetcher of the DNS threat feeds (decision 0089): the HTTPS
         # client it fetches over, and the policy's SHA-256 a zone's serial is
         # taken from; nothing from the build side.
@@ -6001,8 +6005,8 @@ check_shared_helpers() {
     # - A journal line's priority is atomos-journal's `Priority`, never a
     #   literal `<N>` at the start of a string in code a build compiles; and
     #   a program that writes to the journal on its standard error writes
-    #   through its one `say`, with no other `eprint!` -- atomos-keyring's
-    #   and atomos-dyndns's.
+    #   through its one `say`, with no other `eprint!` -- atomos-keyring's,
+    #   atomos-dyndns's and atomos-login's.
     # - Code two build scripts share is in atomos-epoch: a `fn` or a `const`
     #   defined at the top level of two build scripts fails (`main` aside).
     # - A build's record has one writer, atomos-engine's manifest module
@@ -6032,7 +6036,7 @@ byte_as_hex = re.compile(r"\{[A-Za-z0-9_]*:02[xX]\}")
 digits = re.compile(r"0123456789(abcdef|ABCDEF)")
 mount_table = re.compile(r"/proc/(self|thread-self|[0-9]+)/(mountinfo|mounts)|/proc/mounts")
 priority = re.compile(r"<[0-7]>")
-journalling = ("crates/atomos-keyring/src/", "crates/atomos-dyndns/src/")
+journalling = ("crates/atomos-keyring/src/", "crates/atomos-dyndns/src/", "crates/atomos-login/src/")
 printing = re.compile(r"\beprint(ln)?!")
 say = re.compile(r"\bfn\s+say\s*[(<]")
 top_level = re.compile(r"^(?:pub(?:\([^)]*\))?\s+)?(fn|const)\s+([A-Za-z0-9_]+)", re.M)
@@ -6258,7 +6262,7 @@ check_one_way_of_speaking() {
     # and a helper's one line, that it could not confine itself and ends
     # (decision 0139), in the one file that lays its layers -- a helper
     # links no GTK, so not the kit's.
-    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|pools|update|feeds|ingress|network-manager|node|wake|clocks-alarms|location|power|scand)/|^crates/atomos-desktop-kit/src/journal\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
+    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|login|pools|update|feeds|ingress|network-manager|node|wake|clocks-alarms|location|power|scand)/|^crates/atomos-desktop-kit/src/journal\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
     # The compositor is a program inside an image too, which the unit that
     # runs it reads; its journal lines are written in one file, as the kit's.
     exempt="$exempt|^crates/atomos-compositor/src/journal\\.rs\$"

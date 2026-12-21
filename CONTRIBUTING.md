@@ -108,7 +108,12 @@ module that cannot do its job without `unsafe`:
   object destroyed on every path (SC-13, [decision
   0139](docs/decisions/0139-the-desktop-s-helpers-confine-themselves.md)),
   each `SAFETY:` comment
-  naming the preconditions (SC-1 to SC-13) it relies on. The crate is
+  naming the preconditions (SC-1 to SC-13) it relies on; and Linux-PAM, the
+  login daemon's binding (desktop-quality DQ-12: in this crate, whose scope
+  is the kernel and the C library, rather than a fifth exception), its
+  library declared by hand and its preconditions PAM-1 to PAM-5, the
+  conversation PAM calls back the one function that makes more than one
+  call. The crate is
   rustix adopted: taken in, restructured, trimmed to what atomos calls, on
   its libc backend alone, and watched upstream (the owner's decision A-2 of
   2026-12-18; [decision 0125](docs/decisions/0125-atomos-syscall.md)). Every
@@ -492,13 +497,13 @@ named exception of this section (Q-500).
 
 ## §5 Workspace and dependency direction
 
-All eighty-five crates are created on day one, even while empty. Cutting a grown
+All eighty-six crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
 The list grew from twelve to thirteen, then fourteen, then sixteen, then
 seventeen, then nineteen, then twenty, then twenty-one, then twenty-two, then
-twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, then sixty-seven, then seventy, then seventy-one, then seventy-two, and back to seventy-one, then seventy-two, then seventy-four, then seventy-five, then seventy-seven, then seventy-eight, then eighty, then eighty-two for the Settings and their model (decision 0217), then eighty-five, each time deliberately and with the reason written down
+twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, then sixty-seven, then seventy, then seventy-one, then seventy-two, and back to seventy-one, then seventy-two, then seventy-four, then seventy-five, then seventy-seven, then seventy-eight, then eighty, then eighty-two for the Settings and their model (decision 0217), then eighty-five, then eighty-six, each time deliberately and with the reason written down
 (`Q-015`, `Q-019`, `Q-054`,
 the owner's order of 2026-10-10 that put showing and asking each in a crate of
 its own, §6b, that of 2026-10-11 that made the template engine atomos's own,
@@ -671,6 +676,7 @@ can test.
 | `atomos-testd` | Assertion daemon running inside the guest |
 | `atomos-vault` | Secrets, keys and TPM sealing |
 | `atomos-keyring` | The open vault on a running machine (Q-115), and the runtime Unix socket: networks, WireGuard profiles, access |
+| `atomos-login` | The login daemon of the atomos Desktop: who may log in at the machine's screen, PAM's verdict on a password, the lockout, and the person's session started |
 | `atomos-dyndns` | Determines the public address and keeps the record current |
 | `atomos-node` | The agent every machine runs (Q-366): its first part, the journal shipped as OpenTelemetry's logs over HTTPS with mutual TLS to the project's telemetry receiver, read from journald's own files by a cursor kept per file, so that the journal is the buffer and nothing is lost while the receiver is away |
 | `atomos-settings` | The settings file: the machine's own bindings, with a parser and a writer |
@@ -746,8 +752,8 @@ inherited from the workspace, each by the crate it is:
 - `atomos-init`, `atomos-pools`, `atomos-update`, `atomos-feeds`, `atomos-ingress`,
   `atomos-wake`, `atomos-peer`, `atomos-location`, `atomos-scand`,
   `atomos-escl`, `atomos-mdns`, `atomos-testd`, `atomos-vault`,
-  `atomos-keyring`, `atomos-dyndns` and `atomos-node` depend on nothing
-  from the build side.
+  `atomos-keyring`, `atomos-dyndns`, `atomos-login` and `atomos-node` depend
+  on nothing from the build side.
   They run on the target
   system and must stay small and independently auditable.
 - `atomos-pools` depends on `atomos-init`, whose reader of a partition table
@@ -2042,7 +2048,7 @@ its line. A name bound otherwise -- a function's parameter, a field --
 and an `Err(Error::Io { source, .. })` that takes a cause out are beyond
 it, and review holds them. The same reading holds §6's rule on secrets: a
 `#[source]` or `#[from]` field, or one named `source`, of an error derived
-in `atomos-vault`, `atomos-keyring` or `atomos-dyndns` is an error of
+in `atomos-vault`, `atomos-keyring`, `atomos-dyndns` or `atomos-login` is an error of
 `std::io`'s or of atomos's own, each of which it reads in turn; a cause
 named by a plain imported name, and a `source()` written by hand, are
 beyond it. Rule 40 is held by the description itself, which tells QEMU no

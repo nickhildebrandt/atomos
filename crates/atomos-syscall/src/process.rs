@@ -97,6 +97,8 @@ impl Signal {
     pub const STOP: Self = Self(libc::SIGSTOP);
     /// `SIGCONT`: a stopped process continued.
     pub const CONT: Self = Self(libc::SIGCONT);
+    /// `SIGINT`: interrupted from its terminal.
+    pub const INT: Self = Self(libc::SIGINT);
     /// `SIGSYS`: a system call a seccomp filter refuses, which ends the
     /// process.
     pub const SYS: Self = Self(libc::SIGSYS);
@@ -483,6 +485,50 @@ pub fn execv(path: &CStr, arguments: &[&CStr]) -> Errno {
     raw::process::execv(path, arguments)
 }
 
+/// A set of signals (`sigset_t`), for [`block_signals`] and [`sigwait`].
+#[derive(Clone, Copy)]
+pub struct SignalSet(libc::sigset_t);
+
+impl std::fmt::Debug for SignalSet {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_struct("SignalSet").finish_non_exhaustive()
+    }
+}
+
+impl SignalSet {
+    /// The set of `signals` (`sigemptyset(3)`, `sigaddset(3)`).
+    ///
+    /// # Errors
+    ///
+    /// [`Errno::INVAL`] for a number that is no signal.
+    pub fn of(signals: &[Signal]) -> Result<Self, Errno> {
+        let numbers: Vec<i32> = signals.iter().map(|signal| signal.0).collect();
+        raw::process::signal_set(&numbers).map(Self)
+    }
+}
+
+/// `pthread_sigmask(3)` with `SIG_BLOCK`: `set`'s signals blocked in the
+/// calling thread and in every thread it starts after, so that they wait
+/// for a [`sigwait`] instead of ending the process. A program blocks them
+/// first, before it starts a thread.
+///
+/// # Errors
+///
+/// What the C library answered, which for a set made here is nothing.
+pub fn block_signals(set: &SignalSet) -> Result<(), Errno> {
+    raw::process::block(&set.0)
+}
+
+/// `sigwait(3)`: waits for one of `set`'s signals, blocked before, and
+/// takes it.
+///
+/// # Errors
+///
+/// What the C library answered, which for a set made here is nothing.
+pub fn sigwait(set: &SignalSet) -> Result<Signal, Errno> {
+    raw::process::sigwait(&set.0).map(Signal)
+}
+
 #[cfg(test)]
 mod tests {
     use std::os::fd::AsFd as _;
@@ -490,7 +536,8 @@ mod tests {
     use std::process::Command;
 
     use super::{
-        ChildStatus, Pid, PidfdFlags, Resource, Rlimit, Signal, WaitId, WaitIdOptions, waitid_pidfd,
+        ChildStatus, Pid, PidfdFlags, Resource, Rlimit, Signal, SignalSet, WaitId, WaitIdOptions,
+        waitid_pidfd,
     };
     use crate::Errno;
     use crate::fs::Mode;
@@ -896,5 +943,30 @@ mod tests {
             })
         });
         assert_eq!(status, 0);
+    }
+
+    #[test]
+    fn a_blocked_signal_waits_for_sigwait() {
+        // In a child of its own, whose one thread blocks SIGTERM, signals
+        // itself and takes the signal: the test process's other threads
+        // never see it.
+        let status = forked(|| {
+            let set = SignalSet::of(&[Signal::TERM, Signal::INT]).expect("a set");
+            super::block_signals(&set).expect("blocked");
+            let pid = Pid::from_raw(std::process::id().cast_signed()).expect("ours");
+            super::kill_process(pid, Signal::TERM).expect("signalled");
+            super::sigwait(&set) == Ok(Signal::TERM)
+        });
+        assert_eq!(status, 0);
+        assert_eq!(
+            SignalSet::of(&[Signal(0)]).map(drop),
+            Err(Errno::INVAL),
+            "0 is no signal"
+        );
+        assert_eq!(
+            format!("{:?}", SignalSet::of(&[]).expect("empty")),
+            "SignalSet { .. }"
+        );
+        assert_eq!(Signal::INT.as_raw(), libc::SIGINT);
     }
 }

@@ -64,6 +64,9 @@ atomos-jinja = { path = "../crates/atomos-jinja" }
 # A journal file's header as the format reads it, which the shipper's reader
 # must refuse exactly where it does (`read_journal_entries`).
 atomos-journal = { path = "../crates/atomos-journal" }
+# A call to the login daemon, as the greeter and a lock screen send it
+# (`read_login_call`).
+atomos-login = { path = "../crates/atomos-login" }
 atomos-modulekit = { path = "../crates/atomos-modulekit" }
 # A kernel module's `.modinfo`, which the kernel step reads every module of
 # the image's kernel for (`read_modinfo`).
@@ -178,7 +181,8 @@ atomos-compositor = { path = "../crates/atomos-compositor" }
 # `read_editorconfig`, `read_session`, `read_position`).
 atomos-text-editor-model = { path = "../crates/atomos-text-editor-model" }
 atomos-update = { path = "../crates/atomos-update" }
-# A Varlink message, a call or a reply (`read_varlink_message`).
+# A Varlink message, a call or a reply (`read_varlink_message`), and the
+# login daemon's replies read back (`read_login_call`).
 atomos-varlink = { path = "../crates/atomos-varlink" }
 # The location service's calls, a geolocation service's answer, its
 # settings and the offset it keeps (`read_location_call`,
@@ -228,6 +232,10 @@ path = "targets/apply_layer.rs"
 [[bin]]
 name = "read_layer"
 path = "targets/read_layer.rs"
+
+[[bin]]
+name = "read_login_call"
+path = "targets/read_login_call.rs"
 
 [[bin]]
 name = "read_tar"

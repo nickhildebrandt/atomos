@@ -28,8 +28,12 @@ use crate::timeout::Timeout;
 pub struct Written {
     /// The control groups, as `/sys/fs/cgroup` on a machine.
     pub groups: PathBuf,
-    /// logind's records, as `/run/systemd/users` on a machine.
+    /// logind's records of the people, as `/run/systemd/users` on a
+    /// machine.
     pub users: PathBuf,
+    /// logind's records of the sessions, as `/run/systemd/sessions` on a
+    /// machine: none written here, the directory there for a test's own.
+    pub sessions: PathBuf,
 }
 
 /// The files under `directory` that say process `pid` runs in each control
@@ -49,6 +53,7 @@ pub fn written(
     let written = Written {
         groups: directory.join("cgroup"),
         users: directory.join("users"),
+        sessions: directory.join("sessions"),
     };
     for group in groups {
         let listed = written.groups.join(group.trim_start_matches('/'));
@@ -56,6 +61,7 @@ pub fn written(
         std::fs::write(listed.join("cgroup.procs"), format!("{pid}\n")).expect("its process");
     }
     std::fs::create_dir_all(&written.users).expect("logind's directory");
+    std::fs::create_dir_all(&written.sessions).expect("logind's sessions' directory");
     if let Some(state) = state {
         std::fs::write(
             written.users.join(uid.to_string()),
@@ -147,7 +153,15 @@ mod tests {
             Written {
                 groups: directory.path().join("cgroup"),
                 users: directory.path().join("users"),
+                sessions: directory.path().join("sessions"),
             }
+        );
+        // logind's directory of sessions, with none in it.
+        assert_eq!(
+            std::fs::read_dir(&at.sessions)
+                .expect("a directory")
+                .count(),
+            0
         );
         for group in ["a", "b"] {
             assert_eq!(

@@ -53,7 +53,8 @@ sudo bash ci/host-setup.sh
 
 - the C libraries atomos links against, Debian's own
   ([CONTRIBUTING §3](../CONTRIBUTING.md#linked-dynamically-against-debians)):
-  OpenSSL, liblzma, libzstd, zlib and jemalloc, as their `-dev`
+  OpenSSL, liblzma, libzstd, zlib, jemalloc and Linux-PAM (the login
+  daemon's), as their `-dev`
   packages, and pkg-config;
 - what a build's sandbox needs: `uidmap`, and a range of subordinate user
   and group ids for the user who ran it, where the account has none

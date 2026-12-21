@@ -559,6 +559,77 @@ fn a_kiosk_starts_from_its_disk_into_the_page_it_shows() {
     it_goes_only_where_it_may(&machine, &allowed, &refused, &said);
 }
 
+#[test]
+fn a_session_s_processes_live_in_logind_s_scope() {
+    // DQ-3: a system service with `User=` and `PAMName=` -- the kiosk, whose
+    // `pam_systemd` opens a logind session for it. Where its processes live
+    // in the cgroup tree, what logind records of the session, and whether
+    // its own user may make a cgroup below the session's scope: read from
+    // the booted kiosk and printed, logind's records and the scope's
+    // processes copied beside it.
+    let at = workspace("session-scope");
+    let readout = acceptance::session_scope::read_out(&at);
+    assert!(
+        readout.join("main-pid").is_file(),
+        "nothing was recorded in {}",
+        readout.display()
+    );
+    // The matcher, judged against the real session's records rather than
+    // against identities a test made up: atomos-peer's session judging, as
+    // the login daemon asks it.
+    let roots = atomos_peer::Roots {
+        groups: readout.join("sys/fs/cgroup"),
+        users: readout.join("run/systemd/users"),
+        sessions: readout.join("run/systemd/sessions"),
+    };
+    let number = |name: &str| -> u32 {
+        std::fs::read_to_string(readout.join(name))
+            .expect("recorded")
+            .trim()
+            .parse()
+            .expect("a number")
+    };
+    let (leader, other, uid) = (number("main-pid"), number("other-pid"), number("uid"));
+    let kiosk = atomos_peer::SessionKind {
+        class: "user",
+        service: "atomos-kiosk",
+    };
+    // The unit's main process is its session's leader, every other process
+    // of the scope is not; another person's view finds neither.
+    let found = atomos_peer::judged_session_process(uid, leader, &roots, &[kiosk])
+        .expect("the leader in its session");
+    assert!(found.leader && found.kind == 0, "{found:?}");
+    let started = atomos_peer::judged_session_process(uid, other, &roots, &[kiosk])
+        .expect("a process of the session");
+    assert!(!started.leader, "{started:?}");
+    assert!(matches!(
+        atomos_peer::judged_session_process(uid + 1, leader, &roots, &[kiosk]),
+        Err(atomos_peer::Refusal::Sessionless { .. })
+    ));
+    // The scope is not delegated: the session's user may make no group of
+    // its own below it -- refused as root's namespace shows the hierarchy,
+    // read-only in the unit's -- so a role can never be told apart by a
+    // group of its own, only by being the session's leader.
+    let recorded = |name: &str| std::fs::read_to_string(readout.join(name)).expect("recorded");
+    assert_eq!(recorded("delegate"), "no");
+    let in_root = recorded("mkdir-root-namespace");
+    assert!(
+        in_root.contains("Permission denied") && !in_root.contains("(exit 0)"),
+        "{in_root}"
+    );
+    let in_unit = recorded("mkdir-unit-namespace");
+    assert!(
+        in_unit.contains("Read-only file system") && !in_unit.contains("(exit 0)"),
+        "{in_unit}"
+    );
+    // The login daemon answers no kiosk: its sessions are the greeter's and
+    // the desktop's, by class and PAM service.
+    assert!(matches!(
+        atomos_peer::judged_session_process(uid, leader, &roots, &atomos_login::caller::SESSIONS),
+        Err(atomos_peer::Refusal::Sessionless { .. })
+    ));
+}
+
 // --- a machine that runs a network -------------------------------------------
 
 #[test]

@@ -122,6 +122,7 @@ pub(crate) mod io;
 pub(crate) mod landlock;
 pub(crate) mod mount;
 pub(crate) mod net;
+pub(crate) mod pam;
 pub(crate) mod process;
 pub(crate) mod random;
 pub(crate) mod seccomp;
@@ -137,6 +138,16 @@ fn checked(returned: libc::c_int) -> Result<libc::c_int, Errno> {
         return Err(Errno::last());
     }
     Ok(returned)
+}
+
+/// The result of a call that returns its error number rather than setting
+/// errno -- the POSIX threads' and `sigwait(3)`: zero, or the number.
+fn returned(error: libc::c_int) -> Result<(), Errno> {
+    if error == 0 {
+        Ok(())
+    } else {
+        Err(Errno::from_raw_os_error(error))
+    }
 }
 
 /// A call's `ssize_t` result as a count: the count, or the error number.
@@ -222,6 +233,8 @@ unsafe impl Zeroable for libc::ucred {}
 unsafe impl Zeroable for libc::timeval {}
 // SAFETY: as above, two integers.
 unsafe impl Zeroable for libc::linger {}
+// SAFETY: as above, an array of integers.
+unsafe impl Zeroable for libc::sigset_t {}
 // SAFETY: as above, a name of bytes and a union read after the call.
 unsafe impl Zeroable for libc::ifreq {}
 // SAFETY: as above, two `in_addr`s of an integer each, and an integer.
@@ -232,12 +245,10 @@ unsafe impl Zeroable for libc::msghdr {}
 // SAFETY: as above, integers, a `seccomp_data` of integers and an array of
 // them.
 unsafe impl Zeroable for libc::seccomp_notif {}
-// SAFETY: as above, an array of integers.
-unsafe impl Zeroable for libc::sigset_t {}
 
 #[cfg(test)]
 mod tests {
-    use super::{checked, checked_long, counted, owned_long};
+    use super::{checked, checked_long, counted, owned_long, returned};
     use crate::Errno;
 
     #[test]
@@ -252,6 +263,9 @@ mod tests {
         assert_eq!(counted(7), Ok(7));
         let _ = std::fs::metadata("/nonexistent/atomos-syscall");
         assert_eq!(checked_long(-1), Err(Errno::NOENT));
+        // A call that returns its error number returns it, or zero.
+        assert_eq!(returned(0), Ok(()));
+        assert_eq!(returned(libc::EINVAL), Err(Errno::INVAL));
         // A descriptor number no `int` holds is no descriptor.
         assert_eq!(
             owned_long(libc::c_long::from(i32::MAX) + 1).map(drop),

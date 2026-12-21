@@ -285,6 +285,7 @@ dependencies = [
  "atomos-jinja",
  "atomos-journal",
  "atomos-location",
+ "atomos-login",
  "atomos-mdns",
  "atomos-modulekit",
  "atomos-modules",
@@ -426,6 +427,23 @@ dependencies = [
  "serde_json",
  "thiserror",
  "ureq",
+]
+
+[[package]]
+name = "atomos-login"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-dbus",
+ "atomos-journal",
+ "atomos-peer",
+ "atomos-syscall",
+ "atomos-varlink",
+ "atomos-version",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "zeroize",
 ]
 
 [[package]]
@@ -691,6 +709,7 @@ dependencies = [
  "bitflags",
  "libc",
  "thiserror",
+ "zeroize",
 ]
 
 [[package]]
