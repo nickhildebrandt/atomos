@@ -17,7 +17,7 @@
 //! - what the program shows of a document: its [`title`] before it has a
 //!   file, its [`statistics`], its path
 //!   written short ([`path`]), and whether it matches what a person types
-//!   into the open popover's search ([`fuzzy`]).
+//!   into the open popover's search, and how well ([`search`]).
 //!
 //! The crate translates nothing and holds no message: the program says
 //! every word a person reads. The upstream files each module ports are
@@ -29,10 +29,10 @@
 pub mod arguments;
 pub mod defaults;
 pub mod editorconfig;
-pub mod fuzzy;
 pub mod modeline;
 pub mod path;
 pub mod position;
+pub mod search;
 pub mod session;
 pub mod settings;
 pub mod statistics;

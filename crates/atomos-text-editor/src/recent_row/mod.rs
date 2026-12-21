@@ -12,7 +12,10 @@
 
 mod imp;
 
-use atomos_text_editor_model::fuzzy::{casefold, fuzzy_match};
+use std::ops::Range;
+
+use atomos_matching::Pattern;
+use atomos_text_editor_model::search;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 
@@ -71,14 +74,9 @@ impl RecentRow {
     // item's text together, which no binding can join.
     fn highlight(&self) {
         let imp = self.imp();
-        let query = imp.query.borrow();
+        let pattern = Pattern::new(&imp.query.borrow());
         let item = imp.item.borrow();
-        let highlighted = |text: &str| -> Option<gtk::pango::AttrList> {
-            if query.is_empty() || fuzzy_match(&casefold(text), &query).is_none() {
-                return None;
-            }
-            sourceview5::Completion::fuzzy_highlight(text, &query)
-        };
+        let highlighted = |text: &str| bold(&search::highlighted(text, pattern.as_ref()));
         let (title, directory) = item.as_ref().map_or((None, None), |item: &Recent| {
             (highlighted(&item.title()), highlighted(&item.directory()))
         });
@@ -103,4 +101,20 @@ impl RecentRow {
     fn removal_target(key: &str) -> glib::Variant {
         key.to_variant()
     }
+}
+
+/// Pango's attributes that set `ranges` of a text in bold, as GtkSourceView
+/// highlights a match; none where nothing is highlighted.
+fn bold(ranges: &[Range<usize>]) -> Option<gtk::pango::AttrList> {
+    if ranges.is_empty() {
+        return None;
+    }
+    let attributes = gtk::pango::AttrList::new();
+    for range in ranges {
+        let mut weight = gtk::pango::AttrInt::new_weight(gtk::pango::Weight::Bold);
+        weight.set_start_index(u32::try_from(range.start).unwrap_or(u32::MAX));
+        weight.set_end_index(u32::try_from(range.end).unwrap_or(u32::MAX));
+        attributes.insert(weight);
+    }
+    Some(attributes)
 }

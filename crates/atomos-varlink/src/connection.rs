@@ -337,6 +337,16 @@ impl Connection {
     pub fn queued(&self) -> usize {
         self.queued
     }
+
+    /// The connection after a reply to a call that asked to `upgrade`: the
+    /// socket, and the bytes read past the last message taken -- the first
+    /// of the protocol it carries from then on, which is no longer
+    /// Varlink's. What is queued and not sent is dropped, and descriptors
+    /// that came and were not taken are closed: the caller flushes first.
+    #[must_use]
+    pub fn upgraded(self) -> (UnixStream, Vec<u8>) {
+        (self.stream, self.input)
+    }
 }
 
 impl AsFd for Connection {

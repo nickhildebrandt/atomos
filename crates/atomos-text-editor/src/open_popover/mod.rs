@@ -7,8 +7,8 @@
 //!
 //! The popover lists the session's recent documents (its `model`, which the
 //! session keeps in its order). A search ranks them as the model crate
-//! ranks entries ([`fuzzy::ranked`]): those that match, best first, those
-//! of one score in the session's order. The ranked documents are set into
+//! ranks entries ([`search::ranked`]): those that match, best first, those
+//! that rank alike in the session's order. The ranked documents are set into
 //! one list store in a single change, as upstream's search model does
 //! rather than a sorted and filtered model (#713): the ranking is the
 //! model's decision, whole, and a list view rebinds only the rows it shows.
@@ -23,7 +23,8 @@
 mod imp;
 
 use atomos_gettext::Message;
-use atomos_text_editor_model::fuzzy::{self, LONGEST_KEYWORD, Search, casefold};
+use atomos_matching::Pattern;
+use atomos_text_editor_model::search;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 
@@ -182,25 +183,22 @@ impl OpenPopover {
     fn rank(&self) {
         let imp = self.imp();
         let text = imp.search_entry.text();
-        let search = Search::new(&text);
+        let pattern = Pattern::new(&text);
         let recents = self.recents();
         // Without a search every document is shown in its order, and no
-        // keyword is folded.
-        let ranked = match &search {
+        // keyword is made.
+        let ranked = match &pattern {
             None => recents,
-            Some(search) => {
-                let keywords: Vec<fuzzy::Keywords> = recents.iter().map(Recent::keywords).collect();
-                fuzzy::ranked(recents.iter().cloned().zip(keywords.iter()), Some(search))
+            Some(pattern) => {
+                let keywords: Vec<search::Keywords> =
+                    recents.iter().map(Recent::keywords).collect();
+                search::ranked(recents.iter().cloned().zip(keywords.iter()), Some(pattern))
             }
         };
         let shown: Vec<Recent> = (0..imp.shown.n_items())
             .filter_map(|position| imp.shown.item(position).and_downcast())
             .collect();
-        let query = if text.len() > LONGEST_KEYWORD {
-            String::new()
-        } else {
-            casefold(&text)
-        };
+        let query = text.to_string();
         if *imp.query.borrow() != query {
             imp.query.replace(query);
             self.notify_query();

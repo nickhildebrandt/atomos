@@ -492,13 +492,13 @@ named exception of this section (Q-500).
 
 ## §5 Workspace and dependency direction
 
-All seventy-four crates are created on day one, even while empty. Cutting a grown
+All seventy-seven crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
 The list grew from twelve to thirteen, then fourteen, then sixteen, then
 seventeen, then nineteen, then twenty, then twenty-one, then twenty-two, then
-twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, then sixty-seven, then seventy, then seventy-one, then seventy-two, and back to seventy-one, then seventy-two, then seventy-four, each time deliberately and with the reason written down
+twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, then sixty-seven, then seventy, then seventy-one, then seventy-two, and back to seventy-one, then seventy-two, then seventy-four, then seventy-seven, each time deliberately and with the reason written down
 (`Q-015`, `Q-019`, `Q-054`,
 the owner's order of 2026-10-10 that put showing and asking each in a crate of
 its own, §6b, that of 2026-10-11 that made the template engine atomos's own,
@@ -609,7 +609,15 @@ place of GeoClue: one process that holds the access points, the lookup's
 key and the true position, and hands an application only what its grant
 allows; and [decision 0216](docs/decisions/0216-a-peer-s-identity-by-its-pidfd.md),
 which made the judgment of a caller by its pidfd a crate of its own,
-`atomos-peer`, so that every service that judges one judges it one way).
+`atomos-peer`, so that every service that judges one judges it one way);
+and [decision
+0205](docs/decisions/0205-the-central-search-s-names-index.md), which made
+how the desktop matches what a person types -- one folding, one score --
+a leaf every list and search reaches, `atomos-matching`, and the central
+search's names index and its change feed a crate of their own,
+`atomos-search`, and the one privileged step that grants the feed a
+program of its own beside it, `atomos-search-feed`, which shares nothing
+with the person's service but the Varlink protocol between them).
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -663,7 +671,7 @@ can test.
 | `atomos-https` | One HTTPS client over atomos-cryptography's TLS, with the machine's own trust store and no list of roots compiled in (Q-237): what `atomos-oci`, `atomos-dyndns`, `atomos-node` and `atomos-scan` ask over |
 | `atomos-qemu` | The hypervisor a machine under test runs on: QEMU, its firmware and swtpm, where Debian installs them, the virtual PC described once and told to QEMU by one function, every machine's TPM, manufactured as a PC's, the firmware's variables with a project's Secure Boot certificate enrolled, and QMP, the protocol it is asked over, for `atomos test` and the acceptance tests |
 | `atomos-journal` | A line for the journal: its priority, named as sd-daemon(3) names them, and an error said with every cause under it; and the journal's files, read by one reader of their format, as systemd lays it out |
-| `atomos-mounts` | The kernel's mount table, `/proc/self/mountinfo`, read by one pure parser for both sides of the workspace: each mount's device, place, options and type |
+| `atomos-mounts` | The kernel's mount table, `/proc/self/mountinfo`, read by one pure parser for both sides of the workspace: each mount's identifier, device, the part of its file system it shows, place, options and type |
 | `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; and the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099) |
 | `atomos-test-world` | The world file `atomos test` hands the prober, and the escaped, tab-separated line it shares with the claims: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
 | `atomos-removal` | A directory taken away whole -- renamed out of its name, the rename synced, and only then removed -- and a directory's names sorted out into what such removals left and the rest, each in order (§5d rule 41) |
@@ -700,6 +708,9 @@ can test.
 | `atomos-text-editor-model` | The Text Editor's model, without a screen: the settings a document discovers from its modelines, its EditorConfig files and its language, and the session, drafts and recent documents kept between runs, every input bounded |
 | `atomos-text-editor` | The Text Editor of the atomos Desktop: GNOME Text Editor ported to Rust on GTK 4, libadwaita and GtkSourceView |
 | `atomos-graph` | The one dependency model's engine (decision 0159): nodes of the caller's own types, the relations atomos names, and the analyses every graph of atomos is read by -- an order in levels with every cycle and why, closures and the chain that explains each, and k-of-n structure functions with their minimal cut sets -- pure, and the same to the byte for the same graph |
+| `atomos-matching` | How every list, filter and search of the atomos Desktop matches what a person types: one folding of case, accents and compatibility forms, the words of a text, and one score for a fuzzy or a contained match, the same for every source |
+| `atomos-search` | The atomos Desktop's central search: every name of a person's home and the datasets beneath it held in memory, kept current by the fanotify feed atomos-search-feed relays, and searched by the one match of atomos-matching as the shell's search provider |
+| `atomos-search-feed` | The central search's one privileged step: a fanotify group marking a person's home and the datasets beneath it, granted over Varlink where they are the person's alone, its events relayed after every capability is given up |
 | `atomos-scan` | The vulnerability scan (round 16): the feeds it reads -- Debian's security tracker, OSV, NVD, CISA's KEV and FIRST's EPSS -- fetched over `atomos-https`, held to their digests and kept; what an image's bill of materials names matched against them; and the findings, one model for every kind a scan reports |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
@@ -1038,12 +1049,15 @@ inherited from the workspace, each by the crate it is:
   of the rest of atomos depends on any of them. An app is two crates: its
   model, `atomos-<app>-model`, which depends on no GTK and on nothing of
   this project but `atomos-gettext`, whose filler puts the values into a
-  message's placeholders, the Calculator's on `atomos-multiprecision`
+  message's placeholders, and `atomos-matching`, by which every list and
+  search of the desktop matches what is typed (decision 0205), the
+  Calculator's on `atomos-multiprecision`
   too, whose numbers it counts with, and the Archive Manager's on
   `atomos-archive`, the formats it reads and writes (decision 0135) --
   what the app knows without a screen, tested to every line and fuzzed --
   and its program, `atomos-<app>`, which may depend
   on its model, on `atomos-gettext` for the same filler, on
+  `atomos-matching` for the same match, on
   `atomos-desktop-kit`, on `atomos-version`, whose identity its
   about dialog shows, and on `atomos-journal`, whose one form it says an
   error in (§5d rule 39); no app depends on another app. The kit depends on
@@ -1066,7 +1080,18 @@ inherited from the workspace, each by the crate it is:
   nothing else (§3).
   `atomos-gettext` depends on nothing of this project: the catalogues are a
   file format both a test and, once the desktop module installs an app, the
-  build write. `atomos-desktop-testkit` is a harness, as `atomos-testkit`
+  build write.
+  `atomos-matching` depends on nothing of this project: a folding and a
+  score are pure. `atomos-search` depends on `atomos-matching`, on
+  `atomos-syscall` for the walk and the changes, and on
+  `atomos-search-feed`, whose library is the feed's protocol, the client
+  side; no app depends on it -- an app is a provider the shell asks over
+  the session bus (decision 0205). `atomos-search-feed` depends on
+  `atomos-syscall`, on `atomos-mounts`, whose table a home's mount and the
+  datasets beneath it are judged against, on `atomos-varlink`, which it
+  speaks, on `atomos-journal` and on `atomos-version`, and on nothing of
+  the session's: it is the privileged program, and `atomos-search` the
+  person's (§5d rule 4). `atomos-desktop-testkit` is a harness, as `atomos-testkit`
   is, and is only ever a development dependency (§5d rule 3); it depends on
   `atomos-desktop-kit`, whose program, common keys, widths and smallest
   size its conformance check holds an app to, on `atomos-gettext`, whose MO
@@ -2453,7 +2478,10 @@ Two rules govern them, and the second is the one that gets forgotten:
   that comes out whole is taken off; and `ci/coverage-gaps.tsv`, each file
   measured short when the rule came in with the uncovered lines it may keep,
   lowered as soon as fewer are, until the list is empty -- but where a test
-  reaches the file by its timing, which its entry says, `varies:` and why.
+  reaches the file by its timing, which its entry says, `varies:` and why;
+  and lines a later row of the roadmap is to cover, which its entry names,
+  `open:` and the row (the central search's feed, whose mark of a whole file
+  system only the image's root may make, M22.55).
   What the stage measures is its own run's alone: the programs its build
   linked, as cargo's messages name them, and the profiles its tests wrote --
   never a program an earlier build left in the build directory, which would

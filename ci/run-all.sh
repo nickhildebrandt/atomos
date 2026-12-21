@@ -2059,7 +2059,7 @@ check_dependency_direction() {
         "atomos-multiprecision:"
         "atomos-calculator-model: atomos-gettext atomos-multiprecision"
         "atomos-calculator: atomos-calculator-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version"
-        "atomos-clocks-model: atomos-gettext"
+        "atomos-clocks-model: atomos-gettext atomos-matching"
         "atomos-clocks-interface: atomos-clocks-model atomos-gettext"
         "atomos-clocks-alarms: atomos-clocks-interface atomos-clocks-model atomos-gettext atomos-journal atomos-syscall atomos-textdomain atomos-version"
         "atomos-clocks: atomos-clocks-interface atomos-clocks-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version atomos-syscall"
@@ -2071,7 +2071,7 @@ check_dependency_direction() {
         # the build's, the scan's -- is the one reader under one set of
         # bounds.
         "atomos-archive:"
-        "atomos-archive-manager-model: atomos-syscall atomos-archive"
+        "atomos-archive-manager-model: atomos-syscall atomos-archive atomos-matching"
         "atomos-archive-manager: atomos-archive-manager-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version"
         # The compositor (decision 0112): Mesa behind the graphics exception
         # crate, a leaf (decision 0113); the Wayland protocol as atomos's own
@@ -2090,8 +2090,23 @@ check_dependency_direction() {
         # The Text Editor: the model on nothing of this project, the program
         # GPL as it ports GNOME Text Editor, on the desktop kit, and on the
         # kernel's interface, which opens an .editorconfig file without waiting.
-        "atomos-text-editor-model:"
-        "atomos-text-editor: atomos-text-editor-model atomos-desktop-kit atomos-gettext atomos-journal atomos-syscall atomos-version"
+        "atomos-text-editor-model: atomos-matching"
+        "atomos-text-editor: atomos-text-editor-model atomos-desktop-kit atomos-gettext atomos-journal atomos-matching atomos-syscall atomos-version"
+        # How every list, filter and search of the desktop matches what a
+        # person types (decision 0205): a leaf, which decides and does
+        # nothing, Apache-2.0, so that the shell, Files, the search service
+        # and every app's model match by one folding and one score. The
+        # central search's names index, on it, on the kernel's interface --
+        # file handles, a file system's identifier, fanotify's events -- and
+        # on the feed's protocol, the client side of the privileged step's
+        # library. The privileged step itself, on the kernel's interface,
+        # the kernel's mount table, by which it judges a home and the
+        # datasets beneath it, Varlink, which it speaks, and the leaves every
+        # program says its version and its errors through -- and on nothing
+        # of the session's.
+        "atomos-matching:"
+        "atomos-search: atomos-matching atomos-search-feed atomos-syscall"
+        "atomos-search-feed: atomos-journal atomos-mounts atomos-syscall atomos-varlink atomos-version"
     )
     # The edges as Cargo reads them (D6): a dependency renamed with
     # `package =`, one under [target.'cfg(...)'.dependencies], one inherited
@@ -6013,7 +6028,7 @@ check_one_way_of_speaking() {
     # and a helper's one line, that it could not confine itself and ends
     # (decision 0139), in the one file that lays its layers -- a helper
     # links no GTK, so not the kit's.
-    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|pools|update|feeds|ingress|network-manager|node|wake|clocks-alarms|location)/|^crates/atomos-desktop-kit/src/journal\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
+    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|pools|update|feeds|ingress|network-manager|node|wake|clocks-alarms|location|search-feed)/|^crates/atomos-desktop-kit/src/journal\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
     # The compositor is a program inside an image too, which the unit that
     # runs it reads; its journal lines are written in one file, as the kit's.
     exempt="$exempt|^crates/atomos-compositor/src/journal\\.rs\$"
@@ -8400,12 +8415,15 @@ oracle_groups() {
         # The Text Editor's settings schema, compiled by GLib's compiler, held
         # to the committed fixture its window tests open settings from.
         "atomos-text-editor:/usr/bin/glib-compile-schemas"
-        # Debian's GLib, Pango and GtkSourceView 5, called through python3's
-        # ctypes: every character folded, upper-cased and placed in a word
-        # as they do it, and random texts and paths answered by them as by
-        # the Text Editor's model (its counts, its fuzzy scores, its paths).
+        # Debian's GLib and Pango, called through python3's ctypes: every
+        # character placed in a word as Pango does it, and random texts and
+        # paths answered by them as by the Text Editor's model (its counts,
+        # its paths).
         "atomos-text-editor-model:python3:every_character"
         "atomos-text-editor-model:python3:as_the_port"
+        # The one folding, held to CPython's compatibility caseless match
+        # over every character its Unicode version assigns (decision 0205).
+        "atomos-matching:python3"
         # By full path, as the test calls it: /usr/sbin is not on every PATH,
         # and a check skipped for that reason is one nobody notices losing.
         "atomos-modules:/usr/sbin/nft unshare"
@@ -8748,6 +8766,9 @@ oracle_groups() {
         # The location service's interface description and socket, as
         # systemd's own Varlink client reads them (decision 0201).
         "atomos-location:varlinkctl:systemd_s_varlinkctl_"
+        # The central search's feed interface description, as systemd's
+        # own Varlink tooling reads it (decision 0205).
+        "atomos-search-feed:varlinkctl:systemd_s_varlinkctl_"
         # The archive's signature, checked here and by the two verifiers that
         # check it elsewhere: sqv, which apt runs, and gpgv (Q-083).
         "atomos-engine:sqv gpgv:every_verdict_is_the_one_sqv_and_gpgv_give"

@@ -191,3 +191,55 @@ fn a_service_not_there_cannot_be_connected_to() {
     let _listening = UnixListener::bind(&path).expect("bound");
     Client::connect(&path, 64).expect("connected");
 }
+
+#[test]
+fn an_upgraded_connection_carries_another_protocol_from_the_reply_on() {
+    // A service that answers a call to upgrade, then speaks bytes of its
+    // own: the client takes them after the reply, those it read with the
+    // reply among them.
+    let (client, server) = UnixStream::pair().expect("a socket pair");
+    let service = thread::spawn(move || {
+        let mut connection = Connection::new(server, 1 << 16, Descriptors::Taken);
+        let received = next(&mut connection).expect("a call");
+        let Message::Call(call) = received.message else {
+            panic!("a reply came to the server");
+        };
+        assert!(call.upgrade);
+        connection.send(&Reply::new(Map::new()).json(), Vec::new());
+        while !connection.flush().expect("sent") {
+            thread::yield_now();
+        }
+        let (mut stream, read) = connection.upgraded();
+        assert_eq!(read, b"", "nothing came after the call");
+        stream.write_all(b"\0raw").expect("sent");
+    });
+    let mut client = Client::over(client, 1 << 16);
+    let mut call = Call::new("org.example.Upgrade", Map::new());
+    call.upgrade = true;
+    let answer = client
+        .call(&call, Vec::new(), Timeout::Answer.duration())
+        .expect("answered");
+    assert_eq!(answer.reply.error, None);
+    service.join().expect("served");
+    let (mut stream, mut rest) = client.upgraded();
+    stream.read_to_end(&mut rest).expect("read");
+    assert_eq!(rest, b"\0raw", "the service's own bytes, a NUL among them");
+}
+
+#[test]
+fn a_service_upgraded_keeps_what_came_after_the_call() {
+    // A client that sends its first bytes of the other protocol in the
+    // same write as the call.
+    let (mut client, server) = UnixStream::pair().expect("a socket pair");
+    let mut call = Call::new("org.example.Upgrade", Map::new());
+    call.upgrade = true;
+    let mut sent = call.json();
+    sent.push(0);
+    sent.extend_from_slice(b"first");
+    client.write_all(&sent).expect("sent");
+    let mut connection = Connection::new(server, 1 << 16, Descriptors::Taken);
+    let received = next(&mut connection).expect("a call");
+    assert!(matches!(received.message, Message::Call(call) if call.upgrade));
+    let (_, read) = connection.upgraded();
+    assert_eq!(read, b"first");
+}

@@ -16,21 +16,24 @@ This crate is GPL-3.0-or-later accordingly; the text is in
 `src/modelines/modeline-parser.c` is licensed GPL-2.0-or-later, which its
 "or later" lets this port carry under GPL-3.0-or-later.
 
-Three parts are ported from libraries upstream links, each licensed
+Two parts are ported from libraries upstream links, each licensed
 LGPL-2.1-or-later, which lets a port carry them under the GPL (LGPL-2.1
 section 3):
 
-- GtkSourceView 5's fuzzy match, `gtk_source_completion_fuzzy_match`
-  (`gtksourceview/gtksourcecompletion.c`) -> `fuzzy`.
 - Pango's word starts and ends, `default_break` (`pango/break.c`) ->
   `statistics`.
 - GLib's path joining, `g_build_path_va` (`glib/gfileutils.c`) -> `path`.
 
-The tables of `fuzzy::case` and `statistics::categories` are generated
-from GLib 2.84's answers for every character (`g_utf8_casefold`,
-`g_unichar_toupper`, `g_unichar_type`, `glib/guniprop.c`), which are
-Unicode 16.0's character data; the program that generates each stands in
+The table of `statistics::categories` is generated from GLib 2.84's
+answers for every character (`g_unichar_type`, `glib/guniprop.c`), which
+are Unicode 16.0's character data; the program that generates it stands in
 its module's documentation.
+
+Not ported (2026-12-21, decision 0205): GtkSourceView's fuzzy match and
+GLib's case folding, which the open popover's search was matched by until
+then. The search matches by the desktop's one matching, `atomos-matching`
+(Apache-2.0, atomos's own); only upstream's two keywords and its stable
+order are taken, into `search`.
 
 Files under another licence than the crate's:
 
@@ -66,7 +69,7 @@ upstream writes it, and the modules it became.
   `src/editor-sidebar-item.c` (Copyright 2020 Christian Hergert) ->
   `session`.
 - `src/editor-search-model.c` (Copyright 2025 Christian Hergert) and the
-  matching of `src/editor-sidebar-item.c` -> `fuzzy`.
+  matching of `src/editor-sidebar-item.c` -> `search`.
 - `src/editor-path.c` (Copyright 2020 Christian Hergert) -> `path`.
 - `src/editor-document-statistics.c` (Copyright 2025 Christian Hergert) and
   `src/line-reader-private.h` (Copyright 2015-2023 Christian Hergert) ->
@@ -74,7 +77,7 @@ upstream writes it, and the modules it became.
 
 Upstream has no test suite of its own. The tests hold the modules to
 upstream's behaviour, read from its code; oracle tests hold them to
-Debian's GLib, Pango and GtkSourceView themselves; and
+Debian's GLib and Pango themselves; and
 `tests/editorconfig.rs` runs the EditorConfig core test suite
 (<https://github.com/editorconfig/editorconfig-core-test>, commit
 `895b3a65`; Copyright (c) 2011-2018 EditorConfig Team), its cases kept in

@@ -277,3 +277,5 @@ crates/atomos-location/src/service.rs	Duration::from_secs(600)	a moment the serv
 crates/atomos-location/tests/oracle.rs	Duration::from_secs(5)	the idle time handed to the loop, after which it ends: long enough for varlinkctl to connect between its calls
 crates/atomos-location/tests/program.rs	Duration::from_secs(1)	the idle time handed to the loop, after which it ends, and a second before 1970 the hour is counted from
 crates/atomos-location/tests/program.rs	Duration::from_secs(7_199)	a moment the hour is counted at, the subject: the last second of the second hour
+crates/atomos-search-feed/src/service.rs	Duration::from_millis(200)	the patience the service is given before a grant, its subject: a peer that keeps asking what it is is ended once it is out
+crates/atomos-search-feed/tests/relay.rs	Duration::from_millis(50)	the wait a test lets pass, its subject: nothing comes before the first ask, and the wait ends no sooner

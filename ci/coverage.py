@@ -9,15 +9,17 @@ Held against two lists:
 - the exceptions, `<path>\t<what, why, how instead>`: code only a running
   machine reaches. One that comes out whole is taken off.
 - the gaps, `<path>\t<lines>` and, for a file a test reaches by its timing,
-  `\tvaries: <why>`: what each file was measured short by when the rule came
-  in. More uncovered lines fail; fewer fail too, as the list is lowered with
-  them -- but where the file varies, which is said and not failed.
+  `\tvaries: <why>`, or for lines a later row of the roadmap is to cover,
+  `\topen: <the row, what covers them>`: what each file was measured short
+  by when the rule came in. More uncovered lines fail; fewer fail too, as the
+  list is lowered with them -- but where the file varies, which is said and
+  not failed.
 
 Before anything is read, the marking is held to FIXED: the shapes that misled
 it once. A test item that ends at no brace, `;` or `,` fails, as it would mark
 the code after it. A core path is on neither list. Each line it says is
 `FAIL\t...` or `NOTE\t...`. `write` as its fifth argument writes the gaps as
-measured, keeping what varies.
+measured, keeping what varies and what is open.
 """
 
 import os
@@ -247,16 +249,19 @@ def main(argv):
             out.write(
                 "# Each file measured short of 100 % line coverage, and the uncovered\n"
                 "# lines it may keep -- only ever fewer (CONTRIBUTING.md 7, M0.8). A third\n"
-                "# column, `varies: <why>`, for a file a test reaches by its timing.\n"
+                "# column, `varies: <why>`, for a file a test reaches by its timing, or\n"
+                "# `open: <row>`, for lines a later row of the roadmap is to cover.\n"
                 "# Written by ATOMOS_COVERAGE_GAPS=write ci/run-all.sh coverage.\n"
             )
             for name in sorted(uncovered):
                 if uncovered[name] and name not in exceptions and name not in core:
-                    varies = [part for part in gaps.get(name, [])[1:] if part.startswith("varies:")]
+                    kept = [part for part in gaps.get(name, [])[1:]
+                            if part.startswith(("varies:", "open:"))]
+                    varies = any(part.startswith("varies:") for part in kept)
                     lines = uncovered[name]
                     if varies and gaps[name][0].isdigit():
                         lines = max(lines, int(gaps[name][0]))
-                    out.write("\t".join([name, str(lines), *varies]) + "\n")
+                    out.write("\t".join([name, str(lines), *kept]) + "\n")
         gaps = listed(gaps_path, says)
 
     for name in sorted(core & (set(gaps) | set(exceptions))):

@@ -22,7 +22,6 @@ use atomos_text_editor::properties::{self, Panel, Properties, Statistics};
 use atomos_text_editor::recent::Recent;
 use atomos_text_editor::recent_row::RecentRow;
 use atomos_text_editor::window::Window;
-use atomos_text_editor_model::fuzzy::LONGEST_KEYWORD;
 use glib::translate::IntoGlib as _;
 use sourceview5::prelude::*;
 
@@ -473,6 +472,44 @@ fn row_texts(row: &RecentRow) -> Vec<(String, bool)> {
         .collect()
 }
 
+/// The byte ranges a row's inscription of `text` sets in bold.
+fn bold_ranges(row: &RecentRow, text: &str) -> Vec<(u32, u32)> {
+    descendants(row.upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::Inscription>().ok())
+        .filter(|inscription| inscription.text().as_deref() == Some(text))
+        .filter_map(|inscription| inscription.attributes())
+        .flat_map(|attributes| attributes.attributes())
+        .filter(|attribute| attribute.type_() == gtk::pango::AttrType::Weight)
+        .map(|attribute| (attribute.start_index(), attribute.end_index()))
+        .collect()
+}
+
+/// The row of `name` in `popover`, once it shows `name` beside its folder
+/// `folder`, with what matched, the bytes `bold` of the name, in bold and
+/// nothing else.
+fn highlighted_row(
+    popover: &OpenPopover,
+    name: &str,
+    folder: &Path,
+    bold: (u32, u32),
+) -> RecentRow {
+    let folder = folder.to_string_lossy().into_owned();
+    until("the rows highlighted", || {
+        popover_row(popover, name).is_some_and(|row| {
+            let texts = row_texts(&row);
+            texts.contains(&(name.to_owned(), true)) && texts.contains(&(folder.clone(), false))
+        })
+    });
+    let row = popover_row(popover, name).unwrap_or_else(|| panic!("no row of {name}"));
+    assert_eq!(
+        bold_ranges(&row, name),
+        [bold],
+        "what matched is bold, and nothing else"
+    );
+    row
+}
+
 /// The popover lists closed files with their names and folders, narrows the
 /// list as the search is typed and highlights it, says where nothing
 /// matches, opens the best match on Enter and a row on its activation, and
@@ -503,16 +540,7 @@ fn popover_searches() {
         titles,
         ["quokka-alpha.txt", "quokka-beta.txt", "quokka-gamma.txt"]
     );
-    let folder = scratch.path().to_string_lossy().into_owned();
-    until("the rows highlighted", || {
-        popover_row(&popover, "quokka-alpha.txt").is_some_and(|row| {
-            let texts = row_texts(&row);
-            texts.contains(&("quokka-alpha.txt".to_owned(), true))
-                && texts.contains(&(folder.clone(), false))
-        })
-    });
-    let row = popover_row(&popover, "quokka-alpha.txt")
-        .unwrap_or_else(|| panic!("no row of quokka-alpha.txt"));
+    let row = highlighted_row(&popover, "quokka-alpha.txt", scratch.path(), (0, 6));
     assert_eq!(
         row.tooltip_text().as_deref(),
         Some(
@@ -527,12 +555,14 @@ fn popover_searches() {
 
     entry.set_text("zzqqxxjj");
     assert_eq!(stack.visible_child_name().as_deref(), Some("no-results"));
-    entry.set_text(&"q".repeat(LONGEST_KEYWORD + 1));
-    assert_eq!(
-        popover.query(),
-        "",
-        "a search too long to fold highlights nothing"
-    );
+    // A search far longer than any name -- and than the words the matching
+    // reads, 128 characters each -- is kept as typed and matches nothing:
+    // the matching bounds its own work. (An entry holds at most 65535
+    // characters.)
+    let long = "q".repeat(4096);
+    entry.set_text(&long);
+    assert_eq!(popover.query(), long);
+    assert_eq!(stack.visible_child_name().as_deref(), Some("no-results"));
 
     entry.set_text("quokka-beta");
     assert_eq!(shown_titles(&popover), ["quokka-beta.txt"]);
@@ -565,11 +595,7 @@ fn popover_searches() {
 
     let popover = shown_popover(&window);
     entry.set_text("quokka-alpha");
-    until("the row shown", || {
-        popover_row(&popover, "quokka-alpha.txt").is_some()
-    });
-    let row = popover_row(&popover, "quokka-alpha.txt")
-        .unwrap_or_else(|| panic!("no row of quokka-alpha.txt"));
+    let row = highlighted_row(&popover, "quokka-alpha.txt", scratch.path(), (0, 12));
     let remove: gtk::Button = first_of(&row);
     remove.emit_clicked();
     until("the file forgotten", || !recently_used(&files[0]));

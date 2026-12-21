@@ -62,6 +62,15 @@ that finds "Sao Paulo" and ranks London before Barcelona for "Lon".
    starting with it, containing it; the English name the same three ways;
    the country containing it -- before twelve are taken.
 
+   > **Amended 2026-12-21** (decision 0205):
+   > the search no longer folds for itself. It matches by the desktop's one
+   > matching, `atomos-matching`: Unicode's compatibility caseless match with
+   > its marks removed, every word of the query contained in one name, and
+   > within the reader's name, the English name and the country -- in that
+   > order -- the match's rank (the name's start, then a word's, then its
+   > inside; the shorter name first). `unicode-normalization` is now that
+   > crate's dependency, not the model's.
+
 ## Consequences
 
 - An image that runs the Clocks carries `libgweather-4-common` for the

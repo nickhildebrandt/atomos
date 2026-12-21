@@ -363,12 +363,15 @@ is decided. "#N" = <https://gitlab.gnome.org/GNOME/gnome-clocks/-/issues/N>,
 
 9. **F** The search returns the first twelve cities **in the database's
    order** that contain the text, so "Lon" may not find London (#146,
-   world-location-dialog.vala:154-187): results are ranked (the name
-   starts with the text, a word of it does, it contains it, the English
-   name does, the country does) before twelve are taken.
+   world-location-dialog.vala:154-187): results are ranked (the name in
+   the reader's language holds every word of the text, then the English
+   name, then the country; within each by the desktop's one score -- the
+   name's start, a word's start, its inside, the shorter name first;
+   decision 0205) before twelve are taken.
 10. **F** A search for "Sao Paulo" does not find the city whose name carries a tilde: only the
     English name is folded to ASCII (#192); the text and every name are
-    folded alike (decomposed, marks removed, case folded).
+    folded alike by the desktop's one folding (`atomos-matching`, decision
+    0205: Unicode's compatibility caseless match, marks removed).
 11. **F** London can be added twice, and "Santa Cruz de Tenerife" comes
     back as another place after a restart (#329, #288): GWeather's
     serialised variant is matched loosely; the port identifies a place by

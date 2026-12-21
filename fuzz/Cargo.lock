@@ -33,6 +33,7 @@ name = "atomos-archive-manager-model"
 version = "0.1.0"
 dependencies = [
  "atomos-archive",
+ "atomos-matching",
  "atomos-syscall",
  "bzip2",
  "flate2",
@@ -77,9 +78,9 @@ name = "atomos-clocks-model"
 version = "0.1.0"
 dependencies = [
  "atomos-gettext",
+ "atomos-matching",
  "jiff",
  "thiserror",
- "unicode-normalization",
 ]
 
 [[package]]
@@ -263,6 +264,7 @@ dependencies = [
  "atomos-jinja",
  "atomos-journal",
  "atomos-location",
+ "atomos-matching",
  "atomos-modulekit",
  "atomos-modules",
  "atomos-mounts",
@@ -278,6 +280,8 @@ dependencies = [
  "atomos-replication",
  "atomos-revision",
  "atomos-scan",
+ "atomos-search",
+ "atomos-search-feed",
  "atomos-settings",
  "atomos-sound-recorder-model",
  "atomos-syscall",
@@ -397,6 +401,13 @@ dependencies = [
  "serde_json",
  "thiserror",
  "ureq",
+]
+
+[[package]]
+name = "atomos-matching"
+version = "0.1.0"
+dependencies = [
+ "unicode-normalization",
 ]
 
 [[package]]
@@ -580,6 +591,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-search"
+version = "0.1.0"
+dependencies = [
+ "atomos-matching",
+ "atomos-search-feed",
+ "atomos-syscall",
+ "hex",
+ "memchr",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-search-feed"
+version = "0.1.0"
+dependencies = [
+ "atomos-journal",
+ "atomos-mounts",
+ "atomos-syscall",
+ "atomos-varlink",
+ "atomos-version",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-settings"
 version = "0.1.0"
 dependencies = [
@@ -665,6 +701,7 @@ dependencies = [
 name = "atomos-text-editor-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-matching",
  "serde",
  "serde_json",
  "thiserror",

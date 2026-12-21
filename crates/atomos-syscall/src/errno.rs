@@ -68,10 +68,14 @@ impl Errno {
     pub const OPNOTSUPP: Self = Self(libc::EOPNOTSUPP);
     /// `EPERM`: the operation is not permitted.
     pub const PERM: Self = Self(libc::EPERM);
+    /// `EPIPE`: the other end of a pipe or a socket is gone.
+    pub const PIPE: Self = Self(libc::EPIPE);
     /// `ERANGE`: a buffer too small for the answer.
     pub const RANGE: Self = Self(libc::ERANGE);
     /// `ESRCH`: no such process.
     pub const SRCH: Self = Self(libc::ESRCH);
+    /// `ETIMEDOUT`: what was waited for did not come in time.
+    pub const TIMEDOUT: Self = Self(libc::ETIMEDOUT);
     /// `EXDEV`: across file systems.
     pub const XDEV: Self = Self(libc::EXDEV);
 
@@ -165,8 +169,10 @@ mod tests {
             (Errno::NXIO, kernel::ENXIO),
             (Errno::OPNOTSUPP, kernel::EOPNOTSUPP),
             (Errno::PERM, kernel::EPERM),
+            (Errno::PIPE, kernel::EPIPE),
             (Errno::RANGE, kernel::ERANGE),
             (Errno::SRCH, kernel::ESRCH),
+            (Errno::TIMEDOUT, kernel::ETIMEDOUT),
             (Errno::XDEV, kernel::EXDEV),
         ] {
             assert_eq!(

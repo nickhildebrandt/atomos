@@ -4,7 +4,7 @@
 
 use std::cell::{Cell, RefCell};
 
-use atomos_text_editor_model::fuzzy::Keywords;
+use atomos_text_editor_model::search::Keywords;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 

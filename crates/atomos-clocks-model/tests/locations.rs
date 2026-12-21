@@ -8,7 +8,8 @@
 //! with a tilde, and no search returns more than its limit or a place that
 //! does not match.
 
-use atomos_clocks_model::locations::{Kind, Name, Place, QUERY_LIMIT, SEARCH_LIMIT, Table, folded};
+use atomos_clocks_model::locations::{Kind, Name, Place, QUERY_LIMIT, SEARCH_LIMIT, Table};
+use atomos_matching::{Candidate, Pattern};
 use proptest::prelude::*;
 
 /// The table compiled in.
@@ -152,22 +153,31 @@ fn a_city_is_found_by_its_country_in_the_reader_s_language() {
     );
 }
 
-/// Whether a place matches a folded query by the names the search reads.
-fn matches(place: &Place, query: &str) -> bool {
-    folded(place.name.english).contains(query)
+/// Whether a place matches a query by the names the search reads: every
+/// word of it in one of them.
+fn matches(place: &Place, pattern: &Pattern) -> bool {
+    pattern
+        .contained(&Candidate::new(place.name.english))
+        .is_some()
         || (place.kind == Kind::City
-            && place
-                .country
-                .is_some_and(|country| folded(country.english).contains(query)))
+            && place.country.is_some_and(|country| {
+                pattern
+                    .contained(&Candidate::new(country.english))
+                    .is_some()
+            }))
+}
+
+#[test]
+fn a_query_of_two_words_finds_the_places_that_hold_both() {
+    let found = found("york new");
+    assert_eq!(
+        found.first().copied(),
+        Some("US/New York/New York"),
+        "{found:?}"
+    );
 }
 
 proptest! {
-    #[test]
-    fn folding_is_idempotent(text: String) {
-        let once = folded(&text);
-        prop_assert_eq!(folded(&once), once.clone());
-    }
-
     #[test]
     fn a_search_returns_its_limit_at_most_and_places_that_match(
         query in "[a-zA-Z \u{e3}\u{fc}]{0,6}",
@@ -176,9 +186,11 @@ proptest! {
         let found = table().search(&query, &english, limit);
         prop_assert!(found.len() <= limit);
         let cut: String = query.chars().take(QUERY_LIMIT).collect();
-        let folded_query = folded(&cut);
+        let pattern = Pattern::new(&cut);
+        prop_assert!(pattern.is_some() || found.is_empty());
         for place in found {
-            prop_assert!(matches(place, folded_query.trim()), "{} for {:?}", place.identifier, query);
+            let pattern = pattern.as_ref().expect("a query with a word");
+            prop_assert!(matches(place, pattern), "{} for {:?}", place.identifier, query);
         }
     }
 

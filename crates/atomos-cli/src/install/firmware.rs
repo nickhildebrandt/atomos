@@ -261,7 +261,9 @@ mod tests {
         std::fs::create_dir(&at).expect("made");
         assert_eq!(Firmware::found(&at, &[]), Firmware::Unmounted(at.clone()));
         let mount = |kind: &str| atomos_mounts::Mount {
+            id: 1,
             device: "efivarfs".to_owned(),
+            root: std::path::PathBuf::from("/"),
             point: at.clone(),
             options: Vec::new(),
             kind: kind.to_owned(),

@@ -125,6 +125,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive",
  "atomos-journal",
+ "atomos-matching",
  "atomos-syscall",
  "atomos-testkit",
  "bzip2",
@@ -309,10 +310,10 @@ version = "0.1.0"
 dependencies = [
  "atomos-gettext",
  "atomos-journal",
+ "atomos-matching",
  "jiff",
  "proptest",
  "thiserror",
- "unicode-normalization",
 ]
 
 [[package]]
@@ -706,6 +707,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-matching"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "unicode-normalization",
+]
+
+[[package]]
 name = "atomos-modulekit"
 version = "0.1.0"
 dependencies = [
@@ -954,6 +963,39 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-search"
+version = "0.1.0"
+dependencies = [
+ "atomos-journal",
+ "atomos-matching",
+ "atomos-mounts",
+ "atomos-search-feed",
+ "atomos-syscall",
+ "hex",
+ "libtest-mimic",
+ "memchr",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-search-feed"
+version = "0.1.0"
+dependencies = [
+ "atomos-journal",
+ "atomos-mounts",
+ "atomos-syscall",
+ "atomos-testkit",
+ "atomos-varlink",
+ "atomos-version",
+ "proptest",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-settings"
 version = "0.1.0"
 dependencies = [
@@ -1094,6 +1136,7 @@ dependencies = [
  "atomos-desktop-testkit",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-matching",
  "atomos-syscall",
  "atomos-testkit",
  "atomos-text-editor-model",
@@ -1112,6 +1155,7 @@ name = "atomos-text-editor-model"
 version = "0.1.0"
 dependencies = [
  "atomos-journal",
+ "atomos-matching",
  "proptest",
  "serde",
  "serde_json",
