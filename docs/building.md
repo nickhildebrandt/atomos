@@ -69,6 +69,12 @@ sudo bash ci/host-setup.sh
 - what makes and checks the package: dpkg-dev, mmdebstrap, xz-utils, and
   cargo-deb at the version the package is held to, compiled in the checkout
   by the pinned release of Rust into the user's cargo;
+- the checks' own cargo tools, at the versions they are held to and
+  installed the same way: cargo-deny, cargo-audit, cargo-machete,
+  cargo-llvm-cov and cargo-afl with the AFL++ it builds -- a check whose
+  tool is missing fails rather than skips
+  ([CONTRIBUTING §10](../CONTRIBUTING.md#nothing-disables-itself-silently));
+  and busybox, the root the sandbox's and the policy's tests run in;
 - the kernel's vhost-net for the user at the seat, given with acl's
   `setfacl`, and `perf` for one's own processes.
 

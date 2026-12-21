@@ -1,10 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 """No secret in the repository (the test strategy of 2026-12-12, stage 1).
 
+    secrets.py <root> [--history <base>]
+
 Read on standard input: the paths to scan, one per line, relative to the
-repository root; a path that is no longer on disk is passed over. Written on
-standard output: one finding a line, `<path>:<line>: <what>`, and last a line
-`scanned <n>` with the number of files read.
+repository root; a path that is no longer on disk is passed over. With
+`--history`, every version of every file each commit of `<base>..HEAD`
+wrote as well: a key added in one commit of a block and taken out in a
+later one is in the history `develop` takes, which is mirrored in public,
+though the tree at the end holds none (CI research of 2026-12-20, D2).
+Written on standard output: one finding a line, `<path>:<line>: <what>
+[finding <digest>]` -- `<commit>:` before it where a commit's version holds
+it -- and last a line `scanned <n>` with the number of files and versions
+read.
 
 What counts as a secret, three ways:
 
@@ -22,15 +30,23 @@ What counts as a secret, three ways:
   one is encrypted, so a file that does is one whose secrets are sealed.
 
 A test needs keys of its own -- a fixture's private key, a known passphrase.
-Each such file is named in ci/secrets-allowed.tsv with why it holds one; a
-named file is passed over whole, and a name there that matches no file is a
-finding of its own, so the list never outlives what it allows.
+Each is a row of ci/secrets-allowed.tsv: the file, the finding's digest --
+the first sixteen hexadecimal digits of the SHA-256 of what was found, its
+white space as one space each, which a finding says -- and why it is
+there. A row allows that finding and no
+other: a second key in the same file is found as any key is, where a row
+once passed its file over whole (D2). A row whose file is gone, or whose
+file was read and held no such finding, is a finding of its own, so the list
+never outlives what it allows.
 """
 
+import hashlib
 import math
 import os
 import re
+import subprocess
 import sys
+import tempfile
 
 ALLOWED = "ci/secrets-allowed.tsv"
 
@@ -114,18 +130,33 @@ def random_enough(value):
     return entropy(value) >= 3.5
 
 
+def digest(text):
+    """What names a finding in ci/secrets-allowed.tsv: the first sixteen
+    hexadecimal digits of the SHA-256 of what was found, its runs of white
+    space as one space each, so that a fixture indented anew is the same
+    finding."""
+    return hashlib.sha256(" ".join(text.split()).encode("utf-8", "surrogateescape")).hexdigest()[:16]
+
+
 def scan(root, path):
-    """The findings in one file."""
-    found = []
-    name = os.path.basename(path)
-    if path.startswith(KEY_DIRECTORY) or f"/{KEY_DIRECTORY}" in path:
-        found.append((0, "a file of a project's key directory, which holds its vault and passphrase"))
+    """The findings in one file, `(line, what, found)` each."""
     try:
         with open(os.path.join(root, path), "rb") as handle:
             data = handle.read()
     except OSError:
-        return found
-    return found + scan_text(path, readable(data), binary(data))
+        return in_key_directory(path)
+    return scan_data(path, data)
+
+
+def scan_data(path, data):
+    """The findings in `data`, the content of a file at `path`."""
+    return in_key_directory(path) + scan_text(path, readable(data), binary(data))
+
+
+def in_key_directory(path):
+    if path.startswith(KEY_DIRECTORY) or f"/{KEY_DIRECTORY}" in path:
+        return [(0, "a file of a project's key directory, which holds its vault and passphrase", path)]
+    return []
 
 
 def binary(data):
@@ -155,17 +186,18 @@ def scan_text(path, text, not_text=False):
     if name == "vault" or name.endswith(".vault"):
         first = text.split("\n", 1)[0]
         if first not in VAULT_MAGIC:
-            found.append((1, "a vault file that does not open with a vault's magic line, so not sealed"))
+            found.append((1, "a vault file that does not open with a vault's magic line, so not sealed", text))
     for match in ARMOURED.finditer(text):
-        found.append((text.count("\n", 0, match.start()) + 1, "a private key"))
+        found.append((text.count("\n", 0, match.start()) + 1, "a private key", match.group(0)))
     for match in RECOVERY.finditer(text):
         if bech32m_holds(RECOVERY_HRP, re.sub(r"[\s#/!*]", "", match.group(1)).lower()):
-            found.append((text.count("\n", 0, match.start()) + 1, "a project's recovery key"))
+            found.append((text.count("\n", 0, match.start()) + 1, "a project's recovery key", match.group(0)))
     source = path.endswith(".rs")
     for number, line in enumerate(text.splitlines(), 1):
         for form, what in FORMS:
-            if form.search(line):
-                found.append((number, what))
+            match = form.search(line)
+            if match:
+                found.append((number, what, match.group(0)))
         if not_text:
             continue
         for match in NAMED.finditer(line):
@@ -174,8 +206,82 @@ def scan_text(path, text, not_text=False):
             if source and not match.group(2):
                 continue
             if random_enough(match.group(3)):
-                found.append((number, f"a value given to {match.group(1)!r} that reads as a real one"))
+                found.append((number, f"a value given to {match.group(1)!r} that reads as a real one", match.group(3)))
     return found
+
+
+def git(root, *arguments, data=None, environment=None):
+    """What Git says to `arguments` in `root`, as bytes; its refusal raised.
+    In `environment` where one is given: a breaker's repository is read with
+    the GIT_ variables of a hook or a `rebase -x` gone, which would point
+    Git at the repository the scan runs in."""
+    return subprocess.run(
+        ["git", "-C", root, *arguments], input=data, capture_output=True, check=True,
+        env=environment,
+    ).stdout
+
+
+def versions(root, base, environment=None):
+    """Every version of a file a commit of `base..HEAD` wrote: `(commit,
+    path, blob)`, a blob once for each path it was written at. A merge's
+    against each of its parents, so that what it brought in is read too."""
+    seen, found = set(), []
+    for commit in git(root, "rev-list", f"{base}..HEAD", environment=environment).decode().split():
+        raw = git(root, "diff-tree", "-r", "-m", "--root", "--no-commit-id", "--no-renames",
+                  "--diff-filter=d", "-z", commit, environment=environment).split(b"\0")
+        for header, path in zip(raw[0::2], raw[1::2]):
+            fields = header.decode().split()
+            if len(fields) < 5 or fields[1] == "160000":
+                continue
+            key = (fields[3], path)
+            if key not in seen:
+                seen.add(key)
+                found.append((commit, path.decode("utf-8", "surrogateescape"), fields[3]))
+    return found
+
+
+def blobs(root, wanted, environment=None):
+    """The content of each blob of `wanted`, by its name, read through one
+    `git cat-file --batch`."""
+    said = git(root, "cat-file", "--batch", data="".join(f"{blob}\n" for blob in wanted).encode(),
+               environment=environment)
+    contents, at = {}, 0
+    while at < len(said):
+        end = said.index(b"\n", at)
+        name, kind, size = said[at:end].decode().split()
+        contents[name] = said[end + 1:end + 1 + int(size)]
+        at = end + 1 + int(size) + 1
+    return contents
+
+
+def history(root, base, environment=None):
+    """The findings in every version of `base..HEAD`: `(commit, path, line,
+    what, found)` each."""
+    written = versions(root, base, environment)
+    contents = blobs(root, sorted({blob for _, _, blob in written}), environment)
+    return len(written), [(commit, path, line, what, text)
+                          for commit, path, blob in written
+                          for line, what, text in scan_data(path, contents[blob])]
+
+
+def allowed_rows(root):
+    """The rows of ci/secrets-allowed.tsv, `{(path, digest): number}`, and
+    what is wrong with any of them."""
+    rows, wrong = {}, []
+    with open(os.path.join(root, ALLOWED), encoding="utf-8") as handle:
+        for number, line in enumerate(handle, 1):
+            line = line.rstrip("\n")
+            if not line or line.startswith("#"):
+                continue
+            fields = line.split("\t")
+            if len(fields) != 3 or not re.fullmatch(r"[0-9a-f]{16}", fields[1]) or not fields[2].strip():
+                wrong.append(f"{ALLOWED}:{number}: a row is a path, the digest of a finding and why, a tab between each")
+                continue
+            if (fields[0], fields[1]) in rows:
+                wrong.append(f"{ALLOWED}:{number}: the row of line {rows[(fields[0], fields[1])]} again; remove it")
+                continue
+            rows[(fields[0], fields[1])] = number
+    return rows, wrong
 
 
 # What the scan must answer, asked before it answers anything: the forms it
@@ -245,46 +351,117 @@ def selftest():
     """The FIXED cases this scan answers wrongly, as FAIL lines."""
     wrong = []
     for path, text, expected in FIXED:
-        said = [what for _, what in scan_text(path, text)]
+        said = [what for _, what, _ in scan_text(path, text)]
         if said != expected:
             wrong.append(f"FAIL\tthe scan says {said} of {text!r} in {path}, where it must say {expected}")
     for path, content, expected in FIXED_BYTES:
         data = content if isinstance(content, bytes) else content.encode("utf-16")
-        said = [what for _, what in scan_text(path, readable(data), binary(data))]
+        said = [what for _, what, _ in scan_text(path, readable(data), binary(data))]
         if said != expected:
             wrong.append(f"FAIL\tthe scan says {said} of {data!r} in {path}, where it must say {expected}")
+    return wrong + breakers()
+
+
+def breakers():
+    """The scan's breakers, each run as a run is, through `report`: a key
+    committed and taken out again in the next commit, which the tree at the
+    end does not hold and the history must; and a row of the list that
+    allows one key of a file, beside which a second must still be found.
+    FAIL lines for what went unseen."""
+    wrong = []
+    key = "-----BEGIN " + "PRIVATE KEY-----\n" + _BODY + "\n"
+    second = key.replace(_BODY[:20], "MIIEowIBAAKCAQEAwT8x")
+    environment = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
+    environment.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+
+    def run(root, *arguments):
+        subprocess.run(["git", "-C", root, "-c", "user.name=breaker", "-c", "user.email=", *arguments],
+                       env=environment, check=True, capture_output=True)
+
+    def write(root, path, text):
+        os.makedirs(os.path.dirname(os.path.join(root, path)), exist_ok=True)
+        with open(os.path.join(root, path), "w", encoding="utf-8") as handle:
+            handle.write(text)
+
+    with tempfile.TemporaryDirectory() as root:
+        run(root, "init", "-q")
+        write(root, ALLOWED, "")
+        run(root, "add", ALLOWED)
+        run(root, "commit", "-q", "-m", "base")
+        base = git(root, "rev-parse", "HEAD", environment=environment).decode().strip()
+        write(root, "notes.txt", key)
+        run(root, "add", "notes.txt")
+        run(root, "commit", "-q", "-m", "a key")
+        os.remove(os.path.join(root, "notes.txt"))
+        run(root, "add", "-A")
+        run(root, "commit", "-q", "-m", "the key taken out")
+        said = [line.split(": ", 1)[1].rsplit(" [", 1)[0]
+                for line in report(root, [], base, environment) if not line.startswith("scanned ")]
+        if said != ["a private key"]:
+            wrong.append(f"FAIL\tthe history's breaker: a key committed and taken out again was found as {said}")
+    with tempfile.TemporaryDirectory() as root:
+        allowed = digest(scan_text("fixture.pem", key)[0][2])
+        write(root, ALLOWED, f"fixture.pem\t{allowed}\ta test's key\n")
+        write(root, "fixture.pem", key + second)
+        said = [line for line in report(root, ["fixture.pem"], None, environment)
+                if not line.startswith("scanned ")]
+        if len(said) != 1 or not said[0].startswith("fixture.pem:") or allowed in said[0]:
+            wrong.append(f"FAIL\tthe list's breaker: a row that allows one key of a file left {said} of two")
     return wrong
 
 
+def report(root, paths, base, environment=None):
+    """What the scan says of `paths` in `root`, and of the history since
+    `base` where it is given: one line a finding, a line a row of the list
+    that is wrong, and last `scanned <n>`."""
+    lines = []
+    allowed, wrong = allowed_rows(root)
+    lines += wrong
+    used = set()
+    for (path, _), number in allowed.items():
+        if not os.path.exists(os.path.join(root, path)):
+            lines.append(f"{ALLOWED}:{number}: {path} is no file; remove the line")
+    scanned, read, said = 0, set(), set()
+    for path in paths:
+        if not path or not os.path.isfile(os.path.join(root, path)):
+            continue
+        scanned += 1
+        read.add(path)
+        for number, what, text in scan(root, path):
+            if (path, digest(text)) in allowed:
+                used.add((path, digest(text)))
+                continue
+            said.add((path, digest(text)))
+            lines.append(f"{path}:{number}: {what} [finding {digest(text)}]")
+    if base is not None:
+        versions_read, found = history(root, base, environment)
+        scanned += versions_read
+        for commit, path, number, what, text in found:
+            if (path, digest(text)) in allowed:
+                used.add((path, digest(text)))
+                continue
+            if (path, digest(text)) in said:
+                continue
+            said.add((path, digest(text)))
+            lines.append(f"{commit[:12]}:{path}:{number}: {what} [finding {digest(text)}]")
+    for (path, value), number in allowed.items():
+        if path in read and (path, value) not in used:
+            lines.append(f"{ALLOWED}:{number}: {path} holds no finding {value}; remove the line")
+    lines.append(f"scanned {scanned}")
+    return lines
+
+
 def main():
+    arguments = sys.argv[1:]
+    if not (len(arguments) == 1 or (len(arguments) == 3 and arguments[1] == "--history")):
+        print("usage: secrets.py <root> [--history <base>]", file=sys.stderr)
+        sys.exit(2)
     wrong = selftest()
     if wrong:
         print("\n".join(wrong))
         sys.exit(1)
-    root = sys.argv[1]
-    allowed = {}
-    with open(os.path.join(root, ALLOWED), encoding="utf-8") as handle:
-        for number, line in enumerate(handle, 1):
-            line = line.rstrip("\n")
-            if not line or line.startswith("#"):
-                continue
-            path, _, why = line.partition("\t")
-            if not why.strip():
-                print(f"{ALLOWED}:{number}: {path} is allowed with no reason given")
-            allowed[path] = number
-    for path, number in allowed.items():
-        if not os.path.exists(os.path.join(root, path)):
-            print(f"{ALLOWED}:{number}: {path} is no file; remove the line")
-    scanned = 0
-    for path in sys.stdin.read().splitlines():
-        if not path or path in allowed:
-            continue
-        if not os.path.isfile(os.path.join(root, path)):
-            continue
-        scanned += 1
-        for number, what in scan(root, path):
-            print(f"{path}:{number}: {what}")
-    print(f"scanned {scanned}")
+    base = arguments[2] if len(arguments) == 3 else None
+    print("\n".join(report(arguments[0], sys.stdin.read().splitlines(), base)))
 
 
 if __name__ == "__main__":

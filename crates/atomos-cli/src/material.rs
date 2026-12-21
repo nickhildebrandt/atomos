@@ -61,8 +61,7 @@ pub(crate) fn given(directory: &Path, wanted: &[Want]) -> Result<Given> {
     // the same exception Debian makes to `ssh`'s own check.
     if let Ok(kept) = std::fs::metadata(directory) {
         use std::os::unix::fs::MetadataExt as _;
-        let own_group = kept.gid() == atomos_syscall::process::getegid().as_raw();
-        let forbidden = if own_group { 0o002 } else { 0o022 };
+        let forbidden = forbidden_writers(kept.gid(), atomos_syscall::process::getegid().as_raw());
         trusted(directory, &kept, owner, forbidden, "written to")?;
     }
     for want in wanted {
@@ -619,13 +618,24 @@ pub(crate) fn locked(
     }
 }
 
+/// The write bits of a directory of keys that mean somebody other than the
+/// builder could write to it: others', and its group's where the group is
+/// another than the builder's own -- `group`, the directory's, against
+/// `own`, the builder's effective group.
+fn forbidden_writers(group: u32, own: u32) -> u32 {
+    if group == own { 0o002 } else { 0o022 }
+}
+
 #[cfg(test)]
 mod tests {
     //! The directory, and the one thing that must never happen to it.
 
     use atomos_engine::material::{Material, Want};
 
-    use super::{SECURE_BOOT_KEY, beside, given, keep, ready, secure_boot, secure_boot_made};
+    use super::{
+        SECURE_BOOT_KEY, beside, forbidden_writers, given, keep, ready, secure_boot,
+        secure_boot_made,
+    };
 
     /// A directory of its own per test, not made yet: `keys` in a temporary
     /// directory, which is gone again afterwards.
@@ -965,35 +975,23 @@ mod tests {
             given(&directory.path, &wanted()).expect_err("refused")
         );
         assert!(said.contains("can be written to by others"), "{said}");
-
-        // Another group of the builder's, if it has one: the kernel lets the
-        // owner give a directory to any group it is in.
-        let own = atomos_syscall::process::getegid().as_raw();
-        let another = std::fs::read_to_string("/proc/self/status")
-            .ok()
-            .and_then(|status| {
-                status
-                    .lines()
-                    .find_map(|line| line.strip_prefix("Groups:"))
-                    .and_then(|groups| {
-                        groups
-                            .split_whitespace()
-                            .filter_map(|group| group.parse::<u32>().ok())
-                            .find(|group| *group != own)
-                    })
-            });
-        mode(0o770);
-        if let Some(group) = another {
-            std::os::unix::fs::chown(&directory.path, None, Some(group)).expect("chgrp");
-            let said = format!(
-                "{:#}",
-                given(&directory.path, &wanted()).expect_err("refused")
-            );
-            assert!(said.contains("can be written to by others"), "{said}");
-        } else {
-            println!("skipped: the builder is in no group but its own, to give the directory to");
-        }
         mode(0o700);
+    }
+
+    #[test]
+    fn another_group_s_write_bit_is_forbidden_and_the_builder_s_own_is_not() {
+        // Decided apart from the directory, so that it is held on every
+        // machine: a directory given to another group needs a builder in
+        // two groups, which a machine that tests need not have, and a test
+        // that only ran where it had one was a skip that read as a pass
+        // (the review of 2026-12-21).
+        assert_eq!(forbidden_writers(1000, 1000), 0o002);
+        assert_eq!(forbidden_writers(27, 1000), 0o022);
+        // The group's bit alone is the difference.
+        assert_eq!(
+            forbidden_writers(27, 1000) & !forbidden_writers(1000, 1000),
+            0o020
+        );
     }
 
     #[test]

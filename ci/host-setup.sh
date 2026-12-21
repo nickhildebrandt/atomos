@@ -36,7 +36,9 @@ who=${SUDO_USER:?run it through sudo, so it knows whose machine it is}
 # acl and xz-utils are not among what a minimal Debian 13 installs. mandoc
 # and groff read the manual pages atomos writes (decision 0071); Graphviz
 # draws the manual's diagrams (decision 0087, ci/manual-diagrams.sh). socat
-# is the dyndns oracle's TLS client as well; protoc, Google's own protobuf
+# is the dyndns oracle's TLS client as well; busybox the root the build
+# sandbox's tests and the policy's run in (atomos-engine's tests/sandbox.rs,
+# atomos-modules' tests/policy.rs), which fail without it; protoc, Google's own protobuf
 # runtime, the oracle of the OpenTelemetry requests atomos-node writes
 # (decision 0122). efibootmgr's efibootdump reads back the firmware's boot
 # entry atomos writes beside another system
@@ -71,7 +73,7 @@ env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     ssh-audit bind9-utils wireguard-tools python3-virt-firmware protobuf-compiler ovmf \
     chromium swtpm swtpm-tools tpm2-tools systemd-boot-efi socat \
     cargo-mutants dpkg-dev mmdebstrap mandoc groff graphviz xz-utils acl \
-    publicsuffix
+    publicsuffix busybox
 
 # The Sound Recorder (decision 0111): GStreamer to build against, and the
 # plugins its tests record, encode, decode and play with -- the base and
@@ -91,6 +93,23 @@ env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
 checkout=$(cd "$(dirname "$0")/.." && pwd)
 runuser -l "$who" -c \
     "cd $(printf '%q' "$checkout") && cargo install --locked cargo-deb --version 3.8.0"
+
+# The checks' cargo tools, none of them Debian's at a version the checks
+# are held to, installed the same way: cargo-deny and cargo-audit for the
+# deps stage's licences, bans and advisories, cargo-machete for its unused
+# dependencies, cargo-llvm-cov for the coverage stage, cargo-afl for the
+# fuzz stage, with the AFL++ it builds once. ci/run-all.sh fails a check
+# whose tool is missing rather than skip it (CONTRIBUTING §10), and its
+# contract stage holds this list to the tools its stages run
+# (check_host_tools).
+runuser -l "$who" -c \
+    "cd $(printf '%q' "$checkout") \
+     && cargo install --locked cargo-deny --version 0.20.2 \
+     && cargo install --locked cargo-audit --version 0.22.2 \
+     && cargo install --locked cargo-machete --version 0.9.2 \
+     && cargo install --locked cargo-llvm-cov --version 0.9.1 \
+     && cargo install --locked cargo-afl --version 0.18.2 \
+     && cargo afl config --build"
 
 # Vale, which Debian does not package, at the version and hash the manual's
 # style check is pinned to (decision 0073).

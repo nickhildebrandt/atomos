@@ -46,6 +46,8 @@ set -uo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
+# The repository this script is in, which a breaker's REPO_ROOT is not.
+PIPELINE_ROOT="$REPO_ROOT"
 
 # Stages in execution order: cheap and fast first, so a typo fails in seconds
 # rather than after a QEMU boot.
@@ -123,17 +125,65 @@ SKIP_REASONS=()
 fail() { printf '  %sFAIL%s  %s\n' "$RED" "$OFF" "$*" >&2; FINDINGS=$((FINDINGS + 1)); }
 
 # A check that could not run, as opposed to one that ran and found nothing.
-# In strict mode this is a failure: the whole point of strict is that nothing
-# disables itself silently.
+# It is a failure unless a row of ci/skips-allowed.tsv allows its reason,
+# with why (§10): a skip any reason allowed was an exit 2 that every run
+# shows and nobody reads, which is how fifty checks could stop at once on a
+# machine without Python and leave the run looking as it always did (CI
+# research of 2026-12-20, D8). In strict mode an allowed one fails too.
+SKIPS_ALLOWED="$PIPELINE_ROOT/ci/skips-allowed.tsv"
+SKIP_BREAKER_ASKED=0
 skip() {
     STAGE_SKIPS=$((STAGE_SKIPS + 1))
     SKIP_REASONS+=("$*")
-    if [ "$STRICT" -eq 1 ]; then
+    # The list proves it allows not everything, once a run, where it is read.
+    if [ "$SKIP_BREAKER_ASKED" -eq 0 ]; then
+        SKIP_BREAKER_ASKED=1
+        ask_breakers skip
+    fi
+    local why
+    if ! why="$(skip_allowed "$*")"; then
+        printf '  %sSKIP%s  %s\n' "$RED" "$OFF" "$*" >&2
+        fail "a check did not run, and no row of ci/skips-allowed.tsv allows it: $* (§10)"
+        action "make it run here -- install what it needs on this machine -- or, where it cannot run on any, allow it there with why"
+    elif [ "$STRICT" -eq 1 ]; then
         printf '  %sSKIP%s  %s\n' "$RED" "$OFF" "$*" >&2
         fail "stage did not run: $* (--strict)"
     else
         printf '  %sSKIP%s  %s\n' "$YELLOW" "$OFF" "$*"
+        note "allowed: $why"
     fi
+}
+
+# The list's breaker: a check whose tool is not installed, which no row may
+# allow -- python3 for one, which fifty checks need (D8).
+breaker_skip_unlisted() {
+    skip "the breaker's check: python3 is not installed"
+}
+
+# The why of the row of ci/skips-allowed.tsv -- or of the list given second
+# -- that allows `reason`, or a failure: a row is a pattern of the shell's, matched against the whole of
+# the reason, a tab, and why; a row without a why allows nothing. Read with
+# the shell's own words alone, so that it answers where no tool is found.
+skip_allowed() {
+    local reason="$1" list="${2:-$SKIPS_ALLOWED}" pattern why
+    [ -f "$list" ] || return 1
+    while IFS=$'\t' read -r pattern why; do
+        [ -z "$pattern" ] || [[ "$pattern" == "#"* ]] || [ -z "$why" ] && continue
+        # shellcheck disable=SC2053 # the right side is a pattern on purpose
+        if [[ "$reason" == $pattern ]]; then
+            printf '%s' "$why"
+            return 0
+        fi
+    done <"$list"
+    return 1
+}
+
+# A place a check reads that is not there: a failure, never a check that
+# found nothing to read -- a directory moved away would otherwise pass every
+# rule held over it (§10, CI research of 2026-12-20, D5 and D8).
+missing() {
+    fail "$1 is not there, and $2 reads it: a check with nothing to read holds nothing (§10)"
+    action "point the check at where it went, or remove it together with what it held"
 }
 note() { printf '        %s%s%s\n' "$DIM" "$*" "$OFF"; }
 action() { printf '        %s→ %s%s\n' "$DIM" "$*" "$OFF" >&2; }
@@ -228,34 +278,125 @@ have_workspace() { [ -f "$REPO_ROOT/Cargo.toml" ]; }
 # `#[cfg(test)] mod … { }` block blank -- blank rather than dropped, so a line
 # number is still the file's. Tests may do what a build may not (call an
 # oracle, set a cost below the floor), and the checks that hold the build to
-# that ask this. A marker exempts its own block and nothing after it.
+# that ask this. A marker exempts its own block and nothing after it. With
+# `bare` as the second argument, the literals go too, each line keeping only
+# the code's own words: what an import or a declaration is read from.
 #
-# Braces are counted outside string and character literals; a block that
-# opens with `{` inside a multi-line string and closes it later still nets to
-# nothing, which is what a counted depth needs.
+# Braces are counted outside string, raw string and character literals, as
+# the lexer below finds them, a literal over many lines included: a raw
+# string's braces, counted, once ended a module of tests early.
+#
+# A comment is what the lexer says is one: `//` and `/* */`, nested as Rust
+# nests them, outside string, raw string and character literals, across
+# lines. Cutting at the first `//` of a line cut `"http://..."; Command::new`
+# where the string began, and the call after it went unread (D4).
 production_code() {
     # A file whose first attribute is `#![cfg(test)]` is test code whole: a
     # module of tests kept in a file of its own beside what it tests.
-    awk '
+    LC_ALL=C awk '
+    # The line without its comments, its literals kept; `nested` (the depth
+    # of block comments) and `literal` (0, 1 a string, 2 a raw string closed
+    # by `closer`) carry from one line to the next. `bare` is the same line
+    # without its literals either, whose braces are the code itself.
+    function uncommented(line,    out, rest, at, c, hashes) {
+        out = ""
+        bare = ""
+        rest = line
+        while (rest != "") {
+            if (nested > 0) {
+                at = match(rest, /\/\*|\*\//)
+                if (!at) return out
+                nested += (substr(rest, at, 2) == "/*") ? 1 : -1
+                rest = substr(rest, at + 2)
+                continue
+            }
+            if (literal == 1) {
+                at = match(rest, /["\\]/)
+                if (!at) return out rest
+                if (substr(rest, at, 1) == "\\") {
+                    out = out substr(rest, 1, at + 1)
+                    rest = substr(rest, at + 2)
+                    continue
+                }
+                out = out substr(rest, 1, at)
+                rest = substr(rest, at + 1)
+                literal = 0
+                continue
+            }
+            if (literal == 2) {
+                at = index(rest, closer)
+                if (!at) return out rest
+                out = out substr(rest, 1, at + length(closer) - 1)
+                rest = substr(rest, at + length(closer))
+                literal = 0
+                continue
+            }
+            at = match(rest, /\/[\/*]|["\047]/)
+            if (!at) {
+                bare = bare rest
+                return out rest
+            }
+            out = out substr(rest, 1, at - 1)
+            bare = bare substr(rest, 1, at - 1)
+            rest = substr(rest, at)
+            c = substr(rest, 1, 1)
+            if (c == "/") {
+                if (substr(rest, 2, 1) == "/") return out
+                nested = 1
+                rest = substr(rest, 3)
+                continue
+            }
+            if (c == "\"") {
+                # r"...", r#"..."#, br and cr alike: closed by the quote and
+                # as many hashes as opened it.
+                if (match(out, /(^|[^A-Za-z0-9_])[bc]?r#*$/)) {
+                    hashes = out
+                    sub(/.*r/, "", hashes)
+                    closer = "\"" hashes
+                    literal = 2
+                } else {
+                    literal = 1
+                }
+                out = out c
+                rest = substr(rest, 2)
+                continue
+            }
+            # A quote: a character literal, escaped or not, or a lifetime.
+            if (substr(rest, 2, 1) == "\\" && (at = index(substr(rest, 4), "\047"))) {
+                out = out substr(rest, 1, at + 3)
+                rest = substr(rest, at + 4)
+                continue
+            }
+            if (substr(rest, 3, 1) == "\047") {
+                out = out substr(rest, 1, 3)
+                rest = substr(rest, 4)
+                continue
+            }
+            out = out c
+            bare = bare c
+            rest = substr(rest, 2)
+        }
+        return out
+    }
+    # The attribute and the module are read where the code is, never in a
+    # literal: a string that says #[cfg(test)] once blanked the module after
+    # it as tests.
     {
-        code = $0
-        sub(/\/\/.*/, "", code)
-        if (!seen && code ~ /^[[:space:]]*#!\[cfg\(test\)\][[:space:]]*$/) whole = 1
+        code = uncommented($0)
+        plain = bare
+        if (!seen && plain ~ /^[[:space:]]*#!\[cfg\(test\)\][[:space:]]*$/) whole = 1
         if (code !~ /^[[:space:]]*$/) seen = 1
         if (whole) {
             print ""
             next
         }
-        if (pending && code ~ /^[[:space:]]*(pub(\([^)]*\))?[[:space:]]+)?mod[[:space:]]+[A-Za-z0-9_]+[[:space:]]*\{/) {
+        if (pending && plain ~ /^[[:space:]]*(pub(\([^)]*\))?[[:space:]]+)?mod[[:space:]]+[A-Za-z0-9_]+[[:space:]]*\{/) {
             intest = 1; depth = 0; pending = 0
         } else if (code !~ /^[[:space:]]*(#\[.*)?$/) {
             pending = 0
         }
-        if (code ~ /#\[cfg\(test\)\]/) pending = 1
+        if (plain ~ /#\[cfg\(test\)\]/) pending = 1
         if (intest) {
-            bare = code
-            gsub(/"([^"\\]|\\.)*"/, "", bare)
-            gsub(/\047([^\047\\]|\\.)\047/, "", bare)
             opened = gsub(/\{/, "", bare)
             closed = gsub(/\}/, "", bare)
             depth += opened - closed
@@ -263,8 +404,8 @@ production_code() {
             if (depth <= 0) intest = 0
             next
         }
-        print code
-    }' "$1"
+        print (literals ? code : plain)
+    }' literals="$([ "${2:-}" = bare ] && echo 0 || echo 1)" "$1"
 }
 
 # The checks that read code, pages or reports with a few lines of Python. With
@@ -293,6 +434,351 @@ cargo_step() {
 }
 
 # ---------------------------------------------------------------------------
+# Breakers (§10). A check that reads the tree with a shell tool proves, before
+# it answers, that it can fail at all: a breaker lays a tree that breaks the
+# check's rule and runs the check over it, and the check has to fail there
+# and say why. One that passes over its breaker would pass over the tree
+# whatever it held; it fails, and answers nothing of the tree. The CI
+# research of 2026-12-20 (D16) found breakers for none of the shell checks,
+# and five of them unable to fail: an Argon2 check that read names the code
+# never had (D1), a secrets scan blind to history (D2), character classes a
+# C locale reads as nothing (D3), a §3 scan an alias passed (D4), a §12 scan
+# blind to a lone section line (D5).
+#
+# Each tree is a directory of its own under the system's temporary one, a
+# Git repository with nothing committed -- what tracked_files lists is what
+# was laid -- and is the check's REPO_ROOT while it runs, in a subshell, in
+# the environment its row names. Removed when the breaker is done.
+# ---------------------------------------------------------------------------
+
+# The breaker list: one row a breaker -- the check that asks it, the function
+# that lays its tree (its first argument) and runs the check there, the
+# environment it runs under ("-": the run's own), and what the check's
+# failure says. A check asks its rows first (ask_breakers); a row whose check
+# never asks is a breaker nothing runs, which check_breaker_list refuses.
+BREAKERS=(
+    "skip|breaker_skip_unlisted|-|no row of ci/skips-allowed.tsv allows it: the breaker's check: python3 is not installed"
+    "check_one_commit_message|breaker_message_unseen|LC_ALL=C|carries an invisible formatting character"
+    "check_language|breaker_language_letter|LC_ALL=C|contains non-ASCII letters"
+    "check_language|breaker_language_unseen|LC_ALL=C|contains an invisible formatting character"
+    "check_language|breaker_language_encoding|LC_ALL=C|is not UTF-8"
+    "check_language|breaker_language_corpus_letter|LC_ALL=C|fuzz/corpus/read_x/seed.txt contains non-ASCII letters"
+    "check_dependency_direction|breaker_direction_renamed|-|atomos-gettext depends on atomos-textdomain, which §5 does not permit"
+    "check_dependency_direction|breaker_direction_target|-|atomos-gettext depends on atomos-textdomain, which §5 does not permit"
+    "check_hardening|breaker_hardening_lone_section|-|writes a unit's section itself"
+    "check_hardening|breaker_hardening_socket|-|writes a unit's section itself"
+    "check_hardening|breaker_hardening_switch|-|a switch to relax hardening exists"
+    "check_hardening|breaker_hardening_moved|-|crates/atomos-modules is not there"
+    "check_no_external_commands|breaker_commands_alias|-|crates/atomos-alpha/src/lib.rs:1 invokes an external command"
+    "check_no_external_commands|breaker_commands_libc|-|crates/atomos-alpha/src/lib.rs:2 invokes an external command"
+    "check_no_external_commands|breaker_commands_after_a_url|-|crates/atomos-alpha/src/lib.rs:2 invokes an external command"
+    "check_no_external_commands|breaker_commands_block_import|-|crates/atomos-alpha/src/lib.rs:1 invokes an external command"
+    "check_no_external_commands|breaker_commands_tests_module|-|crates/atomos-alpha/src/tests/mod.rs:1 invokes an external command"
+    "check_no_external_commands|breaker_commands_after_tests|-|crates/atomos-alpha/src/lib.rs:5 invokes an external command"
+    "check_no_external_commands|breaker_commands_in_a_body|-|crates/atomos-alpha/src/lib.rs:2 invokes an external command"
+    "check_no_external_commands|breaker_commands_libc_renamed|-|crates/atomos-alpha/src/lib.rs:1 invokes an external command"
+    "check_no_external_commands|breaker_commands_attribute_in_a_string|-|crates/atomos-alpha/src/lib.rs:3 invokes an external command"
+    "check_test_levels|breaker_test_levels_moved|-|crates/atomos-modules/src is not there"
+    "check_schema_words|breaker_schema_words_moved|-|crates/atomos-config/src/schema is not there"
+    "check_field_kinds|breaker_field_kinds_moved|-|crates/atomos-config/src/schema is not there"
+    "check_expectation_coverage|breaker_expectation_coverage_moved|-|crates/atomos-config/src/schema is not there"
+    "check_documented_schema_fields|breaker_documented_schema_fields_moved|-|crates/atomos-config/src/schema is not there"
+    "check_modules_resolve_nothing|breaker_resolution_moved|-|crates/atomos-modules/src is not there"
+    "check_modules_resolve_nothing|breaker_resolution_grouped|-|crates/atomos-modules/src/lib.rs:1 resolves something itself"
+    "check_modules_resolve_nothing|breaker_resolution_renamed|-|crates/atomos-modules/src/lib.rs:1 resolves something itself"
+    "check_modules_leave_the_record|breaker_record_moved|-|crates/atomos-modules/src is not there"
+    "check_modules_leave_the_record|breaker_record_taken|-|crates/atomos-modules/src/lib.rs:2 takes the record its step is checked against"
+    "check_breaker_list|breaker_list_unbroken_check|-|check_without_breakers has no breakers"
+    "check_skips_allowed|breaker_skips_allow_a_tool|-|allows a check whose tool is missing"
+    "check_skips_allowed|breaker_skips_printed_by_a_test|-|crates/atomos-alpha/tests/a.rs:2 prints a skip of its own"
+    "check_host_tools|breaker_host_tools_uninstalled|-|cargo-frobnicate, which ci/host-setup.sh does not install"
+    "check_links|breaker_links_reference|-|links to \"missing.md\": no such file"
+    "check_links|breaker_links_undefined|-|uses the reference [nowhere], which no line defines"
+    "check_links|breaker_links_encoding|-|latin.md is not UTF-8"
+    "check_links|breaker_links_encoding|-|z.md:1 links to \"gone.md\": no such file"
+    "check_links|breaker_links_spaced_name|-|a page.md:1 links to \"gone.md\": no such file"
+    "check_fuzz_lock|breaker_fuzz_lock_moved|-|fuzz/Cargo.toml is not there"
+    "check_api_standard|breaker_api_standard_moved|-|docs/api/standard.md is not there"
+    "check_manual_style|breaker_manual_style_moved|-|manual/.vale.ini is not there"
+    "check_manual|breaker_manual_moved|-|manual/book.toml is not there"
+)
+
+ask_breakers() {
+    # A breaker's own run of the check asks none: the check is what is asked.
+    [ -n "${ASKING_BREAKER:-}" ] && return 0
+    local check="$1" row asks lay environment expected tree said status=0
+    for row in "${BREAKERS[@]}"; do
+        IFS='|' read -r asks lay environment expected <<<"$row"
+        [ "$asks" = "$check" ] || continue
+        if ! tree="$(mktemp -d)"; then
+            fail "$check's breaker $lay could not lay its tree: mktemp failed (§10)"
+            status=1
+            continue
+        fi
+        # shellcheck disable=SC2030 # the subshell's own, on purpose
+        said="$(
+            ASKING_BREAKER=1
+            REPO_ROOT="$tree"
+            FINDINGS=0
+            # Git's hooks run with the repository's own GIT_DIR, index and
+            # the like set: the tree's Git is the tree's alone.
+            # shellcheck disable=SC2046 # one name a word, as git says them
+            unset $(git rev-parse --local-env-vars)
+            cd "$tree" && git init -q . || exit 1
+            [ "$environment" = - ] || export "${environment?}"
+            "$lay" "$tree" 2>&1 >/dev/null
+            printf '\nfindings %d\n' "$FINDINGS"
+        )"
+        rm -rf -- "$tree"
+        if [[ "$said" != *$'\nfindings '[1-9]* ]] || [[ "$said" != *"$expected"* ]]; then
+            fail "$check cannot fail: its breaker $lay went unseen$([ "$environment" = - ] || printf ' under %s' "$environment") (§10)"
+            note "its failure was to say: $expected"
+            note "it said: $(tr '\n' ' ' <<<"$said" | sed -E 's/\x1b\[[0-9;]*m//g' | cut -c1-300)"
+            action "mend the check, not the breaker: a check that cannot fail holds nothing"
+            status=1
+        fi
+    done
+    return "$status"
+}
+
+# The checks written before every check had breakers (§10, D16), each still
+# without one. The list only shrinks: a check given breakers leaves it, and a
+# check that is not on it asks its breakers or fails check_breaker_list. A
+# check whose helper asks its own FIXED cases is here all the same: its
+# shell half -- the call, and the reading of what was said -- has none.
+AWAITING_BREAKERS=(
+    check_adopted check_allow_comments check_anyhow check_attributes
+    check_bounded_programs check_build_sweep check_cache_epoch check_core_paths
+    check_cryptography_dependents check_cut_to_atomos check_data_places
+    check_dependency_docs check_derive_order check_desktop_conformance
+    check_documented_examples check_documented_transcripts check_error_bindings
+    check_error_causes check_error_chains check_error_impls check_error_names
+    check_executables_written_apart check_forks check_gtk_macros
+    check_identifier_words check_import_groups check_item_docs
+    check_licence_boundary check_licence_fence check_license_headers
+    check_linked_from_debian check_long_files check_manifests
+    check_module_contract check_module_docs check_module_golden_cases
+    check_module_names check_no_async check_no_configuration_from_code
+    check_no_unwrap check_one_hypervisor_command_line check_one_way_of_speaking
+    check_parser_names check_processor_target check_property_cases
+    check_public_surfaces check_readme check_released_ports
+    check_revision_statement check_shared_helpers check_stale_components
+    check_string_errors check_test_durations check_test_gates
+    check_test_helpers check_test_kinds check_test_modules check_test_names
+    check_text_methods check_toolchain check_uninterrupted_streams
+    check_unique_ids check_version_identity check_warnings_catalogue
+)
+
+# The breaker list against the functions: every row's check and breaker is
+# one, every breaker is a row's -- a breaker nobody asks proves nothing --,
+# every check that has rows asks them, and every check asks breakers but
+# those of AWAITING_BREAKERS. Read from the functions as this shell holds
+# them, not from the file's text.
+check_breaker_list() {
+    ask_breakers check_breaker_list || return
+    local row asks lay environment expected rows=0 name checks=0 functions
+    local -A listed=() awaiting=() asking=()
+    for name in "${AWAITING_BREAKERS[@]}"; do awaiting["$name"]=1; done
+    # Who asks: a check itself, or the stage that runs it once for many.
+    functions="$(declare -f)"
+    while IFS= read -r name; do asking["$name"]=1; done \
+        < <(grep -oE '^[[:space:]]*ask_breakers [a-z_]+' <<<"$functions" | awk '{ print $2 }')
+    for row in "${BREAKERS[@]}"; do
+        IFS='|' read -r asks lay environment expected <<<"$row"
+        rows=$((rows + 1))
+        listed["$lay"]=1
+        declare -F "$asks" >/dev/null || fail "the breaker list names $asks, which is no function of ci/run-all.sh (§10)"
+        declare -F "$lay" >/dev/null || fail "the breaker list names $lay, which is no function of ci/run-all.sh (§10)"
+        [ -n "${asking[$asks]:-}" ] \
+            || fail "$asks has a breaker, $lay, and nothing asks it: no function calls ask_breakers $asks (§10)"
+        [ -n "$expected" ] || fail "the breaker $lay says no failure it must cause (§10)"
+    done
+    while IFS= read -r name; do
+        name="${name#declare -f }"
+        if [[ "$name" == breaker_* ]]; then
+            [ -n "${listed[$name]:-}" ] || fail "$name is a breaker no row of the breaker list runs (§10)"
+            continue
+        fi
+        [[ "$name" == check_* ]] || continue
+        checks=$((checks + 1))
+        if [ -n "${asking[$name]:-}" ]; then
+            [ -z "${awaiting[$name]:-}" ] \
+                || fail "$name asks its breakers and is still in AWAITING_BREAKERS: take it off, the list only shrinks (§10)"
+        elif [ -z "${awaiting[$name]:-}" ]; then
+            fail "$name has no breakers, and is not one of the checks written before every check had them (§10)"
+            action "give it breakers in BREAKERS and have it call ask_breakers $name first"
+        fi
+    done < <(declare -F)
+    for name in "${AWAITING_BREAKERS[@]}"; do
+        declare -F "$name" >/dev/null || fail "AWAITING_BREAKERS names $name, which is no function of ci/run-all.sh: take it off (§10)"
+    done
+    note "$rows breakers, each a row of the list and asked by its check; $(( checks - ${#AWAITING_BREAKERS[@]} )) of $checks checks have them, ${#AWAITING_BREAKERS[@]} still await them"
+}
+
+# The list's breaker: a check of the shell's that asks no breaker and is on
+# no list.
+breaker_list_unbroken_check() {
+    check_without_breakers() { :; }
+    check_breaker_list
+}
+
+# What the pipeline may skip (§10), held to fixed cases each way before any
+# run relies on it: a row that allows a check whose tool or device is
+# missing is refused -- the machine is set up wrong, and ci/host-setup.sh
+# sets it up -- and each skip the pipeline makes by design is allowed: stage
+# 3's outstanding checks, as stage_outstanding says them, and the variants
+# no machine can boot yet, as the acceptance tests say them. A row with no
+# why, or twice, is refused too.
+check_skips_allowed() {
+    ask_breakers check_skips_allowed || return
+    local list="$REPO_ROOT/ci/skips-allowed.tsv" reason pattern why number=0
+    [ -f "$list" ] || { missing ci/skips-allowed.tsv "the allowed skips' check"; return; }
+    local -A seen=()
+    while IFS= read -r line; do
+        number=$((number + 1))
+        [ -z "$line" ] || [[ "$line" == "#"* ]] && continue
+        IFS=$'\t' read -r pattern why <<<"$line"
+        [ -n "$why" ] || fail "ci/skips-allowed.tsv:$number allows a skip and says not why (§10)"
+        [ -z "${seen[$pattern]:-}" ] || fail "ci/skips-allowed.tsv:$number is the row of line ${seen[$pattern]} again (§10)"
+        seen["$pattern"]="$number"
+    done <"$list"
+    local refused=(
+        "cargo deny: cargo-deny is not installed"
+        "cargo audit: cargo-audit is not installed"
+        "cargo machete: cargo-machete is not installed"
+        "coverage: cargo-llvm-cov is not installed"
+        "fuzz smoke run: cargo-afl is not installed"
+        "mutation: cargo-mutants is not installed (ci/host-setup.sh installs it)"
+        "the manual's style: Vale is not installed"
+        "the README: python3 is not installed"
+        "atomos-modules oracle tests: kea-dhcp4 not installed"
+        "L3-L4 tests: /usr/bin/swtpm (swtpm) is not installed"
+        "L3-L4 tests: /dev/kvm is unavailable (nested virtualisation is required)"
+    )
+    for reason in "${refused[@]}"; do
+        if skip_allowed "$reason" "$list" >/dev/null; then
+            fail "ci/skips-allowed.tsv allows a check whose tool is missing: \"$reason\" (§10)"
+            action "a machine that gates has every tool: ci/host-setup.sh installs it"
+        fi
+    done
+    local allowed=()
+    mapfile -t allowed < <(declare -f stage_outstanding | sed -nE 's/^[[:space:]]*skip "(.*)";?$/\1/p')
+    [ "${#allowed[@]}" -gt 0 ] || fail "stage_outstanding says no skip, and the allowed skips' fixed cases read theirs from it (§10)"
+    allowed+=("L3-L4 tests: atomos-cli/qemu: every_variant: a-sealed-router: its networks' secrets are in a vault a TPM opens, which the installer seals and is not built")
+    for reason in "${allowed[@]}"; do
+        skip_allowed "$reason" "$list" >/dev/null \
+            || fail "ci/skips-allowed.tsv refuses what the pipeline skips by design: \"$reason\" (§10)"
+    done
+
+    # A test that says `skipped: ` passes where it did not run, and the run
+    # reads the line as a skip: a test runs, or fails. The two that leave a
+    # case out by design: the variants no machine can boot yet, whose reason
+    # the list allows, and the long run, which the pipeline itself leaves
+    # out but in the release tier, where it runs (AGEING_TESTS).
+    local printers=" crates/atomos-cli/tests/acceptance/variants.rs crates/atomos-cli/tests/qemu.rs "
+    local files status=0 printed
+    mapfile -t files < <(tracked_files 'crates/*.rs')
+    if [ "${#files[@]}" -gt 0 ]; then
+        printed="$(grep -HnE '"(\\n)?skipped: ' -- "${files[@]}")" || status=$?
+        [ "$status" -le 1 ] || fail "the tests' own skips could not be looked for: grep answered $status (§10)"
+        while IFS=: read -r file line _; do
+            [ -z "$file" ] && continue
+            [[ "$printers" == *" $(rel "$file") "* ]] && continue
+            fail "$(rel "$file"):$line prints a skip of its own: a test runs, or fails (§10)"
+            action "fail where what it needs is missing, saying what installs it; or take the case out of the test's set with a reason ci/skips-allowed.tsv allows"
+        done <<<"${printed:-}"
+    fi
+    note "$((${#seen[@]})) allowed skip(s), each with why; ${#refused[@]} missing tools refused, ${#allowed[@]} skips by design allowed"
+}
+
+# The allowed skips' breakers: a row that allows any missing tool, and a
+# test that prints a skip of its own.
+breaker_skips_printed_by_a_test() {
+    mkdir -p "$1/ci" "$1/crates/atomos-alpha/tests"
+    : >"$1/ci/skips-allowed.tsv"
+    printf 'fn main() {\n    println!("%s: busybox is not installed");\n}\n' skipped \
+        >"$1/crates/atomos-alpha/tests/a.rs"
+    check_skips_allowed
+}
+breaker_skips_allow_a_tool() {
+    mkdir -p "$1/ci"
+    printf '*is not installed\ta machine without the tool\n' >"$1/ci/skips-allowed.tsv"
+    check_skips_allowed
+}
+
+# Every cargo tool a stage runs, installed by ci/host-setup.sh at a version
+# of its own (§10, docs/building.md): a stage whose tool is missing fails,
+# so a machine the script set up would fail it. The tools are read where
+# the stages ask for them -- a cargo_step's tool, a `command -v` -- and
+# installed is `cargo install --locked <tool> --version <x.y.z>`, or a
+# package of the apt lines.
+check_host_tools() {
+    ask_breakers check_host_tools || return
+    local script="$REPO_ROOT/ci/run-all.sh" setup="$REPO_ROOT/ci/host-setup.sh" tool needed installed
+    [ -f "$script" ] || { missing ci/run-all.sh "the host tools' check"; return; }
+    [ -f "$setup" ] || { missing ci/host-setup.sh "the host tools' check"; return; }
+    needed="$( { grep -oE 'cargo_step "[^"]*"[[:space:]]+cargo-[a-z0-9-]+' "$script" | awk '{ print $NF }'
+                 grep -oE 'command -v cargo-[a-z0-9-]+' "$script" | awk '{ print $NF }'; } | sort -u)"
+    installed="$( { grep -oE 'cargo install --locked cargo-[a-z0-9-]+ --version [0-9]+\.[0-9]+\.[0-9]+' "$setup" \
+                        | awk '{ print $4 }'
+                    awk '/apt-get install/ { apt = 1 } apt { print } apt && !/\\$/ { apt = 0 }' "$setup" \
+                        | tr -s ' \t\\' '\n' | grep -E '^cargo-'; } | sort -u)"
+    local absent=0
+    while IFS= read -r tool; do
+        [ -z "$tool" ] && continue
+        grep -Fxq "$tool" <<<"$installed" && continue
+        fail "a stage runs $tool, which ci/host-setup.sh does not install at a version of its own (§10)"
+        absent=$((absent + 1))
+    done <<<"$needed"
+    [ "$absent" -eq 0 ] && note "$(grep -c . <<<"$needed") cargo tool(s) the stages run, each installed by ci/host-setup.sh"
+}
+
+# The host tools' breaker: a stage that runs a tool the setup leaves out.
+breaker_host_tools_uninstalled() {
+    mkdir -p "$1/ci"
+    # The tool's name as an argument, so that this file runs no such step.
+    printf 'stage_frobnicate() {\n    cargo_step "the frobnicator" %s cargo frobnicate\n}\n' cargo-frobnicate \
+        >"$1/ci/run-all.sh"
+    printf '#!/bin/bash\napt-get install -y busybox\n' >"$1/ci/host-setup.sh"
+    check_host_tools
+}
+
+# A UTF-8 locale, for the checks that read characters: under C or POSIX,
+# grep -P takes \x{...} for an error and \p{Cf} for nothing, and a check of
+# letters or invisible characters reads every file as clean (D3). The first
+# of C.UTF-8 and the others the system has whose grep then reads a
+# zero-width space as one, kept in UTF8_LOCALE; a failure where there is
+# none, which those checks fail on. Called in the shell itself, never in a
+# command substitution, so that what it found is kept for the next call.
+UTF8_LOCALE=""
+utf8_locale() {
+    if [ -z "$UTF8_LOCALE" ]; then
+        local candidate
+        for candidate in C.UTF-8 C.utf8 en_US.UTF-8 en_US.utf8 $(locale -a 2>/dev/null | grep -iE '\.utf-?8$'); do
+            if [ "$(printf 'a\xe2\x80\x8bb\n' | LC_ALL="$candidate" grep -cP '\p{Cf}' 2>/dev/null)" = 1 ]; then
+                UTF8_LOCALE="$candidate"
+                break
+            fi
+        done
+    fi
+    [ -n "$UTF8_LOCALE" ]
+}
+
+# grep -P over characters, in a UTF-8 locale, with grep's own answer kept:
+# 0 found, 1 found nothing, anything else a failure of grep's -- which is
+# said, and never read as "found nothing" (D3). The lines it found on
+# standard output, as grep says them.
+grep_characters() {
+    local status=0
+    if ! utf8_locale; then
+        printf 'no UTF-8 locale in which grep -P reads characters\n' >&2
+        return 2
+    fi
+    LC_ALL="$UTF8_LOCALE" grep "$@" || status=$?
+    return "$status"
+}
+
+# ---------------------------------------------------------------------------
 # Stage: commit — §9 Conventional Commits, and never an AI authorship trailer
 # ---------------------------------------------------------------------------
 
@@ -318,10 +804,15 @@ check_one_commit_message() {
         note "found:    $subject"
         action "write it as <type>(<scope>): <subject>, type one of: ${COMMIT_TYPES//|/, }"
     fi
-    if grep -qP '\p{Cf}' <<<"$message"; then
-        fail "$label: carries an invisible formatting character (a zero-width space, a direction mark)"
-        action "retype the line; what git shows is not what it stores"
-    fi
+    local status=0
+    grep_characters -qP '\p{Cf}' <<<"$message" || status=$?
+    case "$status" in
+        0) fail "$label: carries an invisible formatting character (a zero-width space, a direction mark)"
+           action "retype the line; what git shows is not what it stores" ;;
+        1) ;;
+        *) fail "$label: its invisible characters could not be looked for: grep -P answered $status (§10)"
+           action "install a UTF-8 locale (C.UTF-8 comes with libc-bin); grep's error is above" ;;
+    esac
     if [ "${#subject}" -gt "$COMMIT_SUBJECT_MAX" ]; then
         fail "$label: subject is ${#subject} characters, the limit is $COMMIT_SUBJECT_MAX (§9)"
         action "shorten the subject; the detail belongs in the body, which says why"
@@ -339,7 +830,14 @@ check_one_commit_message() {
     fi
 }
 
+# The commit message's breaker: a zero-width space in its body, read under
+# the C locale (D3).
+breaker_message_unseen() {
+    check_one_commit_message breaker "$(printf 'fix: a subject\n\nzero\xe2\x80\x8bwidth\n')"
+}
+
 stage_commit() {
+    ask_breakers check_one_commit_message || return
     if [ $# -ge 1 ] && [ -f "$1" ]; then
         check_one_commit_message "$(basename "$1")" "$(cat "$1")"
     elif [ $# -ge 1 ]; then
@@ -389,12 +887,29 @@ LANGUAGE_PATTERNS=("crates/atomos-*/po/*.po" "crates/atomos-*/tests/fixtures/tra
 # prefix micro (Greek mu and the micro sign), as a calculator's keys, units
 # and expressions write them. Spelled as escapes, so this file stays ASCII.
 LANGUAGE_SYMBOLS='\x{3C0}\x{3C4}\x{3BC}\x{B5}'
+# The invisible characters a translation is written with: the soft hyphen,
+# the zero-width space that parts the words of Khmer and Lao, which have no
+# space between them, the joiners and non-joiners of Persian and of the
+# scripts of India, the word joiner, and the marks, embeddings and isolates
+# of bidirectional text a catalogue of Hebrew, Arabic or Persian sets around
+# a word in Latin letters (Unicode's UAX #9 and UAX #14). In a catalogue
+# alone -- displayed text, never compiled or compared -- and no other; a
+# byte-order mark is a fault there too.
+LANGUAGE_MARKS='\x{AD}\x{61C}\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2060}\x{2066}-\x{2069}'
 
 check_language() {
     # §1: English throughout. Non-ASCII *letters* are the signal; typographic
     # characters are fine in English prose. Every file in the tree that is
-    # text, whatever it is called -- a hook, a fixture, a data table.
-    local read=0
+    # text, whatever it is called -- a hook, a fixture, a data table. Read in
+    # a UTF-8 locale whatever the run's (grep_characters): under C, grep -P
+    # found no letter and no invisible character in any file (D3).
+    ask_breakers check_language || return
+    if ! utf8_locale; then
+        fail "no UTF-8 locale here in which grep -P reads characters, so §1 cannot be checked"
+        action "install one: C.UTF-8 comes with Debian's libc-bin"
+        return
+    fi
+    local read=0 status
     while IFS= read -r file; do
         local relpath; relpath="$(rel "$file")"
         local allowed entry
@@ -402,28 +917,78 @@ check_language() {
         for entry in "${LANGUAGE_ALLOWLIST[@]}"; do [ "$relpath" = "$entry" ] && allowed=1; done
         # shellcheck disable=SC2053 # the right side is a pattern on purpose
         for entry in "${LANGUAGE_PATTERNS[@]}"; do [[ "$relpath" == $entry ]] && allowed=1; done
-        [ "$allowed" -eq 1 ] && continue
-        # -I: a binary file -- a fuzz corpus entry, a compressed layer -- is
-        # not a text in any language.
-        grep -qI . "$file" 2>/dev/null || continue
+        # -I: a binary file -- a compressed layer -- is not a text in any
+        # language. Binary is a NUL among its bytes, as the C locale has grep
+        # say: a UTF-8 one would take a text in another encoding for binary
+        # too, and pass it unread.
+        LC_ALL=C grep -qI . "$file" 2>/dev/null || continue
+        # A text is UTF-8, or no check of its characters can read it.
+        local broken
+        status=0
+        broken="$(grep_characters -naxv -m3 '.*' "$file" 2>&1)" || status=$?
+        case "$status" in
+            # A fuzz corpus entry that is not UTF-8 is bytes a parser is fed,
+            # invalid on purpose, and no text; one that is, is held to the
+            # rest of §1 as every text is.
+            0) [[ "$relpath" == fuzz/corpus/* ]] && continue
+               fail "$relpath is not UTF-8 (§1)"
+               note "line(s) $(cut -d: -f1 <<<"$broken" | tr '\n' ' ')"
+               action "write it in UTF-8; what another encoding holds no check reads"
+               continue ;;
+            1) ;;
+            *) fail "$relpath could not be read for its encoding: grep answered $status: $broken (§1)"
+               continue ;;
+        esac
         read=$((read + 1))
         # Characters that are there and cannot be seen -- a zero-width space,
         # a direction override -- are a different fault from a letter: text
         # that reads one way and compiles or compares another. No allowlist
         # reaches them.
-        local unseen; unseen="$(grep -nIP '\p{Cf}' "$file" 2>/dev/null | head -3)"
-        if [ -n "$unseen" ]; then
-            fail "$relpath contains an invisible formatting character"
-            while IFS= read -r hit; do note "${hit%%:*}"; done <<<"$unseen"
-            action "remove it; if it was meant, write what it means in words"
-        fi
-        local hits; hits="$(grep -nIP "(?=[^\\x00-\\x7F])(?![$LANGUAGE_SYMBOLS])\\p{L}" "$file" 2>/dev/null | head -3)"
-        [ -z "$hits" ] && continue
-        fail "$relpath contains non-ASCII letters (§1: English throughout, no exempt path)"
-        while IFS= read -r hit; do note "$hit"; done <<<"$hits"
-        action "rewrite the passage in English"
+        local unseen invisible='\p{Cf}'
+        [ "$allowed" -eq 1 ] && [[ "$relpath" == *.po ]] && invisible="(?![$LANGUAGE_MARKS])\\p{Cf}"
+        status=0
+        unseen="$(grep_characters -nIP -m3 "$invisible" "$file" 2>&1)" || status=$?
+        case "$status" in
+            0) fail "$relpath contains an invisible formatting character"
+               while IFS= read -r hit; do note "${hit%%:*}"; done <<<"$unseen"
+               action "remove it; if it was meant, write what it means in words" ;;
+            1) ;;
+            *) fail "$relpath could not be read for invisible characters: grep answered $status: $unseen (§1)" ;;
+        esac
+        [ "$allowed" -eq 1 ] && continue
+        local hits
+        status=0
+        hits="$(grep_characters -nIP -m3 "(?=[^\\x00-\\x7F])(?![$LANGUAGE_SYMBOLS])\\p{L}" "$file" 2>&1)" || status=$?
+        case "$status" in
+            0) fail "$relpath contains non-ASCII letters (§1: English throughout, no exempt path)"
+               while IFS= read -r hit; do note "$hit"; done <<<"$hits"
+               action "rewrite the passage in English" ;;
+            1) ;;
+            *) fail "$relpath could not be read for its letters: grep answered $status: $hits (§1)" ;;
+        esac
     done < <(tracked_files)
-    note "$read text files are English throughout"
+    note "$read text files are UTF-8 and English throughout"
+}
+
+# The language check's breakers, each read under the C locale (D3): a
+# letter of another language, a zero-width space, a text in Latin-1, and a
+# letter in a fuzz seed that is UTF-8, which is a text like any other.
+breaker_language_letter() {
+    printf 'caf\xc3\xa9\n' >"$1/notes.txt"
+    check_language
+}
+breaker_language_unseen() {
+    printf 'zero\xe2\x80\x8bwidth\n' >"$1/notes.txt"
+    check_language
+}
+breaker_language_corpus_letter() {
+    mkdir -p "$1/fuzz/corpus/read_x"
+    printf 'caf\xc3\xa9\n' >"$1/fuzz/corpus/read_x/seed.txt"
+    check_language
+}
+breaker_language_encoding() {
+    printf 'caf\xe9\n' >"$1/notes.txt"
+    check_language
 }
 
 # The current stable Rust release, as the release server says, or nothing.
@@ -683,6 +1248,7 @@ check_dependency_direction() {
     # which the harness uses. atomos-desktop-testkit is a harness too, and
     # waits by atomos-testkit's timeouts (§5d rule 35); a harness may be
     # built on the harness.
+    ask_breakers check_dependency_direction || return
     local crates_seen=0 edges_seen=0 build_only="atomos-epoch atomos-revision"
     local allowed_table=(
         # atomos-vault is on this line because the vault is *edited* through
@@ -1020,10 +1586,36 @@ check_dependency_direction() {
         "atomos-text-editor-model:"
         "atomos-text-editor: atomos-text-editor-model atomos-desktop-kit atomos-gettext atomos-journal atomos-syscall atomos-version"
     )
-    while IFS= read -r manifest; do
-        local crate allowed found=0
-        crate="$(grep -m1 -E '^[[:space:]]*name[[:space:]]*=' "$manifest" | sed -E 's/.*"(.*)".*/\1/')"
-        [ -z "$crate" ] && continue
+    # The edges as Cargo reads them (D6): a dependency renamed with
+    # `package =`, one under [target.'cfg(...)'.dependencies], one inherited
+    # from the workspace, each by the crate it is -- which an awk reading
+    # [dependencies] for lines that begin `atomos-` passed. Every edge a
+    # manifest declares, optional ones included; the development
+    # dependencies apart, which are in no build (§5).
+    have_python "the dependency direction" || return
+    local metadata edges
+    if ! metadata="$(cd "$REPO_ROOT" && cargo metadata --format-version 1 --no-deps --offline 2>&1)"; then
+        fail "the dependency direction: cargo metadata could not read the workspace: ${metadata:0:400}"
+        return
+    fi
+    if ! edges="$(python3 -I -c '
+import json, sys
+
+metadata = json.load(sys.stdin)
+members = {package["name"] for package in metadata["packages"]}
+for package in sorted(metadata["packages"], key=lambda package: package["name"]):
+    print("crate", package["name"], package["manifest_path"], sep="\t")
+    for dependency in package["dependencies"]:
+        if dependency["name"] in members and dependency["kind"] != "dev":
+            print("edge", package["name"], dependency["kind"] or "normal", dependency["name"], sep="\t")
+' <<<"$metadata")"; then
+        fail "the dependency direction: Cargo's metadata could not be read; python's error is above"
+        return
+    fi
+    local record crate manifest kind dep allowed found entry
+    while IFS=$'\t' read -r record crate manifest; do
+        [ "$record" = crate ] || continue
+        found=0
         crates_seen=$((crates_seen + 1))
         for entry in "${allowed_table[@]}"; do
             if [ "${entry%%:*}" = "$crate" ]; then allowed="${entry#*: }"; found=1; break; fi
@@ -1033,7 +1625,7 @@ check_dependency_direction() {
             action "either rename it or amend §5 and this table together"
             continue
         fi
-        while IFS=' ' read -r kind dep; do
+        while IFS=$'\t' read -r _ _ kind dep; do
             [ -z "$dep" ] && continue
             edges_seen=$((edges_seen + 1))
             # What a build script alone may use is never linked into what is
@@ -1054,9 +1646,8 @@ check_dependency_direction() {
                        *) action "invert the dependency, or move the shared type down into a crate both may see" ;;
                    esac ;;
             esac
-        done < <(awk '/^\[/ { in_deps = ($0 ~ /^\[(build-)?dependencies\]/); kind = ($0 ~ /^\[build-/) ? "build" : "normal"; next }
-                      in_deps && /^[[:space:]]*atomos-/ { print kind, $1 }' "$manifest" | sort -u)
-    done < <(crate_manifests)
+        done < <(grep -P "^edge\t\Q$crate\E\t" <<<"$edges" | sort -u)
+    done <<<"$edges"
     if [ "$crates_seen" -ne ${#allowed_table[@]} ]; then
         fail "§5 names ${#allowed_table[@]} crates and the workspace has $crates_seen"
         action "the table here and the members in Cargo.toml are two halves of one statement; change both"
@@ -1064,6 +1655,35 @@ check_dependency_direction() {
     # Normal and build dependencies only: a development dependency is in no
     # build, and may reach what its tests need (§5).
     note "$crates_seen crates, $edges_seen internal edge(s) a build links, all permitted by §5; development dependencies are in no build and not held to it"
+}
+
+# The direction's breakers: an edge §5 does not permit, renamed with
+# `package =`, and declared for a target alone (D6). A workspace of two of
+# the table's leaves, under this repository's toolchain: the catalogues'
+# reader, which depends on no crate of atomos, made to depend on the
+# message domains' binder.
+direction_breakers_workspace() {
+    cp "$PIPELINE_ROOT/rust-toolchain.toml" "$1/"
+    printf '[workspace]\nmembers = ["crates/*"]\nresolver = "3"\n' >"$1/Cargo.toml"
+    local crate
+    for crate in atomos-gettext atomos-textdomain; do
+        mkdir -p "$1/crates/$crate/src"
+        : >"$1/crates/$crate/src/lib.rs"
+        printf '[package]\nname = "%s"\nversion = "0.0.0"\nedition = "2024"\n' "$crate" \
+            >"$1/crates/$crate/Cargo.toml"
+    done
+}
+breaker_direction_renamed() {
+    direction_breakers_workspace "$1"
+    printf '\n[dependencies]\ndomains = { package = "atomos-textdomain", path = "../atomos-textdomain" }\n' \
+        >>"$1/crates/atomos-gettext/Cargo.toml"
+    check_dependency_direction
+}
+breaker_direction_target() {
+    direction_breakers_workspace "$1"
+    printf '\n[target.%s.dependencies]\natomos-textdomain = { path = "../atomos-textdomain" }\n' "'cfg(unix)'" \
+        >>"$1/crates/atomos-gettext/Cargo.toml"
+    check_dependency_direction
 }
 
 # §4 ("The one cryptography crate"), decision 0074: atomos-cryptography is
@@ -1215,7 +1835,27 @@ check_cache_epoch() {
     note "$checked module(s) take their cache epoch and whether they install from their own sources"
 }
 
+# The breakers of the checks that read the modules' sources and the
+# schema, each over a tree where what it reads moved away, as a move of
+# folders once made them pass with "nothing yet" (D5, D8).
+breaker_test_levels_moved() {
+    check_test_levels
+}
+breaker_schema_words_moved() {
+    check_schema_words
+}
+breaker_field_kinds_moved() {
+    check_field_kinds
+}
+breaker_expectation_coverage_moved() {
+    check_expectation_coverage
+}
+breaker_documented_schema_fields_moved() {
+    check_documented_schema_fields
+}
+
 check_test_levels() {
+    ask_breakers check_test_levels || return
     # §7's headline: no module without tests. This used to look for a directory
     # per module under crates/atomos-modules/src/modules, which has never
     # existed -- so it reported "no modules yet" while twenty of them sat in the
@@ -1228,7 +1868,7 @@ check_test_levels() {
     # test in atomos-config that refuses a setting with no live claim.
     local module_src="$REPO_ROOT/crates/atomos-modules/src"
     local tests="$REPO_ROOT/crates/atomos-modules/tests"
-    [ -d "$module_src" ] || { note "no modules yet"; return; }
+    [ -d "$module_src" ] || { missing crates/atomos-modules/src "the test levels' check"; return; }
 
     local inspected=0
     while IFS= read -r module; do
@@ -1274,8 +1914,9 @@ check_hardening() {
     # source writes a [Service] section, and the one that does names every
     # directive of the baseline. Whether systemd then reads each of them is the
     # systemd oracle's question, in the mechanism stage.
+    ask_breakers check_hardening || return
     local modules="$REPO_ROOT/crates/atomos-modules"
-    [ -d "$modules" ] || { note "no modules yet"; return; }
+    [ -d "$modules" ] || { missing crates/atomos-modules "the §12 baseline's check"; return; }
     # The unit module is a directory: its mod.rs holds the baseline, and each
     # file of it writes units.
     local writer="crates/atomos-modules/src/systemd/mod.rs" writers="crates/atomos-modules/src/systemd/"
@@ -1299,12 +1940,37 @@ check_hardening() {
         if [[ "$relpath" == "$writers"* ]] || [[ " ${excepted[*]} " == *" $relpath "* ]]; then
             continue
         fi
-        fail "$relpath writes a [Unit] or [Service] section itself (§5a, §12)"
+        fail "$relpath writes a unit's section itself (§5a, §12)"
         action "a unit goes through systemd::install, a packaged unit's conditions through systemd::condition"
-    # Unit text, not the Rust type `&[Service]`: the section header beside a
-    # quote or a written-out line break.
-    done < <(tracked_files 'crates/*/src/*.rs' \
-        | xargs -r grep -lE '("|\\n)\[(Unit|Service)\]|\[(Unit|Service)\]\\n' 2>/dev/null)
+    # Unit text, not the Rust type `&[Service]`: the header of any section a
+    # unit file has, beside a quote or a written-out line break, or alone on
+    # a line of a string that spans lines -- which, like [Socket] and
+    # [Timer], went unseen before (D5). grep's own answer is read: 1 is
+    # no file, anything above it a failure.
+    done < <(unit_writers)
+
+    # A switch, in what any crate builds: a field or a variable of the
+    # configuration's, the units' or anyone's. Read as the build compiles
+    # it: before, a comment was to be left out by a pattern that could not
+    # match grep -rn's `path:line:` lines, and only atomos-modules was read
+    # (D5).
+    # The files that say it at all first, then each as the build reads it.
+    local switching='(disable|skip|no)_hardening|hardening[[:space:]]*[:=][[:space:]]*(false|off)'
+    local switches="" switch files status=0 candidates
+    mapfile -t files < <(tracked_files 'crates/*/src/*.rs')
+    if [ "${#files[@]}" -gt 0 ]; then
+        candidates="$(grep -lE "$switching" -- "${files[@]}")" || status=$?
+        [ "$status" -le 1 ] || fail "the switches to relax hardening could not be looked for: grep answered $status (§12)"
+    fi
+    while IFS= read -r file; do
+        [ -z "$file" ] && continue
+        switch="$(production_code "$file" | grep -nE "$switching")"
+        [ -n "$switch" ] && switches+="$(rel "$file"):${switch%%:*} "
+    done <<<"${candidates:-}"
+    if [ -n "$switches" ]; then
+        fail "a switch to relax hardening exists (§12 allows no such flag, field or variable): $switches"
+        action "remove it; the escape hatch is a low-level module, not an option"
+    fi
 
     if [ ! -f "$REPO_ROOT/$writer" ]; then
         fail "$writer is gone, and with it the one place the §12 baseline is written"
@@ -1334,84 +2000,42 @@ check_hardening() {
     done < <(comm -13 <(printf '%s\n' "$documented") <(printf '%s\n' "$written"))
     [ "$documented" = "$written" ] && \
         note "one unit writer, and its baseline is the $(wc -l <<<"$written") directives its page lists"
-
-    if grep -rnE '(disable|skip|no)_hardening|hardening[[:space:]]*[:=][[:space:]]*(false|off)' "$modules" 2>/dev/null \
-        | grep -vE '^\s*//' >/dev/null; then
-        fail "a switch to relax hardening exists (§12 allows no such flag, field or variable)"
-        action "remove it; the escape hatch is a low-level module, not an option"
-    fi
 }
 
-check_argon2_floor() {
-    have_python "the Argon2 floor" || return
-    # Decision 0001 / §12: fast, insecure key-derivation parameters exist only
-    # behind #[cfg(test)] and must be unreachable from a release build. The
-    # floor is RFC 9106's second recommended option: m = 64 MiB, t = 3, p = 4.
-    # The policy holds the floor and the derivation (decision 0074); the
-    # vault reads a cost from a header and the keyring seals at one.
-    local places=("$REPO_ROOT/crates/atomos-cryptography" "$REPO_ROOT/crates/atomos-vault" "$REPO_ROOT/crates/atomos-keyring")
+# The sources outside the unit module that write a unit file's section, one
+# path a line; a failure where grep could not read them.
+unit_writers() {
+    local header='\[(Unit|Service|Socket|Timer|Path|Mount|Automount|Swap|Slice|Scope|Install)\]'
+    local pattern="(\"|\\\\n)${header}|${header}\\\\n|^[[:space:]]*${header}[[:space:]]*\$"
+    local files status=0
+    mapfile -t files < <(tracked_files 'crates/*/src/*.rs')
+    [ "${#files[@]}" -gt 0 ] || return 0
+    grep -lE "$pattern" -- "${files[@]}" || status=$?
+    [ "$status" -le 1 ] || fail "the unit writers could not be read: grep answered $status (§12)"
+}
 
-    local violations
-    violations="$(find "${places[@]}" -name '*.rs' -type f -print0 | xargs -0 --no-run-if-empty python3 -c '
-import re, sys
-
-FLOOR = {"m_cost": 65536, "t_cost": 3, "p_cost": 4}
-ASSIGN = re.compile(r"\b(m_cost|t_cost|p_cost)\b\s*[:=(]\s*([0-9_]+)")
-
-for path in sys.argv[1:]:
-    try:
-        lines = open(path, encoding="utf-8").read().splitlines()
-    except (OSError, UnicodeDecodeError):
-        continue
-
-    # An integration test is test code too, and #[cfg(test)] does not appear
-    # in one: everything under tests/ and benches/ is a separate crate that no
-    # release build links. The rule is that insecure parameters must be
-    # unreachable from a release, and they are.
-    if "/tests/" in path or "/benches/" in path:
-        continue
-
-    # Mark the line span of every #[cfg(test)] item by brace counting, so a
-    # value inside a test module is not reported.
-    in_test = [False] * len(lines)
-    i = 0
-    while i < len(lines):
-        if "#[cfg(test)]" in lines[i]:
-            depth, started, j = 0, False, i
-            while j < len(lines):
-                depth += lines[j].count("{") - lines[j].count("}")
-                if "{" in lines[j]:
-                    started = True
-                in_test[j] = True
-                if started and depth <= 0:
-                    break
-                j += 1
-            i = j + 1
-            continue
-        i += 1
-
-    for n, line in enumerate(lines):
-        if in_test[n] or line.lstrip().startswith("//"):
-            continue
-        for name, value in ASSIGN.findall(line):
-            if int(value.replace("_", "")) < FLOOR[name]:
-                print(f"{path}:{n + 1}:{name}={value}")
-' 2>/dev/null)"
-
-    if [ -z "$violations" ]; then
-        if grep -rqE '\b(m_cost|t_cost|p_cost)\b' "${places[@]}" 2>/dev/null; then
-            note "every Argon2 parameter outside #[cfg(test)] is at or above the floor"
-        else
-            note "no Argon2 parameters to inspect yet"
-        fi
-        return
-    fi
-    while IFS= read -r v; do
-        [ -z "$v" ] && continue
-        local loc="${v%:*}" param="${v##*:}"
-        fail "$(rel "${loc%:*}"):${loc##*:} sets $param below the Argon2 floor outside #[cfg(test)] (decision 0001)"
-        action "the floor is m_cost=65536, t_cost=3, p_cost=4; test parameters belong in a #[cfg(test)] module"
-    done <<<"$violations"
+# The hardening check's breakers: a section alone on a line of a raw string,
+# a socket unit, a switch behind a comment's line, and the modules moved.
+breaker_hardening_lone_section() {
+    mkdir -p "$1/crates/atomos-modules/src" "$1/crates/atomos-alpha/src"
+    printf 'pub const UNIT: &str = r"\n' >"$1/crates/atomos-alpha/src/lib.rs"
+    printf '[Unit]\nDescription=x\n";\n' >>"$1/crates/atomos-alpha/src/lib.rs"
+    check_hardening
+}
+breaker_hardening_socket() {
+    mkdir -p "$1/crates/atomos-modules/src" "$1/crates/atomos-alpha/src"
+    printf 'pub const UNIT: &str = "[Socket]\\nListenStream=80\\n";\n' >"$1/crates/atomos-alpha/src/lib.rs"
+    check_hardening
+}
+breaker_hardening_switch() {
+    mkdir -p "$1/crates/atomos-modules/src" "$1/crates/atomos-config/src"
+    printf '// a line before it\npub struct Service {\n    pub disable_hardening: bool,\n}\n' \
+        >"$1/crates/atomos-config/src/lib.rs"
+    check_hardening
+}
+breaker_hardening_moved() {
+    mkdir -p "$1/crates/modules/src"
+    check_hardening
 }
 
 # §8: a schema field that is not mentioned in the documentation breaks the
@@ -1423,10 +2047,12 @@ for path in sys.argv[1:]:
 # question for a reader; whether it exists at all is a question a script can
 # answer, and the two failures are different sizes.
 check_documented_schema_fields() {
+    ask_breakers check_documented_schema_fields || return
     have_python "documented schema fields" || return
     local schema="$REPO_ROOT/crates/atomos-config/src/schema"
     local pages="$REPO_ROOT/docs/schema"
-    [ -d "$schema" ] && [ -d "$pages" ] || { note "no schema documentation yet"; return; }
+    [ -d "$schema" ] || { missing crates/atomos-config/src/schema "the documented schema fields' check"; return; }
+    [ -d "$pages" ] || { missing docs/schema "the documented schema fields' check"; return; }
 
     local prose
     prose="$(cat "$pages"/*.md 2>/dev/null)"
@@ -1596,9 +2222,10 @@ PYEOF
 # the one not to use -- `ip` where `address` is the word, a flag spelled
 # `enable_` or `no_` where the property is named positively.
 check_schema_words() {
+    ask_breakers check_schema_words || return
     have_python "the schema's words" || return
     local schema="$REPO_ROOT/crates/atomos-config/src/schema"
-    [ -d "$schema" ] || { note "no schema yet"; return; }
+    [ -d "$schema" ] || { missing crates/atomos-config/src/schema "the schema words' check"; return; }
     local refused
     refused="$(schema_fields "$schema" | python3 -c '
 import re, sys
@@ -1627,10 +2254,11 @@ for path in sys.stdin.read().split():
 # and what its absence means, a required one says why, and only what cannot
 # be guessed is required. ci/field-kinds.py asks itself its breakers first.
 check_field_kinds() {
+    ask_breakers check_field_kinds || return
     have_python "the fields' kinds" || return
     local schema="$REPO_ROOT/crates/atomos-config/src/schema"
     local table="$REPO_ROOT/docs/schema/fields.md"
-    [ -d "$schema" ] || { note "no schema yet"; return; }
+    [ -d "$schema" ] || { missing crates/atomos-config/src/schema "the field kinds' check"; return; }
     local walk said status=0 kind why
     walk="$(SCHEMA_FIELDS_REQUIRED=1 schema_fields "$schema")" || {
         fail "the schema fields could not be listed"
@@ -1650,6 +2278,7 @@ check_field_kinds() {
 }
 
 check_expectation_coverage() {
+    ask_breakers check_expectation_coverage || return
     have_python "expectation coverage" || return
     # CONTRIBUTING.md §7 / master prompt section 23: every schema field either
     # produces at least one derived expectation, or is listed as unassertable
@@ -1660,7 +2289,7 @@ check_expectation_coverage() {
     local derivation="$REPO_ROOT/crates/atomos-config/src/expectations"
     local exempt="$REPO_ROOT/docs/unassertable-schema-fields.md"
 
-    [ -d "$schema" ] || { note "no schema yet"; return; }
+    [ -d "$schema" ] || { missing crates/atomos-config/src/schema "the expectation coverage's check"; return; }
 
     if [ ! -d "$derivation" ]; then
         fail "the schema exists but $(rel "$derivation") does not (§7)"
@@ -1743,7 +2372,14 @@ check_no_external_commands() {
     #
     # Tests are exempt: a test runs on our machines and may invoke a reference
     # implementation as an oracle. A build runs on the operator's and may not.
-    local pattern='process::Command|process::Child|Command::new|\bexec(v|vp|ve|vpe|l|lp|le)\b|\bfexecve\b|posix_spawn'
+    #
+    # libc's system and popen start a program, through a shell, as surely
+    # as Command does, and passed the pattern before (D4). A name imported
+    # under another -- `use std::process::{Stdio, Command as C}` -- or a
+    # glob of the module is read from the use declarations themselves
+    # (rust_imports), whatever lines they span.
+    local pattern='process::Command|process::Child|Command::new|\bexec(v|vp|ve|vpe|l|lp|le)\b|\bfexecve\b|posix_spawn|\blibc::(system|popen)\b'
+    local starters='std::process::(Command|Child|\*)|std::os::unix::process::(CommandExt|\*)|libc::(system|popen|exec[a-z]*|fexecve|posix_spawn[a-z_]*|\*)'
     # The handover is not an invocation. §3 forbids a build depending on another
     # program being installed; `atomos-init` is PID 1 on the target and its last
     # act is to *become* the real init -- no child, no PATH lookup, and nothing
@@ -1756,7 +2392,7 @@ check_no_external_commands() {
     # absolute path, so no `execvp` and its PATH lookup, and no other member of
     # the family. Three paths, so widening them is a visible diff here.
     local handover_paths=" crates/atomos-init/src/sys.rs crates/atomos-syscall/src/process.rs crates/atomos-syscall/src/raw/process.rs "
-    local handover_pattern='process::Command|process::Child|Command::new|\bexec(vp|ve|vpe|l|lp|le)\b|\bfexecve\b|posix_spawn'
+    local handover_pattern='process::Command|process::Child|Command::new|\bexec(vp|ve|vpe|l|lp|le)\b|\bfexecve\b|posix_spawn|\blibc::(system|popen)\b'
 
     # The sandbox is the other side of the same distinction (§3, §14, §15.4,
     # §15.5). What it starts is not a program the build hopes is installed: it
@@ -1826,16 +2462,23 @@ check_no_external_commands() {
     # program.
     local desktop_display_path="crates/atomos-desktop-testkit/src/display.rs"
     local desktop_programs='Command::new\(SETPRIV\)'
+    # And the harness's run of the test binary again, which display.rs's
+    # one function builds under setpriv: harness.rs starts what it is
+    # handed and waits for it, a Child by its name, and builds no command
+    # of its own.
+    local desktop_harness_path="crates/atomos-desktop-testkit/src/harness.rs"
 
     local testing_path="crates/atomos-cli/src/testing/qemu.rs"
     local testing_programs='Command::new\((QEMU|SWTPM|SWTPM_SETUP)\)'
 
+    ask_breakers check_no_external_commands || return
     local build_paths=0
     while IFS= read -r file; do
         local relpath; relpath="$(rel "$file")"
-        case "$relpath" in
-            */tests/*|*/benches/*) continue ;;
-        esac
+        # A crate's integration tests and benchmarks, which are crates of
+        # their own that no build links: a directory called tests anywhere
+        # else may be a module of the build's (D4).
+        [[ "$relpath" =~ ^crates/[^/]+/(tests|benches)/ ]] && continue
         build_paths=$((build_paths + 1))
         local applies="$pattern"
         case "$handover_paths" in *" $relpath "*) applies="$handover_pattern" ;; esac
@@ -1845,6 +2488,37 @@ check_no_external_commands() {
         [ "$relpath" = "$runner_path" ] && continue
         [ "$relpath" = "$daemon_path" ] && continue
         [ "$relpath" = "$resolution_path" ] && continue
+        local code path alias
+        if ! code="$(production_code "$file")"; then
+            fail "$relpath could not be read as the build compiles it (§3)"
+            continue
+        fi
+        # What a use declaration brings in that starts a program, under its
+        # name or another, and the C library under another name, whose
+        # system and popen the pattern then cannot see. The one file of
+        # §15.9 and the Desktop's harness name Command and Child to start
+        # their programs, by the lines below; under another name, nowhere.
+        # Read only where the code names a process or the C library at all:
+        # every path of the kind says one or the other.
+        local imports=""
+        if grep -qE '\b(process|libc)\b' <<<"$code"; then
+            imports="$(production_code "$file" bare | rust_imports)"
+        fi
+        while IFS=$'\t' read -r line path alias; do
+            [ -z "$line" ] && continue
+            if ! [[ "$path" =~ ^($starters)$ ]] && ! { [ -n "$alias" ] && [[ "$path" =~ (^|::)libc$ ]]; }; then
+                continue
+            fi
+            if [ -z "$alias" ] && [[ "$path" =~ ^std::process::(Command|Child)$ ]] \
+                && { [ "$relpath" = "$testing_path" ] || [ "$relpath" = "$desktop_display_path" ]; }; then
+                continue
+            fi
+            [ -z "$alias" ] && [ "$path" = std::process::Child ] && [ "$relpath" = "$desktop_harness_path" ] && continue
+            [ -z "$alias" ] && [ "$path" = libc::execv ] && [[ "$handover_paths" == *" $relpath "* ]] && continue
+            fail "$relpath:$line invokes an external command (§3)"
+            note "  use $path${alias:+ as $alias}"
+            action "do it in the binary; a build must not depend on another program being installed"
+        done <<<"$imports"
         # Inside a #[cfg(test)] module the same exemption applies.
         while IFS=: read -r line text; do
             [ -z "$line" ] && continue
@@ -1859,9 +2533,145 @@ check_no_external_commands() {
             fail "$relpath:$line invokes an external command (§3)"
             note "  $(printf '%s' "$text" | sed 's/^[[:space:]]*//' | cut -c1-70)"
             action "do it in the binary; a build must not depend on another program being installed"
-        done < <(production_code "$file" | grep -nE "$applies" || true)
+        done < <(grep -nE "$applies" <<<"$code")
     done < <(rust_sources)
     note "$build_paths build-path source(s) invoke no external command"
+}
+
+# What each use declaration of a Rust file brings in, and each `extern
+# crate`: the file read on standard input as `production_code <file> bare`
+# gives it, literals gone, so that a string saying `use` says nothing. One
+# line a path, `<line>\t<path>\t<alias>`: the line the declaration starts
+# on, the path whole -- a group spelled out, `self` its module's -- and the
+# name it is brought in as, where it is given one. A declaration anywhere:
+# at the head of a line or after code on it, as in a function's body, and
+# over as many lines as it takes.
+rust_imports() {
+    LC_ALL=C awk '
+    function group(prefix, tree, line,    depth, i, n, c, start) {
+        depth = 0
+        start = 1
+        n = length(tree)
+        for (i = 1; i <= n + 1; i++) {
+            c = i <= n ? substr(tree, i, 1) : ","
+            if (c == "{") depth++
+            else if (c == "}") depth--
+            else if (c == "," && depth == 0) {
+                item(prefix, substr(tree, start, i - start), line)
+                start = i + 1
+            }
+        }
+    }
+    function item(prefix, tree, line,    at, alias, path) {
+        if (tree == "") return
+        at = index(tree, "{")
+        if (at) {
+            group(prefix substr(tree, 1, at - 1), substr(tree, at + 1, length(tree) - at - 1), line)
+            return
+        }
+        alias = ""
+        if (match(tree, / as [A-Za-z0-9_]+$/)) {
+            alias = substr(tree, RSTART + 4)
+            tree = substr(tree, 1, RSTART - 1)
+        }
+        path = prefix tree
+        sub(/^::/, "", path)
+        sub(/::self$/, "", path)
+        printf "%d\t%s\t%s\n", line, path, alias
+    }
+    function finish(statement, line) {
+        gsub(/[[:space:]]+/, " ", statement)
+        gsub(/ ?:: ?/, "::", statement)
+        gsub(/ \{/, "{", statement); gsub(/\{ /, "{", statement)
+        gsub(/ \}/, "}", statement); gsub(/\} /, "}", statement)
+        gsub(/ ,/, ",", statement); gsub(/, /, ",", statement)
+        sub(/^ /, "", statement)
+        sub(/ $/, "", statement)
+        group("", statement, line)
+    }
+    {
+        rest = $0
+        while (rest != "") {
+            if (open) {
+                at = index(rest, ";")
+                if (!at) {
+                    statement = statement " " rest
+                    break
+                }
+                finish(statement " " substr(rest, 1, at - 1), start)
+                rest = substr(rest, at + 1)
+                open = 0
+                continue
+            }
+            if (!match(rest, /(^|[^A-Za-z0-9_:])(use|extern[[:space:]]+crate)([[:space:]]|$)/)) break
+            rest = substr(rest, RSTART + RLENGTH)
+            open = 1
+            start = NR
+            statement = ""
+        }
+    }'
+}
+
+# The §3 check's breakers, one an evasion the research of 2026-12-20 found
+# (D4): Command under another name, in a group; libc's system; a call after
+# a URL on its line; libc's system in a group that spans lines; a module
+# called tests that a build compiles; a call after a module of tests whose
+# raw string holds a brace, which once held the module open to the end; and
+# the review's three of 2026-12-21: a use in a function's body, the C library
+# under another name, and a string saying #[cfg(test)] before a module.
+breaker_commands_alias() {
+    mkdir -p "$1/crates/atomos-alpha/src"
+    printf 'use std::process::{Command as Run, Stdio};\npub fn f() {\n    let _ = Run::new("sh").stdin(Stdio::null());\n}\n' \
+        >"$1/crates/atomos-alpha/src/lib.rs"
+    check_no_external_commands
+}
+breaker_commands_libc() {
+    mkdir -p "$1/crates/atomos-alpha/src"
+    printf 'pub fn f() {\n    let _ = unsafe { libc::system(c"true".as_ptr()) };\n}\n' \
+        >"$1/crates/atomos-alpha/src/lib.rs"
+    check_no_external_commands
+}
+breaker_commands_after_a_url() {
+    mkdir -p "$1/crates/atomos-alpha/src"
+    printf 'pub fn f() {\n    let _ = ("http://example.org", std::process::Command::new("sh"));\n}\n' \
+        >"$1/crates/atomos-alpha/src/lib.rs"
+    check_no_external_commands
+}
+breaker_commands_block_import() {
+    mkdir -p "$1/crates/atomos-alpha/src"
+    printf 'use libc::{\n    c_int,\n    system,\n};\npub fn f() -> c_int {\n    unsafe { system(c"true".as_ptr()) }\n}\n' \
+        >"$1/crates/atomos-alpha/src/lib.rs"
+    check_no_external_commands
+}
+breaker_commands_in_a_body() {
+    mkdir -p "$1/crates/atomos-alpha/src"
+    printf '#[rustfmt::skip]\nfn f() { use std::process::{Command as C}; let _ = C::new("sh"); }\n' \
+        >"$1/crates/atomos-alpha/src/lib.rs"
+    check_no_external_commands
+}
+breaker_commands_libc_renamed() {
+    mkdir -p "$1/crates/atomos-alpha/src"
+    printf 'use libc as c;\npub fn f() -> i32 {\n    unsafe { c::system(c"true".as_ptr()) }\n}\n' \
+        >"$1/crates/atomos-alpha/src/lib.rs"
+    check_no_external_commands
+}
+breaker_commands_attribute_in_a_string() {
+    mkdir -p "$1/crates/atomos-alpha/src"
+    printf 'const S: &str = "#[cfg(test)]";\nmod evil {\n    pub fn f() { let _ = std::process::Command::new("sh"); }\n}\n' \
+        >"$1/crates/atomos-alpha/src/lib.rs"
+    check_no_external_commands
+}
+breaker_commands_after_tests() {
+    mkdir -p "$1/crates/atomos-alpha/src"
+    printf '#[cfg(test)]\nmod tests {\n    const OPEN: &str = r#"a"{"#;\n}\npub fn f() { let _ = std::process::Command::new("sh"); }\n' \
+        >"$1/crates/atomos-alpha/src/lib.rs"
+    check_no_external_commands
+}
+breaker_commands_tests_module() {
+    mkdir -p "$1/crates/atomos-alpha/src/tests"
+    printf 'pub fn f() { let _ = std::process::Command::new("sh"); }\n' \
+        >"$1/crates/atomos-alpha/src/tests/mod.rs"
+    check_no_external_commands
 }
 
 check_stale_components() {
@@ -1937,25 +2747,68 @@ check_modules_resolve_nothing() {
     # inputs: what a step says it reads is digested into its key, so a file that
     # changed changes the step. A `std::fs` call beside that is a read nothing
     # keyed, and the build would serve the previous result for the new file (§13).
+    ask_breakers check_modules_resolve_nothing || return
     local modules="$REPO_ROOT/crates/atomos-modules/src"
-    [ -d "$modules" ] || { note "no modules yet"; return; }
+    [ -d "$modules" ] || { missing crates/atomos-modules/src "the modules' resolution check"; return; }
 
-    # The path written out, or brought in by a `use` -- alone or in a group,
-    # where `fs::read` further down would not say `std` at all.
-    local pattern='std::(fs|net|env)\b|use std::\{[^}]*\b(fs|net|env)\b|File::(open|create)'
-    local inspected=0
+    # The path written out; and what a `use` brings in, as rust_imports reads
+    # it -- alone, in a group over many lines, under another name -- where
+    # `fs::read` further down would not say `std` at all. A one-line pattern
+    # for the group was blind to rustfmt's one name a line (D4's flaw).
+    local pattern='std::(fs|net|env)\b|File::(open|create)'
+    local inspected=0 code path alias
     while IFS= read -r file; do
         [ -z "$file" ] && continue
         inspected=$((inspected + 1))
+        if ! code="$(production_code "$file")"; then
+            fail "$(rel "$file") could not be read as the build compiles it (§14b)"
+            continue
+        fi
         while IFS=: read -r line text; do
             [ -z "$line" ] && continue
             fail "$(rel "$file"):$line resolves something itself (§14b)"
             note "  $(printf '%s' "$text" | sed 's/^[[:space:]]*//' | cut -c1-70)"
             action "read it through Sources, so that what a step reads reaches its key"
-        done < <(production_code "$file" | grep -nE "$pattern" || true)
+        done < <(grep -nE "$pattern" <<<"$code")
+        # The standard library under another name hides its fs as well.
+        while IFS=$'\t' read -r line path alias; do
+            [ -z "$line" ] && continue
+            [[ "$path" =~ ^std::(fs|net|env)(::|$) ]] || { [ "$path" = std ] && [ -n "$alias" ]; } || continue
+            fail "$(rel "$file"):$line resolves something itself (§14b)"
+            note "  use $path${alias:+ as $alias}"
+            action "read it through Sources, so that what a step reads reaches its key"
+        done < <(production_code "$file" bare | rust_imports)
     done < <(tracked_files 'crates/atomos-modules/src/*.rs' | sort)
 
     note "$inspected module source(s) resolve nothing; what they read, they read through Sources"
+}
+
+# The breakers of the checks of the modules' sources: the sources moved; a
+# group of std's over many lines, as rustfmt writes one, and std under
+# another name (D4's flaw, review of 2026-12-21); a step taking its record.
+breaker_resolution_moved() {
+    check_modules_resolve_nothing
+}
+breaker_resolution_grouped() {
+    mkdir -p "$1/crates/atomos-modules/src"
+    printf 'use std::{\n    collections::BTreeMap,\n    fs,\n};\npub fn f() -> BTreeMap<u8, u8> {\n    let _ = fs::read("x");\n    BTreeMap::new()\n}\n' \
+        >"$1/crates/atomos-modules/src/lib.rs"
+    check_modules_resolve_nothing
+}
+breaker_resolution_renamed() {
+    mkdir -p "$1/crates/atomos-modules/src"
+    printf 'use std as library;\npub fn f() { let _ = library::fs::read("x"); }\n' \
+        >"$1/crates/atomos-modules/src/lib.rs"
+    check_modules_resolve_nothing
+}
+breaker_record_moved() {
+    check_modules_leave_the_record
+}
+breaker_record_taken() {
+    mkdir -p "$1/crates/atomos-modules/src"
+    printf 'pub fn f(tree: &mut Tree) {\n    let _ = tree.take_changes();\n}\n' \
+        >"$1/crates/atomos-modules/src/lib.rs"
+    check_modules_leave_the_record
 }
 
 check_modules_leave_the_record() {
@@ -1966,8 +2819,9 @@ check_modules_leave_the_record() {
     # could tell. The same for the packages atomos built that a step noted
     # (Q-084): a module that took the notes would leave the record without
     # the checksum it names such a package by.
+    ask_breakers check_modules_leave_the_record || return
     local modules="$REPO_ROOT/crates/atomos-modules/src"
-    [ -d "$modules" ] || { note "no modules yet"; return; }
+    [ -d "$modules" ] || { missing crates/atomos-modules/src "the modules' record check"; return; }
     local pattern='\b(take_changes|take_looked_at|take_built)\b'
     local inspected=0
     while IFS= read -r file; do
@@ -4740,7 +5594,6 @@ stage_contract() {
     check_cache_epoch
     check_test_levels
     check_hardening
-    check_argon2_floor
     check_expectation_coverage
     check_schema_words
     check_field_kinds
@@ -4748,6 +5601,9 @@ stage_contract() {
     check_core_paths
     check_test_kinds
     check_readme
+    check_breaker_list
+    check_skips_allowed
+    check_host_tools
 }
 
 # §8, the owner's of 2026-12-17: the README, the repository's front door,
@@ -5249,15 +6105,22 @@ print(len(manifests))
 
 # Stage: secrets — no key, password or token in the repository, and a vault
 # only sealed (decision 0059). ci/secrets.py says what counts, and asks itself
-# its fixed cases first; ci/secrets-allowed.tsv names the test fixtures that
-# hold one on purpose. Stages 1 and 2 read what changed since the tree parted
-# from develop (as affected does), the release tier every file.
+# its fixed cases and its breakers first; ci/secrets-allowed.tsv names each
+# finding of a test fixture that holds one on purpose. Stages 1 and 2 read
+# what changed since the tree parted from develop (as affected does), the
+# release tier every file -- and every tier every version each commit since
+# that base wrote: a key a block added and took out again is in the history
+# develop takes, which is mirrored in public (D2).
 stage_secrets() {
     have_python "the secrets scan" || return
-    local paths said line scanned=0
+    local paths said line scanned=0 base
+    base="$(affected_base)"
+    if ! git -C "$REPO_ROOT" rev-parse --verify --quiet "$base^{commit}" >/dev/null; then
+        fail "secrets: $base names no commit, so the history since it cannot be read"
+        action "name a base that exists in ATOMOS_AFFECTED_BASE"
+        return
+    fi
     if [ "$TIER" = commit ] || [ "$TIER" = feature ]; then
-        local base
-        base="$(affected_base)"
         if ! paths="$(git -C "$REPO_ROOT" diff --name-only --diff-filter=d "$base" --)"; then
             fail "secrets: git cannot compare the tree with $base"
             action "name a base that exists in ATOMOS_AFFECTED_BASE"
@@ -5267,12 +6130,12 @@ stage_secrets() {
     else
         paths="$(git -C "$REPO_ROOT" ls-files --cached --others --exclude-standard)"
     fi
-    if ! said="$(python3 -I "$REPO_ROOT/ci/secrets.py" "$REPO_ROOT" <<<"$paths")"; then
+    if ! said="$(python3 -I "$REPO_ROOT/ci/secrets.py" "$REPO_ROOT" --history "$base" <<<"$paths")"; then
         while IFS= read -r line; do
             [[ "$line" == FAIL$'\t'* ]] && fail "secrets: ${line#FAIL$'\t'}"
         done <<<"$said"
         fail "secrets: ci/secrets.py failed"
-        action "its FIXED cases say what it must answer; mend the rule, not the case"
+        action "its FIXED cases and breakers say what it must answer; mend the rule, not the case"
         return
     fi
     while IFS= read -r line; do
@@ -5282,9 +6145,9 @@ stage_secrets() {
             continue
         fi
         fail "$line"
-        action "take it out of the repository and out of its history; a test's own key goes into ci/secrets-allowed.tsv with why it is there"
+        action "take it out of the repository and out of its history; a test's own key goes into ci/secrets-allowed.tsv by its finding, with why it is there"
     done <<<"$said"
-    note "$scanned file(s) read, no key, password or token in them, every vault sealed"
+    note "$scanned file(s) and version(s) since $(git -C "$REPO_ROOT" rev-parse --short "$base") read, no key, password or token in them, every vault sealed"
 }
 
 # §11 and decision 0070: a crate let in by a licence exception goes no
@@ -5508,8 +6371,9 @@ check_adopted() {
 # minor below 1.0, or the same patch below 0.1; a version of its own that the
 # workspace has no compatible one of is the fuzz harness's own dependency.
 check_fuzz_lock() {
+    ask_breakers check_fuzz_lock || return
     have_python "the fuzz targets' lock" || return
-    [ -f "$REPO_ROOT/fuzz/Cargo.toml" ] || return
+    [ -f "$REPO_ROOT/fuzz/Cargo.toml" ] || { missing fuzz/Cargo.toml "the fuzz lock's check"; return; }
     if [ ! -f "$REPO_ROOT/fuzz/Cargo.lock" ]; then
         fail "fuzz/Cargo.lock is missing, and fuzz/Cargo.toml resolves through it (§5d rule 1)"
         action "cargo generate-lockfile --manifest-path fuzz/Cargo.toml, then commit it"
@@ -5599,13 +6463,22 @@ stage_deps() {
 # turns somebody else's outage into our failed build, and the thing it would
 # catch -- a site reorganising -- is not something this repository can fix.
 check_links() {
+    ask_breakers check_links || return
     have_python "internal links" || return
-    local report
-    report="$(tracked_files '*.md' \
-        | xargs --no-run-if-empty python3 -c '
+    # The pages handed over NUL-separated on standard input, never as words
+    # xargs splits at a blank, and the checker's own answer read: a page it
+    # could not decode once ended it, its exit unread, and the pages after
+    # it unchecked (D7).
+    local report status=0
+    report="$(tracked_files '*.md' | tr '\n' '\0' | python3 -I -c '
 import os, re, sys, unicodedata
 
-LINK = re.compile(r"\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
+LINK = re.compile(r"\]\(<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\)")
+# A reference, full or collapsed -- [text][label], [label][] -- and a
+# reference definition, [label]: target, as CommonMark writes them.
+REFERENCE = re.compile(r"\[([^\]]+)\]\[([^\]]*)\]")
+DEFINITION = re.compile(r"^ {0,3}\[([^\]]+)\]:\s*<?([^\s>]+)>?")
+CODE = re.compile(r"`+[^`]*`+")
 FENCE = re.compile(r"^\s*```")
 HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 
@@ -5625,56 +6498,120 @@ def slug(text):
     return re.sub(r"\s", "-", text.strip())
 
 
-def anchors_of(path):
-    found, in_fence = set(), False
+def label(text):
+    """A reference label as CommonMark matches one: case and runs of white
+    space aside."""
+    return " ".join(text.split()).casefold()
+
+
+def lines_of(path):
+    """The lines of the page at `path` outside its code fences, with their
+    numbers, or None where it is not UTF-8."""
     try:
         lines = open(path, encoding="utf-8").read().splitlines()
-    except (OSError, UnicodeDecodeError):
-        return found
-    for line in lines:
+    except UnicodeDecodeError:
+        return None
+    kept, in_fence = [], False
+    for number, line in enumerate(lines, 1):
         if FENCE.match(line):
             in_fence = not in_fence
         elif not in_fence:
-            match = HEADING.match(line)
-            if match:
-                found.add(slug(match.group(2)))
-    return found
+            kept.append((number, line))
+    return kept
 
 
-for path in sys.argv[1:]:
-    directory = os.path.dirname(path)
-    in_fence = False
-    for number, line in enumerate(open(path, encoding="utf-8").read().splitlines(), 1):
-        if FENCE.match(line):
-            in_fence = not in_fence
-            continue
-        if in_fence:
+def anchors_of(path):
+    return {slug(match.group(2)) for _, line in lines_of(path) or []
+            for match in [HEADING.match(line)] if match}
+
+
+def resolves(path, number, target, said):
+    if target.startswith(("http://", "https://", "mailto:")):
+        return
+    file_part, _, anchor = target.partition("#")
+    resolved = path
+    if file_part:
+        resolved = os.path.normpath(os.path.join(os.path.dirname(path), file_part))
+        if not os.path.exists(resolved):
+            said.append(f"{path}:{number}|{target}|no such file")
+            return
+    if anchor and os.path.isfile(resolved) and anchor not in anchors_of(resolved):
+        said.append(f"{path}:{number}|{target}|no such heading")
+
+
+said = []
+for path in sys.stdin.read().split("\0"):
+    if not path:
+        continue
+    lines = lines_of(path)
+    if lines is None:
+        said.append(f"{path}:1|-|{os.path.basename(path)} is not UTF-8, so no link of it can be read")
+        continue
+    # A definition cannot interrupt a paragraph: one stands after a blank
+    # line, a heading, another definition or at the top -- a list item`s
+    # lazy line that opens with brackets is the item`s text.
+    defined, definitions, previous = {}, set(), ""
+    for number, line in lines:
+        match = DEFINITION.match(line)
+        if match and (not previous.strip() or HEADING.match(previous) or DEFINITION.match(previous)):
+            defined[label(match.group(1))] = (number, match.group(2))
+            definitions.add(number)
+        previous = line
+    for number, line in lines:
+        if number in definitions:
             continue
         for target in LINK.findall(line):
-            if target.startswith(("http://", "https://", "mailto:")):
-                continue
-            file_part, _, anchor = target.partition("#")
-            resolved = path
-            if file_part:
-                resolved = os.path.normpath(os.path.join(directory, file_part))
-                if not os.path.exists(resolved):
-                    print(f"{path}:{number}|{target}|no such file")
-                    continue
-            if anchor and os.path.isfile(resolved) and anchor not in anchors_of(resolved):
-                print(f"{path}:{number}|{target}|no such heading")
-')"
+            resolves(path, number, target, said)
+        for text, name in REFERENCE.findall(CODE.sub("", line)):
+            if label(name or text) not in defined:
+                said.append(f"{path}:{number}|[{name or text}]|uses the reference [{name or text}], which no line defines")
+    for number, target in defined.values():
+        resolves(path, number, target, said)
+print("\n".join(said))
+')" || status=$?
+    if [ "$status" -ne 0 ]; then
+        fail "the internal links could not be checked: the checker ended with $status; its error is above (§8)"
+        return
+    fi
 
     local checked
     checked="$(tracked_files '*.md' | wc -l)"
     if [ -z "$report" ]; then
-        note "every internal link in $checked documents resolves, anchors included"
+        note "every internal link in $checked documents resolves, anchors and references included"
         return
     fi
     while IFS='|' read -r where target why; do
         [ -z "$where" ] && continue
-        fail "$(rel "${where%:*}"):${where##*:} links to \"$target\": $why (§8)"
+        if [ "$target" = - ]; then
+            fail "$(rel "${where%:*}"): $why (§8)"
+        elif [[ "$why" == "uses the reference"* ]]; then
+            fail "$(rel "${where%:*}"):${where##*:} $why (§8)"
+        else
+            fail "$(rel "${where%:*}"):${where##*:} links to \"$target\": $why (§8)"
+        fi
         action "fix the link or write the page; a dead link is a dead end for the next reader"
     done <<<"$report"
+}
+
+# The link checker's breakers (D7): a reference definition to no file, a
+# reference no line defines, a page in Latin-1 before others, and a page
+# whose name has a blank.
+breaker_links_reference() {
+    printf 'See [the page][page].\n\n[page]: missing.md\n' >"$1/a.md"
+    check_links
+}
+breaker_links_undefined() {
+    printf 'See [the page][nowhere].\n' >"$1/a.md"
+    check_links
+}
+breaker_links_encoding() {
+    printf 'caf\xe9\n' >"$1/latin.md"
+    printf '[gone](gone.md)\n' >"$1/z.md"
+    check_links
+}
+breaker_links_spaced_name() {
+    printf '[gone](gone.md)\n' >"$1/a page.md"
+    check_links
 }
 
 # §12e: the modules whose page says how what they run is cut to atomos. Every
@@ -5851,8 +6788,9 @@ PYEOF
 # its checks, each one of the five kinds; every conflict row's id is used once; and every rule
 # the page names is a row of it, so that no reference points at nothing.
 check_api_standard() {
+    ask_breakers check_api_standard || return
     local page="docs/api/standard.md"
-    [ -f "$REPO_ROOT/$page" ] || return
+    [ -f "$REPO_ROOT/$page" ] || { missing "$page" "the API standard's check"; return; }
     have_python "the API standard's rules" || return
     local said
     if ! said="$(python3 -I - "$REPO_ROOT/$page" "$page" <<'PYEOF'
@@ -5969,7 +6907,23 @@ stage_docs() {
 # The Vale this runs is the one ci/install-vale.sh pins (decision 0073); any
 # other could read the same rules differently, so another version fails.
 check_manual_style() {
+    ask_breakers check_manual_style || return
     manual_style_of "src" "every page of the manual reads in its style"
+}
+
+# The breakers of the checks that read a place the tree may move (D8): each
+# over a tree without it, where it once passed in silence.
+breaker_fuzz_lock_moved() {
+    check_fuzz_lock
+}
+breaker_api_standard_moved() {
+    check_api_standard
+}
+breaker_manual_style_moved() {
+    check_manual_style
+}
+breaker_manual_moved() {
+    check_manual
 }
 
 # Vale on the text under <directory> -- a path from manual/, where its
@@ -5977,7 +6931,7 @@ check_manual_style() {
 # <said> is said where there is none.
 manual_style_of() {
     local directory="$1" said_clean="$2"
-    [ -f "$REPO_ROOT/manual/.vale.ini" ] || return
+    [ -f "$REPO_ROOT/manual/.vale.ini" ] || { missing manual/.vale.ini "the manual style's check"; return; }
     if ! command -v vale >/dev/null 2>&1; then
         skip "the manual's style: Vale is not installed"
         action "bash ci/install-vale.sh ~/.local (or /usr/local, as ci/host-setup.sh does)"
@@ -6029,7 +6983,8 @@ stage_docbuild() {
 # page and its manual page; the pages the build generates read by Vale; then
 # every example a page shows run or read, by the one reader of its blocks.
 check_manual() {
-    [ -f "$REPO_ROOT/manual/book.toml" ] || return
+    ask_breakers check_manual || return
+    [ -f "$REPO_ROOT/manual/book.toml" ] || { missing manual/book.toml "the manual's check"; return; }
     # The target directory as cargo states it -- the configuration may have
     # put it anywhere -- given to the task as CARGO_TARGET_DIR, so that it
     # writes where this stage reads, whatever cargo's layout below it.
