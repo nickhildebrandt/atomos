@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Files's model, without a screen: GNOME Files's decisions that need no
+//! widget, ported to Rust (the desktop's rulebook, R3.1 and R4.1).
+//!
+//! The program (`atomos-files`) shows folders in GTK's list and grid views;
+//! what it decides about them without a widget is decided here,
+//! unit-tested without a display, every input bounded:
+//!
+//! - what a folder holds and how it is shown: its [`listing`], sorted by
+//!   [`order`], and what a [`search`] of it and below it finds;
+//! - where a person is: a [`location`] typed or given on the command line;
+//! - what a person names: a new name judged by [`naming`];
+//! - what Files does to files: an [`operation`] that copies, moves,
+//!   renames or makes a folder, a name kept free beside what a copy would
+//!   replace ([`conflict`]), the [`trash`], and the [`undo`] of each;
+//! - what Files keeps: the [`starred`] files;
+//! - which mounted [`drives`] the sidebar lists;
+//! - how a file is opened with an app: the app's command line and the unit
+//!   it runs as ([`launch`]);
+//! - how a thumbnail is made: the [`thumbnail`]er's protocol, and the
+//!   helper started to decode an image Files must not trust.
+//!
+//! What a person reads is a message identifier of upstream's ([`messages`]),
+//! filled by `atomos_gettext::filled`; the program translates it. The
+//! upstream files each module ports are named in its documentation and in
+//! `ATTRIBUTION.md` beside the manifest.
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+pub mod conflict;
+pub mod drives;
+pub mod launch;
+pub mod listing;
+pub mod location;
+pub mod messages;
+pub mod naming;
+pub mod operation;
+pub mod order;
+pub mod search;
+pub mod starred;
+pub mod thumbnail;
+pub mod trash;
+pub mod undo;

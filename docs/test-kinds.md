@@ -30,6 +30,9 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-clocks-model | yes | yes | yes | yes |
 | atomos-clocks-interface | yes | no -- what it shares is held where it is used: the service's tests on a private bus and the Clocks' window tests | yes | no -- the bytes of a file or a call are GLib's to read into a value of its type, and the records it holds the model's, fuzzed in the model's target |
 | atomos-clocks-alarms | yes | yes | no -- what follows a reading of the clocks is the model's schedule, held by its property tests across zones, daylight saving time and clocks set | no -- the records of its file and its calls are the model's to read, fuzzed in the model's target, and their bytes GLib's |
+| atomos-files | yes | yes | no -- what a person types and what a folder holds are the model's to read, held by the model's property tests and fuzz targets | yes |
+| atomos-files-model | yes | yes | yes | yes |
+| atomos-files-thumbnailer | no -- its work is the helper confined in a process of its own, run whole by its integration tests, the reference trace and the breakers | yes | no -- the protocol it speaks is the model's, held by the model's property tests and the read_thumbnail fuzz target | yes |
 | atomos-sound-recorder | yes | yes | no -- the one file it reads itself, the waveform cache, is the model's to read, held by the model's property tests; its media are GStreamer's to read | yes |
 | atomos-sound-recorder-model | yes | yes | yes | yes |
 | atomos-compositor | yes | yes | yes | yes |

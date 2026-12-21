@@ -1,0 +1,861 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-files\n"
+"PO-Revision-Date: 2014-09-12 07:05+0530\n"
+"Last-Translator: Sandeep Shedmake\n"
+"Language-Team: Marathi\n"
+"Language: mr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n!=1);\n"
+
+msgid "New _Window"
+msgstr "नविन चौकट (_W)"
+
+msgid "_Undo"
+msgstr "बदल रद्द करु नका (_U)"
+
+msgid "_Redo"
+msgstr "पुन्हा करा (_R)"
+
+msgid "_List View"
+msgstr ""
+
+msgid "_Grid View"
+msgstr ""
+
+#. Translators: a menu item in a group of sorting options in a toolbar menu, with criterions such as "A-Z" or "Last Modified".
+msgctxt "menu item"
+msgid "Sort"
+msgstr ""
+
+#. This is used to sort by name in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_A-Z"
+msgstr ""
+
+#. This is used to sort by name, in descending order in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_Z-A"
+msgstr ""
+
+msgid "Last _Modified"
+msgstr ""
+
+msgid "_First Modified"
+msgstr ""
+
+msgid "_Size"
+msgstr ""
+
+msgid "_Type"
+msgstr ""
+
+msgid "Show _Hidden Files"
+msgstr "लपविलेले फाइल दाखवा (_H)"
+
+msgid "_Open"
+msgstr "उघडा (_O)"
+
+msgid "Cu_t"
+msgstr "कापा (_t)"
+
+msgid "_Copy"
+msgstr "प्रत बनवा (_C)"
+
+msgid "Rena_me…"
+msgstr "नाव बदला (_m)…"
+
+msgid "Mo_ve to Trash"
+msgstr "कचरापेटीत हलवा (_v)"
+
+msgid "Restore From Tras_h"
+msgstr ""
+
+msgid "_Delete Permanently…"
+msgstr ""
+
+msgid "_Star"
+msgstr ""
+
+msgid "Un_star"
+msgstr ""
+
+msgid "New _Folder…"
+msgstr ""
+
+msgid "_Paste"
+msgstr "चिकटवा (_P)"
+
+msgid "Select _All"
+msgstr "सर्व निवडा (_A)"
+
+msgid "Empty _Trash…"
+msgstr ""
+
+msgid "Files"
+msgstr "फाइल्स्"
+
+msgid "Main Menu"
+msgstr ""
+
+msgid "Show Sidebar"
+msgstr ""
+
+msgid "Back"
+msgstr ""
+
+msgid "Forward"
+msgstr ""
+
+msgid "New Folder"
+msgstr ""
+
+msgid "List View"
+msgstr "यादी दाखवा"
+
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr ""
+
+msgid "Content View"
+msgstr "आशय दृश्य"
+
+msgid "Name"
+msgstr "नाव"
+
+msgid "Size"
+msgstr "आकार"
+
+msgid "Location"
+msgstr "ठिकाण"
+
+msgid "Modified"
+msgstr "संपादित केलेले"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "Swapnil Hajare<dreamil1000a@yahoo.com>, 2003; Priti Labde <priti_labde@yahoo.co.in>, 2006; संदिप शेडमाके <sandeep.shedmake@gmail.com>, 2007, 2008, 2009; संदिप शेडमाके <sshedmak@redhat.com>, 2009, 2010, 2011."
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr ""
+
+msgid "_Help"
+msgstr "मदत करा (_H)"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "रद्द करा"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "_Keep Running"
+msgstr ""
+
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "_Back"
+msgstr ""
+
+msgid "Search"
+msgstr "शोधा"
+
+msgid "View Options"
+msgstr ""
+
+msgid "Access and organize files"
+msgstr "फाइल्स्ला प्रवेश द्वया व संघटित करा"
+
+msgid "_About Files"
+msgstr ""
+
+msgid "Show the version of the program."
+msgstr "कार्यक्रमाची आवृत्ती दाखवा."
+
+msgid "[URI…]"
+msgstr ""
+
+msgid "Home"
+msgstr "घर"
+
+msgid "Open Personal Folder"
+msgstr ""
+
+msgid "Recent"
+msgstr ""
+
+msgid "Recent Files"
+msgstr ""
+
+msgid "Starred"
+msgstr ""
+
+msgid "Starred Files"
+msgstr ""
+
+msgid "Trash"
+msgstr "कचरापेटी"
+
+msgid "Open Trash"
+msgstr ""
+
+msgid "Operating System"
+msgstr ""
+
+msgid "_Folder Name"
+msgstr ""
+
+msgid "_Create"
+msgstr ""
+
+msgid "Rename File"
+msgstr ""
+
+msgid "Rename Folder"
+msgstr ""
+
+msgid "New Filename"
+msgstr ""
+
+msgid "_Rename"
+msgstr ""
+
+msgid "Folder is Empty"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
+msgid "Trash is Empty"
+msgstr ""
+
+msgid "No Starred Files"
+msgstr ""
+
+msgid "No Recent Files"
+msgstr ""
+
+msgid "Loading…"
+msgstr "लोड करत आहे..."
+
+msgid "Searching…"
+msgstr "शोधत आहे..."
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” moved to trash"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "%d file moved to trash"
+msgid_plural "%d files moved to trash"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” unstarred"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "%d file unstarred"
+msgid_plural "%d files unstarred"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Undo"
+msgstr "पूर्ववत् करा"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Copying “%s” to “%s”"
+msgstr ""
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Copying %'d file to “%s”"
+msgid_plural "Copying %'d files to “%s”"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Moving “%s” to “%s”"
+msgstr ""
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Moving %'d file to “%s”"
+msgid_plural "Moving %'d files to “%s”"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Trashing “%s”"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "Trashing %'d file"
+msgid_plural "Trashing %'d files"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Could Not Display “%s”"
+msgstr ""
+
+#. Translators: %s is a type of file, such as PNG image.
+msgid "There is no app installed for “%s” files"
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Unable to access “%s”"
+msgstr "“%s“ करीता प्रवेश अशक्य"
+
+msgid "Cannot paste files into Starred"
+msgstr ""
+
+msgid "Cannot paste files into Recent"
+msgstr ""
+
+msgid "Cannot paste files into Trash"
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Restoring “%s”"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "Restoring %'d file"
+msgid_plural "Restoring %'d files"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "The operation could not be finished."
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Permanently Delete “%s”?"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "Permanently Delete %'d Selected Item?"
+msgid_plural "Permanently Delete %'d Selected Items?"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Permanently deleted items can not be restored"
+msgstr ""
+
+msgid "_Delete"
+msgstr "काढून टाका (_D)"
+
+msgid "_Cancel"
+msgstr "रद्द करा (_C)"
+
+msgid "Empty Trash?"
+msgstr ""
+
+msgid "All items in the Trash will be permanently deleted"
+msgstr ""
+
+msgid "Empty _Trash"
+msgstr "रिकामी कचरापेटी (_T)"
+
+msgid "Emptying Trash"
+msgstr "कचरापेटी रिकामी करत आहे"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Deleting “%s”"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "Deleting %'d file"
+msgid_plural "Deleting %'d files"
+msgstr[0] ""
+msgstr[1] ""
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Actions"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "View"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Select"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Navigation"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Windows & Tabs"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open Context Menu"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Create Folder"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Cut"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Rename"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Move to Trash"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "List View"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Grid View"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Refresh View"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Hidden Files"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Sidebar"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Select All"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go Back"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go Forward"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go Up"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go to Home Folder"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Enter Location"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Root Location"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Home Location"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Search Current Folder"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "New Window"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Close Window or Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Shortcuts"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Main Menu"
+msgstr ""
+
+msgid "File names cannot contain “/”"
+msgstr ""
+
+msgid "Folder names cannot contain “/”"
+msgstr ""
+
+msgid "A file cannot be called “.” or “..”"
+msgstr ""
+
+msgid "A folder cannot be called “.” or “..”"
+msgstr ""
+
+msgid "File name is too long"
+msgstr ""
+
+msgid "Folder name is too long"
+msgstr ""
+
+msgid "Files with “.” at the beginning of their name are hidden"
+msgstr ""
+
+msgid "Folders with “.” at the beginning of their name are hidden"
+msgstr ""
+
+msgid "A file with that name already exists"
+msgstr ""
+
+msgid "A folder with that name already exists"
+msgstr ""
+
+msgid "Oops! Something went wrong."
+msgstr "अरे! काहितरी चुकले."
+
+msgid "Unable to find “%s”. Please check the spelling and try again."
+msgstr ""
+
+msgid "Unable to find the requested file. Please check the spelling and try again."
+msgstr "विनंती केलेली फाइल शोधण्यास अशक्य. कृपया शुद्धलेखन तपासा व पुनः प्रयत्न करा."
+
+msgid "This location doesn’t appear to be a folder."
+msgstr ""
+
+msgid "Don’t have permission to access the requested location."
+msgstr ""
+
+msgid "“%s” locations are not supported."
+msgstr "“%s” ठिकाण समर्थीत नाही."
+
+msgid "Unable to handle this kind of location."
+msgstr "ह्या प्रकारचे ठिकाण हाताळण्यास अशक्य."
+
+msgid "Unhandled error message: %s"
+msgstr "न हाताळलेले त्रुटी संदेश: %s"
+
+msgctxt "Noun"
+msgid "Copy"
+msgstr ""
+
+msgctxt "Noun"
+msgid "Copy %zu"
+msgstr ""
+
+msgid "Failed to Copy Files"
+msgstr ""
+
+msgid "Failed to Move Files"
+msgstr ""
+
+msgid "Folder Cannot Be Copied Into Itself"
+msgstr ""
+
+msgid "Folder Cannot Be Moved Into Itself"
+msgstr ""
+
+msgid "The destination folder is inside the source folder."
+msgstr "लक्ष्य फोल्डर स्त्रोत फोल्डरच्या अंतर्गत स्थायीत आहे."
+
+msgid "There was an error copying the file into %s."
+msgstr ""
+
+msgid "There was an error moving the file into %s."
+msgstr ""
+
+msgid "Failed to Delete Files"
+msgstr ""
+
+msgid "%s"
+msgstr ""
+
+msgid "The item could not be renamed."
+msgstr "घटकाला नवीन नाव देता येत नाही."
+
+msgid "The name “%s” is already used in this location. Please use a different name."
+msgstr "नाव “%s” आधिपासूनच ह्या ठिकाणावर वापरले आहे. कृपया दुसऱ्या नावाचा वापर करा."
+
+msgid "There is no “%s” in this location. Perhaps it was just moved or deleted?"
+msgstr "ह्या ठिकाणावर “%s” आढळले नाही. कदाचित ते नुकतेच स्थानांतरीत किंवा नष्ट केले असावे?"
+
+msgid "You do not have the permissions necessary to rename “%s”."
+msgstr "“%s” ला पुनःनामांकीत करण्याकरीता तुमच्याकडे आवश्यक परवानगी नाही."
+
+msgid "The name “%s” is not valid. Please use a different name."
+msgstr "“%s” हे नाव योग्य नाही. कृपया दुसऱ्या नावाचा वापर करा."
+
+msgid "The name “%s” is too long. Please use a different name."
+msgstr "नाव “%s” खूपच लांब आहे. कृपया दुसऱ्या नावाचा वापर करा."
+
+msgid "Could not rename “%s” because a process is using it. If it's open in another application, close it before renaming it."
+msgstr ""
+
+msgid "Sorry, could not rename “%s” to “%s”: %s"
+msgstr "माफ करा, “%s” चे “%s”: %s करीता पुनःनामांकन शक्य नाही"
+
+msgid "Failed to Create Directory “%s”"
+msgstr ""
+
+msgid "There was an error creating the directory in %s."
+msgstr ""
+
+msgid "Failed to Move Files to Trash"
+msgstr ""
+
+msgid "The item cannot be restored from trash"
+msgstr "कचरापेटी पासून घटक पुन्हस्थापीत केले जाऊ शकत नाही"
+
+msgid "Could not determine original location of “%s” "
+msgstr "“%s”चे मूळ ठिकाण ओळखणे अशक्य"
+
+msgid "_Undo Copy"
+msgstr "प्रत बनवणे पूर्ववत् करा (_U)"
+
+msgid "_Redo Copy"
+msgstr "प्रत बनवणे पुनः करा (_R)"
+
+msgid "_Undo Copy %d item"
+msgid_plural "_Undo Copy %d items"
+msgstr[0] "%d घटकाचे प्रत बनवणे पूर्ववत् करा (_U)"
+msgstr[1] "%d घटकांचे प्रत बनवणे पूर्ववत् करा (_U)"
+
+msgid "_Redo Copy %d item"
+msgid_plural "_Redo Copy %d items"
+msgstr[0] "%d घटकाचे प्रत बनवा (_R)"
+msgstr[1] "%d घटकांचे प्रत बनवा (_R)"
+
+msgid "_Undo Duplicate"
+msgstr "हुबेहुब पूर्ववत् करा (_U)"
+
+msgid "_Redo Duplicate"
+msgstr "हुबेहुब पुनः करा (_R)"
+
+msgid "_Undo Duplicate %d item"
+msgid_plural "_Undo Duplicate %d items"
+msgstr[0] "हुबेहुब %d घटक पूर्ववत् करा (_U)"
+msgstr[1] "हुबेहुब %d घटकांना पूर्ववत् करा (_U)"
+
+msgid "_Redo Duplicate %d item"
+msgid_plural "_Redo Duplicate %d items"
+msgstr[0] "हुबेहुब %d घटकाला पुनः करा (_R)"
+msgstr[1] "हुबेहुब %d घटकांना पुनः करा (_R)"
+
+msgid "_Undo Move"
+msgstr "स्थानांतरीत करणे पूर्ववत् करा (_U)"
+
+msgid "_Redo Move"
+msgstr "स्थानांतरीत करणे पुनः करा (_R)"
+
+msgid "_Undo Move %d item"
+msgid_plural "_Undo Move %d items"
+msgstr[0] "%d घटक स्थानांतरीत करा पूर्ववत् करा (_U)"
+msgstr[1] "%d घटकांना स्थानांतरीत करणे पूर्ववत् करा (_U)"
+
+msgid "_Redo Move %d item"
+msgid_plural "_Redo Move %d items"
+msgstr[0] "%d घटक हलवणे पुनः करा (_R)"
+msgstr[1] "%d घटकांना हलवणे पुनः करा (_R)"
+
+msgid "_Undo Rename"
+msgstr "पुनःनामांकन पूर्ववत् करा (_U)"
+
+msgid "_Redo Rename"
+msgstr "पुनःनामांकन पुनःकरा (_R)"
+
+msgid "_Undo Trash"
+msgstr "कचरापेटी पूर्ववत् करा (_U)"
+
+msgid "_Redo Trash"
+msgstr "कचरापेटी पुन्हा करा (_R)"
+
+msgid "_Undo Create Folder"
+msgstr "फोल्डर निर्माण करा पूर्ववत् करा (_U)"
+
+msgid "_Redo Create Folder"
+msgstr "फोल्डर निर्माण करा पुनः करा (_R)"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "folder;manager;explore;disk;filesystem;"
+msgstr "फोल्डर;मॅनेजर;एक्सप्लोर;डिस्क;फाइलसिस्टम;"
+
+msgid "New Window"
+msgstr ""
+
+msgid "Files is the file manager of the atomos Desktop. It provides a simple and integrated way of managing your files and browsing your file system."
+msgstr ""
+
+msgid "Default folder viewer"
+msgstr "मुलभूत फोल्डर दर्शिका"
+
+msgid "When a folder is visited this viewer is used."
+msgstr ""
+
+msgid "Default sort order"
+msgstr "मुलभूत क्रमवारी"
+
+msgid "The default sort-order for viewed items."
+msgstr ""
+
+msgid "Reverse sort order in new windows"
+msgstr "नवीन चौकटीत छाणणीची पध्दती उलटी करा"
+
+msgid "If true, files in new windows will be sorted in reverse order. I.e., if sorted by name, then instead of sorting the files from “a” to “z”, they will be sorted from “z” to “a”; if sorted by size, instead of being incrementally they will be sorted decrementally."
+msgstr ""
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
+msgstr ""
+
+msgid "Show thumbnails"
+msgstr ""
+
+msgid "Whether an image is shown by a thumbnail of itself rather than by its type's icon. Images are decoded by a confined helper."
+msgstr ""
+
+msgid "Maximum image size for thumbnailing"
+msgstr "थंबनेलिंग करीता कमाल चित्राचे आकार"
+
+msgid "Images over this size (in megabytes) won’t be thumbnailed. The purpose of this setting is to avoid thumbnailing large images that may take a long time to load or use lots of memory."
+msgstr ""
+
+msgid "Show the sidebar"
+msgstr ""
+
+msgid "If set to true, the sidebar is shown in new windows."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window, kept when it closes."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window, kept when it closes."
+msgstr ""
+
+msgid "Whether the navigation window should be maximized"
+msgstr ""
+
+msgid "Whether the navigation window should be maximized by default."
+msgstr "संचारन पटल पूर्वनिर्धारितपणे वाढवायचे."

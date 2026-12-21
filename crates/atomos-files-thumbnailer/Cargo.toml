@@ -1,0 +1,44 @@
+[package]
+name = "atomos-files-thumbnailer"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The helper that makes Files's thumbnails: an image it must not trust decoded and scaled in a confinement it lays before it reads a byte"
+
+# The trace, the breakers and their controls, on the test binary as the
+# probe it starts: its `main` lays the helper's layers before anything else
+# when it is started as the probe, which a libtest harness, starting its
+# threads first, could not.
+[[test]]
+name = "confined"
+harness = false
+
+[dependencies]
+# The layers the helper lays before it reads a byte of the image, and its
+# list of system calls (decision 0139).
+atomos-confinement = { workspace = true }
+# The protocol the helper answers in, which Files's model asks in.
+atomos-files-model = { workspace = true }
+# The image decoded by the memory-safe decoders glycin uses, Rust rather
+# than C loaders (decision 0235): PNG and JPEG.
+png = { workspace = true }
+zune-jpeg = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-journal = { workspace = true }
+# How a helper ended, and the calls a trace names.
+atomos-syscall = { workspace = true }
+# How long a test waits for a helper, and a program a test starts written
+# by a process of its own (§5d rules 35 and 36).
+atomos-testkit = { workspace = true }
+# The tests a `harness = false` target lists and runs (decision 0104).
+libtest-mimic = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

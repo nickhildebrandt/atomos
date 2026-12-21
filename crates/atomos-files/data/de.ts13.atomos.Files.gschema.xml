@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Files's settings, ported from GNOME Files 52.alpha's data/org.gnome.nautilus.gschema.xml: -->
+<!-- the keys the browsing slice reads, under the app's id (the rulebook, R8.1). -->
+<schemalist gettext-domain="atomos-files">
+  <enum id="de.ts13.atomos.Files.View">
+    <value nick="list-view" value="1"/>
+    <value nick="icon-view" value="2"/>
+  </enum>
+  <enum id="de.ts13.atomos.Files.SortColumn">
+    <value nick="name" value="0"/>
+    <value nick="size" value="1"/>
+    <value nick="type" value="2"/>
+    <value nick="date_modified" value="3"/>
+  </enum>
+  <schema id="de.ts13.atomos.Files" path="/de/ts13/atomos/Files/">
+    <key name="default-folder-viewer" enum="de.ts13.atomos.Files.View">
+      <default>'icon-view'</default>
+      <summary>Default folder viewer</summary>
+      <description>When a folder is visited this viewer is used.</description>
+    </key>
+    <key name="default-sort-order" enum="de.ts13.atomos.Files.SortColumn">
+      <default>'name'</default>
+      <summary>Default sort order</summary>
+      <description>The default sort-order for viewed items.</description>
+    </key>
+    <key name="default-sort-in-reverse-order" type="b">
+      <default>false</default>
+      <summary>Reverse sort order in new windows</summary>
+      <description>If true, files in new windows will be sorted in reverse order. I.e., if sorted by name, then instead of sorting the files from “a” to “z”, they will be sorted from “z” to “a”; if sorted by size, instead of being incrementally they will be sorted decrementally.</description>
+    </key>
+    <key name="show-hidden" type="b">
+      <default>false</default>
+      <summary>Show hidden files</summary>
+      <description>Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown.</description>
+    </key>
+    <key name="show-image-thumbnails" type="b">
+      <default>true</default>
+      <summary>Show thumbnails</summary>
+      <description>Whether an image is shown by a thumbnail of itself rather than by its type's icon. Images are decoded by a confined helper.</description>
+    </key>
+    <key name="thumbnail-limit" type="t">
+      <default>50</default>
+      <summary>Maximum image size for thumbnailing</summary>
+      <description>Images over this size (in megabytes) won’t be thumbnailed. The purpose of this setting is to avoid thumbnailing large images that may take a long time to load or use lots of memory.</description>
+    </key>
+    <key name="start-with-sidebar" type="b">
+      <default>true</default>
+      <summary>Show the sidebar</summary>
+      <description>If set to true, the sidebar is shown in new windows.</description>
+    </key>
+    <key name="window-width" type="i">
+      <default>890</default>
+      <summary>Window width</summary>
+      <description>The width of the main window, kept when it closes.</description>
+    </key>
+    <key name="window-height" type="i">
+      <default>550</default>
+      <summary>Window height</summary>
+      <description>The height of the main window, kept when it closes.</description>
+    </key>
+    <key name="window-maximized" type="b">
+      <default>false</default>
+      <summary>Whether the navigation window should be maximized</summary>
+      <description>Whether the navigation window should be maximized by default.</description>
+    </key>
+  </schema>
+</schemalist>

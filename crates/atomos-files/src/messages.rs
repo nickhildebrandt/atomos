@@ -1,0 +1,426 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Every message the program's own code shows, untranslated, as GNOME Files
+//! 52.alpha writes it (`src/*.c`, `src/resources/ui/shortcuts-dialog.blp`)
+//! or as the port adds it, and the one way a message is translated: looked
+//! up in the program's domain, then filled.
+//!
+//! The model's messages -- a name judged, an operation's undo -- are its
+//! own (`atomos_files_model::messages`), and so are its errors, which
+//! [`said`] words here. The messages of the interface definitions are
+//! in `data/ui/`.
+//!
+//! Every placeholder is upstream's `printf` style (`%s`, `%d`, `%'d`), which
+//! [`atomos_gettext::filled`] fills, the desktop's one way; a message with
+//! a placeholder says to its translator what it stands for ([`note`]).
+
+use atomos_desktop_kit::translation;
+use atomos_files_model::messages::Text;
+use atomos_gettext::Message;
+
+/// The program's translation domain.
+pub const DOMAIN: &str = "atomos-files";
+
+/// The context of the shortcuts dialog's titles, as upstream gives them.
+const SHORTCUTS: &str = "shortcuts dialog";
+
+/// The program's name, upstream's (rules §17).
+pub const FILES: Message = Message::new("Files");
+/// The program's sentence, its desktop entry's comment.
+pub const SUMMARY: Message = Message::new("Access and organize files");
+/// The primary menu's item that shows the about dialog.
+pub const ABOUT: Message = Message::new("_About Files");
+
+/// The option `--version`.
+pub const OPTION_VERSION: Message = Message::new("Show the version of the program.");
+/// What the command line takes beside its options.
+pub const OPTION_URIS: Message = Message::new("[URI…]");
+
+/// The sidebar's item of the home folder, and the path bar's root there.
+pub const HOME: Message = Message::new("Home");
+/// The home item's tooltip.
+pub const HOME_TOOLTIP: Message = Message::new("Open Personal Folder");
+/// The sidebar's item of the recent files.
+pub const RECENT: Message = Message::new("Recent");
+/// The recent item's tooltip.
+pub const RECENT_TOOLTIP: Message = Message::new("Recent Files");
+/// The sidebar's item of the starred files.
+pub const STARRED: Message = Message::new("Starred");
+/// The starred item's tooltip.
+pub const STARRED_TOOLTIP: Message = Message::new("Starred Files");
+/// The sidebar's item of the trash.
+pub const TRASH: Message = Message::new("Trash");
+/// The trash item's tooltip.
+pub const TRASH_TOOLTIP: Message = Message::new("Open Trash");
+/// The path bar's root crumb outside the home folder: the computer's own
+/// disk, as upstream's path bar names `/`.
+pub const COMPUTER: Message = Message::new("Operating System");
+
+/// The New Folder dialog's title.
+pub const NEW_FOLDER: Message = Message::new("New Folder");
+/// The New Folder dialog's entry.
+pub const FOLDER_NAME: Message = Message::new("_Folder Name");
+/// The New Folder dialog's button.
+pub const CREATE: Message = Message::new("_Create");
+/// The rename dialog's title, of a file.
+pub const RENAME_FILE: Message = Message::new("Rename File");
+/// The rename dialog's title, of a folder.
+pub const RENAME_FOLDER: Message = Message::new("Rename Folder");
+/// The rename dialog's entry.
+pub const NEW_FILENAME: Message = Message::new("New Filename");
+/// The rename dialog's button.
+pub const RENAME: Message = Message::new("_Rename");
+
+/// An empty folder.
+pub const FOLDER_EMPTY: Message = Message::new("Folder is Empty");
+/// A search that found nothing.
+pub const NO_RESULTS: Message = Message::new("No Results Found");
+/// An empty trash.
+pub const TRASH_EMPTY: Message = Message::new("Trash is Empty");
+/// No starred file.
+pub const NO_STARRED: Message = Message::new("No Starred Files");
+/// No recent file.
+pub const NO_RECENT: Message = Message::new("No Recent Files");
+/// A folder being read, past a second.
+pub const LOADING: Message = Message::new("Loading…");
+/// A search running, past a second.
+pub const SEARCHING: Message = Message::new("Searching…");
+
+/// One file put in the trash, its toast.
+pub const MOVED_TO_TRASH: Message = Message::new("“%s” moved to trash");
+/// Several files put in the trash, their toast.
+pub const MOVED_TO_TRASH_COUNTED: Message =
+    Message::counted("%d file moved to trash", "%d files moved to trash");
+/// One file unstarred, its toast.
+pub const UNSTARRED: Message = Message::new("“%s” unstarred");
+/// Several files unstarred, their toast.
+pub const UNSTARRED_COUNTED: Message = Message::counted("%d file unstarred", "%d files unstarred");
+/// A toast's button that undoes what it says.
+pub const UNDO: Message = Message::new("Undo");
+
+/// One file being copied, an operation's title.
+pub const COPYING: Message = Message::new("Copying “%s” to “%s”");
+/// Several files being copied, an operation's title.
+pub const COPYING_COUNTED: Message =
+    Message::counted("Copying %'d file to “%s”", "Copying %'d files to “%s”");
+/// One file being moved, an operation's title.
+pub const MOVING: Message = Message::new("Moving “%s” to “%s”");
+/// Several files being moved, an operation's title.
+pub const MOVING_COUNTED: Message =
+    Message::counted("Moving %'d file to “%s”", "Moving %'d files to “%s”");
+/// One file being put in the trash, an operation's title.
+pub const TRASHING: Message = Message::new("Trashing “%s”");
+/// Several files being put in the trash, an operation's title.
+pub const TRASHING_COUNTED: Message = Message::counted("Trashing %'d file", "Trashing %'d files");
+
+/// A file that could not be opened with an app.
+pub const COULD_NOT_OPEN: Message = Message::new("Could Not Display “%s”");
+/// A file whose type no app on the machine opens.
+pub const NO_APP: Message = Message::new("There is no app installed for “%s” files");
+/// A folder that could not be read.
+pub const UNABLE_TO_ACCESS: Message = Message::new("Unable to access “%s”");
+/// The reason for pasting into Starred.
+pub const PASTE_INTO_STARRED: Message = Message::new("Cannot paste files into Starred");
+/// The reason for pasting into Recent.
+pub const PASTE_INTO_RECENT: Message = Message::new("Cannot paste files into Recent");
+/// The reason for pasting into the trash.
+pub const PASTE_INTO_TRASH: Message = Message::new("Cannot paste files into Trash");
+/// The title of the operation that restores a file, `%s`, from the trash.
+pub const RESTORING: Message = Message::new("Restoring “%s”");
+/// The title of the operation that restores files from the trash.
+pub const RESTORING_COUNTED: Message =
+    Message::counted("Restoring %'d file", "Restoring %'d files");
+/// The question before files are deleted for good, `%s` the one file's
+/// name.
+pub const PERMANENTLY_DELETE: Message = Message::new("Permanently Delete “%s”?");
+/// The question before several files are deleted for good.
+pub const PERMANENTLY_DELETE_COUNTED: Message = Message::counted(
+    "Permanently Delete %'d Selected Item?",
+    "Permanently Delete %'d Selected Items?",
+);
+/// What the question before a deletion says under it.
+pub const CANNOT_BE_RESTORED: Message =
+    Message::new("Permanently deleted items can not be restored");
+/// The answer that deletes.
+pub const DELETE: Message = Message::new("_Delete");
+/// The answer that declines.
+pub const CANCEL: Message = Message::new("_Cancel");
+/// The question before the trash is emptied.
+pub const EMPTY_TRASH_HEADING: Message = Message::new("Empty Trash?");
+/// What it says under it.
+pub const EMPTY_TRASH_BODY: Message =
+    Message::new("All items in the Trash will be permanently deleted");
+/// The answer that empties the trash.
+pub const EMPTY_TRASH_RESPONSE: Message = Message::new("Empty _Trash");
+/// The title of the operation that empties the trash.
+pub const EMPTYING_TRASH: Message = Message::new("Emptying Trash");
+/// The title of the operation that deletes a file, `%s`, for good.
+pub const DELETING: Message = Message::new("Deleting “%s”");
+/// The title of the operation that deletes files for good.
+pub const DELETING_COUNTED: Message = Message::counted("Deleting %'d file", "Deleting %'d files");
+/// What is said where an operation's work ended unexpectedly (R12.2).
+pub const WORK_FAILED: Message = Message::new("The operation could not be finished.");
+
+/// The section of the shortcuts dialog of the app's own keys.
+pub const SECTION_APP: Message = Message::in_context(SHORTCUTS, "App");
+/// The section of the shortcuts dialog of actions on files.
+pub const SECTION_ACTIONS: Message = Message::in_context(SHORTCUTS, "Actions");
+/// The section of the shortcuts dialog of the view.
+pub const SECTION_VIEW: Message = Message::in_context(SHORTCUTS, "View");
+/// The section of the shortcuts dialog of selecting.
+pub const SECTION_SELECT: Message = Message::in_context(SHORTCUTS, "Select");
+/// The section of the shortcuts dialog of moving between folders.
+pub const SECTION_NAVIGATION: Message = Message::in_context(SHORTCUTS, "Navigation");
+/// The section of the shortcuts dialog of searching.
+pub const SECTION_SEARCH: Message = Message::in_context(SHORTCUTS, "Search");
+/// The section of the shortcuts dialog of windows.
+pub const SECTION_WINDOWS: Message = Message::in_context(SHORTCUTS, "Windows & Tabs");
+/// Opening the selection.
+pub const SHORTCUT_OPEN: Message = Message::in_context(SHORTCUTS, "Open");
+/// The context menu.
+pub const SHORTCUT_CONTEXT_MENU: Message = Message::in_context(SHORTCUTS, "Open Context Menu");
+/// A new folder.
+pub const SHORTCUT_NEW_FOLDER: Message = Message::in_context(SHORTCUTS, "Create Folder");
+/// Cutting.
+pub const SHORTCUT_CUT: Message = Message::in_context(SHORTCUTS, "Cut");
+/// Copying.
+pub const SHORTCUT_COPY: Message = Message::in_context(SHORTCUTS, "Copy");
+/// Pasting.
+pub const SHORTCUT_PASTE: Message = Message::in_context(SHORTCUTS, "Paste");
+/// Renaming.
+pub const SHORTCUT_RENAME: Message = Message::in_context(SHORTCUTS, "Rename");
+/// Undoing.
+pub const SHORTCUT_UNDO: Message = Message::in_context(SHORTCUTS, "Undo");
+/// Redoing.
+pub const SHORTCUT_REDO: Message = Message::in_context(SHORTCUTS, "Redo");
+/// Putting in the trash.
+pub const SHORTCUT_TRASH: Message = Message::in_context(SHORTCUTS, "Move to Trash");
+/// The list view.
+pub const SHORTCUT_LIST: Message = Message::in_context(SHORTCUTS, "List View");
+/// The grid view.
+pub const SHORTCUT_GRID: Message = Message::in_context(SHORTCUTS, "Grid View");
+/// Reading the folder again.
+pub const SHORTCUT_REFRESH: Message = Message::in_context(SHORTCUTS, "Refresh View");
+/// Hidden files.
+pub const SHORTCUT_HIDDEN: Message = Message::in_context(SHORTCUTS, "Show/Hide Hidden Files");
+/// The sidebar.
+pub const SHORTCUT_SIDEBAR: Message = Message::in_context(SHORTCUTS, "Show/Hide Sidebar");
+/// Selecting all.
+pub const SHORTCUT_SELECT_ALL: Message = Message::in_context(SHORTCUTS, "Select All");
+/// Back.
+pub const SHORTCUT_BACK: Message = Message::in_context(SHORTCUTS, "Go Back");
+/// Forward.
+pub const SHORTCUT_FORWARD: Message = Message::in_context(SHORTCUTS, "Go Forward");
+/// Up.
+pub const SHORTCUT_UP: Message = Message::in_context(SHORTCUTS, "Go Up");
+/// Home.
+pub const SHORTCUT_HOME: Message = Message::in_context(SHORTCUTS, "Go to Home Folder");
+/// The location entry.
+pub const SHORTCUT_LOCATION: Message = Message::in_context(SHORTCUTS, "Enter Location");
+/// The location entry at the root.
+pub const SHORTCUT_ROOT: Message =
+    Message::in_context(SHORTCUTS, "Location Bar With Root Location");
+/// The location entry at home.
+pub const SHORTCUT_TILDE: Message =
+    Message::in_context(SHORTCUTS, "Location Bar With Home Location");
+/// Searching the folder.
+pub const SHORTCUT_SEARCH: Message = Message::in_context(SHORTCUTS, "Search Current Folder");
+/// A new window.
+pub const SHORTCUT_NEW_WINDOW: Message = Message::in_context(SHORTCUTS, "New Window");
+/// Closing the window.
+pub const SHORTCUT_CLOSE: Message = Message::in_context(SHORTCUTS, "Close Window or Tab");
+/// The shortcuts dialog.
+pub const SHORTCUT_SHORTCUTS: Message = Message::in_context(SHORTCUTS, "Shortcuts");
+/// Help.
+pub const SHORTCUT_HELP: Message = Message::in_context(SHORTCUTS, "Show Help");
+/// Quitting.
+pub const SHORTCUT_QUIT: Message = Message::in_context(SHORTCUTS, "Quit");
+/// The primary menu, a title the port adds: upstream's dialog lists no
+/// key for it.
+pub const SHORTCUT_MENU: Message = Message::in_context(SHORTCUTS, "Main Menu");
+
+/// Every message of the program's own code, for the template.
+#[must_use]
+pub fn all() -> Vec<Message> {
+    [places(), states(), work(), shortcuts()].concat()
+}
+
+/// The program's names and its places.
+fn places() -> Vec<Message> {
+    vec![
+        FILES,
+        SUMMARY,
+        ABOUT,
+        OPTION_VERSION,
+        OPTION_URIS,
+        HOME,
+        HOME_TOOLTIP,
+        RECENT,
+        RECENT_TOOLTIP,
+        STARRED,
+        STARRED_TOOLTIP,
+        TRASH,
+        TRASH_TOOLTIP,
+        COMPUTER,
+        NEW_FOLDER,
+        FOLDER_NAME,
+        CREATE,
+        RENAME_FILE,
+        RENAME_FOLDER,
+        NEW_FILENAME,
+        RENAME,
+    ]
+}
+
+/// What a view says of itself.
+fn states() -> Vec<Message> {
+    vec![
+        FOLDER_EMPTY,
+        NO_RESULTS,
+        TRASH_EMPTY,
+        NO_STARRED,
+        NO_RECENT,
+        LOADING,
+        SEARCHING,
+    ]
+}
+
+/// What the work says, and how it fails.
+fn work() -> Vec<Message> {
+    vec![
+        MOVED_TO_TRASH,
+        MOVED_TO_TRASH_COUNTED,
+        UNSTARRED,
+        UNSTARRED_COUNTED,
+        UNDO,
+        COPYING,
+        COPYING_COUNTED,
+        MOVING,
+        MOVING_COUNTED,
+        TRASHING,
+        TRASHING_COUNTED,
+        COULD_NOT_OPEN,
+        NO_APP,
+        UNABLE_TO_ACCESS,
+        PASTE_INTO_STARRED,
+        PASTE_INTO_RECENT,
+        PASTE_INTO_TRASH,
+        RESTORING,
+        RESTORING_COUNTED,
+        WORK_FAILED,
+        PERMANENTLY_DELETE,
+        PERMANENTLY_DELETE_COUNTED,
+        CANNOT_BE_RESTORED,
+        DELETE,
+        CANCEL,
+        EMPTY_TRASH_HEADING,
+        EMPTY_TRASH_BODY,
+        EMPTY_TRASH_RESPONSE,
+        EMPTYING_TRASH,
+        DELETING,
+        DELETING_COUNTED,
+    ]
+}
+
+/// The shortcuts dialog's sections and titles.
+fn shortcuts() -> Vec<Message> {
+    vec![
+        SECTION_APP,
+        SECTION_ACTIONS,
+        SECTION_VIEW,
+        SECTION_SELECT,
+        SECTION_NAVIGATION,
+        SECTION_SEARCH,
+        SECTION_WINDOWS,
+        SHORTCUT_OPEN,
+        SHORTCUT_CONTEXT_MENU,
+        SHORTCUT_NEW_FOLDER,
+        SHORTCUT_CUT,
+        SHORTCUT_COPY,
+        SHORTCUT_PASTE,
+        SHORTCUT_RENAME,
+        SHORTCUT_UNDO,
+        SHORTCUT_REDO,
+        SHORTCUT_TRASH,
+        SHORTCUT_LIST,
+        SHORTCUT_GRID,
+        SHORTCUT_REFRESH,
+        SHORTCUT_HIDDEN,
+        SHORTCUT_SIDEBAR,
+        SHORTCUT_SELECT_ALL,
+        SHORTCUT_BACK,
+        SHORTCUT_FORWARD,
+        SHORTCUT_UP,
+        SHORTCUT_HOME,
+        SHORTCUT_LOCATION,
+        SHORTCUT_ROOT,
+        SHORTCUT_TILDE,
+        SHORTCUT_SEARCH,
+        SHORTCUT_NEW_WINDOW,
+        SHORTCUT_CLOSE,
+        SHORTCUT_SHORTCUTS,
+        SHORTCUT_HELP,
+        SHORTCUT_QUIT,
+        SHORTCUT_MENU,
+    ]
+}
+
+/// A message without arguments, in the user's language.
+#[must_use]
+pub fn translated(message: Message) -> String {
+    filled(message, &[])
+}
+
+/// A message in the user's language, its placeholders filled by
+/// `arguments`: looked up by its context in the program's domain.
+#[must_use]
+pub fn filled(message: Message, arguments: &[&str]) -> String {
+    atomos_gettext::filled(&translation::message(DOMAIN, &message), arguments)
+}
+
+/// A text of the model's in the user's language, filled by its
+/// arguments.
+#[must_use]
+pub fn said(text: &Text) -> String {
+    atomos_gettext::filled(
+        &translation::message(DOMAIN, &text.message),
+        &text.arguments,
+    )
+}
+
+/// A plural message in the user's language, its form chosen by `count`,
+/// which fills its first number, the rest after it.
+#[must_use]
+pub fn counted(message: Message, count: u64, rest: &[&str]) -> String {
+    let count_text = count.to_string();
+    let mut arguments = vec![count_text.as_str()];
+    arguments.extend_from_slice(rest);
+    atomos_gettext::filled(&translation::counted(DOMAIN, &message, count), &arguments)
+}
+
+/// What a message's placeholders stand for, said to its translator in the
+/// template, for the messages that have any.
+#[must_use]
+pub fn note(message: Message) -> Option<&'static str> {
+    match message {
+        MOVED_TO_TRASH | UNSTARRED => {
+            Some("Translators: only one item has been changed and %s is its name.")
+        }
+        MOVED_TO_TRASH_COUNTED
+        | UNSTARRED_COUNTED
+        | TRASHING_COUNTED
+        | RESTORING_COUNTED
+        | DELETING_COUNTED
+        | PERMANENTLY_DELETE_COUNTED => Some("Translators: %d is a number of files."),
+        COPYING | MOVING => Some(
+            "Translators: the first %s is the name of a file, the second the name of the folder it goes to.",
+        ),
+        COPYING_COUNTED | MOVING_COUNTED => {
+            Some("Translators: %d is a number of files, %s the name of the folder they go to.")
+        }
+        TRASHING | RESTORING | DELETING | PERMANENTLY_DELETE | COULD_NOT_OPEN
+        | UNABLE_TO_ACCESS => Some("Translators: %s is the name of a file or folder."),
+        NO_APP => Some("Translators: %s is a type of file, such as PNG image."),
+        _ => None,
+    }
+}

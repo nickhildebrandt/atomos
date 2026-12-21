@@ -70,6 +70,21 @@ pub(crate) fn symlinkat(target: &CStr, directory: RawFd, path: &CStr) -> Result<
     checked(unsafe { libc::symlinkat(target.as_ptr(), directory, path.as_ptr()) }).map(drop)
 }
 
+/// `readlinkat(2)`, into `target`: the bytes the call wrote, no NUL among
+/// them, the whole target only where they do not fill `target`.
+pub(crate) fn readlinkat(directory: RawFd, path: &CStr, target: &mut [u8]) -> Result<usize, Errno> {
+    // SAFETY: SC-1 and SC-2 as `openat`; SC-3 -- the buffer and its length.
+    let length = counted(unsafe {
+        libc::readlinkat(
+            directory,
+            path.as_ptr(),
+            target.as_mut_ptr().cast(),
+            target.len(),
+        )
+    })?;
+    Ok(length.min(target.len()))
+}
+
 /// `linkat(2)`.
 pub(crate) fn linkat(
     from_directory: RawFd,

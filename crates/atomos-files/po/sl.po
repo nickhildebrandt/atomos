@@ -1,0 +1,901 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-files\n"
+"PO-Revision-Date: 2026-12-10 08:35+0100\n"
+"Last-Translator: Martin Srebotnjak\n"
+"Language-Team: Slovenian GNOME Translation Team\n"
+"Language: sl_SI\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=4; plural=(n%100==1 ? 1 : n%100==2 ? 2 : n%100==3 || n%100==4 ? 3 : 0);\n"
+
+msgid "New _Window"
+msgstr "Novo o_kno"
+
+msgid "_Undo"
+msgstr "_Razveljavi"
+
+msgid "_Redo"
+msgstr "_Ponovno uveljavi"
+
+msgid "_List View"
+msgstr ""
+
+msgid "_Grid View"
+msgstr ""
+
+#. Translators: a menu item in a group of sorting options in a toolbar menu, with criterions such as "A-Z" or "Last Modified".
+msgctxt "menu item"
+msgid "Sort"
+msgstr "Razvrsti"
+
+#. This is used to sort by name in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_A-Z"
+msgstr "po _abecedi"
+
+#. This is used to sort by name, in descending order in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_Z-A"
+msgstr "_obrnjeno po abecedi"
+
+msgid "Last _Modified"
+msgstr "po _zadnji spremembi"
+
+msgid "_First Modified"
+msgstr "po _prvi spremembi"
+
+msgid "_Size"
+msgstr "po _velikosti"
+
+msgid "_Type"
+msgstr "po vrsti"
+
+msgid "Show _Hidden Files"
+msgstr "Pokaži _skrite datoteke"
+
+msgid "_Open"
+msgstr "_Odpri"
+
+msgid "Cu_t"
+msgstr "I_zreži"
+
+msgid "_Copy"
+msgstr "_Kopiraj"
+
+msgid "Rena_me…"
+msgstr "Prei_menuj …"
+
+msgid "Mo_ve to Trash"
+msgstr "Premakni v _smeti"
+
+msgid "Restore From Tras_h"
+msgstr "Obnovi iz s_meti"
+
+msgid "_Delete Permanently…"
+msgstr "_Trajno izbriši …"
+
+msgid "_Star"
+msgstr ""
+
+msgid "Un_star"
+msgstr ""
+
+msgid "New _Folder…"
+msgstr "_Nova mapa ..."
+
+msgid "_Paste"
+msgstr "_Prilepi"
+
+msgid "Select _All"
+msgstr "Izberi _vse"
+
+msgid "Empty _Trash…"
+msgstr "Izprazni _smeti …"
+
+msgid "Files"
+msgstr "Datoteke"
+
+msgid "Main Menu"
+msgstr "Glavni meni"
+
+msgid "Show Sidebar"
+msgstr "Pokaži stransko vrstico"
+
+msgid "Back"
+msgstr "Nazaj"
+
+msgid "Forward"
+msgstr "Naprej"
+
+msgid "New Folder"
+msgstr "Nova mapa"
+
+msgid "List View"
+msgstr "Seznamski pogled"
+
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "_Izprazni smeti …"
+
+msgid "Content View"
+msgstr "Pogled vsebine"
+
+msgid "Name"
+msgstr "Ime"
+
+msgid "Size"
+msgstr "Velikost"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "Datum spremembe"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Matej Urbančič <mateju@src.gnome.org>\n"
+"Matjaž Horvat\n"
+"Andraž Tori\n"
+"Martin Srebotnjak <miles@filmsi.net>"
+
+msgid "_Preferences"
+msgstr "_Možnosti"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Tipkovne bližnjice"
+
+msgid "_Help"
+msgstr "Pomo_č"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "Prekliči"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr "Preklicano"
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+
+msgid "_Keep Running"
+msgstr ""
+
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+
+msgid "_Back"
+msgstr ""
+
+msgid "Search"
+msgstr "Iskanje"
+
+msgid "View Options"
+msgstr "Možnosti pogleda"
+
+msgid "Access and organize files"
+msgstr "Dostop in razvrščanje datotek"
+
+msgid "_About Files"
+msgstr "_O programu"
+
+msgid "Show the version of the program."
+msgstr "Pokaži različico programa."
+
+msgid "[URI…]"
+msgstr "[URI …]"
+
+msgid "Home"
+msgstr "Domača mapa"
+
+msgid "Open Personal Folder"
+msgstr "Odpri osebno mapo"
+
+msgid "Recent"
+msgstr "Nedavno"
+
+msgid "Recent Files"
+msgstr "Nedavne datoteke"
+
+msgid "Starred"
+msgstr "Označeno z zvezdico"
+
+msgid "Starred Files"
+msgstr "Datoteke z zvezdico"
+
+msgid "Trash"
+msgstr "Smeti"
+
+msgid "Open Trash"
+msgstr "Odpri smeti"
+
+msgid "Operating System"
+msgstr "Operacijski sistem"
+
+msgid "_Folder Name"
+msgstr "_Ime mape"
+
+msgid "_Create"
+msgstr "_Ustvari"
+
+msgid "Rename File"
+msgstr "Preimenuj datoteko"
+
+msgid "Rename Folder"
+msgstr "Preimenuj mapo"
+
+msgid "New Filename"
+msgstr "Novo ime datoteke"
+
+msgid "_Rename"
+msgstr "P_reimenuj"
+
+msgid "Folder is Empty"
+msgstr "Mapa je prazna."
+
+msgid "No Results Found"
+msgstr "Ni zadetkov"
+
+msgid "Trash is Empty"
+msgstr "Smeti so prazne"
+
+msgid "No Starred Files"
+msgstr "Ni datotek z zvezdico"
+
+msgid "No Recent Files"
+msgstr "Ni nedavnih datotek"
+
+msgid "Loading…"
+msgstr "Poteka nalaganje …"
+
+msgid "Searching…"
+msgstr "Poteka iskanje …"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” moved to trash"
+msgstr "Predmet »%s« je premaknjen smeti"
+
+#. Translators: %d is a number of files.
+msgid "%d file moved to trash"
+msgid_plural "%d files moved to trash"
+msgstr[0] "%d datotek je premikanih v smeti"
+msgstr[1] "%d datoteka je premikana v smeti"
+msgstr[2] "%d datoteki sta premikani v smeti"
+msgstr[3] "%d datoteke so premikane v smeti"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” unstarred"
+msgstr "Datoteki »%s« je odstranjena oznaka z zvezdico"
+
+#. Translators: %d is a number of files.
+msgid "%d file unstarred"
+msgid_plural "%d files unstarred"
+msgstr[0] "%d datotekam je odstranjena oznaka z zvezdico"
+msgstr[1] "%d datoteki je odstranjena oznaka z zvezdico"
+msgstr[2] "%d datotekama je odstranjena oznaka z zvezdico"
+msgstr[3] "%d datotekam je odstranjena oznaka z zvezdico"
+
+msgid "Undo"
+msgstr "Razveljavi"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Copying “%s” to “%s”"
+msgstr "Poteka kopiranje »%s« v »%s«."
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Copying %'d file to “%s”"
+msgid_plural "Copying %'d files to “%s”"
+msgstr[0] "Kopiranje %'d datotek na nosilec »%s«"
+msgstr[1] "Kopiranje %'d datoteke na nosilec »%s«"
+msgstr[2] "Kopiranje %'d datotek na nosilec »%s«"
+msgstr[3] "Kopiranje %'d datotek na nosilec »%s«"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Moving “%s” to “%s”"
+msgstr "Poteka premikanje »%s« v »%s«."
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Moving %'d file to “%s”"
+msgid_plural "Moving %'d files to “%s”"
+msgstr[0] "Premikanje %'d datotek na nosilec »%s«"
+msgstr[1] "Premikanje %'d datoteke na nosilec »%s«"
+msgstr[2] "Premikanje %'d datotek na nosilecv »%s«"
+msgstr[3] "Premikanje %'d datotek na nosilec »%s«"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Trashing “%s”"
+msgstr "Poteka premikanje »%s« v smeti."
+
+#. Translators: %d is a number of files.
+msgid "Trashing %'d file"
+msgid_plural "Trashing %'d files"
+msgstr[0] "Poteka premikanje v smeti %'d datotek"
+msgstr[1] "Poteka premikanje v smeti %'d datoteke"
+msgstr[2] "Poteka premikanje v smeti %'d datotek"
+msgstr[3] "Poteka premikanje v smeti %'d datotek"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Could Not Display “%s”"
+msgstr "Ni mogoče prikazati »%s«."
+
+#. Translators: %s is a type of file, such as PNG image.
+msgid "There is no app installed for “%s” files"
+msgstr "Ni nameščenega programa, ki podpira vrsto datotek »%s«"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Unable to access “%s”"
+msgstr "Dostop do »%s« ni mogoč."
+
+msgid "Cannot paste files into Starred"
+msgstr "Datotek ni mogoče prilepiti med Z zvezdico"
+
+msgid "Cannot paste files into Recent"
+msgstr "Datotek ni mogoče prilepiti med Nedavne"
+
+msgid "Cannot paste files into Trash"
+msgstr "Datotek ni mogoče prilepiti v Koš"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Restoring “%s”"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "Restoring %'d file"
+msgid_plural "Restoring %'d files"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+
+msgid "The operation could not be finished."
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Permanently Delete “%s”?"
+msgstr "Ali želite trajno izbrisati »%s«?"
+
+#. Translators: %d is a number of files.
+msgid "Permanently Delete %'d Selected Item?"
+msgid_plural "Permanently Delete %'d Selected Items?"
+msgstr[0] "Ali res želite trajno izbrisati %'d izbranih predmetov?"
+msgstr[1] "Ali res želite trajno izbrisati %'d izbrani predmet?"
+msgstr[2] "Ali res želite trajno izbrisati %'d izbrana predmeta?"
+msgstr[3] "Ali res želite trajno izbrisati %'d izbrane predmete?"
+
+msgid "Permanently deleted items can not be restored"
+msgstr "Trajno izbrisanih predmetov ni mogoče več obnoviti."
+
+msgid "_Delete"
+msgstr "_Izbriši"
+
+msgid "_Cancel"
+msgstr "_Prekliči"
+
+msgid "Empty Trash?"
+msgstr "Ali želite izprazniti smeti?"
+
+msgid "All items in the Trash will be permanently deleted"
+msgstr "Vsi predmeti v smeteh bodo trajno izbrisani."
+
+msgid "Empty _Trash"
+msgstr "Izprazni _smeti"
+
+msgid "Emptying Trash"
+msgstr "Praznjenje smeti"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Deleting “%s”"
+msgstr "Poteka brisanje »%s«"
+
+#. Translators: %d is a number of files.
+msgid "Deleting %'d file"
+msgid_plural "Deleting %'d files"
+msgstr[0] "Poteka brisanje %'d datotek"
+msgstr[1] "Poteka brisanje %'d datoteke"
+msgstr[2] "Poteka brisanje %'d datotek"
+msgstr[3] "Poteka brisanje %'d datotek"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr "Program"
+
+msgctxt "shortcuts dialog"
+msgid "Actions"
+msgstr "Dejanja"
+
+msgctxt "shortcuts dialog"
+msgid "View"
+msgstr "Pogled"
+
+msgctxt "shortcuts dialog"
+msgid "Select"
+msgstr "Izberi"
+
+msgctxt "shortcuts dialog"
+msgid "Navigation"
+msgstr "Krmarjenje"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "Poišči"
+
+msgctxt "shortcuts dialog"
+msgid "Windows & Tabs"
+msgstr "Okna in zavihki"
+
+msgctxt "shortcuts dialog"
+msgid "Open"
+msgstr "Odpri"
+
+msgctxt "shortcuts dialog"
+msgid "Open Context Menu"
+msgstr "Odpre kontekstni meni"
+
+msgctxt "shortcuts dialog"
+msgid "Create Folder"
+msgstr "Ustvari mapo"
+
+msgctxt "shortcuts dialog"
+msgid "Cut"
+msgstr "Izreže izbor"
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr "Kopira izbor"
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr "Prilepi izbor"
+
+msgctxt "shortcuts dialog"
+msgid "Rename"
+msgstr "Preimenuje"
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr "Razveljavi"
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr "Ponovno uveljavi"
+
+msgctxt "shortcuts dialog"
+msgid "Move to Trash"
+msgstr "Premakne v koš"
+
+msgctxt "shortcuts dialog"
+msgid "List View"
+msgstr "Seznamski pogled"
+
+msgctxt "shortcuts dialog"
+msgid "Grid View"
+msgstr "Mrežni pogled"
+
+msgctxt "shortcuts dialog"
+msgid "Refresh View"
+msgstr "Osveži pogled"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Hidden Files"
+msgstr "Pokaže/skrije skrite datoteke"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Sidebar"
+msgstr "Pokaže/skrije stransko vrstico"
+
+msgctxt "shortcuts dialog"
+msgid "Select All"
+msgstr "Izbere vse"
+
+msgctxt "shortcuts dialog"
+msgid "Go Back"
+msgstr "Skoči nazaj"
+
+msgctxt "shortcuts dialog"
+msgid "Go Forward"
+msgstr "Skoči naprej"
+
+msgctxt "shortcuts dialog"
+msgid "Go Up"
+msgstr "Skoči navzgor"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Home Folder"
+msgstr "Skoči v osebno mapo"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Location"
+msgstr "Odpre polje za vpis mesta"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Root Location"
+msgstr "V naslovni vrstici odpre korensko mapo"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Home Location"
+msgstr "V naslovni vrstici odpre osebno mapo"
+
+msgctxt "shortcuts dialog"
+msgid "Search Current Folder"
+msgstr "Začne iskanje po trenutni mapi"
+
+msgctxt "shortcuts dialog"
+msgid "New Window"
+msgstr "Novo okno"
+
+msgctxt "shortcuts dialog"
+msgid "Close Window or Tab"
+msgstr "Zapre okno ali zavihek"
+
+msgctxt "shortcuts dialog"
+msgid "Shortcuts"
+msgstr "Tipkovne bližnjice"
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr "Pokaže pomoč"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "Konča program"
+
+msgctxt "shortcuts dialog"
+msgid "Main Menu"
+msgstr ""
+
+msgid "File names cannot contain “/”"
+msgstr "Imena datotek ne smejo vsebovati poševnice »/«."
+
+msgid "Folder names cannot contain “/”"
+msgstr "Ime mape ne sme vsebovati »/«."
+
+msgid "A file cannot be called “.” or “..”"
+msgstr "Datoteka ne sme biti poimenovana ».« ali »..«."
+
+msgid "A folder cannot be called “.” or “..”"
+msgstr "Mapa ne sme biti poimenovana ».« ali »..«."
+
+msgid "File name is too long"
+msgstr "Ime datoteke je predolgo"
+
+msgid "Folder name is too long"
+msgstr "Ime mape je predolgo"
+
+msgid "Files with “.” at the beginning of their name are hidden"
+msgstr "Datoteke, katerih ime se začne s piko ».«, so skrite"
+
+msgid "Folders with “.” at the beginning of their name are hidden"
+msgstr "Mape, katerih ime se začne s piko ».«, so skrite"
+
+msgid "A file with that name already exists"
+msgstr "Datoteka s tem imenom že obstaja"
+
+msgid "A folder with that name already exists"
+msgstr "Mapa z enakim imenom že obstaja"
+
+msgid "Oops! Something went wrong."
+msgstr "Ops! Pri je do nepričakovane napake."
+
+msgid "Unable to find “%s”. Please check the spelling and try again."
+msgstr "Datoteke »%s« ni mogoče najti. Preverite črkovanje in poskusite znova."
+
+msgid "Unable to find the requested file. Please check the spelling and try again."
+msgstr "Zahtevane datoteke ni mogoče najti. Preverite črkovanje in poskusite znova."
+
+msgid "This location doesn’t appear to be a folder."
+msgstr "To mesto ni videti kot mapa."
+
+msgid "Don’t have permission to access the requested location."
+msgstr "Za dostop do ciljnega mesta so zahtevana posebna dovoljenja."
+
+msgid "“%s” locations are not supported."
+msgstr "Mesta »%s« niso podprta."
+
+msgid "Unable to handle this kind of location."
+msgstr "S to vrsto mesta ni mogoče upravljati."
+
+msgid "Unhandled error message: %s"
+msgstr "Neobravnavano sporočilo napake: %s"
+
+msgctxt "Noun"
+msgid "Copy"
+msgstr "kopija"
+
+msgctxt "Noun"
+msgid "Copy %zu"
+msgstr "kopija %zu"
+
+msgid "Failed to Copy Files"
+msgstr "Kopiranje datotek je spodletelo"
+
+msgid "Failed to Move Files"
+msgstr "Premikanje datotek je spodletelo"
+
+msgid "Folder Cannot Be Copied Into Itself"
+msgstr "Mape ni mogoče kopirati same vase"
+
+msgid "Folder Cannot Be Moved Into Itself"
+msgstr "Mape ni mogoče premakniti same vase"
+
+msgid "The destination folder is inside the source folder."
+msgstr "Ciljna mapa je znotraj izvorne mape."
+
+msgid "There was an error copying the file into %s."
+msgstr "Prišlo je do napake med kopiranjem datoteke v %s."
+
+msgid "There was an error moving the file into %s."
+msgstr "Prišlo je do napake med premikanjem datoteke v %s."
+
+msgid "Failed to Delete Files"
+msgstr "Brisanje datotek je spodletelo"
+
+msgid "%s"
+msgstr ""
+
+msgid "The item could not be renamed."
+msgstr "Predmeta ni mogoče preimenovati."
+
+msgid "The name “%s” is already used in this location. Please use a different name."
+msgstr "Ime »%s« je na tem mestu že v uporabi. Izberite drugačno ime."
+
+msgid "There is no “%s” in this location. Perhaps it was just moved or deleted?"
+msgstr "Na izbranem mestu ni predmeta »%s«. Morda je bil pravkar prestavljen ali izbrisan?"
+
+msgid "You do not have the permissions necessary to rename “%s”."
+msgstr "Za preimenovanje datoteke »%s« so zahtevana posebna dovoljenja."
+
+msgid "The name “%s” is not valid. Please use a different name."
+msgstr "Ime »%s« ni veljavno ime. Izberite drugačno ime."
+
+msgid "The name “%s” is too long. Please use a different name."
+msgstr "Ime »%s« je predolgo. Izberite drugačno ime."
+
+msgid "Could not rename “%s” because a process is using it. If it's open in another application, close it before renaming it."
+msgstr "Predmeta »%s« ni mogoče preimenovati, ker je v uporabi. Če je odprt v drugem programu, ga najprej zaprite in nato ponovno poskusite preimenovati."
+
+msgid "Sorry, could not rename “%s” to “%s”: %s"
+msgstr "Predmeta »%s« ni mogoče preimenovati v »%s«: %s"
+
+msgid "Failed to Create Directory “%s”"
+msgstr "Prišlo je do napake pri ustvarjanju mape »%s«."
+
+msgid "There was an error creating the directory in %s."
+msgstr "Prišlo je do napake med ustvarjanjem mape v %s."
+
+msgid "Failed to Move Files to Trash"
+msgstr "Datotek ni mogoče vreči v Koš"
+
+msgid "The item cannot be restored from trash"
+msgstr "Predmeta ni mogoče obnoviti iz smeti."
+
+msgid "Could not determine original location of “%s” "
+msgstr "Izvornega mesta »%s« ni mogoče določiti."
+
+msgid "_Undo Copy"
+msgstr "Razveljavi _kopiranje"
+
+msgid "_Redo Copy"
+msgstr "Ponovno _uveljavi kopiranje"
+
+msgid "_Undo Copy %d item"
+msgid_plural "_Undo Copy %d items"
+msgstr[0] "_Razveljavi kopiranje %d predmetov"
+msgstr[1] "_Razveljavi kopiranje %d predmeta"
+msgstr[2] "_Razveljavi kopiranje %d predmetov"
+msgstr[3] "_Razveljavi kopiranje %d predmetov"
+
+msgid "_Redo Copy %d item"
+msgid_plural "_Redo Copy %d items"
+msgstr[0] "Ponovno _uveljavi kopiranje %d predmetov"
+msgstr[1] "Ponovno _uveljavi kopiranje %d predmeta"
+msgstr[2] "Ponovno _uveljavi kopiranje %d predmetov"
+msgstr[3] "Ponovno _uveljavi kopiranje %d predmetov"
+
+msgid "_Undo Duplicate"
+msgstr "_Razveljavi podvojitev"
+
+msgid "_Redo Duplicate"
+msgstr "Ponovno _uveljvi podvojitev"
+
+msgid "_Undo Duplicate %d item"
+msgid_plural "_Undo Duplicate %d items"
+msgstr[0] "_Razveljavi podvajanje %d predmetov"
+msgstr[1] "_Razveljavi podvajanje %d predmeta"
+msgstr[2] "_Razveljavi podvajanje %d predmetov"
+msgstr[3] "_Razveljavi podvajanje %d predmetov"
+
+msgid "_Redo Duplicate %d item"
+msgid_plural "_Redo Duplicate %d items"
+msgstr[0] "Ponovno _uveljavi podvajanje %d predmetov"
+msgstr[1] "Ponovno _uveljavi podvajanje %d predmeta"
+msgstr[2] "Ponovno _uveljavi podvajanje %d predmetov"
+msgstr[3] "Ponovno _uveljavi podvajanje %d predmetov"
+
+msgid "_Undo Move"
+msgstr "_Razveljavi potezo"
+
+msgid "_Redo Move"
+msgstr "_Obnovi potezo"
+
+msgid "_Undo Move %d item"
+msgid_plural "_Undo Move %d items"
+msgstr[0] "_Razveljavi premikanje %d predmetov"
+msgstr[1] "_Razveljavi premikanje %d predmeta"
+msgstr[2] "_Razveljavi premikanje %d predmetov"
+msgstr[3] "_Razveljavi premikanje %d predmetov"
+
+msgid "_Redo Move %d item"
+msgid_plural "_Redo Move %d items"
+msgstr[0] "Ponovno _uveljavi premikanje %d predmetov"
+msgstr[1] "Ponovno _uveljavi premikanje %d predmeta"
+msgstr[2] "Ponovno _uveljavi premikanje %d predmetov"
+msgstr[3] "Ponovno _uveljavi premikanje %d predmetov"
+
+msgid "_Undo Rename"
+msgstr "Razveljavi _preimenovanje"
+
+msgid "_Redo Rename"
+msgstr "Ponovno _uveljavi preimenovanje"
+
+msgid "_Undo Trash"
+msgstr "Razveljavi _pošiljanje v smeti"
+
+msgid "_Redo Trash"
+msgstr "Obnovi datoteke _iz smeti"
+
+msgid "_Undo Create Folder"
+msgstr "_Razveljavi ustvarjanje mape"
+
+msgid "_Redo Create Folder"
+msgstr "Ponovno _uveljavi ustvarjanje mape"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "folder;manager;explore;disk;filesystem;"
+msgstr ""
+
+msgid "New Window"
+msgstr "Novo okno"
+
+msgid "Files is the file manager of the atomos Desktop. It provides a simple and integrated way of managing your files and browsing your file system."
+msgstr ""
+
+msgid "Default folder viewer"
+msgstr "Privzet pregledovalnik mape"
+
+msgid "When a folder is visited this viewer is used."
+msgstr "Ta prikazovalnik je uporabljen ob obisku mape."
+
+msgid "Default sort order"
+msgstr "Privzet vrstni red razvrščanja"
+
+msgid "The default sort-order for viewed items."
+msgstr "Privzet vrstni red razvrščanja za ogledne elemente."
+
+msgid "Reverse sort order in new windows"
+msgstr "V novih oknih obrni razvrstitev"
+
+msgid "If true, files in new windows will be sorted in reverse order. I.e., if sorted by name, then instead of sorting the files from “a” to “z”, they will be sorted from “z” to “a”; if sorted by size, instead of being incrementally they will be sorted decrementally."
+msgstr "Izbrana možnost določi, da bodo datoteke v novih oknih razvrščene v obratnem vrstnem redu. Na primer: če so razvrščene po imenu, bodo namesto od a–ž razvrščene od ž–a. Če so razvrščene po velikosti, bodo namesto od večje proti manjši urejene od manjše proti večji."
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
+msgstr ""
+
+msgid "Show thumbnails"
+msgstr ""
+
+msgid "Whether an image is shown by a thumbnail of itself rather than by its type's icon. Images are decoded by a confined helper."
+msgstr ""
+
+msgid "Maximum image size for thumbnailing"
+msgstr "Največja velikost slike za izdelavo sličic"
+
+msgid "Images over this size (in megabytes) won’t be thumbnailed. The purpose of this setting is to avoid thumbnailing large images that may take a long time to load or use lots of memory."
+msgstr "Slike nad to velikostjo (v bajtih) ne bodo prikazane kot sličice. Namen te nastavitve je preprečevanje izdelave sličic zelo velikih datotek, kar bi lahko bilo časovno zelo potratno, prav tako bi postopek lahko preobremenil pomnilnik."
+
+msgid "Show the sidebar"
+msgstr ""
+
+msgid "If set to true, the sidebar is shown in new windows."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window, kept when it closes."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window, kept when it closes."
+msgstr ""
+
+msgid "Whether the navigation window should be maximized"
+msgstr "Ali naj bo okno krmarjenja razpeto"
+
+msgid "Whether the navigation window should be maximized by default."
+msgstr "Ali naj bo okno krmarjenja privzeto odprto razpeto."

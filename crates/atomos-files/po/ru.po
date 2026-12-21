@@ -1,0 +1,883 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-files\n"
+"PO-Revision-Date: 2026-08-06 14:55+0300\n"
+"Last-Translator: Artur So\n"
+"Language-Team: Русский\n"
+"Language: ru\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "New _Window"
+msgstr "Создать _окно"
+
+msgid "_Undo"
+msgstr "_Отменить"
+
+msgid "_Redo"
+msgstr "_Повторить"
+
+msgid "_List View"
+msgstr ""
+
+msgid "_Grid View"
+msgstr ""
+
+#. Translators: a menu item in a group of sorting options in a toolbar menu, with criterions such as "A-Z" or "Last Modified".
+msgctxt "menu item"
+msgid "Sort"
+msgstr "Сортировать"
+
+#. This is used to sort by name in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_A-Z"
+msgstr "_А-Я"
+
+#. This is used to sort by name, in descending order in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_Z-A"
+msgstr "_Я-А"
+
+msgid "Last _Modified"
+msgstr "Последнее _изменение"
+
+msgid "_First Modified"
+msgstr "_Первое изменение"
+
+msgid "_Size"
+msgstr "_Размер"
+
+msgid "_Type"
+msgstr "_Тип"
+
+msgid "Show _Hidden Files"
+msgstr "Показывать _скрытые файлы"
+
+msgid "_Open"
+msgstr "_Открыть"
+
+msgid "Cu_t"
+msgstr "В_ырезать"
+
+msgid "_Copy"
+msgstr "_Копировать"
+
+msgid "Rena_me…"
+msgstr "_Переименовать…"
+
+msgid "Mo_ve to Trash"
+msgstr "_Отправить в корзину"
+
+msgid "Restore From Tras_h"
+msgstr ""
+
+msgid "_Delete Permanently…"
+msgstr "_Удалить безвозвратно…"
+
+msgid "_Star"
+msgstr ""
+
+msgid "Un_star"
+msgstr ""
+
+msgid "New _Folder…"
+msgstr "Создать _папку…"
+
+msgid "_Paste"
+msgstr "_Вставить"
+
+msgid "Select _All"
+msgstr "Выделить _всё"
+
+msgid "Empty _Trash…"
+msgstr "О_чистить корзину…"
+
+msgid "Files"
+msgstr "Файлы"
+
+msgid "Main Menu"
+msgstr "Главное меню"
+
+msgid "Show Sidebar"
+msgstr "Показать боковую панель"
+
+msgid "Back"
+msgstr "Назад"
+
+msgid "Forward"
+msgstr "Вперёд"
+
+msgid "New Folder"
+msgstr "Создать папку"
+
+msgid "List View"
+msgstr "Вид списком"
+
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "О_чистить корзину…"
+
+msgid "Content View"
+msgstr "Просмотр содержимого"
+
+msgid "Name"
+msgstr "Имя"
+
+msgid "Size"
+msgstr "Размер"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "Изменено"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Станислав Соловей <whats_up@tut.by>, 2011-2020.\n"
+"Юрий Мясоедов <ymyasoedov@yandex.ru>, 2012-2013.\n"
+"Alexey Rubtsov <rushills@gmail.com>, 2020-2021\n"
+"Aleksandr Melman <alexmelman88@gmail.com>, 2022-2023"
+
+msgid "_Preferences"
+msgstr "_Параметры"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Комбинации клавиш"
+
+msgid "_Help"
+msgstr "_Справка"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "Отменить"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr "Отменено"
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "_Keep Running"
+msgstr ""
+
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "_Back"
+msgstr ""
+
+msgid "Search"
+msgstr "Поиск"
+
+msgid "View Options"
+msgstr "Параметры отображения"
+
+msgid "Access and organize files"
+msgstr "Управление файлами"
+
+msgid "_About Files"
+msgstr "_О приложении"
+
+msgid "Show the version of the program."
+msgstr "Показать версию приложения."
+
+msgid "[URI…]"
+msgstr "[URI…]"
+
+msgid "Home"
+msgstr "Домашняя папка"
+
+msgid "Open Personal Folder"
+msgstr "Открыть личную папку"
+
+msgid "Recent"
+msgstr "Недавние"
+
+msgid "Recent Files"
+msgstr "Недавние файлы"
+
+msgid "Starred"
+msgstr "Избранное"
+
+msgid "Starred Files"
+msgstr "Избранные файлы"
+
+msgid "Trash"
+msgstr "Корзина"
+
+msgid "Open Trash"
+msgstr "Открыть корзину"
+
+msgid "Operating System"
+msgstr "Операционная система"
+
+msgid "_Folder Name"
+msgstr "Имя _папки"
+
+msgid "_Create"
+msgstr "_Создать"
+
+msgid "Rename File"
+msgstr "Переименовать файл"
+
+msgid "Rename Folder"
+msgstr "Переименовать папку"
+
+msgid "New Filename"
+msgstr "Новое имя файла"
+
+msgid "_Rename"
+msgstr "_Переименовать"
+
+msgid "Folder is Empty"
+msgstr "Папка пуста"
+
+msgid "No Results Found"
+msgstr "Результатов не найдено"
+
+msgid "Trash is Empty"
+msgstr "Корзина пуста"
+
+msgid "No Starred Files"
+msgstr "Избранных файлов нет"
+
+msgid "No Recent Files"
+msgstr "Недавних файлов нет"
+
+msgid "Loading…"
+msgstr "Загрузка…"
+
+msgid "Searching…"
+msgstr "Поиск…"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” moved to trash"
+msgstr "«%s» отправлено в корзину"
+
+#. Translators: %d is a number of files.
+msgid "%d file moved to trash"
+msgid_plural "%d files moved to trash"
+msgstr[0] "%d файл отправлен в корзину"
+msgstr[1] "%d файла отправлено в корзину"
+msgstr[2] "%d файлов отправлено в корзину"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” unstarred"
+msgstr "«%s» удален из избранного"
+
+#. Translators: %d is a number of files.
+msgid "%d file unstarred"
+msgid_plural "%d files unstarred"
+msgstr[0] "Удален из избранного %d файл"
+msgstr[1] "Удалено из избранного %d файла"
+msgstr[2] "Удалено из избранного %d файлов"
+
+msgid "Undo"
+msgstr "Отменить"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Copying “%s” to “%s”"
+msgstr "Копирование «%s» в «%s»"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Copying %'d file to “%s”"
+msgid_plural "Copying %'d files to “%s”"
+msgstr[0] "Копирование %'d файла в «%s»"
+msgstr[1] "Копирование %'d файлов в «%s»"
+msgstr[2] "Копирование %'d файлов в «%s»"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Moving “%s” to “%s”"
+msgstr "Перемещение «%s» в «%s»"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Moving %'d file to “%s”"
+msgid_plural "Moving %'d files to “%s”"
+msgstr[0] "Перемещение %'d файла в «%s»"
+msgstr[1] "Перемещение %'d файлов в «%s»"
+msgstr[2] "Перемещение %'d файлов в «%s»"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Trashing “%s”"
+msgstr "Перемещение в корзину «%s»"
+
+#. Translators: %d is a number of files.
+msgid "Trashing %'d file"
+msgid_plural "Trashing %'d files"
+msgstr[0] "Перемещение в корзину %'d файл"
+msgstr[1] "Перемещение в корзину %'d файла"
+msgstr[2] "Перемещение в корзину %'d файлов"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Could Not Display “%s”"
+msgstr "Не удалось показать «%s»"
+
+#. Translators: %s is a type of file, such as PNG image.
+msgid "There is no app installed for “%s” files"
+msgstr "Для файлов типа «%s» не установлено ни одного приложения"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Unable to access “%s”"
+msgstr "Не удалось получить доступ к «%s»"
+
+msgid "Cannot paste files into Starred"
+msgstr "Невозможно вставить файлы в Избранное"
+
+msgid "Cannot paste files into Recent"
+msgstr "Невозможно вставить файлы в Недавние"
+
+msgid "Cannot paste files into Trash"
+msgstr "Невозможно вставить файлы в Корзину"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Restoring “%s”"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "Restoring %'d file"
+msgid_plural "Restoring %'d files"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "The operation could not be finished."
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Permanently Delete “%s”?"
+msgstr "Безвозвратно удалить «%s»?"
+
+#. Translators: %d is a number of files.
+msgid "Permanently Delete %'d Selected Item?"
+msgid_plural "Permanently Delete %'d Selected Items?"
+msgstr[0] "Безвозвратно удалить %'d выделенный объект?"
+msgstr[1] "Безвозвратно удалить %'d выделенных объекта?"
+msgstr[2] "Безвозвратно удалить %'d выделенных объектов?"
+
+msgid "Permanently deleted items can not be restored"
+msgstr "Безвозвратно удаленные объекты не могут быть восстановлены"
+
+msgid "_Delete"
+msgstr "Удали_ть"
+
+msgid "_Cancel"
+msgstr "_Отмена"
+
+msgid "Empty Trash?"
+msgstr "Очистить корзину?"
+
+msgid "All items in the Trash will be permanently deleted"
+msgstr "Все объекты, находящиеся в корзине, будут безвозвратно удалены"
+
+msgid "Empty _Trash"
+msgstr "О_чистить корзину"
+
+msgid "Emptying Trash"
+msgstr "Очистка корзины"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Deleting “%s”"
+msgstr "Удаление «%s»"
+
+#. Translators: %d is a number of files.
+msgid "Deleting %'d file"
+msgid_plural "Deleting %'d files"
+msgstr[0] "Удаление %'d файла"
+msgstr[1] "Удаление %'d файлов"
+msgstr[2] "Удаление %'d файлов"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr "Приложение"
+
+msgctxt "shortcuts dialog"
+msgid "Actions"
+msgstr "Действия"
+
+msgctxt "shortcuts dialog"
+msgid "View"
+msgstr "Вид"
+
+msgctxt "shortcuts dialog"
+msgid "Select"
+msgstr "Выбрать"
+
+msgctxt "shortcuts dialog"
+msgid "Navigation"
+msgstr "Навигация"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "Поиск"
+
+msgctxt "shortcuts dialog"
+msgid "Windows & Tabs"
+msgstr "Окна и вкладки"
+
+msgctxt "shortcuts dialog"
+msgid "Open"
+msgstr "Открыть"
+
+msgctxt "shortcuts dialog"
+msgid "Open Context Menu"
+msgstr "Открыть контекстное меню"
+
+msgctxt "shortcuts dialog"
+msgid "Create Folder"
+msgstr "Создать папку"
+
+msgctxt "shortcuts dialog"
+msgid "Cut"
+msgstr "Вырезать"
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr "Копировать"
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr "Вставить"
+
+msgctxt "shortcuts dialog"
+msgid "Rename"
+msgstr "Переименовать"
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr "Отменить"
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr "Повторить"
+
+msgctxt "shortcuts dialog"
+msgid "Move to Trash"
+msgstr "Отправить в корзину"
+
+msgctxt "shortcuts dialog"
+msgid "List View"
+msgstr "Вид списком"
+
+msgctxt "shortcuts dialog"
+msgid "Grid View"
+msgstr "Вид сеткой"
+
+msgctxt "shortcuts dialog"
+msgid "Refresh View"
+msgstr "Обновить вид"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Hidden Files"
+msgstr "Показать/Скрыть скрытые файлы"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Sidebar"
+msgstr "Показать/Скрыть боковую панель"
+
+msgctxt "shortcuts dialog"
+msgid "Select All"
+msgstr "Выделить все"
+
+msgctxt "shortcuts dialog"
+msgid "Go Back"
+msgstr "Назад"
+
+msgctxt "shortcuts dialog"
+msgid "Go Forward"
+msgstr "Вперед"
+
+msgctxt "shortcuts dialog"
+msgid "Go Up"
+msgstr "Вверх"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Home Folder"
+msgstr "Перейти в домашнюю папку"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Location"
+msgstr "Ввести расположение"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Root Location"
+msgstr "Адресная строка с полным адресом, начинается с корня"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Home Location"
+msgstr "Адресная строка с кратким адресом, начинается с домашней папки"
+
+msgctxt "shortcuts dialog"
+msgid "Search Current Folder"
+msgstr "Поиск в текущей папке"
+
+msgctxt "shortcuts dialog"
+msgid "New Window"
+msgstr "Создать окно"
+
+msgctxt "shortcuts dialog"
+msgid "Close Window or Tab"
+msgstr "Закрыть окно или вкладку"
+
+msgctxt "shortcuts dialog"
+msgid "Shortcuts"
+msgstr "Комбинации клавиш"
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr "Показать справку"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "Закрыть"
+
+msgctxt "shortcuts dialog"
+msgid "Main Menu"
+msgstr ""
+
+msgid "File names cannot contain “/”"
+msgstr "Имена файлов не могут содержать символ «/»"
+
+msgid "Folder names cannot contain “/”"
+msgstr "Имена папок не могут содержать «/»"
+
+msgid "A file cannot be called “.” or “..”"
+msgstr "Файл не может быть назван как «.» или «..»"
+
+msgid "A folder cannot be called “.” or “..”"
+msgstr "Папка не может быть названа как «.» или «..»"
+
+msgid "File name is too long"
+msgstr "Имя файла слишком длинное"
+
+msgid "Folder name is too long"
+msgstr "Имя папки слишком длинное"
+
+msgid "Files with “.” at the beginning of their name are hidden"
+msgstr "Файлы с точкой «.» в начале их имени будут скрытыми"
+
+msgid "Folders with “.” at the beginning of their name are hidden"
+msgstr "Папки с точкой «.» в начале их имени будут скрытыми"
+
+msgid "A file with that name already exists"
+msgstr "Файл с таким именем уже существует"
+
+msgid "A folder with that name already exists"
+msgstr "Папка с таким именем уже существует"
+
+msgid "Oops! Something went wrong."
+msgstr "Ой! Что-то пошло не так."
+
+msgid "Unable to find “%s”. Please check the spelling and try again."
+msgstr "Не удалось найти «%s». Проверьте правильность ввода и повторите попытку."
+
+msgid "Unable to find the requested file. Please check the spelling and try again."
+msgstr "Не удалось найти запрошенный файл. Проверьте правильность ввода и повторите попытку."
+
+msgid "This location doesn’t appear to be a folder."
+msgstr "Этот адрес не является папкой."
+
+msgid "Don’t have permission to access the requested location."
+msgstr "Недостаточно прав для получения доступа к запрошенному адресу."
+
+msgid "“%s” locations are not supported."
+msgstr "Адреса «%s» не поддерживаются."
+
+msgid "Unable to handle this kind of location."
+msgstr "Невозможно обработать этот тип адреса."
+
+msgid "Unhandled error message: %s"
+msgstr "Сообщение о необработанной ошибке: %s"
+
+msgctxt "Noun"
+msgid "Copy"
+msgstr "Копия"
+
+msgctxt "Noun"
+msgid "Copy %zu"
+msgstr "Копия %zu"
+
+msgid "Failed to Copy Files"
+msgstr ""
+
+msgid "Failed to Move Files"
+msgstr ""
+
+msgid "Folder Cannot Be Copied Into Itself"
+msgstr ""
+
+msgid "Folder Cannot Be Moved Into Itself"
+msgstr ""
+
+msgid "The destination folder is inside the source folder."
+msgstr "Папка назначения находится внутри исходной папки."
+
+msgid "There was an error copying the file into %s."
+msgstr "Произошла ошибка при копировании файла в %s."
+
+msgid "There was an error moving the file into %s."
+msgstr "Произошла ошибка при перемещении файла в %s."
+
+msgid "Failed to Delete Files"
+msgstr ""
+
+msgid "%s"
+msgstr ""
+
+msgid "The item could not be renamed."
+msgstr "Не удалось переименовать объект."
+
+msgid "The name “%s” is already used in this location. Please use a different name."
+msgstr "Имя «%s» уже используется в этой папке. Выберите другое имя."
+
+msgid "There is no “%s” in this location. Perhaps it was just moved or deleted?"
+msgstr "Объект «%s» отсутствует в этой папке. Возможно, он был только что перемещён или удалён?"
+
+msgid "You do not have the permissions necessary to rename “%s”."
+msgstr "Недостаточно прав для переименования объекта «%s»."
+
+msgid "The name “%s” is not valid. Please use a different name."
+msgstr "Недопустимое имя объекта «%s». Выберите другое имя."
+
+msgid "The name “%s” is too long. Please use a different name."
+msgstr "Имя объекта «%s» слишком длинное. Выберите другое имя."
+
+msgid "Could not rename “%s” because a process is using it. If it's open in another application, close it before renaming it."
+msgstr "Не удалось переименовать объект \"%s\", потому что процесс использует его. Если он открыт в другом приложении, закройте его перед переименованием."
+
+msgid "Sorry, could not rename “%s” to “%s”: %s"
+msgstr "Не удалось переименовать объект «%s» в «%s»: %s"
+
+msgid "Failed to Create Directory “%s”"
+msgstr ""
+
+msgid "There was an error creating the directory in %s."
+msgstr "Произошла ошибка при создании каталога в %s."
+
+msgid "Failed to Move Files to Trash"
+msgstr ""
+
+msgid "The item cannot be restored from trash"
+msgstr "Объект не может быть восстановлен из корзины"
+
+msgid "Could not determine original location of “%s” "
+msgstr "Не удалось определить исходное расположение «%s» "
+
+msgid "_Undo Copy"
+msgstr "_Отменить копирование"
+
+msgid "_Redo Copy"
+msgstr "_Повторить копирование"
+
+msgid "_Undo Copy %d item"
+msgid_plural "_Undo Copy %d items"
+msgstr[0] "_Отменить копирование %d объекта"
+msgstr[1] "_Отменить копирование %d объектов"
+msgstr[2] "_Отменить копирование %d объектов"
+
+msgid "_Redo Copy %d item"
+msgid_plural "_Redo Copy %d items"
+msgstr[0] "_Повторить копирование %d объекта"
+msgstr[1] "_Повторить копирование %d объектов"
+msgstr[2] "_Повторить копирование %d объектов"
+
+msgid "_Undo Duplicate"
+msgstr "_Отменить дублирование"
+
+msgid "_Redo Duplicate"
+msgstr "_Повторить дублирование"
+
+msgid "_Undo Duplicate %d item"
+msgid_plural "_Undo Duplicate %d items"
+msgstr[0] "_Отменить дублирование %d объекта"
+msgstr[1] "_Отменить дублирование %d объектов"
+msgstr[2] "_Отменить дублирование %d объектов"
+
+msgid "_Redo Duplicate %d item"
+msgid_plural "_Redo Duplicate %d items"
+msgstr[0] "_Повторить дублирование %d объекта"
+msgstr[1] "_Повторить дублирование %d объектов"
+msgstr[2] "_Повторить дублирование %d объектов"
+
+msgid "_Undo Move"
+msgstr "_Отменить перемещение"
+
+msgid "_Redo Move"
+msgstr "_Повторить перемещение"
+
+msgid "_Undo Move %d item"
+msgid_plural "_Undo Move %d items"
+msgstr[0] "_Отменить перемещение %d объекта"
+msgstr[1] "_Отменить перемещение %d объектов"
+msgstr[2] "_Отменить перемещение %d объектов"
+
+msgid "_Redo Move %d item"
+msgid_plural "_Redo Move %d items"
+msgstr[0] "_Повторить перемещение %d объекта"
+msgstr[1] "_Повторить перемещение %d объектов"
+msgstr[2] "_Повторить перемещение %d объектов"
+
+msgid "_Undo Rename"
+msgstr "_Отменить переименование"
+
+msgid "_Redo Rename"
+msgstr "_Повторить переименование"
+
+msgid "_Undo Trash"
+msgstr "_Отменить удаление в корзину"
+
+msgid "_Redo Trash"
+msgstr "_Повторить удаление в корзину"
+
+msgid "_Undo Create Folder"
+msgstr "_Отменить создание папки"
+
+msgid "_Redo Create Folder"
+msgstr "_Повторить создание папки"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "folder;manager;explore;disk;filesystem;"
+msgstr ""
+
+msgid "New Window"
+msgstr "Создать окно"
+
+msgid "Files is the file manager of the atomos Desktop. It provides a simple and integrated way of managing your files and browsing your file system."
+msgstr ""
+
+msgid "Default folder viewer"
+msgstr "Компонент просмотра папок по умолчанию"
+
+msgid "When a folder is visited this viewer is used."
+msgstr ""
+
+msgid "Default sort order"
+msgstr "Порядок сортировки по умолчанию"
+
+msgid "The default sort-order for viewed items."
+msgstr ""
+
+msgid "Reverse sort order in new windows"
+msgstr "Использовать обратный порядок сортировки для новых окон"
+
+msgid "If true, files in new windows will be sorted in reverse order. I.e., if sorted by name, then instead of sorting the files from “a” to “z”, they will be sorted from “z” to “a”; if sorted by size, instead of being incrementally they will be sorted decrementally."
+msgstr "Если установлено значение «true», файлы в новых окнах будут сортироваться в обратном порядке. Например, если включена сортировка по имени, то вместо сортировки файлов в порядке от «а» до «я», файлы будут отсортированы в порядке от «я» до «а»; если же включена сортировка по размеру, то вместо порядка от меньшего к большему будет использован порядок от большего к меньшему."
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
+msgstr ""
+
+msgid "Show thumbnails"
+msgstr ""
+
+msgid "Whether an image is shown by a thumbnail of itself rather than by its type's icon. Images are decoded by a confined helper."
+msgstr ""
+
+msgid "Maximum image size for thumbnailing"
+msgstr "Максимальный размер изображения для построения миниатюр"
+
+msgid "Images over this size (in megabytes) won’t be thumbnailed. The purpose of this setting is to avoid thumbnailing large images that may take a long time to load or use lots of memory."
+msgstr "Для изображений, чей размер (в мегабайтах) превышает заданный здесь, файлы миниатюр создаваться не будут. Цель этой настройки — избежать построения миниатюр для больших изображений, для которых может потребоваться много времени на загрузку или много памяти."
+
+msgid "Show the sidebar"
+msgstr ""
+
+msgid "If set to true, the sidebar is shown in new windows."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window, kept when it closes."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window, kept when it closes."
+msgstr ""
+
+msgid "Whether the navigation window should be maximized"
+msgstr "Должно ли окно обозревателя иметь максимально возможный размер"
+
+msgid "Whether the navigation window should be maximized by default."
+msgstr "Должно ли окно обозревателя иметь по умолчанию максимально возможный размер."

@@ -1,0 +1,861 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-files\n"
+"PO-Revision-Date: 2014-09-15 16:52+0630\n"
+"Last-Translator: Shantha kumar\n"
+"Language-Team: American English\n"
+"Language: ta\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n!=1);\\n\n"
+
+msgid "New _Window"
+msgstr "(_W) புதிய சாளரம்"
+
+msgid "_Undo"
+msgstr "(_U)செயல் நீக்கு"
+
+msgid "_Redo"
+msgstr "(_R) மீட்டமை"
+
+msgid "_List View"
+msgstr ""
+
+msgid "_Grid View"
+msgstr ""
+
+#. Translators: a menu item in a group of sorting options in a toolbar menu, with criterions such as "A-Z" or "Last Modified".
+msgctxt "menu item"
+msgid "Sort"
+msgstr ""
+
+#. This is used to sort by name in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_A-Z"
+msgstr ""
+
+#. This is used to sort by name, in descending order in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_Z-A"
+msgstr ""
+
+msgid "Last _Modified"
+msgstr ""
+
+msgid "_First Modified"
+msgstr ""
+
+msgid "_Size"
+msgstr ""
+
+msgid "_Type"
+msgstr ""
+
+msgid "Show _Hidden Files"
+msgstr "(_H)மறைந்த கோப்புகளை காட்டு"
+
+msgid "_Open"
+msgstr "(_O)திற"
+
+msgid "Cu_t"
+msgstr "வெட்டு (_t)"
+
+msgid "_Copy"
+msgstr "நகலெடு (_C)"
+
+msgid "Rena_me…"
+msgstr "_ m மறுபெயரிடு..."
+
+msgid "Mo_ve to Trash"
+msgstr "குப்பைக்கு நகர்த்து (_v)"
+
+msgid "Restore From Tras_h"
+msgstr ""
+
+msgid "_Delete Permanently…"
+msgstr ""
+
+msgid "_Star"
+msgstr ""
+
+msgid "Un_star"
+msgstr ""
+
+msgid "New _Folder…"
+msgstr ""
+
+msgid "_Paste"
+msgstr "ஒட்டு (_P)"
+
+msgid "Select _All"
+msgstr "(_A)அனைத்தையும் தேர்வு செய்"
+
+msgid "Empty _Trash…"
+msgstr ""
+
+msgid "Files"
+msgstr "கோப்புகள்"
+
+msgid "Main Menu"
+msgstr ""
+
+msgid "Show Sidebar"
+msgstr ""
+
+msgid "Back"
+msgstr ""
+
+msgid "Forward"
+msgstr ""
+
+msgid "New Folder"
+msgstr ""
+
+msgid "List View"
+msgstr "பட்டியல் காட்சி"
+
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr ""
+
+msgid "Content View"
+msgstr "உள்ளடக்க காட்சி"
+
+msgid "Name"
+msgstr "பெயர்"
+
+msgid "Size"
+msgstr "அளவு"
+
+msgid "Location"
+msgstr "இடம்"
+
+msgid "Modified"
+msgstr "திருத்தப்பட்ட"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "I. Felix <ifelix@redhat.com> Dr. T. Vasudevan <agnihot3@gmail.com>"
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr ""
+
+msgid "_Help"
+msgstr "(_H)உதவி"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "ரத்து செய்"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "_Keep Running"
+msgstr ""
+
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "_Back"
+msgstr ""
+
+msgid "Search"
+msgstr "தேடு"
+
+msgid "View Options"
+msgstr ""
+
+msgid "Access and organize files"
+msgstr "கோப்புகளை அணுகு மற்றும் ஒழுங்கு படுத்து"
+
+msgid "_About Files"
+msgstr ""
+
+msgid "Show the version of the program."
+msgstr "பயன்பாட்டின் பதிப்பை காட்டுக"
+
+msgid "[URI…]"
+msgstr ""
+
+msgid "Home"
+msgstr "இல்லம்"
+
+msgid "Open Personal Folder"
+msgstr ""
+
+msgid "Recent"
+msgstr ""
+
+msgid "Recent Files"
+msgstr ""
+
+msgid "Starred"
+msgstr ""
+
+msgid "Starred Files"
+msgstr ""
+
+msgid "Trash"
+msgstr "குப்பைதொட்டி"
+
+msgid "Open Trash"
+msgstr ""
+
+msgid "Operating System"
+msgstr ""
+
+msgid "_Folder Name"
+msgstr ""
+
+msgid "_Create"
+msgstr ""
+
+msgid "Rename File"
+msgstr ""
+
+msgid "Rename Folder"
+msgstr ""
+
+msgid "New Filename"
+msgstr ""
+
+msgid "_Rename"
+msgstr ""
+
+msgid "Folder is Empty"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
+msgid "Trash is Empty"
+msgstr ""
+
+msgid "No Starred Files"
+msgstr ""
+
+msgid "No Recent Files"
+msgstr ""
+
+msgid "Loading…"
+msgstr "ஏற்றுகிறது..."
+
+msgid "Searching…"
+msgstr "தேடுகிறது..."
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” moved to trash"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "%d file moved to trash"
+msgid_plural "%d files moved to trash"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” unstarred"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "%d file unstarred"
+msgid_plural "%d files unstarred"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Undo"
+msgstr "செயல் நீக்கு"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Copying “%s” to “%s”"
+msgstr ""
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Copying %'d file to “%s”"
+msgid_plural "Copying %'d files to “%s”"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Moving “%s” to “%s”"
+msgstr ""
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Moving %'d file to “%s”"
+msgid_plural "Moving %'d files to “%s”"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Trashing “%s”"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "Trashing %'d file"
+msgid_plural "Trashing %'d files"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Could Not Display “%s”"
+msgstr ""
+
+#. Translators: %s is a type of file, such as PNG image.
+msgid "There is no app installed for “%s” files"
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Unable to access “%s”"
+msgstr " \"%s\" ஐ அணுக முடியவில்லை "
+
+msgid "Cannot paste files into Starred"
+msgstr ""
+
+msgid "Cannot paste files into Recent"
+msgstr ""
+
+msgid "Cannot paste files into Trash"
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Restoring “%s”"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "Restoring %'d file"
+msgid_plural "Restoring %'d files"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "The operation could not be finished."
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Permanently Delete “%s”?"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "Permanently Delete %'d Selected Item?"
+msgid_plural "Permanently Delete %'d Selected Items?"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Permanently deleted items can not be restored"
+msgstr ""
+
+msgid "_Delete"
+msgstr "(_D)நீக்கு"
+
+msgid "_Cancel"
+msgstr "ரத்து (_C)"
+
+msgid "Empty Trash?"
+msgstr ""
+
+msgid "All items in the Trash will be permanently deleted"
+msgstr ""
+
+msgid "Empty _Trash"
+msgstr "(_T)குப்பையை காலி செய்"
+
+msgid "Emptying Trash"
+msgstr "குப்பையை காலி செய்"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Deleting “%s”"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "Deleting %'d file"
+msgid_plural "Deleting %'d files"
+msgstr[0] ""
+msgstr[1] ""
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Actions"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "View"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Select"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Navigation"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Windows & Tabs"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open Context Menu"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Create Folder"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Cut"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Rename"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Move to Trash"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "List View"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Grid View"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Refresh View"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Hidden Files"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Sidebar"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Select All"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go Back"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go Forward"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go Up"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go to Home Folder"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Enter Location"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Root Location"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Home Location"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Search Current Folder"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "New Window"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Close Window or Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Shortcuts"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Main Menu"
+msgstr ""
+
+msgid "File names cannot contain “/”"
+msgstr ""
+
+msgid "Folder names cannot contain “/”"
+msgstr ""
+
+msgid "A file cannot be called “.” or “..”"
+msgstr ""
+
+msgid "A folder cannot be called “.” or “..”"
+msgstr ""
+
+msgid "File name is too long"
+msgstr ""
+
+msgid "Folder name is too long"
+msgstr ""
+
+msgid "Files with “.” at the beginning of their name are hidden"
+msgstr ""
+
+msgid "Folders with “.” at the beginning of their name are hidden"
+msgstr ""
+
+msgid "A file with that name already exists"
+msgstr ""
+
+msgid "A folder with that name already exists"
+msgstr ""
+
+msgid "Oops! Something went wrong."
+msgstr "அடடா! ஏதோ தவறு நிகழ்ந்தது."
+
+msgid "Unable to find “%s”. Please check the spelling and try again."
+msgstr ""
+
+msgid "Unable to find the requested file. Please check the spelling and try again."
+msgstr "வேண்டிய கோப்பை கண்டுபிடிக்க முடியவில்லை. எழுத்துப்பிழை உள்ளதா என சோதித்து மீண்டும் முயற்சி செய்யவும்"
+
+msgid "This location doesn’t appear to be a folder."
+msgstr ""
+
+msgid "Don’t have permission to access the requested location."
+msgstr ""
+
+msgid "“%s” locations are not supported."
+msgstr "“%s”  இடங்களுக்கு ஆதரவில்லை"
+
+msgid "Unable to handle this kind of location."
+msgstr "இது போன்ற இடங்களை கையாள இயலாது."
+
+msgid "Unhandled error message: %s"
+msgstr "கையாள முடியாத பிழை செய்தி: %s"
+
+msgctxt "Noun"
+msgid "Copy"
+msgstr ""
+
+msgctxt "Noun"
+msgid "Copy %zu"
+msgstr ""
+
+msgid "Failed to Copy Files"
+msgstr ""
+
+msgid "Failed to Move Files"
+msgstr ""
+
+msgid "Folder Cannot Be Copied Into Itself"
+msgstr ""
+
+msgid "Folder Cannot Be Moved Into Itself"
+msgstr ""
+
+msgid "The destination folder is inside the source folder."
+msgstr "இலக்கு  அடைவு மூல அடைவுக்குள் உள்ளது"
+
+msgid "There was an error copying the file into %s."
+msgstr ""
+
+msgid "There was an error moving the file into %s."
+msgstr ""
+
+msgid "Failed to Delete Files"
+msgstr ""
+
+msgid "%s"
+msgstr ""
+
+msgid "The item could not be renamed."
+msgstr "இந்த உருப்படியின் பெயரை மாற்ற முடியாது"
+
+msgid "The name “%s” is already used in this location. Please use a different name."
+msgstr "\"%s\" என்ற பெயர் இந்த இடத்தில் ஏற்கெனவே பயன்பாட்டில் உள்ளது. வேறு பெயரை பயன்படுத்தவும்."
+
+msgid "There is no “%s” in this location. Perhaps it was just moved or deleted?"
+msgstr "இந்த இடத்தில் \"%s\" இல்லை. ஒருவேலை நகர்ந்திருக்கலாம் அல்லது நீக்கப்பட்டிருக்கலாம்"
+
+msgid "You do not have the permissions necessary to rename “%s”."
+msgstr "\"%s\" இன் பெயரை மாற்றுவதற்கு உங்களுக்கு அனுமதி இல்லை"
+
+msgid "The name “%s” is not valid. Please use a different name."
+msgstr " \"%s\" பெயர் செல்லாது. வேறு பெயரை பயன்படுத்தவும்"
+
+msgid "The name “%s” is too long. Please use a different name."
+msgstr " \"%s\" பெயர்  மிக நீளமானது. தயை செய்து வேறு பெயரை பயன்படுத்தவும்"
+
+msgid "Could not rename “%s” because a process is using it. If it's open in another application, close it before renaming it."
+msgstr ""
+
+msgid "Sorry, could not rename “%s” to “%s”: %s"
+msgstr "மன்னிக்கவும் \"%s\"  ஐ \"%s\"  ஆக பெயர் மாற்ற முடியவில்லை: %s"
+
+msgid "Failed to Create Directory “%s”"
+msgstr ""
+
+msgid "There was an error creating the directory in %s."
+msgstr ""
+
+msgid "Failed to Move Files to Trash"
+msgstr ""
+
+msgid "The item cannot be restored from trash"
+msgstr "குப்பையிலிருந்து உருப்படியை மீட்டு எடுக்க முடியாது."
+
+msgid "Could not determine original location of “%s” "
+msgstr "\"%s\" இன் மூல இடத்தை நிர்ணயம் செய்ய முடியவில்லை."
+
+msgid "_Undo Copy"
+msgstr "_U பிரதி எடுத்தலை செயல் நீக்கு"
+
+msgid "_Redo Copy"
+msgstr "_R பிரதி எடுத்தலை மீண்டும் செயலாக்கு"
+
+msgid "_Undo Copy %d item"
+msgid_plural "_Undo Copy %d items"
+msgstr[0] "_U %d உருப்படியை பிரதி எடுத்தலை செயல் நீக்கு"
+msgstr[1] "_U %d உருப்படிகளை பிரதி எடுத்தலை செயல் நீக்குக"
+
+msgid "_Redo Copy %d item"
+msgid_plural "_Redo Copy %d items"
+msgstr[0] "_R %d உருப்படியை பிரதி எடுத்தலை மீட்டமை"
+msgstr[1] "_R %d உருப்படிகளை பிரதி எடுத்தலை மீட்டமை"
+
+msgid "_Undo Duplicate"
+msgstr "_U இரட்டித்தலை மீள்"
+
+msgid "_Redo Duplicate"
+msgstr "_R இரட்டித்தலை மீண்டும் செய்க"
+
+msgid "_Undo Duplicate %d item"
+msgid_plural "_Undo Duplicate %d items"
+msgstr[0] "_U %d உருப்படியை இரண்டாம் பிரதி எடுத்தலை மீள்"
+msgstr[1] "_U %d உருப்படிகளை இரண்டாம் பிரதி எடுத்தலை மீள்"
+
+msgid "_Redo Duplicate %d item"
+msgid_plural "_Redo Duplicate %d items"
+msgstr[0] "_R %d உருப்படியை இரண்டாம் பிரதி எடுத்தலை மீண்டும் செய்"
+msgstr[1] "_R %d உருப்படிகளை இரண்டாம் பிரதி எடுத்தலை மீண்டும் செய்"
+
+msgid "_Undo Move"
+msgstr "(_U) நகர்த்தலை நீக்கு"
+
+msgid "_Redo Move"
+msgstr "_R நகர்த்தலை மீண்டும் செய்க"
+
+msgid "_Undo Move %d item"
+msgid_plural "_Undo Move %d items"
+msgstr[0] "_U  %d உருப்படியை நகர்த்தியதை மீள்"
+msgstr[1] "_U  %d உருப்படிகளை நகர்த்தியதை மீண்டும் செய்க"
+
+msgid "_Redo Move %d item"
+msgid_plural "_Redo Move %d items"
+msgstr[0] "_R  %d உருப்படியை நகர்த்தியதை மீண்டும் செய்"
+msgstr[1] "_R  %d உருப்படிகளை நகர்த்தியதை மீண்டும் செய்"
+
+msgid "_Undo Rename"
+msgstr "_U மறுபெயரிடலை மீள்"
+
+msgid "_Redo Rename"
+msgstr "_R மறுபெயரிடலை மீண்டும் செய்க"
+
+msgid "_Undo Trash"
+msgstr "_U குப்பையிலிட்டதை மீள்"
+
+msgid "_Redo Trash"
+msgstr "_R குப்பையிலிட்டதை மீண்டும் செய்க"
+
+msgid "_Undo Create Folder"
+msgstr "_U புதிய அடைவை உருவாக்கத்தை மீள்"
+
+msgid "_Redo Create Folder"
+msgstr "_R புதிய அடைவை உருவாக்கத்தை மீண்டும் செய்க"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "folder;manager;explore;disk;filesystem;"
+msgstr "அடைவு;மேலாளர்;ஆராய்வு;வட்டு;கோப்புமுறைமை;"
+
+msgid "New Window"
+msgstr ""
+
+msgid "Files is the file manager of the atomos Desktop. It provides a simple and integrated way of managing your files and browsing your file system."
+msgstr ""
+
+msgid "Default folder viewer"
+msgstr "இயல்பான அடைவு காட்சி"
+
+msgid "When a folder is visited this viewer is used."
+msgstr ""
+
+msgid "Default sort order"
+msgstr "இயல்பான அடுக்கல் முறைமை"
+
+msgid "The default sort-order for viewed items."
+msgstr ""
+
+msgid "Reverse sort order in new windows"
+msgstr "புதிய சாளரங்களை தலைகீழாக அடுக்கு"
+
+msgid "If true, files in new windows will be sorted in reverse order. I.e., if sorted by name, then instead of sorting the files from “a” to “z”, they will be sorted from “z” to “a”; if sorted by size, instead of being incrementally they will be sorted decrementally."
+msgstr ""
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
+msgstr ""
+
+msgid "Show thumbnails"
+msgstr ""
+
+msgid "Whether an image is shown by a thumbnail of itself rather than by its type's icon. Images are decoded by a confined helper."
+msgstr ""
+
+msgid "Maximum image size for thumbnailing"
+msgstr "சிறுபிம்பமாக்க தேவையான அதிகபட்ச பிம்ப அளவு"
+
+msgid "Images over this size (in megabytes) won’t be thumbnailed. The purpose of this setting is to avoid thumbnailing large images that may take a long time to load or use lots of memory."
+msgstr ""
+
+msgid "Show the sidebar"
+msgstr ""
+
+msgid "If set to true, the sidebar is shown in new windows."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window, kept when it closes."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window, kept when it closes."
+msgstr ""
+
+msgid "Whether the navigation window should be maximized"
+msgstr ""
+
+msgid "Whether the navigation window should be maximized by default."
+msgstr "முன்னிருப்பாக திசை காட்டி சாளரத்தை பெரிதாக்க வேண்டுமா."

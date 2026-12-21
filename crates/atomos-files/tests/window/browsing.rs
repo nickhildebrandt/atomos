@@ -1,0 +1,1136 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Browsing: the places a window goes to and its history, the path bar's
+//! crumbs and typed locations, the search and its bounds, Recent, Starred
+//! and the trash, the pages of a place without items, the folder watched,
+//! the hidden files, the sort, the two views and their columns, the
+//! sidebar's places and drives, the context menus, the dates the views
+//! write, and the items and their icons.
+
+use std::cell::RefCell;
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::atomic::AtomicBool;
+use std::time::Duration;
+
+use adw::prelude::*;
+use atomos_desktop_kit::location::{Mode, PathBar};
+use atomos_desktop_kit::sidebar::Sidebar;
+use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::layout;
+use atomos_files::application::Machine;
+use atomos_files::browser::{self, State};
+use atomos_files::format;
+use atomos_files::icon::Icon;
+use atomos_files::item::Item;
+use atomos_files::places;
+use atomos_files::settings::{SortColumn, View, keys as setting};
+use atomos_files::window::Window;
+use atomos_files_model::drives::Drive;
+use atomos_files_model::listing;
+use atomos_files_model::location::Location;
+use atomos_files_model::starred::Starred;
+use atomos_files_model::trash::Trash;
+use glib::translate::IntoGlib;
+
+use super::{
+    AtHome, act, enabled, loaded, names, part, said, scratch, select, settled, until, went,
+    window_at, window_in,
+};
+
+/// The tests of this module, each named `browsing_...`.
+pub(crate) fn browsing_tests() -> Vec<Test> {
+    vec![
+        Test::new("browsing_goes_back_forward_up_and_home", walked_history),
+        Test::new(
+            "browsing_follows_the_path_bar_s_crumbs_and_typing",
+            path_bar,
+        ),
+        Test::new(
+            "browsing_opens_the_location_entry_on_slash_and_tilde",
+            typed_keys,
+        ),
+        Test::new(
+            "browsing_searches_in_batches_and_says_when_cut_short",
+            search,
+        ),
+        Test::new("browsing_reads_recent_starred_and_the_trash", views_of_many),
+        Test::new("browsing_says_why_a_place_shows_nothing", emptiness),
+        Test::new("browsing_reads_a_folder_again_once_it_changed", watched),
+        Test::new(
+            "browsing_shows_hidden_files_and_sorts_as_asked",
+            hidden_and_sorted,
+        ),
+        Test::new("browsing_switches_views_and_folds_the_columns", views),
+        Test::new("browsing_lists_the_places_and_the_drives", sidebar_places),
+        Test::new("browsing_keeps_whether_the_sidebar_shows", sidebar_shown),
+        Test::new(
+            "browsing_lists_no_drive_from_a_table_it_cannot_read",
+            unread_table,
+        ),
+        Test::new(
+            "browsing_opens_the_context_menus_and_selects_all",
+            context_menus,
+        ),
+        Test::new("browsing_shows_loading_only_past_a_second", loading),
+        Test::new("browsing_writes_dates_relative_to_now", dates),
+        Test::new(
+            "browsing_makes_no_thumbnail_where_they_are_off",
+            unthumbnailed,
+        ),
+        Test::new(
+            "browsing_items_and_icons_show_what_they_are",
+            items_and_icons,
+        ),
+    ]
+}
+
+/// A browser's place, as the window shows it.
+fn place(window: &Window) -> Location {
+    window.browser().place()
+}
+
+/// The page the window's stack shows.
+fn page(window: &Window) -> String {
+    part::<gtk::Stack>(window, "pages")
+        .visible_child_name()
+        .map_or_default(String::from)
+}
+
+/// The window's path bar.
+fn bar(window: &Window) -> PathBar {
+    part(window, "path_bar")
+}
+
+/// Asks the path bar to go to `location`, as a crumb or the entry does.
+fn navigate(window: &Window, location: &str) -> bool {
+    let went = bar(window).emit_by_name::<bool>("navigate", &[&location]);
+    settled();
+    loaded(window);
+    went
+}
+
+/// Types `text` in the path bar's location entry and presses Enter, as a
+/// person does; whether the bar went back to its crumbs.
+fn typed(window: &Window, text: &str) -> bool {
+    let path_bar = bar(window);
+    path_bar.edit_location();
+    let entry = super::descendants(path_bar.upcast_ref())
+        .into_iter()
+        .find_map(|widget| widget.downcast::<gtk::Entry>().ok())
+        .unwrap_or_else(|| panic!("no location entry"));
+    entry.set_text(text);
+    entry.emit_activate();
+    settled();
+    loaded(window);
+    path_bar.mode() == Mode::Path
+}
+
+/// Runs the main context for `duration`, without waiting for anything.
+fn ran_for(duration: Duration) {
+    let end = std::time::Instant::now() + duration;
+    let context = glib::MainContext::default();
+    while std::time::Instant::now() < end {
+        context.iteration(false);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// The window's history: back, forward, up and home, the buttons enabled
+/// as the history allows, and the path bar's root, location and title.
+fn walked_history() {
+    let project = AtHome::project();
+    let root = project.path().to_path_buf();
+    let window = window_in(&root);
+    let browser = window.browser();
+    assert_eq!(window.title().as_deref(), Some("project"));
+    assert_eq!(browser.location(), "/project");
+    assert_eq!(browser.root_label(), "Home");
+    assert_eq!(browser.root_icon_name(), "user-home-symbolic");
+    assert_eq!(
+        names(&window),
+        ["docs", "src", "data.bin", "notes.txt", "Zebra.txt"].map(String::from)
+    );
+    assert!(!enabled(&window, "win.back"));
+    assert!(!enabled(&window, "win.forward"));
+    assert!(enabled(&window, "win.up"));
+    assert!(enabled(&window, "win.new-folder"));
+    went(&window, Location::Folder(root.join("docs")));
+    assert_eq!(browser.location(), "/project/docs");
+    assert!(enabled(&window, "win.back"));
+    // The place shown again is no new place in the history.
+    went(&window, Location::Folder(root.join("docs")));
+    act(&window, "win.back", None);
+    loaded(&window);
+    assert_eq!(place(&window), Location::Folder(root.clone()));
+    assert!(!enabled(&window, "win.back"));
+    assert!(enabled(&window, "win.forward"));
+    act(&window, "win.forward", None);
+    loaded(&window);
+    assert_eq!(place(&window), Location::Folder(root.join("docs")));
+    assert!(!enabled(&window, "win.forward"));
+    // Back and forward where there is nothing are nothing.
+    browser.forward();
+    assert_eq!(place(&window), Location::Folder(root.join("docs")));
+    act(&window, "win.up", None);
+    loaded(&window);
+    assert_eq!(place(&window), Location::Folder(root.clone()));
+    act(&window, "win.home", None);
+    loaded(&window);
+    let home = glib::home_dir();
+    assert_eq!(place(&window), Location::Folder(home.clone()));
+    assert_eq!(window.title().as_deref(), Some("Home"));
+    assert_eq!(browser.location(), "/");
+    // Above home the root is the system's.
+    act(&window, "win.up", None);
+    loaded(&window);
+    let above = home.parent().unwrap_or_else(|| panic!("home at the root"));
+    assert_eq!(browser.root_label(), "Operating System");
+    assert_eq!(browser.root_icon_name(), "drive-harddisk-symbolic");
+    assert_eq!(browser.location(), above.to_string_lossy());
+    went(&window, Location::Folder(PathBuf::from("/")));
+    assert_eq!(window.title().as_deref(), Some("Operating System"));
+    assert!(!enabled(&window, "win.up"));
+    browser.up();
+    assert_eq!(place(&window), Location::Folder(PathBuf::from("/")));
+    // A new place forgets what was ahead.
+    act(&window, "win.back", None);
+    loaded(&window);
+    went(&window, Location::Trash);
+    assert!(!enabled(&window, "win.forward"));
+    assert!(!enabled(&window, "win.new-folder"));
+    assert!(!enabled(&window, "win.up"));
+    // Two reads begun at once: only the later one is listed.
+    went(&window, Location::Folder(root.clone()));
+    browser.reload();
+    browser.reload();
+    loaded(&window);
+    assert_eq!(names(&window).len(), 5);
+    act(&window, "win.reload", None);
+    loaded(&window);
+    assert_eq!(names(&window).len(), 5);
+    browser.back();
+    loaded(&window);
+    while browser.can_go_back() {
+        browser.back();
+    }
+    browser.back();
+    loaded(&window);
+    window.destroy();
+}
+
+/// The path bar's crumbs go below the root the place shows; a typed
+/// location is read as the location entry reads it, and text that names
+/// no place stays in the entry.
+fn path_bar() {
+    let project = AtHome::project();
+    let root = project.path().to_path_buf();
+    let window = window_in(&root);
+    let browser = window.browser();
+    let home = glib::home_dir();
+    assert_eq!(browser.crumb("/"), Location::Folder(home.clone()));
+    assert_eq!(
+        browser.crumb("/project/docs"),
+        Location::Folder(root.join("docs"))
+    );
+    assert!(navigate(&window, "/project/src"));
+    assert_eq!(place(&window), Location::Folder(root.join("src")));
+    assert!(navigate(&window, "/"));
+    assert_eq!(place(&window), Location::Folder(home.clone()));
+    went(&window, Location::Folder(PathBuf::from("/usr")));
+    assert_eq!(
+        browser.crumb("/usr/share"),
+        Location::Folder(PathBuf::from("/usr/share"))
+    );
+    assert_eq!(browser.crumb("/"), Location::Folder(PathBuf::from("/")));
+    went(&window, Location::Recent);
+    assert_eq!(browser.crumb("/"), Location::Recent);
+    // Typed, from Recent: read in the home folder.
+    let path_bar = bar(&window);
+    act(&window, "win.edit-location", None);
+    assert_eq!(path_bar.mode(), Mode::Location);
+    assert_eq!(path_bar.typed_location(), "recent:///");
+    path_bar.leave();
+    assert!(typed(&window, "project/docs"));
+    assert_eq!(place(&window), Location::Folder(root.join("docs")));
+    act(&window, "win.edit-location", None);
+    assert_eq!(
+        path_bar.typed_location(),
+        root.join("docs").to_string_lossy()
+    );
+    path_bar.leave();
+    assert!(typed(&window, "~/project"));
+    assert_eq!(place(&window), Location::Folder(root.clone()));
+    // Text that names no place stays in the entry.
+    assert!(!typed(&window, "smb://server/share"));
+    assert_eq!(path_bar.mode(), Mode::Location);
+    assert_eq!(place(&window), Location::Folder(root.clone()));
+    path_bar.leave();
+    act(&window, "win.search", None);
+    assert_eq!(path_bar.mode(), Mode::Search);
+    path_bar.leave();
+    window.destroy();
+}
+
+/// `/` and `~` typed in a view open the location entry at the root and at
+/// home; another key, or one with a modifier, is left to the rest.
+fn typed_keys() {
+    let project = AtHome::project();
+    let window = window_in(project.path());
+    let pages: gtk::Stack = part(&window, "pages");
+    let keys = pages
+        .observe_controllers()
+        .iter::<glib::Object>()
+        .flatten()
+        .find_map(|controller| controller.downcast::<gtk::EventControllerKey>().ok())
+        .unwrap_or_else(|| panic!("no key controller on the views"));
+    let pressed = |key: gtk::gdk::Key, modifiers: gtk::gdk::ModifierType| {
+        let taken =
+            keys.emit_by_name::<bool>("key-pressed", &[&key.into_glib(), &0_u32, &modifiers]);
+        settled();
+        taken
+    };
+    let path_bar = bar(&window);
+    assert!(pressed(
+        gtk::gdk::Key::slash,
+        gtk::gdk::ModifierType::empty()
+    ));
+    assert_eq!(path_bar.mode(), Mode::Location);
+    assert_eq!(path_bar.typed_location(), "/");
+    // The cursor after it, nothing selected: what is typed next follows.
+    let entry = super::descendants(path_bar.upcast_ref())
+        .into_iter()
+        .find_map(|widget| widget.downcast::<gtk::Entry>().ok())
+        .unwrap_or_else(|| panic!("no location entry"));
+    assert_eq!(entry.text(), "/");
+    assert_eq!(entry.selection_bounds(), None);
+    assert_eq!(entry.position(), 1);
+    path_bar.leave();
+    assert!(pressed(
+        gtk::gdk::Key::asciitilde,
+        gtk::gdk::ModifierType::SHIFT_MASK
+    ));
+    assert_eq!(path_bar.typed_location(), "~/");
+    path_bar.leave();
+    assert!(pressed(
+        gtk::gdk::Key::KP_Divide,
+        gtk::gdk::ModifierType::empty()
+    ));
+    assert_eq!(path_bar.typed_location(), "/");
+    path_bar.leave();
+    assert!(pressed(
+        gtk::gdk::Key::dead_tilde,
+        gtk::gdk::ModifierType::empty()
+    ));
+    assert_eq!(path_bar.typed_location(), "~/");
+    path_bar.leave();
+    assert!(!pressed(gtk::gdk::Key::a, gtk::gdk::ModifierType::empty()));
+    assert!(!pressed(
+        gtk::gdk::Key::slash,
+        gtk::gdk::ModifierType::CONTROL_MASK
+    ));
+    assert_eq!(path_bar.mode(), Mode::Path);
+    window.destroy();
+}
+
+/// A search lists its hits as they are found, says where its bounds cut
+/// it short, says where it found nothing, and ends with the place.
+fn search() {
+    let root = scratch("search-");
+    let many = root.path().join("many");
+    std::fs::create_dir_all(&many).unwrap_or_else(|error| panic!("{}", said(&error)));
+    for number in 0..=browser::SEARCH_RESULTS {
+        std::fs::write(many.join(format!("hit-{number}.txt")), "")
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+    }
+    let window = window_in(&many);
+    let browser = window.browser();
+    let banner: adw::Banner = part(&window, "incomplete_banner");
+    browser.set_query("hit");
+    until("the search is cut short", || {
+        browser.state() == State::Items && browser.incomplete()
+    });
+    assert!(banner.is_revealed());
+    assert_eq!(names(&window).len(), browser::SEARCH_RESULTS);
+    assert_eq!(bar(&window).query(), "hit");
+    // A search begun again at once lists only the later one's hits.
+    browser.set_query("hit-1");
+    browser.set_query("hit-10000");
+    until("the later search ends", || {
+        browser.state() == State::Items && names(&window) == ["hit-10000.txt"]
+    });
+    assert!(!browser.incomplete());
+    assert!(!banner.is_revealed());
+    let item = browser
+        .items()
+        .item(0)
+        .and_downcast::<Item>()
+        .unwrap_or_else(|| panic!("no hit"));
+    assert_eq!(item.location(), many.to_string_lossy());
+    browser.set_query("nothing-is-called-so");
+    // The same query asked again is no new search.
+    browser.set_query("nothing-is-called-so");
+    until("the search finds nothing", || {
+        browser.state() == State::NoResults
+    });
+    assert_eq!(page(&window), "empty");
+    let empty: adw::StatusPage = part(&window, "empty_page");
+    assert_eq!(empty.title(), "No Results Found");
+    assert_eq!(empty.icon_name().as_deref(), Some("edit-find-symbolic"));
+    // A new place ends the search.
+    went(&window, Location::Folder(root.path().to_path_buf()));
+    assert_eq!(browser.query(), "");
+    assert_eq!(names(&window), ["many"]);
+    // A window closed while its search runs takes no more of its hits.
+    went(&window, Location::Folder(many.clone()));
+    browser.set_query("hit");
+    drop(browser);
+    window.destroy();
+    drop(window);
+    // A pause in which the cancelled search ends and hands back its last
+    // batch, which no browser takes.
+    std::thread::sleep(Duration::from_millis(500));
+    settled();
+}
+
+/// Recent, Starred and the trash list files of many folders, each with the
+/// folder it is in.
+fn views_of_many() {
+    let project = AtHome::project();
+    let root = project.path().to_path_buf();
+    let window = window_in(&root);
+    let notes = root.join("notes.txt");
+    // Recent: the person's recently used files.
+    let recent = gtk::RecentManager::default();
+    let uri = gio::File::for_path(&notes).uri();
+    // Named as an application names itself: the tests' process has no
+    // program name GTK could take.
+    let data = gtk::RecentData::new(
+        None,
+        None,
+        "text/plain",
+        "atomos-files",
+        "atomos-files %u",
+        &[],
+        false,
+    );
+    assert!(recent.add_full(&uri, &data));
+    until("the file is recent", || {
+        recent.items().iter().any(|info| info.uri() == uri)
+    });
+    went(&window, Location::Recent);
+    assert_eq!(window.title().as_deref(), Some("Recent"));
+    assert_eq!(
+        window.browser().root_icon_name(),
+        "document-open-recent-symbolic"
+    );
+    assert!(names(&window).contains(&"notes.txt".to_owned()));
+    let _ = recent.remove_item(&uri);
+    // Starred: the files kept in the starred file.
+    let file = browser::starred_file();
+    let mut starred = Starred::load(&file).unwrap_or_else(|error| panic!("{}", said(&error)));
+    starred.star(&notes);
+    starred.star(&root.join("gone.txt"));
+    starred
+        .save(&file)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    went(&window, Location::Starred);
+    assert_eq!(window.title().as_deref(), Some("Starred"));
+    assert_eq!(names(&window), ["notes.txt"]);
+    let item = window
+        .browser()
+        .items()
+        .item(0)
+        .and_downcast::<Item>()
+        .unwrap_or_else(|| panic!("no starred file"));
+    assert_eq!(item.location(), root.to_string_lossy());
+    assert!(item.starred());
+    // A folder's items say which of them are starred too.
+    went(&window, Location::Folder(root.clone()));
+    let starred_names: Vec<String> = (0..window.browser().items().n_items())
+        .filter_map(|position| {
+            window
+                .browser()
+                .items()
+                .item(position)
+                .and_downcast::<Item>()
+        })
+        .filter(Item::starred)
+        .map(|item| item.name())
+        .collect();
+    assert_eq!(starred_names, ["notes.txt"]);
+    std::fs::remove_file(&file).unwrap_or_else(|error| panic!("{}", said(&error)));
+    // The trash: named as where each file came from.
+    let trash = Trash::home(&glib::user_data_dir());
+    let deleted = jiff::civil::date(2024, 3, 1).at(12, 0, 0, 0);
+    trash
+        .put(&root.join("Zebra.txt"), &deleted)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let banner: adw::Banner = part(&window, "trash_banner");
+    assert!(!banner.is_revealed());
+    went(&window, Location::Trash);
+    assert_eq!(window.title().as_deref(), Some("Trash"));
+    assert_eq!(names(&window), ["Zebra.txt"]);
+    assert!(banner.is_revealed());
+    let item = window
+        .browser()
+        .items()
+        .item(0)
+        .and_downcast::<Item>()
+        .unwrap_or_else(|| panic!("no trashed file"));
+    assert_eq!(item.location(), root.to_string_lossy());
+    select(&window, &["Zebra.txt"]);
+    assert!(enabled(&window, "win.restore"));
+    assert!(!enabled(&window, "win.trash"));
+    assert!(!enabled(&window, "win.copy"));
+    trash
+        .empty(&AtomicBool::new(false))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    act(&window, "win.reload", None);
+    loaded(&window);
+    assert!(!banner.is_revealed());
+    went(&window, Location::Folder(root.clone()));
+    assert!(!banner.is_revealed());
+    window.destroy();
+}
+
+/// The page of each place without items: its icon, its title and what to
+/// do; a folder that cannot be read, and one read again.
+fn emptiness() {
+    let root = scratch("empty-");
+    let window = window_in(root.path());
+    let browser = window.browser();
+    let empty: adw::StatusPage = part(&window, "empty_page");
+    let shown = |state: State, icon: &str, title: &str| {
+        assert_eq!(browser.state(), state, "{title}");
+        assert_eq!(page(&window), "empty", "{title}");
+        assert_eq!(empty.icon_name().as_deref(), Some(icon), "{title}");
+        assert_eq!(empty.title(), title);
+    };
+    shown(State::Empty, "folder-symbolic", "Folder is Empty");
+    went(&window, Location::Starred);
+    shown(State::Empty, "starred-symbolic", "No Starred Files");
+    // Whatever another test left in the trash goes first.
+    Trash::home(&glib::user_data_dir())
+        .empty(&AtomicBool::new(false))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    went(&window, Location::Trash);
+    shown(State::Empty, "user-trash-symbolic", "Trash is Empty");
+    let recent = gtk::RecentManager::default();
+    let _ = recent.purge_items();
+    went(&window, Location::Recent);
+    shown(
+        State::Empty,
+        "document-open-recent-symbolic",
+        "No Recent Files",
+    );
+    let missing = root.path().join("missing");
+    went(&window, Location::Folder(missing.clone()));
+    shown(
+        State::Failed,
+        "dialog-error-symbolic",
+        "Unable to access \u{201c}missing\u{201d}",
+    );
+    // What a failed place shows stays as it is while hidden files come
+    // and go.
+    browser.set_show_hidden(true);
+    browser.set_show_hidden(false);
+    assert_eq!(browser.state(), State::Failed);
+    assert_eq!(
+        empty.description().map(String::from),
+        Some(format!(
+            "Unable to find \u{201c}{}\u{201d}. Please check the spelling and try again.",
+            missing.display()
+        ))
+    );
+    // The failed place asked again is read again.
+    std::fs::create_dir(&missing).unwrap_or_else(|error| panic!("{}", said(&error)));
+    went(&window, Location::Folder(missing.clone()));
+    shown(State::Empty, "folder-symbolic", "Folder is Empty");
+    // Starred, from a file that names no file: failed, nothing to do.
+    let file = browser::starred_file();
+    if let Some(folder) = file.parent() {
+        std::fs::create_dir_all(folder).unwrap_or_else(|error| panic!("{}", said(&error)));
+    }
+    std::fs::write(&file, "no uri at all\n").unwrap_or_else(|error| panic!("{}", said(&error)));
+    went(&window, Location::Starred);
+    shown(
+        State::Failed,
+        "dialog-error-symbolic",
+        "Unable to access \u{201c}Starred\u{201d}",
+    );
+    std::fs::remove_file(&file).unwrap_or_else(|error| panic!("{}", said(&error)));
+    window.destroy();
+}
+
+/// A folder shown is read again a moment after it changes, a burst of
+/// changes once; a place left while a reading waits is not read for it;
+/// a window closed while a reading waits ends it.
+fn watched() {
+    let root = scratch("watched-");
+    let window = window_in(root.path());
+    std::fs::write(root.path().join("one.txt"), "1")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    std::fs::write(root.path().join("two.txt"), "2")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    until("the new files are listed", || {
+        names(&window) == ["one.txt", "two.txt"]
+    });
+    // Another folder is watched in its place.
+    let inner = root.path().join("inner");
+    std::fs::create_dir(&inner).unwrap_or_else(|error| panic!("{}", said(&error)));
+    went(&window, Location::Folder(inner.clone()));
+    std::fs::write(root.path().join("three.txt"), "3")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    std::fs::write(inner.join("four.txt"), "4").unwrap_or_else(|error| panic!("{}", said(&error)));
+    until("the inner folder's file is listed", || {
+        names(&window) == ["four.txt"]
+    });
+    // Left while its reading again waits: the place gone to is not read
+    // again for it, and keeps its selection.
+    std::fs::write(inner.join("six.txt"), "6").unwrap_or_else(|error| panic!("{}", said(&error)));
+    // A pause the change is seen in, well within the settling.
+    std::thread::sleep(Duration::from_millis(60));
+    settled();
+    went(&window, Location::Folder(root.path().to_path_buf()));
+    select(&window, &["one.txt"]);
+    ran_for(browser::SETTLE * 2);
+    assert_eq!(
+        window.selected().iter().map(Item::name).collect::<Vec<_>>(),
+        ["one.txt"]
+    );
+    went(&window, Location::Folder(inner.clone()));
+    // Closed while its reading again waits.
+    std::fs::write(inner.join("five.txt"), "5").unwrap_or_else(|error| panic!("{}", said(&error)));
+    // A pause the change is seen in, well within the settling.
+    std::thread::sleep(Duration::from_millis(60));
+    settled();
+    window.destroy();
+    drop(window);
+    ran_for(browser::SETTLE * 2);
+}
+
+/// The hidden files shown and left out again, kept in the settings; the
+/// items sorted by every column, either way, kept too.
+fn hidden_and_sorted() {
+    let project = AtHome::project();
+    let window = window_in(project.path());
+    let settings = window.settings();
+    assert!(!names(&window).contains(&".hidden".to_owned()));
+    act(&window, "win.show-hidden-files", None);
+    assert!(names(&window).contains(&".hidden".to_owned()));
+    assert!(settings.boolean(setting::SHOW_HIDDEN));
+    act(&window, "win.show-hidden-files", None);
+    assert!(!names(&window).contains(&".hidden".to_owned()));
+    assert!(!settings.boolean(setting::SHOW_HIDDEN));
+    let sorted_by = |nick: &str, reversed: bool| {
+        act(&window, "win.sort", Some(&(nick, reversed).to_variant()));
+        names(&window)
+    };
+    assert_eq!(
+        sorted_by("size", false),
+        ["docs", "src", "data.bin", "notes.txt", "Zebra.txt"].map(String::from)
+    );
+    assert_eq!(SortColumn::of(&settings), SortColumn::Size);
+    assert_eq!(
+        sorted_by("name", true),
+        ["src", "docs", "Zebra.txt", "notes.txt", "data.bin"].map(String::from)
+    );
+    assert!(settings.boolean(setting::REVERSED));
+    assert_eq!(window.browser().sort(), (SortColumn::Name, true));
+    let _ = sorted_by("type", false);
+    assert_eq!(SortColumn::of(&settings), SortColumn::Type);
+    let _ = sorted_by("date_modified", false);
+    assert_eq!(SortColumn::of(&settings), SortColumn::Modified);
+    // A column the schema does not have changes nothing.
+    let before = names(&window);
+    assert_eq!(sorted_by("nonsense", true), before);
+    assert_eq!(window.browser().sort(), (SortColumn::Modified, false));
+    // The same order set again is no change.
+    window.browser().set_sort(SortColumn::Modified, false);
+    // The sorter and the filter take what is no item as it comes.
+    let sorted_model = window
+        .browser()
+        .items()
+        .downcast::<gtk::SortListModel>()
+        .unwrap_or_else(|_| panic!("no sorted list"));
+    let first = glib::Object::with_type(glib::Object::static_type());
+    let second = glib::Object::with_type(glib::Object::static_type());
+    let sorter = sorted_model.sorter().unwrap_or_else(|| panic!("no sorter"));
+    assert_eq!(sorter.compare(&first, &second), gtk::Ordering::Equal);
+    let filter = sorted_model
+        .model()
+        .and_downcast::<gtk::FilterListModel>()
+        .and_then(|filtered| filtered.filter())
+        .unwrap_or_else(|| panic!("no filter"));
+    assert!(filter.match_(&first));
+    window.destroy();
+}
+
+/// The two views, by the toggle and by name, kept in the settings; the
+/// list's columns folded where it is narrow, the location shown where
+/// files of many folders are listed.
+fn views() {
+    let project = AtHome::project();
+    let root = project.path().to_path_buf();
+    let window = window_in(&root);
+    let settings = window.settings();
+    assert_eq!(page(&window), "grid");
+    act(&window, "win.toggle-view", None);
+    assert_eq!(page(&window), "list");
+    assert_eq!(View::of(&settings), View::List);
+    act(&window, "win.toggle-view", None);
+    assert_eq!(page(&window), "grid");
+    act(&window, "win.view", Some(&"list-view".to_variant()));
+    assert_eq!(page(&window), "list");
+    act(&window, "win.view", Some(&"icon-view".to_variant()));
+    assert_eq!(View::of(&settings), View::Grid);
+    act(&window, "win.view", Some(&"list-view".to_variant()));
+    let list: gtk::ColumnView = part(&window, "list");
+    let column = |title: &str| {
+        list.columns()
+            .iter::<gtk::ColumnViewColumn>()
+            .flatten()
+            .find(|column| column.title().as_deref() == Some(title))
+            .unwrap_or_else(|| panic!("no column {title}"))
+    };
+    assert!(column("Size").is_visible());
+    assert!(!column("Location").is_visible());
+    window.browser().set_query("readme");
+    until("the search ends", || {
+        window.browser().state() == State::Items
+    });
+    assert!(column("Location").is_visible());
+    window.set_narrow(true);
+    assert!(!column("Size").is_visible());
+    assert!(!column("Modified").is_visible());
+    assert!(!column("Location").is_visible());
+    window.set_narrow(true);
+    window.set_narrow(false);
+    assert!(column("Size").is_visible());
+    // A view chosen with no items shows the page that says so.
+    let empty = scratch("viewed-");
+    went(&window, Location::Folder(empty.path().to_path_buf()));
+    act(&window, "win.toggle-view", None);
+    assert_eq!(page(&window), "empty");
+    window.destroy();
+}
+
+/// Writes the person's folders as `xdg-user-dirs` keeps them, `pairs` of
+/// key and folder below home, and has GLib read them again.
+fn user_dirs(pairs: &[(&str, &str)]) {
+    let file = glib::user_config_dir().join("user-dirs.dirs");
+    if pairs.is_empty() {
+        let _ = std::fs::remove_file(&file);
+    } else {
+        std::fs::create_dir_all(glib::user_config_dir())
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        let lines = pairs
+            .iter()
+            .fold(String::new(), |mut lines, (key, folder)| {
+                let _ = writeln!(lines, "XDG_{key}_DIR=\"$HOME/{folder}\"");
+                lines
+            });
+        std::fs::write(&file, lines).unwrap_or_else(|error| panic!("{}", said(&error)));
+    }
+    glib::reload_user_special_dirs_cache();
+}
+
+/// The titles of the sidebar's items, in its order.
+fn titles(sidebar: &Sidebar) -> Vec<String> {
+    (0..)
+        .map_while(|index| sidebar.item(index))
+        .map(|item| item.title().unwrap_or_default())
+        .collect()
+}
+
+/// Activates the sidebar's item at `index`, as a click does.
+fn activated(window: &Window, sidebar: &Sidebar, index: u32) {
+    sidebar.emit_by_name::<()>("activated", &[&index]);
+    settled();
+    loaded(window);
+}
+
+/// The sidebar: Recent, Starred, Home, the person's own folders but one
+/// that is home itself, the trash, then the drives; each goes to its
+/// place, and the place shown is marked, the deepest that holds it.
+fn sidebar_places() {
+    let project = AtHome::project();
+    let root = project.path().to_path_buf();
+    let home = glib::home_dir();
+    for folder in ["Documents", "Music"] {
+        std::fs::create_dir_all(home.join(folder))
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+    }
+    user_dirs(&[
+        ("DOCUMENTS", "Documents"),
+        ("MUSIC", "Music"),
+        ("PICTURES", ""),
+    ]);
+    let window = window_in(&root);
+    let sidebar: Sidebar = part(&window, "sidebar");
+    // The table's drive is read meanwhile, and listed after the places.
+    until("the drive is listed", || titles(&sidebar).len() == 7);
+    assert_eq!(titles(&sidebar)[6..], ["stick".to_owned()]);
+    activated(&window, &sidebar, 6);
+    assert_eq!(
+        place(&window),
+        Location::Folder(PathBuf::from("/media/stick"))
+    );
+    assert_eq!(
+        titles(&sidebar)[..6],
+        ["Home", "Recent", "Starred", "Documents", "Music", "Trash"].map(String::from)
+    );
+    let fixed = places::fixed(&home);
+    assert_eq!(fixed.len(), 6);
+    assert_eq!(
+        fixed[3].item.tooltip().as_deref(),
+        Some(&*home.join("Documents").to_string_lossy())
+    );
+    user_dirs(&[]);
+    let wanted = [
+        Location::Folder(home.clone()),
+        Location::Recent,
+        Location::Starred,
+        Location::Folder(home.join("Documents")),
+        Location::Folder(home.join("Music")),
+        Location::Trash,
+    ];
+    for (index, wanted) in (0_u32..).zip(&wanted) {
+        activated(&window, &sidebar, index);
+        assert_eq!(&place(&window), wanted);
+        assert_eq!(sidebar.selected(), index);
+    }
+    // An item past the places goes nowhere.
+    activated(&window, &sidebar, 99);
+    assert_eq!(place(&window), Location::Trash);
+    // The drives, after the fixed places, in place of those before.
+    let drives = sidebar.section(1).unwrap_or_else(|| panic!("no drives"));
+    let docs = Drive {
+        name: "Stick".to_owned(),
+        root: root.join("docs"),
+    };
+    places::mounted(
+        &window,
+        &drives,
+        6,
+        &[
+            docs.clone(),
+            Drive {
+                name: "Old".to_owned(),
+                root: PathBuf::from("/nowhere"),
+            },
+        ],
+    );
+    places::mounted(&window, &drives, 6, &[docs]);
+    assert_eq!(titles(&sidebar)[6..], ["Stick".to_owned()]);
+    activated(&window, &sidebar, 6);
+    // A change of the mounts reads the table again.
+    gio_unix::MountMonitor::get().emit_by_name::<()>("mounts-changed", &[]);
+    until("the table is read again", || {
+        titles(&sidebar).get(6).map(String::as_str) == Some("stick")
+    });
+    places::mounted(
+        &window,
+        &drives,
+        6,
+        &[Drive {
+            name: "Stick".to_owned(),
+            root: root.join("docs"),
+        }],
+    );
+    assert_eq!(place(&window), Location::Folder(root.join("docs")));
+    went(&window, Location::Folder(root.join("docs/guide")));
+    assert_eq!(sidebar.selected(), 6);
+    went(&window, Location::Folder(root.clone()));
+    assert_eq!(sidebar.selected(), 0);
+    went(&window, Location::Folder(PathBuf::from("/")));
+    assert_eq!(sidebar.selected(), gtk::INVALID_LIST_POSITION);
+    // Narrow, the sidebar lies over the content, and gives it back once a
+    // place was chosen.
+    assert_eq!(layout::fits(&window, 360, 294), Vec::<String>::new());
+    let split: adw::OverlaySplitView = part(&window, "split_view");
+    assert!(split.is_collapsed());
+    split.set_show_sidebar(true);
+    activated(&window, &sidebar, 0);
+    assert!(!split.shows_sidebar());
+    window.destroy();
+    for folder in ["Documents", "Music"] {
+        let _ = std::fs::remove_dir(home.join(folder));
+    }
+}
+
+/// A mount table that cannot be read lists no drive.
+fn unread_table() {
+    let gone = scratch("table-");
+    let machine = Machine {
+        thumbnailer: super::thumbnailer_path(),
+        mount_table: gone.path().join("mountinfo"),
+    };
+    let window = Window::new(
+        &super::registered(),
+        &super::fresh_settings(),
+        &super::history(),
+        &machine,
+        Location::Folder(glib::home_dir()),
+    );
+    window.present();
+    loaded(&window);
+    let sidebar: Sidebar = part(&window, "sidebar");
+    // A pause in which the table is read: nothing is to be listed.
+    std::thread::sleep(Duration::from_millis(300));
+    settled();
+    assert_eq!(titles(&sidebar).len(), 6);
+    window.destroy();
+}
+
+/// The sidebar shown or hidden on a wide window is kept for the next; the
+/// primary menu goes above the content while it is hidden.
+fn sidebar_shown() {
+    let project = AtHome::project();
+    let window = window_at(Location::Folder(project.path().to_path_buf()), |settings| {
+        let _ = settings.set_boolean(setting::SIDEBAR, false);
+    });
+    assert_eq!(layout::fits(&window, 1280, 720), Vec::<String>::new());
+    let split: adw::OverlaySplitView = part(&window, "split_view");
+    let unsided: gtk::Box = part(&window, "unsided");
+    assert!(!split.shows_sidebar());
+    assert!(unsided.is_visible());
+    act(&window, "win.show-sidebar", None);
+    assert!(split.shows_sidebar());
+    assert!(window.sidebar_shown());
+    assert!(window.settings().boolean(setting::SIDEBAR));
+    assert!(!unsided.is_visible());
+    act(&window, "win.show-sidebar", None);
+    assert!(!window.settings().boolean(setting::SIDEBAR));
+    window.destroy();
+}
+
+/// The popover menu a view shows now, once it shows one.
+fn popover(view: &gtk::Widget) -> gtk::PopoverMenu {
+    until("a context menu", || {
+        super::descendants(view)
+            .into_iter()
+            .any(|widget| widget.is::<gtk::PopoverMenu>())
+    });
+    super::descendants(view)
+        .into_iter()
+        .find_map(|widget| widget.downcast::<gtk::PopoverMenu>().ok())
+        .unwrap_or_else(|| panic!("no context menu"))
+}
+
+/// Closes `menu` and waits until it is gone from `view`.
+fn menu_closed(menu: &gtk::PopoverMenu, view: &gtk::Widget) {
+    menu.popdown();
+    until("the context menu goes", || {
+        !super::descendants(view)
+            .into_iter()
+            .any(|widget| widget.is::<gtk::PopoverMenu>())
+    });
+}
+
+/// The context menu of the selection on an item, the place's on the
+/// background, by the action and by a secondary click; Select All selects
+/// every item.
+fn context_menus() {
+    let project = AtHome::project();
+    let window = window_in(project.path());
+    let grid: gtk::GridView = part(&window, "grid");
+    let view: gtk::Widget = grid.clone().upcast();
+    act(&window, "win.context-menu", None);
+    let menu = popover(&view);
+    let background = menu.menu_model().unwrap_or_else(|| panic!("no model"));
+    assert!(enabled(&window, "win.select-all"));
+    menu_closed(&menu, &view);
+    act(&window, "win.select-all", None);
+    assert_eq!(window.selected().len(), names(&window).len());
+    act(&window, "win.context-menu", None);
+    let menu = popover(&view);
+    assert_ne!(menu.menu_model().as_ref(), Some(&background));
+    menu_closed(&menu, &view);
+    let click = grid
+        .observe_controllers()
+        .iter::<glib::Object>()
+        .flatten()
+        .find_map(|controller| controller.downcast::<gtk::GestureClick>().ok())
+        .filter(|click| click.button() == gtk::gdk::BUTTON_SECONDARY)
+        .unwrap_or_else(|| panic!("no secondary click on the grid"));
+    click.emit_by_name::<()>("pressed", &[&1_i32, &10.0_f64, &10.0_f64]);
+    let menu = popover(&view);
+    menu_closed(&menu, &view);
+    // In the list, from its own click.
+    act(&window, "win.view", Some(&"list-view".to_variant()));
+    let list: gtk::Widget = part::<gtk::ColumnView>(&window, "list").upcast();
+    act(&window, "win.context-menu", None);
+    let menu = popover(&list);
+    menu_closed(&menu, &list);
+    window.destroy();
+}
+
+/// Records the pages the window's stack shows, in order.
+fn pages_shown(window: &Window) -> Rc<RefCell<Vec<String>>> {
+    let shown = Rc::new(RefCell::new(Vec::new()));
+    let pages: gtk::Stack = part(window, "pages");
+    let loading: adw::StatusPage = part(window, "loading_page");
+    pages.connect_visible_child_name_notify(glib::clone!(
+        #[strong]
+        shown,
+        move |pages| {
+            let name = pages.visible_child_name().map_or_default(String::from);
+            let entry = if name == "loading" {
+                format!("loading: {}", loading.title())
+            } else {
+                name
+            };
+            shown.borrow_mut().push(entry);
+        }
+    ));
+    shown
+}
+
+/// Waits past the loading page's second without running the main
+/// context, so that the read ends meanwhile and both are dispatched
+/// together, the second's first.
+fn past_the_delay() {
+    std::thread::sleep(atomos_desktop_kit::operations::DELAY + browser::SETTLE);
+    settled();
+}
+
+/// A read past a second shows what it found so far, or the loading page
+/// where it found nothing yet: "Loading" for a folder, "Searching" for a
+/// search. A window closed while it waits ends the wait.
+fn loading() {
+    let project = AtHome::project();
+    let root = project.path().to_path_buf();
+    let window = window_in(&root);
+    let shown = pages_shown(&window);
+    window.browser().reload();
+    past_the_delay();
+    loaded(&window);
+    // What it found so far stays shown: no other page.
+    assert_eq!(page(&window), "grid");
+    assert!(shown.borrow().is_empty(), "{:?}", shown.borrow());
+    // From a folder without items to another.
+    let empty = scratch("loading-");
+    went(&window, Location::Folder(empty.path().to_path_buf()));
+    shown.borrow_mut().clear();
+    window.browser().go(Location::Folder(root.join("docs")));
+    past_the_delay();
+    loaded(&window);
+    assert_eq!(
+        shown.borrow().first().map(String::as_str),
+        Some("loading: Loading\u{2026}"),
+        "{:?}",
+        shown.borrow()
+    );
+    shown.borrow_mut().clear();
+    window.browser().set_query("nothing-is-called-so");
+    past_the_delay();
+    loaded(&window);
+    assert_eq!(
+        shown.borrow().first().map(String::as_str),
+        Some("loading: Searching\u{2026}"),
+        "{:?}",
+        shown.borrow()
+    );
+    window.browser().reload();
+    window.destroy();
+    settled();
+}
+
+/// With thumbnails off, a picture keeps its type's icon.
+fn unthumbnailed() {
+    let root = scratch("unthumbnailed-");
+    super::image(&root.path().join("picture.png"), 8, 8);
+    let window = window_at(Location::Folder(root.path().to_path_buf()), |settings| {
+        let _ = settings.set_boolean(setting::THUMBNAILS, false);
+    });
+    // A pause in which a thumbnail would be made: none is to be.
+    std::thread::sleep(Duration::from_millis(300));
+    settled();
+    let item = window
+        .browser()
+        .items()
+        .item(0)
+        .and_downcast::<Item>()
+        .unwrap_or_else(|| panic!("no picture"));
+    assert_eq!(item.name(), "picture.png");
+    assert!(item.thumbnail().is_none());
+    window.destroy();
+}
+
+/// The date a view writes: the time alone today, the day and month this
+/// year, the year too before it; nothing for a time GLib cannot place.
+fn dates() {
+    let at = |year, month, day, hour| {
+        glib::DateTime::from_local(year, month, day, hour, 30, 0.0)
+            .unwrap_or_else(|error| panic!("{}", said(&error)))
+    };
+    let now = at(2026, 12, 21, 10);
+    assert_eq!(format::written(&at(2026, 12, 21, 9), &now), "09:30");
+    assert_eq!(format::written(&at(2026, 3, 1, 9), &now), "1 Mar");
+    assert_eq!(format::written(&at(2024, 3, 1, 9), &now), "1 Mar 2024");
+    assert_eq!(format::date(i64::MAX), "");
+    let today = glib::DateTime::now_local()
+        .map_or_else(|error| panic!("{}", said(&error)), |now| now.to_unix());
+    assert_eq!(format::date(today).len(), "09:30".len());
+}
+
+/// An item of a file and of a folder, as the views show them; the icon of
+/// an item, its thumbnail once it has one, a generic one where its type
+/// has none, nothing without an item.
+fn items_and_icons() {
+    let project = AtHome::project();
+    let root = project.path().to_path_buf();
+    let read =
+        |path: &Path| listing::entry(path).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let notes = root.join("notes.txt");
+    let file = Item::new(&notes, &read(&notes), "text/plain", "");
+    assert_eq!(file.name(), "notes.txt");
+    assert_eq!(file.path(), notes);
+    assert_eq!(file.size(), 7);
+    assert_eq!(file.size_text(), "7 bytes");
+    assert!(!file.folder());
+    assert_eq!(
+        file.details(),
+        format!("7 bytes \u{b7} {}", file.modified_text())
+    );
+    let docs = root.join("docs");
+    let folder = Item::new(&docs, &read(&docs), "inode/directory", "/elsewhere");
+    assert!(folder.folder());
+    assert_eq!(folder.size_text(), "");
+    assert_eq!(
+        folder.details(),
+        format!("/elsewhere \u{b7} {}", folder.modified_text())
+    );
+    let icon: Icon = glib::Object::new();
+    let image = super::descendants(icon.upcast_ref())
+        .into_iter()
+        .find_map(|widget| widget.downcast::<gtk::Image>().ok())
+        .unwrap_or_else(|| panic!("no image"));
+    icon.set_pixel_size(64);
+    icon.set_pixel_size(64);
+    assert_eq!(image.pixel_size(), 64);
+    icon.set_item(Some(&file));
+    icon.set_item(Some(&file));
+    assert_eq!(image.storage_type(), gtk::ImageType::Gicon);
+    let pixels = glib::Bytes::from_owned(vec![0xff_u8; 4 * 4 * 4]);
+    let texture = gtk::gdk::MemoryTexture::new(4, 4, gtk::gdk::MemoryFormat::R8g8b8a8, &pixels, 16);
+    file.set_thumbnail(Some(texture.upcast_ref::<gtk::gdk::Paintable>()));
+    assert_eq!(image.storage_type(), gtk::ImageType::Paintable);
+    let bare: Item = glib::Object::new();
+    icon.set_item(Some(&bare));
+    assert_eq!(
+        image
+            .gicon()
+            .and_downcast::<gio::ThemedIcon>()
+            .map(|icon| icon.names()[0].to_string()),
+        Some("text-x-generic".to_owned())
+    );
+    icon.set_item(None::<&Item>);
+    assert_eq!(image.storage_type(), gtk::ImageType::Empty);
+    icon.set_item(Some(&folder));
+    drop(icon);
+    settled();
+}

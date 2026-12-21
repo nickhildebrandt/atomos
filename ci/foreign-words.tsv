@@ -55,3 +55,5 @@ crates/atomos-clocks-alarms/src/wake.rs:err	GLib's IOCondition::ERR, G_IO_ERR
 crates/atomos-xtask/src/site/pictures.rs:color	image-webp's ColorType, the kind of pixels its WebPEncoder::encode is given (ColorType::Rgb8, ColorType::Rgba8)
 Img	GTK's GtkAccessibleRole::Img, the role of an image a screen reader describes, as gtk-rs names it
 crates/atomos-system-settings-model/src/panel.rs:unicode_normalization	the unicode-normalization crate, named unicode_normalization in Rust, and its trait UnicodeNormalization
+crates/atomos-files-model/src/order.rs:unicode_normalization	the unicode-normalization crate, named unicode_normalization in Rust, and its trait UnicodeNormalization
+crates/atomos-files-model/src/search.rs:unicode_normalization	the unicode-normalization crate, named unicode_normalization in Rust, and its trait UnicodeNormalization

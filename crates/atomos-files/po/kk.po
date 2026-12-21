@@ -1,0 +1,843 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-files\n"
+"PO-Revision-Date: 2026-08-21 07:26+0500\n"
+"Last-Translator: Baurzhan Muftakhidinov\n"
+"Language-Team: Kazakh\n"
+"Language: kk\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "New _Window"
+msgstr "Жаңа _терезе"
+
+msgid "_Undo"
+msgstr "Бол_дырмау"
+
+msgid "_Redo"
+msgstr "Қай_талау"
+
+msgid "_List View"
+msgstr ""
+
+msgid "_Grid View"
+msgstr ""
+
+#. Translators: a menu item in a group of sorting options in a toolbar menu, with criterions such as "A-Z" or "Last Modified".
+msgctxt "menu item"
+msgid "Sort"
+msgstr "Сұрыптау"
+
+#. This is used to sort by name in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_A-Z"
+msgstr "_А-Я"
+
+#. This is used to sort by name, in descending order in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_Z-A"
+msgstr "_Я-А"
+
+msgid "Last _Modified"
+msgstr "Соңғы ө_згертілген"
+
+msgid "_First Modified"
+msgstr "Бірінші ө_згертілген"
+
+msgid "_Size"
+msgstr "Ө_лшемі"
+
+msgid "_Type"
+msgstr "_Түрі"
+
+msgid "Show _Hidden Files"
+msgstr "Жас_ырын файлдарды көрсету"
+
+msgid "_Open"
+msgstr "А_шу"
+
+msgid "Cu_t"
+msgstr "Қ_иып алу"
+
+msgid "_Copy"
+msgstr "_Көшіру"
+
+msgid "Rena_me…"
+msgstr "Атын ау_ыстыру…"
+
+msgid "Mo_ve to Trash"
+msgstr "Қоқы_с шелегіне тастау"
+
+msgid "Restore From Tras_h"
+msgstr ""
+
+msgid "_Delete Permanently…"
+msgstr "_Толығымен өшіру…"
+
+msgid "_Star"
+msgstr ""
+
+msgid "Un_star"
+msgstr ""
+
+msgid "New _Folder…"
+msgstr "Жаңа бу_ма…"
+
+msgid "_Paste"
+msgstr "Кірі_стіру"
+
+msgid "Select _All"
+msgstr "Б_арлығын таңдау"
+
+msgid "Empty _Trash…"
+msgstr "Қ_оқыс шелегін босату…"
+
+msgid "Files"
+msgstr "Файлдар"
+
+msgid "Main Menu"
+msgstr "Басты мәзір"
+
+msgid "Show Sidebar"
+msgstr "Бүйір панелін көрсету"
+
+msgid "Back"
+msgstr "Артқа"
+
+msgid "Forward"
+msgstr "Алға"
+
+msgid "New Folder"
+msgstr "Жаңа бума"
+
+msgid "List View"
+msgstr "Тізім көрінісі"
+
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "Қоқыс шелегін та_зарту…"
+
+msgid "Content View"
+msgstr "Құрама көрінісі"
+
+msgid "Name"
+msgstr "Аты"
+
+msgid "Size"
+msgstr "Өлшемі"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "Өзгертілген"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "Baurzhan Muftakhidinov <baurthefirst@gmail.com>"
+
+msgid "_Preferences"
+msgstr "Ба_птаулар"
+
+msgid "_Keyboard Shortcuts"
+msgstr "П_ернетақта жарлықтары"
+
+msgid "_Help"
+msgstr "_Көмек"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "Бас тарту"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr "Бас тартылған"
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] ""
+
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] ""
+
+msgid "_Keep Running"
+msgstr ""
+
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] ""
+
+msgid "_Back"
+msgstr ""
+
+msgid "Search"
+msgstr "Іздеу"
+
+msgid "View Options"
+msgstr "Көрініс опциялары"
+
+msgid "Access and organize files"
+msgstr "Файлдарға қол жеткізу және оларды реттеу"
+
+msgid "_About Files"
+msgstr "Files тур_алы"
+
+msgid "Show the version of the program."
+msgstr "Бағдарлама нұсқасын көрсету."
+
+msgid "[URI…]"
+msgstr "[URI…]"
+
+msgid "Home"
+msgstr "Үй бумасы"
+
+msgid "Open Personal Folder"
+msgstr "Жеке буманы ашу"
+
+msgid "Recent"
+msgstr "Жуырдағы"
+
+msgid "Recent Files"
+msgstr "Жуырдағы файлдар"
+
+msgid "Starred"
+msgstr "Жұлдызшалы"
+
+msgid "Starred Files"
+msgstr "Жұлдызшалы файлдар"
+
+msgid "Trash"
+msgstr "Қоқыс шелегі"
+
+msgid "Open Trash"
+msgstr "Қоқыс шелегін ашу"
+
+msgid "Operating System"
+msgstr "Операциялық жүйе"
+
+msgid "_Folder Name"
+msgstr "_Бума атауы"
+
+msgid "_Create"
+msgstr "Жа_сау"
+
+msgid "Rename File"
+msgstr "Файл атын өзгерту"
+
+msgid "Rename Folder"
+msgstr "Бума атын өзгерту"
+
+msgid "New Filename"
+msgstr "Жаңа файл атауы"
+
+msgid "_Rename"
+msgstr "Атын ауысты_ру"
+
+msgid "Folder is Empty"
+msgstr "Бума бос"
+
+msgid "No Results Found"
+msgstr "Нәтижелер табылмады"
+
+msgid "Trash is Empty"
+msgstr "Қоқыс шелегі бос"
+
+msgid "No Starred Files"
+msgstr "Жұлдызшалы файлдар жоқ"
+
+msgid "No Recent Files"
+msgstr "Жуырдағы файлдар жоқ"
+
+msgid "Loading…"
+msgstr "Жүктеу…"
+
+msgid "Searching…"
+msgstr "Іздеу…"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” moved to trash"
+msgstr "\"%s\" қоқыс шелегіне тасталды"
+
+#. Translators: %d is a number of files.
+msgid "%d file moved to trash"
+msgid_plural "%d files moved to trash"
+msgstr[0] "%d файл қоқыс шелегіне тасталды"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” unstarred"
+msgstr "\"%s\" жұлдызшасы өшірілді"
+
+#. Translators: %d is a number of files.
+msgid "%d file unstarred"
+msgid_plural "%d files unstarred"
+msgstr[0] "%d файлдан жұлдызша өшірілді"
+
+msgid "Undo"
+msgstr "Болдырмау"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Copying “%s” to “%s”"
+msgstr "\"%s\" \"%s\" ішіне көшірілуде"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Copying %'d file to “%s”"
+msgid_plural "Copying %'d files to “%s”"
+msgstr[0] "%'d файл \"%s\" ішіне көшірілуде"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Moving “%s” to “%s”"
+msgstr "\"%s\" \"%s\" ішіне жылжытылуда"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Moving %'d file to “%s”"
+msgid_plural "Moving %'d files to “%s”"
+msgstr[0] "%'d файл \"%s\" ішіне жылжытылуда"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Trashing “%s”"
+msgstr "\"%s\" қоқыс шелегіне тасталуда"
+
+#. Translators: %d is a number of files.
+msgid "Trashing %'d file"
+msgid_plural "Trashing %'d files"
+msgstr[0] "%'d файл қоқыс шелегіне тасталуда"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Could Not Display “%s”"
+msgstr "\"%s\" көрсету мүмкін емес."
+
+#. Translators: %s is a type of file, such as PNG image.
+msgid "There is no app installed for “%s” files"
+msgstr "\"%s\" түріндегі файлдары үшін орнатылған қолданба жоқ"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Unable to access “%s”"
+msgstr "\"%s\" файлына қатынау мүмкін емес"
+
+msgid "Cannot paste files into Starred"
+msgstr "Файлдарды Жұлдызшалы файлдар ішіне кірістіру мүмкін емес"
+
+msgid "Cannot paste files into Recent"
+msgstr "Файлдарды Жуырдағы файлдар ішіне кірістіру мүмкін емес"
+
+msgid "Cannot paste files into Trash"
+msgstr "Файлдарды Қоқыс шелегі ішіне кірістіру мүмкін емес"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Restoring “%s”"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "Restoring %'d file"
+msgid_plural "Restoring %'d files"
+msgstr[0] ""
+
+msgid "The operation could not be finished."
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Permanently Delete “%s”?"
+msgstr "\"%s\" толығымен өшіру керек пе?"
+
+#. Translators: %d is a number of files.
+msgid "Permanently Delete %'d Selected Item?"
+msgid_plural "Permanently Delete %'d Selected Items?"
+msgstr[0] "Таңдалған %'d нәрсені толығымен өшіруді керек пе?"
+
+msgid "Permanently deleted items can not be restored"
+msgstr "Толығымен өшірілген нәрселерді қалпына келтіру мүмкін емес"
+
+msgid "_Delete"
+msgstr "Ө_шіру"
+
+msgid "_Cancel"
+msgstr "Ба_с тарту"
+
+msgid "Empty Trash?"
+msgstr "Қоқыс шелегін тазарту керек пе?"
+
+msgid "All items in the Trash will be permanently deleted"
+msgstr "Қоқыс шелегіндегі барлық нәрсе толығымен өшірілетін болады"
+
+msgid "Empty _Trash"
+msgstr "Қ_оқыс шелегін тазарту"
+
+msgid "Emptying Trash"
+msgstr "Қоқыс шелегін тазарту"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Deleting “%s”"
+msgstr "\"%s\" өшірілуде"
+
+#. Translators: %d is a number of files.
+msgid "Deleting %'d file"
+msgid_plural "Deleting %'d files"
+msgstr[0] "%'d файл өшірілуде"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr "Қолданба"
+
+msgctxt "shortcuts dialog"
+msgid "Actions"
+msgstr "Әрекеттер"
+
+msgctxt "shortcuts dialog"
+msgid "View"
+msgstr "Көрініс"
+
+msgctxt "shortcuts dialog"
+msgid "Select"
+msgstr "Таңдау"
+
+msgctxt "shortcuts dialog"
+msgid "Navigation"
+msgstr "Навигация"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "Іздеу"
+
+msgctxt "shortcuts dialog"
+msgid "Windows & Tabs"
+msgstr "Терезелер және беттер"
+
+msgctxt "shortcuts dialog"
+msgid "Open"
+msgstr "Ашу"
+
+msgctxt "shortcuts dialog"
+msgid "Open Context Menu"
+msgstr "Контекстік мәзірді ашу"
+
+msgctxt "shortcuts dialog"
+msgid "Create Folder"
+msgstr "Буманы жасау"
+
+msgctxt "shortcuts dialog"
+msgid "Cut"
+msgstr "Қиып алу"
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr "Көшіріп алу"
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr "Кірістіру"
+
+msgctxt "shortcuts dialog"
+msgid "Rename"
+msgstr "Атын өзгерту"
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr "Болдырмау"
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr "Қайталау"
+
+msgctxt "shortcuts dialog"
+msgid "Move to Trash"
+msgstr "Қоқыс шелегіне тастау"
+
+msgctxt "shortcuts dialog"
+msgid "List View"
+msgstr "Тізім көрінісі"
+
+msgctxt "shortcuts dialog"
+msgid "Grid View"
+msgstr "Тор көрінісі"
+
+msgctxt "shortcuts dialog"
+msgid "Refresh View"
+msgstr "Көріністі жаңарту"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Hidden Files"
+msgstr "Жасырын файлдарды көрсету/жасыру"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Sidebar"
+msgstr "Бүйір панелін көрсету/жасыру"
+
+msgctxt "shortcuts dialog"
+msgid "Select All"
+msgstr "Барлығын таңдау"
+
+msgctxt "shortcuts dialog"
+msgid "Go Back"
+msgstr "Артқа өту"
+
+msgctxt "shortcuts dialog"
+msgid "Go Forward"
+msgstr "Алға өту"
+
+msgctxt "shortcuts dialog"
+msgid "Go Up"
+msgstr "Жоғары өту"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Home Folder"
+msgstr "Үй бумасына өту"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Location"
+msgstr "Орналасуды енгізу"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Root Location"
+msgstr "Түбірлік бумасы бар орналасу жолағы"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Home Location"
+msgstr "Үй бумасы бар орналасу жолағы"
+
+msgctxt "shortcuts dialog"
+msgid "Search Current Folder"
+msgstr "Ағымдағы бумадан іздеу"
+
+msgctxt "shortcuts dialog"
+msgid "New Window"
+msgstr "Жаңа терезе"
+
+msgctxt "shortcuts dialog"
+msgid "Close Window or Tab"
+msgstr "Терезені немесе бетті жабу"
+
+msgctxt "shortcuts dialog"
+msgid "Shortcuts"
+msgstr "Жарлықтар"
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr "Көмекті көрсету"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "Шығу"
+
+msgctxt "shortcuts dialog"
+msgid "Main Menu"
+msgstr ""
+
+msgid "File names cannot contain “/”"
+msgstr "Файл аттарында “/” болмауы тиіс"
+
+msgid "Folder names cannot contain “/”"
+msgstr "Бума аттарында “/” болмауы тиіс"
+
+msgid "A file cannot be called “.” or “..”"
+msgstr "Файл атын «.» немесе «..» деп атауға болмайды"
+
+msgid "A folder cannot be called “.” or “..”"
+msgstr "Бума атын «.» немесе «..» деп атауға болмайды"
+
+msgid "File name is too long"
+msgstr "Файл аты тым ұзын"
+
+msgid "Folder name is too long"
+msgstr "Бума аты тым ұзын"
+
+msgid "Files with “.” at the beginning of their name are hidden"
+msgstr "Аты “.” белгісінен басталатын файлдар жасырын болады"
+
+msgid "Folders with “.” at the beginning of their name are hidden"
+msgstr "Аты “.” белгісінен басталатын бумалар жасырын болады"
+
+msgid "A file with that name already exists"
+msgstr "Мұндай аты бар файл бұрыннан бар"
+
+msgid "A folder with that name already exists"
+msgstr "Мұндай аты бар бума бұрыннан бар"
+
+msgid "Oops! Something went wrong."
+msgstr "Қап! Бірнәрсе қате кетті."
+
+msgid "Unable to find “%s”. Please check the spelling and try again."
+msgstr "\"%s\" табу мүмкін емес. Жазылуды тексеріп, қайталап көріңіз."
+
+msgid "Unable to find the requested file. Please check the spelling and try again."
+msgstr "Сұралған файлды табу мүмкін емес. Жазылуды тексеріп, қайталап көріңіз."
+
+msgid "This location doesn’t appear to be a folder."
+msgstr "Бұл орналасу бума емес сияқты."
+
+msgid "Don’t have permission to access the requested location."
+msgstr "Сұралған орналасуға қатынау үшін рұқсаттар жоқ."
+
+msgid "“%s” locations are not supported."
+msgstr "\"%s\" орналасуларына қолдау жоқ."
+
+msgid "Unable to handle this kind of location."
+msgstr "Бұл тектес орналасуларды өндеу мүмкін емес."
+
+msgid "Unhandled error message: %s"
+msgstr "Өнделмеген қате хабарламасы: %s"
+
+msgctxt "Noun"
+msgid "Copy"
+msgstr "Көшірме"
+
+msgctxt "Noun"
+msgid "Copy %zu"
+msgstr "Көшірме %zu"
+
+msgid "Failed to Copy Files"
+msgstr ""
+
+msgid "Failed to Move Files"
+msgstr ""
+
+msgid "Folder Cannot Be Copied Into Itself"
+msgstr ""
+
+msgid "Folder Cannot Be Moved Into Itself"
+msgstr ""
+
+msgid "The destination folder is inside the source folder."
+msgstr "Мақсат бумасы қайнар көз бумасының ішінде орналасқан."
+
+msgid "There was an error copying the file into %s."
+msgstr "Файлды %s ішіне көшіру кезінде қате орын алды."
+
+msgid "There was an error moving the file into %s."
+msgstr "Файлды %s ішіне жылжыту кезінде қате орын алды."
+
+msgid "Failed to Delete Files"
+msgstr ""
+
+msgid "%s"
+msgstr ""
+
+msgid "The item could not be renamed."
+msgstr "Нәрсенің атын ауыстыру мүмкін емес."
+
+msgid "The name “%s” is already used in this location. Please use a different name."
+msgstr "\"%s\" атауы бұл жерде қолдануда болып тұр. Басқа атауын таңдаңыз."
+
+msgid "There is no “%s” in this location. Perhaps it was just moved or deleted?"
+msgstr "Бұл жерде \"%s\" жоқ болып тұр. Мүмкін, ол жылжытылған не өшірілген?"
+
+msgid "You do not have the permissions necessary to rename “%s”."
+msgstr "Сізде \"%s\" атауын өзгерту үшін керек рұқсаттарыңыз жоқ."
+
+msgid "The name “%s” is not valid. Please use a different name."
+msgstr "\"%s\" атауы жарамсыз. Басқа атауын таңдаңыз."
+
+msgid "The name “%s” is too long. Please use a different name."
+msgstr "\"%s\" атауы тым ұзын. Басқа атауын таңдаңыз."
+
+msgid "Could not rename “%s” because a process is using it. If it's open in another application, close it before renaming it."
+msgstr "\"%s\" атын өзгерту мүмкін емес, өйткені оны қолданып тұрған үрдіс бар болып тұр. Ол басқа қолданбада ашық болып тұрса, атын өзгерту алдында оны жабыңыз."
+
+msgid "Sorry, could not rename “%s” to “%s”: %s"
+msgstr "Кешіріңіз, \"%s\" атауын \"%s\" етіп ауыстыру мүмкін емес: %s"
+
+msgid "Failed to Create Directory “%s”"
+msgstr ""
+
+msgid "There was an error creating the directory in %s."
+msgstr "%s ішінде буманы жасау кезінде қате орын алды."
+
+msgid "Failed to Move Files to Trash"
+msgstr ""
+
+msgid "The item cannot be restored from trash"
+msgstr "Нәрсені қоқыс шелегінен қалпына келтіру мүмкін емес"
+
+msgid "Could not determine original location of “%s” "
+msgstr "\"%s\" үшін бастапқы орналасуды анықтау мүмкін емес "
+
+msgid "_Undo Copy"
+msgstr "Көшіруді бол_дырмау"
+
+msgid "_Redo Copy"
+msgstr "Көшіруді қа_йталау"
+
+msgid "_Undo Copy %d item"
+msgid_plural "_Undo Copy %d items"
+msgstr[0] "%d нәрсені көшіруді болд_ырмау"
+
+msgid "_Redo Copy %d item"
+msgid_plural "_Redo Copy %d items"
+msgstr[0] "%d нәрсені көшіруді қа_йталау"
+
+msgid "_Undo Duplicate"
+msgstr "Көшірмені жасауды болд_ырмау"
+
+msgid "_Redo Duplicate"
+msgstr "Көшірмені жасауды қа_йталау"
+
+msgid "_Undo Duplicate %d item"
+msgid_plural "_Undo Duplicate %d items"
+msgstr[0] "%d нәрсенің көшірмесін жасауды болд_ырмау"
+
+msgid "_Redo Duplicate %d item"
+msgid_plural "_Redo Duplicate %d items"
+msgstr[0] "%d нәрсенің көшірмесін жасауды қа_йталау"
+
+msgid "_Undo Move"
+msgstr "Жылжытуды бол_дырмау"
+
+msgid "_Redo Move"
+msgstr "Жы_лжытуды қайталау"
+
+msgid "_Undo Move %d item"
+msgid_plural "_Undo Move %d items"
+msgstr[0] "%d нәрсені жылжытуды болд_ырмау"
+
+msgid "_Redo Move %d item"
+msgid_plural "_Redo Move %d items"
+msgstr[0] "%d нәрсені жылжытуды қа_йталау"
+
+msgid "_Undo Rename"
+msgstr "Атын ауыстыруды болд_ырмау"
+
+msgid "_Redo Rename"
+msgstr "Атын ауыстыруды қа_йталау"
+
+msgid "_Undo Trash"
+msgstr "Қоқыс шелегіне тастауды болд_ырмау"
+
+msgid "_Redo Trash"
+msgstr "Қоқыс шелегіне тастауды қа_йталау"
+
+msgid "_Undo Create Folder"
+msgstr "Буманы жасауды б_олдырмау"
+
+msgid "_Redo Create Folder"
+msgstr "Буманы жасауды қа_йталау"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "folder;manager;explore;disk;filesystem;"
+msgstr ""
+
+msgid "New Window"
+msgstr "Жаңа терезе"
+
+msgid "Files is the file manager of the atomos Desktop. It provides a simple and integrated way of managing your files and browsing your file system."
+msgstr ""
+
+msgid "Default folder viewer"
+msgstr "Бумалардың бастапқы көрсетушісі"
+
+msgid "When a folder is visited this viewer is used."
+msgstr ""
+
+msgid "Default sort order"
+msgstr "Негізгі сұрыптау тәсілі"
+
+msgid "The default sort-order for viewed items."
+msgstr ""
+
+msgid "Reverse sort order in new windows"
+msgstr "Жаңа терезелерде кері ретпен сұрыптау"
+
+msgid "If true, files in new windows will be sorted in reverse order. I.e., if sorted by name, then instead of sorting the files from “a” to “z”, they will be sorted from “z” to “a”; if sorted by size, instead of being incrementally they will be sorted decrementally."
+msgstr "Егер бұл кілт орнатылса, жаңа терезелерде файлдар кері ретпен сұрыпталатын болады. Мысалы, егер атауы бойынша сұрыптау іске қосылған болса, онда файлдар \"а\"-дан \"я\"-ға дейін ретпен емес, \"я\"-дан \"а\"-ға дейін ретпен; ал, егер өлшемдері бойынша сұрыптау іске қосылған болса, онда файлдар кішіден үлкенге дейін ретпен емес, үлкеннен кішіге дейін ретпен сұрыпталатын болады."
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
+msgstr ""
+
+msgid "Show thumbnails"
+msgstr ""
+
+msgid "Whether an image is shown by a thumbnail of itself rather than by its type's icon. Images are decoded by a confined helper."
+msgstr ""
+
+msgid "Maximum image size for thumbnailing"
+msgstr "Үлгіні көрсету үшін суреттің максималды өлшемі"
+
+msgid "Images over this size (in megabytes) won’t be thumbnailed. The purpose of this setting is to avoid thumbnailing large images that may take a long time to load or use lots of memory."
+msgstr "Берілген өлшемнен (мегабайтпен) асатын суреттер үшін кіші көріністер жасалмайтын болады. Бұл баптаудың мақсаты - жүктеуге ұзақ уақыт алатын немесе көп жады қолданатын үлкен суреттердің кіші көріністер жасалуына жол бермеу."
+
+msgid "Show the sidebar"
+msgstr ""
+
+msgid "If set to true, the sidebar is shown in new windows."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window, kept when it closes."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window, kept when it closes."
+msgstr ""
+
+msgid "Whether the navigation window should be maximized"
+msgstr "Навигация терезесі жазық болуы тиіс пе, соны көрсетеді"
+
+msgid "Whether the navigation window should be maximized by default."
+msgstr "Навигация терезесі үнсіз келісім бойынша жазық болуы тиіс пе, соны көрсетеді."

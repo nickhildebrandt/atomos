@@ -1,0 +1,867 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-files\n"
+"PO-Revision-Date: 2026-03-11 22:45+0100\n"
+"Last-Translator: Davide Ferracin\n"
+"Language-Team: Italian\n"
+"Language: it\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "New _Window"
+msgstr "Nuova _finestra"
+
+msgid "_Undo"
+msgstr "_Annulla"
+
+msgid "_Redo"
+msgstr "_Ripeti"
+
+msgid "_List View"
+msgstr ""
+
+msgid "_Grid View"
+msgstr ""
+
+#. Translators: a menu item in a group of sorting options in a toolbar menu, with criterions such as "A-Z" or "Last Modified".
+msgctxt "menu item"
+msgid "Sort"
+msgstr "Ordina"
+
+#. This is used to sort by name in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_A-Z"
+msgstr "_A-Z"
+
+#. This is used to sort by name, in descending order in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_Z-A"
+msgstr "_Z-A"
+
+msgid "Last _Modified"
+msgstr "_Modificato ultimamente"
+
+msgid "_First Modified"
+msgstr "Modificato ini_zialmente"
+
+msgid "_Size"
+msgstr "_Dimensione"
+
+msgid "_Type"
+msgstr "_Tipo"
+
+msgid "Show _Hidden Files"
+msgstr "Mostra file _nascosti"
+
+msgid "_Open"
+msgstr "_Apri"
+
+msgid "Cu_t"
+msgstr "_Taglia"
+
+msgid "_Copy"
+msgstr "_Copia"
+
+msgid "Rena_me…"
+msgstr "Rino_mina…"
+
+msgid "Mo_ve to Trash"
+msgstr "Sposta _nel cestino"
+
+msgid "Restore From Tras_h"
+msgstr ""
+
+msgid "_Delete Permanently…"
+msgstr "Elimina _definitivamente…"
+
+msgid "_Star"
+msgstr ""
+
+msgid "Un_star"
+msgstr ""
+
+msgid "New _Folder…"
+msgstr "Nuova carte_lla…"
+
+msgid "_Paste"
+msgstr "_Incolla"
+
+msgid "Select _All"
+msgstr "_Seleziona tutto"
+
+msgid "Empty _Trash…"
+msgstr "Sv_uota cestino…"
+
+msgid "Files"
+msgstr "File"
+
+msgid "Main Menu"
+msgstr "Menù principale"
+
+msgid "Show Sidebar"
+msgstr "Mostra barra laterale"
+
+msgid "Back"
+msgstr "Indietro"
+
+msgid "Forward"
+msgstr "Avanti"
+
+msgid "New Folder"
+msgstr "Nuova cartella"
+
+msgid "List View"
+msgstr "Vista ad elenco"
+
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "_Svuota cestino…"
+
+msgid "Content View"
+msgstr "Vista contenuto"
+
+msgid "Name"
+msgstr "Nome"
+
+msgid "Size"
+msgstr "Dimensione"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "Modificato"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Milo Casagrande <milo@milo.name>\n"
+"Luca Ferretti <lferrett@gnome.org>\n"
+"Hanno collaborato:\n"
+"  * Pier Luigi Fiorini\n"
+"  * Christopher R. Gabriel\n"
+"  * i revisori del Translator Project http://www.linux.it/tp/"
+
+msgid "_Preferences"
+msgstr "Preferen_ze"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Scorciatoie da tastiera"
+
+msgid "_Help"
+msgstr "A_iuto"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "Annulla"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr "Annullato"
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "_Keep Running"
+msgstr ""
+
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "_Back"
+msgstr ""
+
+msgid "Search"
+msgstr "Cerca"
+
+msgid "View Options"
+msgstr "Opzioni vista"
+
+msgid "Access and organize files"
+msgstr "Accede ai file e li organizza"
+
+msgid "_About Files"
+msgstr "I_nformazioni su File"
+
+msgid "Show the version of the program."
+msgstr "Mostra la versione del programma."
+
+msgid "[URI…]"
+msgstr "[URI…]"
+
+msgid "Home"
+msgstr "Home"
+
+msgid "Open Personal Folder"
+msgstr "Apre la propria cartella personale"
+
+msgid "Recent"
+msgstr "Recenti"
+
+msgid "Recent Files"
+msgstr "File recenti"
+
+msgid "Starred"
+msgstr "Preferiti"
+
+msgid "Starred Files"
+msgstr "File preferiti"
+
+msgid "Trash"
+msgstr "Cestino"
+
+msgid "Open Trash"
+msgstr "Apre il cestino"
+
+msgid "Operating System"
+msgstr "Sistema operativo"
+
+msgid "_Folder Name"
+msgstr "Nome della c_artella"
+
+msgid "_Create"
+msgstr "_Crea"
+
+msgid "Rename File"
+msgstr "Rinomina file"
+
+msgid "Rename Folder"
+msgstr "Rinomina cartella"
+
+msgid "New Filename"
+msgstr "Nuovo nome del file"
+
+msgid "_Rename"
+msgstr "_Rinomina"
+
+msgid "Folder is Empty"
+msgstr "La cartella è vuota"
+
+msgid "No Results Found"
+msgstr "Nessun risultato trovato"
+
+msgid "Trash is Empty"
+msgstr "Il cestino è vuoto"
+
+msgid "No Starred Files"
+msgstr "Nessun file preferito"
+
+msgid "No Recent Files"
+msgstr "Nessun file recente"
+
+msgid "Loading…"
+msgstr "Caricamento…"
+
+msgid "Searching…"
+msgstr "Ricerca…"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” moved to trash"
+msgstr "«%s» è stato spostato nel cestino"
+
+#. Translators: %d is a number of files.
+msgid "%d file moved to trash"
+msgid_plural "%d files moved to trash"
+msgstr[0] "%d file spostato nel cestino"
+msgstr[1] "%d file spostati nel cestino"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” unstarred"
+msgstr "«%s» rimosso dai preferiti"
+
+#. Translators: %d is a number of files.
+msgid "%d file unstarred"
+msgid_plural "%d files unstarred"
+msgstr[0] "%d file rimosso dai preferiti"
+msgstr[1] "%d file rimossi dai preferiti"
+
+msgid "Undo"
+msgstr "Annulla"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Copying “%s” to “%s”"
+msgstr "Copia di «%s» su «%s»"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Copying %'d file to “%s”"
+msgid_plural "Copying %'d files to “%s”"
+msgstr[0] "Copia di %'d file su «%s»"
+msgstr[1] "Copia di %'d file su «%s»"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Moving “%s” to “%s”"
+msgstr "Spostamento di «%s» su «%s»"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Moving %'d file to “%s”"
+msgid_plural "Moving %'d files to “%s”"
+msgstr[0] "Spostamento di %'d file su «%s»"
+msgstr[1] "Spostamento di %'d file su «%s»"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Trashing “%s”"
+msgstr "Rimozione di «%s»"
+
+#. Translators: %d is a number of files.
+msgid "Trashing %'d file"
+msgid_plural "Trashing %'d files"
+msgstr[0] "Rimozione di %'d file"
+msgstr[1] "Rimozione di %'d file"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Could Not Display “%s”"
+msgstr "Impossibile visualizzare «%s»"
+
+#. Translators: %s is a type of file, such as PNG image.
+msgid "There is no app installed for “%s” files"
+msgstr "Non risulta installata alcuna applicazione per i file «%s»"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Unable to access “%s”"
+msgstr "Impossibile accedere a «%s»"
+
+msgid "Cannot paste files into Starred"
+msgstr "Impossibile incollare i file nei Preferiti"
+
+msgid "Cannot paste files into Recent"
+msgstr "Impossibile incollare i file nei Recenti"
+
+msgid "Cannot paste files into Trash"
+msgstr "Impossibile incollare i file nel cestino"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Restoring “%s”"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "Restoring %'d file"
+msgid_plural "Restoring %'d files"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "The operation could not be finished."
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Permanently Delete “%s”?"
+msgstr "Eliminare «%s» in modo permanente?"
+
+#. Translators: %d is a number of files.
+msgid "Permanently Delete %'d Selected Item?"
+msgid_plural "Permanently Delete %'d Selected Items?"
+msgstr[0] "Eliminare in modo permanente la selezione (%'d oggetto)?"
+msgstr[1] "Eliminare in modo permanente la selezione (%'d oggetti)?"
+
+msgid "Permanently deleted items can not be restored"
+msgstr "Gli oggetti eliminati in modo permanente non potranno essere ripristinati"
+
+msgid "_Delete"
+msgstr "Eli_mina"
+
+msgid "_Cancel"
+msgstr "A_nnulla"
+
+msgid "Empty Trash?"
+msgstr "Svuotare il cestino?"
+
+msgid "All items in the Trash will be permanently deleted"
+msgstr "Tutti gli oggetti nel cestino verranno eliminati in modo definitivo"
+
+msgid "Empty _Trash"
+msgstr "Sv_uota cestino"
+
+msgid "Emptying Trash"
+msgstr "Svuotamento del cestino"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Deleting “%s”"
+msgstr "Eliminazione di «%s»"
+
+#. Translators: %d is a number of files.
+msgid "Deleting %'d file"
+msgid_plural "Deleting %'d files"
+msgstr[0] "Eliminazione di %'d file"
+msgstr[1] "Eliminazione di %'d file"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr "Applicazione"
+
+msgctxt "shortcuts dialog"
+msgid "Actions"
+msgstr "Azioni"
+
+msgctxt "shortcuts dialog"
+msgid "View"
+msgstr "Visualizzazione"
+
+msgctxt "shortcuts dialog"
+msgid "Select"
+msgstr "Seleziona"
+
+msgctxt "shortcuts dialog"
+msgid "Navigation"
+msgstr "Navigazione"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "Cerca"
+
+msgctxt "shortcuts dialog"
+msgid "Windows & Tabs"
+msgstr "Finestre e schede"
+
+msgctxt "shortcuts dialog"
+msgid "Open"
+msgstr "Apre"
+
+msgctxt "shortcuts dialog"
+msgid "Open Context Menu"
+msgstr "Apre il menù contestuale"
+
+msgctxt "shortcuts dialog"
+msgid "Create Folder"
+msgstr "Crea una cartella"
+
+msgctxt "shortcuts dialog"
+msgid "Cut"
+msgstr "Taglia"
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr "Copia"
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr "Incolla"
+
+msgctxt "shortcuts dialog"
+msgid "Rename"
+msgstr "Rinomina"
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr "Annulla"
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr "Ripeti"
+
+msgctxt "shortcuts dialog"
+msgid "Move to Trash"
+msgstr "Sposta nel cestino"
+
+msgctxt "shortcuts dialog"
+msgid "List View"
+msgstr "Vista ad elenco"
+
+msgctxt "shortcuts dialog"
+msgid "Grid View"
+msgstr "Vista a griglia"
+
+msgctxt "shortcuts dialog"
+msgid "Refresh View"
+msgstr "Aggiorna la vista"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Hidden Files"
+msgstr "Mostra/Nasconde i file nascosti"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Sidebar"
+msgstr "Mostra/Nasconde la barra laterale"
+
+msgctxt "shortcuts dialog"
+msgid "Select All"
+msgstr "Seleziona tutto"
+
+msgctxt "shortcuts dialog"
+msgid "Go Back"
+msgstr "Va indietro"
+
+msgctxt "shortcuts dialog"
+msgid "Go Forward"
+msgstr "Va avanti"
+
+msgctxt "shortcuts dialog"
+msgid "Go Up"
+msgstr "Va su"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Home Folder"
+msgstr "Va alla cartella home"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Location"
+msgstr "Inserisce una posizione"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Root Location"
+msgstr "Barra della posizione alla cartella radice"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Home Location"
+msgstr "Barra della posizione alla cartella home"
+
+msgctxt "shortcuts dialog"
+msgid "Search Current Folder"
+msgstr "Cerca nella cartella attuale"
+
+msgctxt "shortcuts dialog"
+msgid "New Window"
+msgstr "Nuova finestra"
+
+msgctxt "shortcuts dialog"
+msgid "Close Window or Tab"
+msgstr "Chiude la finestra o la scheda"
+
+msgctxt "shortcuts dialog"
+msgid "Shortcuts"
+msgstr "Scorciatoie"
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr "Mostra l'aiuto"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "Esce"
+
+msgctxt "shortcuts dialog"
+msgid "Main Menu"
+msgstr ""
+
+msgid "File names cannot contain “/”"
+msgstr "I nomi dei file non possono contenere «/»"
+
+msgid "Folder names cannot contain “/”"
+msgstr "I nomi di cartelle non possono contenere il carattere «/»"
+
+msgid "A file cannot be called “.” or “..”"
+msgstr ""
+
+msgid "A folder cannot be called “.” or “..”"
+msgstr ""
+
+msgid "File name is too long"
+msgstr "Il nome del file è troppo lungo"
+
+msgid "Folder name is too long"
+msgstr "Il nome della cartella è troppo lungo"
+
+msgid "Files with “.” at the beginning of their name are hidden"
+msgstr "File il cui nome inizia con «.» sono nascosti"
+
+msgid "Folders with “.” at the beginning of their name are hidden"
+msgstr "Cartelle il cui nome inizia con «.» sono nascoste"
+
+msgid "A file with that name already exists"
+msgstr "Esiste già un file con quel nome"
+
+msgid "A folder with that name already exists"
+msgstr "Esiste già una cartella con quel nome"
+
+msgid "Oops! Something went wrong."
+msgstr "Oops! Qualcosa è andato storto."
+
+msgid "Unable to find “%s”. Please check the spelling and try again."
+msgstr "Impossibile trovare «%s». Verificare se scritto correttamente e riprovare."
+
+msgid "Unable to find the requested file. Please check the spelling and try again."
+msgstr "Impossibile trovare il file richiesto. Verificare se scritto correttamente e riprovare."
+
+msgid "This location doesn’t appear to be a folder."
+msgstr "Questa posizione non sembra essere una cartella."
+
+msgid "Don’t have permission to access the requested location."
+msgstr "Permessi non sufficienti per accedere alla posizione richiesta."
+
+msgid "“%s” locations are not supported."
+msgstr "le posizioni «%s» non sono supportate."
+
+msgid "Unable to handle this kind of location."
+msgstr "Impossibile gestire questo tipo di posizione."
+
+msgid "Unhandled error message: %s"
+msgstr "Messaggio d'errore non gestito: %s"
+
+msgctxt "Noun"
+msgid "Copy"
+msgstr "Copia"
+
+msgctxt "Noun"
+msgid "Copy %zu"
+msgstr "Copia %zu"
+
+msgid "Failed to Copy Files"
+msgstr ""
+
+msgid "Failed to Move Files"
+msgstr ""
+
+msgid "Folder Cannot Be Copied Into Itself"
+msgstr ""
+
+msgid "Folder Cannot Be Moved Into Itself"
+msgstr ""
+
+msgid "The destination folder is inside the source folder."
+msgstr "La cartella di destinazione è all'interno nella cartella sorgente."
+
+msgid "There was an error copying the file into %s."
+msgstr "Si è verificato un errore nel copiare il file all'interno di %s."
+
+msgid "There was an error moving the file into %s."
+msgstr "Si è verificato un errore nello spostare il file all'interno di «%s»."
+
+msgid "Failed to Delete Files"
+msgstr ""
+
+msgid "%s"
+msgstr ""
+
+msgid "The item could not be renamed."
+msgstr "Impossibile rinominare l'oggetto."
+
+msgid "The name “%s” is already used in this location. Please use a different name."
+msgstr "Il nome «%s» è già in uso in questa posizione. Usare un nome diverso."
+
+msgid "There is no “%s” in this location. Perhaps it was just moved or deleted?"
+msgstr "Non c'è alcun «%s» in questa posizione. Forse è stato solo spostato o eliminato?"
+
+msgid "You do not have the permissions necessary to rename “%s”."
+msgstr "Permessi non sufficienti per rinominare «%s»."
+
+msgid "The name “%s” is not valid. Please use a different name."
+msgstr "Il nome «%s» non è valido. Usare un nome diverso."
+
+msgid "The name “%s” is too long. Please use a different name."
+msgstr "Il nome «%s» non è troppo lungo. Usare un nome diverso."
+
+msgid "Could not rename “%s” because a process is using it. If it's open in another application, close it before renaming it."
+msgstr "Non è possibile rinominare «%s» perché un processo lo sta usando. Se è aperto in un'altra applicazione, chiuderla prima di rinominarlo."
+
+msgid "Sorry, could not rename “%s” to “%s”: %s"
+msgstr "Impossibile rinominare «%s» in «%s»: %s"
+
+msgid "Failed to Create Directory “%s”"
+msgstr ""
+
+msgid "There was an error creating the directory in %s."
+msgstr "Si è verificato un errore nel creare la directory in «%s»."
+
+msgid "Failed to Move Files to Trash"
+msgstr ""
+
+msgid "The item cannot be restored from trash"
+msgstr "Impossibile ripristinare l'oggetto dal cestino"
+
+msgid "Could not determine original location of “%s” "
+msgstr "Impossibile determinare la posizione originale di «%s» "
+
+msgid "_Undo Copy"
+msgstr "_Annulla copia"
+
+msgid "_Redo Copy"
+msgstr "_Ripeti copia"
+
+msgid "_Undo Copy %d item"
+msgid_plural "_Undo Copy %d items"
+msgstr[0] "_Annulla copia di %d oggetto"
+msgstr[1] "_Annulla copia di %d oggetti"
+
+msgid "_Redo Copy %d item"
+msgid_plural "_Redo Copy %d items"
+msgstr[0] "_Ripeti copia di %d oggetto"
+msgstr[1] "_Ripeti copia di %d oggetti"
+
+msgid "_Undo Duplicate"
+msgstr "_Annulla duplicazione"
+
+msgid "_Redo Duplicate"
+msgstr "_Ripeti duplicazione"
+
+msgid "_Undo Duplicate %d item"
+msgid_plural "_Undo Duplicate %d items"
+msgstr[0] "_Annulla duplicazione di %d oggetto"
+msgstr[1] "_Annulla duplicazione di %d oggetti"
+
+msgid "_Redo Duplicate %d item"
+msgid_plural "_Redo Duplicate %d items"
+msgstr[0] "_Ripeti duplicazione di %d oggetto"
+msgstr[1] "_Ripeti duplicazione di %d oggetti"
+
+msgid "_Undo Move"
+msgstr "_Annulla spostamento"
+
+msgid "_Redo Move"
+msgstr "_Ripeti spostamento"
+
+msgid "_Undo Move %d item"
+msgid_plural "_Undo Move %d items"
+msgstr[0] "_Annulla spostamento di %d oggetto"
+msgstr[1] "_Annulla spostamento di %d oggetti"
+
+msgid "_Redo Move %d item"
+msgid_plural "_Redo Move %d items"
+msgstr[0] "_Ripeti spostamento di %d oggetto"
+msgstr[1] "_Ripeti spostamento di %d oggetti"
+
+msgid "_Undo Rename"
+msgstr "_Annulla cambio nome"
+
+msgid "_Redo Rename"
+msgstr "_Ripeti cambio nome"
+
+msgid "_Undo Trash"
+msgstr "_Annulla spostamento nel cestino"
+
+msgid "_Redo Trash"
+msgstr "_Ripeti spostamento nel cestino"
+
+msgid "_Undo Create Folder"
+msgstr "_Annulla creazione cartella"
+
+msgid "_Redo Create Folder"
+msgstr "_Ripeti creazione cartella"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "folder;manager;explore;disk;filesystem;"
+msgstr ""
+
+msgid "New Window"
+msgstr "Nuova finestra"
+
+msgid "Files is the file manager of the atomos Desktop. It provides a simple and integrated way of managing your files and browsing your file system."
+msgstr ""
+
+msgid "Default folder viewer"
+msgstr "Visualizzatore cartelle predefinito"
+
+msgid "When a folder is visited this viewer is used."
+msgstr ""
+
+msgid "Default sort order"
+msgstr "Ordine di disposizione predefinito"
+
+msgid "The default sort-order for viewed items."
+msgstr ""
+
+msgid "Reverse sort order in new windows"
+msgstr "Ordine di disposizione invertito nelle nuove finestre"
+
+msgid "If true, files in new windows will be sorted in reverse order. I.e., if sorted by name, then instead of sorting the files from “a” to “z”, they will be sorted from “z” to “a”; if sorted by size, instead of being incrementally they will be sorted decrementally."
+msgstr "Se impostata a VERO, i file nelle nuove finestre sono disposti in ordine inverso. Per esempio, se si dispongono per nome, invece di ordinarli dalla \"a\" alla \"z\", vengono ordinati dalla \"z\" alla \"a\"; se disposti per dimensione, invece che in ordine crescente saranno disposti in ordine decrescente."
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
+msgstr ""
+
+msgid "Show thumbnails"
+msgstr ""
+
+msgid "Whether an image is shown by a thumbnail of itself rather than by its type's icon. Images are decoded by a confined helper."
+msgstr ""
+
+msgid "Maximum image size for thumbnailing"
+msgstr "Dimensione massima per creare miniatura di una immagine"
+
+msgid "Images over this size (in megabytes) won’t be thumbnailed. The purpose of this setting is to avoid thumbnailing large images that may take a long time to load or use lots of memory."
+msgstr "Immagini di dimensione maggiore di questa (in megabyte) non hanno alcuna miniatura. Lo scopo di questa impostazione è di evitare il processo di creazione di miniature per immagini grandi; tale processo infatti può richiedere un lungo tempo di esecuzione o un elevato uso della memoria."
+
+msgid "Show the sidebar"
+msgstr ""
+
+msgid "If set to true, the sidebar is shown in new windows."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window, kept when it closes."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window, kept when it closes."
+msgstr ""
+
+msgid "Whether the navigation window should be maximized"
+msgstr "Indica se la finestra di navigazione debba essere massimizzata o meno"
+
+msgid "Whether the navigation window should be maximized by default."
+msgstr "Indica se massimizzare in modo predefinito la finestra di navigazione."

@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 9d3e1e2c58a3a16237bb773aa716fb96089cae92d5204617bd93b0d26e77520d # shrinks to tree = [("a", File([], 420))], existing = [("a", File([], 420))]

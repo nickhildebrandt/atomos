@@ -20,6 +20,7 @@ This part has a page for each app:
 | [Clocks](clocks.md) | Shows the time in other places, rings alarms, measures time |
 | [Sound Recorder](sound-recorder.md) | Records from the microphone and plays the recordings back |
 | [Archive Manager](archive-manager.md) | Opens, makes and extracts archives such as ZIP and tar files |
+| [Files](files.md) | Shows your folders, opens files, and copies, moves and renames them |
 | [Text Editor](text-editor.md) | Edits plain text files, with highlighting for code |
 | [System Monitor](system-monitor.md) | Shows the processes, the resources in use and the file systems; ends your own processes |
 

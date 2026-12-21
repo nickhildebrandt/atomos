@@ -1,0 +1,878 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-files\n"
+"PO-Revision-Date: 2026-08-17 22:37+0300\n"
+"Last-Translator: Jiri Grönroos\n"
+"Language-Team: suomi\n"
+"Language: fi\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "New _Window"
+msgstr "_Uusi ikkuna"
+
+msgid "_Undo"
+msgstr "_Kumoa"
+
+msgid "_Redo"
+msgstr "_Tee uudelleen"
+
+msgid "_List View"
+msgstr ""
+
+msgid "_Grid View"
+msgstr ""
+
+#. Translators: a menu item in a group of sorting options in a toolbar menu, with criterions such as "A-Z" or "Last Modified".
+msgctxt "menu item"
+msgid "Sort"
+msgstr "Järjestä"
+
+#. This is used to sort by name in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_A-Z"
+msgstr "_A-Ö"
+
+#. This is used to sort by name, in descending order in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_Z-A"
+msgstr "_Ö-A"
+
+msgid "Last _Modified"
+msgstr "Viimeksi _muokattu"
+
+msgid "_First Modified"
+msgstr "_Ensin muokattu"
+
+msgid "_Size"
+msgstr "_Koko"
+
+msgid "_Type"
+msgstr "_Tyyppi"
+
+msgid "Show _Hidden Files"
+msgstr "Näytä _piilotiedostot"
+
+msgid "_Open"
+msgstr "_Avaa"
+
+msgid "Cu_t"
+msgstr "_Leikkaa"
+
+msgid "_Copy"
+msgstr "_Kopioi"
+
+msgid "Rena_me…"
+msgstr "Nime_ä uudelleen…"
+
+msgid "Mo_ve to Trash"
+msgstr "Siirrä _roskakoriin"
+
+msgid "Restore From Tras_h"
+msgstr ""
+
+msgid "_Delete Permanently…"
+msgstr "_Poista pysyvästi…"
+
+msgid "_Star"
+msgstr ""
+
+msgid "Un_star"
+msgstr ""
+
+msgid "New _Folder…"
+msgstr "Uusi _kansio…"
+
+msgid "_Paste"
+msgstr "L_iitä"
+
+msgid "Select _All"
+msgstr "Valitse _kaikki"
+
+msgid "Empty _Trash…"
+msgstr "Tyhjennä _roskakori…"
+
+msgid "Files"
+msgstr "Tiedostot"
+
+msgid "Main Menu"
+msgstr "Päävalikko"
+
+msgid "Show Sidebar"
+msgstr "Näytä sivupaneeli"
+
+msgid "Back"
+msgstr "Takaisin"
+
+msgid "Forward"
+msgstr "Eteenpäin"
+
+msgid "New Folder"
+msgstr "Uusi kansio"
+
+msgid "List View"
+msgstr "Luettelonäkymä"
+
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "Tyhjennä _roskakori…"
+
+msgid "Content View"
+msgstr "Sisältönäkymä"
+
+msgid "Name"
+msgstr "Nimi"
+
+msgid "Size"
+msgstr "Koko"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "Muokattu"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Jiri Grönroos, 2011-2026\n"
+"Ville-Pekka Vainio, 2011, 2013\n"
+"Ilkka Tuohela, 2005-2009\n"
+"Timo Jyrinki, 2008\n"
+"Pauli Virtanen, 2000-2005\n"
+"\n"
+"https://l10n.gnome.org/teams/fi/\n"
+"\n"
+"Launchpad Contributions:\n"
+"  Christian Hellberg https://launchpad.net/~christian-hellberg\n"
+"  Ilkka Tuohela https://launchpad.net/~hile-hut\n"
+"  Jiri Grönroos https://launchpad.net/~jiri-gronroos\n"
+"  Jussi Aalto https://launchpad.net/~jtaalto\n"
+"  Lazy https://launchpad.net/~ubuntu-bugs-oittaa\n"
+"  Timo Jyrinki https://launchpad.net/~timo-jyrinki\n"
+"  Tomi Juntunen https://launchpad.net/~tojuntu\n"
+"  Tommi Saira https://launchpad.net/~tommisaira"
+
+msgid "_Preferences"
+msgstr "_Asetukset"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Pikanäppäimet"
+
+msgid "_Help"
+msgstr "O_hje"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "Peru"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr "Peruttu"
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "_Keep Running"
+msgstr ""
+
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "_Back"
+msgstr ""
+
+msgid "Search"
+msgstr "Etsi"
+
+msgid "View Options"
+msgstr "Näkymävalinnat"
+
+msgid "Access and organize files"
+msgstr "Käsittele ja järjestä tiedostoja"
+
+msgid "_About Files"
+msgstr "_Tietoja - Tiedostot"
+
+msgid "Show the version of the program."
+msgstr "Näytä ohjelman versio."
+
+msgid "[URI…]"
+msgstr "[URI…]"
+
+msgid "Home"
+msgstr "Koti"
+
+msgid "Open Personal Folder"
+msgstr "Avaa henkilökohtainen kansio"
+
+msgid "Recent"
+msgstr "Viimeisimmät"
+
+msgid "Recent Files"
+msgstr "Viimeisimmät tiedostot"
+
+msgid "Starred"
+msgstr "Tähdellä merkitty"
+
+msgid "Starred Files"
+msgstr "Tähdellä merkityt tiedostot"
+
+msgid "Trash"
+msgstr "Roskakori"
+
+msgid "Open Trash"
+msgstr "Avaa roskakori"
+
+msgid "Operating System"
+msgstr "Käyttöjärjestelmä"
+
+msgid "_Folder Name"
+msgstr "_Kansion nimi"
+
+msgid "_Create"
+msgstr "_Luo"
+
+msgid "Rename File"
+msgstr "Nimeä tiedosto uudelleen"
+
+msgid "Rename Folder"
+msgstr "Nimeä kansio uudelleen"
+
+msgid "New Filename"
+msgstr "Uusi tiedostonimi"
+
+msgid "_Rename"
+msgstr "_Nimeä uudelleen"
+
+msgid "Folder is Empty"
+msgstr "Kansio on tyhjä"
+
+msgid "No Results Found"
+msgstr "Tuloksia ei löytynyt"
+
+msgid "Trash is Empty"
+msgstr "Roskakori on tyhjä"
+
+msgid "No Starred Files"
+msgstr "Ei tähdellä merkittyjä tiedostoja"
+
+msgid "No Recent Files"
+msgstr "Ei viimeisimpiä tiedostoja"
+
+msgid "Loading…"
+msgstr "Ladataan…"
+
+msgid "Searching…"
+msgstr "Etsitään…"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” moved to trash"
+msgstr "“%s” siirretty roskakoriin"
+
+#. Translators: %d is a number of files.
+msgid "%d file moved to trash"
+msgid_plural "%d files moved to trash"
+msgstr[0] "%d tiedosto siirretty roskakoriin"
+msgstr[1] "%d tiedostoa siirretty roskakoriin"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” unstarred"
+msgstr "Poistettu tähti kohteelta ”%s”"
+
+#. Translators: %d is a number of files.
+msgid "%d file unstarred"
+msgid_plural "%d files unstarred"
+msgstr[0] "%d tiedostolta poistettu tähti"
+msgstr[1] "%d tiedostolta poistettu tähti"
+
+msgid "Undo"
+msgstr "Kumoa"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Copying “%s” to “%s”"
+msgstr "Kopioidaan “%s” sijaintiin “%s”"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Copying %'d file to “%s”"
+msgid_plural "Copying %'d files to “%s”"
+msgstr[0] "Kopioidaan %'d tiedosto sijaintiin “%s”"
+msgstr[1] "Kopioidaan %'d tiedostoa sijaintiin “%s”"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Moving “%s” to “%s”"
+msgstr "Siirretään “%s” sijaintiin “%s”"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Moving %'d file to “%s”"
+msgid_plural "Moving %'d files to “%s”"
+msgstr[0] "Siirretään %'d tiedosto sijaintiin “%s”"
+msgstr[1] "Siirretään %'d tiedostoa sijaintiin “%s”"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Trashing “%s”"
+msgstr "Viedään roskakoriin “%s”"
+
+#. Translators: %d is a number of files.
+msgid "Trashing %'d file"
+msgid_plural "Trashing %'d files"
+msgstr[0] "Viedään roskakoriin %'d tiedosto"
+msgstr[1] "Viedään roskakoriin %'d tiedostoa"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Could Not Display “%s”"
+msgstr "Ei voitu näyttää “%s”"
+
+#. Translators: %s is a type of file, such as PNG image.
+msgid "There is no app installed for “%s” files"
+msgstr "Tyyppiä “%s” oleville tiedostoille ei ole asennettu sopivaa sovellusta"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Unable to access “%s”"
+msgstr "Kohteen \"%s\" käsittely ei onnistu"
+
+msgid "Cannot paste files into Starred"
+msgstr "Tiedostoja ei voi liittää tähdellä merkittyihin"
+
+msgid "Cannot paste files into Recent"
+msgstr "Tiedostoja ei voi liittää viimeaikaisiin tiedostoihin"
+
+msgid "Cannot paste files into Trash"
+msgstr "Tiedostoja ei voi liittää roskakoriin"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Restoring “%s”"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "Restoring %'d file"
+msgid_plural "Restoring %'d files"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "The operation could not be finished."
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Permanently Delete “%s”?"
+msgstr "Poistetaanko “%s” pysyvästi?"
+
+#. Translators: %d is a number of files.
+msgid "Permanently Delete %'d Selected Item?"
+msgid_plural "Permanently Delete %'d Selected Items?"
+msgstr[0] "Haluatko poistaa %'d kohteen pysyvästi?"
+msgstr[1] "Haluatko poistaa %'d kohdetta pysyvästi?"
+
+msgid "Permanently deleted items can not be restored"
+msgstr "Pysyvästi poistettuja kohteita ei voi palauttaa"
+
+msgid "_Delete"
+msgstr "P_oista"
+
+msgid "_Cancel"
+msgstr "_Peru"
+
+msgid "Empty Trash?"
+msgstr "Tyhjennetäänkö roskakori?"
+
+msgid "All items in the Trash will be permanently deleted"
+msgstr "Kaikki roskakorin kohteet poistetaan pysyvästi"
+
+msgid "Empty _Trash"
+msgstr "Tyhjennä _roskakori"
+
+msgid "Emptying Trash"
+msgstr "Tyhjennetään roskakoria"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Deleting “%s”"
+msgstr "Poistetaan “%s”"
+
+#. Translators: %d is a number of files.
+msgid "Deleting %'d file"
+msgid_plural "Deleting %'d files"
+msgstr[0] "Poistetaan %'d tiedosto"
+msgstr[1] "Poistetaan %'d tiedostoa"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr "Sovellus"
+
+msgctxt "shortcuts dialog"
+msgid "Actions"
+msgstr "Toiminnot"
+
+msgctxt "shortcuts dialog"
+msgid "View"
+msgstr "Näkymä"
+
+msgctxt "shortcuts dialog"
+msgid "Select"
+msgstr "Valinta"
+
+msgctxt "shortcuts dialog"
+msgid "Navigation"
+msgstr "Liikkuminen"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "Haku"
+
+msgctxt "shortcuts dialog"
+msgid "Windows & Tabs"
+msgstr "Ikkunat ja välilehdet"
+
+msgctxt "shortcuts dialog"
+msgid "Open"
+msgstr "Avaa"
+
+msgctxt "shortcuts dialog"
+msgid "Open Context Menu"
+msgstr "Avaa kontekstivalikko"
+
+msgctxt "shortcuts dialog"
+msgid "Create Folder"
+msgstr "Luo kansio"
+
+msgctxt "shortcuts dialog"
+msgid "Cut"
+msgstr "Leikkaa"
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr "Kopioi"
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr "Liitä"
+
+msgctxt "shortcuts dialog"
+msgid "Rename"
+msgstr "Nimeä uudelleen"
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr "Kumoa"
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr "Tee uudelleen"
+
+msgctxt "shortcuts dialog"
+msgid "Move to Trash"
+msgstr "Siirrä roskakoriin"
+
+msgctxt "shortcuts dialog"
+msgid "List View"
+msgstr "Luettelonäkymä"
+
+msgctxt "shortcuts dialog"
+msgid "Grid View"
+msgstr "Ruudukkonäkymä"
+
+msgctxt "shortcuts dialog"
+msgid "Refresh View"
+msgstr "Päivitä näkymä"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Hidden Files"
+msgstr "Näytä/piilota piilotiedostot"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Sidebar"
+msgstr "Näytä/piilota sivupaneeli"
+
+msgctxt "shortcuts dialog"
+msgid "Select All"
+msgstr "Valitse kaikki"
+
+msgctxt "shortcuts dialog"
+msgid "Go Back"
+msgstr "Siirry taaksepäin"
+
+msgctxt "shortcuts dialog"
+msgid "Go Forward"
+msgstr "Siirry eteenpäin"
+
+msgctxt "shortcuts dialog"
+msgid "Go Up"
+msgstr "Siirry ylöspäin"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Home Folder"
+msgstr "Siirry kotikansioon"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Location"
+msgstr "Kirjoita sijainti"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Root Location"
+msgstr "Sijaintipalkki juurisijainnilla"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Home Location"
+msgstr "Sijaintipalkki kotisijainnilla"
+
+msgctxt "shortcuts dialog"
+msgid "Search Current Folder"
+msgstr "Etsi nykyisestä kansiosta"
+
+msgctxt "shortcuts dialog"
+msgid "New Window"
+msgstr "Uusi ikkuna"
+
+msgctxt "shortcuts dialog"
+msgid "Close Window or Tab"
+msgstr "Sulje ikkuna tai välilehti"
+
+msgctxt "shortcuts dialog"
+msgid "Shortcuts"
+msgstr "Pikanäppäimet"
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr "Näytä ohje"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "Lopeta"
+
+msgctxt "shortcuts dialog"
+msgid "Main Menu"
+msgstr ""
+
+msgid "File names cannot contain “/”"
+msgstr "Tiedoston nimi ei voi sisältää merkkiä “/”"
+
+msgid "Folder names cannot contain “/”"
+msgstr "Kansion nimi ei voi sisältää merkkiä “/”"
+
+msgid "A file cannot be called “.” or “..”"
+msgstr "Tiedoston nimi ei voi olla “.” tai “..”"
+
+msgid "A folder cannot be called “.” or “..”"
+msgstr "Kansion nimi ei voi olla “.” tai “..”"
+
+msgid "File name is too long"
+msgstr "Tiedoston nimi on liian pitkä"
+
+msgid "Folder name is too long"
+msgstr "Kansion nimi on liian pitkä"
+
+msgid "Files with “.” at the beginning of their name are hidden"
+msgstr "Tiedostot, joiden nimi alkaa merkillä “.”, ovat piilotettuja"
+
+msgid "Folders with “.” at the beginning of their name are hidden"
+msgstr "Kansiot, joiden nimi alkaa merkillä “.”, ovat piilotettuja"
+
+msgid "A file with that name already exists"
+msgstr "Tiedosto samalla nimellä on jo olemassa"
+
+msgid "A folder with that name already exists"
+msgstr "Kansio samalla nimellä on jo olemassa"
+
+msgid "Oops! Something went wrong."
+msgstr "Hups, jokin meni pieleen."
+
+msgid "Unable to find “%s”. Please check the spelling and try again."
+msgstr "Kohdetta “%s” ei löydy. Tarkista oikeinkirjoitus ja yritä uudelleen."
+
+msgid "Unable to find the requested file. Please check the spelling and try again."
+msgstr "Määritellyn tiedoston paikannus epäonnistui. Tarkista oikeinkirjoitus ja yritä uudelleen."
+
+msgid "This location doesn’t appear to be a folder."
+msgstr "Tämä sijainti ei vaikuta olevan kansio."
+
+msgid "Don’t have permission to access the requested location."
+msgstr "Käyttöoikeutesi eivät riitä pyydetyn sijainnin käyttämiseen."
+
+msgid "“%s” locations are not supported."
+msgstr "\"%s\"-sijainnit eivät ole tuettuja."
+
+msgid "Unable to handle this kind of location."
+msgstr "Tämän tyyppisiä sijainteja ei voi käsitellä."
+
+msgid "Unhandled error message: %s"
+msgstr "Käsittelemätön virheviesti: %s"
+
+msgctxt "Noun"
+msgid "Copy"
+msgstr "Kopio"
+
+msgctxt "Noun"
+msgid "Copy %zu"
+msgstr "Kopio %zu"
+
+msgid "Failed to Copy Files"
+msgstr ""
+
+msgid "Failed to Move Files"
+msgstr ""
+
+msgid "Folder Cannot Be Copied Into Itself"
+msgstr ""
+
+msgid "Folder Cannot Be Moved Into Itself"
+msgstr ""
+
+msgid "The destination folder is inside the source folder."
+msgstr "Kohdekansio on lähdekansion sisällä."
+
+msgid "There was an error copying the file into %s."
+msgstr "Virhe kopioitaessa tiedostoa sijaintiin %s."
+
+msgid "There was an error moving the file into %s."
+msgstr "Tapahtui virhe siirrettäessä tiedostoa sijaintiin %s."
+
+msgid "Failed to Delete Files"
+msgstr ""
+
+msgid "%s"
+msgstr ""
+
+msgid "The item could not be renamed."
+msgstr "Kohteen uudelleennimeäminen ei onnistunut."
+
+msgid "The name “%s” is already used in this location. Please use a different name."
+msgstr "Nimi ”%s” on jo käytössä tässä kansiossa. Käytä toista nimeä."
+
+msgid "There is no “%s” in this location. Perhaps it was just moved or deleted?"
+msgstr "“%s” ei ole tässä sijainnissa. Kenties se siirrettiin tai poistettiin juuri."
+
+msgid "You do not have the permissions necessary to rename “%s”."
+msgstr "Sinulla ei ole kohteen ”%s” nimen muuttamiseen tarvittavia oikeuksia."
+
+msgid "The name “%s” is not valid. Please use a different name."
+msgstr "Nimi ”%s” on virheellinen. Käytä toista nimeä."
+
+msgid "The name “%s” is too long. Please use a different name."
+msgstr "Nimi ”%s” on liian pitkä. Käytä toista nimeä."
+
+msgid "Could not rename “%s” because a process is using it. If it's open in another application, close it before renaming it."
+msgstr "Tiedostoa “%s” ei voitu nimetä uudelleen, koska prosessi käyttää sitä. Jos se on avoinna toisessa sovelluksessa, sulje tiedosto, ennen kuin nimeät sen uudelleen."
+
+msgid "Sorry, could not rename “%s” to “%s”: %s"
+msgstr "Kohdetta ”%s” ei voitu nimetä muotoon ”%s”: %s"
+
+msgid "Failed to Create Directory “%s”"
+msgstr ""
+
+msgid "There was an error creating the directory in %s."
+msgstr "Virhe luotaessa kansiota sijainnissa %s."
+
+msgid "Failed to Move Files to Trash"
+msgstr ""
+
+msgid "The item cannot be restored from trash"
+msgstr "Kohdetta ei voi palauttaa roskakorista"
+
+msgid "Could not determine original location of “%s” "
+msgstr "Kohteen ”%s” alkuperäistä sijaintia ei voitu selvittää "
+
+msgid "_Undo Copy"
+msgstr "_Kumoa kopiointi"
+
+msgid "_Redo Copy"
+msgstr "_Tee uudelleen kopiointi"
+
+msgid "_Undo Copy %d item"
+msgid_plural "_Undo Copy %d items"
+msgstr[0] "_Kumoa %d kohteen kopiointi"
+msgstr[1] "_Kumoa %d kohteen kopiointi"
+
+msgid "_Redo Copy %d item"
+msgid_plural "_Redo Copy %d items"
+msgstr[0] "_Tee uudelleen %d kohteen kopiointi"
+msgstr[1] "_Tee uudelleen %d kohteen kopiointi"
+
+msgid "_Undo Duplicate"
+msgstr "_Kumoa kahdennus"
+
+msgid "_Redo Duplicate"
+msgstr "_Tee uudelleen kahdennus"
+
+msgid "_Undo Duplicate %d item"
+msgid_plural "_Undo Duplicate %d items"
+msgstr[0] "_Kumoa %d kohteen kahdennus"
+msgstr[1] "_Kumoa %d kohteen kahdennus"
+
+msgid "_Redo Duplicate %d item"
+msgid_plural "_Redo Duplicate %d items"
+msgstr[0] "_Tee uudelleen%d kohteen kahdennus"
+msgstr[1] "_Tee uudelleen%d kohteen kahdennus"
+
+msgid "_Undo Move"
+msgstr "_Kumoa siirto"
+
+msgid "_Redo Move"
+msgstr "_Tee uudelleen siirto"
+
+msgid "_Undo Move %d item"
+msgid_plural "_Undo Move %d items"
+msgstr[0] "_Kumoa %d kohteen siirto"
+msgstr[1] "_Kumoa %d kohteen siirto"
+
+msgid "_Redo Move %d item"
+msgid_plural "_Redo Move %d items"
+msgstr[0] "_Tee uudelleen %d kohteen siirto"
+msgstr[1] "_Tee uudelleen %d kohteen siirto"
+
+msgid "_Undo Rename"
+msgstr "_Kumoa nimenmuutos"
+
+msgid "_Redo Rename"
+msgstr "_Tee uudelleen nimenmuutos"
+
+msgid "_Undo Trash"
+msgstr "_Kumoa roskakoriin siirto"
+
+msgid "_Redo Trash"
+msgstr "_Siirrä uudelleen roskakoriin"
+
+msgid "_Undo Create Folder"
+msgstr "_Kumoa uuden kansion luonti"
+
+msgid "_Redo Create Folder"
+msgstr "_Tee uudelleen uuden kansion luonti"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "folder;manager;explore;disk;filesystem;"
+msgstr ""
+
+msgid "New Window"
+msgstr "Uusi ikkuna"
+
+msgid "Files is the file manager of the atomos Desktop. It provides a simple and integrated way of managing your files and browsing your file system."
+msgstr ""
+
+msgid "Default folder viewer"
+msgstr "Oletusarvoinen kansion näkymä"
+
+msgid "When a folder is visited this viewer is used."
+msgstr ""
+
+msgid "Default sort order"
+msgstr "Oletusarvoinen järjestys"
+
+msgid "The default sort-order for viewed items."
+msgstr ""
+
+msgid "Reverse sort order in new windows"
+msgstr "Käänteinen järjestys uusissa ikkunoissa"
+
+msgid "If true, files in new windows will be sorted in reverse order. I.e., if sorted by name, then instead of sorting the files from “a” to “z”, they will be sorted from “z” to “a”; if sorted by size, instead of being incrementally they will be sorted decrementally."
+msgstr ""
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
+msgstr ""
+
+msgid "Show thumbnails"
+msgstr ""
+
+msgid "Whether an image is shown by a thumbnail of itself rather than by its type's icon. Images are decoded by a confined helper."
+msgstr ""
+
+msgid "Maximum image size for thumbnailing"
+msgstr "Suurin koko kuville, joista tehdään pienoiskuvia"
+
+msgid "Images over this size (in megabytes) won’t be thumbnailed. The purpose of this setting is to avoid thumbnailing large images that may take a long time to load or use lots of memory."
+msgstr "Tätä suuremmista (megatavuina) kuvista ei synny pienoiskuvia. Tämän asetuksen tarkoituksena on estää pienoiskuvien teko suurista kuvista, mikä voi kestää kauan tai viedä paljon muistia."
+
+msgid "Show the sidebar"
+msgstr ""
+
+msgid "If set to true, the sidebar is shown in new windows."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window, kept when it closes."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window, kept when it closes."
+msgstr ""
+
+msgid "Whether the navigation window should be maximized"
+msgstr "Suurennetaanko selausikkuna"
+
+msgid "Whether the navigation window should be maximized by default."
+msgstr "Suurennetaanko selausikkuna oletusarvoisesti."

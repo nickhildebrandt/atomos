@@ -1,0 +1,867 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-files\n"
+"PO-Revision-Date: 2026-08-16 11:18+0900\n"
+"Last-Translator: 小山田 純\n"
+"Language-Team: Japanese\n"
+"Language: ja\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "New _Window"
+msgstr "新しいウィンドウ(_W)"
+
+msgid "_Undo"
+msgstr "元に戻す(_U)"
+
+msgid "_Redo"
+msgstr "やり直す(_R)"
+
+msgid "_List View"
+msgstr ""
+
+msgid "_Grid View"
+msgstr ""
+
+#. Translators: a menu item in a group of sorting options in a toolbar menu, with criterions such as "A-Z" or "Last Modified".
+msgctxt "menu item"
+msgid "Sort"
+msgstr "並べ替え"
+
+#. This is used to sort by name in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_A-Z"
+msgstr "A-Z(_A)"
+
+#. This is used to sort by name, in descending order in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_Z-A"
+msgstr "Z-A(_Z)"
+
+msgid "Last _Modified"
+msgstr "更新日時が新しい順(_M)"
+
+msgid "_First Modified"
+msgstr "更新日時が古い順(_F)"
+
+msgid "_Size"
+msgstr "サイズ(_S)"
+
+msgid "_Type"
+msgstr "種類(_T)"
+
+msgid "Show _Hidden Files"
+msgstr "隠しファイルを表示(_H)"
+
+msgid "_Open"
+msgstr "開く(_O)"
+
+msgid "Cu_t"
+msgstr "切り取り(_T)"
+
+msgid "_Copy"
+msgstr "コピー(_C)"
+
+msgid "Rena_me…"
+msgstr "名前を変更(_M)…"
+
+msgid "Mo_ve to Trash"
+msgstr "ゴミ箱へ移動する(_V)"
+
+msgid "Restore From Tras_h"
+msgstr ""
+
+msgid "_Delete Permanently…"
+msgstr "完全に削除(_D)…"
+
+msgid "_Star"
+msgstr ""
+
+msgid "Un_star"
+msgstr ""
+
+msgid "New _Folder…"
+msgstr "新しいフォルダー(_F)…"
+
+msgid "_Paste"
+msgstr "貼り付け(_P)"
+
+msgid "Select _All"
+msgstr "すべて選択(_A)"
+
+msgid "Empty _Trash…"
+msgstr "ゴミ箱を空にする(_T)…"
+
+msgid "Files"
+msgstr "ファイル"
+
+msgid "Main Menu"
+msgstr "メインメニュー"
+
+msgid "Show Sidebar"
+msgstr "サイドバーを表示"
+
+msgid "Back"
+msgstr "戻る"
+
+msgid "Forward"
+msgstr "進む"
+
+msgid "New Folder"
+msgstr "新しいフォルダー"
+
+msgid "List View"
+msgstr "一覧表示"
+
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "ゴミ箱を空にする(_E)…"
+
+msgid "Content View"
+msgstr "内容表示"
+
+msgid "Name"
+msgstr "名前"
+
+msgid "Size"
+msgstr "サイズ"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "更新日時"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"相花 毅 <takeshi.aihana@gmail.com>\n"
+"草野 貴之 <https://bsky.app/profile/tkusano.jp>\n"
+"佐藤 暁 <ss@gnome.gr.jp>\n"
+"日本語翻訳チーム <https://l10n.gnome.org/teams/ja/>\n"
+"バルガス・ペニエル <tsuneake.kaemitsu@gmail.com>\n"
+"松澤 二郎 <jmatsuzawa@gnome.org>\n"
+"やまねひでき <henrich@debian.or.jp>\n"
+"Akira TAGOH <tagoh@gnome.gr.jp>\n"
+"Akira Tanaka <root.167d36d4acb91@gmail.com>\n"
+"Hajime Taira <htaira@redhat.com>\n"
+"James Hashida <khashida@redhat.com>\n"
+"KAMAGASAKO Masatoshi <emerald@gnome.gr.jp>\n"
+"Kiyotaka Nishibori <ml.nishibori.kiyotaka@gmail.com>\n"
+"Satoru Sato <ss@gnome.gr.jp>\n"
+"Shushi Kurose <md81bird@hitaki.net>\n"
+"sicklylife <translation@sicklylife.jp>\n"
+"sujiniku <sujinikusityuu@gmail.com>\n"
+"Takuo Kitame <kitame@debian.org>\n"
+"Yuki Okushi <huyuumi.dev@gmail.com>\n"
+"Yukihiro Nakai <nakai@gnome.gr.jp>\n"
+"小山田 純 <oyamadajun@outlook.jp>\n"
+"Vyasdev <vyasdev217@gmail.com>\n"
+"Seiji Iizuka <seiji@iizuka.dev>\n"
+"Makoto Sakaguchi <ycco34vx@gmail.com>"
+
+msgid "_Preferences"
+msgstr "設定(_P)"
+
+msgid "_Keyboard Shortcuts"
+msgstr "キーボードショートカット(_K)"
+
+msgid "_Help"
+msgstr "ヘルプ(_H)"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "キャンセル"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr "キャンセルしました"
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] ""
+
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] ""
+
+msgid "_Keep Running"
+msgstr ""
+
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] ""
+
+msgid "_Back"
+msgstr ""
+
+msgid "Search"
+msgstr "検索"
+
+msgid "View Options"
+msgstr "表示オプション"
+
+msgid "Access and organize files"
+msgstr "ファイルにアクセスして整理"
+
+msgid "_About Files"
+msgstr "“ファイル”について(_A)"
+
+msgid "Show the version of the program."
+msgstr "プログラムのバージョンを表示する。"
+
+msgid "[URI…]"
+msgstr "[URI…]"
+
+msgid "Home"
+msgstr "ホーム"
+
+msgid "Open Personal Folder"
+msgstr "個人フォルダーを開く"
+
+msgid "Recent"
+msgstr "最近"
+
+msgid "Recent Files"
+msgstr "最近使ったファイル"
+
+msgid "Starred"
+msgstr "お気に入り"
+
+msgid "Starred Files"
+msgstr "お気に入りのファイル"
+
+msgid "Trash"
+msgstr "ゴミ箱"
+
+msgid "Open Trash"
+msgstr "ゴミ箱を開く"
+
+msgid "Operating System"
+msgstr "オペレーティングシステム"
+
+msgid "_Folder Name"
+msgstr "フォルダー名(_F)"
+
+msgid "_Create"
+msgstr "作成(_C)"
+
+msgid "Rename File"
+msgstr "ファイル名を変更します"
+
+msgid "Rename Folder"
+msgstr "フォルダー名を変更"
+
+msgid "New Filename"
+msgstr "新しいファイル名"
+
+msgid "_Rename"
+msgstr "名前を変更(_R)"
+
+msgid "Folder is Empty"
+msgstr "フォルダーが空です"
+
+msgid "No Results Found"
+msgstr "見つかりませんでした"
+
+msgid "Trash is Empty"
+msgstr "ゴミ箱が空です"
+
+msgid "No Starred Files"
+msgstr "お気に入りのファイルはありません"
+
+msgid "No Recent Files"
+msgstr "最近使ったファイルはありません"
+
+msgid "Loading…"
+msgstr "読み込み中…"
+
+msgid "Searching…"
+msgstr "検索中…"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” moved to trash"
+msgstr "“%s” をゴミ箱へ移動しました"
+
+#. Translators: %d is a number of files.
+msgid "%d file moved to trash"
+msgid_plural "%d files moved to trash"
+msgstr[0] "%d 個のファイルをゴミ箱へ移動しました"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” unstarred"
+msgstr "“%s” をお気に入りから外しました"
+
+#. Translators: %d is a number of files.
+msgid "%d file unstarred"
+msgid_plural "%d files unstarred"
+msgstr[0] "%d 個のファイルをお気に入りから外しました"
+
+msgid "Undo"
+msgstr "元に戻す"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Copying “%s” to “%s”"
+msgstr "“%s” から “%s” にコピー中"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Copying %'d file to “%s”"
+msgid_plural "Copying %'d files to “%s”"
+msgstr[0] "%'d 個のファイルを “%s” にコピー中"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Moving “%s” to “%s”"
+msgstr "“%s” から “%s” へ移動中"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Moving %'d file to “%s”"
+msgid_plural "Moving %'d files to “%s”"
+msgstr[0] "%'d 個のファイルを “%s” へ移動中"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Trashing “%s”"
+msgstr "“%s” をゴミ箱へ移動中"
+
+#. Translators: %d is a number of files.
+msgid "Trashing %'d file"
+msgid_plural "Trashing %'d files"
+msgstr[0] "%'d 個のファイルをゴミ箱へ移動中"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Could Not Display “%s”"
+msgstr "“%s” を表示できませんでした"
+
+#. Translators: %s is a type of file, such as PNG image.
+msgid "There is no app installed for “%s” files"
+msgstr "“%s” ファイルを扱えるアプリはインストールされていません"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Unable to access “%s”"
+msgstr "“%s” にアクセスできません"
+
+msgid "Cannot paste files into Starred"
+msgstr "ファイルをお気に入りへ貼り付けできません"
+
+msgid "Cannot paste files into Recent"
+msgstr "ファイルを最近使ったファイルへ貼り付けできません"
+
+msgid "Cannot paste files into Trash"
+msgstr "ファイルをゴミ箱へ貼り付けできません"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Restoring “%s”"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "Restoring %'d file"
+msgid_plural "Restoring %'d files"
+msgstr[0] ""
+
+msgid "The operation could not be finished."
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Permanently Delete “%s”?"
+msgstr "“%s” を完全に削除しますか?"
+
+#. Translators: %d is a number of files.
+msgid "Permanently Delete %'d Selected Item?"
+msgid_plural "Permanently Delete %'d Selected Items?"
+msgstr[0] "選択した %'d 個のアイテムを完全に削除しますか?"
+
+msgid "Permanently deleted items can not be restored"
+msgstr "完全に削除されたアイテムは復元できません"
+
+msgid "_Delete"
+msgstr "削除(_D)"
+
+msgid "_Cancel"
+msgstr "キャンセル(_C)"
+
+msgid "Empty Trash?"
+msgstr "ゴミ箱を空にしますか?"
+
+msgid "All items in the Trash will be permanently deleted"
+msgstr "ゴミ箱内のすべてのアイテムが完全に削除されます"
+
+msgid "Empty _Trash"
+msgstr "ゴミ箱を空にする(_T)"
+
+msgid "Emptying Trash"
+msgstr "ゴミ箱を空にしています"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Deleting “%s”"
+msgstr "“%s” を削除中"
+
+#. Translators: %d is a number of files.
+msgid "Deleting %'d file"
+msgid_plural "Deleting %'d files"
+msgstr[0] "%'d 個のファイルを削除中"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr "アプリ"
+
+msgctxt "shortcuts dialog"
+msgid "Actions"
+msgstr "操作"
+
+msgctxt "shortcuts dialog"
+msgid "View"
+msgstr "表示"
+
+msgctxt "shortcuts dialog"
+msgid "Select"
+msgstr "選択"
+
+msgctxt "shortcuts dialog"
+msgid "Navigation"
+msgstr "移動"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "検索"
+
+msgctxt "shortcuts dialog"
+msgid "Windows & Tabs"
+msgstr "ウィンドウ&タブ"
+
+msgctxt "shortcuts dialog"
+msgid "Open"
+msgstr "開く"
+
+msgctxt "shortcuts dialog"
+msgid "Open Context Menu"
+msgstr "コンテキストメニューを開く"
+
+msgctxt "shortcuts dialog"
+msgid "Create Folder"
+msgstr "フォルダーを作成する"
+
+msgctxt "shortcuts dialog"
+msgid "Cut"
+msgstr "切り取り"
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr "コピー"
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr "貼り付け"
+
+msgctxt "shortcuts dialog"
+msgid "Rename"
+msgstr "名前を変更する"
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr "元に戻す"
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr "やり直し"
+
+msgctxt "shortcuts dialog"
+msgid "Move to Trash"
+msgstr "ゴミ箱へ移動する"
+
+msgctxt "shortcuts dialog"
+msgid "List View"
+msgstr "一覧表示"
+
+msgctxt "shortcuts dialog"
+msgid "Grid View"
+msgstr "グリッド表示"
+
+msgctxt "shortcuts dialog"
+msgid "Refresh View"
+msgstr "表示を更新する"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Hidden Files"
+msgstr "隠しファイルの表示/非表示を切り替える"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Sidebar"
+msgstr "サイドバーの表示/非表示を切り替える"
+
+msgctxt "shortcuts dialog"
+msgid "Select All"
+msgstr "すべて選択する"
+
+msgctxt "shortcuts dialog"
+msgid "Go Back"
+msgstr "戻る"
+
+msgctxt "shortcuts dialog"
+msgid "Go Forward"
+msgstr "進む"
+
+msgctxt "shortcuts dialog"
+msgid "Go Up"
+msgstr "上へ"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Home Folder"
+msgstr "ホームフォルダーへ移動する"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Location"
+msgstr "場所を入力する"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Root Location"
+msgstr "ロケーションバーにルートの場所を入力する"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Home Location"
+msgstr "ロケーションバーにホームの場所を入力する"
+
+msgctxt "shortcuts dialog"
+msgid "Search Current Folder"
+msgstr "現在のフォルダーを検索"
+
+msgctxt "shortcuts dialog"
+msgid "New Window"
+msgstr "新しいウィンドウ"
+
+msgctxt "shortcuts dialog"
+msgid "Close Window or Tab"
+msgstr "ウィンドウもしくはタブを閉じる"
+
+msgctxt "shortcuts dialog"
+msgid "Shortcuts"
+msgstr "ショートカット一覧を表示する"
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr "ヘルプを表示する"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "終了する"
+
+msgctxt "shortcuts dialog"
+msgid "Main Menu"
+msgstr ""
+
+msgid "File names cannot contain “/”"
+msgstr "“/” はファイル名に含められません"
+
+msgid "Folder names cannot contain “/”"
+msgstr "“/” はフォルダー名に含められません"
+
+msgid "A file cannot be called “.” or “..”"
+msgstr "“..” や “..” というファイル名は付けられません"
+
+msgid "A folder cannot be called “.” or “..”"
+msgstr "“..” や “..” というフォルダー名は付けられません"
+
+msgid "File name is too long"
+msgstr "ファイル名が長すぎます"
+
+msgid "Folder name is too long"
+msgstr "フォルダー名が長すぎます"
+
+msgid "Files with “.” at the beginning of their name are hidden"
+msgstr "“.” で始まるファイルは隠しファイルになります"
+
+msgid "Folders with “.” at the beginning of their name are hidden"
+msgstr "“.” で始まるフォルダーは隠しフォルダーになります"
+
+msgid "A file with that name already exists"
+msgstr "同じ名前のファイルがすでに存在します"
+
+msgid "A folder with that name already exists"
+msgstr "同じ名前のフォルダーがすでに存在します"
+
+msgid "Oops! Something went wrong."
+msgstr "おっと! 何か問題が発生しました。"
+
+msgid "Unable to find “%s”. Please check the spelling and try again."
+msgstr "“%s” を見つけられませんでした。つづりを確認して再試行してください。"
+
+msgid "Unable to find the requested file. Please check the spelling and try again."
+msgstr "要求されたファイルを見つけられませんでした。つづりを確認して再試行してください。"
+
+msgid "This location doesn’t appear to be a folder."
+msgstr "この場所はフォルダーではないようです。"
+
+msgid "Don’t have permission to access the requested location."
+msgstr "要求された場所へアクセスする権限がありません。"
+
+msgid "“%s” locations are not supported."
+msgstr "“%s” の場所はサポートしていません。"
+
+msgid "Unable to handle this kind of location."
+msgstr "この種類の場所を扱えません。"
+
+msgid "Unhandled error message: %s"
+msgstr "扱えないエラーメッセージ: %s"
+
+msgctxt "Noun"
+msgid "Copy"
+msgstr "コピー"
+
+msgctxt "Noun"
+msgid "Copy %zu"
+msgstr "コピー_%zu"
+
+msgid "Failed to Copy Files"
+msgstr ""
+
+msgid "Failed to Move Files"
+msgstr ""
+
+msgid "Folder Cannot Be Copied Into Itself"
+msgstr ""
+
+msgid "Folder Cannot Be Moved Into Itself"
+msgstr ""
+
+msgid "The destination folder is inside the source folder."
+msgstr "宛先フォルダーが元フォルダーの中にあります。"
+
+msgid "There was an error copying the file into %s."
+msgstr "%s へのファイルのコピー中にエラーが発生しました。"
+
+msgid "There was an error moving the file into %s."
+msgstr "%s へのファイルの移動中にエラーが発生しました。"
+
+msgid "Failed to Delete Files"
+msgstr ""
+
+msgid "%s"
+msgstr ""
+
+msgid "The item could not be renamed."
+msgstr "アイテムの名前を変更できませんでした。"
+
+msgid "The name “%s” is already used in this location. Please use a different name."
+msgstr "“%s” はこの場所ですでに使用されています。別の名前を使用してください。"
+
+msgid "There is no “%s” in this location. Perhaps it was just moved or deleted?"
+msgstr "この場所に “%s” はありません。おそらく移動または削除されたのではないでしょうか?"
+
+msgid "You do not have the permissions necessary to rename “%s”."
+msgstr "“%s” の名前を変更するために必要な権限がありません。"
+
+msgid "The name “%s” is not valid. Please use a different name."
+msgstr "名前 “%s” は正しくありません。別の名前を使用してください。"
+
+msgid "The name “%s” is too long. Please use a different name."
+msgstr "名前 “%s” は長すぎます。別の名前を使用してください。"
+
+msgid "Could not rename “%s” because a process is using it. If it's open in another application, close it before renaming it."
+msgstr "“%s” は他のプロセスによって使用されているため、名前を変更できません。他のアプリケーションで開かれている場合は、名前を変更する前に閉じてください。"
+
+msgid "Sorry, could not rename “%s” to “%s”: %s"
+msgstr "“%s” から “%s” に名前を変更できませんでした: %s"
+
+msgid "Failed to Create Directory “%s”"
+msgstr ""
+
+msgid "There was an error creating the directory in %s."
+msgstr "%s でのディレクトリの作成中にエラーが発生しました。"
+
+msgid "Failed to Move Files to Trash"
+msgstr ""
+
+msgid "The item cannot be restored from trash"
+msgstr "アイテムをゴミ箱から復元できません"
+
+msgid "Could not determine original location of “%s” "
+msgstr "“%s”があった元の場所を特定できませんでした "
+
+msgid "_Undo Copy"
+msgstr "コピーを元に戻す(_U)"
+
+msgid "_Redo Copy"
+msgstr "コピーをやり直す(_R)"
+
+msgid "_Undo Copy %d item"
+msgid_plural "_Undo Copy %d items"
+msgstr[0] "%d 個のコピーを元に戻す(_U)"
+
+msgid "_Redo Copy %d item"
+msgid_plural "_Redo Copy %d items"
+msgstr[0] "%d 個のコピーをやり直す(_R)"
+
+msgid "_Undo Duplicate"
+msgstr "複製を元に戻す(_U)"
+
+msgid "_Redo Duplicate"
+msgstr "複製をやり直す(_R)"
+
+msgid "_Undo Duplicate %d item"
+msgid_plural "_Undo Duplicate %d items"
+msgstr[0] "%d 個の複製を元に戻す(_U)"
+
+msgid "_Redo Duplicate %d item"
+msgid_plural "_Redo Duplicate %d items"
+msgstr[0] "%d 個の複製をやり直し(_R)"
+
+msgid "_Undo Move"
+msgstr "移動を元に戻す(_U)"
+
+msgid "_Redo Move"
+msgstr "移動のやり直し(_R)"
+
+msgid "_Undo Move %d item"
+msgid_plural "_Undo Move %d items"
+msgstr[0] "%d 個の移動を元に戻す(_U)"
+
+msgid "_Redo Move %d item"
+msgid_plural "_Redo Move %d items"
+msgstr[0] "%d 個の移動をやり直す(_R)"
+
+msgid "_Undo Rename"
+msgstr "名前変更を元に戻す(_U)"
+
+msgid "_Redo Rename"
+msgstr "名前変更をやり直す(_R)"
+
+msgid "_Undo Trash"
+msgstr "ゴミ箱への移動を元に戻す(_U)"
+
+msgid "_Redo Trash"
+msgstr "ゴミ箱への移動をやり直す(_R)"
+
+msgid "_Undo Create Folder"
+msgstr "フォルダーの作成を元に戻す(_U)"
+
+msgid "_Redo Create Folder"
+msgstr "フォルダーの作成をやり直す(_R)"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "folder;manager;explore;disk;filesystem;"
+msgstr ""
+
+msgid "New Window"
+msgstr "新しいウィンドウ"
+
+msgid "Files is the file manager of the atomos Desktop. It provides a simple and integrated way of managing your files and browsing your file system."
+msgstr ""
+
+msgid "Default folder viewer"
+msgstr "デフォルトのフォルダー表示"
+
+msgid "When a folder is visited this viewer is used."
+msgstr ""
+
+msgid "Default sort order"
+msgstr "デフォルトの並び順"
+
+msgid "The default sort-order for viewed items."
+msgstr ""
+
+msgid "Reverse sort order in new windows"
+msgstr "新しいウィンドウで逆順に並べる"
+
+msgid "If true, files in new windows will be sorted in reverse order. I.e., if sorted by name, then instead of sorting the files from “a” to “z”, they will be sorted from “z” to “a”; if sorted by size, instead of being incrementally they will be sorted decrementally."
+msgstr "true にすると、新しいウィンドウのファイルが逆順で並びます。名前順の場合は「a」から「z」ではなく「z」から「a」に、サイズ順の場合は昇順ではなく降順になります。"
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
+msgstr ""
+
+msgid "Show thumbnails"
+msgstr ""
+
+msgid "Whether an image is shown by a thumbnail of itself rather than by its type's icon. Images are decoded by a confined helper."
+msgstr ""
+
+msgid "Maximum image size for thumbnailing"
+msgstr "サムネイルの最大画像サイズ"
+
+msgid "Images over this size (in megabytes) won’t be thumbnailed. The purpose of this setting is to avoid thumbnailing large images that may take a long time to load or use lots of memory."
+msgstr "このサイズ (MB) を超える画像はサムネイル表示されません。読み込みに時間がかかったり大量のメモリを使用する大きな画像のサムネイル生成を避けるための設定です。"
+
+msgid "Show the sidebar"
+msgstr ""
+
+msgid "If set to true, the sidebar is shown in new windows."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window, kept when it closes."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window, kept when it closes."
+msgstr ""
+
+msgid "Whether the navigation window should be maximized"
+msgstr "ナビゲーションウィンドウを最大化する"
+
+msgid "Whether the navigation window should be maximized by default."
+msgstr "ナビゲーションウィンドウをデフォルトで最大化するかどうかです。"

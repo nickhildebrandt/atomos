@@ -1,0 +1,886 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-files\n"
+"PO-Revision-Date: 2026-12-14 11:56+0200\n"
+"Last-Translator: Antonio Marin\n"
+"Language-Team: Romanian\n"
+"Language: ro\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n==1 ? 0 : (n==0 || (n%100 > 0 && n%100 < 20)) ? 1 : 2);\n"
+
+msgid "New _Window"
+msgstr "_Fereastră nouă"
+
+msgid "_Undo"
+msgstr "An_ulează"
+
+msgid "_Redo"
+msgstr "_Refă"
+
+msgid "_List View"
+msgstr ""
+
+msgid "_Grid View"
+msgstr ""
+
+#. Translators: a menu item in a group of sorting options in a toolbar menu, with criterions such as "A-Z" or "Last Modified".
+msgctxt "menu item"
+msgid "Sort"
+msgstr "Aranjează"
+
+#. This is used to sort by name in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_A-Z"
+msgstr "_A-Z"
+
+#. This is used to sort by name, in descending order in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_Z-A"
+msgstr "_Z-A"
+
+msgid "Last _Modified"
+msgstr "Ultima _modificare"
+
+msgid "_First Modified"
+msgstr "Prima modi_ficare"
+
+msgid "_Size"
+msgstr "Mă_rime"
+
+msgid "_Type"
+msgstr "_Tip"
+
+msgid "Show _Hidden Files"
+msgstr "_Arată fișierele ascunse"
+
+msgid "_Open"
+msgstr "_Deschide"
+
+msgid "Cu_t"
+msgstr "_Taie"
+
+msgid "_Copy"
+msgstr "_Copiază"
+
+msgid "Rena_me…"
+msgstr "Redenu_mește…"
+
+msgid "Mo_ve to Trash"
+msgstr "Mută în coșul de _gunoi"
+
+msgid "Restore From Tras_h"
+msgstr "_Recuperează din coș"
+
+msgid "_Delete Permanently…"
+msgstr "Ș_terge definitiv…"
+
+msgid "_Star"
+msgstr ""
+
+msgid "Un_star"
+msgstr ""
+
+msgid "New _Folder…"
+msgstr "Dosa_r nou…"
+
+msgid "_Paste"
+msgstr "Li_pește"
+
+msgid "Select _All"
+msgstr "Selecțione_ază tot"
+
+msgid "Empty _Trash…"
+msgstr "Goleș_te coșul de gunoi…"
+
+msgid "Files"
+msgstr "Fișiere"
+
+msgid "Main Menu"
+msgstr "Opțiuni"
+
+msgid "Show Sidebar"
+msgstr "Arată panoul lateral"
+
+msgid "Back"
+msgstr "Înapoi"
+
+msgid "Forward"
+msgstr "Înainte"
+
+msgid "New Folder"
+msgstr "Dosar nou"
+
+msgid "List View"
+msgstr "Afișare tip listă"
+
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "Goleșt_e coșul…"
+
+msgid "Content View"
+msgstr "Afișare conținut"
+
+msgid "Name"
+msgstr "Nume"
+
+msgid "Size"
+msgstr "Mărime"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "Modificat"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Marius Andreiana <marius galuna.ro>\n"
+"Mugurel Tudor <mugurelu@gnome.ro>\n"
+"Daniel Șerbănescu <daniel [at] serbanescu [dot] dk>\n"
+"Lucian Adrian Grijincu <lucian.grijincu@gmail.com>\n"
+"Bogdan Mințoi <mintoi.bogdan@gmail.com>\n"
+"Florentina Mușat <florentina [dot] musat [dot] 28 [at] gmail [dot] com>\n"
+"Antonio Marin <gnmer.6qxyg@slmail.me>"
+
+msgid "_Preferences"
+msgstr "_Preferințe"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Scutături"
+
+msgid "_Help"
+msgstr "_Ajutor"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "Anulează"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr "Anulat"
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "_Keep Running"
+msgstr ""
+
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "_Back"
+msgstr ""
+
+msgid "Search"
+msgstr "Caută"
+
+msgid "View Options"
+msgstr "Opțiuni de afișare"
+
+msgid "Access and organize files"
+msgstr "Accesează și organizează fișiere"
+
+msgid "_About Files"
+msgstr "_Despre Fișiere"
+
+msgid "Show the version of the program."
+msgstr "Arată versiunea programului."
+
+msgid "[URI…]"
+msgstr "[URI…]"
+
+msgid "Home"
+msgstr "Dosar personal"
+
+msgid "Open Personal Folder"
+msgstr "Deschide dosarul personal"
+
+msgid "Recent"
+msgstr "Recente"
+
+msgid "Recent Files"
+msgstr "Fișiere recente"
+
+msgid "Starred"
+msgstr "Cu stea"
+
+msgid "Starred Files"
+msgstr "Fișiere cu stea"
+
+msgid "Trash"
+msgstr "Coș de gunoi"
+
+msgid "Open Trash"
+msgstr "Deschide coșul de gunoi"
+
+msgid "Operating System"
+msgstr "Sistem de operare"
+
+msgid "_Folder Name"
+msgstr "Numele _dosarului"
+
+msgid "_Create"
+msgstr "_Creează"
+
+msgid "Rename File"
+msgstr "Redenumește fișierul"
+
+msgid "Rename Folder"
+msgstr "Redenumește dosarul"
+
+msgid "New Filename"
+msgstr "Nume nou de fișier"
+
+msgid "_Rename"
+msgstr "_Redenumește"
+
+msgid "Folder is Empty"
+msgstr "Dosarul este gol"
+
+msgid "No Results Found"
+msgstr "Niciun rezultat"
+
+msgid "Trash is Empty"
+msgstr "Coșul de gunoi este gol"
+
+msgid "No Starred Files"
+msgstr "Nu sunt fișiere cu stea"
+
+msgid "No Recent Files"
+msgstr "Nu sunt fișiere recente"
+
+msgid "Loading…"
+msgstr "Se încarcă…"
+
+msgid "Searching…"
+msgstr "Se caută…"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” moved to trash"
+msgstr "„%s” mutat în gunoi"
+
+#. Translators: %d is a number of files.
+msgid "%d file moved to trash"
+msgid_plural "%d files moved to trash"
+msgstr[0] "%d fișier mutat în gunoi"
+msgstr[1] "%d fișiere mutate în gunoi"
+msgstr[2] "%d de fișiere mutate în gunoi"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” unstarred"
+msgstr "„%s” fără stea"
+
+#. Translators: %d is a number of files.
+msgid "%d file unstarred"
+msgid_plural "%d files unstarred"
+msgstr[0] "Un fișier fără stea"
+msgstr[1] "%d fișiere fără stea"
+msgstr[2] "%d de fișiere fără stea"
+
+msgid "Undo"
+msgstr "Anulează"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Copying “%s” to “%s”"
+msgstr "Se copiază „%s” în „%s”"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Copying %'d file to “%s”"
+msgid_plural "Copying %'d files to “%s”"
+msgstr[0] "Se copiază %'d fișier în „%s”"
+msgstr[1] "Se copiază %'d fișiere în „%s”"
+msgstr[2] "Se copiază %'d de fișiere în „%s”"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Moving “%s” to “%s”"
+msgstr "Se mută „%s” în „%s”"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Moving %'d file to “%s”"
+msgid_plural "Moving %'d files to “%s”"
+msgstr[0] "Se mută %'d fișier în „%s”"
+msgstr[1] "Se mută %'d fișiere în „%s”"
+msgstr[2] "Se mută %'d de fișiere în „%s”"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Trashing “%s”"
+msgstr "Se mută în gunoi „%s”"
+
+#. Translators: %d is a number of files.
+msgid "Trashing %'d file"
+msgid_plural "Trashing %'d files"
+msgstr[0] "Se mută %'d fișier în coșul de gunoi"
+msgstr[1] "Se mută %'d fișiere în coșul de gunoi"
+msgstr[2] "Se mută %'d de fișiere în coșul de gunoi"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Could Not Display “%s”"
+msgstr "Nu s-a putut afișa „%s”"
+
+#. Translators: %s is a type of file, such as PNG image.
+msgid "There is no app installed for “%s” files"
+msgstr "Nicio aplicație instalată pentru fișierele „%s”"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Unable to access “%s”"
+msgstr "Nu s-a putut accesa „%s”"
+
+msgid "Cannot paste files into Starred"
+msgstr "Fișierele nu s-au putut lipi în „Cu stea”"
+
+msgid "Cannot paste files into Recent"
+msgstr "Fișierele nu s-au putut lipi în Recente"
+
+msgid "Cannot paste files into Trash"
+msgstr "Fișierele nu s-au putut lipi în Coșul de gunoi"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Restoring “%s”"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "Restoring %'d file"
+msgid_plural "Restoring %'d files"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "The operation could not be finished."
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Permanently Delete “%s”?"
+msgstr "Să șterg definitiv „%s”?"
+
+#. Translators: %d is a number of files.
+msgid "Permanently Delete %'d Selected Item?"
+msgid_plural "Permanently Delete %'d Selected Items?"
+msgstr[0] "Să șterg definitiv elementul ales?"
+msgstr[1] "Să șterg definitiv %'d elemente alese?"
+msgstr[2] "Să șterg definitiv %'d de elemente alese?"
+
+msgid "Permanently deleted items can not be restored"
+msgstr "Elementele șterse definitiv nu pot fi recuperate"
+
+msgid "_Delete"
+msgstr "Ș_terge"
+
+msgid "_Cancel"
+msgstr "_Anulează"
+
+msgid "Empty Trash?"
+msgstr "Să golesc coșul de gunoi?"
+
+msgid "All items in the Trash will be permanently deleted"
+msgstr "Toate elementele din coșul de gunoi vor fi șterse definitiv"
+
+msgid "Empty _Trash"
+msgstr "Goleș_te coșul de gunoi"
+
+msgid "Emptying Trash"
+msgstr "Se golește coșul de gunoi"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Deleting “%s”"
+msgstr "Se șterge „%s”"
+
+#. Translators: %d is a number of files.
+msgid "Deleting %'d file"
+msgid_plural "Deleting %'d files"
+msgstr[0] "Se șterge %'d fișier"
+msgstr[1] "Se șterg %'d fișiere"
+msgstr[2] "Se șterg %'d de fișiere"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr "Aplicație"
+
+msgctxt "shortcuts dialog"
+msgid "Actions"
+msgstr "Acțiuni"
+
+msgctxt "shortcuts dialog"
+msgid "View"
+msgstr "Vizualizare"
+
+msgctxt "shortcuts dialog"
+msgid "Select"
+msgstr "Selecționare"
+
+msgctxt "shortcuts dialog"
+msgid "Navigation"
+msgstr "Navigare"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "Căutare"
+
+msgctxt "shortcuts dialog"
+msgid "Windows & Tabs"
+msgstr "Ferestre și File"
+
+msgctxt "shortcuts dialog"
+msgid "Open"
+msgstr "Deschide"
+
+msgctxt "shortcuts dialog"
+msgid "Open Context Menu"
+msgstr "Deschide opțiunile contextuale"
+
+msgctxt "shortcuts dialog"
+msgid "Create Folder"
+msgstr "Creează un dosar"
+
+msgctxt "shortcuts dialog"
+msgid "Cut"
+msgstr "Taie"
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr "Copiază"
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr "Lipește"
+
+msgctxt "shortcuts dialog"
+msgid "Rename"
+msgstr "Redenumește"
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr "Anulează"
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr "Refă"
+
+msgctxt "shortcuts dialog"
+msgid "Move to Trash"
+msgstr "Mută în coșul de gunoi"
+
+msgctxt "shortcuts dialog"
+msgid "List View"
+msgstr "Afișare tip listă"
+
+msgctxt "shortcuts dialog"
+msgid "Grid View"
+msgstr "Afișare tip grilă"
+
+msgctxt "shortcuts dialog"
+msgid "Refresh View"
+msgstr "Actualizează afișarea"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Hidden Files"
+msgstr "Arată/Ascunde Fișierele ascunse"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Sidebar"
+msgstr "Arată/Ascunde Panoul lateral"
+
+msgctxt "shortcuts dialog"
+msgid "Select All"
+msgstr "Selecționează tot"
+
+msgctxt "shortcuts dialog"
+msgid "Go Back"
+msgstr "Înapoi"
+
+msgctxt "shortcuts dialog"
+msgid "Go Forward"
+msgstr "Înainte"
+
+msgctxt "shortcuts dialog"
+msgid "Go Up"
+msgstr "În sus"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Home Folder"
+msgstr "La dosarul personal"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Location"
+msgstr "Introduce locul"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Root Location"
+msgstr "Afișează calea completă a dosarului actual"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Home Location"
+msgstr "Afișează calea completă a dosarului personal"
+
+msgctxt "shortcuts dialog"
+msgid "Search Current Folder"
+msgstr "Caută în dosarul actual"
+
+msgctxt "shortcuts dialog"
+msgid "New Window"
+msgstr "Fereastră nouă"
+
+msgctxt "shortcuts dialog"
+msgid "Close Window or Tab"
+msgstr "Închide fereastra sau fila"
+
+msgctxt "shortcuts dialog"
+msgid "Shortcuts"
+msgstr "Scurtături"
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr "Arată ajutorul"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "Închide"
+
+msgctxt "shortcuts dialog"
+msgid "Main Menu"
+msgstr ""
+
+msgid "File names cannot contain “/”"
+msgstr "Numele fișierelor nu pot conține „/”"
+
+msgid "Folder names cannot contain “/”"
+msgstr "Numele dosarelor nu pot conține „/”"
+
+msgid "A file cannot be called “.” or “..”"
+msgstr "Un fișier nu poate fi numit „.” sau „..”"
+
+msgid "A folder cannot be called “.” or “..”"
+msgstr "Un dosar nu poate fi numit „.” sau „..”"
+
+msgid "File name is too long"
+msgstr "Numele fișierului este prea lung"
+
+msgid "Folder name is too long"
+msgstr "Numele dosarului este prea lung"
+
+msgid "Files with “.” at the beginning of their name are hidden"
+msgstr "Fișierele cu „.” la începutul numelui sunt ascunse"
+
+msgid "Folders with “.” at the beginning of their name are hidden"
+msgstr "Dosarele cu „.” la începutul numelui sunt ascunse"
+
+msgid "A file with that name already exists"
+msgstr "Există deja un fișier cu acest nume"
+
+msgid "A folder with that name already exists"
+msgstr "Există deja un dosar cu acest nume"
+
+msgid "Oops! Something went wrong."
+msgstr "Ceva nu a funcționat cum trebuie."
+
+msgid "Unable to find “%s”. Please check the spelling and try again."
+msgstr "Nu s-a putut găsi „%s”. Trebuie verificată ortografia și încercat din nou."
+
+msgid "Unable to find the requested file. Please check the spelling and try again."
+msgstr "Nu s-a putut găsi fișierul dorit. Trebuie verificată ortografia și încercat din nou."
+
+msgid "This location doesn’t appear to be a folder."
+msgstr "Acest loc nu pare a fi un dosar."
+
+msgid "Don’t have permission to access the requested location."
+msgstr "Permisiuni insuficiente pentru accesarea locului dorit."
+
+msgid "“%s” locations are not supported."
+msgstr "Locurile „%s” nu sunt acceptate."
+
+msgid "Unable to handle this kind of location."
+msgstr "Nu se poate gestiona acest tip de loc."
+
+msgid "Unhandled error message: %s"
+msgstr "Mesaj de eroare negestionat: %s"
+
+msgctxt "Noun"
+msgid "Copy"
+msgstr "Copie"
+
+msgctxt "Noun"
+msgid "Copy %zu"
+msgstr "Copia %zu"
+
+msgid "Failed to Copy Files"
+msgstr "Nu s-au putut copia fișierele"
+
+msgid "Failed to Move Files"
+msgstr "Nu s-au putut muta fișierele"
+
+msgid "Folder Cannot Be Copied Into Itself"
+msgstr "Nu se poate copia un dosar în el însuși"
+
+msgid "Folder Cannot Be Moved Into Itself"
+msgstr "Nu se poate muta un dosar în el însuși"
+
+msgid "The destination folder is inside the source folder."
+msgstr "Dosarul destinație este în interiorul dosarului sursă."
+
+msgid "There was an error copying the file into %s."
+msgstr "A apărut o eroare la copierea fișierului în %s."
+
+msgid "There was an error moving the file into %s."
+msgstr "A apărut o eroare la mutarea fișierului în %s."
+
+msgid "Failed to Delete Files"
+msgstr "Nu s-au putut șterge fișierele"
+
+msgid "%s"
+msgstr ""
+
+msgid "The item could not be renamed."
+msgstr "Elementul nu a putut fi redenumit."
+
+msgid "The name “%s” is already used in this location. Please use a different name."
+msgstr "Numele „%s” este deja folosit în acest dosar. Trebuie ales alt nume."
+
+msgid "There is no “%s” in this location. Perhaps it was just moved or deleted?"
+msgstr "„%s” nu există în acest dosar. Poate a fost șters sau mutat?"
+
+msgid "You do not have the permissions necessary to rename “%s”."
+msgstr "Permisiuni insuficiente pentru a redenumi „%s”."
+
+msgid "The name “%s” is not valid. Please use a different name."
+msgstr "Numele „%s” nu este corect. Trebuie folosit alt nume."
+
+msgid "The name “%s” is too long. Please use a different name."
+msgstr "Numele „%s” este prea lung. Trebuie folosit alt nume."
+
+msgid "Could not rename “%s” because a process is using it. If it's open in another application, close it before renaming it."
+msgstr "Nu s-a putut redenumi „%s” deoarece este utilizat de un proces. Dacă este deschis în altă aplicație, trebuie închisă înainte de a redenumi."
+
+msgid "Sorry, could not rename “%s” to “%s”: %s"
+msgstr "Nu se poate redenumi „%s” în „%s”: %s"
+
+msgid "Failed to Create Directory “%s”"
+msgstr "Nu s-a putut crea dosarul „%s”"
+
+msgid "There was an error creating the directory in %s."
+msgstr "S-a produs o eroare la crearea dosarului în %s."
+
+msgid "Failed to Move Files to Trash"
+msgstr "Fișierele nu s-au putut muta în Coșul de gunoi"
+
+msgid "The item cannot be restored from trash"
+msgstr "Elementul nu a putut fi recuperat din coșul de gunoi"
+
+msgid "Could not determine original location of “%s” "
+msgstr "Nu s-a putut stabili locul original pentru „%s” "
+
+msgid "_Undo Copy"
+msgstr "An_ulează copierea"
+
+msgid "_Redo Copy"
+msgstr "_Refă copierea"
+
+msgid "_Undo Copy %d item"
+msgid_plural "_Undo Copy %d items"
+msgstr[0] "An_ulează copierea unui element"
+msgstr[1] "An_ulează copierea a %d elemente"
+msgstr[2] "An_ulează copierea a %d de elemente"
+
+msgid "_Redo Copy %d item"
+msgid_plural "_Redo Copy %d items"
+msgstr[0] "_Refă copierea unui element"
+msgstr[1] "_Refă copierea a %d elemente"
+msgstr[2] "_Refă copierea a %d de elemente"
+
+msgid "_Undo Duplicate"
+msgstr "An_ulează duplicarea"
+
+msgid "_Redo Duplicate"
+msgstr "_Refă duplicarea"
+
+msgid "_Undo Duplicate %d item"
+msgid_plural "_Undo Duplicate %d items"
+msgstr[0] "An_ulează duplicarea unui element"
+msgstr[1] "An_ulează duplicarea a %d elemente"
+msgstr[2] "An_ulează duplicarea a %d de elemente"
+
+msgid "_Redo Duplicate %d item"
+msgid_plural "_Redo Duplicate %d items"
+msgstr[0] "_Refă duplicarea unui element"
+msgstr[1] "_Refă duplicarea a %d elemente"
+msgstr[2] "_Refă duplicarea a %d de elemente"
+
+msgid "_Undo Move"
+msgstr "An_ulează mutarea"
+
+msgid "_Redo Move"
+msgstr "_Refă mutarea"
+
+msgid "_Undo Move %d item"
+msgid_plural "_Undo Move %d items"
+msgstr[0] "An_ulează mutarea unui element"
+msgstr[1] "An_ulează mutarea a %d elemente"
+msgstr[2] "An_ulează mutarea a %d de elemente"
+
+msgid "_Redo Move %d item"
+msgid_plural "_Redo Move %d items"
+msgstr[0] "_Refă mutarea unui element"
+msgstr[1] "_Refă mutarea a %d elemente"
+msgstr[2] "_Refă mutarea a %d de elemente"
+
+msgid "_Undo Rename"
+msgstr "An_ulează redenumirea"
+
+msgid "_Redo Rename"
+msgstr "_Refă redenumirea"
+
+msgid "_Undo Trash"
+msgstr "An_ulează mutarea în coșul de gunoi"
+
+msgid "_Redo Trash"
+msgstr "_Refă mutarea în coșul de gunoi"
+
+msgid "_Undo Create Folder"
+msgstr "An_ulează crearea dosarului"
+
+msgid "_Redo Create Folder"
+msgstr "_Refă crearea dosarului"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "folder;manager;explore;disk;filesystem;"
+msgstr ""
+
+msgid "New Window"
+msgstr "Fereastră nouă"
+
+msgid "Files is the file manager of the atomos Desktop. It provides a simple and integrated way of managing your files and browsing your file system."
+msgstr ""
+
+msgid "Default folder viewer"
+msgstr "Afișarea prestabilită a dosarelor"
+
+msgid "When a folder is visited this viewer is used."
+msgstr "Când se deschide un dosar, se folosește acest mod de afișare."
+
+msgid "Default sort order"
+msgstr "Aranjare prestabilită"
+
+msgid "The default sort-order for viewed items."
+msgstr "Ordinea prestabilită de aranjare a elementelor afișate."
+
+msgid "Reverse sort order in new windows"
+msgstr "Ordine inversă de aranjare în noile ferestre"
+
+msgid "If true, files in new windows will be sorted in reverse order. I.e., if sorted by name, then instead of sorting the files from “a” to “z”, they will be sorted from “z” to “a”; if sorted by size, instead of being incrementally they will be sorted decrementally."
+msgstr "Dacă este ales „true” (adevărat), fișierele din noile ferestre vor fi aranjate în ordine inversă. De exemplu, la aranjarea după nume, în loc să se facă de la „a” la „z”, se va face de la „z” la „a”; la aranjarea după mărime, în loc să fie aranjate în ordine crescătoare, vor fi aranjate în ordine descrescătoare."
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
+msgstr ""
+
+msgid "Show thumbnails"
+msgstr ""
+
+msgid "Whether an image is shown by a thumbnail of itself rather than by its type's icon. Images are decoded by a confined helper."
+msgstr ""
+
+msgid "Maximum image size for thumbnailing"
+msgstr "Mărimea maximă a imaginii de miniaturizat"
+
+msgid "Images over this size (in megabytes) won’t be thumbnailed. The purpose of this setting is to avoid thumbnailing large images that may take a long time to load or use lots of memory."
+msgstr "Imaginile peste această mărime (în megaocteți) nu vor fi miniaturizate. Scopul acestei opțiuni este evitarea miniaturizării imaginilor foarte mari, proces ce ar putea dura foarte mult sau ar putea folosi foarte multă memorie."
+
+msgid "Show the sidebar"
+msgstr ""
+
+msgid "If set to true, the sidebar is shown in new windows."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window, kept when it closes."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window, kept when it closes."
+msgstr ""
+
+msgid "Whether the navigation window should be maximized"
+msgstr "Dacă fereastra de navigare să fie maximizată"
+
+msgid "Whether the navigation window should be maximized by default."
+msgstr "Dacă fereastra de navigare să fie maximizată de la început."

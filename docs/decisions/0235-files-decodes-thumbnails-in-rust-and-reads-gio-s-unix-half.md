@@ -1,0 +1,77 @@
+# 0235 -- Files decodes its thumbnails with Rust's decoders in its confined helper, and reads desktop entries and the mount table through GIO's Unix half
+
+**Date:** 2026-12-21 · **Status:** accepted (the coordinator's decision of
+2026-12-21 on the review of M22.23's first slice, finding 5 (b)) ·
+**Paragraphs:** §3, §4, §7 · **Builds on:**
+[0104](0104-gtk-4-and-libadwaita-through-gtk-rs.md) (the gtk-rs bindings),
+[0139](0139-the-desktop-s-helpers-confine-themselves.md) (the confined
+helper)
+
+## Context
+
+Files (roadmap M22.23) shows a thumbnail for a picture, which is data from
+anyone: a web page, a message or a USB stick may hand a person an image
+made to break the decoder that reads it. The rulebook has untrusted images
+decoded by memory-safe loaders in the sandbox helper (R22.16, DQ-24), the
+loaders glycin uses; glycin itself comes with M22.27. The first slice
+decoded PNG and JPEG with GdkPixbuf's C loaders (libpng, libjpeg-turbo) in
+the helper decision 0139 confines, and recorded the dependency by amending
+0104 in place, which an accepted decision does not take.
+
+Files also needs two parts of GIO that gtk-rs binds outside `gio`: an
+app's desktop entry, which names the app's unit and its command
+(`GDesktopAppInfo`), and the watch on the mount table, which keeps the
+sidebar's drives current (`GUnixMountMonitor`).
+
+## Decision
+
+1. **The thumbnailer decodes PNG with `png` and JPEG with `zune-jpeg`**
+   (with its `zune-core`), the Rust decoders glycin's loaders use, compiled
+   into `atomos-files-thumbnailer`:
+   - the same helper, the same protocol and the same confinement (decision
+     0139): an explicit map of descriptors, limits, `no_new_privs`,
+     Landlock with no path and a seccomp list from its trace;
+   - the image's size read from its header first, and an image of more
+     pixels than the bound refused before anything is allocated for it;
+   - no C decoder ever reads an untrusted image: GdkPixbuf's loaders are
+     not used by Files, and the About dialog names no library for it;
+   - the decode path is fuzzed (a target of its own beside the reader of
+     the helper's answer).
+2. **`gio-unix` 0.22 with `v2_84`**, gtk-rs's binding of GIO's Unix half,
+   for `GDesktopAppInfo` and `GUnixMountMonitor`, as 0104 takes `gio`.
+3. When glycin arrives (M22.27), its loaders take the place of the two
+   decoders inside the same helper; the protocol does not change.
+
+## Consequences
+
+- Memory safety holds by default: a malformed picture is a refusal, not a
+  corruption, and the confinement stays the second wall, not the only one.
+- Two more crates are compiled into one helper, each MIT or Apache-2.0
+  (and Zlib for zune's); `cargo deny` and the advisories cover them.
+- Formats beyond PNG and JPEG wait for glycin (M22.27), as before.
+- What a person sees changes in three ways against GdkPixbuf: a PNG cut
+  short and a JPEG that breaks the standard are refused, not shown in
+  part; the picture is reduced by an alpha-weighted box filter of at most
+  sixteen samples a pixel, so that the work grows with the thumbnail and
+  stays within the helper's processor limit at the largest picture
+  allowed; a photo's EXIF orientation is read by a bounded reader of the
+  helper's own and applied, as GdkPixbuf applied it.
+- The helper's traced system calls shrink to seven (`brk`, `mmap`,
+  `mremap`, `munmap`, `read`, `recvfrom`, `sendto`): GLib's `futex` and
+  `rt_sigprocmask` are gone.
+- `png` builds `flate2` with its default backend beside the workspace's
+  `zlib`, and `miniz_oxide` comes in two versions, which `deny.toml`
+  allows by name.
+
+## Alternatives
+
+- **GdkPixbuf as an interim** (the first slice): Debian's libraries, linked
+  already by GTK, and confined; but a C decoder of untrusted data, against
+  R22.16, and a swap later.
+- **No thumbnails until M22.27**: safe, but a file browser without previews
+  of pictures for months, where a memory-safe decoder is at hand.
+- **The `image` crate**: it wraps the same decoders with many formats this
+  slice does not offer, more code in the helper for nothing.
+- **Reading desktop entries and polling `/proc/self/mountinfo` ourselves**
+  instead of `gio-unix`: GIO's own reading of both written again, and a
+  poll where GIO is told.

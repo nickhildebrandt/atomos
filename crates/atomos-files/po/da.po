@@ -1,0 +1,875 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-files\n"
+"PO-Revision-Date: 2026-08-23 11:46+0200\n"
+"Last-Translator: Alan Mortensen\n"
+"Language-Team: Danish\n"
+"Language: da\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "New _Window"
+msgstr "Nyt _vindue"
+
+msgid "_Undo"
+msgstr "_Fortryd"
+
+msgid "_Redo"
+msgstr "_Omgør"
+
+msgid "_List View"
+msgstr ""
+
+msgid "_Grid View"
+msgstr ""
+
+#. Translators: a menu item in a group of sorting options in a toolbar menu, with criterions such as "A-Z" or "Last Modified".
+msgctxt "menu item"
+msgid "Sort"
+msgstr "Sortering"
+
+#. This is used to sort by name in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_A-Z"
+msgstr "_A-Å"
+
+#. This is used to sort by name, in descending order in the toolbar view menu
+msgctxt "Sort Criterion"
+msgid "_Z-A"
+msgstr "_Å-A"
+
+msgid "Last _Modified"
+msgstr "_Sidst ændret"
+
+msgid "_First Modified"
+msgstr "_Først ændret"
+
+msgid "_Size"
+msgstr "_Størrelse"
+
+msgid "_Type"
+msgstr "_Type"
+
+msgid "Show _Hidden Files"
+msgstr "Vis _skjulte filer"
+
+msgid "_Open"
+msgstr "_Åbn"
+
+msgid "Cu_t"
+msgstr "Kl_ip"
+
+msgid "_Copy"
+msgstr "_Kopiér"
+
+msgid "Rena_me…"
+msgstr "Om_døb …"
+
+msgid "Mo_ve to Trash"
+msgstr "Smi_d i papirkurven"
+
+msgid "Restore From Tras_h"
+msgstr ""
+
+msgid "_Delete Permanently…"
+msgstr "Sl_et permanent …"
+
+msgid "_Star"
+msgstr ""
+
+msgid "Un_star"
+msgstr ""
+
+msgid "New _Folder…"
+msgstr "Ny _mappe …"
+
+msgid "_Paste"
+msgstr "_Indsæt"
+
+msgid "Select _All"
+msgstr "Vælg _alt"
+
+msgid "Empty _Trash…"
+msgstr "_Tøm papirkurv …"
+
+msgid "Files"
+msgstr "Filer"
+
+msgid "Main Menu"
+msgstr "Hovedmenu"
+
+msgid "Show Sidebar"
+msgstr "Vis sidebjælke"
+
+msgid "Back"
+msgstr "Tilbage"
+
+msgid "Forward"
+msgstr "Fremad"
+
+msgid "New Folder"
+msgstr "Ny mappe"
+
+msgid "List View"
+msgstr "Listevisning"
+
+msgid "Only the first results are shown. Search a smaller folder to see every match."
+msgstr ""
+
+msgid "_Empty Trash…"
+msgstr "_Tøm papirkurv …"
+
+msgid "Content View"
+msgstr "Indholdsvisning"
+
+msgid "Name"
+msgstr "Navn"
+
+msgid "Size"
+msgstr "Størrelse"
+
+msgid "Location"
+msgstr ""
+
+msgid "Modified"
+msgstr "Ændret"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Keld Simonsen\n"
+"Kenneth Christiansen\n"
+"Kim Schulz\n"
+"Lasse Bang Mikkelsen\n"
+"Martin Willemoes Hansen\n"
+"Ole Laursen\n"
+"Ask Hjorth Larsen\n"
+"Joe Hansen\n"
+"scootergrisen\n"
+"Alan Mortensen\n"
+"\n"
+"Dansk-gruppen\n"
+"Websted https://l10n.gnome.org/teams/da/\n"
+"E-mail <danskgruppen@groups.io>"
+
+msgid "_Preferences"
+msgstr "_Indstillinger"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Tastaturgenveje"
+
+msgid "_Help"
+msgstr "_Hjælp"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "Annullér"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr "Annulleret"
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "_Keep Running"
+msgstr ""
+
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "_Back"
+msgstr ""
+
+msgid "Search"
+msgstr "Søg"
+
+msgid "View Options"
+msgstr "Visningsindstillinger"
+
+msgid "Access and organize files"
+msgstr "Tilgå og organisér filer"
+
+msgid "_About Files"
+msgstr "_Om Filer"
+
+msgid "Show the version of the program."
+msgstr "Vis programmets version."
+
+msgid "[URI…]"
+msgstr "[URI …]"
+
+msgid "Home"
+msgstr "Hjem"
+
+msgid "Open Personal Folder"
+msgstr "Åbn personlig mappe"
+
+msgid "Recent"
+msgstr "Seneste"
+
+msgid "Recent Files"
+msgstr "Seneste filer"
+
+msgid "Starred"
+msgstr "Har stjerne"
+
+msgid "Starred Files"
+msgstr "Stjernemarkerede filer"
+
+msgid "Trash"
+msgstr "Papirkurv"
+
+msgid "Open Trash"
+msgstr "Åbn papirkurv"
+
+msgid "Operating System"
+msgstr "Styresystem"
+
+msgid "_Folder Name"
+msgstr "_Mappenavn"
+
+msgid "_Create"
+msgstr "_Opret"
+
+msgid "Rename File"
+msgstr "Omdøb fil"
+
+msgid "Rename Folder"
+msgstr "Omdøb mappe"
+
+msgid "New Filename"
+msgstr "Nyt filnavn"
+
+msgid "_Rename"
+msgstr "Om_døb"
+
+msgid "Folder is Empty"
+msgstr "Mappen er tom"
+
+msgid "No Results Found"
+msgstr "Ingen resultater fundet"
+
+msgid "Trash is Empty"
+msgstr "Papirkurven er tom"
+
+msgid "No Starred Files"
+msgstr "Ingen stjernemarkerede filer"
+
+msgid "No Recent Files"
+msgstr "Ingen seneste filer"
+
+msgid "Loading…"
+msgstr "Indlæser …"
+
+msgid "Searching…"
+msgstr "Søger …"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” moved to trash"
+msgstr "“%s” flyttet til papirkurven"
+
+#. Translators: %d is a number of files.
+msgid "%d file moved to trash"
+msgid_plural "%d files moved to trash"
+msgstr[0] "%d fil flyttet til papirkurven"
+msgstr[1] "%d filer flyttet til papirkurven"
+
+#. Translators: only one item has been changed and %s is its name.
+msgid "“%s” unstarred"
+msgstr "Stjerne for “%s” fjernet"
+
+#. Translators: %d is a number of files.
+msgid "%d file unstarred"
+msgid_plural "%d files unstarred"
+msgstr[0] "Stjerne fjernet for %d fil"
+msgstr[1] "Stjerne fjernet for %d filer"
+
+msgid "Undo"
+msgstr "Fortryd"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Copying “%s” to “%s”"
+msgstr "Kopierer “%s” til “%s”"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Copying %'d file to “%s”"
+msgid_plural "Copying %'d files to “%s”"
+msgstr[0] "Kopierer %'d fil til “%s”"
+msgstr[1] "Kopierer %'d filer til “%s”"
+
+#. Translators: the first %s is the name of a file, the second the name of the folder it goes to.
+msgid "Moving “%s” to “%s”"
+msgstr "Flytter “%s” til “%s”"
+
+#. Translators: %d is a number of files, %s the name of the folder they go to.
+msgid "Moving %'d file to “%s”"
+msgid_plural "Moving %'d files to “%s”"
+msgstr[0] "Flytter %'d fil til “%s”"
+msgstr[1] "Flytter %'d filer til “%s”"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Trashing “%s”"
+msgstr "Smider “%s” i papirkurven"
+
+#. Translators: %d is a number of files.
+msgid "Trashing %'d file"
+msgid_plural "Trashing %'d files"
+msgstr[0] "Smider %'d fil i papirkurven"
+msgstr[1] "Smider %'d filer i papirkurven"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Could Not Display “%s”"
+msgstr "Kunne ikke vise “%s”."
+
+#. Translators: %s is a type of file, such as PNG image.
+msgid "There is no app installed for “%s” files"
+msgstr "Der er ikke installeret noget program til “%s”-filer"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Unable to access “%s”"
+msgstr "Kan ikke tilgå “%s”"
+
+msgid "Cannot paste files into Starred"
+msgstr "Kan ikke indsætte filer i Stjernemarkeret"
+
+msgid "Cannot paste files into Recent"
+msgstr "Kan ikke indsætte filer i Seneste"
+
+msgid "Cannot paste files into Trash"
+msgstr "Kan ikke indsætte filer i Papirkurv"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Restoring “%s”"
+msgstr ""
+
+#. Translators: %d is a number of files.
+msgid "Restoring %'d file"
+msgid_plural "Restoring %'d files"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "The operation could not be finished."
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Permanently Delete “%s”?"
+msgstr "Slet “%s” permanent?"
+
+#. Translators: %d is a number of files.
+msgid "Permanently Delete %'d Selected Item?"
+msgid_plural "Permanently Delete %'d Selected Items?"
+msgstr[0] "Slet %'d valgt objekt permanent?"
+msgstr[1] "Slet %'d valgte objekter permanent?"
+
+msgid "Permanently deleted items can not be restored"
+msgstr "Permanent slettede objekter kan ikke genskabes"
+
+msgid "_Delete"
+msgstr "_Slet"
+
+msgid "_Cancel"
+msgstr "_Annullér"
+
+msgid "Empty Trash?"
+msgstr "Tøm papirkurv?"
+
+msgid "All items in the Trash will be permanently deleted"
+msgstr "Alle objekter i papirkurven vil blive slettet permanent"
+
+msgid "Empty _Trash"
+msgstr "_Tøm papirkurv"
+
+msgid "Emptying Trash"
+msgstr "Tømmer papirkurv"
+
+#. Translators: %s is the name of a file or folder.
+msgid "Deleting “%s”"
+msgstr "Sletter “%s”"
+
+#. Translators: %d is a number of files.
+msgid "Deleting %'d file"
+msgid_plural "Deleting %'d files"
+msgstr[0] "Sletter %'d fil"
+msgstr[1] "Sletter %'d filer"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr "Program"
+
+msgctxt "shortcuts dialog"
+msgid "Actions"
+msgstr "Handlinger"
+
+msgctxt "shortcuts dialog"
+msgid "View"
+msgstr "Vis"
+
+msgctxt "shortcuts dialog"
+msgid "Select"
+msgstr "Markér"
+
+msgctxt "shortcuts dialog"
+msgid "Navigation"
+msgstr "Navigation"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "Søg"
+
+msgctxt "shortcuts dialog"
+msgid "Windows & Tabs"
+msgstr "Vinduer og faneblade"
+
+msgctxt "shortcuts dialog"
+msgid "Open"
+msgstr "Åbn"
+
+msgctxt "shortcuts dialog"
+msgid "Open Context Menu"
+msgstr "Åbn genvejsmenu"
+
+msgctxt "shortcuts dialog"
+msgid "Create Folder"
+msgstr "Opret mappe"
+
+msgctxt "shortcuts dialog"
+msgid "Cut"
+msgstr "Klip"
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr "Kopiér"
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr "Indsæt"
+
+msgctxt "shortcuts dialog"
+msgid "Rename"
+msgstr "Omdøb"
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr "Fortryd"
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr "Omgør"
+
+msgctxt "shortcuts dialog"
+msgid "Move to Trash"
+msgstr "Smid i papirkurven"
+
+msgctxt "shortcuts dialog"
+msgid "List View"
+msgstr "Listevisning"
+
+msgctxt "shortcuts dialog"
+msgid "Grid View"
+msgstr "Gittervisning"
+
+msgctxt "shortcuts dialog"
+msgid "Refresh View"
+msgstr "Opdatér visning"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Hidden Files"
+msgstr "Vis/skjul skjulte filer"
+
+msgctxt "shortcuts dialog"
+msgid "Show/Hide Sidebar"
+msgstr "Vis/skjul sidebjælke"
+
+msgctxt "shortcuts dialog"
+msgid "Select All"
+msgstr "Markér alt"
+
+msgctxt "shortcuts dialog"
+msgid "Go Back"
+msgstr "Gå tilbage"
+
+msgctxt "shortcuts dialog"
+msgid "Go Forward"
+msgstr "Gå frem"
+
+msgctxt "shortcuts dialog"
+msgid "Go Up"
+msgstr "Gå op"
+
+msgctxt "shortcuts dialog"
+msgid "Go to Home Folder"
+msgstr "Gå til hjemmemappe"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Location"
+msgstr "Indtast sted"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Root Location"
+msgstr "Adresselinje med rodmappe"
+
+msgctxt "shortcuts dialog"
+msgid "Location Bar With Home Location"
+msgstr "Adresselinje med hjemmemappe"
+
+msgctxt "shortcuts dialog"
+msgid "Search Current Folder"
+msgstr "Søg i den aktuelle mappe"
+
+msgctxt "shortcuts dialog"
+msgid "New Window"
+msgstr "Nyt vindue"
+
+msgctxt "shortcuts dialog"
+msgid "Close Window or Tab"
+msgstr "Luk vindue eller faneblad"
+
+msgctxt "shortcuts dialog"
+msgid "Shortcuts"
+msgstr "Genveje"
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr "Vis hjælp"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "Afslut"
+
+msgctxt "shortcuts dialog"
+msgid "Main Menu"
+msgstr ""
+
+msgid "File names cannot contain “/”"
+msgstr "Filnavne må ikke indeholde “/”"
+
+msgid "Folder names cannot contain “/”"
+msgstr "Mappenavne må ikke indeholde “/”"
+
+msgid "A file cannot be called “.” or “..”"
+msgstr "En fil må ikke hedde “.” eller “..”"
+
+msgid "A folder cannot be called “.” or “..”"
+msgstr "En mappe må ikke hedde “.” eller “..”"
+
+msgid "File name is too long"
+msgstr "Filnavnet er for langt"
+
+msgid "Folder name is too long"
+msgstr "Mappenavnet er for langt"
+
+msgid "Files with “.” at the beginning of their name are hidden"
+msgstr "Filer som starter med “.” er skjulte"
+
+msgid "Folders with “.” at the beginning of their name are hidden"
+msgstr "Mapper som starter med “.” er skjulte"
+
+msgid "A file with that name already exists"
+msgstr "Der findes allerede en fil med dette navn"
+
+msgid "A folder with that name already exists"
+msgstr "Der findes allerede en mappe med dette navn"
+
+msgid "Oops! Something went wrong."
+msgstr "Ups! Der gik noget galt."
+
+msgid "Unable to find “%s”. Please check the spelling and try again."
+msgstr "Kan ikke finde “%s”. Kontrollér venligst stavningen og prøv igen."
+
+msgid "Unable to find the requested file. Please check the spelling and try again."
+msgstr "Kan ikke finde den forespurgte fil. Kontrollér venligst stavningen og prøv igen."
+
+msgid "This location doesn’t appear to be a folder."
+msgstr "Dette sted synes ikke at være en mappe."
+
+msgid "Don’t have permission to access the requested location."
+msgstr "Du har ikke rettigheder til at tilgå det forespurgte sted."
+
+msgid "“%s” locations are not supported."
+msgstr "“%s”-steder understøttes ikke."
+
+msgid "Unable to handle this kind of location."
+msgstr "Kan ikke håndtere denne slags sted."
+
+msgid "Unhandled error message: %s"
+msgstr "Uhåndteret fejl med fejlmeddelelse: %s"
+
+msgctxt "Noun"
+msgid "Copy"
+msgstr "Kopi"
+
+msgctxt "Noun"
+msgid "Copy %zu"
+msgstr "Kopi %zu"
+
+msgid "Failed to Copy Files"
+msgstr ""
+
+msgid "Failed to Move Files"
+msgstr ""
+
+msgid "Folder Cannot Be Copied Into Itself"
+msgstr ""
+
+msgid "Folder Cannot Be Moved Into Itself"
+msgstr ""
+
+msgid "The destination folder is inside the source folder."
+msgstr "Destinationsmappen er inden i kildemappen."
+
+msgid "There was an error copying the file into %s."
+msgstr "Der opstod en fejl under kopiering af filen ind i %s."
+
+msgid "There was an error moving the file into %s."
+msgstr "Der opstod en fejl under flytning af filen ind i %s."
+
+msgid "Failed to Delete Files"
+msgstr ""
+
+msgid "%s"
+msgstr ""
+
+msgid "The item could not be renamed."
+msgstr "Objektet kunne ikke omdøbes."
+
+msgid "The name “%s” is already used in this location. Please use a different name."
+msgstr "Navnet “%s” er allerede i brug på dette sted. Benyt venligst et andet navn."
+
+msgid "There is no “%s” in this location. Perhaps it was just moved or deleted?"
+msgstr "Der er ingen “%s” på dette sted. Måske er den lige blevet flyttet eller slettet?"
+
+msgid "You do not have the permissions necessary to rename “%s”."
+msgstr "Du har ikke de nødvendige rettigheder til at omdøbe “%s”."
+
+msgid "The name “%s” is not valid. Please use a different name."
+msgstr "Navnet “%s” er ikke gyldigt. Benyt venligst et andet navn."
+
+msgid "The name “%s” is too long. Please use a different name."
+msgstr "Navnet “%s” er for langt. Benyt venligst et andet navn."
+
+msgid "Could not rename “%s” because a process is using it. If it's open in another application, close it before renaming it."
+msgstr "Kunne ikke omdøbe “%s”, fordi den bruges af en proces. Er den åben i et andet program, så luk den, før den omdøbes."
+
+msgid "Sorry, could not rename “%s” to “%s”: %s"
+msgstr "Desværre, kunne ikke omdøbe “%s” til “%s”: %s"
+
+msgid "Failed to Create Directory “%s”"
+msgstr ""
+
+msgid "There was an error creating the directory in %s."
+msgstr "Der opstod en fejl under oprettelse af mappen i %s."
+
+msgid "Failed to Move Files to Trash"
+msgstr ""
+
+msgid "The item cannot be restored from trash"
+msgstr "Objektet kan ikke genskabes fra papirkurven"
+
+msgid "Could not determine original location of “%s” "
+msgstr "Kunne ikke bestemme den originale placering af “%s” "
+
+msgid "_Undo Copy"
+msgstr "_Fortryd Kopiér"
+
+msgid "_Redo Copy"
+msgstr "_Omgør Kopiér"
+
+msgid "_Undo Copy %d item"
+msgid_plural "_Undo Copy %d items"
+msgstr[0] "_Fortryd Kopiér %d objekt"
+msgstr[1] "_Fortryd Kopiér %d objekt"
+
+msgid "_Redo Copy %d item"
+msgid_plural "_Redo Copy %d items"
+msgstr[0] "_Omgør Kopiér %d objekt"
+msgstr[1] "_Omgør Kopiér %d objekter"
+
+msgid "_Undo Duplicate"
+msgstr "_Fortryd Duplikér"
+
+msgid "_Redo Duplicate"
+msgstr "_Omgør Duplikér"
+
+msgid "_Undo Duplicate %d item"
+msgid_plural "_Undo Duplicate %d items"
+msgstr[0] "_Fortryd Duplikér %d objekt"
+msgstr[1] "_Fortryd Duplikér %d objekter"
+
+msgid "_Redo Duplicate %d item"
+msgid_plural "_Redo Duplicate %d items"
+msgstr[0] "_Omgør Duplikér %d objekt"
+msgstr[1] "_Omgør Duplikér %d objekter"
+
+msgid "_Undo Move"
+msgstr "_Fortryd Flyt"
+
+msgid "_Redo Move"
+msgstr "_Omgør Flyt"
+
+msgid "_Undo Move %d item"
+msgid_plural "_Undo Move %d items"
+msgstr[0] "_Fortryd Flyt %d objekt"
+msgstr[1] "_Fortryd Flyt %d objekter"
+
+msgid "_Redo Move %d item"
+msgid_plural "_Redo Move %d items"
+msgstr[0] "_Omgør Flyt %d objekt"
+msgstr[1] "_Omgør Flyt %d objekter"
+
+msgid "_Undo Rename"
+msgstr "_Fortryd Omdøb"
+
+msgid "_Redo Rename"
+msgstr "_Omgør Omdøb"
+
+msgid "_Undo Trash"
+msgstr "_Fortryd Flyt til papirkurv"
+
+msgid "_Redo Trash"
+msgstr "_Omgør Flyt til papirkurv"
+
+msgid "_Undo Create Folder"
+msgstr "_Fortryd Opret mappe"
+
+msgid "_Redo Create Folder"
+msgstr "_Omgør Opret mappe"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "folder;manager;explore;disk;filesystem;"
+msgstr ""
+
+msgid "New Window"
+msgstr "Nyt vindue"
+
+msgid "Files is the file manager of the atomos Desktop. It provides a simple and integrated way of managing your files and browsing your file system."
+msgstr ""
+
+msgid "Default folder viewer"
+msgstr "Forvalgt mappefremviser"
+
+msgid "When a folder is visited this viewer is used."
+msgstr ""
+
+msgid "Default sort order"
+msgstr "Forvalgt sorteringsorden"
+
+msgid "The default sort-order for viewed items."
+msgstr ""
+
+msgid "Reverse sort order in new windows"
+msgstr "Omvendt sorteringsorden i nye vinduer"
+
+msgid "If true, files in new windows will be sorted in reverse order. I.e., if sorted by name, then instead of sorting the files from “a” to “z”, they will be sorted from “z” to “a”; if sorted by size, instead of being incrementally they will be sorted decrementally."
+msgstr "Hvis true, vil filer i nye vinduer blive sorteret i omvendt rækkefølge, f.eks. ved sortering efter navn vil filerne blive sorteret fra “å” til “a” i stedet for fra “a” til “å”; ved sortering efter størrelse vil filerne blive sorteret stigende i stedet for faldende."
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
+msgstr ""
+
+msgid "Show thumbnails"
+msgstr ""
+
+msgid "Whether an image is shown by a thumbnail of itself rather than by its type's icon. Images are decoded by a confined helper."
+msgstr ""
+
+msgid "Maximum image size for thumbnailing"
+msgstr "Maksimal billedstørrelse til miniaturegenerering"
+
+msgid "Images over this size (in megabytes) won’t be thumbnailed. The purpose of this setting is to avoid thumbnailing large images that may take a long time to load or use lots of memory."
+msgstr "Billeder over denne størrelse (i megabyte) vil ikke få genereret miniaturer. Formålet med dette er at undgå at generere miniaturer for store billeder som kan tage lang tid at indlæse eller bruge meget hukommelse."
+
+msgid "Show the sidebar"
+msgstr ""
+
+msgid "If set to true, the sidebar is shown in new windows."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window, kept when it closes."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window, kept when it closes."
+msgstr ""
+
+msgid "Whether the navigation window should be maximized"
+msgstr "Om navigationsvinduet skal være maksimeret"
+
+msgid "Whether the navigation window should be maximized by default."
+msgstr "Om navigationsvinduet skal være maksimeret som standard."

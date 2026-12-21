@@ -1,0 +1,3 @@
+22 1 0:21 / / rw,relatime shared:1 - btrfs /dev/vda2 rw
+36 22 8:17 / /media/stick rw,nosuid,nodev,relatime shared:60 - vfat /dev/sdb1 rw
+37 22 8:33 / /media/.hidden rw,nosuid,nodev,relatime shared:61 - vfat /dev/sdc1 rw

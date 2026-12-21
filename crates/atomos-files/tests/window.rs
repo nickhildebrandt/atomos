@@ -1,0 +1,455 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Files on a headless display: its window over a folder, as a person and
+//! a screen reader meet it; the places walked, the views, the search, every
+//! operation run and undone, the trash, the starred files, the files opened
+//! with their apps, the thumbnails, the settings, the translations and the
+//! command line.
+//!
+//! The reference pictures and the accessibility trees are under
+//! `tests/golden/<topic>/`; `ATOMOS_BLESS=1` writes them anew. Every folder
+//! a test browses is made by the test under the target directory, or under
+//! the home folder the harness gives it.
+//!
+//! The thumbnails are made by the thumbnailer itself: this program, linked
+//! under the thumbnailer's name, is the thumbnailer (`main`), confined as
+//! the installed one confines itself.
+
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::time::{Instant, SystemTime};
+
+use adw::prelude::*;
+use atomos_desktop_testkit::harness::Harness;
+use atomos_desktop_testkit::{accessibility, picture};
+use atomos_files::application::Machine;
+use atomos_files::history::History;
+use atomos_files::item::Item;
+use atomos_files::settings;
+use atomos_files::window::Window;
+use atomos_files_model::location::Location;
+use atomos_testkit::timeout::Timeout;
+
+#[path = "window/application.rs"]
+mod application;
+#[path = "window/browsing.rs"]
+mod browsing;
+#[path = "window/drawn.rs"]
+mod drawn;
+#[path = "window/operations.rs"]
+mod operations;
+
+/// The thumbnailer's name: this program, started under it, is the
+/// thumbnailer.
+const THUMBNAILER: &str = "atomos-files-thumbnailer";
+
+fn main() -> ExitCode {
+    if std::env::current_exe()
+        .is_ok_and(|path| path.file_name().is_some_and(|name| name == THUMBNAILER))
+    {
+        thumbnailer();
+    }
+    let mut tests = Vec::new();
+    tests.extend(drawn::drawn_tests());
+    tests.extend(browsing::browsing_tests());
+    tests.extend(operations::operation_tests());
+    tests.extend(application::application_tests());
+    Harness::new(tests)
+        .schemas(fixture("settings"))
+        .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
+        .run()
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+}
+
+/// The thumbnailer's `main`, as `atomos-files-thumbnailer` runs it.
+fn thumbnailer() -> ! {
+    let mut given = atomos_files_thumbnailer::given();
+    atomos_files_thumbnailer::confine();
+    if let Ok(atomos_files_thumbnailer::Given { image, channel }) = &mut given {
+        atomos_files_thumbnailer::serve(image, channel);
+    }
+    std::process::exit(0);
+}
+
+/// This program linked under the thumbnailer's name, in the target
+/// directory: the thumbnailer the tests' windows start.
+fn thumbnailer_path() -> PathBuf {
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("thumbnailer-{}", std::process::id()))
+        .join(THUMBNAILER);
+    if !path.exists() {
+        let program = std::env::current_exe().unwrap_or_else(|error| panic!("{}", said(&error)));
+        if let Some(folder) = path.parent() {
+            std::fs::create_dir_all(folder).unwrap_or_else(|error| panic!("{}", said(&error)));
+        }
+        // A hard link, never a copy: a copy written by this process could
+        // be held open for writing by a fork on another thread when it is
+        // started (§5d rule 36). The target directory is one file system.
+        std::fs::hard_link(&program, &path).unwrap_or_else(|error| panic!("{}", said(&error)));
+    }
+    path
+}
+
+/// The machine the tests' windows read: the thumbnailer linked from this
+/// program, and a mount table of the tests' own, in which one drive is
+/// mounted, `/media/stick`, the same on every machine, beside one put
+/// where a dot hides it, `/media/.hidden`, which the sidebar leaves out.
+fn machine() -> Machine {
+    Machine {
+        thumbnailer: thumbnailer_path(),
+        mount_table: fixture("mounts").join("mountinfo"),
+    }
+}
+
+/// A fixture directory of this target's.
+fn fixture(topic: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(topic)
+}
+
+/// A golden of this target's.
+fn golden(topic: &str, file: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/golden")
+        .join(topic)
+        .join(file)
+}
+
+/// An error said whole.
+fn said(error: &dyn std::error::Error) -> String {
+    atomos_journal::said(error)
+}
+
+thread_local! {
+    /// Files: one per process, as GApplication exports one object per
+    /// identifier on the bus.
+    static APPLICATION: adw::Application = atomos_files::application::application(&machine());
+    /// The undo history the tests' windows share, as the application's
+    /// windows share theirs.
+    static HISTORY: History = History::new();
+}
+
+/// Files, registered: its startup has run.
+fn registered() -> adw::Application {
+    let application = APPLICATION.with(Clone::clone);
+    application
+        .register(gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    application
+}
+
+/// The tests' undo history, emptied.
+fn history() -> History {
+    let history = HISTORY.with(Clone::clone);
+    while history.take_undo().is_some() {}
+    while history.take_redo().is_some() {}
+    history
+}
+
+/// The settings, reset to their defaults.
+fn fresh_settings() -> gio::Settings {
+    let settings = gio::Settings::new(settings::SCHEMA);
+    if let Some(schema) = settings.settings_schema() {
+        for key in schema.list_keys() {
+            settings.reset(&key);
+        }
+    }
+    settings
+}
+
+/// A window of Files at `place`, presented and drawn, its settings fresh;
+/// `prepared` changes them first.
+fn window_at(place: Location, prepared: impl FnOnce(&gio::Settings)) -> Window {
+    let application = registered();
+    let settings = fresh_settings();
+    prepared(&settings);
+    let window = Window::new(&application, &settings, &history(), &machine(), place);
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    loaded(&window);
+    window
+}
+
+/// A window of Files over `folder`, its settings fresh.
+fn window_in(folder: &Path) -> Window {
+    window_at(Location::Folder(folder.to_path_buf()), |_| ())
+}
+
+/// Runs the main context until nothing is pending.
+fn settled() {
+    let context = glib::MainContext::default();
+    while context.iteration(false) {}
+}
+
+/// Runs the main context until `done`, an answer's timeout at most.
+#[track_caller]
+fn until(what: &str, done: impl Fn() -> bool) {
+    let deadline = Instant::now() + Timeout::Answer.duration();
+    let context = glib::MainContext::default();
+    while !done() {
+        assert!(Instant::now() < deadline, "{what} did not happen in time");
+        context.iteration(false);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    settled();
+}
+
+/// Runs the main context until the window's place is read.
+#[track_caller]
+fn loaded(window: &Window) {
+    until("the place is read", || {
+        window.browser().state() != atomos_files::browser::State::Loading
+    });
+}
+
+/// Every widget under `root`, depth first.
+fn descendants(root: &gtk::Widget) -> Vec<gtk::Widget> {
+    let mut found = Vec::new();
+    let mut child = root.first_child();
+    while let Some(widget) = child {
+        child = widget.next_sibling();
+        found.extend(descendants(&widget));
+        found.push(widget);
+    }
+    found
+}
+
+/// A part of a widget's template, by its identifier.
+#[track_caller]
+fn part<T: IsA<gtk::Widget>>(root: &impl IsA<gtk::Widget>, identifier: &str) -> T {
+    // The kit's widgets have parts of their own, which may share an
+    // identifier: the first of the type asked is the one.
+    let found = descendants(root.upcast_ref())
+        .into_iter()
+        .filter(|widget| widget.buildable_id().as_deref() == Some(identifier))
+        .find_map(|widget| widget.downcast::<T>().ok());
+    let Some(found) = found else {
+        panic!("no {identifier}");
+    };
+    found
+}
+
+/// A directory of the test's own under the target directory, removed
+/// when it ends (CONTRIBUTING.md section 5d, rule 31).
+fn scratch(prefix: &str) -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix(prefix)
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+}
+
+/// Runs the main context until a toast of the window says `words`, an
+/// answer's timeout at most.
+#[track_caller]
+fn toasted(window: &Window, words: &str) {
+    let overlay = descendants(window.upcast_ref())
+        .into_iter()
+        .find_map(|widget| widget.downcast::<adw::ToastOverlay>().ok())
+        .unwrap_or_else(|| panic!("no toast overlay"));
+    until(&format!("a toast saying {words:?}"), || {
+        descendants(overlay.upcast_ref())
+            .into_iter()
+            .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
+            .any(|label| label.label().contains(words))
+    });
+}
+
+/// The dialog `window` shows now, of type `T`, once it shows one.
+#[track_caller]
+fn dialog<T: IsA<adw::Dialog>>(window: &Window) -> T {
+    until("a dialog", || {
+        window.visible_dialog().and_downcast::<T>().is_some()
+    });
+    picture::presented(window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    window
+        .visible_dialog()
+        .and_downcast::<T>()
+        .unwrap_or_else(|| panic!("no such dialog"))
+}
+
+/// Closes the dialog `window` shows, as Escape does, and waits until it is
+/// gone.
+#[track_caller]
+fn dismissed(window: &Window) {
+    if let Some(shown) = window.visible_dialog() {
+        shown.close();
+    }
+    until("the dialog closes", || window.visible_dialog().is_none());
+}
+
+/// Activates one of the window's actions.
+#[track_caller]
+fn act(window: &Window, action: &str, target: Option<&glib::Variant>) {
+    WidgetExt::activate_action(window, action, target)
+        .unwrap_or_else(|error| panic!("{action}: {}", said(&error)));
+    settled();
+}
+
+/// Whether one of the window's actions is on: a button of the action,
+/// put in the content's header for the question, is sensitive as the
+/// action is enabled.
+#[track_caller]
+fn enabled(window: &Window, action: &str) -> bool {
+    let header: gtk::Box = part(window, "unsided");
+    let probe = gtk::Button::builder().action_name(action).build();
+    header.append(&probe);
+    settled();
+    let on = probe.is_sensitive();
+    header.remove(&probe);
+    on
+}
+
+/// The files of the folder the tests browse, under `project/`: two
+/// folders, one of them nested, a hidden file, and four files.
+const FILES: [(&str, &str); 7] = [
+    ("docs/readme.txt", "Read me first.\n"),
+    ("docs/guide/intro.txt", "An introduction.\n"),
+    ("src/main.rs", "fn main() {}\n"),
+    ("notes.txt", "Notes.\n"),
+    ("data.bin", "\u{0}\u{1}\u{2}"),
+    ("Zebra.txt", "Stripes, a little longer than the notes.\n"),
+    (".hidden", "Not shown.\n"),
+];
+
+/// The time every file of the project was last changed: 2024-03-01 12:00
+/// UTC.
+fn changed() -> SystemTime {
+    let seconds = glib::DateTime::from_utc(2024, 3, 1, 12, 0, 0.0)
+        .ok()
+        .and_then(|time| u64::try_from(time.to_unix()).ok())
+        .unwrap_or_else(|| panic!("no such time"));
+    SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(seconds)
+}
+
+/// Sets the time `path` was last changed to [`changed`].
+fn aged(path: &Path) {
+    std::fs::File::open(path)
+        .and_then(|opened| opened.set_modified(changed()))
+        .unwrap_or_else(|error| panic!("{}: {}", path.display(), said(&error)));
+}
+
+/// Lays out the project under `root` and returns its folder.
+fn laid_out(root: &Path) -> PathBuf {
+    let project = root.join("project");
+    for (name, contents) in FILES {
+        let path = project.join(name);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).unwrap_or_else(|error| panic!("{}", said(&error)));
+        }
+        std::fs::write(&path, contents).unwrap_or_else(|error| panic!("{}", said(&error)));
+        aged(&path);
+    }
+    for folder in ["docs/guide", "docs", "src", ""] {
+        aged(&project.join(folder));
+    }
+    project
+}
+
+/// A folder under the home folder the harness gives the tests, removed
+/// when it is dropped: a place whose path bar and title read the same on
+/// every machine, "Home" and the folder's name.
+struct AtHome(PathBuf);
+
+impl AtHome {
+    /// The project laid out under the home folder, in `project/`.
+    fn project() -> Self {
+        let home = glib::home_dir();
+        let laid = Self(home.join("project"));
+        laid_out(&home);
+        laid
+    }
+
+    /// The project's folder.
+    fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for AtHome {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// A PNG image of `width` by `height` pixels, a two-colour diagonal, at
+/// `path`.
+fn image(path: &Path, width: i32, height: i32) {
+    let pixbuf =
+        gtk::gdk_pixbuf::Pixbuf::new(gtk::gdk_pixbuf::Colorspace::Rgb, true, 8, width, height)
+            .unwrap_or_else(|| panic!("no pixbuf"));
+    for y in 0..height {
+        for x in 0..width {
+            let (red, green, blue) = if x * height > y * width {
+                (0x35, 0x84, 0xe4)
+            } else {
+                (0xf6, 0xd3, 0x2d)
+            };
+            pixbuf.put_pixel(
+                u32::try_from(x).unwrap_or(0),
+                u32::try_from(y).unwrap_or(0),
+                red,
+                green,
+                blue,
+                0xff,
+            );
+        }
+    }
+    pixbuf
+        .savev(path, "png", &[])
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    aged(path);
+}
+
+/// The names the view shows, in its order.
+fn names(window: &Window) -> Vec<String> {
+    let items = window.browser().items();
+    (0..items.n_items())
+        .filter_map(|position| items.item(position).and_downcast::<Item>())
+        .map(|item| item.name())
+        .collect()
+}
+
+/// Selects the items named `chosen`, and only them.
+#[track_caller]
+fn select(window: &Window, chosen: &[&str]) {
+    let items = window.browser().items();
+    let paths: Vec<PathBuf> = (0..items.n_items())
+        .filter_map(|position| items.item(position).and_downcast::<Item>())
+        .filter(|item| chosen.contains(&item.name().as_str()))
+        .map(|item| item.path())
+        .collect();
+    assert_eq!(
+        paths.len(),
+        chosen.len(),
+        "{chosen:?} in {:?}",
+        names(window)
+    );
+    window.select_paths(&paths);
+    settled();
+}
+
+/// Goes to `place` and waits until it is read.
+#[track_caller]
+fn went(window: &Window, place: Location) {
+    window.browser().go(place);
+    settled();
+    loaded(window);
+}
+
+/// The window drawn and its tree, compared with the goldens of `topic`,
+/// with no control unnamed; `under` is written `<scratch>` in the tree.
+#[track_caller]
+fn compared(window: &Window, topic: &str, under: &Path) {
+    picture::presented(window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let drawn = picture::rendered(window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    picture::compare(&drawn, &golden(topic, "window.png"))
+        .unwrap_or_else(|error| panic!("{topic}: {}", said(&error)));
+    let tree = accessibility::tree(window).replace(&*under.to_string_lossy(), "<scratch>");
+    accessibility::compare(&tree, &golden(topic, "tree.txt"))
+        .unwrap_or_else(|error| panic!("{topic}: {}", said(&error)));
+    assert_eq!(
+        accessibility::unnamed(window),
+        Vec::<String>::new(),
+        "{topic}"
+    );
+}

@@ -5,7 +5,8 @@
 
 //! Files by their names and by their descriptors: opened, made, linked,
 //! removed, renamed, asked about, their extended attributes, a directory's
-//! entries, inotify(7), and the locks held on them ([`Locked`]).
+//! entries, symbolic links' targets, inotify(7), and the locks held on
+//! them ([`Locked`]).
 //!
 //! A `*at` call takes the directory a relative name is looked up in: an
 //! open descriptor, or [`CWD`], the working directory. `CWD` is no
@@ -19,7 +20,10 @@ mod locked;
 mod status;
 mod xattr;
 
+use std::ffi::OsString;
 use std::os::fd::{AsFd, AsRawFd as _, BorrowedFd, OwnedFd, RawFd};
+use std::os::unix::ffi::OsStringExt as _;
+use std::path::PathBuf;
 
 use crate::path::Argument;
 use crate::time::Timespec;
@@ -192,6 +196,40 @@ pub fn symlinkat(
     target.with_c_str(|target| {
         path.with_c_str(|path| raw::fs::symlinkat(target, directory.raw_directory(), path))
     })
+}
+
+/// `readlinkat(2)`: the target of the symbolic link at `path`, whole and
+/// as it was written, never followed.
+///
+/// The target is read into a buffer one byte longer than `PATH_MAX`, the
+/// longest path the kernel takes: a target that fills it may have been cut
+/// short, which readlinkat(2) does without a word, and is refused rather
+/// than handed on in part.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::INVAL`] where `path` is no symbolic
+/// link, [`Errno::NOENT`] where nothing has that name; and
+/// [`Errno::NAMETOOLONG`] where the target is longer than `PATH_MAX`.
+pub fn readlinkat(directory: impl Directory, path: impl Argument) -> Result<PathBuf, Errno> {
+    let directory = directory.raw_directory();
+    path.with_c_str(|path| link_target(|target| raw::fs::readlinkat(directory, path, target)))
+}
+
+/// `PATH_MAX`, the longest path the kernel takes, with its NUL.
+const PATH_MAX: usize = 4096;
+
+/// A link's target as `read` writes it into a buffer of `PATH_MAX` bytes
+/// and one more: refused with [`Errno::NAMETOOLONG`] where it fills the
+/// buffer, and may have been cut.
+fn link_target(read: impl FnOnce(&mut [u8]) -> Result<usize, Errno>) -> Result<PathBuf, Errno> {
+    let mut target = vec![0_u8; PATH_MAX + 1];
+    let length = read(&mut target)?;
+    if length == target.len() {
+        return Err(Errno::NAMETOOLONG);
+    }
+    target.truncate(length);
+    Ok(PathBuf::from(OsString::from_vec(target)))
 }
 
 /// `linkat(2)`: a second name for a file.
@@ -427,6 +465,75 @@ mod tests {
             Err(Errno::EXIST)
         );
         assert_eq!(super::mkdirat(CWD, &pipe, Mode::empty()), Err(Errno::EXIST));
+    }
+
+    #[test]
+    fn a_link_s_target_is_read_in_the_directory_it_is_named_in() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let folder = super::open(
+            directory.path(),
+            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+            Mode::empty(),
+        )
+        .expect("the directory opened");
+        super::symlinkat("../elsewhere/target", &folder, "link").expect("linked");
+        assert_eq!(
+            super::readlinkat(&folder, "link"),
+            Ok(std::path::PathBuf::from("../elsewhere/target"))
+        );
+        // Read where it is, though the working directory is another.
+        assert_eq!(
+            super::readlinkat(CWD, directory.path().join("link")),
+            Ok(std::path::PathBuf::from("../elsewhere/target"))
+        );
+        std::fs::write(directory.path().join("file"), b"x").expect("written");
+        assert_eq!(super::readlinkat(&folder, "file"), Err(Errno::INVAL));
+        assert_eq!(super::readlinkat(&folder, "nothing"), Err(Errno::NOENT));
+    }
+
+    #[test]
+    fn a_target_of_the_longest_path_is_read_whole() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let folder = super::open(
+            directory.path(),
+            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+            Mode::empty(),
+        )
+        .expect("the directory opened");
+        // The longest target a link takes: `PATH_MAX` with its NUL.
+        let longest = "a/".repeat(super::PATH_MAX / 2 - 1) + "a";
+        assert_eq!(longest.len(), super::PATH_MAX - 1);
+        super::symlinkat(longest.as_str(), &folder, "long").expect("linked");
+        assert_eq!(
+            super::readlinkat(&folder, "long"),
+            Ok(std::path::PathBuf::from(&longest))
+        );
+        let longer = longest + "a";
+        assert_eq!(
+            super::symlinkat(longer.as_str(), &folder, "longer"),
+            Err(Errno::NAMETOOLONG)
+        );
+    }
+
+    #[test]
+    fn a_target_that_fills_the_buffer_is_refused_as_cut() {
+        assert_eq!(usize::try_from(libc::PATH_MAX), Ok(super::PATH_MAX));
+        assert_eq!(
+            super::link_target(|target| {
+                target.fill(b'a');
+                Ok(target.len())
+            }),
+            Err(Errno::NAMETOOLONG)
+        );
+        assert_eq!(
+            super::link_target(|target| Ok(target.len() - 1))
+                .map(|target| target.as_os_str().len()),
+            Ok(super::PATH_MAX)
+        );
+        assert_eq!(
+            super::link_target(|_| Err(Errno::ACCESS)),
+            Err(Errno::ACCESS)
+        );
     }
 
     #[test]

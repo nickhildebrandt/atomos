@@ -1,4 +1,4 @@
-# The eighty-six crates of CONTRIBUTING.md §5, each added deliberately and
+# The eighty-nine crates of CONTRIBUTING.md §5, each added deliberately and
 # with its reason written down. Cutting a grown monolith into crates afterwards
 # does not work: by the time you try, everything depends on everything.
 
@@ -91,6 +91,9 @@ members = [
     "crates/atomos-mdns",
     "crates/atomos-escl",
     "crates/atomos-scand",
+    "crates/atomos-files-model",
+    "crates/atomos-files",
+    "crates/atomos-files-thumbnailer",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built by the fuzz stage.
@@ -148,6 +151,7 @@ gbm = { version = "0.18.0", default-features = false }
 # GLib and GIO, the event loop and the settings a GTK program is (decision
 # 0104): Debian 13's 2.84.
 gio = { version = "0.22.11", features = ["v2_84"] }
+gio-unix = { version = "0.22.11", features = ["v2_84"] }
 glib = { version = "0.22.11", features = ["v2_84"] }
 # GLib's Unix sources: a file descriptor watched on the main loop, the
 # Clocks' timerfds (docs/desktop/ports/clocks.md, section 8; rulebook R21.1).
@@ -191,6 +195,9 @@ mdbook-driver = { version = "0.5.4", features = ["search"] }
 mdbook-markdown = "0.5.4"
 mdbook-preprocessor = "0.5.4"
 openssl = "0.10.81"
+# PNG decoded in Rust, the decoder glycin uses: the thumbnailer's (decisions
+# 0139 and 0235). It has no default features to drop.
+png = "0.18.1"
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 pulldown-cmark = { version = "0.13.6", default-features = false }
 # An eSCL scanner's documents, read by atomos-escl (roadmap M22.22): the
@@ -234,6 +241,10 @@ xcursor = "0.3.12"
 xkbcommon = { version = "0.9.0", default-features = false }
 zeroize = "1.9.0"
 zstd = { version = "0.14.3", default-features = false, features = ["pkg-config"] }
+# JPEG decoded in Rust, the decoder glycin uses: the thumbnailer's (decisions
+# 0139 and 0235). Its defaults are std and the SIMD paths of x86-64 and
+# AArch64, each compiled only on its own processor.
+zune-jpeg = "0.5.17"
 
 # The workspace's own crates that another depends on, by path. The programs
 # no crate links (atomos-testd, -xtask) are not here: Cargo warns
@@ -301,6 +312,8 @@ atomos-test-world = { path = "crates/atomos-test-world", version = "0.1.0" }
 atomos-testkit = { path = "crates/atomos-testkit", version = "0.1.0" }
 atomos-textdomain = { path = "crates/atomos-textdomain", version = "0.1.0" }
 atomos-text-editor-model = { path = "crates/atomos-text-editor-model", version = "0.1.0" }
+atomos-files-model = { path = "crates/atomos-files-model", version = "0.1.0" }
+atomos-files-thumbnailer = { path = "crates/atomos-files-thumbnailer", version = "0.1.0" }
 atomos-tui = { path = "crates/atomos-tui", version = "0.1.0" }
 atomos-varlink = { path = "crates/atomos-varlink", version = "0.1.0" }
 atomos-update = { path = "crates/atomos-update", version = "0.1.0" }

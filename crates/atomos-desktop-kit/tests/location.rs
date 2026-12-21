@@ -522,6 +522,15 @@ fn location_typed() {
     entry.emit_activate();
     assert_eq!((bar.mode(), bar.location()), (Mode::Path, "/docs".into()));
     assert_eq!(*asked.borrow(), ["/nowhere", "/docs"]);
+    // Where the entry's text is not the location, it opens with that text.
+    bar.set_typed_location("/home/person/docs");
+    bar.edit_location();
+    assert_eq!(entry.text(), "/home/person/docs");
+    bar.leave();
+    bar.set_typed_location("");
+    bar.edit_location();
+    assert_eq!(entry.text(), "/docs");
+    bar.leave();
     window.destroy();
     // A bar nobody answers goes nowhere.
     let lone = PathBar::new();

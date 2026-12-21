@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// How Files makes a thumbnail (manual/src/desktop/files.md, "Thumbnails"):
+// the picture opened by Files and handed to a helper that confines itself
+// before it reads a byte (decision 0139).
+
+digraph "How Files makes a thumbnail in a confined helper" {
+    picture [label="A PNG or JPEG picture\nat most 50 megabytes"];
+    files [label="Files\nopens the picture, starts the helper,\nwaits at most five seconds"];
+
+    subgraph cluster_helper {
+        label="atomos-files-thumbnailer, one for each picture";
+        layers [label="Four layers, laid first:\nlimits, no new privileges,\nLandlock, seccomp"];
+        decode [label="The picture decoded and scaled\nby Rust's png and zune-jpeg", class="accent"];
+    }
+
+    refused [label="A call outside the list,\nor a limit passed:\nthe helper is ended", class="refused"];
+    shown [label="The thumbnail, 256 pixels\nin place of the icon"];
+
+    picture -> files [label="read-only"];
+    files -> layers [label="the picture and a channel,\nno other descriptor"];
+    layers -> decode [label="then"];
+    decode -> refused [label="if it strays"];
+    decode -> files [label="the pixels"];
+    files -> shown;
+}

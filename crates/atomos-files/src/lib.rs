@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Files of the atomos Desktop: GNOME Files 52.alpha's window, sidebar,
+//! views, dialogs, settings, translations and command line, ported to Rust
+//! on GTK 4 and libadwaita. The engine underneath -- folders listed and
+//! searched, files copied, moved, renamed and put in the trash, and the
+//! thumbnailer asked -- is `atomos-files-model`.
+//!
+//! The program is `src/main.rs`, which only runs [`application::run`]. The
+//! rest is a library so that the window tests in `tests/` (a `harness =
+//! false` target on a headless display) build the same widgets the program
+//! does.
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+pub mod application;
+pub mod browser;
+pub mod format;
+pub mod history;
+pub mod icon;
+pub mod item;
+pub mod keys;
+pub mod launcher;
+pub mod messages;
+pub mod name_dialog;
+pub mod places;
+pub mod settings;
+pub mod thumbnails;
+pub mod window;
