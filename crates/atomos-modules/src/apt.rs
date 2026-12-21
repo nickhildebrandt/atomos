@@ -1312,7 +1312,12 @@ mod tests {
                 "/usr/lib/modules/6.12.121+deb13-amd64/kernel/sound/firewire/snd-firewire-lib.ko.xz",
                 true,
             ),
-            ("/usr/lib/modules/6.13.0-amd64/updates/udf.ko", true),
+            ("/usr/lib/modules/6.13.0-amd64/updates/jffs2.ko", true),
+            // UDF is shipped, and mounted read-only (Q-636).
+            (
+                "/usr/lib/modules/6.12.121+deb13-amd64/kernel/fs/udf/udf.ko.xz",
+                false,
+            ),
             (
                 "/usr/lib/modules/6.12.121+deb13-amd64/kernel/fs/hfsplus/hfsplus.ko.xz",
                 true,

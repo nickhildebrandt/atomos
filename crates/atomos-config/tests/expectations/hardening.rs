@@ -4,7 +4,9 @@
 
 use std::collections::BTreeSet;
 
-use atomos_config::expectations::{Breaker, Check, KERNEL_COMMAND_LINE};
+use atomos_config::expectations::{
+    Breaker, Check, KERNEL_COMMAND_LINE, Level, UDF_SIGNATURES, udisks_mount_options,
+};
 use indoc::indoc;
 
 use super::common::claims::{claims, claims_on};
@@ -86,6 +88,79 @@ fn the_blocklist_is_asked_of_modprobe_and_squashfs_stays_loadable() {
     };
     assert_eq!(path, "/sys/module/module/parameters/sig_enforce");
     assert_eq!(needle, "Y");
+}
+
+#[test]
+fn udf_is_mounted_read_only_by_the_kernel_and_by_udisks() {
+    // Q-636: UDF comes off the blocklist on every machine, mounted
+    // read-only alone; HFS+ stays blocked, and is the filesystem the
+    // blocklist's claim asks about.
+    let expectations = claims("");
+    let find = |id: &str| {
+        expectations
+            .iter()
+            .find(|expectation| expectation.id == id)
+            .unwrap_or_else(|| panic!("{id}"))
+    };
+
+    let kernel = find("hardening:filesystems/udf_read_only");
+    // Written and mounted under the runtime directory, in memory.
+    assert_eq!(
+        kernel.check,
+        Check::UdfMountedReadOnly {
+            directory: "/run".to_owned()
+        }
+    );
+    assert_eq!(kernel.level, Level::Three);
+    // Broken by blocking it again, the driver its own mount loaded taken
+    // out; mended by taking the block away.
+    let Breaker::Commands { breaks, mends } = &kernel.breaker else {
+        panic!("broken by its module's commands");
+    };
+    assert!(breaks.contains("install udf /bin/false"), "{breaks}");
+    assert!(breaks.contains("rmmod udf"), "{breaks}");
+    assert_eq!(mends, "rm /etc/modprobe.d/zz-atomos-broken-udf.conf");
+    assert!(
+        breaks.contains("> /etc/modprobe.d/zz-atomos-broken-udf.conf"),
+        "{breaks}"
+    );
+
+    // udisks: the whole file, so that a line allowing `rw` again -- in
+    // `[defaults]`, for UDF, or for UDF named on another signature, before
+    // the lines that refuse it or after them -- fails the claim.
+    let udisks = find("hardening:filesystems/udisks_udf_read_only");
+    let text = udisks_mount_options();
+    assert_eq!(
+        udisks.check,
+        Check::FileEquals {
+            path: "/etc/udisks2/mount_options.conf".to_owned(),
+            content: text.trim().to_owned(),
+        }
+    );
+    assert_eq!(udisks.breaker, Breaker::OfItsKind);
+    let defaults = "allow=exec,noexec,nodev,nosuid,atime,noatime,nodiratime,relatime,\
+                    strictatime,lazytime,ro,sync,dirsync,noload,acl,nosymfollow\n";
+    assert!(text.contains(&format!("[defaults]\n{defaults}")), "{text}");
+    assert!(
+        text.contains("\nudf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro\n"),
+        "{text}"
+    );
+    for signature in UDF_SIGNATURES {
+        assert!(
+            text.contains(&format!(
+                "\n{signature}:udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro\n"
+            )),
+            "{signature}"
+        );
+    }
+    assert!(text.starts_with("# Written by atomos: "), "{text}");
+
+    // And HFS+ is still what the blocklist's filesystem claim asks for.
+    let Check::CommandOutputContains { argv, .. } = &find("hardening:blocked/filesystems").check
+    else {
+        panic!("a command claim");
+    };
+    assert_eq!(argv.last().map(String::as_str), Some("hfsplus"));
 }
 
 #[test]

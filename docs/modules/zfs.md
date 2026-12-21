@@ -87,12 +87,20 @@ machine signed with another key installs the same kept result signed anew.
 2026-12-20): the programs and libraries, the units, their presets, the
 mount generator and `modules-load.d/zfs.conf`, the `udev` rules, `zed`'s
 scripts, the manual pages -- `man zpool` and `man zfsprops` answer on every
-pool machine -- the `zpool status -c` and `zpool iostat -c` scripts of
-`zpool.d`, the feature sets `zpool create -o compatibility=` reads from
+pool machine (Q-055: manual pages stay) -- the `zpool status -c` and
+`zpool iostat -c` scripts of `zpool.d`, which `zpool` runs from
+`/etc/zfs/zpool.d`, links into `/usr/libexec/zfs/zpool.d`, the feature sets
+`zpool create -o compatibility=` reads from
 `/usr/share/zfs/compatibility.d`, `zpool_influxdb`, `zhack`, OpenZFS's own
 test suite with `ztest` and `raidz_test`, the headers, `/usr/src` and the
 libraries a compiler reads, the PAM module `pam_zfs_key`, the shell's
 completions, `/etc/default/zfs` and the example configurations.
+
+The pages, the feature sets and the scripts are each claimed on the running
+machine (`storage:manual`, `storage:compatibility`, `storage:status_scripts`;
+[storage](storage.md)): a person at the console reads `man zpool`, makes a
+pool another machine of an older OpenZFS can import, and asks
+`zpool status -c` for what it knows of each disk.
 
 The presets, the generator and `modules-load.d` change nothing a machine
 does: a preset is read only by `systemctl preset`, which no build and no

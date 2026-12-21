@@ -371,6 +371,50 @@ fn the_machine_s_host_id_arc_and_zed_are_claimed_once() {
 }
 
 #[test]
+fn openzfs_s_manual_feature_sets_and_disk_scripts_are_claimed_once() {
+    // R-108 (Q-055: manual pages stay): the pages, the feature sets
+    // `-o compatibility=` reads, and the scripts `zpool status -c` runs, on
+    // a machine with a pool and nowhere else.
+    let pooled = claims(&two_pools(true));
+    for id in [
+        "storage:manual",
+        "storage:compatibility",
+        "storage:status_scripts",
+    ] {
+        assert_eq!(
+            pooled.iter().filter(|claim| claim.id == id).count(),
+            1,
+            "{id}"
+        );
+    }
+    let scripts = claim(&pooled, "storage:status_scripts");
+    let Check::CommandSucceeds { argv } = &scripts.check else {
+        panic!("a yes or no");
+    };
+    let script = &argv[2];
+    // As root, which zpool refuses a script to unless told; its column, and
+    // the file's path the script printed beside the disk's own name.
+    assert!(
+        script.contains("ZPOOL_SCRIPTS_AS_ROOT=1 zpool status -c upath"),
+        "{script}"
+    );
+    assert!(script.contains("grep -qw upath"), "{script}");
+    assert!(script.contains("-ge 2"), "{script}");
+    // On a file of memory, and the pool destroyed whatever happened.
+    assert!(script.contains("trap 'zpool destroy -f"), "{script}");
+    assert!(
+        matches!(&scripts.breaker, Breaker::Commands { breaks, mends }
+            if breaks.contains("mv /usr/libexec/zfs/zpool.d ")
+                && mends.ends_with(" /usr/libexec/zfs/zpool.d"))
+    );
+    assert!(
+        !claims("")
+            .iter()
+            .any(|claim| claim.id == "storage:status_scripts")
+    );
+}
+
+#[test]
 fn a_pool_is_the_machine_s_to_create_and_its_claims_say_so() {
     // The pool's own claims and the journal's on it: built, on any target, since the machine
     // creates the pool at its first start (Q-370) -- and not built where the

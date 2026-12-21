@@ -1095,6 +1095,9 @@ fn check(check: &Check) -> Vec<String> {
         Check::TimeZoneIs { zone } => vec!["timezone".to_owned(), zone.clone()],
         Check::ConsoleKeymapIs { layout } => vec!["keymap".to_owned(), layout.clone()],
         Check::MachineIdKept => vec!["machine-id-kept".to_owned()],
+        Check::UdfMountedReadOnly { directory } => {
+            vec!["udf-read-only".to_owned(), directory.clone()]
+        }
         Check::Apart { network } => vec!["apart".to_owned(), network.clone()],
         // From the prober's own hardware addresses: the last asks, the
         // first holds the name before it where it is to be held.
@@ -2211,6 +2214,16 @@ mod tests {
     }
 
     #[test]
+    fn a_disc_claim_names_the_directory_it_is_written_under() {
+        assert!(
+            write(&[claim(Check::UdfMountedReadOnly {
+                directory: "/run".to_owned()
+            })])
+            .ends_with("\tudf-read-only\t/run\n")
+        );
+    }
+
+    #[test]
     fn a_forwarded_port_is_its_two_networks_and_then_the_port() {
         let written = write(&[claim(Check::ForwardsPort {
             from: "private".to_owned(),
@@ -2335,6 +2348,9 @@ mod tests {
                 excused: Vec::new(),
             },
             Check::MachineIdKept,
+            Check::UdfMountedReadOnly {
+                directory: String::new(),
+            },
             Check::IngressVerdicts,
             Check::IngressAttached {
                 interface: String::new(),

@@ -46,6 +46,7 @@ mod claim;
 mod confinement;
 mod desktop;
 mod dhcp;
+mod disc;
 mod dns;
 mod full;
 mod handshake;

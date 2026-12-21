@@ -98,11 +98,16 @@ pub const BLOCKED: &[(&str, &[&str])] = &[
     ),
     (
         "old filesystems a machine has no reason to mount, and whose parsers are \
-         a way in for a crafted disk. squashfs is not here: the image is one",
+         a way in for a crafted disk. squashfs is not here: the image is one. \
+         Nor is udf: DVDs, Blu-ray discs and Windows' installation media are \
+         UDF, and udisks mounts it read-only alone (Q-636)",
         &[
             // Not built in Debian's kernel today; listed so that it stays out
             // if it ever is.
-            "cramfs", "freevxfs", "jffs2", "hfs", "hfsplus", "udf", "gfs2",
+            "cramfs",
+            // Built, and refused: a Mac's HFS and HFS+ among them, which stay
+            // blocked (Q-636).
+            "freevxfs", "jffs2", "hfs", "hfsplus", "gfs2",
             // And the rest of the exotic ones no atomos machine mounts (Q-074).
             "adfs", "affs", "befs", "bfs", "efs", "hpfs", "minix", "nilfs2", "omfs", "qnx4", "qnx6",
             "romfs", "sysv", "ufs",
@@ -149,6 +154,9 @@ mod tests {
         assert!(blocked("sbp-target"));
         assert!(!blocked("squashfs"));
         assert!(!blocked("firewire"));
+        // UDF is mounted, read-only (Q-636); HFS+ is not.
+        assert!(!blocked("udf"));
+        assert!(blocked("hfsplus"));
         assert_eq!(normalised("snd-firewire-lib"), "snd_firewire_lib");
     }
 

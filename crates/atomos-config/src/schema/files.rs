@@ -393,6 +393,15 @@ const HARDENING_FILES: &[(&str, HardeningPlace)] = &[
             instead: None,
         },
     ),
+    (
+        "/etc/udisks2/mount_options.conf",
+        HardeningPlace {
+            place: "/etc/udisks2/mount_options.conf",
+            read_by: "udisks reads it at every mount, and a list there lets a person mount UDF \
+                      read and written, which Q-636 rules out",
+            instead: None,
+        },
+    ),
     ("/etc/passwd", ACCOUNTS),
     ("/etc/group", ACCOUNTS),
     ("/etc/shadow", ACCOUNTS),
