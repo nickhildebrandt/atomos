@@ -1,8 +1,9 @@
 # record-of-a-dirty-build
 
 **The record was built by an atomos whose tree was not its commit.** ·
-Category: the build · Acknowledgeable: No: it is about one build, not about
-the configuration.
+Category: the run · Kind: [operational](README.md#four-kinds) -- recorded
+and shown, never acknowledged: it is about one build, not about the
+configuration.
 
 ## What it says
 

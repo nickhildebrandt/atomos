@@ -586,6 +586,10 @@ dns:
       networks: [private]
 vault:
   unlock: passphrase
+
+acknowledge:
+  - warning: state-in-memory
+    because: what it keeps is fetched or handed out again at every start
 ```
 
 A club that may use abuse.ch's keyed feeds names them in its project's

@@ -1,9 +1,9 @@
 # single-administrator
 
 **The project has one administrator, and no four eyes approve its brake's
-releases.** · Category: security · Acknowledgeable: Yes, with a reason in
-the project's file, and a build error until it is — [settings that weaken
-the machine](README.md#settings-that-weaken-the-machine).
+releases.** · Category: security · Kind: [held until
+acknowledged](README.md#four-kinds) -- [acknowledged in the
+configuration](README.md#acknowledging-a-finding), the project's file.
 
 ## What it says
 
@@ -14,15 +14,16 @@ one: it has more than ten machines, or the machine built serves a network
 or hosts services ([decision 0097](../decisions/0097-the-velocity-brake.md)).
 Administrators of narrower rights do not count: no machine takes their
 signature on a version or an approval. Said at the project's first
-administrator, naming what weighs, for every such machine.
+administrator, naming why the project is no small one, for every such
+machine.
 
-## Why it warns
+## Why it is held
 
 With one administrator, every version is published on that
-administrator's signature alone — where several are, each wants a second
-one's — and what the velocity brake blocks they release alone: the brake
+administrator's signature alone -- where several are, each wants a second
+one's -- and what the velocity brake blocks they release alone: the brake
 still stops a burst, but no second person looks at a version or a release. And their key lost or stolen is
-the project's whole administration — the recovery key aside, nobody else
+the project's whole administration -- the recovery key aside, nobody else
 can admit a new one.
 
 ## What to do

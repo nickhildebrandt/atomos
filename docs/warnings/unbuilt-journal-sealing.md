@@ -1,7 +1,8 @@
 # unbuilt-journal-sealing
 
-**The journal is kept unsealed.** · Category: not built yet · Acknowledgeable:
-Yes, with a reason — [acknowledging a warning](README.md#acknowledging-a-warning).
+**The journal is kept unsealed.** · Category: not built yet · Kind: [held
+until acknowledged](README.md#four-kinds) -- [acknowledged in the
+configuration](README.md#acknowledging-a-finding).
 
 ## What it says
 
@@ -11,7 +12,7 @@ escrowed to the project's administrators by `atomos-keyring`, which an
 image carries with a vault opened at boot, and this machine's image carries
 none -- or the project admits no administrator to escrow it to.
 
-## Why it warns
+## Why it is held
 
 An unsealed journal proves nothing about itself: a file changed after it
 was written reads as well as one that was not. A sealed one fails

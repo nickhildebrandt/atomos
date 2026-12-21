@@ -9,10 +9,10 @@
 //! ([`atomos_hardware::judged`]): what one of them refuses, the doctor says
 //! is missing. Below the minimum it exits with [`SHORT`], the code roadmap
 //! M3.42 gives a subject that is wrong; below the recommended level alone
-//! each shortfall is a warning of the catalogue's `below-recommended-*`,
-//! weighed by the risk analysis and said with the configuration's reason
-//! where it acknowledged it, as the build's record carries both
-//! ([`atomos_config::requirements::Tiering`]) -- said as the installer
+//! each shortfall is a held finding of the catalogue's
+//! `below-recommended-*`, said with the configuration's reason where it
+//! acknowledged it, as the build's record carries those
+//! ([`atomos_config::requirements::Acknowledged`]) -- said as the installer
 //! says them. Secure Boot the firmware has and does not enforce is an
 //! error of its own, whatever the image: a machine whose firmware starts
 //! anything it is given is not the one atomos runs on. Without an image it
@@ -24,7 +24,7 @@ use std::process::ExitCode;
 
 use anyhow::{Context as _, Result};
 use atomos_cli::arguments::DoctorArguments;
-use atomos_config::requirements::Tiering;
+use atomos_config::requirements::Acknowledged;
 use atomos_config::warnings::Said;
 use atomos_hardware::capability::Capability;
 use atomos_hardware::inventory::Inventory;
@@ -57,13 +57,13 @@ pub(crate) fn command(arguments: &DoctorArguments, output: &Output) -> Result<Ex
 }
 
 /// What the doctor finds of a machine: what it has, what the image needs
-/// where one is named, with how its record tiers the hardware's warnings,
+/// where one is named, with what its record acknowledges of the hardware,
 /// how the machine is judged against it, and each shortfall of the
 /// recommended level as it is said.
 #[derive(Debug)]
 struct Found {
     inventory: Inventory,
-    image: Option<(Requirements, Tiering)>,
+    image: Option<(Requirements, Acknowledged)>,
     judgement: Judgement,
     said: Vec<Said>,
 }
@@ -81,15 +81,15 @@ fn found(
     let image = arguments
         .image
         .as_deref()
-        .map(|built| Ok::<_, anyhow::Error>((required(built)?, tiered(built)?)))
+        .map(|built| Ok::<_, anyhow::Error>((required(built)?, acknowledged(built)?)))
         .transpose()?;
     let inventory = Inventory::of(root, processor).context("reading this machine's hardware")?;
     let (judgement, said) =
         image
             .as_ref()
-            .map_or_else(Default::default, |(requirements, tiering)| {
+            .map_or_else(Default::default, |(requirements, acknowledged)| {
                 let judgement = judged::judged(requirements, &inventory);
-                let said = atomos_config::requirements::said(tiering, &judgement);
+                let said = atomos_config::requirements::said(acknowledged, &judgement);
                 (judgement, said)
             });
     Ok(Found {
@@ -197,12 +197,12 @@ pub(crate) fn required(built: &Path) -> Result<Requirements> {
 /// # Errors
 ///
 /// A record that does not read, or one that does not say.
-fn tiered(built: &Path) -> Result<Tiering> {
+fn acknowledged(built: &Path) -> Result<Acknowledged> {
     let (at, record) = record(built)?;
-    atomos_engine::manifest::tiering(&record).with_context(|| {
+    atomos_engine::manifest::acknowledged(&record).with_context(|| {
         format!(
-            "{} says nothing of how the hardware's warnings are weighed: build the machine \
-             again with this atomos",
+            "{} says nothing of what the configuration acknowledges of the hardware: build the \
+             machine again with this atomos",
             at.display()
         )
     })
@@ -278,7 +278,7 @@ pub(crate) mod tests {
     use std::process::ExitCode;
 
     use atomos_cli::arguments::DoctorArguments;
-    use atomos_config::requirements::Tiering;
+    use atomos_config::requirements::Acknowledged;
     use atomos_hardware::capability::Capability;
     use atomos_hardware::requirements::{Level, Requirements};
     use atomos_hardware::sysfs::SecureBoot;
@@ -343,20 +343,28 @@ pub(crate) mod tests {
         [Capability::MicroarchitectureLevel3, Capability::Aes].into()
     }
 
-    /// A build at `uki` whose record says `requirements`, tiered by
-    /// `tiering`: as a build writes it ([`crate::slot::tests::a_record`]),
-    /// and where either is none, that part taken out of it.
-    fn a_build(uki: &Path, requirements: Option<&Requirements>, tiering: Option<&Tiering>) {
+    /// A build at `uki` whose record says `requirements`, and the reasons
+    /// its configuration acknowledged the hardware's findings with,
+    /// `acknowledged`: as a build writes it
+    /// ([`crate::slot::tests::a_record`]), and where either is none, that
+    /// part taken out of it.
+    fn a_build(
+        uki: &Path,
+        requirements: Option<&Requirements>,
+        acknowledged: Option<&Acknowledged>,
+    ) {
         let begun = crate::slot::tests::a_record_of("machine");
         let record = atomos_engine::manifest::Manifest {
             requirements: requirements.cloned().unwrap_or_default(),
-            hardware_warnings: tiering.cloned().unwrap_or(begun.hardware_warnings.clone()),
+            hardware_warnings: acknowledged
+                .cloned()
+                .unwrap_or(begun.hardware_warnings.clone()),
             ..begun
         };
         let mut record: serde_json::Value = serde_json::from_str(&record.json()).expect("JSON");
         for (field, said) in [
             ("requirements", requirements.is_some()),
-            ("hardware_warnings", tiering.is_some()),
+            ("hardware_warnings", acknowledged.is_some()),
         ] {
             if !said && let Some(fields) = record.as_object_mut() {
                 fields.remove(field);
@@ -381,16 +389,11 @@ pub(crate) mod tests {
         )
     }
 
-    /// Tiered as a machine on the internet with data of its own: every
-    /// shortfall of the recommended level required, the processors' one
-    /// acknowledged.
-    fn tiering(acknowledged: bool) -> Tiering {
-        Tiering {
-            weighed: atomos_config::risk::Weighed {
-                weight: 4,
-                reasons: vec!["traffic from the internet".to_owned()],
-            },
-            acknowledged: if acknowledged {
+    /// The configuration's acknowledgements of the hardware's findings: the
+    /// processors' one, or none.
+    fn acknowledging(acknowledged: bool) -> Acknowledged {
+        Acknowledged {
+            reasons: if acknowledged {
                 [(
                     "below-recommended-processors".to_owned(),
                     "a gateway of a household".to_owned(),
@@ -414,18 +417,23 @@ pub(crate) mod tests {
         let machine = || (root.as_path(), processor());
         let uki = directory.path().join("machine.efi");
         let output = atomos_output::Output::new(false);
-        a_build(&uki, Some(&needing(GIB, 1)), Some(&tiering(false)));
+        a_build(&uki, Some(&needing(GIB, 1)), Some(&acknowledging(false)));
         let code = examined(&told(Some(uki.clone()), false), machine(), &output).expect("examined");
         assert_eq!(code, ExitCode::SUCCESS);
         // Twice the memory it has: short of the minimum.
-        a_build(&uki, Some(&needing(4 * GIB, 8)), Some(&tiering(false)));
+        a_build(
+            &uki,
+            Some(&needing(4 * GIB, 8)),
+            Some(&acknowledging(false)),
+        );
         let code = examined(&told(Some(uki.clone()), true), machine(), &output).expect("examined");
         assert_eq!(code, ExitCode::from(SHORT));
         // No image: what it has, held to nothing but Secure Boot.
         let code = examined(&told(None, false), machine(), &output).expect("examined");
         assert_eq!(code, ExitCode::SUCCESS);
-        // Below the recommended level alone: warned, and it passes.
-        a_build(&uki, Some(&needing(GIB, 8)), Some(&tiering(false)));
+        // Below the recommended level alone: held, said, and it passes --
+        // the installer is the one that refuses to write it.
+        a_build(&uki, Some(&needing(GIB, 8)), Some(&acknowledging(false)));
         let code = examined(&told(Some(uki), false), machine(), &output).expect("examined");
         assert_eq!(code, ExitCode::SUCCESS);
         // Secure Boot the firmware has and does not enforce: short, whatever
@@ -455,7 +463,8 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_record_without_requirements_or_their_tiering_and_hardware_that_does_not_read_are_errors() {
+    fn a_record_without_requirements_or_acknowledgements_and_hardware_that_does_not_read_are_errors()
+     {
         let directory = tempfile::tempdir().expect("directory");
         let uki = directory.path().join("machine.efi");
         let why = atomos_journal::said(required(&uki).expect_err("no record").as_ref());
@@ -469,10 +478,11 @@ pub(crate) mod tests {
         let root = directory.path().join("root");
         a_machine(&root, 16);
         a_build(&uki, Some(&needing(GIB, 1)), None);
-        let why = found(&told(Some(uki), false), (&root, processor())).expect_err("no tiering");
+        let why =
+            found(&told(Some(uki), false), (&root, processor())).expect_err("no acknowledgements");
         assert!(
             atomos_journal::said(why.as_ref())
-                .contains("says nothing of how the hardware's warnings are weighed"),
+                .contains("says nothing of what the configuration acknowledges of the hardware"),
             "{why}"
         );
         let output = atomos_output::Output::new(false);
@@ -493,14 +503,17 @@ pub(crate) mod tests {
         let uki = directory.path().join("machine.efi");
         // A gibibyte against two at the minimum; one processor against four
         // recommended, which the configuration acknowledges.
-        a_build(&uki, Some(&needing(2 * GIB, 4)), Some(&tiering(true)));
+        a_build(&uki, Some(&needing(2 * GIB, 4)), Some(&acknowledging(true)));
         let examined = found(&told(Some(uki.clone()), true), (&root, processor())).expect("found");
         assert_eq!(examined.said.len(), 1);
         assert_eq!(
             examined.said[0].because.as_deref(),
             Some("a gateway of a household")
         );
-        assert!(examined.said[0].warning.weakens());
+        assert_eq!(
+            examined.said[0].warning.entry.kind,
+            atomos_config::warnings::Kind::Held
+        );
         let text = answered(&examined);
         let answer: serde_json::Value = serde_json::from_str(&text).expect("json");
         assert_eq!(answer["version"], 1);
@@ -523,7 +536,11 @@ pub(crate) mod tests {
         );
         assert!(text.ends_with("}\n"));
         // Unacknowledged: no reason carried.
-        a_build(&uki, Some(&needing(2 * GIB, 4)), Some(&tiering(false)));
+        a_build(
+            &uki,
+            Some(&needing(2 * GIB, 4)),
+            Some(&acknowledging(false)),
+        );
         let examined = found(&told(Some(uki), true), (&root, processor())).expect("found");
         let text = answered(&examined);
         assert!(!text.contains("acknowledged"), "{text}");

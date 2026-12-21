@@ -1,16 +1,9 @@
 # threat-feed-left-out
 
 **A free threat feed is left out of the project's threats.** · Category:
-security · Acknowledgeable: Yes, with a reason in the project's file, and a
-build error until it is — [settings that weaken the
-machine](README.md#settings-that-weaken-the-machine).
-
-## How much it weighs here
-
-Never weighed away: leaving a feed out is a risk accepted, as a MAC
-authentication bypass is ([decision 0085](../decisions/0085-atomos-as-a-switch.md)),
-and every machine of the project that would take the feed raises it until
-the project's `acknowledge` names it with the reason.
+security · Kind: [held until acknowledged](README.md#four-kinds) --
+[acknowledged in the configuration](README.md#acknowledging-a-finding), the
+project's file.
 
 ## What it says
 
@@ -27,7 +20,12 @@ The feeds abuse.ch publishes under a key -- URLhaus and ThreatFox -- are not
 free for every use: a project takes them where its terms allow, by naming
 them with the vault entry of the key, and leaving them out is no weakening.
 
-## Why it warns
+Leaving a free feed out is a risk accepted, as a MAC authentication bypass
+is ([decision 0085](../decisions/0085-atomos-as-a-switch.md)): every machine
+of the project that would take the feed raises it until the project's
+`acknowledge` names it with the reason.
+
+## Why it is held
 
 The feeds are the one place where a connection to a known botnet
 controller, a phishing site or a malware download is refused for every

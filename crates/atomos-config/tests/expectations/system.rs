@@ -131,7 +131,7 @@ fn the_hostname_defaults_to_the_build_name() {
             hostname.origin.field.as_str(),
             hostname.origin.line
         ),
-        ("atomos.project.yaml: ".to_owned(), "machines.name", Some(6))
+        ("atomos.project.yaml: ".to_owned(), "machines.name", Some(7))
     );
 }
 

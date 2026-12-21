@@ -352,9 +352,9 @@ pub fn raised(brake: &Brake) -> Vec<Warning> {
             Scope::Actor => "one administrator",
             Scope::Project => "every administrator together",
         };
-        let during = match window {
-            Window::Hour => "an hour",
-            Window::Day => "a day",
+        let (during, per) = match window {
+            Window::Hour => ("an hour", "hour"),
+            Window::Day => ("a day", "day"),
         };
         said.push(
             Warning::new(
@@ -368,6 +368,10 @@ pub fn raised(brake: &Brake) -> Vec<Warning> {
                     rate.defined.line()
                 ),
             )
+            // A field holds a rate for each window, each a limit of its
+            // own: the subject names both, and a reason for the hour's
+            // never answers the day's.
+            .of(format!("{field} per {per}"))
             .at(field, at(rate)),
         );
     }
@@ -530,6 +534,17 @@ mod tests {
             warnings[2].text
         );
         assert_eq!(warnings[0].id(), "brake-raised");
+        assert_eq!(
+            warnings
+                .iter()
+                .map(|warning| warning.subject.as_deref())
+                .collect::<Vec<_>>(),
+            [
+                Some("brake.administrator_grants per hour"),
+                Some("brake.administrator_grants per day"),
+                Some("brake.project.deletions per hour")
+            ]
+        );
         assert_eq!(raised(&Brake::default()), []);
         // A rate the check refuses raises nothing of its own.
         assert_eq!(raised(&brake("deletions: [20MiB/d]\n")), []);

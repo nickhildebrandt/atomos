@@ -710,6 +710,10 @@ firewall:
       to: external
 vault:
   unlock: passphrase
+
+acknowledge:
+  - warning: state-in-memory
+    because: what it keeps is fetched or handed out again at every start
 ```
 
 The fragment ends with `AllowUsers nick` and `AllowUsers deploy`. The ruleset

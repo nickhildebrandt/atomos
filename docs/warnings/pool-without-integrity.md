@@ -1,32 +1,46 @@
 # pool-without-integrity
 
 **A pool finds its checksum errors and does not repair them.** · Category:
-security · Acknowledgeable: Yes, with a reason, and a build error until it is
-— [settings that weaken the machine](README.md#settings-that-weaken-the-machine).
-
-## How much it weighs here
-
-Weighed by the factors on its own path (Q-338, M3.30), never by the
-machine's level: the pool's data, two, and one less where a backup keeps another copy. Where they add up to two or more, it is a
-build error until it is acknowledged; below, a warning. It says which, by
-which factors -- and an acknowledgement the weighing no longer asks for is
-said to be no longer needed.
+reliability · Kind: [held until acknowledged](README.md#four-kinds) --
+[acknowledged in the configuration](README.md#acknowledging-a-finding),
+naming the pool as its subject.
 
 ## What it says
 
-A pool says `mirrored: false`: btrfs checks every block it reads
+A pool says `mirrored: false`: ZFS checks every block it reads
 against its checksum, and a pool with one copy of each finds a block that
-rotted on its disk and cannot repair it.
+rotted on its disk and cannot repair it. It is said once for each such pool,
+naming it, and its text ends `-- and the risk analysis requires it to be
+redundant: <reasons>`, naming why: what others depend on it for, or the
+site's backups it holds.
 
-## Why it warns
+## Where it is raised
+
+Only where the risk analysis requires the pool's redundancy: on a machine
+others depend on ([the risk analysis](../schema/rules.md)). That is a machine
+that
+
+- is reached from the internet at a service of it -- WireGuard alone does
+  not count;
+- serves a network, and so carries others' traffic;
+- hosts services; or
+- holds its site's backups: a pool of it `holds: backups`.
+
+On any other machine `mirrored: false` raises nothing. A single office
+machine needs no mirror (Q-337), and a laptop of one disk could not have one;
+what it keeps is answered by a backup, which
+[`data-without-backup`](data-without-backup.md) asks for.
+
+## Why it is held
 
 Integrity is detection and repair together (§12). A pool of one disk detects
 a block that changed under it and answers the read with an error: what the
-block held is gone, unless a backup has it. With two disks btrfs keeps a
+block held is gone, unless a backup has it. With two disks ZFS keeps a
 second good copy and mends the bad one from it, at the moment it is read and
-at every scrub. So the default is `true`, and a pool that cannot hold to it
-says so in so many words — and, since round 15's rule 3.1, acknowledges it
-with a reason before anything is built.
+at every scrub; and the machine keeps running when one of them fails. So the
+default is `true`, and a pool that cannot hold to it on a machine others
+depend on says so in so many words, and is acknowledged with a reason before
+anything is built.
 
 A virtual machine's pool is the common case: one partition on one virtual
 disk, whose redundancy is the hypervisor's storage to give.
@@ -36,10 +50,11 @@ disk, whose redundancy is the hypervisor's storage to give.
 Give the pool a second disk and drop `mirrored: false`. Where the
 pool is one disk on purpose — a virtual machine on redundant storage, a
 machine whose data is all in a backup — acknowledge the warning with that
-reason:
+reason, naming the pool:
 
 ```yaml
 acknowledge:
   - warning: pool-without-integrity
+    subject: data
     because: the hypervisor keeps the virtual disk on mirrored storage
 ```

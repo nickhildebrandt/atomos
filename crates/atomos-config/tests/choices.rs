@@ -59,7 +59,7 @@ fn refused_where_it_does_not_apply(
 
 /// `files` -- the project's text and each machine's, by its file's name --
 /// with every line `missing` proposes pasted after the line it says, as a
-/// person copying the refusal would.
+/// person copying the refusal would, a count it asks for written in.
 fn pasted(mut files: Vec<(String, String)>, missing: &[Missing]) -> Vec<(String, String)> {
     let mut by: Vec<&Missing> = missing.iter().collect();
     // The last line first, so that the lines before stay where they are;
@@ -81,9 +81,12 @@ fn pasted(mut files: Vec<(String, String)>, missing: &[Missing]) -> Vec<(String,
             .unwrap_or_else(|| panic!("no file {path}"));
         let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
         let at = usize::try_from(after).expect("a line").min(lines.len());
+        // A count only the project knows, proposed as a placeholder: written
+        // in as a person writes their own.
         let added: Vec<String> = texts
             .iter()
             .flat_map(|text| text.lines().map(str::to_owned))
+            .map(|line| line.replace(atomos_config::choices::COUNT, "12"))
             .collect();
         lines.splice(at..at, added);
         *text = lines.join("\n") + "\n";
@@ -265,7 +268,7 @@ fn the_refusal_says_each_line_where_it_goes_and_why_and_the_command() {
     assert_eq!(said.matches(NOT_WRITTEN).count(), 22, "{said}");
     // A file with nothing in it takes its lines at its start.
     let empty = missing_of(
-        "name: solo\nsites:\n  - name: here\n    timezone: UTC\nproprietary: true\nmachines:\n  - name: solo\n    instances: one\n",
+        "name: solo\nsites:\n  - name: here\n    timezone: UTC\n    people: 1\nproprietary: true\nmachines:\n  - name: solo\n    instances: one\n",
         &[""],
     );
     assert!(
@@ -424,7 +427,7 @@ fn a_backup_s_days_are_asked_each_where_the_other_is_written() {
 
 #[test]
 fn time_is_asked_where_a_machine_reaches_the_internet() {
-    let offline = "name: plant\nsites:\n  - name: here\n    timezone: UTC\nproprietary: true\nnetworks:\n  - name: floor\n    range: 10.0.0.0/24\n    internet: none\nmachines:\n  - name: m\n    instances: one\n";
+    let offline = "name: plant\nsites:\n  - name: here\n    timezone: UTC\n    people: 1\nproprietary: true\nnetworks:\n  - name: floor\n    range: 10.0.0.0/24\n    internet: none\nmachines:\n  - name: m\n    instances: one\n";
     let machine = "networks:\n  - network: floor\n";
     assert!(
         !fields_missing(&missing_of(offline, &[machine]))
@@ -443,7 +446,7 @@ fn time_is_asked_where_a_machine_reaches_the_internet() {
 
 #[test]
 fn a_choice_written_where_it_does_not_apply_is_refused_at_its_line() {
-    let site = "sites:\n  - name: here\n    timezone: UTC\nproprietary: true\n";
+    let site = "sites:\n  - name: here\n    timezone: UTC\n    people: 1\nproprietary: true\n";
     let solo = format!("name: solo\n{site}machines:\n  - name: solo\n    instances: one\n");
     // A file cache without a pool caches nothing.
     let cache = refused_where_it_does_not_apply(&solo, &["file_cache: 50%\n"]);
@@ -483,13 +486,13 @@ fn a_choice_written_where_it_does_not_apply_is_refused_at_its_line() {
     let threats = refused_where_it_does_not_apply(&unfed, &[""]);
     assert_eq!(
         (threats.field.as_str(), threats.location.line),
-        ("threats", 7)
+        ("threats", 8)
     );
 }
 
 #[test]
 fn each_removed_field_is_refused_at_its_line_with_what_follows_it() {
-    let site = "sites:\n  - name: here\n    timezone: UTC\nproprietary: true\n";
+    let site = "sites:\n  - name: here\n    timezone: UTC\n    people: 1\nproprietary: true\n";
     let project_with = |blocks: &str| {
         format!("name: solo\n{site}{blocks}machines:\n  - name: solo\n    instances: one\n")
     };
@@ -520,21 +523,21 @@ fn each_removed_field_is_refused_at_its_line_with_what_follows_it() {
             project_with("use: commercial\n"),
             "",
             "use",
-            6,
+            7,
             "write `threats`",
         ),
         (
             project_with("dns:\n  threat_protection: false\n"),
             "",
             "dns.threat_protection",
-            7,
+            8,
             "threat-feed-left-out",
         ),
         (
             project_with("firewall:\n  threat_protection: false\n"),
             "",
             "firewall",
-            7,
+            8,
             "the firewall drops by",
         ),
     ] {
@@ -571,7 +574,7 @@ fn a_bond_an_account_and_an_application_s_display_are_facts_written() {
         let said = atomos_journal::said(&error);
         assert!(said.contains(field), "{field}: {said}");
     }
-    let site = "sites:\n  - name: here\n    timezone: UTC\nproprietary: true\n";
+    let site = "sites:\n  - name: here\n    timezone: UTC\n    people: 1\nproprietary: true\n";
     let solo = format!("name: solo\n{site}machines:\n  - name: solo\n    instances: one\n");
     let chosen = "target: installation\nkeyboard: us\nlocale: C.UTF-8\njournal: { keep: 90d }\nsleep: allowed\n";
     let kiosk = format!(
@@ -604,7 +607,7 @@ fn pools_that_all_hold_backups_ask_for_no_state_and_are_refused_as_two_hubs() {
     // Of several pools, each holding the backups, none is left to hold the
     // state: nothing is asked of them, and a second pool of one site's
     // backups is refused where it says so.
-    let solo = "name: solo\nsites:\n  - name: here\n    timezone: UTC\nproprietary: true\nbackup: { every: 1d, keep: \
+    let solo = "name: solo\nsites:\n  - name: here\n    timezone: UTC\n    people: 1\nproprietary: true\nbackup: { every: 1d, keep: \
                 90d }\nmachines:\n  - name: solo\n    instances: one\n";
     let chosen = "keyboard: us\nlocale: C.UTF-8\njournal: { keep: 90d }\ntarget: \
                   installation\nfile_cache: 50%\nvault:\n  unlock: tpm\n";
@@ -628,7 +631,7 @@ fn how_versions_reach_a_machine_is_refused_where_none_is_pushed_to_it() {
     // Decision 0098, amended by 0100: `updates` is a choice on a single
     // machine on a network of a project that pushes versions -- written
     // anywhere else it does nothing, and is refused, saying why.
-    let site = "sites:\n  - name: here\n    timezone: UTC\nproprietary: true\n";
+    let site = "sites:\n  - name: here\n    timezone: UTC\n    people: 1\nproprietary: true\n";
     let networks = "networks:\n  - name: lan\n    internet: none\n";
     let project = |instances: &str| {
         format!(
@@ -656,4 +659,38 @@ fn how_versions_reach_a_machine_is_refused_where_none_is_pushed_to_it() {
             assert!(refused.remedy.contains(says), "{refused:?}");
         }
     }
+}
+
+#[test]
+fn a_site_s_headcount_is_proposed_as_a_placeholder_no_reader_takes_for_a_count() {
+    // Decision 0154, amending 0084: how many people work from a site is a
+    // fact only the project knows, and the line proposed for it names no
+    // number a copy would make the count unread.
+    let project_source = "name: solo\nsites:\n  - name: here\n    timezone: UTC\nproprietary: \
+                          true\nmachines:\n  - name: solo\n    instances: one\n";
+    let missing = missing_of(project_source, &[""]);
+    let people = missing
+        .iter()
+        .find(|missing| missing.field == "sites.people")
+        .expect("asked for");
+    assert_eq!(
+        people.text,
+        "    people: <count>  # how many people work from the site"
+    );
+    // Copied as it is, the reader refuses it: a count is to be written.
+    let copied = project_source.replace(
+        "    timezone: UTC\n",
+        &format!("    timezone: UTC\n{}\n", people.text),
+    );
+    assert!(project::read(project::FILE, &copied).is_err());
+    // A test's project, its choices written for it, counts one.
+    let at = tempfile::tempdir().expect("a directory");
+    std::fs::write(at.path().join(project::FILE), project_source).expect("written");
+    std::fs::write(at.path().join("solo.atomos.yaml"), "").expect("written");
+    atomos_config::recommended::write(at.path()).expect("its choices written");
+    let written = std::fs::read_to_string(at.path().join(project::FILE)).expect("read");
+    assert!(
+        written.contains("    people: 1  # how many people work from the site\n"),
+        "{written}"
+    );
 }

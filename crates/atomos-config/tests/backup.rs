@@ -232,6 +232,38 @@ fn the_settings_of_a_backup_no_pool_holds_are_refused() {
 }
 
 #[test]
+fn a_class_s_data_no_hub_pulls_is_said_with_where_it_goes_instead() {
+    // The hub pulls `files`, and never `desks`, a class: its devices have no
+    // fixed address it reaches them at -- so a class's pool is said with a
+    // remedy of its own, not with the hub that would never pull it.
+    let desks = file("dhcp", "passphrase", false, "").replace("    address: dhcp\n", "");
+    let machines = site_assembled(
+        &site_project(""),
+        &[
+            ("keeper", &keeper()),
+            ("files", &files()),
+            ("desks", &desks),
+        ],
+    )
+    .expect("the project assembles");
+    let lost = |name: &str| {
+        atomos_config::caveats::derive(machine_named(&machines, name))
+            .into_iter()
+            .find(|warning| warning.id() == "data-without-backup")
+            .map(|warning| warning.text)
+    };
+    assert_eq!(lost("files"), None, "pulled by its hub");
+    let class = lost("desks").expect("raised for the class");
+    assert!(
+        class.starts_with("it keeps the pool data, and nothing backs it up")
+            && class.contains("this is a class, whose devices no hub pulls")
+            && class.contains("keep what matters on a single machine of the site its hub pulls")
+            && !class.contains("makes that machine the site's hub"),
+        "{class}"
+    );
+}
+
+#[test]
 fn a_class_a_second_hub_a_plain_pool_and_a_machine_out_of_reach_are_refused() {
     let keeper = keeper();
     let files = files();

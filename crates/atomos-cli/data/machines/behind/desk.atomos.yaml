@@ -15,3 +15,6 @@ locale: C.UTF-8  # messages and formats; a person's language where people use it
 journal: { keep: 90d }  # incidents surface late; nothing personal is kept longer than needed
 sleep: allowed  # lid, keys and idle time may suspend it; never for one that must stay up
 updates: { reachable_from: [lan] }  # the networks a pushed version may arrive on; [] for versions by stick alone
+acknowledge:
+  - warning: unbuilt-receiver
+    because: a test of a neighbour, which takes its one build and no pushed version

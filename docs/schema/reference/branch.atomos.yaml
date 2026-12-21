@@ -80,9 +80,12 @@ acknowledge:
   - warning: dns-without-dnssec
     because: the branch's provider strips the signatures, which its vendor is fixing
   - warning: pool-without-integrity
+    subject: data
     because: the hypervisor keeps the virtual disk on redundant storage
   - warning: updates-by-stick-alone
     because: the branch's owner forbids any server on it, and its hypervisor is handed each version
+  - warning: data-without-backup
+    because: the hypervisor's own backup keeps the branch's virtual disks
 
 keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it

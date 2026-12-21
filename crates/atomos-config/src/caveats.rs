@@ -2,10 +2,13 @@
 
 //! What a configuration may say and should not, said every time it is built.
 //!
-//! Not a refusal: the owner of the machine decided it, in so many words, for a
-//! reason this project cannot see. But not silence either (§6a): `validate`
-//! and `build` both say it as a warning, and the record of every build keeps
-//! it.
+//! Not a refusal: the owner of the machine may decide it, for a reason this
+//! project cannot see. But not silence either (§6a): each is a held finding
+//! (decision 0154), and `validate` and `build` stop until the configuration
+//! acknowledges it with that reason -- said at every build after, and kept
+//! in its record. A written weakening is raised wherever it is written; a
+//! finding about a circumstance -- redundancy, a backup, one administrator --
+//! where the risk analysis requires what it misses ([`crate::risk`]).
 
 use crate::schema::Config;
 use crate::warnings::{self, Warning};
@@ -32,11 +35,13 @@ pub fn derive(config: &Config) -> Vec<Warning> {
                         isolation.defined.line()
                     ),
                 )
-                .at("networks.isolation", crate::schema::at(isolation)),
+                .at("networks.isolation", crate::schema::at(isolation))
+                .of(network.name.value.clone()),
             );
         }
     }
     out.extend(pools_without_integrity(config));
+    out.extend(without_backup(config));
     out.extend(pools_on_external_disks(config));
     out.extend(root_over_ssh(config));
     out.extend(updates_by_stick_alone(config));
@@ -52,7 +57,8 @@ pub fn derive(config: &Config) -> Vec<Warning> {
             .map_or_default(crate::schema::brake::raised),
     );
     out.extend(single_administrator(config));
-    // The project's machines trust its own root, and it is not made.
+    // The project's machines trust its own root, and it is not made: an
+    // operational finding, which the build of a machine of it ends.
     if let Some(trust) = config.trust.as_ref().filter(|trust| trust.root.is_none()) {
         out.push(Warning::new(
             &warnings::INSTANCE_ROOT_NOT_MADE,
@@ -65,17 +71,25 @@ pub fn derive(config: &Config) -> Vec<Warning> {
         ));
     }
     // Two names that lead to one id (Q-125): the second by name is given
-    // another, and keeps it only while the first is there.
-    for (name, own, given, holder) in crate::accounts::displaced(&config.users) {
-        out.push(Warning::new(
-            &warnings::ACCOUNT_ID_DISPLACED,
-            format!(
-                "the account {name:?} has id {given} rather than {own}, the one its name leads \
-                 to: {holder:?} comes before it by name and leads there too. It keeps {given} \
-                 while {holder:?} is declared, and moves to {own} -- with its files on a pool now \
-                 owned by a number nobody has -- if {holder:?} goes"
-            ),
-        ));
+    // another, and keeps it only while the first is there -- which matters
+    // where its files outlive the image, on a pool.
+    if !config.pools.is_empty() {
+        for (user, own, given, holder) in crate::accounts::displaced(&config.users) {
+            let name = &user.name.value;
+            out.push(
+                Warning::new(
+                    &warnings::ACCOUNT_ID_DISPLACED,
+                    format!(
+                        "the account {name:?} has id {given} rather than {own}, the one its name \
+                     leads to: {holder:?} comes before it by name and leads there too. It keeps \
+                     {given} while {holder:?} is declared, and moves to {own} -- with its files on \
+                     a pool now owned by a number nobody has -- if {holder:?} goes"
+                    ),
+                )
+                .of(name.clone())
+                .at("users.name", crate::schema::at(&user.name)),
+            );
+        }
     }
     out.extend(state_in_memory(config));
     out
@@ -95,7 +109,6 @@ fn state_in_memory(config: &Config) -> Option<Warning> {
         .map(|place| format!("{} ({})", place.holds, place.lost))
         .collect();
     (!lost.is_empty()).then(|| {
-        let weighed = crate::risk::state_in_memory(config);
         Warning::new(
             &warnings::STATE_IN_MEMORY,
             format!(
@@ -104,7 +117,6 @@ fn state_in_memory(config: &Config) -> Option<Warning> {
                 lost.join("; ")
             ),
         )
-        .weighed(&weighed)
     })
 }
 
@@ -130,8 +142,7 @@ fn unproved(config: &Config) -> Vec<Warning> {
                     dnssec.defined.line()
                 ),
             )
-            .at("dns.dnssec", crate::schema::at(dnssec))
-            .weighed(&crate::risk::without_dnssec(config)),
+            .at("dns.dnssec", crate::schema::at(dnssec)),
         );
     }
     // Asked in the clear: every question and answer read and changed on
@@ -148,8 +159,7 @@ fn unproved(config: &Config) -> Vec<Warning> {
                     clear.defined.line()
                 ),
             )
-            .at("dns.tls_name", crate::schema::at(clear))
-            .weighed(&crate::risk::in_the_clear(config)),
+            .at("dns.tls_name", crate::schema::at(clear)),
         );
     }
     // A free feed the project leaves out: a risk accepted, never weighed
@@ -178,8 +188,16 @@ fn unproved(config: &Config) -> Vec<Warning> {
 }
 
 /// A pool that finds its checksum errors and does not repair them (§12):
-/// what a second good copy would have mended is lost.
+/// what a second good copy would have mended is lost, and a failed disk
+/// takes the machine down. Raised where the risk analysis requires the
+/// machine's pools to be redundant (Q-337, decision 0154) -- a machine
+/// others depend on -- and nowhere else: a single office machine needs no
+/// mirror, and a laptop with one disk could not have one.
 fn pools_without_integrity(config: &Config) -> Vec<Warning> {
+    let why = crate::risk::redundancy(config);
+    if why.is_empty() {
+        return Vec::new();
+    }
     config
         .pools
         .iter()
@@ -189,16 +207,58 @@ fn pools_without_integrity(config: &Config) -> Vec<Warning> {
                 &warnings::POOL_WITHOUT_INTEGRITY,
                 format!(
                     "the pool {:?} finds its checksum errors and does not repair them \
-                     (pools.mirrored, line {}): a block that rots on its disk \
-                     is read as an error, and what it held is gone unless a backup has it",
+                     (pools.mirrored, line {}): a block that rots on its disk is read as an \
+                     error, and what it held is gone unless a backup has it; a disk that fails \
+                     takes the machine down -- and the risk analysis requires it to be redundant: {}",
                     pool.name.value,
-                    pool.mirrored.defined.line()
+                    pool.mirrored.defined.line(),
+                    why.join("; ")
                 ),
             )
             .at("pools.mirrored", crate::schema::at(&pool.mirrored))
-            .weighed(&crate::risk::without_integrity(config))
+            .of(pool.name.value.clone())
         })
         .collect()
+}
+
+/// A machine that keeps data and nothing backs it up, or a hub that holds
+/// its site's backups in their one copy (Q-454): each where the risk
+/// analysis requires a copy elsewhere ([`crate::risk::backup`]).
+fn without_backup(config: &Config) -> Option<Warning> {
+    let first = config.pools.first()?;
+    if let Some(why) = crate::risk::backup(config) {
+        // A hub pulls each single machine of its site at its fixed address;
+        // a class's devices have none, and no hub pulls them (Q-454).
+        let remedy = if config.device_of().is_some() {
+            "this is a class, whose devices no hub pulls -- they have no fixed address it \
+             reaches them at: keep what matters on a single machine of the site its hub pulls, a \
+             file server the devices use, and a device's pool for what is made again"
+        } else {
+            "a pool of another machine of its site that `holds: backups` makes that machine the \
+             site's hub, which pulls this one"
+        };
+        let said = format!(
+            "{why}, and nothing backs it up: a disk lost, a theft, a mistake or ransomware takes \
+             what is on it for good -- {remedy}"
+        );
+        return Some(
+            Warning::new(&warnings::DATA_WITHOUT_BACKUP, said)
+                .at("pools", crate::schema::at(&first.name)),
+        );
+    }
+    let holding = config.pools.iter().find_map(|pool| pool.holds.as_ref())?;
+    crate::risk::holds_backups(config).then(|| {
+        Warning::new(
+            &warnings::BACKUPS_HELD_ONCE,
+            format!(
+                "this machine holds its site's backups (pools.holds, line {}), and they are \
+                 their one copy: a fire, a theft or a flood here takes them with what they back \
+                 up -- a second copy at another site (3-2-1) is not built yet",
+                holding.defined.line()
+            ),
+        )
+        .at("pools.holds", crate::schema::at(holding))
+    })
 }
 
 /// A pool whose members may be on disks anybody can take out (Q-370): the
@@ -226,7 +286,7 @@ fn pools_on_external_disks(config: &Config) -> Vec<Warning> {
                 ),
             )
             .at("pools.external", crate::schema::at(external))
-            .weighed(&crate::risk::on_external_disks(pool))
+            .of(pool.name.value.clone())
         })
         .collect()
 }
@@ -335,8 +395,7 @@ fn root_over_ssh(config: &Config) -> Option<Warning> {
                 root.user.defined.line()
             ),
         )
-        .at("ssh.users.user", crate::schema::at(&root.user))
-        .weighed(&crate::risk::root_over_ssh(config, ssh)),
+        .at("ssh.users.user", crate::schema::at(&root.user)),
     )
 }
 
@@ -382,7 +441,8 @@ const NOT_FOR_THE_INTERNET: &[(u16, &str)] = &[
 /// What the internet reaches that has no business there (Q-336): SSH, the
 /// receiver of pushed versions, a database's client, and a service on one
 /// of `NOT_FOR_THE_INTERNET`'s ports. A public service that belongs there -- HTTPS, mail -- is said
-/// nowhere. Each with the reason, and acknowledgeable with one's own.
+/// nowhere. Each with the reason, and acknowledged with one's own, by
+/// what it reaches as its subject.
 fn reached_from_the_internet(config: &Config) -> Vec<Warning> {
     if config.exposed_network().is_none() {
         return Vec::new();
@@ -405,7 +465,7 @@ fn reached_from_the_internet(config: &Config) -> Vec<Warning> {
                 ),
             )
             .at("ssh.reachable_from", crate::schema::at(named))
-            .weighed(&crate::risk::reached_from_the_internet(config, false)),
+            .of("ssh"),
         );
     }
     // The receiver of pushed versions, where the file names the network
@@ -427,7 +487,7 @@ fn reached_from_the_internet(config: &Config) -> Vec<Warning> {
                 ),
             )
             .at("updates.reachable_from", crate::schema::at(named))
-            .weighed(&crate::risk::reached_from_the_internet(config, false)),
+            .of("updates"),
         );
     }
     for service in &config.services {
@@ -453,10 +513,7 @@ fn reached_from_the_internet(config: &Config) -> Vec<Warning> {
                     ),
                 )
                 .at("services.ports", crate::schema::at(written))
-                .weighed(&crate::risk::reached_from_the_internet(
-                    config,
-                    what.contains("database"),
-                )),
+                .of(format!("{} {}", service.name.value, written.value)),
             );
         }
     }
@@ -486,7 +543,8 @@ fn external_administrators(config: &Config) -> Vec<Warning> {
                         appointed.name, location.line, appointed.name
                     ),
                 )
-                .at("administrators.external", location),
+                .at("administrators.external", location)
+                .of(appointed.name.clone()),
             )
         })
         .collect()
@@ -498,7 +556,7 @@ pub const LONE_MACHINES: usize = 10;
 
 /// One owner -- one administrator who holds `full`, the only approver a
 /// machine verifies (decision 0096) -- for a project of more than
-/// [`LONE_MACHINES`] machines, or for a machine the risk analysis weighs (decision 0097): one
+/// [`LONE_MACHINES`] machines, or for a machine others depend on (decision 0097): one
 /// the internet reaches a service of, one that carries other machines'
 /// traffic, one that keeps data -- a database or a pool -- or one that hosts
 /// services. What the velocity brake blocks is released by that one person
@@ -514,20 +572,12 @@ fn single_administrator(config: &Config) -> Option<Warning> {
             "the project has more than {LONE_MACHINES} machines"
         ));
     }
-    // The risk analysis's own factors, so the two never weigh a machine
-    // apart: the internet reaching WireGuard alone answers nobody without a
-    // key, and weighs nothing here.
-    let reach = crate::risk::reach(config);
-    if reach.weight > 1 {
-        weighs.push(reach.why);
-    }
-    for factor in [crate::risk::traffic(config), crate::risk::data(config)] {
-        if factor.weight > 0 {
-            weighs.push(factor.why);
-        }
-    }
-    if !config.services.is_empty() {
-        weighs.push("it hosts services".to_owned());
+    // The risk analysis's own circumstances, so the two never weigh a
+    // machine apart.
+    weighs.extend(crate::risk::depended_on(config));
+    let data = crate::risk::data(config);
+    if data.weight > 0 {
+        weighs.push(data.why);
     }
     if weighs.is_empty() {
         return None;
@@ -710,14 +760,25 @@ mod tests {
     }
 
     #[test]
-    fn an_account_given_another_id_than_its_own_is_said() {
-        let config = crate::recommended::alone(
-            "gw.atomos.yaml",
-            "gw",
-            "users:\n  - name: svcaal\n    service: true\n  - name: svcaai\n    service: true\n",
-        )
-        .expect("parses");
-        let said = super::derive(&config);
+    fn an_account_given_another_id_than_its_own_is_said_where_a_pool_keeps_its_files() {
+        let accounts = "users:\n  - name: svcaal\n    service: true\n  - name: svcaai\n    service: \
+                        true\n";
+        let displaced = |more: &str| {
+            super::derive(
+                &crate::recommended::alone("gw.atomos.yaml", "gw", &format!("{accounts}{more}"))
+                    .expect("parses"),
+            )
+            .into_iter()
+            .filter(|warning| warning.id() == "account-id-displaced")
+            .collect::<Vec<_>>()
+        };
+        // No pool: nothing of the account outlives the image, and an id
+        // that moves moves nothing.
+        assert_eq!(displaced(""), Vec::new());
+        let said = displaced(
+            "pools:\n  - name: data\n    disks: 2\n    datasets:\n      - name: srv\n        \
+             path: /srv\n",
+        );
         assert_eq!(said.len(), 1, "{said:?}");
         assert!(
             said[0]
@@ -727,7 +788,14 @@ mod tests {
             said[0].text
         );
         assert!(said[0].text.contains("\"svcaai\" comes before it by name"));
-        assert_eq!(said[0].id(), "account-id-displaced");
+        assert_eq!(said[0].subject.as_deref(), Some("svcaal"));
+        assert_eq!(
+            said[0]
+                .at
+                .as_ref()
+                .map(|(field, location)| (field.as_str(), location.line)),
+            Some(("users.name", 2))
+        );
     }
 
     #[test]

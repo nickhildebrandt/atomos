@@ -88,6 +88,7 @@ name: office
 sites:
   - name: berlin
     timezone: /usr/share/zoneinfo/Europe/Berlin
+    people: 8
 machines:
   - name: gw01
     instances: one
@@ -120,6 +121,7 @@ name: lab
 sites:
   - name: rack
     timezone: UTC
+    people: 8
 machines:
   - name: gw01
     instances: one
@@ -133,6 +135,7 @@ name: office
 sites:
   - name: berlin
     timezone: Europe/Berlin
+    people: 8
 machines:
   - name: gw01
     instances: one

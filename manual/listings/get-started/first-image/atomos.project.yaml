@@ -7,10 +7,12 @@ name: first-image
 # The one name the machines answer to, inside and out.
 # domain: example.com
 
-# Where the machines are, each its clock: the zone they stand in.
+# Where the machines are, each its clock: the zone they stand in, and
+# how many people work from it.
 sites:
   - name: first-image
     timezone: UTC
+    people: 1
 
 # Whether the images take what is proprietary: processor microcode, the
 # firmware most wireless, graphics and audio hardware needs, and codecs

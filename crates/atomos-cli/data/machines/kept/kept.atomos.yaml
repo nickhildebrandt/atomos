@@ -43,8 +43,8 @@ updates:
 acknowledge:
   - warning: root-over-ssh
     because: the test logs in as root with the key its build made
-  - warning: pool-without-integrity
-    because: the hypervisor keeps the virtual disk on redundant storage
+  - warning: data-without-backup
+    because: the test's disk is thrown away with the test
 
 # The operator's own tests (Q-186), one of each kind a machine answers of
 # itself, asked once on the running machine and broken where they can be.

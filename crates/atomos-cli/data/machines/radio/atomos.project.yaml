@@ -9,6 +9,7 @@ sites:
   - name: lab
     timezone: Europe/Berlin
     country: DE
+    people: 10
 
 networks:
   - name: office

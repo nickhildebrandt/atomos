@@ -223,6 +223,7 @@ domain: office.example.com
 sites:
   - name: berlin
     timezone: Europe/Berlin
+    people: 8
 networks:
   - name: lan
     range: 192.168.10.0/24

@@ -1,23 +1,16 @@
 # dns-without-dnssec
 
 **Names are passed on without their signatures checked.** · Category:
-security · Acknowledgeable: Yes, with a reason, and a build error until it is — [settings
-that weaken the machine](README.md#settings-that-weaken-the-machine).
-
-## How much it weighs here
-
-Weighed by the factors on its own path (Q-338, M3.30), never by the
-machine's level: whether the machine resolves for others -- a network it serves, one -- and how it is reached: a service the internet reaches two, WireGuard alone one. Where they add up to two or more, it is a
-build error until it is acknowledged; below, a warning. It says which, by
-which factors -- and an acknowledgement the weighing no longer asks for is
-said to be no longer needed.
+security · Kind: [held until acknowledged](README.md#four-kinds) --
+[acknowledged in the configuration](README.md#acknowledging-a-finding).
 
 ## What it says
 
 The machine runs the resolver for the networks it serves, and the
-configuration turns its checking off: `dns.dnssec: false`.
+configuration turns its checking off: `dns.dnssec: false`. A weakening the
+file writes, it is held on every machine that writes it.
 
-## Why it warns
+## Why it is held
 
 Without the check, the resolver passes on whatever answer reaches it first.
 Anybody who can answer in the upstream resolver's place — a network on the

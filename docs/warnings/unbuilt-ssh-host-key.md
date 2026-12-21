@@ -1,14 +1,14 @@
 # unbuilt-ssh-host-key
 
 **The SSH host key is not kept from one boot to the next.** · Category: not
-built yet · Acknowledgeable: Yes, with a reason — [acknowledging a
-warning](README.md#acknowledging-a-warning).
+built yet · Kind: [held until acknowledged](README.md#four-kinds) --
+[acknowledged in the configuration](README.md#acknowledging-a-finding).
 
 ## What it says
 
 SSH keeps its host key in the vault, which is not opened at boot.
 
-## Why it warns
+## Why it is held
 
 Until the vault opens at boot, the machine makes a new host key at every boot,
 and a client that knew the old one refuses it.

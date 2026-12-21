@@ -1,7 +1,8 @@
 # own-administrator-key-expiring
 
 **Your own administrator key expires within a month, or has expired.** ·
-Category: security · Acknowledgeable: No: it goes when you renew the key.
+Category: security · Kind: [operational](README.md#four-kinds) -- recorded
+and shown, never acknowledged. It goes when you renew the key.
 
 ## What it says
 

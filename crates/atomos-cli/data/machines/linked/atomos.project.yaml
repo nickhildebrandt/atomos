@@ -13,8 +13,10 @@ domain: home.arpa
 sites:
   - name: berlin
     timezone: Europe/Berlin
+    people: 10
   - name: hamburg
     timezone: Europe/Berlin
+    people: 10
 
 networks:
   - name: uplink-ber

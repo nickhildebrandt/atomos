@@ -322,7 +322,7 @@ pub(crate) fn prepared(listing: &str, at: &Path, home: &Path) -> PathBuf {
     let project = at.join(name);
     std::fs::create_dir_all(&project).expect("the project's directory");
     let ran = reader(env!("CARGO_BIN_EXE_atomos"), &project, home)
-        .args(["init", "--mail", "you@example.org"])
+        .args(["init", "--mail", "you@example.org", "--people", "1"])
         .stdin(format!("true\n{PASSPHRASE}\n{PASSPHRASE}\n"))
         .timeout(Timeout::Start)
         .output()

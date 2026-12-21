@@ -66,7 +66,7 @@ project's ([decision 0102](decisions/0102-the-image-s-own-command-line.md)).
 
 ## What each part of a machine needs
 
-Every build derives what its image needs of a machine from the machine's configuration and from what it built, records it beside the image and signs it into every update's manifest: a **minimum**, below which the installer refuses the machine before it writes anything and the machine refuses an update that asks more than the version it runs, and a **recommended** level, below which each dimension is a warning (`below-recommended-*`) the risk analysis tiers as every warning. Each part below adds to it; a part whose need is not measured yet, or that is not built yet, adds nothing, and names the roadmap row that brings its number.
+Every build derives what its image needs of a machine from the machine's configuration and from what it built, records it beside the image and signs it into every update's manifest: a **minimum**, below which the installer refuses the machine before it writes anything and the machine refuses an update that asks more than the version it runs, and a **recommended** level, below which each dimension is a finding (`below-recommended-*`) the installer holds the machine to until the machine's file acknowledges it (decision 0154). Each part below adds to it; a part whose need is not measured yet, or that is not built yet, adds nothing, and names the roadmap row that brings its number.
 
 | Part | What it adds, and where each number comes from | Known |
 | --- | --- | --- |

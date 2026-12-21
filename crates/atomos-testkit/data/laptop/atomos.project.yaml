@@ -6,6 +6,7 @@ name: office
 sites:
   - name: berlin
     timezone: Europe/Berlin  # the machines' clocks: the zone they stand in
+    people: 10
 
 proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
 

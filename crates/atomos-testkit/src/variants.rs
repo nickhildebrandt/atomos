@@ -218,7 +218,7 @@ impl Draft {
         if self.domain {
             project.push_str("domain: office.example.com\n");
         }
-        project.push_str("sites:\n  - name: here\n");
+        project.push_str("sites:\n  - name: here\n    people: 1\n");
         project.push_str(self.site);
         if self.hardware.contains("wifi") && !self.site.contains("country:") {
             project.push_str("    country: AT\n");
@@ -487,9 +487,6 @@ const FACTORS: &[Factor] = &[
                      mirrored: false\n    datasets:\n      - name: srv\n        \
                      path: /srv\n"
                         .into(),
-                );
-                d.acknowledge.push(
-                    "  - warning: pool-without-integrity\n    because: the pool of a test\n".into(),
                 );
             }),
             ("two disks", |d| {

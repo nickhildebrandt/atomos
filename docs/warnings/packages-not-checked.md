@@ -1,8 +1,8 @@
 # packages-not-checked
 
 **Packages from the cache were not checked against the archive.** · Category:
-security · Acknowledgeable: No: it is about one build, not about the
-configuration.
+security · Kind: [operational](README.md#four-kinds) -- recorded and shown,
+never acknowledged: it is about one build, not about the configuration.
 
 ## What it says
 

@@ -6,6 +6,7 @@ name: lobby
 sites:
   - name: berlin
     timezone: Europe/Berlin
+    people: 10
 
 # Somebody else's network: the office's, which the internet is behind -- the
 # kiosk goes out through it, and nothing of the internet reaches in.

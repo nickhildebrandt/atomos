@@ -113,9 +113,9 @@ A machine without a pool has nowhere to keep anything. It keeps its places
 in memory and loses them at every start, and the build says so twice: as a
 derived decision, and as the warning
 [`state-in-memory`](../reference/warnings.md), which names each place with
-what its loss leaves unprotected. The risk analysis weighs the warning as
-required, so the build stops until the machine has a pool or acknowledges
-the warning with its reason -- a test machine, or a router whose clients
+what its loss leaves unprotected. Like every finding about the
+configuration, it holds the build until the machine has a pool or
+acknowledges the warning with its reason -- a test machine, or a router whose clients
 all hold fixed addresses.
 
 ### Anchored in the TPM

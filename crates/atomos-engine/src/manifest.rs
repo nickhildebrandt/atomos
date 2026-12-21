@@ -73,12 +73,11 @@ pub struct Manifest {
     /// the manifest of the version, and what `atomos install` holds the
     /// machine to before it writes.
     pub requirements: atomos_hardware::requirements::Requirements,
-    /// How a machine below the recommended level is told so: the risk
-    /// analysis's weight of it and each shortfall the configuration
+    /// Each shortfall below the recommended level the configuration
     /// acknowledges, with its reason -- what `atomos doctor`, which reads
-    /// the record and no configuration, says them by as the installer does
-    /// (decision 0099).
-    pub hardware_warnings: atomos_config::requirements::Tiering,
+    /// the record and no configuration, holds a machine to as the installer
+    /// does (decisions 0099, 0154).
+    pub hardware_warnings: atomos_config::requirements::Acknowledged,
 }
 
 /// A warning the build raised.
@@ -88,6 +87,10 @@ pub struct Warning {
     pub id: &'static str,
     /// What it said.
     pub text: String,
+    /// Which of its entry's subjects it is about, where it has one
+    /// (decision 0154).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subject: Option<String>,
     /// The configuration's reason, where it acknowledged it (Q-225).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub acknowledged: Option<String>,
@@ -292,7 +295,7 @@ impl Manifest {
             initramfs: Vec::new(),
             warnings: Vec::new(),
             requirements: needed(config, uki),
-            hardware_warnings: atomos_config::requirements::tiering(config),
+            hardware_warnings: atomos_config::requirements::acknowledged(config),
         }
     }
 
@@ -405,11 +408,11 @@ pub fn requirements(record: &str) -> Option<atomos_hardware::requirements::Requi
     serde_json::from_value(record.get("requirements")?.clone()).ok()
 }
 
-/// How the record `record` says a machine below its image's recommended
-/// level is told so ([`Manifest::hardware_warnings`]). Nothing where the
-/// text is no record, or carries none.
+/// The reasons the record `record` says the configuration acknowledged its
+/// hardware's findings with ([`Manifest::hardware_warnings`]). Nothing where
+/// the text is no record, or carries none.
 #[must_use]
-pub fn tiering(record: &str) -> Option<atomos_config::requirements::Tiering> {
+pub fn acknowledged(record: &str) -> Option<atomos_config::requirements::Acknowledged> {
     let record: serde_json::Value = serde_json::from_str(record).ok()?;
     serde_json::from_value(record.get("hardware_warnings")?.clone()).ok()
 }
@@ -788,34 +791,30 @@ pub(crate) mod tests {
         }
         // What the image needs, and how a machine below it is told so: read
         // back as written, nothing from a record without them.
-        let tiering = atomos_config::requirements::Tiering {
-            weighed: atomos_config::risk::Weighed {
-                weight: 2,
-                reasons: vec!["traffic from the internet".to_owned()],
-            },
-            acknowledged: [("below-recommended-memory".to_owned(), "a lab".to_owned())].into(),
+        let acknowledged = atomos_config::requirements::Acknowledged {
+            reasons: [("below-recommended-memory".to_owned(), "a lab".to_owned())].into(),
         };
         let requirements = atomos_hardware::requirements::Requirements::default();
         let record = serde_json::json!({
             "requirements": requirements,
-            "hardware_warnings": tiering,
+            "hardware_warnings": acknowledged,
         })
         .to_string();
         assert_eq!(super::requirements(&record), Some(requirements));
-        assert_eq!(super::tiering(&record), Some(tiering));
+        assert_eq!(super::acknowledged(&record), Some(acknowledged));
         for without in [
             "{}",
             "not JSON",
             r#"{"requirements": 1, "hardware_warnings": 1}"#,
         ] {
             assert_eq!(super::requirements(without), None, "{without}");
-            assert_eq!(super::tiering(without), None, "{without}");
+            assert_eq!(super::acknowledged(without), None, "{without}");
         }
     }
 
     #[test]
     fn a_record_is_begun_with_what_its_image_needs_of_a_machine_and_read_back() {
-        // Decision 0099: the requirements and their tiering are derived where
+        // Decision 0099: the requirements and their acknowledgements are derived where
         // the record is begun, from the configuration and the UKI, so that
         // no record of a finished build is without them.
         let config = atomos_config::recommended::alone(
@@ -849,10 +848,10 @@ pub(crate) mod tests {
         assert_eq!(begun.requirements, needs);
         assert_eq!(
             begun.hardware_warnings,
-            atomos_config::requirements::tiering(&config)
+            atomos_config::requirements::acknowledged(&config)
         );
         assert!(
-            begun.hardware_warnings.acknowledged["below-recommended-memory"]
+            begun.hardware_warnings.reasons["below-recommended-memory"]
                 .starts_with("a lab bench machine"),
             "{:?}",
             begun.hardware_warnings
@@ -886,7 +885,7 @@ pub(crate) mod tests {
         let written = begun.json();
         assert!(written.ends_with("}\n"), "{written}");
         assert_eq!(super::requirements(&written), Some(needs));
-        assert_eq!(super::tiering(&written), Some(begun.hardware_warnings));
+        assert_eq!(super::acknowledged(&written), Some(begun.hardware_warnings));
         assert_eq!(super::version(&written).as_deref(), Some("20261209T0130Z"));
         let finished = Finished::read(&written).expect("a record");
         assert_eq!(finished.sha256s(|format| format == "root"), [root.sha256]);

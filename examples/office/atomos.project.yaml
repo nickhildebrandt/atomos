@@ -12,6 +12,7 @@ domain: office.example.com
 sites:
   - name: berlin
     timezone: Europe/Berlin
+    people: 25
 
 # Every network once, with what is the network's own. A machine says only that
 # it is on one, and what it is there.

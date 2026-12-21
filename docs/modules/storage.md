@@ -231,10 +231,13 @@ pools:
       - name: srv
         path: /srv
 acknowledge:
-  - warning: pool-without-integrity
-    because: the appliance has one disk, an SD card, and a backup keeps its data
+  - warning: data-without-backup
+    because: the appliance writes its readings to the office's archive every hour
   - warning: pool-on-external-disks
+    subject: data
     because: the appliance stands in a locked rack, its one disk an SD card
+  - warning: unbuilt-journal-sealing
+    because: the journal is sealed once the keyring escrows its key, and is kept unsealed until then
 ```
 
 A pool that does not say `external: true` refuses a member found on such a
@@ -845,6 +848,12 @@ pools:
     datasets:
       - name: srv
         path: /srv
+
+acknowledge:
+  - warning: data-without-backup
+    because: the page shows the machine alone, without the hub its site would have
+  - warning: unbuilt-journal-sealing
+    because: the journal is sealed once the keyring escrows its key, and is kept unsealed until then
 ```
 
 A runner with no pool, which mounts what its hypervisor attaches — a cache by

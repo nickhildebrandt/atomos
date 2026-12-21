@@ -8,6 +8,9 @@
 # built with no settings file (Q-119): every client of this kind has them in
 # the same slots.
 
+acknowledge:
+  - warning: unbuilt-receiver
+    because: a test's machine, which takes its one build and no pushed version
 target: vm
 
 networks:

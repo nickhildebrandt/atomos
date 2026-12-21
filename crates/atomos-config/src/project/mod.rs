@@ -163,6 +163,12 @@ pub struct Site {
     /// entry may name (decision 0201).
     #[serde(default)]
     pub rooms: Vec<crate::schema::location::Room>,
+    /// How many people work from it: its headcount, a fact only the project
+    /// knows, required (the owner's decision of 2026-12-20, amending
+    /// decision 0084) -- the input of the continuity model's derivations.
+    /// Read through [`crate::choices`], which refuses a site without it.
+    #[serde(default)]
+    pub people: Option<Spanned<u32>>,
 }
 
 /// A network, as the project declares it: what is the network's own.
@@ -1211,14 +1217,15 @@ pub fn alone(path: &str, name: &str, source: &str) -> Result<Config, Error> {
 }
 
 /// The project file [`alone`] reads its machine in: the machine, called
-/// `name`, a single one, at one site of the project's own, on UTC, taking
-/// what is proprietary as atomos recommends -- atomos's own choices for a
-/// machine of no project of a person's.
+/// `name`, a single one, at one site of the project's own, on UTC, of one
+/// person -- whoever runs it -- taking what is proprietary as atomos
+/// recommends: atomos's own choices for a machine of no project of a
+/// person's.
 #[must_use]
 pub fn alone_s(name: &str) -> String {
     format!(
-        "name: {name}\nsites:\n  - name: {name}\n    timezone: UTC\nmachines:\n  - name: \
-         {name}\n    instances: one\nproprietary: true\n"
+        "name: {name}\nsites:\n  - name: {name}\n    timezone: UTC\n    people: 1\nmachines:\n  \
+         - name: {name}\n    instances: one\nproprietary: true\n"
     )
 }
 
@@ -1911,8 +1918,8 @@ fn attributed(error: Error, (project, machine): (&str, &str), owned: &[FromThePr
             }
             Error::Contradiction(contradiction)
         }
-        parse @ Error::Parse { .. } => parse,
-        unwritten @ Error::Unwritten(_) => unwritten,
+        // Nothing of another machine's file to attribute.
+        other @ (Error::Parse { .. } | Error::Unwritten(_) | Error::Unacknowledged(_)) => other,
     }
 }
 

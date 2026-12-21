@@ -757,26 +757,42 @@ fn a_free_feed_left_out_is_a_risk_the_project_acknowledges() {
     let config = gw_of(&club_with(fed, drop_alone, false))
         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     assert_eq!(atomos_config::threats::left_out(&config), [Feed::Feodo]);
-    let Err(Error::Invalid(refused)) =
-        atomos_config::warnings::weakening("gw.atomos.yaml", &config)
+    let Err(Error::Unacknowledged(refused)) =
+        atomos_config::warnings::acknowledged("gw.atomos.yaml", &config)
     else {
         panic!("refused until it is acknowledged");
     };
-    assert_eq!(refused.field, "threats");
-    assert!(
-        refused.expected.contains("threat-feed-left-out"),
-        "{}",
-        refused.expected
+    let left = refused
+        .findings
+        .iter()
+        .find(|stopped| stopped.warning.id() == "threat-feed-left-out")
+        .expect("held at the project's line");
+    assert!(left.in_the_project);
+    assert_eq!(
+        left.warning.at.as_ref().map(|(field, _)| field.as_str()),
+        Some("threats")
     );
     // Acknowledged by the project: nothing of names is fetched, and it is
     // said at every build, with the reason.
     let config = gw_of(&club_with(fed, drop_alone, true))
         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
-    atomos_config::warnings::weakening("gw.atomos.yaml", &config)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let said = atomos_config::warnings::said(
+        &config,
+        atomos_config::warnings::of_the_configuration(&config),
+        None,
+    );
+    assert!(
+        said.iter()
+            .filter(|said| said.warning.id() == "threat-feed-left-out")
+            .all(|said| !atomos_config::warnings::stops(said)),
+        "{said:?}"
+    );
     assert_eq!(of(&config).expect("asks upstream").feeds, []);
-    let said =
-        atomos_config::warnings::said(&config, atomos_config::caveats::derive(&config), true);
+    let said = atomos_config::warnings::said(
+        &config,
+        atomos_config::caveats::derive(&config),
+        Some(atomos_config::warnings::Known::Configuration),
+    );
     let off = said
         .iter()
         .find(|said| said.warning.id() == "threat-feed-left-out")

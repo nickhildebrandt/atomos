@@ -1,8 +1,8 @@
 # package-unit-disabled
 
 **A package's unit is left disabled: a service runs only through a module.** ·
-Category: notice · Acknowledgeable: No: it says what the build did, and warns
-of nothing.
+Category: the run · Kind: [information](README.md#four-kinds) -- said as a
+note, never acknowledged: it says what the build did, and warns of nothing.
 
 ## What it says
 
@@ -29,7 +29,7 @@ takes back every link a package's script made to start a unit, but
 systemd's own ([the package facility](../modules/apt.md#a-plain-package-brings-programs)).
 
 An operator who wrote `openssh-server` under `packages` may expect a
-running server. The notice says that there is none, and where the service
+running server. The note says that there is none, and where the service
 comes from instead. Where a module of the configuration runs or decides the
 unit -- an `ssh` block beside the package, say -- or a module's step
 asked for the same package by name -- a [`services`](../modules/services.md)
@@ -44,7 +44,7 @@ package's.
 ## What to do
 
 Nothing, where the programs were what was wanted. Where the service was:
-use the module the notice names. Where it says that no module runs the unit
+use the module the note names. Where it says that no module runs the unit
 yet, the machine cannot run it through a package alone; a service of the
 operator's own is a [`services`](../modules/services.md) entry, which
 installs the package and runs its program under a unit atomos writes.

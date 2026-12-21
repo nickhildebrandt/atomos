@@ -1,15 +1,15 @@
 # unbuilt-backup
 
-**The machine is not backed up yet.** · Category: not built yet ·
-Acknowledgeable: Yes, with a reason — [acknowledging a
-warning](README.md#acknowledging-a-warning).
+**The machine is not backed up yet.** · Category: not built yet · Kind:
+[held until acknowledged](README.md#four-kinds) -- [acknowledged in the
+configuration](README.md#acknowledging-a-finding).
 
 ## What it says
 
 A pool of its site holds the backups, whose hub would pull the machine --
 and its vault is opened by a TPM, which only the installer seals.
 
-## Why it warns
+## Why it is held
 
 The backup is given its keys by the keyring, which opens the vault at boot
 ([`backup`](../modules/backup.md)); a vault a TPM opens is not opened until the

@@ -160,16 +160,26 @@ pub(crate) fn guarding_gateway(shipped: &str) -> String {
 }
 
 /// The gateway as it ships, a name let through, on a pool its services keep
-/// their state on (decision 0094), the pool's lack of integrity
-/// acknowledged, and the share of its memory its file cache may take
-/// written, as every machine with a pool writes it.
+/// their state on (decision 0094) -- so that its state in memory is
+/// acknowledged no more, an acknowledgement nothing answers being refused
+/// (decision 0154) -- the pool's lack of integrity acknowledged, and the
+/// share of its memory its file cache may take written, as every machine
+/// with a pool writes it.
 pub(crate) fn gateway_on_a_pool(shipped: &str) -> String {
     let allowed = edited(shipped, UPSTREAM, &format!("{UPSTREAM}{ALLOWANCE}"));
-    let acknowledged = edited(
+    let kept = edited(
         &allowed,
+        "  - warning: state-in-memory\n    because: a test machine, started for its claims and \
+         thrown away with all it handed out\n",
+        "",
+    );
+    let acknowledged = edited(
+        &kept,
         "\nacknowledge:\n",
-        "\nacknowledge:\n  - warning: pool-without-integrity\n    because: the hypervisor \
-         keeps the virtual disk on redundant storage\n",
+        "\nacknowledge:\n  - warning: pool-without-integrity\n    subject: state\n    because: \
+         the hypervisor keeps the virtual disk on redundant storage\n  - warning: \
+         data-without-backup\n    because: a test's gateway, whose leases and zones nobody \
+         restores\n",
     );
     format!("{acknowledged}\n{POOL}file_cache: 50%\n")
 }

@@ -1,15 +1,8 @@
 # updates-by-stick-alone
 
 **Versions reach the machine by an installer stick alone.** · Category:
-security · Acknowledgeable: Yes, with a reason, and a build error until it
-is — [settings that weaken the machine](README.md#settings-that-weaken-the-machine).
-
-## How much it weighs here
-
-Never weighed away: a machine nobody can update from afar is one whose
-every fix waits for somebody at it, whatever it carries and however it is
-reached, and that is a risk accepted, not a level of one
-([decision 0098](../decisions/0098-versions-pushed-without-a-management-server.md)).
+security · Kind: [held until acknowledged](README.md#four-kinds) --
+[acknowledged in the configuration](README.md#acknowledging-a-finding).
 
 ## What it says
 
@@ -29,14 +22,17 @@ cases:
   networks somebody else runs alone -- a provider's, a customer's, a
   cafe's -- or on the project's guest networks and the internet's.
 
-## Why it warns
+## Why it is held
 
 A version is how a fix reaches a machine: the next Debian security update,
 a key rotated, a rule made stricter. Pushed, it is there within the hour
 the administrator publishes it. By stick, it is there when somebody walks
 to the machine with one -- for a machine at a branch office, a cupboard or
 a customer's site, weeks later, or never. The machine runs what it was
-installed with in the meantime, its known flaws among it.
+installed with in the meantime, its known flaws among it. That holds
+whatever the machine carries and however it is reached, so the finding is
+held on every machine it is raised on: a risk accepted, not a level of one
+([decision 0098](../decisions/0098-versions-pushed-without-a-management-server.md)).
 
 ## What to do
 

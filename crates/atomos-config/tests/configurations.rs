@@ -6,9 +6,11 @@
 //! are read by tests that boot machines, which only the slower tiers run; a
 //! fixture that a change to the schema left behind would be found there, an
 //! hour later, as a machine that never built. Here it is found in a second,
-//! by its file and line. What is checked is syntax, coherence and the
-//! settings that weaken a machine acknowledged, as `atomos validate` checks
-//! them short of the files on the disk.
+//! by its file and line. What is checked is syntax, coherence, every held
+//! finding acknowledged, as `atomos validate` checks them short of the
+//! files on the disk -- and, as a build would refuse it, every
+//! acknowledgement answering a finding the configuration raises (decision
+//! 0154).
 
 use std::path::{Path, PathBuf};
 
@@ -39,15 +41,16 @@ fn configurations(directory: &Path, found: &mut Vec<PathBuf>) {
 }
 
 /// Every machine of the project whose file is `path`, assembled and held to
-/// the settings that weaken a machine, as `atomos validate` reads them -- an
+/// its findings and its acknowledgements, as `atomos validate` and a build
+/// read them -- an
 /// acceptance test's fixture with an administrator admitted, as its tests
 /// build it ([`common::administrators::admitted`]).
 fn project(path: &Path, shown: &str) -> Result<(), atomos_config::error::Error> {
     use atomos_config::project;
     let mut source = std::fs::read_to_string(path).expect("readable");
-    if shown.starts_with("crates/atomos-cli/data/machines/")
-        && common::administrators::admitted_in_its_tests(path)
-    {
+    let admitted = shown.starts_with("crates/atomos-cli/data/machines/")
+        && common::administrators::admitted_in_its_tests(path);
+    if admitted {
         source = common::administrators::admitted(&source);
     }
     let read = project::read(shown, &source)?;
@@ -64,10 +67,54 @@ fn project(path: &Path, shown: &str) -> Result<(), atomos_config::error::Error> 
         let machine = project::machine(&display, &source)?;
         machines.push((entry, display, machine));
     }
+    // What the fixture writes: not the admission's own acknowledgement of
+    // its one administrator, which the tests' bench adds whatever its
+    // machines weigh.
+    let written: Vec<_> = read
+        .acknowledge
+        .iter()
+        .filter(|acknowledged| !(admitted && acknowledged.warning.value == "single-administrator"))
+        .cloned()
+        .collect();
+    let mut answered = std::collections::BTreeSet::new();
+    // Every machine's findings, not the first machine's alone.
+    let mut findings = Vec::new();
     for (_, display, config) in project::assemble_every(&read, shown, machines)? {
-        atomos_config::warnings::weakening(&display, &config)?;
+        match atomos_config::warnings::acknowledged(&display, &config) {
+            Err(atomos_config::error::Error::Unacknowledged(stopped)) => {
+                findings.extend(stopped.findings);
+            }
+            other => other?,
+        }
+        let raised = atomos_config::warnings::of_the_configuration(&config);
+        // What `validate` refuses a stale acknowledgement of is what the
+        // configuration alone raises: nothing else is.
+        for warning in &raised {
+            assert_eq!(
+                warning.entry.known,
+                atomos_config::warnings::Known::Configuration,
+                "{display}: {}",
+                warning.id()
+            );
+        }
+        answered.extend(atomos_config::warnings::answered_by_the_project(
+            &config, &raised,
+        ));
     }
-    Ok(())
+    findings.extend(
+        atomos_config::warnings::unanswered_by_the_project(shown, &written, &answered)
+            .into_iter()
+            .map(|warning| atomos_config::warnings::Stopped {
+                path: shown.to_owned(),
+                warning,
+                in_the_project: false,
+            }),
+    );
+    if findings.is_empty() {
+        Ok(())
+    } else {
+        Err(atomos_config::warnings::Unacknowledged { findings }.at())
+    }
 }
 
 #[test]
@@ -121,7 +168,7 @@ fn every_configuration_the_repository_keeps_passes_the_check() {
                 .and_then(|name| name.strip_suffix(".atomos.yaml"))
                 .expect("a machine's file");
             atomos_config::project::alone(&shown, name, &source)
-                .and_then(|config| atomos_config::warnings::weakening(&shown, &config))
+                .and_then(|config| atomos_config::warnings::acknowledged(&shown, &config))
                 .err()
                 .map(|error| error.to_string())
         })

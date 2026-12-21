@@ -574,9 +574,9 @@ fn sound(
     config: atomos_config::schema::Config,
     lines: &Lines,
 ) -> Result<atomos_config::schema::Config> {
-    // A setting that weakens the machine builds only acknowledged, with a
-    // reason (round 15, rule 3.1).
-    atomos_config::warnings::weakening(display, &config).map_err(|error| lines.of(error))?;
+    // A finding about the configuration builds only acknowledged, with a
+    // reason (decision 0154).
+    atomos_config::warnings::acknowledged(display, &config).map_err(|error| lines.of(error))?;
     // The sockets the configuration names itself are held to the settings'
     // rules here, before anything is built: whether the rest is bound is the
     // build's to say, which knows whether it has a file.
@@ -720,18 +720,13 @@ impl Read {
         }
     }
 
-    /// Every warning the configuration raises by itself -- its caveats, and
-    /// what it says that nothing builds yet -- each with its acknowledgement. Not every one a
-    /// build raises: what the image and the archive say is the build's to
-    /// add.
+    /// Every finding the configuration raises by itself -- its caveats, and
+    /// what it says that nothing builds yet -- each with its acknowledgement,
+    /// and the vault's entries no machine refers to. Not every one a build
+    /// raises: what the image and the archive say is the build's to add.
     pub(crate) fn warnings(&self) -> Vec<Said> {
-        let raised = atomos_config::caveats::derive(&self.config)
+        let raised = atomos_config::warnings::of_the_configuration(&self.config)
             .into_iter()
-            .chain(
-                atomos_config::unbuilt::derive(&self.config)
-                    .iter()
-                    .map(atomos_config::unbuilt::Unbuilt::warning),
-            )
             .chain((!self.unused.is_empty()).then(|| {
                 atomos_config::warnings::Warning::new(
                     &atomos_config::warnings::VAULT_ENTRY_UNUSED,
@@ -744,7 +739,7 @@ impl Read {
                 )
             }))
             .collect();
-        atomos_config::warnings::said(&self.config, raised, false)
+        atomos_config::warnings::said(&self.config, raised, None)
     }
 
     /// What a person should know about the configuration that is neither its
@@ -1222,7 +1217,7 @@ pub(crate) fn warned(output: &Output, warnings: &[Said]) {
     for said in warnings {
         match saying(said) {
             Saying::Acknowledged(because) => output.acknowledged(said.warning.id(), because),
-            Saying::Notice => output.notice(said.warning.id(), &said.warning.text),
+            Saying::Note => output.notice(said.warning.id(), &said.warning.text),
             Saying::Warning => warn(output, &said.warning),
         }
     }
@@ -1234,18 +1229,18 @@ enum Saying<'a> {
     /// Grey, as acknowledged, with the configuration's reason.
     Acknowledged(&'a str),
     /// As a note by its identifier: information, not a warning, and never
-    /// acknowledged (Q-398).
-    Notice,
+    /// acknowledged (Q-398, decision 0154).
+    Note,
     /// As a warning by its identifier.
     Warning,
 }
 
 /// How `said` is said: as acknowledged where the configuration did, as a
-/// note where it is a notice, and as a warning otherwise.
+/// note where it is information, and as a warning otherwise.
 fn saying(said: &Said) -> Saying<'_> {
     match &said.because {
         Some(because) => Saying::Acknowledged(because),
-        None if said.warning.is_notice() => Saying::Notice,
+        None if said.warning.is_information() => Saying::Note,
         None => Saying::Warning,
     }
 }
@@ -1406,20 +1401,24 @@ mod tests {
     }
 
     #[test]
-    fn a_notice_is_said_as_a_note_and_a_warning_as_a_warning() {
+    fn information_is_said_as_a_note_and_anything_else_as_a_warning() {
         let said = |entry, because: Option<&str>| Said {
             warning: Warning::new(entry, "what it says"),
             because: because.map(str::to_owned),
         };
         let all = [
             said(&warnings::PACKAGE_UNIT_DISABLED, None),
-            said(&warnings::NOT_KEPT, None),
+            said(&warnings::ARCHIVE_NOT_ASKED, None),
+            said(&warnings::ROOT_OVER_SSH, None),
             said(&warnings::ROOT_OVER_SSH, Some("the console is remote")),
         ];
+        // An operational finding and a held one alike as a warning: the
+        // build stopped at a held one before anything was said.
         assert_eq!(
             all.iter().map(saying).collect::<Vec<_>>(),
             [
-                Saying::Notice,
+                Saying::Note,
+                Saying::Warning,
                 Saying::Warning,
                 Saying::Acknowledged("the console is remote")
             ]
@@ -1502,7 +1501,7 @@ mod tests {
         // Beside a project, the image is still an image.
         std::fs::write(
             at.join(atomos_config::project::FILE),
-            "name: x\nsites:\n  - name: here\n    timezone: UTC\nmachines:\n  - name: gw\n    \
+            "name: x\nsites:\n  - name: here\n    timezone: UTC\n    people: 4\nmachines:\n  - name: gw\n    \
              instances: one\n",
         )
         .expect("a project");
@@ -1624,7 +1623,7 @@ mod tests {
         let at = temporary.path();
         std::fs::write(
             at.join("atomos.project.yaml"),
-            "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nnetworks:\n  \
+            "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\n    people: 4\nnetworks:\n  \
              - name: lab\n    range: 10.9.0.0/24\n    internet: none\nmachines:\n  - name: \
              keeper\n    instances: one\n  - name: files\n    instances: one\n",
         )

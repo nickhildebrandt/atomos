@@ -588,7 +588,7 @@ fn atomos_init_writes_the_project_file_the_first_tutorial_shows() {
     let project = directory.path().join("first-image");
     std::fs::create_dir(&project).expect("the project's directory");
     let ran = reader(env!("CARGO_BIN_EXE_atomos"), &project, directory.path())
-        .args(["init", "--mail", "you@example.org"])
+        .args(["init", "--mail", "you@example.org", "--people", "1"])
         .stdin(format!("true\n{0}\n{0}\n", common::manual::PASSPHRASE))
         .timeout(Timeout::Start)
         .output()

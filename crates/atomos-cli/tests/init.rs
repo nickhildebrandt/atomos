@@ -40,6 +40,8 @@ fn a_path_wider_than_the_summary_s_column_is_said_whole_and_read_back_whole() {
         named_directory("a-directory-named-at-such-length-that-no-column-holds-its-paths");
     let at = deep.join("gw");
     std::fs::create_dir(&at).expect("the project's directory");
+    // Told no headcount: the site is written without one, said among what
+    // is next, and asked for by `validate` (decision 0154).
     let (ok, said) = run(
         &at,
         &[
@@ -52,6 +54,16 @@ fn a_path_wider_than_the_summary_s_column_is_said_whole_and_read_back_whole() {
         &[PHRASE, PHRASE],
     );
     assert!(ok, "{said}");
+    assert!(
+        said.contains("how many work from the site: write it in the project's file"),
+        "{said}"
+    );
+    let (ok, asked) = run(&at, &["--yes", "validate"], &[]);
+    assert!(
+        !ok && asked.contains("`sites.people` is not written")
+            && asked.contains("people: <count>  # how many people work from the site"),
+        "{asked}"
+    );
     // The administrator's key, made in the project's directory: wider than
     // the whole frame, so on a line of its own under its row, past the
     // frame's right edge, and what follows it on the next.
@@ -96,6 +108,7 @@ fn a_project_made_by_init_validates_and_its_secrets_stay_out_of_git() {
             "--yes",
             "init",
             "--proprietary=true",
+            "--people=4",
             "--mail",
             "ada@example.org",
         ],
@@ -135,6 +148,7 @@ fn a_project_made_by_init_validates_and_its_secrets_stay_out_of_git() {
             "--yes",
             "init",
             "--proprietary=true",
+            "--people=4",
             "--mail",
             "ada@example.org",
         ],
@@ -164,6 +178,7 @@ fn a_vault_there_already_is_refused_and_kept_as_it_is() {
             "--yes",
             "init",
             "--proprietary=true",
+            "--people=4",
             "--mail",
             "ada@example.org",
         ],
@@ -193,6 +208,7 @@ fn a_weak_passphrase_leaves_nothing_behind_to_start_again_from() {
             "--yes",
             "init",
             "--proprietary=true",
+            "--people=4",
             "--mail",
             "ada@example.org",
         ],
@@ -209,6 +225,7 @@ fn a_weak_passphrase_leaves_nothing_behind_to_start_again_from() {
             "--yes",
             "init",
             "--proprietary=true",
+            "--people=4",
             "--mail",
             "ada@example.org",
         ],
@@ -235,6 +252,7 @@ fn what_is_there_already_is_kept_and_said_and_a_directory_that_is_not_there_is_r
             "--yes",
             "init",
             "--proprietary=true",
+            "--people=4",
             "--mail",
             "ada@example.org",
         ],
@@ -254,6 +272,7 @@ fn what_is_there_already_is_kept_and_said_and_a_directory_that_is_not_there_is_r
             "--yes",
             "init",
             "--proprietary=true",
+            "--people=4",
             "--mail",
             "ada@example.org",
             "missing",
@@ -302,7 +321,7 @@ fn the_project_s_consent_is_asked_and_never_given_for_anybody() {
     // project acknowledges before it builds.
     let (ok, said) = run(
         &at,
-        &["init", "--mail", "ada@example.org"],
+        &["init", "--mail", "ada@example.org", "--people", "4"],
         &["false", PHRASE, PHRASE],
     );
     assert!(ok, "{said}");

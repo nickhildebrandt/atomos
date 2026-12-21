@@ -1,10 +1,10 @@
 # state-in-memory
 
 **What the machine's services keep is in memory, and lost at every reboot.**
-· Category: security · Acknowledgeable: Yes, with a reason —
-[acknowledging a warning](README.md#acknowledging-a-warning) · Required:
-yes, weighed by the risk analysis — the build stops until the machine has a
-pool or the warning is acknowledged.
+· Category: security · Kind: [held until acknowledged](README.md#four-kinds)
+-- [acknowledged in the configuration](README.md#acknowledging-a-finding);
+`validate` and `build` stop until the machine has a pool or the warning is
+acknowledged.
 
 ## What it says
 
@@ -32,17 +32,16 @@ each server and a few measurements at every start. Kept, chrony's place
 would be required by chrony's start, and a pool that did not import would
 leave the machine without its clock. Said once, naming every place.
 
-## Why it warns, and why it is required
+## Why it is held
 
 The loss is silent. A router reboots after a power cut, and nothing says
 that its clients may now be handed one another's addresses, or that the
 threat protection its users rely on is off until the network comes back.
 
-It is a security warning, and so it stops the build until it is fixed or
-acknowledged (the owner's rule of 2026-12-16). The risk analysis weighs it
-by the places it names: each is one whose loss leaves somebody unprotected,
-and weighs two on its own, so the warning is required wherever it is
-raised (`atomos_config::risk::state_in_memory`).
+It is a security finding, and so it stops `validate` and `build` until it is
+fixed or acknowledged (the owner's rule of 2026-12-16), wherever it is
+raised: it is raised only for places whose loss leaves somebody
+unprotected.
 
 ## What to do
 

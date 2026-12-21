@@ -122,8 +122,10 @@ pub enum Fill {
     Updates(usize, Vec<String>),
     /// The `shell` of its account of that index.
     Shell(usize, usize, String),
-    /// The project's one site, its name and timezone.
+    /// The project's one site, its name and timezone, of one person.
     Site(String, String),
+    /// The `people` of the project's site of that index: one.
+    People(usize),
     /// The project's `time.servers`.
     TimeServers(Vec<String>),
     /// The project's `threats`, each feed by its word.
@@ -678,9 +680,9 @@ impl Asked<'_> {
             (
                 None,
                 "no network the project runs reaches it but one the internet reaches into or \
-                 whose clients are kept apart: name such a network, a weakening the risk \
-                 analysis weighs, or write [] for versions by stick alone, acknowledged as \
-                 updates-by-stick-alone"
+                 whose clients are kept apart: name such a network, a weakening acknowledged \
+                 as reached-from-the-internet, or write [] for versions by stick alone, \
+                 acknowledged as updates-by-stick-alone"
                     .to_owned(),
             )
         } else {
@@ -825,7 +827,10 @@ fn project_choices(
     Ok(backup(project, path, read, missing))
 }
 
-/// The project's `sites`: one at least, where every machine of it stands.
+/// The project's `sites`: one at least, where every machine of it stands,
+/// each with how many people work from it -- a fact only the project knows,
+/// required (the owner's decision of 2026-12-20, amending decision 0084),
+/// with nothing recommended.
 fn sites(project: &Project, path: &str, missing: &mut Vec<Missing>) {
     if project.sites.is_empty() {
         let name = &project.name.value;
@@ -835,18 +840,59 @@ fn sites(project: &Project, path: &str, missing: &mut Vec<Missing>) {
             after: project.ends,
             text: format!(
                 "sites:\n  - name: {name}\n    timezone: {TIMEZONE}  # the machines' clocks: the \
-                 zone they stand in"
+                 zone they stand in\n    {PEOPLE_LINE}"
             ),
             recommended: Some(format!("a site, {name}, on {TIMEZONE}")),
-            why: "every machine is at a site, whose zone its clock keeps: the zone of the place \
-                  the machines stand in, which atomos init takes from its own computer, and UTC \
-                  for a cloud project's"
-                .to_owned(),
-            command: format!("atomos site create {name} --set timezone={TIMEZONE}"),
+            why: format!(
+                "every machine is at a site, whose zone its clock keeps: the zone of the place \
+                 the machines stand in, which atomos init takes from its own computer, and UTC \
+                 for a cloud project's -- and {PEOPLE_WHY}"
+            ),
+            command: format!(
+                "atomos site create {name} --set timezone={TIMEZONE} --set people=<count>"
+            ),
             fill: Fill::Site(name.clone(), TIMEZONE.to_owned()),
         });
     }
+    for (index, site) in project.sites.iter().enumerate() {
+        if site.people.is_some() {
+            continue;
+        }
+        let last = [
+            Some(site.name.defined.line()),
+            Some(site.timezone.defined.line()),
+            site.country.as_ref().map(|country| country.defined.line()),
+        ]
+        .into_iter()
+        .flatten()
+        .max()
+        .unwrap_or_default();
+        missing.push(Missing {
+            path: path.to_owned(),
+            field: "sites.people".to_owned(),
+            after: last,
+            text: format!("{}{PEOPLE_LINE}", indent_of(&site.name)),
+            recommended: None,
+            why: PEOPLE_WHY.to_owned(),
+            command: format!("atomos site set {} people=<count>", site.name.value),
+            fill: Fill::People(index),
+        });
+    }
 }
+
+/// What a site's missing `people` is proposed with: no number, which the
+/// reader would take as the count, but a placeholder that reads as none
+/// until the file writes its own.
+pub const COUNT: &str = "<count>";
+
+/// The line a site's missing `people` is proposed as: [`COUNT`], which the
+/// file replaces with its own, as the comment says.
+const PEOPLE_LINE: &str = "people: <count>  # how many people work from the site";
+
+/// Why a site writes its `people`.
+const PEOPLE_WHY: &str = "how many people work from a site is a fact only the project knows: the \
+                          headcount the continuity model weighs an outage and a measure by \
+                          (decision 0084), which nothing estimates";
 
 /// The project's `proprietary`: one consent for everything proprietary,
 /// written in every project (the owner, 2026-12-18; Q-521). `true` is

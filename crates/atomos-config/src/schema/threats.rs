@@ -19,8 +19,8 @@
 //! feed's kind decides where it applies ([`atomos_feeds::feed::Feed`]): a
 //! feed of names or addresses where a machine resolves upstream, a feed of
 //! addresses or networks where a machine forwards for others. A free feed
-//! left out, or the list written empty, is a weakening the risk analysis
-//! weighs ([`crate::warnings::THREAT_FEED_LEFT_OUT`]). The list is a choice
+//! left out, or the list written empty, is a weakening that holds the build
+//! until it is acknowledged ([`crate::warnings::THREAT_FEED_LEFT_OUT`]). The list is a choice
 //! written where it applies -- where a machine of the project resolves
 //! upstream or forwards -- and refused where none does ([`crate::choices`]).
 

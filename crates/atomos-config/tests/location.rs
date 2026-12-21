@@ -56,9 +56,10 @@ fn refusal_of_gw(blocks: &str, machine: &str) -> (String, u64, String) {
     }
 }
 
-/// One site, Berlin, with more of its lines at four spaces.
+/// One site, Berlin, of four people, with more of its lines at four
+/// spaces.
 fn site(more: &str) -> String {
-    format!("sites:\n  - name: berlin\n    timezone: Europe/Berlin\n{more}")
+    format!("sites:\n  - name: berlin\n    timezone: Europe/Berlin\n    people: 4\n{more}")
 }
 
 #[test]
@@ -104,7 +105,7 @@ fn a_key_written_without_its_lookup_is_proposed_google() {
     assert_eq!(missing.field, "location.lookup");
     assert_eq!(missing.recommended.as_deref(), Some("google"));
     // Proposed above the key, at its indent.
-    assert_eq!(missing.after, 5);
+    assert_eq!(missing.after, 6);
     assert!(
         missing.text.starts_with("  lookup: google  #"),
         "{}",
@@ -123,7 +124,7 @@ fn a_key_written_without_its_lookup_is_proposed_google() {
     // a value there is refused, in the project's file, where it is written.
     let (field, line, problem) =
         refusal_of_gw(&format!("{}location:\n  key: hunter2\n", site("")), VAULTED);
-    assert_eq!((field.as_str(), line), ("location.key", 5));
+    assert_eq!((field.as_str(), line), ("location.key", 6));
     assert_eq!(problem, "a value where a vault reference belongs");
 }
 
@@ -152,14 +153,14 @@ fn a_machine_read_without_the_desktop_takes_the_block_its_lookup_unwritten() {
         .filter(|owned| owned.field.starts_with("location"))
         .map(|owned| (owned.field, owned.at.line))
         .collect();
-    assert_eq!(taken, [("location", 5), ("location.key", 5)]);
+    assert_eq!(taken, [("location", 6), ("location.key", 6)]);
 }
 
 #[test]
 fn a_lookup_where_no_machine_has_a_desktop_is_refused() {
     let (field, line, problem) =
         refusal_of_gw(&format!("{}location:\n  lookup: none\n", site("")), "");
-    assert_eq!((field.as_str(), line), ("location", 5));
+    assert_eq!((field.as_str(), line), ("location", 6));
     assert_eq!(problem, "a location lookup no machine of the project makes");
     // Nothing asked of a machine without one.
     assert!(taken(&site(""), "").location.is_none());
@@ -179,7 +180,7 @@ fn google_takes_the_project_s_key_and_nobody_else_takes_one() {
         .expect("the key is a reference");
     assert_eq!(key.entry, "google-geolocation");
     let (field, line, problem) = refusal_of_gw(&blocks("  lookup: google\n"), DESKTOP);
-    assert_eq!((field.as_str(), line), ("location.key", 5));
+    assert_eq!((field.as_str(), line), ("location.key", 6));
     assert_eq!(
         problem,
         "google is asked with the project's own key, and none is named"
@@ -189,7 +190,7 @@ fn google_takes_the_project_s_key_and_nobody_else_takes_one() {
             &blocks(&format!("  lookup: {lookup}\n  key: vault:x\n")),
             DESKTOP,
         );
-        assert_eq!((field.as_str(), line), ("location.key", 6), "{lookup}");
+        assert_eq!((field.as_str(), line), ("location.key", 7), "{lookup}");
         assert_eq!(
             problem,
             format!("a key for {lookup}, which is asked with none")
@@ -219,7 +220,7 @@ fn google_warns_of_its_terms_where_a_desktop_asks_it() {
         .find(|warning| warning.id() == "location-on-google-maps-only")
         .expect("the warning");
     assert!(
-        warning.text.contains("location.lookup: google, line 5"),
+        warning.text.contains("location.lookup: google, line 6"),
         "{}",
         warning.text
     );
@@ -228,7 +229,7 @@ fn google_warns_of_its_terms_where_a_desktop_asks_it() {
             .at
             .as_ref()
             .map(|(field, at)| (field.as_str(), at.line)),
-        Some(("location.lookup", 5))
+        Some(("location.lookup", 6))
     );
     let quiet = taken(
         &format!("{}location:\n  lookup: beacondb\n", site("")),
@@ -269,17 +270,17 @@ fn a_position_off_the_earth_or_wider_than_a_site_is_refused() {
         (
             "latitude: 91, longitude: 0, radius: 1m",
             "sites.position.latitude",
-            4,
+            5,
         ),
         (
             "latitude: 0, longitude: -181, radius: 1m",
             "sites.position.longitude",
-            4,
+            5,
         ),
         (
             "latitude: 0, longitude: 0, radius: 1001km",
             "sites.position.radius",
-            4,
+            5,
         ),
     ] {
         let (found, at, problem) =
@@ -374,7 +375,7 @@ fn a_room_at_a_site_without_rooms_is_refused_and_rooms_are_named_once() {
         &site("    rooms:\n      - name: attic\n      - name: attic\n"),
         "",
     );
-    assert_eq!((field.as_str(), line), ("sites.rooms.name", 6));
+    assert_eq!((field.as_str(), line), ("sites.rooms.name", 7));
     let (field, _, _) = refusal_of_gw(&site("    rooms:\n      - name: Attic\n"), "");
     assert_eq!(field, "sites.rooms.name");
     let (field, _, _) = refusal_of_gw(

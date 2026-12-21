@@ -1,8 +1,9 @@
 # lock-behind-archive
 
 **The lock list is behind the archive: updates published since are not in the
-image.** · Category: security · Acknowledgeable: No: it is about the lock
-list one build took, not about the configuration.
+image.** · Category: security · Kind: [operational](README.md#four-kinds) --
+recorded and shown, never acknowledged: it is about the lock list one build
+took, not about the configuration.
 
 ## What it says
 
@@ -28,5 +29,5 @@ Raise the lock list -- `atomos lock update` resolves every image of the
 project against the archive as it is now and writes it again
 ([the command](../cli.md#atomos-lock-update-project)) -- review its diff, and
 build again. A daily job does both, and builds only when the lock list
-changed. It cannot be acknowledged: it is about one lock list and the archive
+changed. It is never acknowledged: it is about one lock list and the archive
 on one day, which no configuration decides.

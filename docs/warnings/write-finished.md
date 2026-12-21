@@ -1,8 +1,9 @@
 # write-finished
 
 **A write of several files that a crash cut short was finished.** ·
-Category: notice · Acknowledgeable: No: it says what the command did, and
-warns of nothing.
+Category: the run · Kind: [information](README.md#four-kinds) -- said as a
+note, never acknowledged: it says what the command did, and warns of
+nothing.
 
 ## What it says
 

@@ -1,7 +1,8 @@
 # packages-without-checksum
 
 **Installed packages are recorded without a checksum.** · Category: security ·
-Acknowledgeable: No: it is about one build, not about the configuration.
+Kind: [operational](README.md#four-kinds) -- recorded and shown, never
+acknowledged: it is about one build, not about the configuration.
 
 ## What it says
 

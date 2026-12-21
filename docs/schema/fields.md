@@ -81,6 +81,7 @@ row of each.
 | --- | --- | --- |
 | `acknowledge` | list | none |
 | `acknowledge.because` | fact | Refused: why the machine is right anyway; an acknowledgement without a reason is a dismissal |
+| `acknowledge.subject` | fact | none, where its warning is raised once at most, and refused there; refused where its warning is raised once for each pool, network, account, administrator, limit or thing the internet reaches: which of its findings the acknowledgement answers, as the warning's page names it (decision 0154) |
 | `acknowledge.warning` | identity | Refused: the warning acknowledged; an acknowledgement of nothing says nothing |
 | `bonds` | list | none |
 | `bonds.mode` | fact | Refused: what the switch the bond is plugged into is set to, a fact atomos does not guess -- a bond whose mode the switch does not share never comes up (decision 0100) |
@@ -255,6 +256,7 @@ row of each.
 | --- | --- | --- |
 | `acknowledge` | list | none |
 | `acknowledge.because` | fact | Refused: why the machine is right anyway; an acknowledgement without a reason is a dismissal |
+| `acknowledge.subject` | fact | none, where its warning is raised once at most, and refused there; refused where its warning is raised once for each pool, network, account, administrator, limit or thing the internet reaches: which of its findings the acknowledgement answers, as the warning's page names it (decision 0154) |
 | `acknowledge.warning` | identity | Refused: the warning acknowledged; an acknowledgement of nothing says nothing |
 | `administrators` | record | none |
 | `administrators.admitted` | record | none: the first administrator admits itself |
@@ -385,6 +387,7 @@ row of each.
 | `sites` | list | choice-not-written: a project writes its sites, each its clock |
 | `sites.country` | fact | derived from the timezone where tzdata names it one country's alone, else 00, the world domain; refused where a machine at the site has a radio and the zone is several countries' (D4) |
 | `sites.name` | identity | Refused: the site's name, which a machine's `site` names |
+| `sites.people` | fact | none is assumed: `atomos validate` refuses a site without it, all at once with the line to copy -- how many people work from the site is a fact only the project knows, the headcount the continuity model weighs an outage by (decision 0084, decision 0154) |
 | `sites.position` | feature | none: the site's machines know their timezone's position and what a lookup finds (decision 0201) |
 | `sites.position.latitude` | fact | Refused: where the site is, degrees north on WGS 84; atomos cannot know it |
 | `sites.position.longitude` | fact | Refused: where the site is, degrees east on WGS 84; atomos cannot know it |

@@ -1,8 +1,9 @@
 # external-administrator
 
 **An administrator is none of the organisation's staff.** · Category:
-security · Acknowledgeable: Yes, with a reason, and a build error until it is
--- [settings that weaken the machine](README.md#settings-that-weaken-the-machine).
+security · Kind: [held until acknowledged](README.md#four-kinds) --
+[acknowledged in the configuration](README.md#acknowledging-a-finding), the
+project's file, naming the administrator as its subject.
 
 ## What it says
 
@@ -10,9 +11,10 @@ An entry of the project's administrator list says `external: true`: the
 person it names works for another organisation -- a contractor, a service
 provider's helpdesk, a consultant -- and was admitted to rights of this one
 ([decision 0096](../decisions/0096-the-administrators-rights.md)). Said once
-for each such administrator, at their `external` line, naming them.
+for each such administrator, at their `external` line, naming them; the
+administrator's name is the finding's subject.
 
-## Why it warns
+## Why it is held
 
 Whatever rights an administrator holds, the organisation answers for what is
 done with them, and it reaches its own staff by its own means: their
@@ -35,10 +37,11 @@ Give the person only the rights their contract needs, in the scope it covers:
 would put the project's signing and its vault in another organisation's
 hands. Write the contract's end into the key's expiry, so the key stops by
 itself where nobody remembers to remove it. Then acknowledge the warning with
-who the person works for and why:
+who the person works for and why, naming them:
 
 ```yaml
 acknowledge:
   - warning: external-administrator
+    subject: dora
     because: dora's firm runs the night helpdesk under contract, with diagnostics and lock alone
 ```

@@ -33,7 +33,9 @@ fn long_limits<'a>(
 /// Check every machine `config` names -- one, or a project's -- and, for
 /// more than one, what the internet reaches of them all, in one place; and,
 /// for every machine of a project, each of the project's acknowledgements
-/// none of them answered.
+/// none of them answered, refused (decision 0154). A machine held by its
+/// findings goes on to the next, so that every machine's are said in one
+/// run; anything else refused ends there.
 pub(crate) fn every(
     config: Option<&std::path::Path>,
     show_expectations: bool,
@@ -47,23 +49,68 @@ pub(crate) fn every(
     } = crate::reading::located(config)?;
     let mut public = Vec::new();
     let mut answered = std::collections::BTreeSet::new();
+    let mut held = Vec::new();
     for place in &places {
-        let validated = validate(place, show_expectations, show_plan, output)?;
-        public.extend(validated.exposure);
-        answered.extend(validated.answered);
+        match validate(place, show_expectations, show_plan, output) {
+            Ok(validated) => {
+                public.extend(validated.exposure);
+                answered.extend(validated.answered);
+            }
+            Err(error)
+                if matches!(
+                    error.downcast_ref::<atomos_config::error::Error>(),
+                    Some(atomos_config::error::Error::Unacknowledged(_))
+                ) =>
+            {
+                held.push(error);
+            }
+            Err(error) => {
+                // What the machines before it were held by is said all the
+                // same: the error ends the run, and nothing else would.
+                said(&held, output);
+                return Err(error);
+            }
+        }
     }
     if places.len() > 1 {
         output.summary(&across(&public));
     }
-    for unanswered in atomos_config::warnings::unanswered_by_the_project(
-        &acknowledged.file,
-        &acknowledged.acknowledge,
-        &answered,
-    ) {
-        crate::reading::warn(output, &unanswered);
-    }
     crate::reading::remind(output, &reminders);
-    Ok(())
+    // Each machine held, said as it is with what it was read as; the last
+    // is what the command fails with. What the project acknowledges is
+    // answered by its machines' findings, which one held has not said all
+    // of.
+    if let Some(last) = held.pop() {
+        said(&held, output);
+        return Err(last);
+    }
+    let findings: Vec<atomos_config::warnings::Stopped> =
+        atomos_config::warnings::unanswered_by_the_project(
+            &acknowledged.file,
+            &acknowledged.acknowledge,
+            &answered,
+        )
+        .into_iter()
+        .map(|warning| atomos_config::warnings::Stopped {
+            path: acknowledged.file.clone(),
+            warning,
+            in_the_project: false,
+        })
+        .collect();
+    if findings.is_empty() {
+        Ok(())
+    } else {
+        Err(atomos_config::warnings::Unacknowledged { findings }
+            .at()
+            .into())
+    }
+}
+
+/// Each of `held`, the errors machines were held by, said as an error.
+fn said(held: &[anyhow::Error], output: &Output) {
+    for error in held {
+        output.error(&atomos_journal::said(error.as_ref()));
+    }
 }
 
 /// What [`validate`] found of one machine that is said of the project.
@@ -71,8 +118,8 @@ pub(crate) struct Validated {
     /// The machine's name and what the internet reaches of it (Q-336), for
     /// the project's list: its `exposure` decision, where it has an internet.
     pub(crate) exposure: Option<(String, String)>,
-    /// The project's acknowledgements a warning of the machine answered.
-    pub(crate) answered: std::collections::BTreeSet<&'static str>,
+    /// The project's acknowledgements a finding of the machine answered.
+    pub(crate) answered: std::collections::BTreeSet<atomos_config::warnings::Answered>,
 }
 
 /// Check a configuration, and say what it is and what a build of it would do.
@@ -227,20 +274,14 @@ fn listed(summary: &mut Summary, claims: &[expectations::Expectation]) {
     }
 }
 
-/// What the machine risks (M5.16): its level, why, and what it recommends
-/// -- never requires.
+/// What the machine risks (M5.16): its level, and why. What it requires is
+/// said as findings (decision 0154).
 fn risk(summary: &mut Summary, config: &atomos_config::schema::Config) {
     let assessment = atomos_config::risk::assess(config);
     summary.section("Risk");
     summary.row(["level", assessment.level.word()]);
     for factor in &assessment.factors {
         summary.row([factor.about, factor.why.as_str()]);
-    }
-    for recommended in &assessment.recommendations {
-        summary.row([
-            "recommended".to_owned(),
-            format!("{}: {}", recommended.what, recommended.why),
-        ]);
     }
 }
 

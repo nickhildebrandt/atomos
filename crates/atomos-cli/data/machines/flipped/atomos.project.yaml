@@ -11,3 +11,4 @@ machines:
 sites:
   - name: flipped
     timezone: UTC  # the machines' clocks: the zone they stand in
+    people: 10

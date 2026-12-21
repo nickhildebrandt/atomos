@@ -1,8 +1,10 @@
 # location-on-google-maps-only
 
 **Google's terms allow the positions it finds on Google's maps alone.** ·
-Category: configuration sense · Acknowledgeable: Yes, with a reason in the
-project's file — [acknowledging a warning](README.md#acknowledging-a-warning).
+Category: configuration sense · Kind: [held until
+acknowledged](README.md#four-kinds) -- [acknowledged in the
+configuration](README.md#acknowledging-a-finding), the project's file, where
+`location.lookup` is written.
 
 ## What it says
 
@@ -13,7 +15,7 @@ project's own key, where the access points around it are — for an
 application a person granted its precise position, while it asks — and
 where its public address is.
 
-## Why it warns
+## Why it is held
 
 Google's terms for the Geolocation API allow what it answers to be shown on
 a Google map alone, and to be kept for no longer than thirty days. A

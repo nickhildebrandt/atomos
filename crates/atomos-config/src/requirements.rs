@@ -15,12 +15,11 @@
 //! too, contributing nothing and naming the roadmap row that brings its
 //! number -- never a number nobody measured.
 //!
-//! A machine below the recommended level raises a warning of the
-//! catalogue's `below-recommended-*`, tiered by the risk analysis as every
-//! warning is (Q-338, [`crate::risk::below_recommended`]): required to be
-//! acknowledged where the machine's own factors weigh enough, a warning
-//! otherwise -- and raised by whatever knows the machine, the installer,
-//! `atomos doctor` and the updater, never by a build ([`Tiering`]).
+//! A machine below the recommended level raises a held finding of the
+//! catalogue's `below-recommended-*` (decision 0154): the installer writes
+//! nothing until the machine's configuration acknowledges it -- raised by
+//! whatever knows the machine, the installer, `atomos doctor` and the
+//! updater, never by a build ([`Acknowledged`]).
 
 use std::collections::BTreeMap;
 
@@ -68,7 +67,8 @@ pub struct Image {
 pub struct Contribution {
     /// Below it, refused.
     pub minimum: Level,
-    /// Below it, a warning, tiered by the risk analysis.
+    /// Below it, a finding the machine's file acknowledges or the installer
+    /// refuses (decision 0154).
     pub recommended: Level,
 }
 
@@ -216,8 +216,8 @@ pub fn documented() -> String {
          the image and signs it into every update's manifest: a **minimum**, below which the \
          installer refuses the machine before it writes anything and the machine refuses an \
          update that asks more than the version it runs, and a **recommended** level, below \
-         which each dimension is a warning (`below-recommended-*`) the risk analysis tiers as \
-         every warning. Each part below adds to it; a part whose need is not measured yet, or \
+         which each dimension is a finding (`below-recommended-*`) the installer holds the \
+         machine to until the machine's file acknowledges it (decision 0154). Each part below adds to it; a part whose need is not measured yet, or \
          that is not built yet, adds nothing, and names the roadmap row that brings its \
          number.\n\n| Part | What it adds, and where each number comes from | Known |\n| --- \
          | --- | --- |\n",
@@ -275,19 +275,15 @@ pub fn disk(fixed: u64, members: u64) -> u64 {
     BOOT_DISK.max(fixed.saturating_add(members))
 }
 
-/// How the warnings a machine's hardware raises are said for the machine
-/// `config` describes: the risk analysis's weighing of them, and the reason
-/// its configuration acknowledged each with -- what a build records beside
-/// its image, so that `atomos doctor`, which reads the record and no
-/// configuration, says them as the installer does.
+/// The reasons the configuration of a machine acknowledged its hardware's
+/// findings with -- what a build records beside its image, so that `atomos
+/// doctor`, which reads the record and no configuration, holds the machine
+/// as the installer does.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct Tiering {
-    /// The weight of a machine below what its image recommends, by the
-    /// factors on its path.
-    pub weighed: crate::risk::Weighed,
+pub struct Acknowledged {
     /// Each `below-recommended-*` the configuration acknowledges, by its
     /// identifier, with its reason.
-    pub acknowledged: BTreeMap<String, String>,
+    pub reasons: BTreeMap<String, String>,
 }
 
 /// The entry of the catalogue a machine below the recommended level in
@@ -302,21 +298,19 @@ fn entry(dimension: Dimension) -> &'static warnings::Entry {
     }
 }
 
-/// How the hardware's warnings are said for the machine `config` describes.
+/// The reasons the configuration `config` acknowledges its hardware's
+/// findings with.
 #[must_use]
-pub fn tiering(config: &Config) -> Tiering {
-    let weighed = crate::risk::below_recommended(config);
+pub fn acknowledged(config: &Config) -> Acknowledged {
     let raised = Dimension::ALL
         .into_iter()
-        .map(|dimension| Warning::new(entry(dimension), String::new()).weighed(&weighed))
+        .map(|dimension| Warning::new(entry(dimension), String::new()))
         .collect();
-    let acknowledged = warnings::said(config, raised, false)
-        .into_iter()
-        .filter_map(|said| Some((said.warning.id().to_owned(), said.because?)))
-        .collect();
-    Tiering {
-        weighed,
-        acknowledged,
+    Acknowledged {
+        reasons: warnings::said(config, raised, None)
+            .into_iter()
+            .filter_map(|said| Some((said.warning.id().to_owned(), said.because?)))
+            .collect(),
     }
 }
 
@@ -328,58 +322,60 @@ pub enum Unmet {
         "the machine falls short of what the image needs at the minimum -- {0} -- and it would not run there"
     )]
     Minimum(String),
-    /// It falls short of the recommended level where the risk analysis
-    /// requires that acknowledged, and the configuration does not.
+    /// It falls short of the recommended level, and the configuration does
+    /// not acknowledge it (decision 0154).
     #[error(
         "the machine falls short of what the image recommends -- {} -- and the configuration \
          does not acknowledge it: add more, or say why this machine is right anyway, `acknowledge: \
-         [{{ warning: {}, because: <the reason> }}]`",
+         [{}]`",
         .0.iter().map(|warning| warning.text.as_str()).collect::<Vec<_>>().join("; "),
-        .0.iter().map(Warning::id).collect::<Vec<_>>().join(", ")
+        .0.iter()
+            .map(|warning| format!("{{ warning: {}, because: <the reason> }}", warning.id()))
+            .collect::<Vec<_>>()
+            .join(", ")
     )]
     Unacknowledged(Vec<Warning>),
 }
 
-/// The warning a machine below the image's recommended level in one
-/// dimension is, unweighed.
+/// The finding a machine below the image's recommended level in one
+/// dimension is.
 #[must_use]
 pub fn below_recommended(shortfall: &Shortfall) -> Warning {
     Warning::new(entry(shortfall.dimension), shortfall.to_string())
 }
 
-/// Each shortfall of `judgement` below the recommended level as it is said
-/// under `tiering`: a warning of the catalogue's `below-recommended-*`,
-/// weighed by the risk analysis, with the configuration's reason where it
-/// acknowledged it -- what [`held`] holds a machine to, and what `atomos
-/// doctor` says whether or not the machine falls short of the minimum.
+/// Each shortfall of `judgement` below the recommended level: a held
+/// finding of the catalogue's `below-recommended-*`, with the
+/// configuration's reason where `acknowledged` has one -- what [`held`]
+/// holds a machine to, and what `atomos doctor` says whether or not the
+/// machine falls short of the minimum.
 #[must_use]
-pub fn said(tiering: &Tiering, judgement: &Judgement) -> Vec<Said> {
+pub fn said(acknowledged: &Acknowledged, judgement: &Judgement) -> Vec<Said> {
     judgement
         .below(Bound::Recommended)
         .map(|shortfall| {
-            let warning = below_recommended(shortfall).weighed(&tiering.weighed);
+            let warning = below_recommended(shortfall);
             Said {
-                because: tiering.acknowledged.get(warning.id()).cloned(),
+                because: acknowledged.reasons.get(warning.id()).cloned(),
                 warning,
             }
         })
         .collect()
 }
 
-/// A machine judged against an image held to how its configuration tiers
-/// the hardware's warnings, `tiering`, as every place that knows a
-/// machine's hardware holds it -- the installer before it writes, `atomos
-/// doctor`: refused below the minimum; below the recommended level, each
-/// shortfall a warning weighed by the risk analysis (Q-338's mechanism, the
-/// catalogue's `below-recommended-*`), said with its reason where the
-/// configuration acknowledged it, and refused where it is required and not
-/// acknowledged.
+/// A machine judged against an image held to the reasons its configuration
+/// acknowledged its hardware's findings with, `acknowledged`, as every place
+/// that knows a machine's hardware holds it -- the installer before it
+/// writes, `atomos doctor`: refused below the minimum; below the
+/// recommended level, each shortfall a held finding (the catalogue's
+/// `below-recommended-*`), said with its reason where the configuration
+/// acknowledged it, and refused where it did not (decision 0154).
 ///
 /// # Errors
 ///
 /// [`Unmet::Minimum`] with every shortfall of the minimum, and
-/// [`Unmet::Unacknowledged`] with every required warning not acknowledged.
-pub fn held(tiering: &Tiering, judgement: &Judgement) -> Result<Vec<Said>, Unmet> {
+/// [`Unmet::Unacknowledged`] with every finding not acknowledged.
+pub fn held(acknowledged: &Acknowledged, judgement: &Judgement) -> Result<Vec<Said>, Unmet> {
     if judgement.refuses() {
         let said: Vec<String> = judgement
             .below(Bound::Minimum)
@@ -387,10 +383,10 @@ pub fn held(tiering: &Tiering, judgement: &Judgement) -> Result<Vec<Said>, Unmet
             .collect();
         return Err(Unmet::Minimum(said.join("; ")));
     }
-    let said = said(tiering, judgement);
+    let said = said(acknowledged, judgement);
     let unacknowledged: Vec<Warning> = said
         .iter()
-        .filter(|said| said.because.is_none() && said.warning.weakens())
+        .filter(|said| warnings::stops(said))
         .map(|said| said.warning.clone())
         .collect();
     if unacknowledged.is_empty() {
@@ -624,61 +620,39 @@ mod tests {
         };
         // Short of memory: refused, whatever is acknowledged.
         let short = judged(&needs, &machine(GIB));
-        let refused = super::held(&super::tiering(&config("")), &short).expect_err("refused");
+        let refused = super::held(&super::acknowledged(&config("")), &short).expect_err("refused");
         assert_eq!(
             refused.to_string(),
             "the machine falls short of what the image needs at the minimum -- memory: 1536 MiB \
              at the minimum, and the machine has 1024 MiB -- and it would not run there"
         );
-        // Fewer processors than recommended, on a machine that carries
-        // nobody's traffic and keeps no data: a warning, not required.
+        // Fewer processors than recommended: held, on any machine, until
+        // acknowledged -- the risk analysis never makes it a warning that
+        // lets the install go on (decision 0154).
         let modest = judged(&needs, &machine(4 * GIB));
-        let warned = super::held(&super::tiering(&config("")), &modest).expect("a warning");
-        assert_eq!(warned.len(), 1);
-        assert_eq!(warned[0].warning.id(), "below-recommended-processors");
-        assert!(!warned[0].warning.weakens());
-        assert!(
-            warned[0]
-                .warning
-                .text
-                .contains("a warning, not required, here: it carries no other machine's traffic"),
-            "{}",
-            warned[0].warning.text
-        );
-        // A router that keeps a pool: required, until acknowledged.
-        let router = "networks:\n  - name: uplink\n    internet: exposed\n  - name: home\n    \
-                      range: 192.168.1.0/24\n    vlan: 10\ndomain: home.arpa\n";
-        let keeps = "networks:\n  - network: uplink\n  - network: home\n    role: provider\ndns:\n  \
-                     upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\npools:\n  \
-                     - name: data\n    disks: 2\n    datasets:\n      - name: srv\n        \
-                     path: /srv\n";
-        let weighty = crate::recommended::on(router, keeps)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
         let unacknowledged =
-            super::held(&super::tiering(&weighty), &modest).expect_err("unacknowledged");
+            super::held(&super::acknowledged(&config("")), &modest).expect_err("unacknowledged");
         let said = unacknowledged.to_string();
         assert!(
             said.contains("processors: 8 processors at the recommended")
                 && said.contains("`acknowledge: [{ warning: below-recommended-processors"),
             "{said}"
         );
-        let acknowledging = crate::recommended::on(
-            router,
-            &format!(
-                "{keeps}acknowledge:\n  - warning: below-recommended-processors\n    because: a \
-                 router of four cores, measured fast enough\n"
-            ),
-        )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
-        let tiering = super::tiering(&acknowledging);
+        let acknowledging = config(
+            "acknowledge:\n  - warning: below-recommended-processors\n    because: a router of \
+             four cores, measured fast enough\n",
+        );
+        let acknowledged = super::acknowledged(&acknowledging);
         assert_eq!(
-            tiering
-                .acknowledged
+            acknowledged
+                .reasons
                 .get("below-recommended-processors")
                 .map(String::as_str),
             Some("a router of four cores, measured fast enough")
         );
-        let held = super::held(&tiering, &modest).expect("acknowledged");
+        let held = super::held(&acknowledged, &modest).expect("acknowledged");
+        assert_eq!(held.len(), 1);
+        assert_eq!(held[0].warning.id(), "below-recommended-processors");
         assert_eq!(
             held[0].because.as_deref(),
             Some("a router of four cores, measured fast enough")
@@ -687,15 +661,19 @@ mod tests {
         let mut fine = machine(4 * GIB);
         fine.cores = 8;
         assert_eq!(
-            super::held(&super::tiering(&config("")), &judged(&needs, &fine)),
+            super::held(&super::acknowledged(&config("")), &judged(&needs, &fine)),
             Ok(Vec::new())
         );
         // A build, which knows no machine's hardware, never says such an
         // acknowledgement answers nothing.
         assert!(
-            crate::warnings::said(&acknowledging, Vec::new(), true)
-                .iter()
-                .all(|said| !said.warning.text.contains("below-recommended")),
+            crate::warnings::said(
+                &acknowledging,
+                Vec::new(),
+                Some(crate::warnings::Known::Tree)
+            )
+            .iter()
+            .all(|said| !said.warning.text.contains("below-recommended")),
             "acknowledged, not raised"
         );
     }
@@ -715,7 +693,8 @@ mod tests {
                 format!("below-recommended-{}", dimension.word())
             );
             assert_eq!(warning.entry.category, crate::warnings::Category::Hardware);
-            assert!(warning.entry.acknowledgeable && warning.entry.weakens);
+            assert_eq!(warning.entry.kind, crate::warnings::Kind::Held);
+            assert_eq!(warning.entry.known, crate::warnings::Known::Hardware);
         }
     }
 

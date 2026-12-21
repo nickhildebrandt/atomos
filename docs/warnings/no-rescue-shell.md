@@ -1,7 +1,8 @@
 # no-rescue-shell
 
-**The initramfs carries no rescue shell.** · Category: the build ·
-Acknowledgeable: No: it is about one build, not about the configuration.
+**The initramfs carries no rescue shell.** · Category: the run · Kind:
+[operational](README.md#four-kinds) -- recorded and shown, never
+acknowledged: it is about one build, not about the configuration.
 
 ## What it says
 

@@ -253,7 +253,7 @@ deb-systemd-helper's record under
 `/var/lib/systemd/deb-systemd-helper-enabled`: it is how the helper
 remembers a unit disabled, so an upgrade does not enable it again, and what
 the build reads at its end to say, once per unit of a plain package's, that
-it left it disabled -- a [notice](../warnings/package-unit-disabled.md),
+it left it disabled -- a [note](../warnings/package-unit-disabled.md), information,
 naming the module that runs the unit, or that none does yet. A unit a module
 of the configuration decides is not said, nor one of a package a module's
 step installs by name as well -- a `services` entry's.
@@ -385,7 +385,7 @@ pair, and refuse a path they cannot reach, naming what and whose.
 `/usr/lib/postgresql/17/bin`, no unit of `postgresql-17` or
 `postgresql-common` is enabled, deb-systemd-helper's record of
 `postgresql.service` stays, no file is under `/var/log` but `wtmp.db`, and
-the build says one notice, saying no module runs the unit. Without a network,
+the build says one note, saying no module runs the unit. Without a network,
 `package_units`' own tests find every link that starts a unit and nothing
 else, take back what an install made and keep what was there and systemd's
 own -- a property test over every mix of both -- and refuse a link they

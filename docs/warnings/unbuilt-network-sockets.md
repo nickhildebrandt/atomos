@@ -1,19 +1,26 @@
 # unbuilt-network-sockets
 
 **A network without a socket does not come up.** · Category: not built yet ·
-Acknowledgeable: Yes, with a reason — [acknowledging a
-warning](README.md#acknowledging-a-warning).
+Kind: [operational](README.md#four-kinds) -- recorded and shown, never
+acknowledged: it is about one build, which was given no machine's settings,
+not about the configuration.
 
 ## What it says
 
-A network has no `socket:`.
+A network has no `socket:`, and the build was given no machine's settings
+that name its socket.
 
 ## Why it warns
 
-Which socket it is on is the machine's settings', written by the installer,
-which is not built: the network does not come up.
+Which socket a network is on is the machine's settings': the installer
+writes them for the machine it installs, and `--settings` gives them to a
+build. A build given neither binds the network to nothing, and in the image
+it builds the network does not come up. The configuration is right to leave
+the socket out -- it is the machine's hardware, not its described state --
+so the finding is about the build run alone, and the record keeps it.
 
 ## What to do
 
-Build with `--settings` for one machine whose wiring is known, or acknowledge
-it while the installer is not built.
+Build with `--settings` for one machine whose wiring is known, or install the
+machine with the installer, whose settings name the socket. Nothing is
+acknowledged: either ends it.

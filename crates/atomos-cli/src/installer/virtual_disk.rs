@@ -292,7 +292,7 @@ mod tests {
         std::fs::write(
             at.join("atomos.project.yaml"),
             "name: lab\nproprietary: false\nsites:\n  - name: berlin\n    timezone: \
-             Europe/Berlin\nmachines:\n  - name: runner\n    instances: one\n  - name: desk\n    \
+             Europe/Berlin\n    people: 4\nmachines:\n  - name: runner\n    instances: one\n  - name: desk\n    \
              instances: one\n",
         )
         .expect("a project");

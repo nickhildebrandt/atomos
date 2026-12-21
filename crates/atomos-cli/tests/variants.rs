@@ -78,9 +78,9 @@ fn read(directory: &Path, variant: &atomos_testkit::variants::Variant) -> Result
 }
 
 /// A variant whose machine is on no network its project runs -- a vault
-/// for its provider's password, an administrator, and its way out alone -- is updated by stick alone, a
-/// warning that weakens it: made ready, its machine's file acknowledges it
-/// as a test's bench, and it reads. No row of the generator is such a
+/// for its provider's password, an administrator, and its way out alone -- is
+/// updated by stick alone, a finding that holds it: made ready, its
+/// machine's file acknowledges it as a test's bench, and it reads. No row of the generator is such a
 /// machine today; the next one that is reads the same way.
 #[test]
 fn a_variant_on_no_network_its_project_runs_acknowledges_versions_by_stick_alone() {

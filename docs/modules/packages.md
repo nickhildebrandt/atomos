@@ -46,7 +46,7 @@ package brings programs; a service runs only through a module** (Q-398).
 What a package's maintainer script enabled -- a service, a socket, a timer, a
 path unit -- is taken back after the install ([apt](apt.md#a-plain-package-brings-programs)),
 and the build says so for each unit, as a
-[notice](../warnings/package-unit-disabled.md), naming the module that runs
+[note](../warnings/package-unit-disabled.md), information, naming the module that runs
 it where atomos has one:
 
 ```text
@@ -54,7 +54,7 @@ note[package-unit-disabled]: openssh-server brings ssh.service; it is left disab
 ```
 
 A unit a module of the configuration runs or decides is not said: listing
-`openssh-server` beside an `ssh` block says nothing. The notice comes from
+`openssh-server` beside an `ssh` block says nothing. The note comes from
 `atomos build`, not `atomos validate`: what a package's script enables is
 known only from the script. A package's own port has no field of the
 configuration to open it either: the firewall drops everything nobody named.

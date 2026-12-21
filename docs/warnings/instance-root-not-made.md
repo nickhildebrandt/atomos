@@ -1,7 +1,8 @@
 # instance-root-not-made
 
 **The project's machines are to trust a root that is not made yet.** ·
-Category: security · Acknowledgeable: No: it goes when the root is made.
+Category: security · Kind: [operational](README.md#four-kinds) -- recorded
+and shown, never acknowledged. It goes when the root is made.
 
 ## What it says
 

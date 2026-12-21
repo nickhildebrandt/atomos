@@ -1,18 +1,9 @@
 # proprietary-left-out
 
 **The project takes no microcode, non-free firmware or patent-pool codecs.**
-· Category: security · Acknowledgeable: Yes, with a reason in the project's
-file, and a build error until it is — [settings that weaken the
-machine](README.md#settings-that-weaken-the-machine).
-
-## How much it weighs here
-
-Never weighed away: going without the processor's security fixes and the
-firmware the hardware needs is a risk the project accepts, and every machine
-of the project that would take any of it raises the warning until the
-project's `acknowledge` names it with the reason. A machine that would take
-nothing proprietary anyway — a virtual machine without a graphics category,
-whose processor runs the microcode its host loads — raises nothing.
+· Category: security · Kind: [held until acknowledged](README.md#four-kinds)
+-- [acknowledged in the configuration](README.md#acknowledging-a-finding),
+the project's file.
 
 ## What it says
 
@@ -44,6 +35,13 @@ without, as the machine's configuration has it:
   is the warning's own, word for word: what `false` cannot take out is
   said where it is acknowledged.
 
+Going without the processor's security fixes and the firmware the hardware
+needs is a risk the project accepts: every machine of the project that would
+take any of it raises the warning until the project's `acknowledge` names it
+with the reason. A machine that would take nothing proprietary anyway — a
+virtual machine without a graphics category, whose processor runs the
+microcode its host loads — raises nothing.
+
 The build holds every image of the project to it, whatever asks for a
 package — a module, or the machine's `packages` — and refuses, naming each
 package, why, and what asks for it:
@@ -66,7 +64,7 @@ kiosk on a graphical display is refused by `validate` already: Weston,
 which draws it, needs FFmpeg through its VNC backend, and a page is
 Chromium's besides. A kiosk of an application on `display: text` is not.
 
-## Why it warns
+## Why it is held
 
 The microcode is a security fix like any other: a machine without it keeps
 every processor flaw its vendor has fixed since its firmware was made.

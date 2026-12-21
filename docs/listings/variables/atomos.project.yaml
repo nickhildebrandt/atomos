@@ -6,6 +6,7 @@ name: variables
 sites:
   - name: office
     timezone: UTC
+    people: 10
 
 proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
 

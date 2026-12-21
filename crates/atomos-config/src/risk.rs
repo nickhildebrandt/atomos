@@ -4,8 +4,10 @@
 //! machine by itself, from how it is reached, what it carries for others and
 //! the data it keeps -- an ordinal level rather than a number, because a
 //! number would claim a precision nobody has, and every factor with the
-//! reason it counts. It drives recommendations, never obligations (round
-//! 16), and the tier of the warnings that depend on it (M3.30).
+//! reason it counts. It decides whether a finding about a circumstance
+//! exists for a machine and says why -- redundancy, a backup, one
+//! administrator -- and never that an existing finding stops holding the
+//! build (decision 0154).
 
 use crate::openings::{Of, openings};
 use crate::schema::Config;
@@ -61,16 +63,7 @@ pub struct Factor {
     pub why: String,
 }
 
-/// Something the analysis recommends, and never requires.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Recommendation {
-    /// What: `backup`, `redundancy`.
-    pub what: &'static str,
-    /// Why, for this machine.
-    pub why: String,
-}
-
-/// A machine's analysis: its level, what it is made of, what it recommends.
+/// A machine's analysis: its level, and what it is made of.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Assessment {
     /// How much the machine risks.
@@ -78,13 +71,10 @@ pub struct Assessment {
     /// Why: every factor, the ones that add nothing among them, so that a
     /// low level says why it is low.
     pub factors: Vec<Factor>,
-    /// What it recommends.
-    pub recommendations: Vec<Recommendation>,
 }
 
 impl Assessment {
-    /// The level and the factors that raise it, in a few words: what a
-    /// warning weighed by it says it is weighed by.
+    /// The level and the factors that raise it, in a few words.
     #[must_use]
     pub fn said(&self) -> String {
         let raising: Vec<&str> = self
@@ -110,11 +100,7 @@ impl Assessment {
 pub fn assess(config: &Config) -> Assessment {
     let factors = vec![reach(config), traffic(config), data(config)];
     let level = Level::of(factors.iter().map(|factor| factor.weight).sum());
-    Assessment {
-        level,
-        factors,
-        recommendations: recommendations(config),
-    }
+    Assessment { level, factors }
 }
 
 /// How the machine is reached: from the internet, a service the internet
@@ -233,309 +219,62 @@ fn sent(config: &Config) -> bool {
         .is_some_and(|backup| backup.to.is_some())
 }
 
-/// What the analysis recommends: never required, and said with why.
-fn recommendations(config: &Config) -> Vec<Recommendation> {
-    let mut out = Vec::new();
-    let keeps = data(config).weight > 0;
-    let holds = config
+/// Whether a pool of the machine holds its site's backups (Q-454).
+pub(crate) fn holds_backups(config: &Config) -> bool {
+    config
         .backup
         .as_ref()
-        .is_some_and(|backup| backup.holding.is_some());
-    if holds {
-        out.push(Recommendation {
-            what: "backup",
-            why: "it holds its site's backups, whose one copy is here: a second, at another \
-                  site, keeps them through the loss of this one (3-2-1), which atomos does not \
-                  build yet"
-                .to_owned(),
-        });
-    } else if keeps && !sent(config) {
-        out.push(Recommendation {
-            what: "backup",
-            why: "it keeps data, and nothing backs it up: a pool of another machine of its \
-                  site that `holds: backups` pulls it"
-                .to_owned(),
-        });
-    }
-    for pool in &config.pools {
-        if pool.disks.value == 1 {
-            out.push(Recommendation {
-                what: "redundancy",
-                why: format!(
-                    "the pool {} is on one disk: a disk that fails takes it, and a second one \
-                     mirrors it",
-                    pool.name.value
-                ),
-            });
-        }
-    }
-    out
+        .is_some_and(|backup| backup.holding.is_some())
 }
 
-/// The weight on a warning's own path from which it is required: a build
-/// error until acknowledged (M3.30, rule 3.1).
-pub const REQUIRED: u8 = 2;
-
-/// One warning, weighed by the factors on its own path -- never by the
-/// machine's level, which mixes what has nothing to do with it (Q-338).
-/// Carried in a build's record for the warnings a machine's hardware raises
-/// after the build (decision 0099), which `atomos doctor` tiers by it.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct Weighed {
-    /// What its factors add up to.
-    pub weight: u8,
-    /// Each factor, as it holds here.
-    pub reasons: Vec<String>,
-}
-
-impl Weighed {
-    /// Factors and their weights, added up.
-    fn of(parts: Vec<(u8, String)>) -> Self {
-        Self {
-            weight: parts.iter().map(|(weight, _)| weight).sum(),
-            reasons: parts.into_iter().map(|(_, why)| why).collect(),
-        }
-    }
-
-    /// Whether it is required here.
-    #[must_use]
-    pub fn required(&self) -> bool {
-        self.weight >= REQUIRED
-    }
-
-    /// Which, and by which factors.
-    #[must_use]
-    pub fn said(&self) -> String {
-        format!(
-            "{} here: {}",
-            if self.required() {
-                "required"
-            } else {
-                "a warning, not required,"
-            },
-            self.reasons.join("; ")
-        )
-    }
-}
-
-/// The weights of the factors, apart from where they are read: what the
-/// monotonicity test holds every warning's weighing to.
-pub mod weights {
-    /// Root over SSH: how SSH is reached, and the data root holds with it.
-    #[must_use]
-    pub fn root_over_ssh(ssh_reach: u8, data: u8) -> u8 {
-        ssh_reach + data
-    }
-
-    /// Names passed on unchecked: to how many others, and how the machine
-    /// is reached.
-    #[must_use]
-    pub fn without_dnssec(traffic: u8, reach: u8) -> u8 {
-        traffic + reach
-    }
-
-    /// Errors found and not repaired: the data, and less where a backup
-    /// keeps another copy.
-    #[must_use]
-    pub fn without_integrity(data: u8, backed_up: bool) -> u8 {
-        data.saturating_sub(u8::from(backed_up))
-    }
-
-    /// Members on disks anybody can take out: the data, and less where the
-    /// pool is encrypted -- a disk carried away, or a copy put in its place,
-    /// holds nothing the vault's key does not open.
-    #[must_use]
-    pub fn on_external_disks(data: u8, encrypted: bool) -> u8 {
-        data.saturating_sub(u8::from(encrypted))
-    }
-
-    /// What has no business on the internet, reached from it: the reach
-    /// itself, and the data behind it.
-    #[must_use]
-    pub fn reached_from_the_internet(data: u8) -> u8 {
-        1 + data
-    }
-
-    /// What the services keep, in memory: two for each place lost at every
-    /// start, as each is one whose loss leaves somebody unprotected.
-    #[must_use]
-    pub fn state_in_memory(places: u8) -> u8 {
-        places.saturating_mul(2)
-    }
-
-    /// A machine below what its image recommends: what runs short with it
-    /// -- the traffic it carries for others, and the data it keeps.
-    #[must_use]
-    pub fn below_recommended(traffic: u8, data: u8) -> u8 {
-        traffic + data
-    }
-}
-
-/// How SSH is reached: from the internet two, from a `WireGuard` network
-/// one, from networks of one's own none.
-fn ssh_reach(config: &Config, ssh: &crate::schema::Ssh) -> (u8, String) {
-    let named = |name: &str| {
-        config
-            .networks
-            .iter()
-            .find(|network| network.name.value == name)
-    };
-    let reach = ssh
-        .reachable_from
-        .value
-        .iter()
-        .filter_map(|name| named(&name.value))
-        .map(|network| {
-            if network.marked_exposed().is_some() {
-                2
-            } else {
-                u8::from(config.is_tunnel(network))
-            }
-        })
-        .max()
-        .unwrap_or(0);
-    let why = match reach {
-        2 => "SSH is reached from the internet",
-        1 => "SSH is reached through WireGuard",
-        _ => "SSH is reached from networks of the machine's own alone",
-    };
-    (reach, why.to_owned())
-}
-
-/// Root over SSH (`root-over-ssh`) on `ssh`, weighed.
-#[must_use]
-pub fn root_over_ssh(config: &Config, ssh: &crate::schema::Ssh) -> Weighed {
-    let (reach, by) = ssh_reach(config, ssh);
-    let data = data(config);
-    Weighed {
-        weight: weights::root_over_ssh(reach, data.weight),
-        ..Weighed::of(vec![(reach, by), (data.weight, data.why)])
-    }
-}
-
-/// Names passed on unchecked (`dns-without-dnssec`), weighed.
-#[must_use]
-pub fn without_dnssec(config: &Config) -> Weighed {
-    let traffic = traffic(config);
+/// Why other machines, or people beyond the machine's own, depend on it:
+/// the internet reaching a service of it (`WireGuard` alone answers nobody
+/// without a key, and weighs nothing here), the traffic it carries for
+/// others, the services it hosts. Empty where nobody does -- a single
+/// office machine.
+pub(crate) fn depended_on(config: &Config) -> Vec<String> {
+    let mut why = Vec::new();
     let reach = reach(config);
-    Weighed {
-        weight: weights::without_dnssec(traffic.weight, reach.weight),
-        ..Weighed::of(vec![
-            (traffic.weight, traffic.why),
-            (reach.weight, reach.why),
-        ])
+    if reach.weight > 1 {
+        why.push(reach.why);
     }
-}
-
-/// The resolvers upstream asked in the clear (`dns-in-the-clear`), weighed
-/// as names passed on unchecked are: what is read and changed on the way
-/// reaches every client the machine serves.
-#[must_use]
-pub fn in_the_clear(config: &Config) -> Weighed {
-    without_dnssec(config)
-}
-
-/// A pool that finds its errors and does not repair them
-/// (`pool-without-integrity`), weighed: a pool is data, two, and a backup
-/// keeps another copy of it.
-#[must_use]
-pub fn without_integrity(config: &Config) -> Weighed {
-    let backed_up = sent(config);
-    Weighed {
-        weight: weights::without_integrity(2, backed_up),
-        ..Weighed::of(vec![
-            (2, "the pool holds the machine's data".to_owned()),
-            (
-                0,
-                if backed_up {
-                    "a backup keeps another copy, which counts one less".to_owned()
-                } else {
-                    "nothing backs it up".to_owned()
-                },
-            ),
-        ])
-    }
-}
-
-/// A pool whose members may be on disks anybody can take out
-/// (`pool-on-external-disks`), weighed: a pool is data, two, and one less
-/// where it is encrypted.
-#[must_use]
-pub fn on_external_disks(pool: &crate::schema::storage::Pool) -> Weighed {
-    let encrypted = pool.is_encrypted();
-    Weighed {
-        weight: weights::on_external_disks(2, encrypted),
-        ..Weighed::of(vec![
-            (2, "the pool holds the machine's data".to_owned()),
-            (
-                0,
-                if encrypted {
-                    "it is encrypted, which counts one less".to_owned()
-                } else {
-                    "it is not encrypted".to_owned()
-                },
-            ),
-        ])
-    }
-}
-
-/// What the services keep, in memory on a machine with no pool
-/// (`state-in-memory`, decision 0094), weighed: each place lost at every
-/// start leaves somebody unprotected -- a lease another client is handed, a
-/// listed domain answered -- and weighs two on its own, so the warning is
-/// required wherever it is raised (the owner's rule of 2026-12-16: what is
-/// security-related stops the build until it is fixed or acknowledged).
-#[must_use]
-pub fn state_in_memory(config: &Config) -> Weighed {
-    let lost = config.state_places();
-    Weighed {
-        weight: weights::state_in_memory(u8::try_from(lost.len()).unwrap_or(u8::MAX)),
-        ..Weighed::of(
-            lost.into_iter()
-                .map(|place| (2, format!("{} are lost at every start", place.holds)))
-                .collect(),
-        )
-    }
-}
-
-/// What has no business on the internet, reached from it
-/// (`reached-from-the-internet`), weighed: `behind` is whether data lies
-/// behind it -- a database always, SSH and a service where the machine
-/// keeps any.
-#[must_use]
-pub fn reached_from_the_internet(config: &Config, database: bool) -> Weighed {
-    let data = data(config);
-    let behind = u8::from(database || data.weight > 0);
-    Weighed {
-        weight: weights::reached_from_the_internet(behind),
-        ..Weighed::of(vec![
-            (1, "the internet reaches it".to_owned()),
-            (
-                behind,
-                if database {
-                    "a database is behind it".to_owned()
-                } else {
-                    data.why
-                },
-            ),
-        ])
-    }
-}
-
-/// A machine below what its image recommends in a dimension of its
-/// hardware (`below-recommended-*`, decision 0099), weighed: a machine short
-/// of memory, processors or ports runs short under load, and what runs
-/// short with it is the traffic it carries for others and the data it
-/// keeps -- so a router that keeps a pool is required to acknowledge it,
-/// and a machine that does neither is warned.
-#[must_use]
-pub fn below_recommended(config: &Config) -> Weighed {
     let traffic = traffic(config);
-    let data = data(config);
-    Weighed {
-        weight: weights::below_recommended(traffic.weight, data.weight),
-        ..Weighed::of(vec![(traffic.weight, traffic.why), (data.weight, data.why)])
+    if traffic.weight > 0 {
+        why.push(traffic.why);
     }
+    if !config.services.is_empty() {
+        why.push("it hosts services".to_owned());
+    }
+    why
+}
+
+/// Why the machine's pools are to be redundant -- two copies of every
+/// block, so that a checksum error is repaired and a failed disk takes
+/// nothing down -- where the analysis requires it: a machine others depend
+/// on, or one that holds its site's backups (Q-337: a single office machine
+/// needs no mirror, a server providing services does; the owner's rule of
+/// 2026-12-20). Empty where it is not required.
+#[must_use]
+pub fn redundancy(config: &Config) -> Vec<String> {
+    let mut why = depended_on(config);
+    if holds_backups(config) {
+        why.push("it holds its site's backups".to_owned());
+    }
+    why
+}
+
+/// Why the machine is to be backed up, where the analysis requires it: it
+/// keeps data on a pool -- what is lost with it is not made again by
+/// building the image anew -- and is not its site's hub, whose own copy is
+/// [`crate::warnings::BACKUPS_HELD_ONCE`]'s. None where it keeps none, or a
+/// hub pulls it already -- never a class's devices, which have no fixed
+/// address a hub reaches them at (Q-454): a class with a pool is required
+/// a backup it cannot be given, and its finding says where its data goes
+/// instead.
+#[must_use]
+pub fn backup(config: &Config) -> Option<String> {
+    let data = data(config);
+    (data.weight > 0 && !sent(config) && !holds_backups(config)).then_some(data.why)
 }
 
 #[cfg(test)]
@@ -564,7 +303,8 @@ mod tests {
                 .iter()
                 .any(|factor| factor.why == "the internet reaches nothing")
         );
-        assert_eq!(assessment.recommendations, Vec::new());
+        assert_eq!(super::redundancy(&machine("", "")), Vec::<String>::new());
+        assert_eq!(super::backup(&machine("", "")), None);
         // Nor on a machine with no internet at all.
         let alone =
             assess(&crate::recommended::alone("gw.atomos.yaml", "gw", "").expect("a machine"));
@@ -615,8 +355,16 @@ mod tests {
         let all = assess(&machine(&project, &format!("{home}{public}{pool}")));
         assert_eq!(all.level, Level::Critical);
         assert!(all.said().contains("it keeps the pool data"));
-        assert_eq!(all.recommendations.len(), 1, "{:?}", all.recommendations);
-        assert_eq!(all.recommendations[0].what, "backup");
+        // It keeps data nothing backs up, and others depend on it: both
+        // required, each said with why.
+        assert_eq!(
+            super::backup(&machine(&project, &format!("{home}{public}{pool}"))).as_deref(),
+            Some("it keeps the pool data")
+        );
+        let redundant = super::redundancy(&machine(&project, &format!("{home}{public}{pool}")));
+        assert_eq!(redundant.len(), 3, "{redundant:?}");
+        assert_eq!(redundant[1], "it serves home");
+        assert_eq!(redundant[2], "it hosts services");
     }
 
     #[test]
@@ -646,100 +394,78 @@ mod tests {
         );
     }
 
+    /// The project's blocks and a machine's own lines, with each of the
+    /// circumstances the analysis weighs on or off: a network it serves, a
+    /// service, the service reached from the internet, a pool, its site's
+    /// backups held on that pool.
+    fn circumstanced(
+        (serves, hosts, exposed): (bool, bool, bool),
+        (pooled, holding): (bool, bool),
+    ) -> crate::schema::Config {
+        let project = format!(
+            "  - name: home\n    range: 192.168.1.0/24\n    vlan: 10\n{}domain: home.arpa\n",
+            if serves { "" } else { "    internet: none\n" }
+        );
+        let mut own = String::from("  - network: home\n");
+        if serves {
+            own.push_str("    role: provider\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n");
+        }
+        if serves || holding {
+            own.push_str("vault:\n  unlock: passphrase\n");
+        }
+        if hosts {
+            own.push_str(
+                "services:\n  - name: web\n    command: [/usr/sbin/nginx]\n    ports: \
+                 [tcp/443]\n    reachable_from: [",
+            );
+            own.push_str(if exposed { "uplink" } else { "home" });
+            own.push_str("]\n");
+        }
+        if pooled {
+            own.push_str("pools:\n  - name: data\n    disks: 2\n");
+            if holding {
+                own.push_str("    holds: backups\n");
+            }
+            own.push_str("    datasets:\n      - name: srv\n        path: /srv\n");
+        }
+        machine(&project, &own)
+    }
+
     proptest::proptest! {
-        /// Raising any factor never lowers a warning's weight, and so never
-        /// its tier; a backup never raises it (M3.30).
+        /// Redundancy is required exactly where others depend on the
+        /// machine or it holds its site's backups, and a backup exactly
+        /// where it keeps data no hub pulls and holds no backups itself --
+        /// a hub is its own site's copy (decision 0154, Q-337).
         #[test]
-        fn a_heavier_factor_never_makes_a_warning_lighter(
-            reach in 0u8..3, data in 0u8..3, traffic in 0u8..3, more in 0u8..3, backed_up: bool,
-            encrypted: bool,
+        fn a_requirement_follows_its_circumstances_and_only_them(
+            serves: bool, hosts: bool, exposed: bool, pooled: bool, holding: bool,
         ) {
-            use super::weights::{
-                below_recommended, on_external_disks, reached_from_the_internet, root_over_ssh,
-                state_in_memory, without_dnssec, without_integrity,
-            };
-            proptest::prop_assert!(
-                below_recommended(traffic + more, data) >= below_recommended(traffic, data)
+            let holding = pooled && holding;
+            let config = circumstanced((serves, hosts, exposed && hosts), (pooled, holding));
+            proptest::prop_assert_eq!(
+                !super::redundancy(&config).is_empty(),
+                serves || hosts || holding
             );
-            proptest::prop_assert!(
-                below_recommended(traffic, data + more) >= below_recommended(traffic, data)
-            );
-            proptest::prop_assert!(root_over_ssh(reach + more, data) >= root_over_ssh(reach, data));
-            proptest::prop_assert!(root_over_ssh(reach, data + more) >= root_over_ssh(reach, data));
-            proptest::prop_assert!(
-                without_dnssec(traffic + more, reach) >= without_dnssec(traffic, reach)
-            );
-            proptest::prop_assert!(
-                without_dnssec(traffic, reach + more) >= without_dnssec(traffic, reach)
-            );
-            proptest::prop_assert!(
-                without_integrity(data + more, backed_up) >= without_integrity(data, backed_up)
-            );
-            proptest::prop_assert!(without_integrity(data, true) <= without_integrity(data, false));
-            proptest::prop_assert!(
-                on_external_disks(data + more, encrypted) >= on_external_disks(data, encrypted)
-            );
-            proptest::prop_assert!(on_external_disks(data, true) <= on_external_disks(data, false));
-            proptest::prop_assert!(
-                reached_from_the_internet(data + more) >= reached_from_the_internet(data)
-            );
-            proptest::prop_assert!(state_in_memory(data + more) >= state_in_memory(data));
+            proptest::prop_assert_eq!(super::backup(&config).is_some(), pooled && !holding);
         }
     }
 
     #[test]
-    fn each_warning_is_required_where_its_own_factors_weigh_two() {
-        use super::REQUIRED;
-        use super::weights::{
-            below_recommended, on_external_disks, reached_from_the_internet, root_over_ssh,
-            state_in_memory, without_dnssec, without_integrity,
-        };
-        // Below the recommended hardware: a warning where the machine
-        // carries others' traffic or keeps data, required where it does
-        // both.
-        assert!(below_recommended(0, 0) < REQUIRED);
-        assert!(below_recommended(1, 0) < REQUIRED);
-        assert!(below_recommended(0, 1) < REQUIRED);
-        assert!(below_recommended(1, 1) >= REQUIRED);
-        // Root over SSH: from the LAN, or through WireGuard with no data, a
-        // warning; from the internet, or through WireGuard to data, required.
-        assert!(root_over_ssh(0, 1) < REQUIRED);
-        assert!(root_over_ssh(1, 0) < REQUIRED);
-        assert!(root_over_ssh(1, 1) >= REQUIRED);
-        assert!(root_over_ssh(2, 0) >= REQUIRED);
-        // Names unchecked: for others on a machine reached by nothing, a
-        // warning; for others where the internet reaches it, required.
-        assert!(without_dnssec(1, 0) < REQUIRED);
-        assert!(without_dnssec(0, 1) < REQUIRED);
-        assert!(without_dnssec(1, 1) >= REQUIRED);
-        // A pool unrepaired: required, unless a backup keeps another copy.
-        assert!(without_integrity(2, false) >= REQUIRED);
-        assert!(without_integrity(2, true) < REQUIRED);
-        // A pool on disks anybody can take out: required, unless encrypted.
-        assert!(on_external_disks(2, false) >= REQUIRED);
-        assert!(on_external_disks(2, true) < REQUIRED);
-        // Reached from the internet: a warning, required with data behind.
-        assert!(reached_from_the_internet(0) < REQUIRED);
-        assert!(reached_from_the_internet(1) >= REQUIRED);
-        // What the services keep in memory: required for one place lost.
-        assert!(state_in_memory(1) >= REQUIRED);
-        assert_eq!(state_in_memory(200), u8::MAX);
-    }
-
-    #[test]
-    fn root_over_ssh_through_wireguard_with_no_data_weighs_one() {
+    fn a_machine_reached_through_wireguard_alone_is_depended_on_by_nobody() {
         let blocks = "domain: home.arpa\nnetworks:\n  - name: wan\n    internet: exposed\n  \
                       - name: vpn\n    range: 10.99.0.0/24\n    wireguard:\n      peers:\n        \
                       - name: phone\n          address: 10.99.0.2\n          key: \
                       AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n";
         let source = "networks:\n  - network: wan\n  - network: vpn\n    role: provider\ndns:\n  \
-                      upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\nssh:\n  \
-                      reachable_from: [vpn]\n  users:\n    - user: root\n      keys: [generate]\n";
+                      upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n";
         let config = crate::recommended::on(blocks, source)
             .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
-        let ssh = config.ssh.as_ref().expect("ssh");
-        let weighed = super::root_over_ssh(&config, ssh);
-        assert_eq!(weighed.weight, 1);
-        assert_eq!(weighed.reasons[0], "SSH is reached through WireGuard");
+        assert_eq!(super::reach(&config).weight, 1);
+        // The tunnel it serves is traffic of others', and the reach of
+        // WireGuard alone adds nothing.
+        assert_eq!(
+            super::depended_on(&config),
+            vec!["it serves vpn".to_owned()]
+        );
     }
 }

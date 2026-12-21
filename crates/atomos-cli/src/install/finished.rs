@@ -364,7 +364,7 @@ pub(crate) mod tests {
     pub(crate) fn laptop(at: &Path) -> reading::Place {
         std::fs::write(
             at.join("atomos.project.yaml"),
-            "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nmachines:\n  \
+            "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\n    people: 4\nmachines:\n  \
              - name: laptop\n    instances: one\n",
         )
         .expect("a project");

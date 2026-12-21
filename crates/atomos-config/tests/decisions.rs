@@ -446,7 +446,7 @@ fn a_machine_s_host_name_is_its_name_in_the_project_and_a_class_s_device_s_is_de
     // and digits of its machine ID (Q-273).
     let single = about(&decided(""), "host name").clone();
     assert_eq!(single.decided, "gw");
-    assert_eq!(single.because, "its name in the project, line 6");
+    assert_eq!(single.because, "its name in the project, line 7");
     let class = machine(
         "name: lobby\nmachines:\n  - name: kiosk\n    instances: many\n",
         "kiosk",

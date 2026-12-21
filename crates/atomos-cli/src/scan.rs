@@ -86,7 +86,7 @@ pub(crate) fn command(arguments: &ScanArguments, output: &Output) -> Result<Exit
         crate::cache::said(collected.as_ref())
     ));
     for warning in &said {
-        if warning.is_notice() {
+        if warning.is_information() {
             output.notice(warning.id(), &warning.text);
         } else {
             output.warning(warning.id(), &warning.text);
@@ -455,7 +455,7 @@ mod tests {
         let path = std::path::Path::new("gw.scan.json");
         let said = |pinned: &[atomos_scan::feeds::Kept]| {
             let notice = reproduced(path, pinned);
-            assert!(notice.is_notice());
+            assert!(notice.is_information());
             notice.text
         };
         assert_eq!(

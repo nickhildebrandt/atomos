@@ -399,6 +399,7 @@ name: office
 sites:
   - name: berlin
     timezone: Europe/Berlin
+    people: 8
 networks:
   - name: lan
     range: 192.168.10.0/24
@@ -426,6 +427,12 @@ pools:
   - name: backups
     disks: 2
     holds: backups
+
+acknowledge:
+  - warning: backups-held-once
+    because: the copy at a second site follows once atomos builds it
+  - warning: unbuilt-journal-sealing
+    because: the journal is sealed once the keyring escrows its key, and is kept unsealed until then
 ```
 
 ## See also

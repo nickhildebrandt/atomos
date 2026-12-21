@@ -389,6 +389,7 @@ name: office
 sites:
   - name: berlin
     timezone: Europe/Berlin
+    people: 8
 networks:
   - name: office
     dhcp: 192.168.1.100-192.168.1.200
@@ -406,6 +407,7 @@ name: office
 sites:
   - name: berlin
     timezone: Europe/Berlin
+    people: 8
 networks:
   - name: private
     range: 192.168.10.0/24
@@ -510,6 +512,7 @@ domain: office.example.com
 sites:
   - name: berlin
     timezone: Europe/Berlin
+    people: 8
     # The radio's country: Berlin's zone is Denmark's, Norway's and
     # Sweden's too, so the site says which.
     country: DE
@@ -581,7 +584,12 @@ vault:
   unlock: tpm
 acknowledge:
   - warning: clients-isolated-on-a-wire
+    subject: visitors
     because: the switch keeps every client of the visitors' VLAN apart
+  - warning: state-in-memory
+    because: what it keeps is fetched or handed out again at every start
+  - warning: unbuilt-vault-at-boot
+    because: written for the TPM sealing the installer gains in M8.4
 ```
 
 The plan for it has five `networks` steps: the backend with the resolver on

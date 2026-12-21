@@ -1,70 +1,132 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The warnings catalogue (CONTRIBUTING §6a, the owner's rule of
-//! 2026-10-18): every warning an atomos command raises, by an identifier,
-//! in a category, with a page of its own under `docs/warnings/` that says why
-//! it warns and what to do.
+//! The catalogue of findings (CONTRIBUTING §6a, the owner's rule of
+//! 2026-10-18; [decision 0154](../../../docs/decisions/0154-one-taxonomy-of-findings.md)):
+//! every finding an atomos command raises, by an identifier, in a category,
+//! of one [`Kind`], with a page of its own under `docs/warnings/` that says
+//! why it is raised and what to do.
 //!
-//! A warning is raised as one of these entries and nothing else -- a
+//! A finding is raised as one of these entries and nothing else -- a
 //! [`Warning`] cannot be made without one -- and said with its identifier,
 //! `warning[clients-isolated-on-a-wire]: ...`, so that a person can look it
-//! up and a configuration can acknowledge it: by the identifier, with a
-//! reason beside it
-//! ([`Acknowledgement`](crate::schema::acknowledge::Acknowledgement), Q-225).
-//! What the configuration did not decide -- the archive's answer, the cache,
-//! the machine the build ran on -- is about one build, and cannot be
-//! acknowledged; neither can an error, which is not a warning.
+//! up. Its kind decides everything else (decision 0154):
 //!
-//! A notice is an entry too, of [`Category::Notice`]: information about what
-//! the build did on its own, said as `note[<id>]` rather than as a warning,
-//! kept in the record beside the warnings, and never acknowledged, since it
-//! warns of nothing (Q-398).
+//! - [`Kind::Held`]: about the configuration's described desired state --
+//!   every security, reliability or correctness finding about it -- and the
+//!   command stops until the configuration acknowledges it with a reason
+//!   ([`Acknowledgement`](crate::schema::acknowledge::Acknowledgement),
+//!   Q-225), bound to its subject where the entry raises once per subject.
+//! - [`Kind::Operational`]: what the operation met -- one build's archive
+//!   answer, a key's validity, a use of the recovery key, a test that did not
+//!   run. Recorded with the run and shown, never acknowledged: an
+//!   acknowledgement is for the described desired state alone (the owner,
+//!   2026-12-20).
+//! - [`Kind::Information`]: what has no bearing on security, reliability or
+//!   correctness, said as `note[<id>]`.
+//! - [`Kind::Refused`]: an error at its line, never acknowledged.
 
-/// What a warning is about.
+use std::fmt;
+
+/// What a finding is about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Category {
     /// The machine is less safe than it could be, or than it looks.
     Security,
+    /// The machine or its data survives less than it could: a fault, a
+    /// lost disk, a lost site.
+    Reliability,
     /// The configuration says something it likely does not mean, or that the
     /// machine cannot keep.
     Sense,
     /// What the configuration says and nothing builds yet.
     Unbuilt,
-    /// What the build machine could not do for this build: the archive, the
-    /// cache. About the build, not the configuration.
+    /// What a command met on the machine it ran on, or did on its own: the
+    /// archive, the cache, the files beside the configuration.
     Build,
     /// A machine's hardware below what its image recommends: raised where
     /// the hardware is known -- by the installer, by `atomos doctor` and on
     /// the machine before an update -- never by a build, which knows no
     /// machine's hardware and so never says an acknowledgement of one
-    /// answers nothing; tiered by the risk analysis, and refused by the
-    /// installer where it is required and not acknowledged (decision 0099).
+    /// answers nothing; refused by the installer until acknowledged
+    /// (decision 0099).
     Hardware,
     /// What a test could not show.
     Test,
     /// What a vulnerability scan could not show: a scan that holds no
     /// verdict on all of an image (decision 0075).
     Scan,
-    /// What a build or a scan did on its own that a person should know of:
-    /// a notice, information rather than a warning, said as `note[<id>]`
-    /// and never acknowledged (Q-398).
-    Notice,
 }
 
 /// As a page and the overview name it.
-impl std::fmt::Display for Category {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl fmt::Display for Category {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
             Self::Security => "security",
+            Self::Reliability => "reliability",
             Self::Sense => "configuration sense",
             Self::Unbuilt => "not built yet",
-            Self::Build => "the build",
+            Self::Build => "the run",
             Self::Hardware => "the hardware",
             Self::Test => "the test",
             Self::Scan => "the scan",
-            Self::Notice => "notice",
         })
     }
+}
+
+/// What a finding does (decision 0154): whether it stops the command, and
+/// whether and where it is acknowledged.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Kind {
+    /// About the configuration's described desired state: `validate`,
+    /// `build` -- and, for the hardware, the installer -- stop until the
+    /// configuration acknowledges it with a reason, bound to its subject.
+    Held,
+    /// What the operation met -- a run, the archive, a key's days, the
+    /// vault's entries, a use of the recovery key: recorded with the run,
+    /// signed where its record is, shown; never acknowledged, and stopping
+    /// nothing by itself. Where two administrators confirm each other, they
+    /// do so in the operation itself, never by an acknowledgement.
+    Operational,
+    /// No bearing on security, reliability or correctness: said as
+    /// `note[<id>]`, never acknowledged.
+    Information,
+    /// An error at its line, never acknowledged.
+    Refused,
+}
+
+impl Kind {
+    /// As the catalogue's table names it.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Held => "held until acknowledged",
+            Self::Operational => "operational",
+            Self::Information => "information",
+            Self::Refused => "refused",
+        }
+    }
+}
+
+/// Where a finding of an entry is first known (decision 0154): what a
+/// command must have read before it can say that an acknowledgement of the
+/// entry answers nothing. In the order a configuration meets them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Known {
+    /// From what `validate` reads -- the configuration, its project's
+    /// files, its vault and its records: `validate` raises it as `build`
+    /// does, and both refuse an acknowledgement of it that nothing answers.
+    Configuration,
+    /// Only from the tree the build assembles -- what the image already
+    /// holds: `build` refuses an acknowledgement of it that nothing answers,
+    /// and `validate`, which assembles nothing, cannot.
+    Tree,
+    /// Only on the machine's own hardware, by the installer: neither
+    /// `validate` nor `build` can say whether it is raised.
+    Hardware,
+    /// Only by an operation beyond reading -- a build's run, the archive,
+    /// a test, a scan, a publication: never about the desired state, never
+    /// acknowledged.
+    Operation,
 }
 
 /// One entry of the catalogue.
@@ -75,19 +137,21 @@ pub struct Entry {
     pub id: &'static str,
     /// What it is about.
     pub category: Category,
-    /// What it warns of, in a few words: its page's title.
+    /// What it does.
+    pub kind: Kind,
+    /// Where its findings are first known.
+    pub known: Known,
+    /// What tells one of its findings from another on one machine, where it
+    /// raises once for each such thing -- `pool`, `network`, `account`: then
+    /// an acknowledgement names it as its `subject`, and answers that one
+    /// alone. None where it raises once at most.
+    pub subject: Option<&'static str>,
+    /// What it says, in a few words: its page's title.
     pub title: &'static str,
-    /// Whether a configuration may acknowledge it: what the configuration
-    /// decides, never what is about one build's machine.
-    pub acknowledgeable: bool,
-    /// Whether it says a setting weakens the machine: then it is a build
-    /// error until the configuration acknowledges it, with a reason (round
-    /// 15, rule 3.1).
-    pub weakens: bool,
 }
 
-/// One warning raised: its entry, what it says this time, and the setting
-/// that raised it where it is one.
+/// One finding raised: its entry, what it says this time, the setting that
+/// raised it where it is one, and its subject where its entry has one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Warning {
     /// The entry it is.
@@ -96,39 +160,21 @@ pub struct Warning {
     pub text: String,
     /// The field that raised it, and where it was written.
     pub at: Option<(String, crate::error::Location)>,
-    /// Whether it weakens the machine here, as the risk analysis weighed it
-    /// (M3.30): where it was weighed, instead of its entry's `weakens`.
-    pub required: Option<bool>,
+    /// Which of its entry's subjects it is about: the pool's name, the
+    /// network's -- as [`Entry::subject`] says.
+    pub subject: Option<String>,
 }
 
 impl Warning {
-    /// A warning of `entry`, saying `text`.
+    /// A finding of `entry`, saying `text`.
     #[must_use]
     pub fn new(entry: &'static Entry, text: impl Into<String>) -> Self {
         Self {
             entry,
             text: text.into(),
             at: None,
-            required: None,
+            subject: None,
         }
-    }
-
-    /// The same, weighed by the factors on its own path (M3.30, Q-338): a
-    /// build error until acknowledged where they are heavy enough, a warning
-    /// where they are not -- and saying which, by which factors.
-    #[must_use]
-    pub fn weighed(self, weighed: &crate::risk::Weighed) -> Self {
-        Self {
-            text: format!("{} -- {}", self.text, weighed.said()),
-            required: Some(weighed.required()),
-            ..self
-        }
-    }
-
-    /// Whether it weakens the machine here: as weighed, or as its entry says.
-    #[must_use]
-    pub fn weakens(&self) -> bool {
-        self.required.unwrap_or(self.entry.weakens)
     }
 
     /// The same, raised by `field` where it was written.
@@ -140,31 +186,40 @@ impl Warning {
         }
     }
 
+    /// The same, about `subject`.
+    #[must_use]
+    pub fn of(self, subject: impl Into<String>) -> Self {
+        Self {
+            subject: Some(subject.into()),
+            ..self
+        }
+    }
+
     /// Its identifier.
     #[must_use]
     pub fn id(&self) -> &'static str {
         self.entry.id
     }
 
-    /// Whether it is a notice: information, said as a note, rather than a
-    /// warning (Q-398).
+    /// Whether it is information, said as a note rather than a warning.
     #[must_use]
-    pub fn is_notice(&self) -> bool {
-        self.entry.category == Category::Notice
+    pub fn is_information(&self) -> bool {
+        self.entry.kind == Kind::Information
     }
 }
 
 /// An entry, declared once: its constant, and its line in [`CATALOGUE`].
 macro_rules! entries {
-    ($($(#[$doc:meta])* $name:ident = $id:literal, $category:ident, $acknowledgeable:literal, $weakens:literal, $title:literal;)+) => {
+    ($($(#[$doc:meta])* $name:ident = $id:literal, $category:ident, $kind:ident, $known:ident, $subject:expr, $title:literal;)+) => {
         $(
             $(#[$doc])*
             pub static $name: Entry = Entry {
                 id: $id,
                 category: Category::$category,
+                kind: Kind::$kind,
+                known: Known::$known,
+                subject: $subject,
                 title: $title,
-                acknowledgeable: $acknowledgeable,
-                weakens: $weakens,
             };
         )+
 
@@ -176,248 +231,265 @@ macro_rules! entries {
 entries! {
     /// A provider network's clients kept apart only where they pass this
     /// machine: on a wire, the switch decides (Q-199).
-    CLIENTS_ISOLATED_ON_A_WIRE = "clients-isolated-on-a-wire", Security, true, false,
+    CLIENTS_ISOLATED_ON_A_WIRE = "clients-isolated-on-a-wire", Security, Held, Configuration, Some("network"),
         "Isolated clients on a wire reach each other through the switch";
     /// The machines of a project are to trust the internal CA's root, and
-    /// there is none to give them yet (round 15).
-    INSTANCE_ROOT_NOT_MADE = "instance-root-not-made", Security, false, false,
+    /// there is none to give them yet (round 15): made by the build of a
+    /// machine of the project.
+    INSTANCE_ROOT_NOT_MADE = "instance-root-not-made", Security, Operational, Configuration, None,
         "The project's machines are to trust a root that is not made yet";
     /// An entry of a project's vault no machine of the project refers to
-    /// (round 15).
-    VAULT_ENTRY_UNUSED = "vault-entry-unused", Security, false, false,
+    /// (round 15): the vault's contents, not the configuration.
+    VAULT_ENTRY_UNUSED = "vault-entry-unused", Security, Operational, Configuration, None,
         "The project's vault holds an entry no machine refers to";
     /// An administrator of the project is none of its organisation's staff
     /// (decision 0096): a contractor or a service provider, whose leaving
     /// nothing of the organisation's own records.
-    EXTERNAL_ADMINISTRATOR = "external-administrator", Security, true, true,
+    EXTERNAL_ADMINISTRATOR = "external-administrator", Security, Held, Configuration, Some("administrator"),
         "An administrator is none of the organisation's staff";
     /// A limit of the velocity brake raised above atomos's default
     /// (decision 0097): a stolen key does that much more before any
     /// machine stops it.
-    BRAKE_RAISED = "brake-raised", Security, true, true,
+    BRAKE_RAISED = "brake-raised", Security, Held, Configuration, Some("limit, by its field and window -- `brake.deletions per hour`"),
         "A limit of the velocity brake is raised above atomos's default";
     /// One administrator for a project of more than ten machines, or for a
     /// machine that hosts services or serves networks (decision 0097): no
     /// second pair of eyes for an approval of the velocity brake.
-    SINGLE_ADMINISTRATOR = "single-administrator", Security, true, true,
+    SINGLE_ADMINISTRATOR = "single-administrator", Security, Held, Configuration, None,
         "The project has one administrator, and no four eyes approve its brake's releases";
     /// An administrator's key expires within a month (Q-389).
-    ADMINISTRATOR_KEY_EXPIRING = "administrator-key-expiring", Security, false, false,
+    ADMINISTRATOR_KEY_EXPIRING = "administrator-key-expiring", Security, Operational, Configuration, None,
         "An administrator's key expires within a month";
     /// An administrator's key has expired, and renews itself still (Q-389).
-    ADMINISTRATOR_KEY_EXPIRED = "administrator-key-expired", Security, false, false,
+    ADMINISTRATOR_KEY_EXPIRED = "administrator-key-expired", Security, Operational, Configuration, None,
         "An administrator's key has expired and signs nothing new";
     /// The key of the person at the keyboard expires within a month, or has
     /// expired (Q-389): the stronger notice, to the one who renews it.
-    OWN_ADMINISTRATOR_KEY_EXPIRING = "own-administrator-key-expiring", Security, false, false,
+    OWN_ADMINISTRATOR_KEY_EXPIRING = "own-administrator-key-expiring", Security, Operational, Configuration, None,
         "Your own administrator key expires within a month, or has expired";
-    /// The project's recovery key was used, and no administrator has
-    /// acknowledged it yet (Q-384): said for each use, until one does in the
-    /// use's own record -- never by `acknowledge`, which would silence the
-    /// next use unread.
-    RECOVERY_KEY_USED = "recovery-key-used", Security, false, false,
-        "The recovery key was used, and no administrator has acknowledged it";
+    /// The project's recovery key was used, and no administrator admitted
+    /// independently of the use has confirmed it yet (Q-384): an operational
+    /// event, said for each use until another administrator confirms it in
+    /// the use's own record -- with one administrator, said and blocking
+    /// nothing.
+    RECOVERY_KEY_USED = "recovery-key-used", Security, Operational, Configuration, None,
+        "The recovery key was used, and no other administrator has confirmed it";
     /// `ssh.users` names root, which logs in by a generated key (Q-178).
-    ROOT_OVER_SSH = "root-over-ssh", Security, true, true,
+    ROOT_OVER_SSH = "root-over-ssh", Security, Held, Configuration, None,
         "Root may log in over SSH, by key";
     /// No network reaches the receiver -- `updates.reachable_from: []`, or
     /// none named and none derived: no version reaches the machine but by
     /// somebody at it, a fix of a flaw among them (decision 0098).
-    UPDATES_BY_STICK_ALONE = "updates-by-stick-alone", Security, true, true,
+    UPDATES_BY_STICK_ALONE = "updates-by-stick-alone", Security, Held, Configuration, None,
         "Versions reach the machine by an installer stick alone";
     /// Something the internet reaches that has no business there: SSH, a
     /// database, a resolver, a clock, DHCP, administration (Q-336).
-    REACHED_FROM_THE_INTERNET = "reached-from-the-internet", Security, true, false,
+    REACHED_FROM_THE_INTERNET = "reached-from-the-internet", Security, Held, Configuration,
+        Some("thing the internet reaches -- `ssh`, `updates`, or a service and its port, `web tcp/6379`"),
         "The internet reaches something that has no business there";
-    /// `mirrored: false`: a pool's checksum errors found and not
-    /// repaired (§12, round 15's rule 3.1).
-    POOL_WITHOUT_INTEGRITY = "pool-without-integrity", Security, true, true,
-        "A pool finds its checksum errors and does not repair them";
     /// `external: true`: a pool whose members may be on a disk anybody can
     /// take out, carry away, or put a copy in place of (Q-370).
-    POOL_ON_EXTERNAL_DISKS = "pool-on-external-disks", Security, true, true,
+    POOL_ON_EXTERNAL_DISKS = "pool-on-external-disks", Security, Held, Configuration, Some("pool"),
         "A pool's disks may be ones anybody can take out";
     /// `dns.dnssec: false`: answers passed on unchecked (Q-151, Q-220).
-    DNS_WITHOUT_DNSSEC = "dns-without-dnssec", Security, true, true,
+    DNS_WITHOUT_DNSSEC = "dns-without-dnssec", Security, Held, Configuration, None,
         "Names are passed on without their signatures checked";
     /// `dns.tls_name: none`: the resolvers upstream asked in the clear, on
     /// port 53, where anybody on the way reads and changes every question
     /// and answer (M3.55, Q-518).
-    DNS_IN_THE_CLEAR = "dns-in-the-clear", Security, true, true,
+    DNS_IN_THE_CLEAR = "dns-in-the-clear", Security, Held, Configuration, None,
         "The resolvers upstream are asked in the clear";
     /// A free feed of the catalogue the project's `threats` leaves out where
     /// a machine of it would take it -- or `threats: []` -- so that the
     /// resolver refuses, or the firewall drops, less than it could (Q-496,
-    /// Q-518, decision 0100): a risk accepted only by the project's
-    /// acknowledgement.
-    THREAT_FEED_LEFT_OUT = "threat-feed-left-out", Security, true, true,
+    /// Q-518, decision 0100).
+    THREAT_FEED_LEFT_OUT = "threat-feed-left-out", Security, Held, Configuration, None,
         "A free threat feed is left out of the project's threats";
     /// `proprietary: false`: the project takes nothing proprietary, so a
     /// machine of it goes without its processor's microcode, the firmware
-    /// its hardware needs and hardware video decoding (Q-521): a weakening
-    /// accepted only by the project's acknowledgement, raised where the
-    /// machine would take any of it.
-    PROPRIETARY_LEFT_OUT = "proprietary-left-out", Security, true, true,
+    /// its hardware needs and hardware video decoding (Q-521), raised where
+    /// the machine would take any of it.
+    PROPRIETARY_LEFT_OUT = "proprietary-left-out", Security, Held, Configuration, None,
         "The project takes no microcode, non-free firmware or patent-pool codecs";
     /// What the machine's services keep that protects somebody -- Kea's
     /// leases, the DNS threat feeds' zones -- in memory, on a machine with
-    /// no pool, and lost at every start (decision 0094): weighed by the risk
-    /// analysis, and required wherever it is raised.
-    STATE_IN_MEMORY = "state-in-memory", Security, true, true,
+    /// no pool, and lost at every start (decision 0094).
+    STATE_IN_MEMORY = "state-in-memory", Security, Held, Configuration, None,
         "What the machine's services keep is in memory, and lost at every reboot";
     /// The archive could not be asked, and the packages are as of its last
     /// answer (decision 0034).
-    ARCHIVE_NOT_ASKED = "archive-not-asked", Security, false, false,
+    ARCHIVE_NOT_ASKED = "archive-not-asked", Security, Operational, Operation, None,
         "The archive could not be asked: security updates since may be missing";
     /// The archive could not be asked and never was on this machine.
-    ARCHIVE_NEVER_ANSWERED = "archive-never-answered", Security, false, false,
+    ARCHIVE_NEVER_ANSWERED = "archive-never-answered", Security, Operational, Operation, None,
         "The archive has never answered on this machine";
     /// A cached step installed packages, and nothing said where from.
-    PACKAGES_NOT_CHECKED = "packages-not-checked", Security, false, false,
+    PACKAGES_NOT_CHECKED = "packages-not-checked", Security, Operational, Operation, None,
         "Packages from the cache were not checked against the archive";
     /// Installed packages the archive's indexes do not name.
-    PACKAGES_WITHOUT_CHECKSUM = "packages-without-checksum", Security, false, false,
+    PACKAGES_WITHOUT_CHECKSUM = "packages-without-checksum", Security, Operational, Operation, None,
         "Installed packages are recorded without a checksum";
     /// The project's lock list names a state of the archive the archive has
     /// moved on from (Q-372): its security updates since are not in the
     /// image.
-    LOCK_BEHIND_ARCHIVE = "lock-behind-archive", Security, false, false,
+    LOCK_BEHIND_ARCHIVE = "lock-behind-archive", Security, Operational, Operation, None,
         "The lock list is behind the archive: updates published since are not in the image";
     /// A file beside a configuration under a name the editor writes that
     /// it did not write for the running user -- its seal does not open
     /// under their journal key, or it is no regular file of theirs -- left
     /// as it is and never honoured: a project's directory comes from a
     /// repository (decision 0101).
-    WRITE_FOREIGN = "write-foreign", Security, false, false,
+    WRITE_FOREIGN = "write-foreign", Security, Operational, Configuration, None,
         "A file under a name atomos writes was not written by atomos for this user";
-    /// Two declared accounts whose names lead to one id (Q-125).
-    ACCOUNT_ID_DISPLACED = "account-id-displaced", Sense, true, false,
+    /// `mirrored: false` where the risk analysis requires a pool's
+    /// redundancy -- a machine others depend on (Q-337, the owner's rule of
+    /// 2026-12-20): a checksum error found and not repaired, and the
+    /// machine down with its one disk.
+    POOL_WITHOUT_INTEGRITY = "pool-without-integrity", Reliability, Held, Configuration, Some("pool"),
+        "A pool finds its checksum errors and does not repair them";
+    /// A machine that keeps data on a pool, and no hub of its site backs it
+    /// up (Q-454): what a lost disk, a theft or a mistake takes is gone.
+    DATA_WITHOUT_BACKUP = "data-without-backup", Reliability, Held, Configuration, None,
+        "The machine keeps data, and nothing backs it up";
+    /// A pool that holds its site's backups, the one copy of them (Q-454):
+    /// a second, at another site, is not built yet (3-2-1).
+    BACKUPS_HELD_ONCE = "backups-held-once", Reliability, Held, Configuration, None,
+        "The site's backups are held in one copy, here";
+    /// Two declared accounts whose names lead to one id (Q-125), on a
+    /// machine that keeps their files on a pool.
+    ACCOUNT_ID_DISPLACED = "account-id-displaced", Sense, Held, Configuration, Some("account"),
         "An account has another id than its name leads to";
-    /// A declared account whose id the image already held (Q-125).
-    ACCOUNT_ID_HELD_BY_THE_IMAGE = "account-id-held-by-the-image", Sense, true, false,
+    /// A declared account whose id the image already held (Q-125), on a
+    /// machine that keeps its files on a pool.
+    ACCOUNT_ID_HELD_BY_THE_IMAGE = "account-id-held-by-the-image", Sense, Held, Tree, Some("account"),
         "An account's id is held by one the image already had";
-    /// An acknowledgement of a warning this configuration does not raise.
-    ACKNOWLEDGED_BUT_NOT_RAISED = "acknowledged-but-not-raised", Sense, false, false,
-        "A warning is acknowledged that nothing raises";
+    /// An acknowledgement that answers no finding: a reason that answers
+    /// nothing would silence the finding unread the day it is raised again.
+    ACKNOWLEDGED_BUT_NOT_RAISED = "acknowledged-but-not-raised", Sense, Refused, Configuration, None,
+        "A finding is acknowledged that nothing raises";
     /// `location.lookup: google` on a machine with a desktop session: the
     /// Geolocation API's terms allow its positions to be shown on Google's
     /// maps alone, and a desktop's applications show them on any (decision
     /// 0201, the owner's P-1).
-    LOCATION_ON_GOOGLE_MAPS_ONLY = "location-on-google-maps-only", Sense, true, false,
+    LOCATION_ON_GOOGLE_MAPS_ONLY = "location-on-google-maps-only", Sense, Held, Configuration, None,
         "Google's terms allow the positions it finds on Google's maps alone";
     /// An encrypted pool whose keys are in a vault a TPM opens, which only
     /// the installer seals (M8.4).
-    UNBUILT_STORAGE_POOLS = "unbuilt-storage-pools", Unbuilt, true, false,
+    UNBUILT_STORAGE_POOLS = "unbuilt-storage-pools", Unbuilt, Held, Configuration, None,
         "An encrypted pool's keys are not loaded at boot";
-    /// A network without `socket:`, whose socket only the installer knows.
-    UNBUILT_NETWORK_SOCKETS = "unbuilt-network-sockets", Unbuilt, true, false,
+    /// A network without `socket:`, whose socket only the installer knows:
+    /// about the build run, which was given no machine's settings to bind
+    /// it -- the installer's settings, or `--settings`, end it -- never
+    /// about what the configuration describes.
+    UNBUILT_NETWORK_SOCKETS = "unbuilt-network-sockets", Unbuilt, Operational, Configuration, None,
         "A network without a socket does not come up";
     /// A vault opened at boot by a TPM, which only the installer seals.
-    UNBUILT_VAULT_AT_BOOT = "unbuilt-vault-at-boot", Unbuilt, true, false,
+    UNBUILT_VAULT_AT_BOOT = "unbuilt-vault-at-boot", Unbuilt, Held, Configuration, None,
         "The vault is not opened at boot";
     /// A machine its site's hub would pull, whose backup nothing runs yet
     /// (Q-454).
-    UNBUILT_BACKUP = "unbuilt-backup", Unbuilt, true, false,
+    UNBUILT_BACKUP = "unbuilt-backup", Unbuilt, Held, Configuration, None,
         "The machine is not backed up yet";
     /// The SSH host key kept in the vault, which is not opened at boot.
-    UNBUILT_SSH_HOST_KEY = "unbuilt-ssh-host-key", Unbuilt, true, false,
+    UNBUILT_SSH_HOST_KEY = "unbuilt-ssh-host-key", Unbuilt, Held, Configuration, None,
         "The SSH host key is not kept from one boot to the next";
     /// A machine an administrator pushes versions to with no vault to give
     /// its receiver the key its project made for it, or a class, whose
     /// devices would share that key (decision 0098).
-    UNBUILT_RECEIVER = "unbuilt-receiver", Unbuilt, true, false,
+    UNBUILT_RECEIVER = "unbuilt-receiver", Unbuilt, Held, Configuration, None,
         "Versions an administrator pushes do not reach the machine yet";
     /// A journal kept on a pool that is not sealed: no keyring in the image
     /// to escrow its verification key, or nobody to escrow it to (Q-439).
-    UNBUILT_JOURNAL_SEALING = "unbuilt-journal-sealing", Unbuilt, true, false,
+    UNBUILT_JOURNAL_SEALING = "unbuilt-journal-sealing", Unbuilt, Held, Configuration, None,
         "The journal is kept unsealed";
     /// A machine of a project that names a telemetry receiver, which does
     /// not ship its journal to it: no vault opened at boot to give the
     /// shipper its certificate, or a class's device (roadmap M7.5).
-    UNBUILT_TELEMETRY = "unbuilt-telemetry", Unbuilt, true, false,
+    UNBUILT_TELEMETRY = "unbuilt-telemetry", Unbuilt, Held, Configuration, None,
         "The machine does not ship its journal to the project's receiver";
     /// The Debian this atomos builds on nears the end of its support, or
     /// passed it (round 15's 3.5, decision 0044).
-    DEBIAN_SUPPORT_ENDING = "debian-support-ending", Build, false, false,
+    DEBIAN_SUPPORT_ENDING = "debian-support-ending", Build, Operational, Operation, None,
         "The Debian this atomos builds on nears the end of its security support";
     /// The initramfs carries no rescue shell (Q-094).
-    NO_RESCUE_SHELL = "no-rescue-shell", Build, false, false,
+    NO_RESCUE_SHELL = "no-rescue-shell", Build, Operational, Operation, None,
         "The initramfs carries no rescue shell";
     /// The archive's package indexes could not be read.
-    INDEXES_UNREAD = "indexes-unread", Build, false, false,
+    INDEXES_UNREAD = "indexes-unread", Build, Operational, Operation, None,
         "The archive's package indexes could not be read";
-    /// Something built was not kept in the cache.
-    NOT_KEPT = "not-kept", Build, false, false,
+    /// Something built was not kept in the cache: the next build makes it
+    /// again.
+    NOT_KEPT = "not-kept", Build, Information, Operation, None,
         "Something built was not kept in the cache";
     /// A publication pushed and proven its version, and could not take
     /// away a version its store no longer keeps (decision 0098): kept a
     /// while longer, tried again by every later publication.
-    NOT_PRUNED = "not-pruned", Build, false, false,
+    NOT_PRUNED = "not-pruned", Build, Information, Operation, None,
         "A version the publication store no longer keeps could not be taken away";
     /// A build from a record of an atomos built from a tree that was not its
     /// commit, which this atomos's own mark equals (decision 0068): taken,
     /// and the mark does not show the changes beneath it to be the same.
-    RECORD_OF_A_DIRTY_BUILD = "record-of-a-dirty-build", Build, false, false,
+    RECORD_OF_A_DIRTY_BUILD = "record-of-a-dirty-build", Build, Operational, Operation, None,
         "The record was built by an atomos whose tree was not its commit";
+    /// A unit a plain package's script enabled, left disabled: a plain
+    /// package brings programs, and a service runs only through a module
+    /// (Q-398).
+    PACKAGE_UNIT_DISABLED = "package-unit-disabled", Build, Information, Operation, None,
+        "A package's unit is left disabled: a service runs only through a module";
+    /// A write of several files -- a project's file and its vault -- that a
+    /// crash cut short, finished by this command from its journal (decision
+    /// 0101).
+    WRITE_FINISHED = "write-finished", Build, Information, Configuration, None,
+        "A write of several files that a crash cut short was finished";
     /// A machine with less memory than its image recommends (the owner's
     /// decision of 2026-12-16).
-    BELOW_RECOMMENDED_MEMORY = "below-recommended-memory", Hardware, true, true,
+    BELOW_RECOMMENDED_MEMORY = "below-recommended-memory", Hardware, Held, Hardware, None,
         "The machine has less memory than its image recommends";
     /// A machine with fewer processors than its image recommends.
-    BELOW_RECOMMENDED_PROCESSORS = "below-recommended-processors", Hardware, true, true,
+    BELOW_RECOMMENDED_PROCESSORS = "below-recommended-processors", Hardware, Held, Hardware, None,
         "The machine has fewer processors than its image recommends";
     /// A machine without a capability its image recommends.
-    BELOW_RECOMMENDED_CAPABILITIES = "below-recommended-capabilities", Hardware, true, true,
+    BELOW_RECOMMENDED_CAPABILITIES = "below-recommended-capabilities", Hardware, Held, Hardware, None,
         "The machine lacks a capability its image recommends";
     /// A machine with fewer or smaller disks than its image recommends.
-    BELOW_RECOMMENDED_DISKS = "below-recommended-disks", Hardware, true, true,
+    BELOW_RECOMMENDED_DISKS = "below-recommended-disks", Hardware, Held, Hardware, None,
         "The machine has fewer or smaller disks than its image recommends";
     /// A machine with fewer network ports than its image recommends.
-    BELOW_RECOMMENDED_PORTS = "below-recommended-ports", Hardware, true, true,
+    BELOW_RECOMMENDED_PORTS = "below-recommended-ports", Hardware, Held, Hardware, None,
         "The machine has fewer network ports than its image recommends";
     /// `atomos install` onto disks whose machine is not the one installing
     /// them -- from the build PC onto a disk it carries to the machine, a
     /// file, or `--for-another-machine` -- or whose settings name sockets
     /// this machine does not have: the settings' hardware selection is the
     /// configured machine's and was not detected here (decision 0133).
-    HARDWARE_SELECTION_NOT_DETECTED = "hardware-selection-not-detected", Hardware, false, false,
+    HARDWARE_SELECTION_NOT_DETECTED = "hardware-selection-not-detected", Hardware, Operational, Hardware, None,
         "The hardware selection was not detected on the machine that installs it";
     /// `build --test` built the image and could not test it (Q-185).
-    NOT_TESTED = "not-tested", Test, false, false,
+    NOT_TESTED = "not-tested", Test, Operational, Operation, None,
         "The image was built and not tested";
     /// The prober's claims about itself did not all hold.
-    PROBER_DOUBTS_ITSELF = "prober-doubts-itself", Test, false, false,
+    PROBER_DOUBTS_ITSELF = "prober-doubts-itself", Test, Operational, Operation, None,
         "The prober's claims about itself did not all hold";
     /// A part of an image's bill of materials the scan could not assess:
     /// a package that names no source, a component of an ecosystem the
     /// scan has no feed for yet, a package atomos built (decision 0075).
-    NOT_ASSESSED = "not-assessed", Scan, false, false,
+    NOT_ASSESSED = "not-assessed", Scan, Operational, Operation, None,
         "Part of an image could not be assessed for vulnerabilities";
     /// A feed older than a scan takes as today's knowledge: the feeds of an
     /// earlier report, taken again (decision 0075).
-    FEEDS_OUT_OF_DATE = "feeds-out-of-date", Scan, false, false,
+    FEEDS_OUT_OF_DATE = "feeds-out-of-date", Scan, Operational, Operation, None,
         "The scan's feeds are older than a day";
-    /// A unit a plain package's script enabled, left disabled: a plain
-    /// package brings programs, and a service runs only through a module
-    /// (Q-398).
-    PACKAGE_UNIT_DISABLED = "package-unit-disabled", Notice, false, false,
-        "A package's unit is left disabled: a service runs only through a module";
     /// A scan that took exactly the feeds an earlier report names, and
     /// fetched none: a reproduction of that report (decision 0075).
-    FEEDS_REPRODUCED = "feeds-reproduced", Notice, false, false,
+    FEEDS_REPRODUCED = "feeds-reproduced", Scan, Information, Operation, None,
         "The scan took the feeds an earlier report names, and fetched none";
-    /// A write of several files -- a project's file and its vault -- that a
-    /// crash cut short, finished by this command from its journal (decision
-    /// 0101).
-    WRITE_FINISHED = "write-finished", Notice, false, false,
-        "A write of several files that a crash cut short was finished";
 }
 
-/// A warning as a command says it: with the reason the configuration
+/// A finding as a command says it: with the reason the configuration
 /// acknowledged it with, where it did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Said {
-    /// The warning.
+    /// The finding.
     pub warning: Warning,
     /// The configuration's reason, where it acknowledged it (Q-225).
     pub because: Option<String>,
@@ -435,136 +507,176 @@ pub fn of_the_project(config: &crate::schema::Config, warning: &Warning) -> bool
     })
 }
 
-/// The acknowledgement that answers `warning`: the machine's own, by its
-/// identifier, or -- where it is raised at a line of the project's file --
-/// the project's; none for a warning nobody may acknowledge.
+/// Whether `acknowledged` answers `warning`: its identifier, and its
+/// subject where it has one -- never another subject's finding of the same
+/// entry (decision 0154).
+fn answers(acknowledged: &crate::schema::acknowledge::Acknowledgement, warning: &Warning) -> bool {
+    acknowledged.warning.value == warning.id()
+        && acknowledged
+            .subject
+            .as_ref()
+            .map(|subject| subject.value.as_str())
+            == warning.subject.as_deref()
+}
+
+/// The acknowledgement that answers `warning`: the machine's own, or --
+/// where it is raised at a line of the project's file -- the project's;
+/// none for a finding that is not held.
 fn acknowledgement<'a>(
     config: &'a crate::schema::Config,
     warning: &Warning,
 ) -> Option<&'a crate::schema::acknowledge::Acknowledgement> {
-    let by_id = |acknowledge: &'a [crate::schema::acknowledge::Acknowledgement]| {
-        acknowledge
-            .iter()
-            .find(|acknowledged| acknowledged.warning.value == warning.id())
-    };
-    if !warning.entry.acknowledgeable {
+    if warning.entry.kind != Kind::Held {
         return None;
     }
-    by_id(&config.acknowledge).or_else(|| {
+    let answering = |acknowledge: &'a [crate::schema::acknowledge::Acknowledgement]| {
+        acknowledge
+            .iter()
+            .find(|acknowledged| answers(acknowledged, warning))
+    };
+    answering(&config.acknowledge).or_else(|| {
         of_the_project(config, warning)
-            .then(|| by_id(&config.project_acknowledge))
+            .then(|| answering(&config.project_acknowledge))
             .flatten()
     })
 }
 
-/// The warnings `raised`, each with the reason the configuration
+/// An acknowledgement's identifier and subject, as a person reads them.
+fn named(acknowledged: &crate::schema::acknowledge::Acknowledgement) -> String {
+    match &acknowledged.subject {
+        Some(subject) => format!("{:?} of {:?}", acknowledged.warning.value, subject.value),
+        None => format!("{:?}", acknowledged.warning.value),
+    }
+}
+
+/// The findings `raised`, each with the reason the configuration
 /// acknowledged it with, if it did -- the machine's file, or the project's
-/// for what is raised at its lines -- and, where `raised` is every warning
-/// the build raised, each acknowledgement of the machine's that nothing
-/// answered, as a warning of its own: a reason that answers nothing would
-/// silence the warning unread the day the configuration raises it again.
-/// The project's are answered by all its machines together
-/// ([`unanswered_by_the_project`]).
+/// for what is raised at its lines -- and, where `raised` is every finding
+/// known by `read` (decision 0154), each acknowledgement of the machine's
+/// that nothing answered, refused as a finding of its own: a reason that
+/// answers nothing would silence the finding unread the day the
+/// configuration raises it again. Of an entry known only later than `read`
+/// -- what only the build's tree or the hardware shows -- an acknowledgement
+/// is left to the command that knows: `validate` and `build` refuse one
+/// path, what each can know. `read` is None where `raised` is not every
+/// finding of a command. The project's are answered by all its machines
+/// together ([`unanswered_by_the_project`]).
 #[must_use]
-pub fn said(config: &crate::schema::Config, raised: Vec<Warning>, every: bool) -> Vec<Said> {
-    let reason = |warning: &Warning| {
-        acknowledgement(config, warning).map(|acknowledged| {
-            // Carried where the weighing no longer asks for it, and said
-            // so: the file shows which exceptions are still deliberate.
-            if warning.required == Some(false) && warning.entry.weakens {
-                format!(
-                    "{} -- acknowledged, but not required at this risk",
-                    acknowledged.because.value
-                )
-            } else {
-                acknowledged.because.value.clone()
-            }
-        })
-    };
-    let unanswered: Vec<Warning> = if every {
-        config
+pub fn said(
+    config: &crate::schema::Config,
+    raised: Vec<Warning>,
+    read: Option<Known>,
+) -> Vec<Said> {
+    let unanswered: Vec<Warning> = match read {
+        Some(read) => config
             .acknowledge
             .iter()
             .filter(|acknowledged| {
-                !raised
-                    .iter()
-                    .any(|warning| warning.id() == acknowledged.warning.value)
-                    && entry(&acknowledged.warning.value)
-                        .is_none_or(|known| known.category != Category::Hardware)
+                !raised.iter().any(|warning| answers(acknowledged, warning))
+                    && knowable(&acknowledged.warning.value, read)
             })
             .map(|acknowledged| {
                 Warning::new(
                     &ACKNOWLEDGED_BUT_NOT_RAISED,
                     format!(
-                        "{:?} is acknowledged (acknowledge, line {}), and this build did not \
-                         raise it: take the acknowledgement out",
-                        acknowledged.warning.value,
+                        "{} is acknowledged (acknowledge, line {}), and nothing raises it: take \
+                         the acknowledgement out",
+                        named(acknowledged),
                         acknowledged.warning.defined.line()
                     ),
                 )
+                .at(
+                    "acknowledge.warning",
+                    crate::schema::at(&acknowledged.warning),
+                )
             })
-            .collect()
-    } else {
-        Vec::new()
+            .collect(),
+        None => Vec::new(),
     };
     raised
         .into_iter()
         .chain(unanswered)
         .map(|warning| Said {
-            because: reason(&warning),
+            because: acknowledgement(config, &warning)
+                .map(|acknowledged| acknowledged.because.value.clone()),
             warning,
         })
         .collect()
 }
 
-/// The identifiers of the project's acknowledgements a warning of `raised`
-/// answers: one raised at a line of the project's file, which a machine of
-/// it may acknowledge too.
+/// A finding a project's acknowledgement may answer: its identifier and
+/// its subject.
+pub type Answered = (&'static str, Option<String>);
+
+/// The findings of `raised` the project's acknowledgements answer: each
+/// raised at a line of the project's file, which a machine of it may
+/// acknowledge too.
 #[must_use]
 pub fn answered_by_the_project<'a>(
     config: &crate::schema::Config,
     raised: impl IntoIterator<Item = &'a Warning>,
-) -> std::collections::BTreeSet<&'static str> {
+) -> std::collections::BTreeSet<Answered> {
     raised
         .into_iter()
-        .filter(|warning| warning.entry.acknowledgeable && of_the_project(config, warning))
-        .map(Warning::id)
-        .filter(|id| {
+        .filter(|warning| warning.entry.kind == Kind::Held && of_the_project(config, warning))
+        .filter(|warning| {
             config
                 .project_acknowledge
                 .iter()
-                .any(|acknowledged| acknowledged.warning.value == *id)
+                .any(|acknowledged| answers(acknowledged, warning))
         })
+        .map(|warning| (warning.id(), warning.subject.clone()))
         .collect()
 }
 
 /// Each of the project's acknowledgements, in the file at `path`, that no
-/// warning of its machines answered -- `answered`, every machine's
-/// [`answered_by_the_project`] together -- as a warning of its own; said
-/// only of every machine of the project, as a part cannot say what the rest
-/// raises.
+/// finding of its machines answered -- `answered`, every machine's
+/// [`answered_by_the_project`] together -- refused as a finding of its own;
+/// said only of every machine of the project, as a part cannot say what the
+/// rest raises, and only of an entry the configuration alone raises
+/// ([`Known::Configuration`]), the one thing `validate` reads.
 #[must_use]
 pub fn unanswered_by_the_project(
     path: &str,
     acknowledge: &[crate::schema::acknowledge::Acknowledgement],
-    answered: &std::collections::BTreeSet<&str>,
+    answered: &std::collections::BTreeSet<Answered>,
 ) -> Vec<Warning> {
     acknowledge
         .iter()
-        .filter(|acknowledged| !answered.contains(acknowledged.warning.value.as_str()))
+        .filter(|acknowledged| {
+            knowable(&acknowledged.warning.value, Known::Configuration)
+                && !answered.iter().any(|(id, subject)| {
+                    *id == acknowledged.warning.value
+                        && subject.as_deref()
+                            == acknowledged
+                                .subject
+                                .as_ref()
+                                .map(|subject| subject.value.as_str())
+                })
+        })
         .map(|acknowledged| {
             Warning::new(
                 &ACKNOWLEDGED_BUT_NOT_RAISED,
                 format!(
-                    "{:?} is acknowledged ({path}: acknowledge, line {}), and no machine of the \
+                    "{} is acknowledged ({path}: acknowledge, line {}), and no machine of the \
                      project raises it at a line of that file: take the acknowledgement out -- \
                      what a machine's own lines raise is acknowledged in its file",
-                    acknowledged.warning.value,
+                    named(acknowledged),
                     acknowledged.warning.defined.line()
                 ),
             )
+            .at(
+                "acknowledge.warning",
+                crate::schema::at(&acknowledged.warning),
+            )
         })
         .collect()
+}
+
+/// Whether a finding of the entry `id` is known by what a command has
+/// `read`: an identifier of no entry is, as nothing raises it anywhere.
+fn knowable(id: &str, read: Known) -> bool {
+    entry(id).is_none_or(|known| known.known <= read)
 }
 
 /// One entry, by its identifier.
@@ -573,7 +685,7 @@ pub fn entry(id: &str) -> Option<&'static Entry> {
     CATALOGUE.iter().copied().find(|entry| entry.id == id)
 }
 
-/// The warnings no build raises any more, each with why: an
+/// The findings no build raises any more, each with why: an
 /// acknowledgement of one answers nothing, and is refused saying so rather
 /// than as an identifier nobody knows (Q-331).
 pub const REMOVED: &[(&str, &str)] = &[
@@ -589,49 +701,204 @@ pub const REMOVED: &[(&str, &str)] = &[
     ),
 ];
 
-/// Refuse a setting that weakens the machine and that the configuration does
-/// not acknowledge (round 15, rule 3.1): what was a warning is a build error
-/// until the configuration says, by the warning's identifier and with a
-/// reason, that it is right anyway.
+/// The error's identifier a held finding not acknowledged is refused with.
+pub const NOT_ACKNOWLEDGED: &str = "finding-not-acknowledged";
+
+/// One finding that stops a command.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stopped {
+    /// The file it is said of.
+    pub path: String,
+    /// The finding.
+    pub warning: Warning,
+    /// Whether the project's file acknowledges it, raised at one of its
+    /// lines, rather than the machine's.
+    pub in_the_project: bool,
+}
+
+impl fmt::Display for Stopped {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self {
+            path,
+            warning,
+            in_the_project,
+        } = self;
+        let id = warning.id();
+        let refused = warning.entry.kind == Kind::Refused;
+        let said = if refused {
+            format!("error[{id}] {path}: {}", warning.entry.title)
+        } else {
+            format!(
+                "error[{NOT_ACKNOWLEDGED}] {path}: warning[{id}] holds the build until it is \
+                 acknowledged"
+            )
+        };
+        writeln!(formatter, "{said}")?;
+        let (file, its) = if *in_the_project {
+            ("the project's file", "the project's file")
+        } else {
+            (path.as_str(), "the machine's file")
+        };
+        match &warning.at {
+            Some((field, location)) => {
+                writeln!(formatter, "  --> {file}, line {}, {field}", location.line)?;
+            }
+            None => writeln!(formatter, "  --> {file}")?,
+        }
+        write!(formatter, "   = {}", warning.text)?;
+        if refused {
+            return Ok(());
+        }
+        writeln!(formatter)?;
+        let mend = format!(
+            "   = mend it -- docs/warnings/{id}.md says how -- or acknowledge it in {its}, with why \
+             it is right anyway:"
+        );
+        writeln!(formatter, "{mend}")?;
+        writeln!(formatter, "       acknowledge:")?;
+        writeln!(formatter, "         - warning: {id}")?;
+        if let Some(subject) = &warning.subject {
+            writeln!(formatter, "           subject: {subject}")?;
+        }
+        write!(formatter, "           because: <why it is right anyway>")
+    }
+}
+
+/// The findings that stop a command, every one at once (decision 0154):
+/// each held finding no acknowledgement answers, and each refused one.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub struct Unacknowledged {
+    /// Each, in the order they were raised.
+    pub findings: Vec<Stopped>,
+}
+
+impl fmt::Display for Unacknowledged {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        for (index, stopped) in self.findings.iter().enumerate() {
+            if index > 0 {
+                formatter.write_str("\n\n")?;
+            }
+            write!(formatter, "{stopped}")?;
+        }
+        Ok(())
+    }
+}
+
+impl Unacknowledged {
+    /// Wrap into the error variant a command's stop returns.
+    #[must_use]
+    pub fn at(self) -> crate::error::Error {
+        crate::error::Error::Unacknowledged(Box::new(self))
+    }
+}
+
+/// Whether `said` stops a command: a held finding the configuration does
+/// not acknowledge, or a refused one.
+#[must_use]
+pub fn stops(said: &Said) -> bool {
+    match said.warning.entry.kind {
+        Kind::Held => said.because.is_none(),
+        Kind::Refused => true,
+        Kind::Operational | Kind::Information => false,
+    }
+}
+
+/// Stop where `said`, the findings of the configuration `config` read from
+/// `path`, hold a held finding no acknowledgement answers or a refused one
+/// (decision 0154): every finding about the configuration's described
+/// desired state stops the command until the configuration acknowledges it
+/// with a reason, whatever the risk analysis weighs -- the analysis decides
+/// whether a finding exists, never that one stops being a stop.
 ///
 /// # Errors
 ///
-/// [`crate::error::Error::Invalid`] at the first such setting.
-pub fn weakening(path: &str, config: &crate::schema::Config) -> Result<(), crate::error::Error> {
-    // Every such warning is raised at its setting, which is where it is
-    // refused: a test holds each of them to it.
-    let Some(((field, location), warning)) = crate::caveats::derive(config)
-        .into_iter()
-        .filter(|warning| warning.weakens() && acknowledgement(config, warning).is_none())
-        .find_map(|warning| Some((warning.at.clone()?, warning)))
-    else {
-        return Ok(());
-    };
-    Err(crate::error::Invalid {
-        path: path.to_owned(),
-        location,
-        field,
-        problem: format!(
-            "{} -- which weakens the machine, and is not acknowledged",
-            warning.entry.title
-        ),
-        expected: format!(
-            "an acknowledgement: `acknowledge: [{{ warning: {}, because: <the reason> }}]`",
-            warning.id()
-        ),
-        found: warning.text.clone(),
-        remedy: format!(
-            "say why this machine is right anyway, or take the setting out: \
-             docs/warnings/{}.md says what it costs",
-            warning.id()
-        ),
+/// [`Unacknowledged`], naming every such finding at once.
+pub fn held(
+    path: &str,
+    config: &crate::schema::Config,
+    said: &[Said],
+) -> Result<(), crate::error::Error> {
+    let findings: Vec<Stopped> = said
+        .iter()
+        .filter(|said| stops(said))
+        .map(|said| {
+            // A finding of an entry with subjects names its own, and one of
+            // an entry without names none: else no acknowledgement could
+            // answer it, as one names a subject exactly where its entry has
+            // them (decision 0154).
+            debug_assert_eq!(
+                said.warning.entry.subject.is_some(),
+                said.warning.subject.is_some(),
+                "{} raised with subject {:?}",
+                said.warning.id(),
+                said.warning.subject
+            );
+            let mut warning = said.warning.clone();
+            // Said as the project's file writes it: `threats`, not the
+            // machine's field it is assembled into.
+            let owned = warning.at.as_ref().and_then(|(field, location)| {
+                config
+                    .from_the_project
+                    .iter()
+                    .find(|owned| owned.at == *location && field.starts_with(owned.field))
+            });
+            if let (Some(owned), Some((field, _))) = (owned, warning.at.as_mut()) {
+                *field = format!("{}{}", owned.written, &field[owned.field.len()..]);
+            }
+            Stopped {
+                path: path.to_owned(),
+                in_the_project: owned.is_some(),
+                warning,
+            }
+        })
+        .collect();
+    if findings.is_empty() {
+        Ok(())
+    } else {
+        Err(Unacknowledged { findings }.at())
     }
-    .at())
+}
+
+/// Stop where a finding the configuration `config`, read from `path`, raises
+/// by itself ([`of_the_configuration`]) is held and not acknowledged, or
+/// where it acknowledges a finding of the configuration's own that it does
+/// not raise: what `validate` and `build` hold every configuration to
+/// before anything is built -- the build, on the same path, adds what its
+/// tree shows ([`Known::Tree`]).
+///
+/// # Errors
+///
+/// As [`held`].
+pub fn acknowledged(path: &str, config: &crate::schema::Config) -> Result<(), crate::error::Error> {
+    held(
+        path,
+        config,
+        &said(
+            config,
+            of_the_configuration(config),
+            Some(Known::Configuration),
+        ),
+    )
+}
+
+/// Every finding the configuration raises by itself: its caveats, and what
+/// it says that nothing builds yet -- what `validate` and `build` hold it
+/// to before anything is built.
+#[must_use]
+pub fn of_the_configuration(config: &crate::schema::Config) -> Vec<Warning> {
+    crate::caveats::derive(config)
+        .into_iter()
+        .chain(
+            crate::unbuilt::derive(config)
+                .iter()
+                .map(crate::unbuilt::Unbuilt::warning),
+        )
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{CATALOGUE, entry};
+    use super::{CATALOGUE, Category, Kind, entry};
 
     #[test]
     fn every_identifier_is_one_entry_s_and_written_as_a_page_is_named() {
@@ -658,30 +925,51 @@ mod tests {
     }
 
     #[test]
-    fn what_is_about_one_build_cannot_be_acknowledged() {
-        use super::Category;
+    fn what_one_run_met_is_never_held_and_only_a_held_entry_has_a_subject() {
         for one in CATALOGUE {
             if matches!(
                 one.category,
-                Category::Build | Category::Test | Category::Scan | Category::Notice
+                Category::Build | Category::Test | Category::Scan
             ) {
-                assert!(!one.acknowledgeable, "{}", one.id);
+                assert!(
+                    matches!(one.kind, Kind::Operational | Kind::Information),
+                    "{}",
+                    one.id
+                );
+            }
+            if one.subject.is_some() {
+                assert_eq!(one.kind, Kind::Held, "{}", one.id);
             }
         }
     }
 
     #[test]
-    fn a_notice_is_information_and_weakens_nothing() {
-        use super::{Category, PACKAGE_UNIT_DISABLED, Warning};
-        let notice = Warning::new(&PACKAGE_UNIT_DISABLED, "iperf3 brings iperf3.service");
-        assert!(notice.is_notice() && !notice.weakens());
-        assert_eq!(Category::Notice.to_string(), "notice");
-        for one in CATALOGUE {
-            if one.category == Category::Notice {
-                assert!(!one.weakens, "{}", one.id);
-            }
+    fn information_is_said_as_a_note_and_nothing_else_is() {
+        use super::{NOT_KEPT, PACKAGE_UNIT_DISABLED, Warning};
+        assert!(
+            Warning::new(&PACKAGE_UNIT_DISABLED, "iperf3 brings iperf3.service").is_information()
+        );
+        assert!(Warning::new(&NOT_KEPT, "the disk is full").is_information());
+        assert!(!Warning::new(&super::ARCHIVE_NOT_ASKED, "offline").is_information());
+        for (kind, word) in [
+            (Kind::Held, "held until acknowledged"),
+            (Kind::Operational, "operational"),
+            (Kind::Information, "information"),
+            (Kind::Refused, "refused"),
+        ] {
+            assert_eq!(kind.word(), word);
         }
-        // A warning is none.
-        assert!(!Warning::new(&super::NOT_KEPT, "the disk is full").is_notice());
+        for (category, word) in [
+            (Category::Security, "security"),
+            (Category::Reliability, "reliability"),
+            (Category::Sense, "configuration sense"),
+            (Category::Unbuilt, "not built yet"),
+            (Category::Build, "the run"),
+            (Category::Hardware, "the hardware"),
+            (Category::Test, "the test"),
+            (Category::Scan, "the scan"),
+        ] {
+            assert_eq!(category.to_string(), word);
+        }
     }
 }
