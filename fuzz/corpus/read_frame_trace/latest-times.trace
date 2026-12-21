@@ -1,0 +1,15 @@
+# tracer: nop
+#
+# entries-in-buffer/entries-written: 11/11   #P:1
+#
+            bash-1    [000] .....     0.000001: tracing_mark_write: frametrace start
+            bash-1    [000] .....     0.000002: tracing_mark_write: frametrace trigger edge
+            bash-1    [000] .....     0.000003: tracing_mark_write: frametrace input motion
+            bash-1    [000] .....     0.000003: tracing_mark_write: frametrace input key
+        modetest-2    [000] .....     0.000004: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0x1 framebuffer=0x2
+          <idle>-0     [000] d.h1.     0.000005: drm_vblank_event: crtc=0, seq=1, time=576460752303423488, high-prec=true
+          <idle>-0     [000] d.h1.     0.000006: drm_vblank_event_delivered: file=00000000000000ab, crtc=0, seq=1
+        modetest-2    [000] .....  576460752.303423: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0x1 framebuffer=0x3
+          <idle>-0     [000] d.h1.  576460752.303423: drm_vblank_event: crtc=0, seq=2, time=0, high-prec=true
+          <idle>-0     [000] d.h1.  576460752.303423: drm_vblank_event_delivered: file=00000000000000ab, crtc=0, seq=2
+            bash-1    [000] .....  576460752.303423: tracing_mark_write: frametrace stop

@@ -1,0 +1,5 @@
+# entries-in-buffer/entries-written: 3/5   #P:4
+##### CPU 2 buffer started ####
+CPU:2 [LOST 31 EVENTS]
+          <idle>-0       [000] d.h1.    83.360107: drm_vblank_event: crtc=0, seq=4977, time=83360083000, high-prec=false
+           frame-412     [001] .....    83.400000: tracing_mark_write: frametrace input key

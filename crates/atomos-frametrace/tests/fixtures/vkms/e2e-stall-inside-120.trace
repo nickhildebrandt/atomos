@@ -1,0 +1,929 @@
+# tracer: nop
+#
+# entries-in-buffer/entries-written: 917/917   #P:4
+#
+#                                _-----=> irqs-off/BH-disabled
+#                               / _----=> need-resched
+#                              | / _---=> hardirq/softirq
+#                              || / _--=> preempt-depth
+#                              ||| / _-=> migrate-disable
+#                              |||| /     delay
+#           TASK-PID     CPU#  |||||  TIMESTAMP  FUNCTION
+#              | |         |   |||||     |         |
+ atomos-frametra-1028    [002] .....    46.585559: tracing_mark_write: frametrace start
+          <idle>-0       [003] d.h3.    46.589247: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1336
+          <idle>-0       [003] dNh3.    46.589257: drm_vblank_event: crtc=0, seq=1336, time=46589227790, high-prec=true
+        modetest-1023    [000] .....    46.589274: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+ atomos-frametra-1034    [003] .....    46.592982: tracing_mark_write: frametrace trigger stall-inside
+          <idle>-0       [003] d.h3.    46.597577: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1337
+          <idle>-0       [003] dNh3.    46.597589: drm_vblank_event: crtc=0, seq=1337, time=46597557773, high-prec=true
+        modetest-1023    [000] .....    46.597608: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    46.605900: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1338
+          <idle>-0       [003] dNh3.    46.605909: drm_vblank_event: crtc=0, seq=1338, time=46605887756, high-prec=true
+        modetest-1023    [000] .....    46.605922: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    46.614230: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1339
+          <idle>-0       [003] dNh3.    46.614239: drm_vblank_event: crtc=0, seq=1339, time=46614217739, high-prec=true
+        modetest-1023    [000] .....    46.614252: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    46.622560: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1340
+          <idle>-0       [003] dNh3.    46.622568: drm_vblank_event: crtc=0, seq=1340, time=46622547722, high-prec=true
+        modetest-1023    [000] .....    46.622584: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    46.630906: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1341
+          <idle>-0       [003] dNh3.    46.630916: drm_vblank_event: crtc=0, seq=1341, time=46630877705, high-prec=true
+        modetest-1023    [000] .....    46.630929: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    46.639235: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1342
+          <idle>-0       [003] dNh3.    46.639246: drm_vblank_event: crtc=0, seq=1342, time=46639207688, high-prec=true
+        modetest-1023    [000] .....    46.639257: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    46.647565: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1343
+          <idle>-0       [003] dNh3.    46.647576: drm_vblank_event: crtc=0, seq=1343, time=46647537671, high-prec=true
+        modetest-1023    [000] .....    46.647596: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    46.655908: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1344
+          <idle>-0       [003] dNh3.    46.655921: drm_vblank_event: crtc=0, seq=1344, time=46655867654, high-prec=true
+        modetest-1023    [000] .....    46.655949: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    46.664236: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1345
+          <idle>-0       [003] dNh3.    46.664249: drm_vblank_event: crtc=0, seq=1345, time=46664197637, high-prec=true
+        modetest-1023    [000] .....    46.664284: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    46.672551: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1346
+          <idle>-0       [003] dNh3.    46.672564: drm_vblank_event: crtc=0, seq=1346, time=46672527620, high-prec=true
+        modetest-1023    [000] .....    46.672606: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    46.680884: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1347
+          <idle>-0       [003] dNh3.    46.680894: drm_vblank_event: crtc=0, seq=1347, time=46680857603, high-prec=true
+        modetest-1023    [000] .....    46.680951: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    46.689200: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1348
+          <idle>-0       [003] dNh3.    46.689210: drm_vblank_event: crtc=0, seq=1348, time=46689187586, high-prec=true
+        modetest-1023    [000] .....    46.689274: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    46.697547: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1349
+          <idle>-0       [003] dNh3.    46.697559: drm_vblank_event: crtc=0, seq=1349, time=46697517569, high-prec=true
+        modetest-1023    [000] .....    46.697618: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    46.705876: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1350
+          <idle>-0       [003] dNh3.    46.705887: drm_vblank_event: crtc=0, seq=1350, time=46705847552, high-prec=true
+        modetest-1023    [000] .....    46.705948: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    46.714191: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1351
+          <idle>-0       [003] dNh3.    46.714202: drm_vblank_event: crtc=0, seq=1351, time=46714177535, high-prec=true
+        modetest-1023    [000] .....    46.714249: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    46.722520: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1352
+          <idle>-0       [003] dNh3.    46.722529: drm_vblank_event: crtc=0, seq=1352, time=46722507518, high-prec=true
+        modetest-1023    [000] .....    46.722589: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    46.730852: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1353
+          <idle>-0       [003] dNh3.    46.730861: drm_vblank_event: crtc=0, seq=1353, time=46730837501, high-prec=true
+        modetest-1023    [000] .....    46.730909: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    46.739186: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1354
+          <idle>-0       [003] dNh3.    46.739197: drm_vblank_event: crtc=0, seq=1354, time=46739167484, high-prec=true
+        modetest-1023    [000] .....    46.739241: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    46.747526: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1355
+          <idle>-0       [003] dNh3.    46.747536: drm_vblank_event: crtc=0, seq=1355, time=46747497467, high-prec=true
+        modetest-1023    [000] .....    46.747580: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    46.755867: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1356
+          <idle>-0       [003] dNh3.    46.755880: drm_vblank_event: crtc=0, seq=1356, time=46755827450, high-prec=true
+        modetest-1023    [000] .....    46.755918: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    46.764185: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1357
+          <idle>-0       [003] dNh3.    46.764198: drm_vblank_event: crtc=0, seq=1357, time=46764157433, high-prec=true
+        modetest-1023    [000] .....    46.764234: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    46.772515: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1358
+          <idle>-0       [003] dNh3.    46.772528: drm_vblank_event: crtc=0, seq=1358, time=46772487416, high-prec=true
+        modetest-1023    [000] .....    46.772564: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    46.780844: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1359
+          <idle>-0       [003] dNh3.    46.780854: drm_vblank_event: crtc=0, seq=1359, time=46780817399, high-prec=true
+        modetest-1023    [000] .....    46.780896: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    46.789178: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1360
+          <idle>-0       [003] dNh3.    46.789191: drm_vblank_event: crtc=0, seq=1360, time=46789147382, high-prec=true
+        modetest-1023    [000] .....    46.789227: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    46.797507: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1361
+          <idle>-0       [003] dNh3.    46.797519: drm_vblank_event: crtc=0, seq=1361, time=46797477365, high-prec=true
+        modetest-1023    [000] .....    46.797555: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    46.805835: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1362
+          <idle>-0       [003] dNh3.    46.805846: drm_vblank_event: crtc=0, seq=1362, time=46805807348, high-prec=true
+        modetest-1023    [000] .....    46.805884: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    46.814165: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1363
+          <idle>-0       [003] dNh3.    46.814175: drm_vblank_event: crtc=0, seq=1363, time=46814137331, high-prec=true
+        modetest-1023    [000] .....    46.814240: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    46.822495: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1364
+          <idle>-0       [003] dNh3.    46.822506: drm_vblank_event: crtc=0, seq=1364, time=46822467314, high-prec=true
+        modetest-1023    [000] .....    46.822543: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    46.830826: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1365
+          <idle>-0       [003] dNh3.    46.830836: drm_vblank_event: crtc=0, seq=1365, time=46830797297, high-prec=true
+        modetest-1023    [000] .....    46.830873: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    46.839158: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1366
+          <idle>-0       [003] dNh3.    46.839169: drm_vblank_event: crtc=0, seq=1366, time=46839127280, high-prec=true
+        modetest-1023    [000] .....    46.839201: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    46.847485: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1367
+          <idle>-0       [003] dNh3.    46.847496: drm_vblank_event: crtc=0, seq=1367, time=46847457263, high-prec=true
+        modetest-1023    [000] .....    46.847539: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    46.855827: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1368
+          <idle>-0       [003] dNh3.    46.855840: drm_vblank_event: crtc=0, seq=1368, time=46855787246, high-prec=true
+        modetest-1023    [000] .....    46.855876: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    46.864144: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1369
+          <idle>-0       [003] dNh3.    46.864154: drm_vblank_event: crtc=0, seq=1369, time=46864117229, high-prec=true
+        modetest-1023    [000] .....    46.864210: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    46.872475: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1370
+          <idle>-0       [003] dNh3.    46.872488: drm_vblank_event: crtc=0, seq=1370, time=46872447212, high-prec=true
+        modetest-1023    [000] .....    46.872526: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    46.880805: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1371
+          <idle>-0       [003] dNh3.    46.880817: drm_vblank_event: crtc=0, seq=1371, time=46880777195, high-prec=true
+        modetest-1023    [000] .....    46.880854: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    46.889133: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1372
+          <idle>-0       [003] dNh3.    46.889143: drm_vblank_event: crtc=0, seq=1372, time=46889107178, high-prec=true
+        modetest-1023    [000] .....    46.889201: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    46.897450: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1373
+          <idle>-0       [003] dNh3.    46.897460: drm_vblank_event: crtc=0, seq=1373, time=46897437161, high-prec=true
+        modetest-1023    [000] .....    46.897508: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    46.905795: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1374
+          <idle>-0       [003] dNh3.    46.905807: drm_vblank_event: crtc=0, seq=1374, time=46905767144, high-prec=true
+        modetest-1023    [000] .....    46.905848: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    46.914136: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1375
+          <idle>-0       [003] dNh3.    46.914149: drm_vblank_event: crtc=0, seq=1375, time=46914097127, high-prec=true
+        modetest-1023    [000] .....    46.914189: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    46.922453: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1376
+          <idle>-0       [003] dNh3.    46.922463: drm_vblank_event: crtc=0, seq=1376, time=46922427110, high-prec=true
+        modetest-1023    [000] .....    46.922525: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    46.930783: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1377
+          <idle>-0       [003] dNh3.    46.930795: drm_vblank_event: crtc=0, seq=1377, time=46930757093, high-prec=true
+        modetest-1023    [000] .....    46.930843: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    46.939142: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1378
+          <idle>-0       [003] dNh3.    46.939153: drm_vblank_event: crtc=0, seq=1378, time=46939087076, high-prec=true
+        modetest-1023    [000] .....    46.939208: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    46.947438: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1379
+          <idle>-0       [003] dNh3.    46.947451: drm_vblank_event: crtc=0, seq=1379, time=46947417059, high-prec=true
+        modetest-1023    [000] .....    46.947489: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    46.955775: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1380
+          <idle>-0       [003] dNh3.    46.955785: drm_vblank_event: crtc=0, seq=1380, time=46955747042, high-prec=true
+        modetest-1023    [000] .....    46.955822: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    46.964106: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1381
+          <idle>-0       [003] dNh3.    46.964119: drm_vblank_event: crtc=0, seq=1381, time=46964077025, high-prec=true
+        modetest-1023    [000] .....    46.964163: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    46.972422: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1382
+          <idle>-0       [003] dNh3.    46.972432: drm_vblank_event: crtc=0, seq=1382, time=46972407008, high-prec=true
+        modetest-1023    [000] .....    46.972469: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    46.980767: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1383
+          <idle>-0       [003] dNh3.    46.980780: drm_vblank_event: crtc=0, seq=1383, time=46980736991, high-prec=true
+        modetest-1023    [000] .....    46.980818: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    46.989110: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1384
+          <idle>-0       [003] dNh3.    46.989125: drm_vblank_event: crtc=0, seq=1384, time=46989066974, high-prec=true
+        modetest-1023    [000] .....    46.989179: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    46.997426: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1385
+          <idle>-0       [003] dNh3.    46.997438: drm_vblank_event: crtc=0, seq=1385, time=46997396957, high-prec=true
+        modetest-1023    [000] .....    46.997475: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.005753: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1386
+          <idle>-0       [003] dNh3.    47.005763: drm_vblank_event: crtc=0, seq=1386, time=47005726940, high-prec=true
+        modetest-1023    [000] .....    47.005829: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.014083: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1387
+          <idle>-0       [003] dNh3.    47.014093: drm_vblank_event: crtc=0, seq=1387, time=47014056923, high-prec=true
+        modetest-1023    [000] .....    47.014158: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.022413: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1388
+          <idle>-0       [003] dNh3.    47.022423: drm_vblank_event: crtc=0, seq=1388, time=47022386906, high-prec=true
+        modetest-1023    [000] .....    47.022470: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.030760: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1389
+          <idle>-0       [003] dNh3.    47.030774: drm_vblank_event: crtc=0, seq=1389, time=47030716889, high-prec=true
+        modetest-1023    [000] .....    47.030833: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.039073: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1390
+          <idle>-0       [003] dNh3.    47.039083: drm_vblank_event: crtc=0, seq=1390, time=47039046872, high-prec=true
+        modetest-1023    [000] .....    47.039136: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.047402: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1391
+          <idle>-0       [003] dNh3.    47.047412: drm_vblank_event: crtc=0, seq=1391, time=47047376855, high-prec=true
+        modetest-1023    [000] .....    47.047479: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.055733: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1392
+          <idle>-0       [003] dNh3.    47.055743: drm_vblank_event: crtc=0, seq=1392, time=47055706838, high-prec=true
+        modetest-1023    [000] .....    47.055787: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.064065: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1393
+          <idle>-0       [003] dNh3.    47.064075: drm_vblank_event: crtc=0, seq=1393, time=47064036821, high-prec=true
+        modetest-1023    [000] .....    47.064108: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.072399: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1394
+          <idle>-0       [003] dNh3.    47.072412: drm_vblank_event: crtc=0, seq=1394, time=47072366804, high-prec=true
+        modetest-1023    [000] .....    47.072448: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.080709: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1395
+          <idle>-0       [003] dNh3.    47.080718: drm_vblank_event: crtc=0, seq=1395, time=47080696787, high-prec=true
+        modetest-1023    [000] .....    47.080760: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.089053: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1396
+          <idle>-0       [003] dNh3.    47.089063: drm_vblank_event: crtc=0, seq=1396, time=47089026770, high-prec=true
+        modetest-1023    [000] .....    47.089126: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.097369: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1397
+          <idle>-0       [003] dNh3.    47.097378: drm_vblank_event: crtc=0, seq=1397, time=47097356753, high-prec=true
+        modetest-1023    [000] .....    47.097416: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.105712: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1398
+          <idle>-0       [003] dNh3.    47.105723: drm_vblank_event: crtc=0, seq=1398, time=47105686736, high-prec=true
+        modetest-1023    [000] .....    47.105788: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.114043: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1399
+          <idle>-0       [003] dNh3.    47.114053: drm_vblank_event: crtc=0, seq=1399, time=47114016719, high-prec=true
+        modetest-1023    [000] .....    47.114097: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.122373: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1400
+          <idle>-0       [003] dNh3.    47.122383: drm_vblank_event: crtc=0, seq=1400, time=47122346702, high-prec=true
+        modetest-1023    [000] .....    47.122426: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.130715: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1401
+          <idle>-0       [003] dNh3.    47.130728: drm_vblank_event: crtc=0, seq=1401, time=47130676685, high-prec=true
+        modetest-1023    [000] .....    47.130789: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.139034: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1402
+          <idle>-0       [003] dNh3.    47.139045: drm_vblank_event: crtc=0, seq=1402, time=47139006668, high-prec=true
+        modetest-1023    [000] .....    47.139124: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.147363: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1403
+          <idle>-0       [003] dNh3.    47.147373: drm_vblank_event: crtc=0, seq=1403, time=47147336651, high-prec=true
+        modetest-1023    [000] .....    47.147419: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.155692: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1404
+          <idle>-0       [003] dNh3.    47.155702: drm_vblank_event: crtc=0, seq=1404, time=47155666634, high-prec=true
+        modetest-1023    [000] .....    47.155767: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.164035: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1405
+          <idle>-0       [003] dNh3.    47.164047: drm_vblank_event: crtc=0, seq=1405, time=47163996617, high-prec=true
+        modetest-1023    [000] .....    47.164091: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.172357: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1406
+          <idle>-0       [003] dNh3.    47.172369: drm_vblank_event: crtc=0, seq=1406, time=47172326600, high-prec=true
+        modetest-1023    [000] .....    47.172406: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.180698: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1407
+          <idle>-0       [003] dNh3.    47.180713: drm_vblank_event: crtc=0, seq=1407, time=47180656583, high-prec=true
+        modetest-1023    [000] .....    47.180750: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.189001: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1408
+          <idle>-0       [003] dNh3.    47.189012: drm_vblank_event: crtc=0, seq=1408, time=47188986566, high-prec=true
+        modetest-1023    [000] .....    47.189049: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.197345: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1409
+          <idle>-0       [003] dNh3.    47.197359: drm_vblank_event: crtc=0, seq=1409, time=47197316549, high-prec=true
+        modetest-1023    [000] .....    47.197395: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.205659: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1410
+          <idle>-0       [003] dNh3.    47.205667: drm_vblank_event: crtc=0, seq=1410, time=47205646532, high-prec=true
+        modetest-1023    [000] .....    47.205732: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.213988: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1411
+          <idle>-0       [003] dNh3.    47.213996: drm_vblank_event: crtc=0, seq=1411, time=47213976515, high-prec=true
+        modetest-1023    [000] .....    47.214035: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.222332: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1412
+          <idle>-0       [003] dNh3.    47.222343: drm_vblank_event: crtc=0, seq=1412, time=47222306498, high-prec=true
+        modetest-1023    [000] .....    47.222411: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.230663: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1413
+          <idle>-0       [003] dNh3.    47.230674: drm_vblank_event: crtc=0, seq=1413, time=47230636481, high-prec=true
+        modetest-1023    [000] .....    47.230728: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.238993: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1414
+          <idle>-0       [003] dNh3.    47.239004: drm_vblank_event: crtc=0, seq=1414, time=47238966464, high-prec=true
+        modetest-1023    [000] .....    47.239064: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.247330: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1415
+          <idle>-0       [003] dNh3.    47.247346: drm_vblank_event: crtc=0, seq=1415, time=47247296447, high-prec=true
+        modetest-1023    [000] .....    47.247392: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.255646: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1416
+          <idle>-0       [003] dNh3.    47.255657: drm_vblank_event: crtc=0, seq=1416, time=47255626430, high-prec=true
+        modetest-1023    [000] .....    47.255695: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.263984: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1417
+          <idle>-0       [003] dNh3.    47.263995: drm_vblank_event: crtc=0, seq=1417, time=47263956413, high-prec=true
+        modetest-1023    [000] .....    47.264031: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.272326: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1418
+          <idle>-0       [003] dNh3.    47.272340: drm_vblank_event: crtc=0, seq=1418, time=47272286396, high-prec=true
+        modetest-1023    [000] .....    47.272376: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.280634: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1419
+          <idle>-0       [003] dNh3.    47.280646: drm_vblank_event: crtc=0, seq=1419, time=47280616379, high-prec=true
+        modetest-1023    [000] .....    47.280683: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.288960: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1420
+          <idle>-0       [003] dNh3.    47.288968: drm_vblank_event: crtc=0, seq=1420, time=47288946362, high-prec=true
+        modetest-1023    [000] .....    47.289012: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.297289: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1421
+          <idle>-0       [003] dNh3.    47.297299: drm_vblank_event: crtc=0, seq=1421, time=47297276345, high-prec=true
+        modetest-1023    [000] .....    47.297336: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.305633: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1422
+          <idle>-0       [003] dNh3.    47.305643: drm_vblank_event: crtc=0, seq=1422, time=47305606328, high-prec=true
+        modetest-1023    [000] .....    47.305686: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.313984: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1423
+          <idle>-0       [003] dNh3.    47.313998: drm_vblank_event: crtc=0, seq=1423, time=47313936311, high-prec=true
+        modetest-1023    [000] .....    47.314033: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.322294: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1424
+          <idle>-0       [003] dNh3.    47.322305: drm_vblank_event: crtc=0, seq=1424, time=47322266294, high-prec=true
+        modetest-1023    [000] .....    47.322368: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.330625: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1425
+          <idle>-0       [003] dNh3.    47.330637: drm_vblank_event: crtc=0, seq=1425, time=47330596277, high-prec=true
+        modetest-1023    [000] .....    47.330674: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.338952: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1426
+          <idle>-0       [003] dNh3.    47.338962: drm_vblank_event: crtc=0, seq=1426, time=47338926260, high-prec=true
+        modetest-1023    [000] .....    47.339014: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.347282: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1427
+          <idle>-0       [003] dNh3.    47.347292: drm_vblank_event: crtc=0, seq=1427, time=47347256243, high-prec=true
+        modetest-1023    [000] .....    47.347337: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.355612: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1428
+          <idle>-0       [003] dNh3.    47.355621: drm_vblank_event: crtc=0, seq=1428, time=47355586226, high-prec=true
+        modetest-1023    [000] .....    47.355666: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.363956: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1429
+          <idle>-0       [003] dNh3.    47.363969: drm_vblank_event: crtc=0, seq=1429, time=47363916209, high-prec=true
+        modetest-1023    [000] .....    47.364042: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.372272: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1430
+          <idle>-0       [003] dNh3.    47.372284: drm_vblank_event: crtc=0, seq=1430, time=47372246192, high-prec=true
+        modetest-1023    [000] .....    47.372323: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.380589: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1431
+          <idle>-0       [003] dNh3.    47.380597: drm_vblank_event: crtc=0, seq=1431, time=47380576175, high-prec=true
+        modetest-1023    [000] .....    47.380640: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.388933: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1432
+          <idle>-0       [003] dNh3.    47.388945: drm_vblank_event: crtc=0, seq=1432, time=47388906158, high-prec=true
+        modetest-1023    [000] .....    47.388984: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.397263: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1433
+          <idle>-0       [003] dNh3.    47.397274: drm_vblank_event: crtc=0, seq=1433, time=47397236141, high-prec=true
+        modetest-1023    [000] .....    47.397312: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.405592: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1434
+          <idle>-0       [003] dNh3.    47.405602: drm_vblank_event: crtc=0, seq=1434, time=47405566124, high-prec=true
+        modetest-1023    [000] .....    47.405659: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.413922: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1435
+          <idle>-0       [003] dNh3.    47.413933: drm_vblank_event: crtc=0, seq=1435, time=47413896107, high-prec=true
+        modetest-1023    [000] .....    47.413978: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.422259: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1436
+          <idle>-0       [003] dNh3.    47.422273: drm_vblank_event: crtc=0, seq=1436, time=47422226090, high-prec=true
+        modetest-1023    [000] .....    47.422311: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.430601: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1437
+          <idle>-0       [003] dNh3.    47.430615: drm_vblank_event: crtc=0, seq=1437, time=47430556073, high-prec=true
+        modetest-1023    [000] .....    47.430678: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.438903: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1438
+          <idle>-0       [003] dNh3.    47.438914: drm_vblank_event: crtc=0, seq=1438, time=47438886056, high-prec=true
+        modetest-1023    [000] .....    47.438983: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.447242: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1439
+          <idle>-0       [003] dNh3.    47.447252: drm_vblank_event: crtc=0, seq=1439, time=47447216039, high-prec=true
+        modetest-1023    [000] .....    47.447316: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.455572: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1440
+          <idle>-0       [003] dNh3.    47.455582: drm_vblank_event: crtc=0, seq=1440, time=47455546022, high-prec=true
+        modetest-1023    [000] .....    47.455645: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.463902: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1441
+          <idle>-0       [003] dNh3.    47.463912: drm_vblank_event: crtc=0, seq=1441, time=47463876005, high-prec=true
+        modetest-1023    [000] .....    47.463974: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.472236: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1442
+          <idle>-0       [003] dNh3.    47.472250: drm_vblank_event: crtc=0, seq=1442, time=47472205988, high-prec=true
+        modetest-1023    [000] .....    47.472294: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.480548: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1443
+          <idle>-0       [003] dNh3.    47.480557: drm_vblank_event: crtc=0, seq=1443, time=47480535971, high-prec=true
+        modetest-1023    [000] .....    47.480590: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.488892: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1444
+          <idle>-0       [003] dNh3.    47.488905: drm_vblank_event: crtc=0, seq=1444, time=47488865954, high-prec=true
+        modetest-1023    [000] .....    47.488945: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.497208: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1445
+          <idle>-0       [003] dNh3.    47.497217: drm_vblank_event: crtc=0, seq=1445, time=47497195937, high-prec=true
+        modetest-1023    [000] .....    47.497280: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.505538: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1446
+          <idle>-0       [003] dNh3.    47.505546: drm_vblank_event: crtc=0, seq=1446, time=47505525920, high-prec=true
+        modetest-1023    [000] .....    47.505585: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.513868: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1447
+          <idle>-0       [003] dNh3.    47.513876: drm_vblank_event: crtc=0, seq=1447, time=47513855903, high-prec=true
+        modetest-1023    [000] .....    47.513922: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.522212: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1448
+          <idle>-0       [003] dNh3.    47.522222: drm_vblank_event: crtc=0, seq=1448, time=47522185886, high-prec=true
+        modetest-1023    [000] .....    47.522282: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.530560: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1449
+          <idle>-0       [003] dNh3.    47.530575: drm_vblank_event: crtc=0, seq=1449, time=47530515869, high-prec=true
+        modetest-1023    [000] .....    47.530620: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.538874: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1450
+          <idle>-0       [003] dNh3.    47.538884: drm_vblank_event: crtc=0, seq=1450, time=47538845852, high-prec=true
+        modetest-1023    [000] .....    47.538943: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.547204: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1451
+          <idle>-0       [003] dNh3.    47.547214: drm_vblank_event: crtc=0, seq=1451, time=47547175835, high-prec=true
+        modetest-1023    [000] .....    47.547264: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.555534: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1452
+          <idle>-0       [003] dNh3.    47.555544: drm_vblank_event: crtc=0, seq=1452, time=47555505818, high-prec=true
+        modetest-1023    [000] .....    47.555588: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.563863: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1453
+          <idle>-0       [003] dNh3.    47.563873: drm_vblank_event: crtc=0, seq=1453, time=47563835801, high-prec=true
+        modetest-1023    [000] .....    47.563923: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.572194: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1454
+          <idle>-0       [003] dNh3.    47.572204: drm_vblank_event: crtc=0, seq=1454, time=47572165784, high-prec=true
+        modetest-1023    [000] .....    47.572250: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.580524: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1455
+          <idle>-0       [003] dNh3.    47.580535: drm_vblank_event: crtc=0, seq=1455, time=47580495767, high-prec=true
+        modetest-1023    [000] .....    47.580579: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.588855: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1456
+          <idle>-0       [003] dNh3.    47.588865: drm_vblank_event: crtc=0, seq=1456, time=47588825750, high-prec=true
+        modetest-1023    [000] .....    47.588908: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.597183: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1457
+          <idle>-0       [003] dNh3.    47.597194: drm_vblank_event: crtc=0, seq=1457, time=47597155733, high-prec=true
+        modetest-1023    [000] .....    47.597257: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.605513: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1458
+          <idle>-0       [003] dNh3.    47.605515: drm_vblank_event: crtc=0, seq=1458, time=47605485716, high-prec=true
+          <idle>-0       [003] d.h3.    47.613844: drm_vblank_event: crtc=0, seq=1459, time=47613815699, high-prec=true
+          <idle>-0       [003] d.h3.    47.622184: drm_vblank_event: crtc=0, seq=1460, time=47622145682, high-prec=true
+        modetest-1023    [002] .....    47.624171: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.630489: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1461
+          <idle>-0       [003] dNh3.    47.630499: drm_vblank_event: crtc=0, seq=1461, time=47630475665, high-prec=true
+        modetest-1023    [002] .....    47.630521: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.638818: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1462
+          <idle>-0       [003] dNh3.    47.638826: drm_vblank_event: crtc=0, seq=1462, time=47638805648, high-prec=true
+        modetest-1023    [002] .....    47.638840: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.647147: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1463
+          <idle>-0       [003] dNh3.    47.647156: drm_vblank_event: crtc=0, seq=1463, time=47647135631, high-prec=true
+        modetest-1023    [002] .....    47.647190: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.655477: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1464
+          <idle>-0       [003] dNh3.    47.655485: drm_vblank_event: crtc=0, seq=1464, time=47655465614, high-prec=true
+        modetest-1023    [002] .....    47.655500: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.663807: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1465
+          <idle>-0       [003] dNh3.    47.663815: drm_vblank_event: crtc=0, seq=1465, time=47663795597, high-prec=true
+        modetest-1023    [002] .....    47.663828: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.672136: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1466
+          <idle>-0       [003] dNh3.    47.672145: drm_vblank_event: crtc=0, seq=1466, time=47672125580, high-prec=true
+        modetest-1023    [002] .....    47.672157: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.680466: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1467
+          <idle>-0       [003] dNh3.    47.680475: drm_vblank_event: crtc=0, seq=1467, time=47680455563, high-prec=true
+        modetest-1023    [002] .....    47.680488: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.688801: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1468
+          <idle>-0       [003] dNh3.    47.688811: drm_vblank_event: crtc=0, seq=1468, time=47688785546, high-prec=true
+        modetest-1023    [002] .....    47.688843: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.697127: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1469
+          <idle>-0       [003] dNh3.    47.697136: drm_vblank_event: crtc=0, seq=1469, time=47697115529, high-prec=true
+        modetest-1023    [002] .....    47.697164: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.705459: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1470
+          <idle>-0       [003] dNh3.    47.705469: drm_vblank_event: crtc=0, seq=1470, time=47705445512, high-prec=true
+        modetest-1023    [002] .....    47.705494: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.713787: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1471
+          <idle>-0       [003] dNh3.    47.713796: drm_vblank_event: crtc=0, seq=1471, time=47713775495, high-prec=true
+        modetest-1023    [002] .....    47.713821: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.722118: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1472
+          <idle>-0       [003] dNh3.    47.722126: drm_vblank_event: crtc=0, seq=1472, time=47722105478, high-prec=true
+        modetest-1023    [002] .....    47.722168: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.730447: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1473
+          <idle>-0       [003] dNh3.    47.730456: drm_vblank_event: crtc=0, seq=1473, time=47730435461, high-prec=true
+        modetest-1023    [002] .....    47.730483: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.738792: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1474
+          <idle>-0       [003] dNh3.    47.738803: drm_vblank_event: crtc=0, seq=1474, time=47738765444, high-prec=true
+        modetest-1023    [002] .....    47.738853: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.747127: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1475
+          <idle>-0       [003] dNh3.    47.747137: drm_vblank_event: crtc=0, seq=1475, time=47747095427, high-prec=true
+        modetest-1023    [002] .....    47.747190: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.755451: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1476
+          <idle>-0       [003] dNh3.    47.755462: drm_vblank_event: crtc=0, seq=1476, time=47755425410, high-prec=true
+        modetest-1023    [002] .....    47.755507: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.763782: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1477
+          <idle>-0       [003] dNh3.    47.763792: drm_vblank_event: crtc=0, seq=1477, time=47763755393, high-prec=true
+        modetest-1023    [002] .....    47.763848: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.772124: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1478
+          <idle>-0       [003] dNh3.    47.772138: drm_vblank_event: crtc=0, seq=1478, time=47772085376, high-prec=true
+        modetest-1023    [002] .....    47.772185: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.780441: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1479
+          <idle>-0       [003] dNh3.    47.780454: drm_vblank_event: crtc=0, seq=1479, time=47780415359, high-prec=true
+        modetest-1023    [002] .....    47.780492: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.788758: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1480
+          <idle>-0       [003] dNh3.    47.788767: drm_vblank_event: crtc=0, seq=1480, time=47788745342, high-prec=true
+        modetest-1023    [002] .....    47.788818: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.797103: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1481
+          <idle>-0       [003] dNh3.    47.797113: drm_vblank_event: crtc=0, seq=1481, time=47797075325, high-prec=true
+        modetest-1023    [002] .....    47.797158: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.805432: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1482
+          <idle>-0       [003] dNh3.    47.805442: drm_vblank_event: crtc=0, seq=1482, time=47805405308, high-prec=true
+        modetest-1023    [002] .....    47.805486: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.813763: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1483
+          <idle>-0       [003] dNh3.    47.813774: drm_vblank_event: crtc=0, seq=1483, time=47813735291, high-prec=true
+        modetest-1023    [002] .....    47.813813: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.822115: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1484
+          <idle>-0       [003] dNh3.    47.822130: drm_vblank_event: crtc=0, seq=1484, time=47822065274, high-prec=true
+        modetest-1023    [002] .....    47.822192: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.830415: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1485
+          <idle>-0       [003] dNh3.    47.830427: drm_vblank_event: crtc=0, seq=1485, time=47830395257, high-prec=true
+        modetest-1023    [002] .....    47.830471: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.838753: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1486
+          <idle>-0       [003] dNh3.    47.838764: drm_vblank_event: crtc=0, seq=1486, time=47838725240, high-prec=true
+        modetest-1023    [002] .....    47.838800: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.847097: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1487
+          <idle>-0       [003] dNh3.    47.847107: drm_vblank_event: crtc=0, seq=1487, time=47847055223, high-prec=true
+        modetest-1023    [002] .....    47.847160: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.855411: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1488
+          <idle>-0       [003] dNh3.    47.855421: drm_vblank_event: crtc=0, seq=1488, time=47855385206, high-prec=true
+        modetest-1023    [002] .....    47.855464: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.863741: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1489
+          <idle>-0       [003] dNh3.    47.863751: drm_vblank_event: crtc=0, seq=1489, time=47863715189, high-prec=true
+        modetest-1023    [002] .....    47.863814: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.872074: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1490
+          <idle>-0       [003] dNh3.    47.872087: drm_vblank_event: crtc=0, seq=1490, time=47872045172, high-prec=true
+        modetest-1023    [002] .....    47.872129: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.880415: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1491
+          <idle>-0       [003] dNh3.    47.880428: drm_vblank_event: crtc=0, seq=1491, time=47880375155, high-prec=true
+        modetest-1023    [002] .....    47.880464: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.888732: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1492
+          <idle>-0       [003] dNh3.    47.888745: drm_vblank_event: crtc=0, seq=1492, time=47888705138, high-prec=true
+        modetest-1023    [002] .....    47.888781: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.897049: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1493
+          <idle>-0       [003] dNh3.    47.897060: drm_vblank_event: crtc=0, seq=1493, time=47897035121, high-prec=true
+        modetest-1023    [002] .....    47.897095: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.905391: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1494
+          <idle>-0       [003] dNh3.    47.905401: drm_vblank_event: crtc=0, seq=1494, time=47905365104, high-prec=true
+        modetest-1023    [002] .....    47.905422: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.913742: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1495
+          <idle>-0       [003] dNh3.    47.913756: drm_vblank_event: crtc=0, seq=1495, time=47913695087, high-prec=true
+        modetest-1023    [002] .....    47.913792: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.922053: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1496
+          <idle>-0       [003] dNh3.    47.922063: drm_vblank_event: crtc=0, seq=1496, time=47922025070, high-prec=true
+        modetest-1023    [002] .....    47.922104: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.930383: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1497
+          <idle>-0       [003] dNh3.    47.930393: drm_vblank_event: crtc=0, seq=1497, time=47930355053, high-prec=true
+        modetest-1023    [002] .....    47.930428: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.938713: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1498
+          <idle>-0       [003] dNh3.    47.938723: drm_vblank_event: crtc=0, seq=1498, time=47938685036, high-prec=true
+        modetest-1023    [002] .....    47.938759: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.947055: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1499
+          <idle>-0       [003] dNh3.    47.947068: drm_vblank_event: crtc=0, seq=1499, time=47947015019, high-prec=true
+        modetest-1023    [002] .....    47.947130: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.955371: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1500
+          <idle>-0       [003] dNh3.    47.955381: drm_vblank_event: crtc=0, seq=1500, time=47955345002, high-prec=true
+        modetest-1023    [002] .....    47.955426: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.963703: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1501
+          <idle>-0       [003] dNh3.    47.963713: drm_vblank_event: crtc=0, seq=1501, time=47963674985, high-prec=true
+        modetest-1023    [002] .....    47.963759: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.972032: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1502
+          <idle>-0       [003] dNh3.    47.972042: drm_vblank_event: crtc=0, seq=1502, time=47972004968, high-prec=true
+        modetest-1023    [002] .....    47.972105: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.980363: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1503
+          <idle>-0       [003] dNh3.    47.980376: drm_vblank_event: crtc=0, seq=1503, time=47980334951, high-prec=true
+        modetest-1023    [002] .....    47.980418: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    47.988679: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1504
+          <idle>-0       [003] dNh3.    47.988690: drm_vblank_event: crtc=0, seq=1504, time=47988664934, high-prec=true
+        modetest-1023    [002] .....    47.988726: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    47.997022: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1505
+          <idle>-0       [003] dNh3.    47.997032: drm_vblank_event: crtc=0, seq=1505, time=47996994917, high-prec=true
+        modetest-1023    [002] .....    47.997073: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.005351: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1506
+          <idle>-0       [003] dNh3.    48.005361: drm_vblank_event: crtc=0, seq=1506, time=48005324900, high-prec=true
+        modetest-1023    [002] .....    48.005406: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.013680: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1507
+          <idle>-0       [003] dNh3.    48.013691: drm_vblank_event: crtc=0, seq=1507, time=48013654883, high-prec=true
+        modetest-1023    [002] .....    48.013710: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.022024: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1508
+          <idle>-0       [003] dNh3.    48.022037: drm_vblank_event: crtc=0, seq=1508, time=48021984866, high-prec=true
+        modetest-1023    [002] .....    48.022073: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.030365: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1509
+          <idle>-0       [003] dNh3.    48.030379: drm_vblank_event: crtc=0, seq=1509, time=48030314849, high-prec=true
+        modetest-1023    [002] .....    48.030439: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.038673: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1510
+          <idle>-0       [003] dNh3.    48.038684: drm_vblank_event: crtc=0, seq=1510, time=48038644832, high-prec=true
+        modetest-1023    [002] .....    48.038748: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.047003: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1511
+          <idle>-0       [003] dNh3.    48.047014: drm_vblank_event: crtc=0, seq=1511, time=48046974815, high-prec=true
+        modetest-1023    [002] .....    48.047094: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.055333: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1512
+          <idle>-0       [003] dNh3.    48.055343: drm_vblank_event: crtc=0, seq=1512, time=48055304798, high-prec=true
+        modetest-1023    [002] .....    48.055401: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.063663: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1513
+          <idle>-0       [003] dNh3.    48.063673: drm_vblank_event: crtc=0, seq=1513, time=48063634781, high-prec=true
+        modetest-1023    [002] .....    48.063736: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.072008: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1514
+          <idle>-0       [003] dNh3.    48.072021: drm_vblank_event: crtc=0, seq=1514, time=48071964764, high-prec=true
+        modetest-1023    [002] .....    48.072064: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.080323: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1515
+          <idle>-0       [003] dNh3.    48.080336: drm_vblank_event: crtc=0, seq=1515, time=48080294747, high-prec=true
+        modetest-1023    [002] .....    48.080371: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.088652: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1516
+          <idle>-0       [003] dNh3.    48.088662: drm_vblank_event: crtc=0, seq=1516, time=48088624730, high-prec=true
+        modetest-1023    [002] .....    48.088705: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.096981: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1517
+          <idle>-0       [003] dNh3.    48.096993: drm_vblank_event: crtc=0, seq=1517, time=48096954713, high-prec=true
+        modetest-1023    [002] .....    48.097028: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.105326: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1518
+          <idle>-0       [003] dNh3.    48.105339: drm_vblank_event: crtc=0, seq=1518, time=48105284696, high-prec=true
+        modetest-1023    [002] .....    48.105376: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.113641: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1519
+          <idle>-0       [003] dNh3.    48.113651: drm_vblank_event: crtc=0, seq=1519, time=48113614679, high-prec=true
+        modetest-1023    [002] .....    48.113716: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.121970: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1520
+          <idle>-0       [003] dNh3.    48.121981: drm_vblank_event: crtc=0, seq=1520, time=48121944662, high-prec=true
+        modetest-1023    [002] .....    48.122035: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.130315: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1521
+          <idle>-0       [003] dNh3.    48.130328: drm_vblank_event: crtc=0, seq=1521, time=48130274645, high-prec=true
+        modetest-1023    [002] .....    48.130365: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.138631: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1522
+          <idle>-0       [003] dNh3.    48.138641: drm_vblank_event: crtc=0, seq=1522, time=48138604628, high-prec=true
+        modetest-1023    [002] .....    48.138703: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.146960: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1523
+          <idle>-0       [003] dNh3.    48.146970: drm_vblank_event: crtc=0, seq=1523, time=48146934611, high-prec=true
+        modetest-1023    [002] .....    48.147013: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.155290: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1524
+          <idle>-0       [003] dNh3.    48.155300: drm_vblank_event: crtc=0, seq=1524, time=48155264594, high-prec=true
+        modetest-1023    [002] .....    48.155344: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.163623: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1525
+          <idle>-0       [003] dNh3.    48.163633: drm_vblank_event: crtc=0, seq=1525, time=48163594577, high-prec=true
+        modetest-1023    [002] .....    48.163685: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.171963: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1526
+          <idle>-0       [003] dNh3.    48.171976: drm_vblank_event: crtc=0, seq=1526, time=48171924560, high-prec=true
+        modetest-1023    [002] .....    48.172042: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.180283: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1527
+          <idle>-0       [003] dNh3.    48.180295: drm_vblank_event: crtc=0, seq=1527, time=48180254543, high-prec=true
+        modetest-1023    [002] .....    48.180331: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.188611: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1528
+          <idle>-0       [003] dNh3.    48.188621: drm_vblank_event: crtc=0, seq=1528, time=48188584526, high-prec=true
+        modetest-1023    [002] .....    48.188683: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.196941: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1529
+          <idle>-0       [003] dNh3.    48.196952: drm_vblank_event: crtc=0, seq=1529, time=48196914509, high-prec=true
+        modetest-1023    [002] .....    48.197013: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.205257: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1530
+          <idle>-0       [003] dNh3.    48.205268: drm_vblank_event: crtc=0, seq=1530, time=48205244492, high-prec=true
+        modetest-1023    [002] .....    48.205305: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.213600: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1531
+          <idle>-0       [003] dNh3.    48.213610: drm_vblank_event: crtc=0, seq=1531, time=48213574475, high-prec=true
+        modetest-1023    [002] .....    48.213652: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.221931: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1532
+          <idle>-0       [003] dNh3.    48.221944: drm_vblank_event: crtc=0, seq=1532, time=48221904458, high-prec=true
+        modetest-1023    [002] .....    48.221981: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.230261: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1533
+          <idle>-0       [003] dNh3.    48.230271: drm_vblank_event: crtc=0, seq=1533, time=48230234441, high-prec=true
+        modetest-1023    [002] .....    48.230312: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.238591: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1534
+          <idle>-0       [003] dNh3.    48.238601: drm_vblank_event: crtc=0, seq=1534, time=48238564424, high-prec=true
+        modetest-1023    [002] .....    48.238653: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.246920: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1535
+          <idle>-0       [003] dNh3.    48.246930: drm_vblank_event: crtc=0, seq=1535, time=48246894407, high-prec=true
+        modetest-1023    [002] .....    48.246968: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.255263: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1536
+          <idle>-0       [003] dNh3.    48.255276: drm_vblank_event: crtc=0, seq=1536, time=48255224390, high-prec=true
+        modetest-1023    [002] .....    48.255314: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.263580: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1537
+          <idle>-0       [003] dNh3.    48.263590: drm_vblank_event: crtc=0, seq=1537, time=48263554373, high-prec=true
+        modetest-1023    [002] .....    48.263630: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.271910: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1538
+          <idle>-0       [003] dNh3.    48.271919: drm_vblank_event: crtc=0, seq=1538, time=48271884356, high-prec=true
+        modetest-1023    [002] .....    48.271950: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.280241: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1539
+          <idle>-0       [003] dNh3.    48.280253: drm_vblank_event: crtc=0, seq=1539, time=48280214339, high-prec=true
+        modetest-1023    [002] .....    48.280298: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.288573: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1540
+          <idle>-0       [003] dNh3.    48.288586: drm_vblank_event: crtc=0, seq=1540, time=48288544322, high-prec=true
+        modetest-1023    [002] .....    48.288623: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.296902: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1541
+          <idle>-0       [003] dNh3.    48.296914: drm_vblank_event: crtc=0, seq=1541, time=48296874305, high-prec=true
+        modetest-1023    [002] .....    48.296951: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.305231: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1542
+          <idle>-0       [003] dNh3.    48.305241: drm_vblank_event: crtc=0, seq=1542, time=48305204288, high-prec=true
+        modetest-1023    [002] .....    48.305296: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.313573: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1543
+          <idle>-0       [003] dNh3.    48.313585: drm_vblank_event: crtc=0, seq=1543, time=48313534271, high-prec=true
+        modetest-1023    [002] .....    48.313622: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.321876: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1544
+          <idle>-0       [003] dNh3.    48.321886: drm_vblank_event: crtc=0, seq=1544, time=48321864254, high-prec=true
+        modetest-1023    [002] .....    48.321923: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.330221: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1545
+          <idle>-0       [003] dNh3.    48.330231: drm_vblank_event: crtc=0, seq=1545, time=48330194237, high-prec=true
+        modetest-1023    [002] .....    48.330272: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.338536: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1546
+          <idle>-0       [003] dNh3.    48.338545: drm_vblank_event: crtc=0, seq=1546, time=48338524220, high-prec=true
+        modetest-1023    [002] .....    48.338588: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.346881: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1547
+          <idle>-0       [003] dNh3.    48.346891: drm_vblank_event: crtc=0, seq=1547, time=48346854203, high-prec=true
+        modetest-1023    [002] .....    48.346951: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.355213: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1548
+          <idle>-0       [003] dNh3.    48.355223: drm_vblank_event: crtc=0, seq=1548, time=48355184186, high-prec=true
+        modetest-1023    [002] .....    48.355283: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.363543: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1549
+          <idle>-0       [003] dNh3.    48.363553: drm_vblank_event: crtc=0, seq=1549, time=48363514169, high-prec=true
+        modetest-1023    [002] .....    48.363617: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.371873: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1550
+          <idle>-0       [003] dNh3.    48.371883: drm_vblank_event: crtc=0, seq=1550, time=48371844152, high-prec=true
+        modetest-1023    [002] .....    48.371939: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.380202: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1551
+          <idle>-0       [003] dNh3.    48.380214: drm_vblank_event: crtc=0, seq=1551, time=48380174135, high-prec=true
+        modetest-1023    [002] .....    48.380251: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.388531: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1552
+          <idle>-0       [003] dNh3.    48.388542: drm_vblank_event: crtc=0, seq=1552, time=48388504118, high-prec=true
+        modetest-1023    [002] .....    48.388583: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.396861: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1553
+          <idle>-0       [003] dNh3.    48.396873: drm_vblank_event: crtc=0, seq=1553, time=48396834101, high-prec=true
+        modetest-1023    [002] .....    48.396908: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.405201: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1554
+          <idle>-0       [003] dNh3.    48.405212: drm_vblank_event: crtc=0, seq=1554, time=48405164084, high-prec=true
+        modetest-1023    [002] .....    48.405249: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.413521: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1555
+          <idle>-0       [003] dNh3.    48.413532: drm_vblank_event: crtc=0, seq=1555, time=48413494067, high-prec=true
+        modetest-1023    [002] .....    48.413593: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.421851: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1556
+          <idle>-0       [003] dNh3.    48.421863: drm_vblank_event: crtc=0, seq=1556, time=48421824050, high-prec=true
+        modetest-1023    [002] .....    48.421899: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.430181: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1557
+          <idle>-0       [003] dNh3.    48.430191: drm_vblank_event: crtc=0, seq=1557, time=48430154033, high-prec=true
+        modetest-1023    [002] .....    48.430256: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.438513: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1558
+          <idle>-0       [003] dNh3.    48.438526: drm_vblank_event: crtc=0, seq=1558, time=48438484016, high-prec=true
+        modetest-1023    [002] .....    48.438562: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.446842: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1559
+          <idle>-0       [003] dNh3.    48.446852: drm_vblank_event: crtc=0, seq=1559, time=48446813999, high-prec=true
+        modetest-1023    [002] .....    48.446916: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.455171: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1560
+          <idle>-0       [003] dNh3.    48.455181: drm_vblank_event: crtc=0, seq=1560, time=48455143982, high-prec=true
+        modetest-1023    [002] .....    48.455224: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.463501: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1561
+          <idle>-0       [003] dNh3.    48.463513: drm_vblank_event: crtc=0, seq=1561, time=48463473965, high-prec=true
+        modetest-1023    [002] .....    48.463550: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.471830: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1562
+          <idle>-0       [003] dNh3.    48.471841: drm_vblank_event: crtc=0, seq=1562, time=48471803948, high-prec=true
+        modetest-1023    [002] .....    48.471878: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.480161: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1563
+          <idle>-0       [003] dNh3.    48.480171: drm_vblank_event: crtc=0, seq=1563, time=48480133931, high-prec=true
+        modetest-1023    [002] .....    48.480232: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.488487: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1564
+          <idle>-0       [003] dNh3.    48.488499: drm_vblank_event: crtc=0, seq=1564, time=48488463914, high-prec=true
+        modetest-1023    [002] .....    48.488537: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.496806: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1565
+          <idle>-0       [003] dNh3.    48.496815: drm_vblank_event: crtc=0, seq=1565, time=48496793897, high-prec=true
+        modetest-1023    [002] .....    48.496857: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.505136: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1566
+          <idle>-0       [003] dNh3.    48.505146: drm_vblank_event: crtc=0, seq=1566, time=48505123880, high-prec=true
+        modetest-1023    [002] .....    48.505207: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.513466: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1567
+          <idle>-0       [003] dNh3.    48.513474: drm_vblank_event: crtc=0, seq=1567, time=48513453863, high-prec=true
+        modetest-1023    [002] .....    48.513517: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.521810: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1568
+          <idle>-0       [003] dNh3.    48.521820: drm_vblank_event: crtc=0, seq=1568, time=48521783846, high-prec=true
+        modetest-1023    [002] .....    48.521863: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.530173: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1569
+          <idle>-0       [003] dNh3.    48.530187: drm_vblank_event: crtc=0, seq=1569, time=48530113829, high-prec=true
+        modetest-1023    [002] .....    48.530222: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.538472: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1570
+          <idle>-0       [003] dNh3.    48.538482: drm_vblank_event: crtc=0, seq=1570, time=48538443812, high-prec=true
+        modetest-1023    [002] .....    48.538524: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.546802: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1571
+          <idle>-0       [003] dNh3.    48.546812: drm_vblank_event: crtc=0, seq=1571, time=48546773795, high-prec=true
+        modetest-1023    [002] .....    48.546848: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.555133: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1572
+          <idle>-0       [003] dNh3.    48.555144: drm_vblank_event: crtc=0, seq=1572, time=48555103778, high-prec=true
+        modetest-1023    [002] .....    48.555189: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.563462: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1573
+          <idle>-0       [003] dNh3.    48.563474: drm_vblank_event: crtc=0, seq=1573, time=48563433761, high-prec=true
+        modetest-1023    [002] .....    48.563513: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.571790: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1574
+          <idle>-0       [003] dNh3.    48.571800: drm_vblank_event: crtc=0, seq=1574, time=48571763744, high-prec=true
+        modetest-1023    [002] .....    48.571839: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.580128: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1575
+          <idle>-0       [003] dNh3.    48.580140: drm_vblank_event: crtc=0, seq=1575, time=48580093727, high-prec=true
+        modetest-1023    [002] .....    48.580182: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.588459: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1576
+          <idle>-0       [003] dNh3.    48.588470: drm_vblank_event: crtc=0, seq=1576, time=48588423710, high-prec=true
+        modetest-1023    [002] .....    48.588511: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.596793: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1577
+          <idle>-0       [003] dNh3.    48.596807: drm_vblank_event: crtc=0, seq=1577, time=48596753693, high-prec=true
+        modetest-1023    [002] .....    48.596841: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.605107: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1578
+          <idle>-0       [003] dNh3.    48.605119: drm_vblank_event: crtc=0, seq=1578, time=48605083676, high-prec=true
+        modetest-1023    [002] .....    48.605153: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.613440: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1579
+          <idle>-0       [003] dNh3.    48.613450: drm_vblank_event: crtc=0, seq=1579, time=48613413659, high-prec=true
+        modetest-1023    [002] .....    48.613501: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.621770: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1580
+          <idle>-0       [003] dNh3.    48.621780: drm_vblank_event: crtc=0, seq=1580, time=48621743642, high-prec=true
+        modetest-1023    [002] .....    48.621821: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.630100: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1581
+          <idle>-0       [003] dNh3.    48.630110: drm_vblank_event: crtc=0, seq=1581, time=48630073625, high-prec=true
+        modetest-1023    [002] .....    48.630151: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.638431: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1582
+          <idle>-0       [003] dNh3.    48.638441: drm_vblank_event: crtc=0, seq=1582, time=48638403608, high-prec=true
+        modetest-1023    [002] .....    48.638502: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.646760: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1583
+          <idle>-0       [003] dNh3.    48.646770: drm_vblank_event: crtc=0, seq=1583, time=48646733591, high-prec=true
+        modetest-1023    [002] .....    48.646813: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.655108: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1584
+          <idle>-0       [003] dNh3.    48.655120: drm_vblank_event: crtc=0, seq=1584, time=48655063574, high-prec=true
+        modetest-1023    [002] .....    48.655175: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.663420: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1585
+          <idle>-0       [003] dNh3.    48.663430: drm_vblank_event: crtc=0, seq=1585, time=48663393557, high-prec=true
+        modetest-1023    [002] .....    48.663488: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.671753: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1586
+          <idle>-0       [003] dNh3.    48.671764: drm_vblank_event: crtc=0, seq=1586, time=48671723540, high-prec=true
+        modetest-1023    [002] .....    48.671801: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.680091: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1587
+          <idle>-0       [003] dNh3.    48.680103: drm_vblank_event: crtc=0, seq=1587, time=48680053523, high-prec=true
+        modetest-1023    [002] .....    48.680138: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.688539: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1588
+          <idle>-0       [003] dNh3.    48.688552: drm_vblank_event: crtc=0, seq=1588, time=48688383506, high-prec=true
+        modetest-1023    [002] .....    48.688588: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.696728: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1589
+          <idle>-0       [003] dNh3.    48.696740: drm_vblank_event: crtc=0, seq=1589, time=48696713489, high-prec=true
+        modetest-1023    [002] .....    48.696794: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.705070: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1590
+          <idle>-0       [003] dNh3.    48.705080: drm_vblank_event: crtc=0, seq=1590, time=48705043472, high-prec=true
+        modetest-1023    [002] .....    48.705132: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.713400: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1591
+          <idle>-0       [003] dNh3.    48.713410: drm_vblank_event: crtc=0, seq=1591, time=48713373455, high-prec=true
+        modetest-1023    [002] .....    48.713454: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.721731: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1592
+          <idle>-0       [003] dNh3.    48.721744: drm_vblank_event: crtc=0, seq=1592, time=48721703438, high-prec=true
+        modetest-1023    [002] .....    48.721781: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.730059: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1593
+          <idle>-0       [003] dNh3.    48.730069: drm_vblank_event: crtc=0, seq=1593, time=48730033421, high-prec=true
+        modetest-1023    [002] .....    48.730119: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.738390: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1594
+          <idle>-0       [003] dNh3.    48.738400: drm_vblank_event: crtc=0, seq=1594, time=48738363404, high-prec=true
+        modetest-1023    [002] .....    48.738451: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.746720: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1595
+          <idle>-0       [003] dNh3.    48.746730: drm_vblank_event: crtc=0, seq=1595, time=48746693387, high-prec=true
+        modetest-1023    [002] .....    48.746786: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.755051: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1596
+          <idle>-0       [003] dNh3.    48.755079: drm_vblank_event: crtc=0, seq=1596, time=48755023370, high-prec=true
+        modetest-1023    [002] .....    48.755114: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.763381: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1597
+          <idle>-0       [003] dNh3.    48.763392: drm_vblank_event: crtc=0, seq=1597, time=48763353353, high-prec=true
+        modetest-1023    [002] .....    48.763430: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.771723: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1598
+          <idle>-0       [003] dNh3.    48.771735: drm_vblank_event: crtc=0, seq=1598, time=48771683336, high-prec=true
+        modetest-1023    [002] .....    48.771782: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.780048: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1599
+          <idle>-0       [003] dNh3.    48.780059: drm_vblank_event: crtc=0, seq=1599, time=48780013319, high-prec=true
+        modetest-1023    [002] .....    48.780116: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.788372: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1600
+          <idle>-0       [003] dNh3.    48.788386: drm_vblank_event: crtc=0, seq=1600, time=48788343302, high-prec=true
+        modetest-1023    [002] .....    48.788438: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.796685: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1601
+          <idle>-0       [003] dNh3.    48.796694: drm_vblank_event: crtc=0, seq=1601, time=48796673285, high-prec=true
+        modetest-1023    [002] .....    48.796731: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.805031: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1602
+          <idle>-0       [003] dNh3.    48.805044: drm_vblank_event: crtc=0, seq=1602, time=48805003268, high-prec=true
+        modetest-1023    [002] .....    48.805081: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.813352: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1603
+          <idle>-0       [003] dNh3.    48.813364: drm_vblank_event: crtc=0, seq=1603, time=48813333251, high-prec=true
+        modetest-1023    [002] .....    48.813401: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.821676: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1604
+          <idle>-0       [003] dNh3.    48.821686: drm_vblank_event: crtc=0, seq=1604, time=48821663234, high-prec=true
+        modetest-1023    [002] .....    48.821729: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.830046: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1605
+          <idle>-0       [003] dNh3.    48.830058: drm_vblank_event: crtc=0, seq=1605, time=48829993217, high-prec=true
+        modetest-1023    [002] .....    48.830115: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.838335: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1606
+          <idle>-0       [003] dNh3.    48.838344: drm_vblank_event: crtc=0, seq=1606, time=48838323200, high-prec=true
+        modetest-1023    [002] .....    48.838381: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.846666: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1607
+          <idle>-0       [003] dNh3.    48.846674: drm_vblank_event: crtc=0, seq=1607, time=48846653183, high-prec=true
+        modetest-1023    [002] .....    48.846718: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.854995: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1608
+          <idle>-0       [003] dNh3.    48.855003: drm_vblank_event: crtc=0, seq=1608, time=48854983166, high-prec=true
+        modetest-1023    [002] .....    48.855046: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.863325: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1609
+          <idle>-0       [003] dNh3.    48.863333: drm_vblank_event: crtc=0, seq=1609, time=48863313149, high-prec=true
+        modetest-1023    [002] .....    48.863390: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.871659: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1610
+          <idle>-0       [003] dNh3.    48.871669: drm_vblank_event: crtc=0, seq=1610, time=48871643132, high-prec=true
+        modetest-1023    [002] .....    48.871716: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.880012: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1611
+          <idle>-0       [003] dNh3.    48.880025: drm_vblank_event: crtc=0, seq=1611, time=48879973115, high-prec=true
+        modetest-1023    [002] .....    48.880070: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.888326: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1612
+          <idle>-0       [003] dNh3.    48.888337: drm_vblank_event: crtc=0, seq=1612, time=48888303098, high-prec=true
+        modetest-1023    [002] .....    48.888380: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.896651: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1613
+          <idle>-0       [003] dNh3.    48.896662: drm_vblank_event: crtc=0, seq=1613, time=48896633081, high-prec=true
+        modetest-1023    [002] .....    48.896700: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.904989: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1614
+          <idle>-0       [003] dNh3.    48.905000: drm_vblank_event: crtc=0, seq=1614, time=48904963064, high-prec=true
+        modetest-1023    [002] .....    48.905044: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.913305: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1615
+          <idle>-0       [003] dNh3.    48.913315: drm_vblank_event: crtc=0, seq=1615, time=48913293047, high-prec=true
+        modetest-1023    [002] .....    48.913352: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.921650: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1616
+          <idle>-0       [003] dNh3.    48.921660: drm_vblank_event: crtc=0, seq=1616, time=48921623030, high-prec=true
+        modetest-1023    [002] .....    48.921705: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.929989: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1617
+          <idle>-0       [003] dNh3.    48.930001: drm_vblank_event: crtc=0, seq=1617, time=48929953013, high-prec=true
+        modetest-1023    [002] .....    48.930042: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.938305: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1618
+          <idle>-0       [003] dNh3.    48.938314: drm_vblank_event: crtc=0, seq=1618, time=48938282996, high-prec=true
+        modetest-1023    [002] .....    48.938357: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.946640: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1619
+          <idle>-0       [003] dNh3.    48.946650: drm_vblank_event: crtc=0, seq=1619, time=48946612979, high-prec=true
+        modetest-1023    [002] .....    48.946706: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.954970: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1620
+          <idle>-0       [003] dNh3.    48.954980: drm_vblank_event: crtc=0, seq=1620, time=48954942962, high-prec=true
+        modetest-1023    [002] .....    48.955022: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.963299: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1621
+          <idle>-0       [003] dNh3.    48.963309: drm_vblank_event: crtc=0, seq=1621, time=48963272945, high-prec=true
+        modetest-1023    [002] .....    48.963372: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.971630: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1622
+          <idle>-0       [003] dNh3.    48.971640: drm_vblank_event: crtc=0, seq=1622, time=48971602928, high-prec=true
+        modetest-1023    [002] .....    48.971694: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.979961: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1623
+          <idle>-0       [003] dNh3.    48.979971: drm_vblank_event: crtc=0, seq=1623, time=48979932911, high-prec=true
+        modetest-1023    [002] .....    48.980032: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    48.988289: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1624
+          <idle>-0       [003] dNh3.    48.988300: drm_vblank_event: crtc=0, seq=1624, time=48988262894, high-prec=true
+        modetest-1023    [002] .....    48.988348: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    48.996620: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1625
+          <idle>-0       [003] dNh3.    48.996631: drm_vblank_event: crtc=0, seq=1625, time=48996592877, high-prec=true
+        modetest-1023    [002] .....    48.996669: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    49.004936: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1626
+          <idle>-0       [003] dNh3.    49.004946: drm_vblank_event: crtc=0, seq=1626, time=49004922860, high-prec=true
+        modetest-1023    [002] .....    49.004983: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    49.013279: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1627
+          <idle>-0       [003] dNh3.    49.013290: drm_vblank_event: crtc=0, seq=1627, time=49013252843, high-prec=true
+        modetest-1023    [002] .....    49.013325: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    49.021611: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1628
+          <idle>-0       [003] dNh3.    49.021621: drm_vblank_event: crtc=0, seq=1628, time=49021582826, high-prec=true
+        modetest-1023    [002] .....    49.021662: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    49.029949: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1629
+          <idle>-0       [003] dNh3.    49.029961: drm_vblank_event: crtc=0, seq=1629, time=49029912809, high-prec=true
+        modetest-1023    [002] .....    49.030003: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    49.038268: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1630
+          <idle>-0       [003] dNh3.    49.038278: drm_vblank_event: crtc=0, seq=1630, time=49038242792, high-prec=true
+        modetest-1023    [002] .....    49.038314: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    49.046596: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1631
+          <idle>-0       [003] dNh3.    49.046608: drm_vblank_event: crtc=0, seq=1631, time=49046572775, high-prec=true
+        modetest-1023    [002] .....    49.046643: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    49.054914: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1632
+          <idle>-0       [003] dNh3.    49.054923: drm_vblank_event: crtc=0, seq=1632, time=49054902758, high-prec=true
+        modetest-1023    [002] .....    49.054965: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    49.063258: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1633
+          <idle>-0       [003] dNh3.    49.063268: drm_vblank_event: crtc=0, seq=1633, time=49063232741, high-prec=true
+        modetest-1023    [002] .....    49.063311: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    49.071590: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1634
+          <idle>-0       [003] dNh3.    49.071601: drm_vblank_event: crtc=0, seq=1634, time=49071562724, high-prec=true
+        modetest-1023    [002] .....    49.071637: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    49.079919: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1635
+          <idle>-0       [003] dNh3.    49.079930: drm_vblank_event: crtc=0, seq=1635, time=49079892707, high-prec=true
+        modetest-1023    [002] .....    49.079976: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    49.088249: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1636
+          <idle>-0       [003] dNh3.    49.088260: drm_vblank_event: crtc=0, seq=1636, time=49088222690, high-prec=true
+        modetest-1023    [002] .....    49.088305: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    49.096595: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1637
+          <idle>-0       [003] dNh3.    49.096608: drm_vblank_event: crtc=0, seq=1637, time=49096552673, high-prec=true
+        modetest-1023    [002] .....    49.096643: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    49.104910: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1638
+          <idle>-0       [003] dNh3.    49.104920: drm_vblank_event: crtc=0, seq=1638, time=49104882656, high-prec=true
+        modetest-1023    [002] .....    49.104962: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    49.113240: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1639
+          <idle>-0       [003] dNh3.    49.113250: drm_vblank_event: crtc=0, seq=1639, time=49113212639, high-prec=true
+        modetest-1023    [002] .....    49.113291: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+          <idle>-0       [003] d.h3.    49.121587: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1640
+          <idle>-0       [003] dNh3.    49.121601: drm_vblank_event: crtc=0, seq=1640, time=49121542622, high-prec=true
+        modetest-1023    [002] .....    49.121636: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629180
+          <idle>-0       [003] d.h3.    49.129894: drm_vblank_event_delivered: file=000000007f0111f1, crtc=0, seq=1641
+          <idle>-0       [003] dNh3.    49.129906: drm_vblank_event: crtc=0, seq=1641, time=49129872605, high-prec=true
+        modetest-1023    [002] .....    49.129948: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff8bac02467028 framebuffer=0xffff8bac06629000
+ atomos-frametra-1051    [003] .....    49.135412: tracing_mark_write: frametrace stop

@@ -1953,8 +1953,11 @@ check_dependency_direction() {
         # 0126). The desktop's message catalogues, written as MO files and
         # merged into each app's desktop entry, as msgfmt would (decision
         # 0105). The website's pages rendered by the template engine atomos
-        # renders with (decision 0030, §8b). Nothing depends on it.
-        "atomos-xtask: atomos-cli atomos-output atomos-journal atomos-engine atomos-modulekit atomos-modules atomos-oci atomos-cryptography atomos-config atomos-removal atomos-yaml atomos-gettext atomos-jinja"
+        # renders with (decision 0030, §8b). The desktop's fluidity harness,
+        # whose commands `cargo xtask frametrace` gives their grammar, as
+        # every tool of the project lives in the CI folder (decision 0225).
+        # Nothing depends on it.
+        "atomos-xtask: atomos-cli atomos-output atomos-journal atomos-engine atomos-modulekit atomos-modules atomos-oci atomos-cryptography atomos-config atomos-removal atomos-yaml atomos-gettext atomos-jinja atomos-frametrace"
         # Rendering, with no process and no filesystem: the pure half of §15.7.
         # It depends on nothing of this project but the engine it renders
         # with, and the modules that render something pull it in rather than
@@ -2092,6 +2095,12 @@ check_dependency_direction() {
         # kernel's interface, which opens an .editorconfig file without waiting.
         "atomos-text-editor-model:"
         "atomos-text-editor: atomos-text-editor-model atomos-desktop-kit atomos-gettext atomos-journal atomos-syscall atomos-version"
+        # The fluidity harness (decision 0225): on the right-hand side of
+        # atomos-xtask's line alone, whose `frametrace` task runs it, so that
+        # no crate of a build depends on it -- the desktop's QEMU suites
+        # judge their traces with it -- and saying what it judged as every
+        # tool does.
+        "atomos-frametrace: atomos-output"
     )
     # The edges as Cargo reads them (D6): a dependency renamed with
     # `package =`, one under [target.'cfg(...)'.dependencies], one inherited

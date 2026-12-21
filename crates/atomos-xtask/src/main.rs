@@ -4,13 +4,15 @@
 //! as the alias in `.cargo/config.toml` says, so that no script of another
 //! language and no tool beyond the toolchain is needed for them.
 //!
-//! Three tasks: the atomos Manual (decision 0070), built from `manual/` and
+//! The tasks: the atomos Manual (decision 0070), built from `manual/` and
 //! checked, its command reference rendered from the command line's own
 //! grammar; the atomos Desktop as a release lays it beside `atomos` (M12.1):
 //! its programs with their desktop entries, catalogues, icons and schemas;
 //! the website, built from `site/` with the manual (roadmap M14.47); and
 //! the Debian programs the oracle tests ask, pinned and laid out (decision
-//! 0077). Nothing here is shipped, and nothing here runs another program
+//! 0077); and the fluidity harness of the desktop (decision 0225), which
+//! records the kernel's trace of the display in a guest and judges it on
+//! the host. Nothing here is shipped, and nothing here runs another program
 //! (§3): the manual is built by mdBook as a library, the desktop's entries
 //! and catalogues by `atomos-gettext`, the website's pages by
 //! `atomos-jinja`, and the packages are fetched, checked and unpacked by
@@ -23,6 +25,7 @@
 #![warn(missing_docs)]
 
 mod desktop;
+mod frametrace;
 mod manual;
 mod oracles;
 mod site;
@@ -50,6 +53,21 @@ struct Tasks {
 /// The tasks.
 #[derive(Debug, Subcommand)]
 enum Task {
+    /// The tasks on the workspace, run where cargo built this program.
+    #[command(flatten)]
+    Workspace(WorkspaceTask),
+    /// The fluidity harness of the atomos Desktop: the kernel's trace of
+    /// the display recorded in a guest, and judged.
+    Frametrace {
+        /// What to do.
+        #[command(subcommand)]
+        what: frametrace::FrametraceTask,
+    },
+}
+
+/// The tasks on the workspace.
+#[derive(Debug, Subcommand)]
+enum WorkspaceTask {
     /// The atomos Manual, in `manual/`.
     Manual {
         /// What to do with it.
@@ -209,6 +227,12 @@ fn main() -> ExitCode {
     let tasks = Tasks::parse();
     let output = Output::new(tasks.verbose);
     output.listen();
+    // The harness runs where a recording is made, in a guest, without a
+    // target directory or the registry, and ends with its own status.
+    let task = match tasks.task {
+        Task::Frametrace { what } => return frametrace::ran(what, &output),
+        Task::Workspace(task) => task,
+    };
     let fetcher = atomos_oci::fetch::Fetcher::default();
     let download = |url: &str, most: u64| {
         fetcher
@@ -218,7 +242,7 @@ fn main() -> ExitCode {
     match located().map_err(Error::from).and_then(|target| {
         let registry = atomos_modules::registry().map_err(oracles::Error::Registry)?;
         run(
-            &tasks.task,
+            &task,
             (&plain(Path::new(manual::SOURCE)), &target),
             &output,
             (&registry, &download),
@@ -296,13 +320,13 @@ fn target_of(program: &Path, stated: Option<&Path>) -> Result<PathBuf, manual::E
 /// archive the modules of `registry` describe, and what it fetches fetched
 /// with `download`.
 fn run(
-    task: &Task,
+    task: &WorkspaceTask,
     (source, target): (&Path, &Path),
     output: &Output,
     (registry, download): (&Registry, oracles::Download<'_>),
 ) -> Result<(), Error> {
     match task {
-        Task::Manual { what } => match what {
+        WorkspaceTask::Manual { what } => match what {
             ManualTask::Build { into } => manual::build(
                 source,
                 &into.clone().unwrap_or_else(|| target.join(MANUAL)),
@@ -316,7 +340,7 @@ fn run(
             ManualTask::Links { directory } => manual::links(directory, output),
         }
         .map_err(Error::from),
-        Task::Desktop { what } => match what {
+        WorkspaceTask::Desktop { what } => match what {
             DesktopTask::Build { into } => desktop::build(
                 &plain(&source.join("..")),
                 &target.join("release"),
@@ -328,7 +352,7 @@ fn run(
             )
             .map_err(Error::from),
         },
-        Task::Site { what } => {
+        WorkspaceTask::Site { what } => {
             let workspace = plain(&source.join(".."));
             match what {
                 SiteTask::Build {
@@ -361,7 +385,7 @@ fn run(
             }
             .map_err(Error::from)
         }
-        Task::Oracles { what } => {
+        WorkspaceTask::Oracles { what } => {
             let workspace = plain(&source.join(".."));
             match what {
                 OraclesTask::Pin => {
@@ -410,7 +434,9 @@ mod tests {
 
     use atomos_output::Output;
 
-    use super::{Error, LOCK, ManualTask, OraclesTask, SiteTask, Task, plain, run, target_of};
+    use super::{
+        Error, LOCK, ManualTask, OraclesTask, SiteTask, WorkspaceTask, plain, run, target_of,
+    };
     use crate::{desktop, manual, oracles, site};
 
     /// What a task fetches where it is to fetch nothing.
@@ -428,7 +454,7 @@ mod tests {
         let source = plain(Path::new(manual::SOURCE));
         let output = Output::new(false);
         let registry = oracles::tests::registry(false);
-        let task = |into| Task::Desktop {
+        let task = |into| WorkspaceTask::Desktop {
             what: super::DesktopTask::Build { into },
         };
         run(
@@ -480,7 +506,7 @@ mod tests {
         let source = plain(Path::new(manual::SOURCE));
         let output = Output::new(false);
         let registry = oracles::tests::registry(false);
-        let task = |what| Task::Manual { what };
+        let task = |what| WorkspaceTask::Manual { what };
         manual::rendered_for(&source, &target.path().join("manual/diagrams"));
         run(
             &task(ManualTask::Build { into: None }),
@@ -581,7 +607,7 @@ mod tests {
         let site = |into: Option<PathBuf>, release: Option<PathBuf>| {
             let published = release.is_some();
             run(
-                &Task::Site {
+                &WorkspaceTask::Site {
                     what: SiteTask::Build {
                         into,
                         manual: None,
@@ -606,7 +632,7 @@ mod tests {
             atomos_journal::said(&unbuilt)
         );
         run(
-            &Task::Manual {
+            &WorkspaceTask::Manual {
                 what: ManualTask::Build { into: None },
             },
             (&source, target.path()),
@@ -641,7 +667,7 @@ mod tests {
         // The pages built followed, as the manual's are: no link of the site
         // leads nowhere, and nothing is loaded from another site.
         run(
-            &Task::Manual {
+            &WorkspaceTask::Manual {
                 what: ManualTask::Links {
                     directory: built.clone(),
                 },
@@ -678,7 +704,7 @@ mod tests {
         let workspace = site::tests::workspace();
         let target = tempfile::tempdir().expect("a directory of the test's own");
         run(
-            &Task::Site {
+            &WorkspaceTask::Site {
                 what: SiteTask::Pin,
             },
             (&workspace.path().join("manual"), target.path()),
@@ -702,7 +728,7 @@ mod tests {
         let source = workspace.path().join("manual");
         let target = oracles::tests::directory();
         let output = Output::new(false);
-        let task = |what| Task::Oracles { what };
+        let task = |what| WorkspaceTask::Oracles { what };
         let places = (source.as_path(), target.path());
         let installing = oracles::tests::registry(true);
         let archive = oracles::tests::archive;
@@ -732,7 +758,7 @@ mod tests {
         ));
 
         // By default, the workspace's list into the target directory.
-        let lay = |lock, into| Task::Oracles {
+        let lay = |lock, into| WorkspaceTask::Oracles {
             what: OraclesTask::Lay { lock, into },
         };
         run(&lay(None, None), places, &output, (&installing, &archive)).expect("laid out");

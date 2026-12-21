@@ -1,0 +1,558 @@
+# tracer: nop
+#
+# entries-in-buffer/entries-written: 546/546   #P:4
+#
+#                                _-----=> irqs-off/BH-disabled
+#                               / _----=> need-resched
+#                              | / _---=> hardirq/softirq
+#                              || / _--=> preempt-depth
+#                              ||| / _-=> migrate-disable
+#                              |||| /     delay
+#           TASK-PID     CPU#  |||||  TIMESTAMP  FUNCTION
+#              | |         |   |||||     |         |
+            bash-2339    [003] .....   128.181263: tracing_mark_write: frametrace start
+            bash-2339    [003] .....   128.181318: tracing_mark_write: frametrace trigger steady
+           sleep-2376    [002] d.h2.   128.184820: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5813
+           sleep-2376    [002] dNh2.   128.184827: drm_vblank_event: crtc=0, seq=5813, time=128184806422, high-prec=true
+        modetest-2369    [002] .....   128.185309: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   128.201483: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5814
+   stress-ng-cpu-2365    [002] dNh2.   128.201492: drm_vblank_event: crtc=0, seq=5814, time=128201472022, high-prec=true
+        modetest-2369    [002] .....   128.201568: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   128.218150: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5815
+   stress-ng-cpu-2365    [002] dNh2.   128.218157: drm_vblank_event: crtc=0, seq=5815, time=128218137622, high-prec=true
+        modetest-2369    [002] .....   128.218227: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   128.234815: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5816
+   stress-ng-cpu-2365    [002] dNh2.   128.234826: drm_vblank_event: crtc=0, seq=5816, time=128234803222, high-prec=true
+        modetest-2369    [002] .....   128.234900: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   128.251480: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5817
+   stress-ng-cpu-2365    [002] dNh2.   128.251485: drm_vblank_event: crtc=0, seq=5817, time=128251468822, high-prec=true
+        modetest-2369    [002] .....   128.251547: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   128.268144: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5818
+   stress-ng-cpu-2365    [002] dNh2.   128.268151: drm_vblank_event: crtc=0, seq=5818, time=128268134422, high-prec=true
+        modetest-2369    [002] .....   128.268212: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   128.284810: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5819
+   stress-ng-cpu-2365    [002] dNh2.   128.284815: drm_vblank_event: crtc=0, seq=5819, time=128284800022, high-prec=true
+        modetest-2369    [002] .....   128.284884: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   128.301476: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5820
+   stress-ng-cpu-2365    [002] dNh2.   128.301480: drm_vblank_event: crtc=0, seq=5820, time=128301465622, high-prec=true
+        modetest-2369    [002] .....   128.301537: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   128.318140: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5821
+   stress-ng-cpu-2365    [002] dNh2.   128.318146: drm_vblank_event: crtc=0, seq=5821, time=128318131222, high-prec=true
+        modetest-2369    [002] .....   128.318203: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   128.334805: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5822
+   stress-ng-cpu-2365    [002] dNh2.   128.334809: drm_vblank_event: crtc=0, seq=5822, time=128334796822, high-prec=true
+        modetest-2369    [002] .....   128.334866: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   128.351472: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5823
+   stress-ng-cpu-2365    [002] dNh2.   128.351476: drm_vblank_event: crtc=0, seq=5823, time=128351462422, high-prec=true
+        modetest-2369    [002] .....   128.351530: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   128.368137: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5824
+   stress-ng-cpu-2365    [002] dNh2.   128.368140: drm_vblank_event: crtc=0, seq=5824, time=128368128022, high-prec=true
+        modetest-2369    [002] .....   128.368193: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   128.384802: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5825
+   stress-ng-cpu-2365    [002] dNh2.   128.384806: drm_vblank_event: crtc=0, seq=5825, time=128384793622, high-prec=true
+        modetest-2369    [002] .....   128.384870: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   128.401468: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5826
+   stress-ng-cpu-2365    [002] dNh2.   128.401472: drm_vblank_event: crtc=0, seq=5826, time=128401459222, high-prec=true
+        modetest-2369    [002] .....   128.401527: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   128.418134: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5827
+   stress-ng-cpu-2365    [002] dNh2.   128.418138: drm_vblank_event: crtc=0, seq=5827, time=128418124822, high-prec=true
+        modetest-2369    [002] .....   128.418192: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   128.434799: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5828
+   stress-ng-cpu-2365    [002] dNh2.   128.434803: drm_vblank_event: crtc=0, seq=5828, time=128434790422, high-prec=true
+        modetest-2369    [002] .....   128.434858: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   128.451465: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5829
+   stress-ng-cpu-2365    [002] dNh2.   128.451471: drm_vblank_event: crtc=0, seq=5829, time=128451456022, high-prec=true
+        modetest-2369    [002] .....   128.451526: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   128.468130: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5830
+   stress-ng-cpu-2365    [002] dNh2.   128.468135: drm_vblank_event: crtc=0, seq=5830, time=128468121622, high-prec=true
+        modetest-2369    [002] .....   128.468190: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   128.484796: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5831
+   stress-ng-cpu-2365    [002] dNh2.   128.484800: drm_vblank_event: crtc=0, seq=5831, time=128484787222, high-prec=true
+        modetest-2369    [002] .....   128.484868: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   128.501462: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5832
+   stress-ng-cpu-2365    [002] dNh2.   128.501466: drm_vblank_event: crtc=0, seq=5832, time=128501452822, high-prec=true
+        modetest-2369    [002] .....   128.501522: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   128.518127: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5833
+   stress-ng-cpu-2365    [002] dNh2.   128.518131: drm_vblank_event: crtc=0, seq=5833, time=128518118422, high-prec=true
+        modetest-2369    [002] .....   128.518184: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   128.534793: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5834
+   stress-ng-cpu-2365    [002] dNh2.   128.534796: drm_vblank_event: crtc=0, seq=5834, time=128534784022, high-prec=true
+        modetest-2369    [002] .....   128.534849: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   128.551459: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5835
+   stress-ng-cpu-2365    [002] dNh2.   128.551463: drm_vblank_event: crtc=0, seq=5835, time=128551449622, high-prec=true
+        modetest-2369    [002] .....   128.551516: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   128.568124: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5836
+   stress-ng-cpu-2365    [002] dNh2.   128.568128: drm_vblank_event: crtc=0, seq=5836, time=128568115222, high-prec=true
+        modetest-2369    [002] .....   128.568180: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   128.584790: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5837
+   stress-ng-cpu-2365    [002] dNh2.   128.584793: drm_vblank_event: crtc=0, seq=5837, time=128584780822, high-prec=true
+        modetest-2369    [002] .....   128.584857: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   128.601456: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5838
+   stress-ng-cpu-2365    [002] dNh2.   128.601460: drm_vblank_event: crtc=0, seq=5838, time=128601446422, high-prec=true
+        modetest-2369    [002] .....   128.601516: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   128.618122: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5839
+   stress-ng-cpu-2365    [002] dNh2.   128.618126: drm_vblank_event: crtc=0, seq=5839, time=128618112022, high-prec=true
+        modetest-2369    [002] .....   128.618180: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   128.634787: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5840
+   stress-ng-cpu-2365    [002] dNh2.   128.634791: drm_vblank_event: crtc=0, seq=5840, time=128634777622, high-prec=true
+        modetest-2369    [002] .....   128.634846: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   128.651453: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5841
+   stress-ng-cpu-2365    [002] dNh2.   128.651458: drm_vblank_event: crtc=0, seq=5841, time=128651443222, high-prec=true
+        modetest-2369    [002] .....   128.651514: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   128.668117: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5842
+   stress-ng-cpu-2365    [002] dNh2.   128.668121: drm_vblank_event: crtc=0, seq=5842, time=128668108822, high-prec=true
+        modetest-2369    [002] .....   128.668174: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   128.684784: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5843
+   stress-ng-cpu-2365    [002] dNh2.   128.684787: drm_vblank_event: crtc=0, seq=5843, time=128684774422, high-prec=true
+        modetest-2369    [002] .....   128.684871: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   128.701449: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5844
+   stress-ng-cpu-2365    [002] dNh2.   128.701452: drm_vblank_event: crtc=0, seq=5844, time=128701440022, high-prec=true
+        modetest-2369    [002] .....   128.701506: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   128.718114: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5845
+   stress-ng-cpu-2365    [002] dNh2.   128.718117: drm_vblank_event: crtc=0, seq=5845, time=128718105622, high-prec=true
+        modetest-2369    [002] .....   128.718167: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   128.734780: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5846
+   stress-ng-cpu-2365    [002] dNh2.   128.734783: drm_vblank_event: crtc=0, seq=5846, time=128734771222, high-prec=true
+        modetest-2369    [002] .....   128.734836: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   128.751452: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5847
+   stress-ng-cpu-2365    [002] dNh2.   128.751461: drm_vblank_event: crtc=0, seq=5847, time=128751436822, high-prec=true
+        modetest-2369    [002] .....   128.751540: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   128.768115: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5848
+   stress-ng-cpu-2365    [002] dNh2.   128.768124: drm_vblank_event: crtc=0, seq=5848, time=128768102422, high-prec=true
+        modetest-2369    [002] .....   128.768207: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   128.784780: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5849
+   stress-ng-cpu-2365    [002] dNh2.   128.784792: drm_vblank_event: crtc=0, seq=5849, time=128784768022, high-prec=true
+        modetest-2369    [002] .....   128.784893: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   128.801447: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5850
+   stress-ng-cpu-2365    [002] dNh2.   128.801460: drm_vblank_event: crtc=0, seq=5850, time=128801433622, high-prec=true
+        modetest-2369    [002] .....   128.801556: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   128.818110: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5851
+   stress-ng-cpu-2365    [002] dNh2.   128.818115: drm_vblank_event: crtc=0, seq=5851, time=128818099222, high-prec=true
+        modetest-2369    [002] .....   128.818177: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   128.834780: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5852
+   stress-ng-cpu-2365    [002] dNh2.   128.834795: drm_vblank_event: crtc=0, seq=5852, time=128834764822, high-prec=true
+        modetest-2369    [002] .....   128.834892: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   128.851446: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5853
+   stress-ng-cpu-2365    [002] dNh2.   128.851458: drm_vblank_event: crtc=0, seq=5853, time=128851430422, high-prec=true
+        modetest-2369    [002] .....   128.851549: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   128.868107: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5854
+   stress-ng-cpu-2365    [002] dNh2.   128.868113: drm_vblank_event: crtc=0, seq=5854, time=128868096022, high-prec=true
+        modetest-2369    [002] .....   128.868178: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   128.884774: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5855
+   stress-ng-cpu-2365    [002] dNh2.   128.884781: drm_vblank_event: crtc=0, seq=5855, time=128884761622, high-prec=true
+        modetest-2369    [002] .....   128.884873: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   128.901437: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5856
+   stress-ng-cpu-2365    [002] dNh2.   128.901443: drm_vblank_event: crtc=0, seq=5856, time=128901427222, high-prec=true
+        modetest-2369    [002] .....   128.901509: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   128.918102: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5857
+   stress-ng-cpu-2365    [002] dNh2.   128.918108: drm_vblank_event: crtc=0, seq=5857, time=128918092822, high-prec=true
+        modetest-2369    [002] .....   128.918167: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   128.934768: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5858
+   stress-ng-cpu-2365    [002] dNh2.   128.934774: drm_vblank_event: crtc=0, seq=5858, time=128934758422, high-prec=true
+        modetest-2369    [002] .....   128.934831: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   128.951433: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5859
+   stress-ng-cpu-2365    [002] dNh2.   128.951438: drm_vblank_event: crtc=0, seq=5859, time=128951424022, high-prec=true
+        modetest-2369    [002] .....   128.951493: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   128.968098: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5860
+   stress-ng-cpu-2365    [002] dNh2.   128.968102: drm_vblank_event: crtc=0, seq=5860, time=128968089622, high-prec=true
+        modetest-2369    [002] .....   128.968155: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   128.984764: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5861
+   stress-ng-cpu-2365    [002] dNh2.   128.984768: drm_vblank_event: crtc=0, seq=5861, time=128984755222, high-prec=true
+        modetest-2369    [002] .....   128.984820: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   129.001429: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5862
+   stress-ng-cpu-2365    [002] dNh2.   129.001433: drm_vblank_event: crtc=0, seq=5862, time=129001420822, high-prec=true
+        modetest-2369    [002] .....   129.001486: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   129.018095: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5863
+   stress-ng-cpu-2365    [002] dNh2.   129.018098: drm_vblank_event: crtc=0, seq=5863, time=129018086422, high-prec=true
+        modetest-2369    [002] .....   129.018151: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   129.034762: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5864
+   stress-ng-cpu-2365    [002] dNh2.   129.034767: drm_vblank_event: crtc=0, seq=5864, time=129034752022, high-prec=true
+        modetest-2369    [002] .....   129.034823: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   129.051429: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5865
+   stress-ng-cpu-2365    [002] dNh2.   129.051433: drm_vblank_event: crtc=0, seq=5865, time=129051417622, high-prec=true
+        modetest-2369    [002] .....   129.051486: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   129.068093: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5866
+   stress-ng-cpu-2365    [002] dNh2.   129.068099: drm_vblank_event: crtc=0, seq=5866, time=129068083222, high-prec=true
+        modetest-2369    [002] .....   129.068162: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   129.084760: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5867
+   stress-ng-cpu-2365    [002] dNh2.   129.084771: drm_vblank_event: crtc=0, seq=5867, time=129084748822, high-prec=true
+        modetest-2369    [002] .....   129.084859: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   129.101423: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5868
+   stress-ng-cpu-2365    [002] dNh2.   129.101428: drm_vblank_event: crtc=0, seq=5868, time=129101414422, high-prec=true
+        modetest-2369    [002] .....   129.101484: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   129.118089: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5869
+   stress-ng-cpu-2365    [002] dNh2.   129.118094: drm_vblank_event: crtc=0, seq=5869, time=129118080022, high-prec=true
+        modetest-2369    [002] .....   129.118148: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   129.134755: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5870
+   stress-ng-cpu-2365    [002] dNh2.   129.134759: drm_vblank_event: crtc=0, seq=5870, time=129134745622, high-prec=true
+        modetest-2369    [002] .....   129.134817: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   129.151424: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5871
+   stress-ng-cpu-2365    [002] dNh2.   129.151436: drm_vblank_event: crtc=0, seq=5871, time=129151411222, high-prec=true
+        modetest-2369    [002] .....   129.151519: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   129.168087: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5872
+   stress-ng-cpu-2365    [002] dNh2.   129.168093: drm_vblank_event: crtc=0, seq=5872, time=129168076822, high-prec=true
+        modetest-2369    [002] .....   129.168162: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   129.184752: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5873
+   stress-ng-cpu-2365    [002] dNh2.   129.184757: drm_vblank_event: crtc=0, seq=5873, time=129184742422, high-prec=true
+        modetest-2369    [002] .....   129.184814: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   129.201417: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5874
+   stress-ng-cpu-2365    [002] dNh2.   129.201421: drm_vblank_event: crtc=0, seq=5874, time=129201408022, high-prec=true
+        modetest-2369    [002] .....   129.201477: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   129.218084: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5875
+   stress-ng-cpu-2365    [002] dNh2.   129.218090: drm_vblank_event: crtc=0, seq=5875, time=129218073622, high-prec=true
+        modetest-2369    [002] .....   129.218191: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   129.234749: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5876
+   stress-ng-cpu-2365    [002] dNh2.   129.234753: drm_vblank_event: crtc=0, seq=5876, time=129234739222, high-prec=true
+        modetest-2369    [002] .....   129.234805: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   129.251414: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5877
+   stress-ng-cpu-2365    [002] dNh2.   129.251418: drm_vblank_event: crtc=0, seq=5877, time=129251404822, high-prec=true
+        modetest-2369    [002] .....   129.251470: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   129.268079: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5878
+   stress-ng-cpu-2365    [002] dNh2.   129.268082: drm_vblank_event: crtc=0, seq=5878, time=129268070422, high-prec=true
+        modetest-2369    [002] .....   129.268132: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   129.284746: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5879
+   stress-ng-cpu-2365    [002] dNh2.   129.284750: drm_vblank_event: crtc=0, seq=5879, time=129284736022, high-prec=true
+        modetest-2369    [002] .....   129.284801: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   129.301411: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5880
+   stress-ng-cpu-2365    [002] dNh2.   129.301414: drm_vblank_event: crtc=0, seq=5880, time=129301401622, high-prec=true
+        modetest-2369    [002] .....   129.301466: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   129.318077: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5881
+   stress-ng-cpu-2365    [002] dNh2.   129.318083: drm_vblank_event: crtc=0, seq=5881, time=129318067222, high-prec=true
+        modetest-2369    [002] .....   129.318139: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   129.334742: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5882
+   stress-ng-cpu-2365    [002] dNh2.   129.334746: drm_vblank_event: crtc=0, seq=5882, time=129334732822, high-prec=true
+        modetest-2369    [002] .....   129.334798: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   129.351408: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5883
+   stress-ng-cpu-2365    [002] dNh2.   129.351412: drm_vblank_event: crtc=0, seq=5883, time=129351398422, high-prec=true
+        modetest-2369    [002] .....   129.351462: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   129.368072: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5884
+   stress-ng-cpu-2365    [002] dNh2.   129.368075: drm_vblank_event: crtc=0, seq=5884, time=129368064022, high-prec=true
+        modetest-2369    [002] .....   129.368125: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   129.384738: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5885
+   stress-ng-cpu-2365    [002] dNh2.   129.384741: drm_vblank_event: crtc=0, seq=5885, time=129384729622, high-prec=true
+        modetest-2369    [002] .....   129.384789: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   129.401404: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5886
+   stress-ng-cpu-2365    [002] dNh2.   129.401408: drm_vblank_event: crtc=0, seq=5886, time=129401395222, high-prec=true
+        modetest-2369    [002] .....   129.401460: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   129.418071: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5887
+   stress-ng-cpu-2365    [002] dNh2.   129.418076: drm_vblank_event: crtc=0, seq=5887, time=129418060822, high-prec=true
+        modetest-2369    [002] .....   129.418136: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   129.434738: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5888
+   stress-ng-cpu-2365    [002] dNh2.   129.434743: drm_vblank_event: crtc=0, seq=5888, time=129434726422, high-prec=true
+        modetest-2369    [002] .....   129.434808: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   129.451405: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5889
+   stress-ng-cpu-2365    [002] dNh2.   129.451410: drm_vblank_event: crtc=0, seq=5889, time=129451392022, high-prec=true
+        modetest-2369    [002] .....   129.451465: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   129.468068: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5890
+   stress-ng-cpu-2365    [002] dNh2.   129.468074: drm_vblank_event: crtc=0, seq=5890, time=129468057622, high-prec=true
+        modetest-2369    [002] .....   129.468139: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   129.484734: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5891
+   stress-ng-cpu-2365    [002] dNh2.   129.484741: drm_vblank_event: crtc=0, seq=5891, time=129484723222, high-prec=true
+        modetest-2369    [002] .....   129.484809: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   129.501401: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5892
+   stress-ng-cpu-2365    [002] dNh2.   129.501413: drm_vblank_event: crtc=0, seq=5892, time=129501388822, high-prec=true
+        modetest-2369    [002] .....   129.501497: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   129.518064: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5893
+   stress-ng-cpu-2365    [002] dNh2.   129.518070: drm_vblank_event: crtc=0, seq=5893, time=129518054422, high-prec=true
+        modetest-2369    [002] .....   129.518130: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   129.534732: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5894
+   stress-ng-cpu-2365    [002] dNh2.   129.534741: drm_vblank_event: crtc=0, seq=5894, time=129534720022, high-prec=true
+        modetest-2369    [002] .....   129.534809: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   129.551399: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5895
+   stress-ng-cpu-2365    [002] dNh2.   129.551410: drm_vblank_event: crtc=0, seq=5895, time=129551385622, high-prec=true
+        modetest-2369    [002] .....   129.551492: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   129.568061: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5896
+   stress-ng-cpu-2365    [002] dNh2.   129.568065: drm_vblank_event: crtc=0, seq=5896, time=129568051222, high-prec=true
+        modetest-2369    [002] .....   129.572030: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   129.584726: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5897
+   stress-ng-cpu-2365    [002] dNh2.   129.584731: drm_vblank_event: crtc=0, seq=5897, time=129584716822, high-prec=true
+        modetest-2369    [002] .....   129.584788: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   129.601393: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5898
+   stress-ng-cpu-2365    [002] dNh2.   129.601401: drm_vblank_event: crtc=0, seq=5898, time=129601382422, high-prec=true
+        modetest-2369    [002] .....   129.601467: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   129.618057: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5899
+   stress-ng-cpu-2365    [002] dNh2.   129.618062: drm_vblank_event: crtc=0, seq=5899, time=129618048022, high-prec=true
+        modetest-2369    [002] .....   129.618118: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   129.634723: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5900
+   stress-ng-cpu-2365    [002] dNh2.   129.634728: drm_vblank_event: crtc=0, seq=5900, time=129634713622, high-prec=true
+        modetest-2369    [002] .....   129.634781: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   129.651389: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5901
+   stress-ng-cpu-2365    [002] dNh2.   129.651394: drm_vblank_event: crtc=0, seq=5901, time=129651379222, high-prec=true
+        modetest-2369    [002] .....   129.651447: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   129.668053: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5902
+   stress-ng-cpu-2365    [002] dNh2.   129.668058: drm_vblank_event: crtc=0, seq=5902, time=129668044822, high-prec=true
+        modetest-2369    [002] .....   129.668110: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   129.684719: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5903
+   stress-ng-cpu-2365    [002] dNh2.   129.684724: drm_vblank_event: crtc=0, seq=5903, time=129684710422, high-prec=true
+        modetest-2369    [002] .....   129.684778: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   129.701387: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5904
+   stress-ng-cpu-2365    [002] dNh2.   129.701396: drm_vblank_event: crtc=0, seq=5904, time=129701376022, high-prec=true
+        modetest-2369    [002] .....   129.701473: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   129.718051: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5905
+   stress-ng-cpu-2365    [002] dNh2.   129.718056: drm_vblank_event: crtc=0, seq=5905, time=129718041622, high-prec=true
+        modetest-2369    [002] .....   129.718117: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   129.734716: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5906
+   stress-ng-cpu-2365    [002] dNh2.   129.734724: drm_vblank_event: crtc=0, seq=5906, time=129734707222, high-prec=true
+        modetest-2369    [002] .....   129.734785: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   129.751383: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5907
+   stress-ng-cpu-2365    [002] dNh2.   129.751389: drm_vblank_event: crtc=0, seq=5907, time=129751372822, high-prec=true
+        modetest-2369    [002] .....   129.751496: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   129.768047: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5908
+   stress-ng-cpu-2365    [002] dNh2.   129.768052: drm_vblank_event: crtc=0, seq=5908, time=129768038422, high-prec=true
+        modetest-2369    [002] .....   129.768109: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   129.784714: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5909
+   stress-ng-cpu-2365    [002] dNh2.   129.784718: drm_vblank_event: crtc=0, seq=5909, time=129784704022, high-prec=true
+        modetest-2369    [002] .....   129.784772: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   129.801379: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5910
+   stress-ng-cpu-2365    [002] dNh2.   129.801384: drm_vblank_event: crtc=0, seq=5910, time=129801369622, high-prec=true
+        modetest-2369    [002] .....   129.801441: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   129.818047: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5911
+   stress-ng-cpu-2365    [002] dNh2.   129.818055: drm_vblank_event: crtc=0, seq=5911, time=129818035222, high-prec=true
+        modetest-2369    [002] .....   129.818129: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   129.834712: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5912
+   stress-ng-cpu-2365    [002] dNh2.   129.834720: drm_vblank_event: crtc=0, seq=5912, time=129834700822, high-prec=true
+        modetest-2369    [002] .....   129.834791: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   129.851377: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5913
+   stress-ng-cpu-2365    [002] dNh2.   129.851383: drm_vblank_event: crtc=0, seq=5913, time=129851366422, high-prec=true
+        modetest-2369    [002] .....   129.851442: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   129.868041: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5914
+   stress-ng-cpu-2365    [002] dNh2.   129.868046: drm_vblank_event: crtc=0, seq=5914, time=129868032022, high-prec=true
+        modetest-2369    [002] .....   129.868103: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   129.884707: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5915
+   stress-ng-cpu-2365    [002] dNh2.   129.884713: drm_vblank_event: crtc=0, seq=5915, time=129884697622, high-prec=true
+        modetest-2369    [002] .....   129.884770: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   129.901372: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5916
+   stress-ng-cpu-2365    [002] dNh2.   129.901376: drm_vblank_event: crtc=0, seq=5916, time=129901363222, high-prec=true
+        modetest-2369    [002] .....   129.901429: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   129.918038: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5917
+   stress-ng-cpu-2365    [002] dNh2.   129.918042: drm_vblank_event: crtc=0, seq=5917, time=129918028822, high-prec=true
+        modetest-2369    [002] .....   129.918094: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   129.934703: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5918
+   stress-ng-cpu-2365    [002] dNh2.   129.934707: drm_vblank_event: crtc=0, seq=5918, time=129934694422, high-prec=true
+        modetest-2369    [002] .....   129.934757: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   129.951370: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5919
+   stress-ng-cpu-2365    [002] dNh2.   129.951373: drm_vblank_event: crtc=0, seq=5919, time=129951360022, high-prec=true
+        modetest-2369    [002] .....   129.951425: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] dNH3.   129.968043: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5920
+   stress-ng-cpu-2365    [002] dNH3.   129.968046: drm_vblank_event: crtc=0, seq=5920, time=129968025622, high-prec=true
+        modetest-2369    [002] .....   129.968102: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   129.984701: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5921
+   stress-ng-cpu-2365    [002] dNh2.   129.984705: drm_vblank_event: crtc=0, seq=5921, time=129984691222, high-prec=true
+        modetest-2369    [002] .....   129.984758: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   130.001367: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5922
+   stress-ng-cpu-2365    [002] dNh2.   130.001374: drm_vblank_event: crtc=0, seq=5922, time=130001356822, high-prec=true
+        modetest-2369    [002] .....   130.001438: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   130.018031: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5923
+   stress-ng-cpu-2365    [002] dNh2.   130.018036: drm_vblank_event: crtc=0, seq=5923, time=130018022422, high-prec=true
+        modetest-2369    [002] .....   130.018091: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   130.034701: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5924
+   stress-ng-cpu-2365    [002] dNh2.   130.034709: drm_vblank_event: crtc=0, seq=5924, time=130034688022, high-prec=true
+        modetest-2369    [002] .....   130.034789: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   130.051365: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5925
+   stress-ng-cpu-2365    [002] dNh2.   130.051372: drm_vblank_event: crtc=0, seq=5925, time=130051353622, high-prec=true
+        modetest-2369    [002] .....   130.051435: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   130.068036: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5926
+   stress-ng-cpu-2365    [002] dNh2.   130.068041: drm_vblank_event: crtc=0, seq=5926, time=130068019222, high-prec=true
+        modetest-2369    [002] .....   130.068101: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   130.084697: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5927
+   stress-ng-cpu-2365    [002] dNh2.   130.084706: drm_vblank_event: crtc=0, seq=5927, time=130084684822, high-prec=true
+        modetest-2369    [002] .....   130.084779: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   130.101361: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5928
+   stress-ng-cpu-2365    [002] dNh2.   130.101368: drm_vblank_event: crtc=0, seq=5928, time=130101350422, high-prec=true
+        modetest-2369    [002] .....   130.101434: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   130.118026: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5929
+   stress-ng-cpu-2365    [002] dNh2.   130.118033: drm_vblank_event: crtc=0, seq=5929, time=130118016022, high-prec=true
+        modetest-2369    [002] .....   130.118093: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   130.134692: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5930
+   stress-ng-cpu-2365    [002] dNh2.   130.134699: drm_vblank_event: crtc=0, seq=5930, time=130134681622, high-prec=true
+        modetest-2369    [002] .....   130.134759: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   130.151359: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5931
+   stress-ng-cpu-2365    [002] dNh2.   130.151366: drm_vblank_event: crtc=0, seq=5931, time=130151347222, high-prec=true
+        modetest-2369    [002] .....   130.151433: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   130.168021: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5932
+   stress-ng-cpu-2365    [002] dNh2.   130.168035: drm_vblank_event: crtc=0, seq=5932, time=130168012822, high-prec=true
+        modetest-2369    [002] .....   130.168133: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   130.184893: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5933
+   stress-ng-cpu-2365    [002] dNh2.   130.184904: drm_vblank_event: crtc=0, seq=5933, time=130184678422, high-prec=true
+        modetest-2369    [002] .....   130.184990: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   130.201356: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5934
+   stress-ng-cpu-2365    [002] dNh2.   130.201362: drm_vblank_event: crtc=0, seq=5934, time=130201344022, high-prec=true
+        modetest-2369    [002] .....   130.201429: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   130.218021: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5935
+   stress-ng-cpu-2365    [002] dNh2.   130.218027: drm_vblank_event: crtc=0, seq=5935, time=130218009622, high-prec=true
+        modetest-2369    [002] .....   130.218091: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   130.234687: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5936
+   stress-ng-cpu-2365    [002] dNh2.   130.234693: drm_vblank_event: crtc=0, seq=5936, time=130234675222, high-prec=true
+        modetest-2369    [002] .....   130.234764: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   130.251352: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5937
+   stress-ng-cpu-2365    [002] dNh2.   130.251357: drm_vblank_event: crtc=0, seq=5937, time=130251340822, high-prec=true
+        modetest-2369    [002] .....   130.251425: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   130.268012: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5938
+   stress-ng-cpu-2365    [002] dNh2.   130.268018: drm_vblank_event: crtc=0, seq=5938, time=130268006422, high-prec=true
+        modetest-2369    [002] .....   130.268076: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   130.284682: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5939
+   stress-ng-cpu-2365    [002] dNh2.   130.284687: drm_vblank_event: crtc=0, seq=5939, time=130284672022, high-prec=true
+        modetest-2369    [002] .....   130.284800: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   130.301347: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5940
+   stress-ng-cpu-2365    [002] dNh2.   130.301351: drm_vblank_event: crtc=0, seq=5940, time=130301337622, high-prec=true
+        modetest-2369    [002] .....   130.301406: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   130.318013: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5941
+   stress-ng-cpu-2365    [002] dNh2.   130.318017: drm_vblank_event: crtc=0, seq=5941, time=130318003222, high-prec=true
+        modetest-2369    [002] .....   130.318075: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   130.334678: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5942
+   stress-ng-cpu-2365    [002] dNh2.   130.334682: drm_vblank_event: crtc=0, seq=5942, time=130334668822, high-prec=true
+        modetest-2369    [002] .....   130.334841: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   130.351350: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5943
+   stress-ng-cpu-2365    [002] dNh2.   130.351355: drm_vblank_event: crtc=0, seq=5943, time=130351334422, high-prec=true
+        modetest-2369    [002] .....   130.351418: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   130.368015: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5944
+   stress-ng-cpu-2365    [002] dNh2.   130.368020: drm_vblank_event: crtc=0, seq=5944, time=130368000022, high-prec=true
+        modetest-2369    [002] .....   130.368087: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   130.384674: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5945
+   stress-ng-cpu-2365    [002] dNh2.   130.384678: drm_vblank_event: crtc=0, seq=5945, time=130384665622, high-prec=true
+        modetest-2369    [002] .....   130.384735: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   130.401341: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5946
+   stress-ng-cpu-2365    [002] dNh2.   130.401345: drm_vblank_event: crtc=0, seq=5946, time=130401331222, high-prec=true
+        modetest-2369    [002] .....   130.401402: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   130.418007: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5947
+   stress-ng-cpu-2365    [002] dNh2.   130.418011: drm_vblank_event: crtc=0, seq=5947, time=130417996822, high-prec=true
+        modetest-2369    [002] .....   130.418066: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   130.434673: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5948
+   stress-ng-cpu-2365    [002] dNh2.   130.434677: drm_vblank_event: crtc=0, seq=5948, time=130434662422, high-prec=true
+        modetest-2369    [002] .....   130.434732: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   130.451341: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5949
+   stress-ng-cpu-2365    [002] dNh2.   130.451347: drm_vblank_event: crtc=0, seq=5949, time=130451328022, high-prec=true
+        modetest-2369    [002] .....   130.451421: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   130.468004: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5950
+   stress-ng-cpu-2365    [002] dNh2.   130.468009: drm_vblank_event: crtc=0, seq=5950, time=130467993622, high-prec=true
+        modetest-2369    [002] .....   130.468078: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   130.484668: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5951
+   stress-ng-cpu-2365    [002] dNh2.   130.484672: drm_vblank_event: crtc=0, seq=5951, time=130484659222, high-prec=true
+        modetest-2369    [002] .....   130.484729: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2365    [002] d.h2.   130.501335: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5952
+   stress-ng-cpu-2365    [002] dNh2.   130.501340: drm_vblank_event: crtc=0, seq=5952, time=130501324822, high-prec=true
+        modetest-2369    [002] .....   130.501403: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   130.518001: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5953
+   stress-ng-cpu-2365    [002] dNh2.   130.518010: drm_vblank_event: crtc=0, seq=5953, time=130517990422, high-prec=true
+        modetest-2369    [002] .....   130.518086: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2364    [002] d.h2.   130.534666: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5954
+   stress-ng-cpu-2364    [002] dNh2.   130.534671: drm_vblank_event: crtc=0, seq=5954, time=130534656022, high-prec=true
+        modetest-2369    [002] .....   130.534729: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2365    [002] d.h2.   130.551331: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5955
+   stress-ng-cpu-2365    [002] dNh2.   130.551337: drm_vblank_event: crtc=0, seq=5955, time=130551321622, high-prec=true
+        modetest-2369    [002] .....   130.551391: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2364    [002] d.h2.   130.567997: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5956
+   stress-ng-cpu-2364    [002] dNh2.   130.568001: drm_vblank_event: crtc=0, seq=5956, time=130567987222, high-prec=true
+        modetest-2369    [002] .....   130.568058: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2364    [002] d.h2.   130.584663: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5957
+   stress-ng-cpu-2364    [002] dNh2.   130.584667: drm_vblank_event: crtc=0, seq=5957, time=130584652822, high-prec=true
+        modetest-2369    [002] .....   130.584725: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2364    [002] d.h2.   130.601327: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5958
+   stress-ng-cpu-2364    [002] dNh2.   130.601331: drm_vblank_event: crtc=0, seq=5958, time=130601318422, high-prec=true
+        modetest-2369    [002] .....   130.601383: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2364    [002] d.h2.   130.617993: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5959
+   stress-ng-cpu-2364    [002] dNh2.   130.617997: drm_vblank_event: crtc=0, seq=5959, time=130617984022, high-prec=true
+        modetest-2369    [002] .....   130.618054: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2364    [002] d.h2.   130.634659: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5960
+   stress-ng-cpu-2364    [002] dNh2.   130.634663: drm_vblank_event: crtc=0, seq=5960, time=130634649622, high-prec=true
+        modetest-2369    [002] .....   130.634716: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2364    [002] d.h2.   130.651325: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5961
+   stress-ng-cpu-2364    [002] dNh2.   130.651329: drm_vblank_event: crtc=0, seq=5961, time=130651315222, high-prec=true
+        modetest-2369    [002] .....   130.651378: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2364    [002] d.h2.   130.667990: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5962
+   stress-ng-cpu-2364    [002] dNh2.   130.667994: drm_vblank_event: crtc=0, seq=5962, time=130667980822, high-prec=true
+        modetest-2369    [002] .....   130.668086: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2364    [002] d.h2.   130.684655: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5963
+   stress-ng-cpu-2364    [002] dNh2.   130.684658: drm_vblank_event: crtc=0, seq=5963, time=130684646422, high-prec=true
+        modetest-2369    [002] .....   130.684705: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2364    [002] d.h2.   130.701321: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5964
+   stress-ng-cpu-2364    [002] dNh2.   130.701324: drm_vblank_event: crtc=0, seq=5964, time=130701312022, high-prec=true
+        modetest-2369    [002] .....   130.701373: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2364    [002] d.h2.   130.717987: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5965
+   stress-ng-cpu-2364    [002] dNh2.   130.717990: drm_vblank_event: crtc=0, seq=5965, time=130717977622, high-prec=true
+        modetest-2369    [002] .....   130.718039: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2364    [002] d.h2.   130.734652: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5966
+   stress-ng-cpu-2364    [002] dNh2.   130.734655: drm_vblank_event: crtc=0, seq=5966, time=130734643222, high-prec=true
+        modetest-2369    [002] .....   130.734704: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2364    [002] d.h2.   130.751318: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5967
+   stress-ng-cpu-2364    [002] dNh2.   130.751322: drm_vblank_event: crtc=0, seq=5967, time=130751308822, high-prec=true
+        modetest-2369    [002] .....   130.751369: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2364    [002] d.h2.   130.767984: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5968
+   stress-ng-cpu-2364    [002] dNh2.   130.767988: drm_vblank_event: crtc=0, seq=5968, time=130767974422, high-prec=true
+        modetest-2369    [002] .....   130.768057: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2364    [002] d.h2.   130.784651: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5969
+   stress-ng-cpu-2364    [002] dNh2.   130.784654: drm_vblank_event: crtc=0, seq=5969, time=130784640022, high-prec=true
+        modetest-2369    [002] .....   130.784708: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2364    [002] d.h2.   130.801314: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5970
+   stress-ng-cpu-2364    [002] dNh2.   130.801318: drm_vblank_event: crtc=0, seq=5970, time=130801305622, high-prec=true
+        modetest-2369    [002] .....   130.801372: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2364    [002] d.h2.   130.817981: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5971
+   stress-ng-cpu-2364    [002] dNh2.   130.817984: drm_vblank_event: crtc=0, seq=5971, time=130817971222, high-prec=true
+        modetest-2369    [002] .....   130.818070: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2364    [002] d.h2.   130.834646: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5972
+   stress-ng-cpu-2364    [002] dNh2.   130.834650: drm_vblank_event: crtc=0, seq=5972, time=130834636822, high-prec=true
+        modetest-2369    [002] .....   130.834701: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2364    [002] d.h2.   130.851313: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5973
+   stress-ng-cpu-2364    [002] dNh2.   130.851317: drm_vblank_event: crtc=0, seq=5973, time=130851302422, high-prec=true
+        modetest-2369    [002] .....   130.851366: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2364    [002] d.h2.   130.867977: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5974
+   stress-ng-cpu-2364    [002] dNh2.   130.867981: drm_vblank_event: crtc=0, seq=5974, time=130867968022, high-prec=true
+        modetest-2369    [002] .....   130.868053: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2364    [002] d.h2.   130.884642: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5975
+   stress-ng-cpu-2364    [002] dNh2.   130.884645: drm_vblank_event: crtc=0, seq=5975, time=130884633622, high-prec=true
+        modetest-2369    [002] .....   130.884694: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2364    [002] d.h2.   130.901308: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5976
+   stress-ng-cpu-2364    [002] dNh2.   130.901311: drm_vblank_event: crtc=0, seq=5976, time=130901299222, high-prec=true
+        modetest-2369    [002] .....   130.901359: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2364    [002] d.h2.   130.917973: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5977
+   stress-ng-cpu-2364    [002] dNh2.   130.917977: drm_vblank_event: crtc=0, seq=5977, time=130917964822, high-prec=true
+        modetest-2369    [002] .....   130.918025: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2364    [002] d.h2.   130.934639: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5978
+   stress-ng-cpu-2364    [002] dNh2.   130.934642: drm_vblank_event: crtc=0, seq=5978, time=130934630422, high-prec=true
+        modetest-2369    [002] .....   130.934690: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2364    [002] d.h2.   130.951305: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5979
+   stress-ng-cpu-2364    [002] dNh2.   130.951309: drm_vblank_event: crtc=0, seq=5979, time=130951296022, high-prec=true
+        modetest-2369    [002] .....   130.951357: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2364    [002] d.h2.   130.967971: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5980
+   stress-ng-cpu-2364    [002] dNh2.   130.967974: drm_vblank_event: crtc=0, seq=5980, time=130967961622, high-prec=true
+        modetest-2369    [002] .....   130.968046: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2364    [002] d.h2.   130.984635: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5981
+   stress-ng-cpu-2364    [002] dNh2.   130.984639: drm_vblank_event: crtc=0, seq=5981, time=130984627222, high-prec=true
+        modetest-2369    [002] .....   130.984685: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2364    [002] d.h2.   131.001301: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5982
+   stress-ng-cpu-2364    [002] dNh2.   131.001305: drm_vblank_event: crtc=0, seq=5982, time=131001292822, high-prec=true
+        modetest-2369    [002] .....   131.001352: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2364    [002] d.h2.   131.017967: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5983
+   stress-ng-cpu-2364    [002] dNh2.   131.017971: drm_vblank_event: crtc=0, seq=5983, time=131017958422, high-prec=true
+        modetest-2369    [002] .....   131.018018: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2364    [002] d.h2.   131.034633: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5984
+   stress-ng-cpu-2364    [002] dNh2.   131.034636: drm_vblank_event: crtc=0, seq=5984, time=131034624022, high-prec=true
+        modetest-2369    [002] .....   131.034686: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2364    [002] d.h2.   131.051301: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5985
+   stress-ng-cpu-2364    [002] dNh2.   131.051304: drm_vblank_event: crtc=0, seq=5985, time=131051289622, high-prec=true
+        modetest-2369    [002] .....   131.051354: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2364    [002] d.h2.   131.067966: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5986
+   stress-ng-cpu-2364    [002] dNh2.   131.067970: drm_vblank_event: crtc=0, seq=5986, time=131067955222, high-prec=true
+        modetest-2369    [002] .....   131.068041: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2364    [002] d.h2.   131.084629: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5987
+   stress-ng-cpu-2364    [002] dNh2.   131.084633: drm_vblank_event: crtc=0, seq=5987, time=131084620822, high-prec=true
+        modetest-2369    [002] .....   131.084679: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2364    [002] d.h2.   131.101295: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5988
+   stress-ng-cpu-2364    [002] dNh2.   131.101298: drm_vblank_event: crtc=0, seq=5988, time=131101286422, high-prec=true
+        modetest-2369    [002] .....   131.101346: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2364    [002] d.h2.   131.117961: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5989
+   stress-ng-cpu-2364    [002] dNh2.   131.117964: drm_vblank_event: crtc=0, seq=5989, time=131117952022, high-prec=true
+        modetest-2369    [002] .....   131.118012: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2364    [002] d.h2.   131.134627: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5990
+   stress-ng-cpu-2364    [002] dNh2.   131.134630: drm_vblank_event: crtc=0, seq=5990, time=131134617622, high-prec=true
+        modetest-2369    [002] .....   131.134678: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2364    [002] d.h2.   131.151292: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5991
+   stress-ng-cpu-2364    [002] dNh2.   131.151296: drm_vblank_event: crtc=0, seq=5991, time=131151283222, high-prec=true
+        modetest-2369    [002] .....   131.151343: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+   stress-ng-cpu-2364    [002] d.h2.   131.167959: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5992
+   stress-ng-cpu-2364    [002] dNh2.   131.167963: drm_vblank_event: crtc=0, seq=5992, time=131167948822, high-prec=true
+        modetest-2369    [002] .....   131.168033: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0a180
+   stress-ng-cpu-2364    [002] d.h2.   131.184623: drm_vblank_event_delivered: file=000000009cd5a929, crtc=0, seq=5993
+   stress-ng-cpu-2364    [002] dNh2.   131.184626: drm_vblank_event: crtc=0, seq=5993, time=131184614422, high-prec=true
+        modetest-2369    [002] .....   131.184672: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x4/0xa0 [drm]) plane=0xffff889a88abc028 framebuffer=0xffff889a9ed0af00
+            bash-2339    [003] .....   131.188139: tracing_mark_write: frametrace stop

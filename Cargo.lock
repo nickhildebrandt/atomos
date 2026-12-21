@@ -547,6 +547,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-frametrace"
+version = "0.1.0"
+dependencies = [
+ "atomos-journal",
+ "atomos-output",
+ "proptest",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-gettext"
 version = "0.1.0"
 dependencies = [
@@ -1231,6 +1243,7 @@ dependencies = [
  "atomos-config",
  "atomos-cryptography",
  "atomos-engine",
+ "atomos-frametrace",
  "atomos-gettext",
  "atomos-jinja",
  "atomos-journal",

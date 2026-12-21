@@ -492,13 +492,13 @@ named exception of this section (Q-500).
 
 ## §5 Workspace and dependency direction
 
-All seventy-four crates are created on day one, even while empty. Cutting a grown
+All seventy-five crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
 The list grew from twelve to thirteen, then fourteen, then sixteen, then
 seventeen, then nineteen, then twenty, then twenty-one, then twenty-two, then
-twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, then sixty-seven, then seventy, then seventy-one, then seventy-two, and back to seventy-one, then seventy-two, then seventy-four, each time deliberately and with the reason written down
+twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, then sixty-seven, then seventy, then seventy-one, then seventy-two, and back to seventy-one, then seventy-two, then seventy-four, then seventy-five, each time deliberately and with the reason written down
 (`Q-015`, `Q-019`, `Q-054`,
 the owner's order of 2026-10-10 that put showing and asking each in a crate of
 its own, §6b, that of 2026-10-11 that made the template engine atomos's own,
@@ -609,7 +609,12 @@ place of GeoClue: one process that holds the access points, the lookup's
 key and the true position, and hands an application only what its grant
 allows; and [decision 0216](docs/decisions/0216-a-peer-s-identity-by-its-pidfd.md),
 which made the judgment of a caller by its pidfd a crate of its own,
-`atomos-peer`, so that every service that judges one judges it one way).
+`atomos-peer`, so that every service that judges one judges it one way; and
+[decision 0225](docs/decisions/0225-the-fluidity-harness.md), which made
+the fluidity harness of the atomos Desktop -- the kernel's trace of the
+display recorded, read and judged, every dropped frame counted by the
+kernel alone -- a harness of its own, never shipped, which the desktop's
+QEMU suites and a person run alike through `cargo xtask frametrace`).
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -670,7 +675,7 @@ can test.
 | `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the files under a place, in a fixed order, the crates a manifest links and the versions the lock pins them at, and FNV-1a over their bytes |
 | `atomos-version` | The exact atomos a program is: the workspace's version and the commit it was built from, said one way by every program |
 | `atomos-revision` | The revision a build is made from, as the tooling states it from Git: the commit, whether the tree was not shown to be it, and the day it was committed, read and their form checked for the build script of atomos-version |
-| `atomos-xtask` | The workspace's own tasks, run as `cargo xtask`: the manual built and checked; the website built with it; the Debian packages the oracles ask pinned and laid out; never shipped |
+| `atomos-xtask` | The workspace's own tasks, run as `cargo xtask`: the manual built and checked; the website built with it; the Debian packages the oracles ask pinned and laid out; the desktop's fluidity harness recorded and judged; never shipped |
 | `atomos-cryptography` | The one place atomos's own code chooses cryptography (decision 0074): the policy as data, and the digests, randomness, secrets, seals, password and key derivation, MACs and TLS every other crate asks it for -- with the socket TLS is made over, which every socket given a timeout is read through (§5d rule 38) |
 | `atomos-brake` | The velocity brake (decision 0097): security-critical acts counted per actor and class over an hour and a day from the executor's chained ledger, alerted at half a limit and blocked at it, and released or planned by approvals administrators sign |
 | `atomos-replication` | The decisions of atomos's own replication of the volumes that do not replicate themselves (decision 0127): the fencing token, the node agent's Lease held on the boot clock with its self-fence, the takeover and the drain's handover, whom a copy is pulled from and how, the snapshots' thinning grid and the interval a recovery point asks; model-checked against every fault of three machines |
@@ -701,6 +706,7 @@ can test.
 | `atomos-text-editor` | The Text Editor of the atomos Desktop: GNOME Text Editor ported to Rust on GTK 4, libadwaita and GtkSourceView |
 | `atomos-graph` | The one dependency model's engine (decision 0159): nodes of the caller's own types, the relations atomos names, and the analyses every graph of atomos is read by -- an order in levels with every cycle and why, closures and the chain that explains each, and k-of-n structure functions with their minimal cut sets -- pure, and the same to the byte for the same graph |
 | `atomos-scan` | The vulnerability scan (round 16): the feeds it reads -- Debian's security tracker, OSV, NVD, CISA's KEV and FIRST's EPSS -- fetched over `atomos-https`, held to their digests and kept; what an image's bill of materials names matched against them; and the findings, one model for every kind a scan reports |
+| `atomos-frametrace` | The fluidity harness of the atomos Desktop: the kernel's frame trace recorded through tracefs and read, frames, dropped frames, slack and input to latch measured from it alone, each with its noise model, runs judged valid and a batch gated, and the compositor's own frame records held to the kernel's; never shipped |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -1010,14 +1016,28 @@ inherited from the workspace, each by the crate it is:
   `atomos-gettext`, by which it writes the desktop's message catalogues and
   merges them into each app's desktop entry (decision 0105), and on
   `atomos-jinja`, the template engine the website's pages are rendered with
-  (decision 0030, §8b); nothing
-  depends on it. It runs in the repository, never on a
-  machine atomos builds, and nothing it links is shipped.
+  (decision 0030, §8b), and on `atomos-frametrace`, the desktop's fluidity
+  harness, whose commands its `frametrace` task gives their grammar
+  (decision 0225); nothing depends on it. It runs in the repository, or
+  copied into a test guest to record a trace there, never on a machine
+  atomos builds, and nothing it links is shipped.
 - `atomos-cyclonedx` depends on nothing of this project, and nothing
   depends on it but as a development dependency: `atomos-engine`'s tests
   hold every bill of materials a build writes to CycloneDX's own schema
   through it (decision 0119). It is a check, not the product's, and the
   direction table names it on no crate's line.
+- `atomos-frametrace` depends on `atomos-output`, through which its
+  commands say what they judged, and on nothing else of this project.
+  `atomos-xtask` depends on it, whose `cargo xtask frametrace` gives its
+  commands their grammar -- every tool of the project lives in the CI
+  folder -- and nothing else does but as a development dependency: the
+  desktop's QEMU suites judge their traces with it (roadmap M22.32), and
+  no crate of a build reaches it. It reads the kernel's
+  trace of the display, never the compositor's own word, so that it judges
+  any compositor alike; the compositor's frame records are held to it, and
+  the compositor writes them by its own copy of the format, held to the
+  harness's fixtures (§5d rule 4, [decision
+  0225](docs/decisions/0225-the-fluidity-harness.md)).
 - `atomos-testkit` is the exception that proves it: **it
   holds the harness** — the QEMU driver and the pieces it boots — so it may
   depend on the crates it boots, `atomos-image` to build one and `atomos-init`
@@ -1388,7 +1408,11 @@ rule.
    on `atomos-testkit` -- a harness may depend on the harness, whose
    timeouts it waits by (rule 35) -- and only ever a development dependency
    too (decision 0104). So is `atomos-cyclonedx`, the check of a bill of
-   materials against CycloneDX's own schema (decision 0119).
+   materials against CycloneDX's own schema (decision 0119), and so is
+   `atomos-frametrace`, the fluidity harness, never shipped, which records
+   and judges a trace; `cargo xtask frametrace` runs it, the workspace's
+   task runner, itself never shipped and no crate's dependency (decision
+   0225).
 4. **Another's crate changed is a fork under `forks/`** (decision 0112):
    the `.crate` file crates.io serves, unpacked whole, with one recorded
    change and nothing else. `ci/forks.tsv` names it with the `.crate`'s
