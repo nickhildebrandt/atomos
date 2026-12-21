@@ -531,8 +531,10 @@ impl Desktop {
         self.damaged
     }
 
-    /// Draws the whole screen anew at the next frame: what it showed is
-    /// gone, as when the session comes to the front again.
+    /// Takes the screen as changed at the next frame, as when the session
+    /// comes to the front again; what is drawn is the screen's scene's to
+    /// find, and a screen whose buffers another session had draws them
+    /// whole (`Screen::invalidate`).
     pub fn redraw(&mut self) {
         self.damaged = true;
     }
@@ -1186,6 +1188,17 @@ fn refresh(
         let texture = imported.get(&dmabuf.id()).ok_or(Refused::Destroyed)?;
         let old = content.texture.as_deref().map_or(0, uploaded_bytes);
         *holding = holding.saturating_sub(old);
+        // The client drew into the buffer before it committed it: what it
+        // damaged is the texture's next revision, which the scene repaints
+        // (`crate::scene`), as it does a shared-memory buffer's update.
+        if let Some(damage) = damage {
+            texture.drawn_into(Rect {
+                x: damage.location.x,
+                y: damage.location.y,
+                width: u32::try_from(damage.size.width).unwrap_or_default(),
+                height: u32::try_from(damage.size.height).unwrap_or_default(),
+            });
+        }
         content.texture = Some(Rc::clone(texture));
         return Ok(true);
     }

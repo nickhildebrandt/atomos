@@ -121,6 +121,12 @@ pub enum Error {
     /// held for scanout.
     #[error("the GBM surface has no buffer free to draw into")]
     NoFreeBuffer,
+    /// A surface's attribute could not be asked.
+    #[error("a surface's attribute could not be asked (EGL error {code:#x})")]
+    Query {
+        /// `eglGetError`'s code.
+        code: i32,
+    },
     /// The frame could not be swapped to the front.
     #[error("the frame could not be swapped to the front (EGL error {code:#x})")]
     Swap {
@@ -287,6 +293,7 @@ mod tests {
             Error::SoftwareForEglOnly,
             Error::SoftwareOnRenderNode,
             Error::Swap { code: 0x300d },
+            Error::Query { code: 0x300d },
             Error::Foreign { what: "texture" },
             Error::FrontBuffer,
             Error::Share,
@@ -332,6 +339,7 @@ mod tests {
                 "LIBGL_ALWAYS_SOFTWARE is set without GBM_ALWAYS_SOFTWARE, which would put EGL and GBM on two drivers",
                 "the software rasteriser draws into GBM surfaces only on a primary node, and this is a render node",
                 "the frame could not be swapped to the front (EGL error 0x300d)",
+                "a surface's attribute could not be asked (EGL error 0x300d)",
                 "the texture was made by another renderer",
                 "the GBM surface's front buffer could not be locked for scanout",
                 "a buffer locked for scanout could not be shared as a DMA-BUF",

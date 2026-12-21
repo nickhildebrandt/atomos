@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! One frame of the desktop drawn: the background, then every window's
-//! surfaces bottom to top, the popups, the overview's colours, the place
-//! a dragged window would go and a capture's flash, and the pointer's image
-//! last -- what Mutter's stage paint does, with its cursor drawn by the GPU,
-//! before its effects, shadows and damage tracking
-//! (`docs/desktop/ports/compositor.md`).
+//! One frame of the desktop as the scene's elements: every window's
+//! surfaces bottom to top, the popups, the overview's colours, the place a
+//! dragged window would go and a capture's flash, and the pointer's image
+//! last -- what Mutter's stage paints, with its cursor drawn by the GPU --
+//! over the background. What of them a frame draws is the scene's to find
+//! ([`crate::scene`]): only what changed since the frame its buffer holds,
+//! and nothing hidden under an opaque window. A capture draws the same
+//! elements but the flash, whole ([`crate::capture`]). Effects and shadows
+//! come with the shell (`docs/desktop/ports/compositor.md`).
 
-use atomos_graphics::{Colour, Frame, Rect, Size};
+use atomos_graphics::{Colour, Rect, Size};
 use atomos_wayland::geometry::{Logical, Rectangle};
 
 use crate::desktop::{Desktop, Drawn};
+use crate::scene::{Content, Element};
 
 /// What shows where no window is, until the shell draws a background:
 /// `#241f31`, the darkest colour of GNOME's default background.
@@ -21,45 +25,71 @@ pub const BACKGROUND: Colour = Colour {
     alpha: 1.0,
 };
 
-/// Draws `desktop` on `frame`, an output of `size`, all of it: the scene,
-/// a capture's flash over it where one shows, and the pointer.
-pub fn paint(desktop: &Desktop, frame: &mut Frame<'_>, size: Size) {
-    scene(desktop, frame, size);
+/// `desktop`'s elements on an output of `size`, bottom to top: its
+/// windows, a capture's flash over them where one shows, and the pointer.
+#[must_use]
+pub fn elements(desktop: &Desktop, size: Size) -> Vec<Element<'_>> {
+    let mut elements = windows(desktop, size);
     if let Some((area, colour)) = desktop.flash() {
-        frame.fill(area, colour, &[area]);
+        elements.push(fill(area, colour, Rect::of(size)));
     }
-    cursor(desktop, frame, size);
+    elements.extend(cursor(desktop, size));
+    elements
 }
 
-/// Draws the background and every window's surfaces of `desktop` on
-/// `frame`, an output of `size`: what a frame shows but the pointer and
-/// the compositor's own indicators, and what a capture takes
+/// The elements of every window's surfaces of `desktop` on an output of
+/// `size`, bottom to top, with the overview's colours and the place a
+/// dragged window would go: what a frame shows but the pointer and the
+/// compositor's own indicators, and what a capture takes
 /// ([`crate::capture`]).
-pub fn scene(desktop: &Desktop, frame: &mut Frame<'_>, size: Size) {
-    let whole = [Rect::of(size)];
-    frame.clear(BACKGROUND, &whole);
-    for drawn in desktop.visible() {
-        match drawn {
+#[must_use]
+pub fn windows(desktop: &Desktop, size: Size) -> Vec<Element<'_>> {
+    let whole = Rect::of(size);
+    desktop
+        .visible()
+        .map(|drawn| match drawn {
             Drawn::Texture {
                 texture,
                 source,
                 place,
                 shown,
-            } => frame.draw(texture, source, rect(place), 1.0, &[rect(shown)]),
+            } => Element {
+                content: Content::Texture { texture, source },
+                destination: rect(place),
+                clip: rect(shown),
+                alpha: 1.0,
+            },
             Drawn::Fill {
                 rect: place,
                 colour,
-            } => frame.fill(rect(place), colour, &whole),
-        }
-    }
+            } => fill(rect(place), colour, whole),
+        })
+        .collect()
 }
 
-/// Draws the pointer's image of `desktop`, where it shows one, on `frame`,
+/// The element of the pointer's image of `desktop`, where it shows one, on
 /// an output of `size`.
-pub fn cursor(desktop: &Desktop, frame: &mut Frame<'_>, size: Size) {
-    if let Some((texture, place)) = desktop.cursor() {
-        let whole = [Rect::of(size)];
-        frame.draw(texture, Rect::of(texture.size()), rect(place), 1.0, &whole);
+#[must_use]
+pub fn cursor(desktop: &Desktop, size: Size) -> Option<Element<'_>> {
+    let (texture, place) = desktop.cursor()?;
+    Some(Element {
+        content: Content::Texture {
+            texture,
+            source: Rect::of(texture.size()),
+        },
+        destination: rect(place),
+        clip: Rect::of(size),
+        alpha: 1.0,
+    })
+}
+
+/// `colour` filling `destination`, shown inside `clip`.
+const fn fill<'a>(destination: Rect, colour: Colour, clip: Rect) -> Element<'a> {
+    Element {
+        content: Content::Fill(colour),
+        destination,
+        clip,
+        alpha: 1.0,
     }
 }
 

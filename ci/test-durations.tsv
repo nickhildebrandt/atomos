@@ -477,3 +477,5 @@ crates/atomos-ci/tests/release.rs	Duration::from_millis(300)	the lane's patience
 crates/atomos-ci/tests/release.rs	Duration::from_secs(1)	a release build's deadline, which the test's build sleeps past to be ended
 crates/atomos-camera/tests/common/provider.rs	Duration::from_secs(10)	the longest a test camera's source waits in its start: the subject, a start held longer than the test looks for the window's main loop to turn
 crates/atomos-camera/tests/window/rest.rs	Duration::from_millis(10)	the interval of a timer of the window's main loop: the subject, ticks counted while a camera's source waits in its start
+crates/atomos-cli/tests/acceptance/frames.rs	Duration::from_millis(120)	the gap between two keys measurement 0155 types, a person typing fast: the pace measured, waited by sleep
+crates/atomos-compositor/src/scene/mod.rs	Duration::from_secs(2)	the bound on comparing a frame of 50,000 elements, the test's subject: compared in n log n steps it takes milliseconds, in n squared seconds
