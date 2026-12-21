@@ -58,7 +58,26 @@ pub enum ClockId {
     Monotonic,
     /// `CLOCK_BOOTTIME`: time since the boot, the time suspended included.
     Boottime,
+    /// The calling process's processor time as the kernel's limits count
+    /// it: user and system time -- on a kernel that accounts by the tick,
+    /// as Debian's does on a processor not given `nohz_full=`, charged a
+    /// tick at a time to the thread a tick finds running -- the clock
+    /// `RLIMIT_CPU` and `ITIMER_PROF` are checked against
+    /// (`CPUCLOCK_PROF`). Not `CLOCK_PROCESS_CPUTIME_ID`, the scheduler's
+    /// exact count, which `/proc/<pid>/stat` and `getrusage(2)` follow
+    /// too: a process that runs between ticks runs on that clock and not
+    /// on this one, and so past its limit by it.
+    ProcessProfiling,
 }
+
+/// The clock identifier of [`ClockId::ProcessProfiling`]: a process's
+/// clock as the kernel encodes it (`MAKE_PROCESS_CPUCLOCK` of
+/// include/linux/posix-timers_types.h, which glibc's
+/// kernel-posix-cpu-timers.h repeats) -- the process's identifier inverted
+/// above three bits, all of them set for the calling process; bit 2 clear
+/// for the whole process; and the clock in bits 0 and 1, the profiling
+/// clock's being 0.
+const PROCESS_PROFILING: libc::clockid_t = !0 << 3;
 
 /// A clock a timer of [`timerfd_create`] counts by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -102,14 +121,15 @@ bitflags! {
 ///
 /// # Errors
 ///
-/// What the kernel answered -- for these three clocks, there on every
-/// kernel atomos runs on (Linux 2.6.39 and later), nothing it is known to
-/// answer; said rather than taken for the epoch.
+/// What the kernel answered -- for these clocks, there on every kernel
+/// atomos runs on (Linux 2.6.39 and later), nothing it is known to answer;
+/// said rather than taken for the epoch.
 pub fn clock_gettime(clock: ClockId) -> Result<Timespec, Errno> {
     let clock = match clock {
         ClockId::Realtime => libc::CLOCK_REALTIME,
         ClockId::Monotonic => libc::CLOCK_MONOTONIC,
         ClockId::Boottime => libc::CLOCK_BOOTTIME,
+        ClockId::ProcessProfiling => PROCESS_PROFILING,
     };
     raw::time::clock_gettime(clock).map(Timespec::of)
 }
@@ -177,6 +197,27 @@ mod tests {
         assert!(super::clock_gettime(ClockId::Monotonic).expect("read") >= monotonic);
         // Suspended or not, the boot's clock runs at least as far.
         assert!(super::clock_gettime(ClockId::Boottime).expect("read") >= monotonic);
+    }
+
+    #[test]
+    fn the_profiling_clock_is_the_calling_process_s() {
+        // The encoding names the calling process: its scheduler clock
+        // (bits 0 and 1 at 2) reads between two readings of
+        // CLOCK_PROCESS_CPUTIME_ID, the kernel's alias of that clock. That
+        // work moves the profiling clock is held where it is used: the
+        // confinement tests' probe works until it reads three seconds.
+        let exact = || {
+            let now =
+                crate::raw::time::clock_gettime(libc::CLOCK_PROCESS_CPUTIME_ID).expect("read");
+            Timespec::of(now)
+        };
+        let before = exact();
+        let encoded = Timespec::of(
+            crate::raw::time::clock_gettime(super::PROCESS_PROFILING | 2).expect("read"),
+        );
+        assert!(before <= encoded && encoded <= exact(), "{encoded:?}");
+        let profiled = super::clock_gettime(ClockId::ProcessProfiling).expect("read");
+        assert!(super::clock_gettime(ClockId::ProcessProfiling).expect("read") >= profiled);
     }
 
     #[test]

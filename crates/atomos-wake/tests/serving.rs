@@ -12,6 +12,7 @@
 //! the pidfd and whether its process is still there -- is the kernel's.
 
 use std::io::{Read as _, Write as _};
+use std::net::Shutdown;
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -95,6 +96,17 @@ fn connected(path: &Path) -> UnixStream {
     // No timeout on its reads: the broker serves in this process, so every
     // answer, and every end, is there before the test reads it.
     UnixStream::from(socket)
+}
+
+/// The service leaves: its socket shut down both ways, which is what its
+/// end does to the broker. Not by a close: a child another test of this
+/// binary forks ([`Place::connecting_child`]) holds a copy of every
+/// descriptor until it executes its program, and a socket ends only with
+/// its last descriptor -- the broker then answered a service that had
+/// left (measurement 0163).
+fn left(client: UnixStream) {
+    client.shutdown(Shutdown::Both).expect("shut down");
+    drop(client);
 }
 
 /// The control group of user `uid`'s alarm service, the one unit the broker
@@ -317,7 +329,7 @@ fn a_service_that_goes_away_takes_its_wake_with_it() {
         ),
         Some(Answer::Held)
     );
-    drop(client);
+    left(client);
     broker.serve_once(&mut Vec::new()).expect("its end");
     assert_eq!(broker.held(uid), None);
     assert!(!broker.armed(uid));
@@ -536,7 +548,10 @@ fn an_answer_to_a_service_that_left_is_said_and_its_wake_ends_with_it() {
     client
         .write_all(&Request::Wake(boot_in(Duration::from_mins(1))).encoded())
         .expect("sent");
-    drop(client);
+    // A copy of its descriptor lives on, as a child forked meanwhile holds
+    // one: the service has left all the same.
+    let copy = client.try_clone().expect("a copy");
+    left(client);
     let mut journal = Vec::new();
     broker.serve_once(&mut journal).expect("the record");
     let said = text(&journal);
@@ -549,6 +564,7 @@ fn an_answer_to_a_service_that_left_is_said_and_its_wake_ends_with_it() {
     );
     assert_eq!(broker.held(uid), None);
     assert!(!broker.armed(uid));
+    drop(copy);
 }
 
 #[test]
@@ -654,7 +670,7 @@ fn a_wake_that_expired_before_its_service_left_is_due_and_nothing_after() {
     // leaves, both found in one wait. The wake was due before the service
     // left, and its end then has no wake to take.
     std::thread::sleep(Duration::from_millis(100));
-    drop(client);
+    left(client);
     let mut journal = Vec::new();
     broker.serve_once(&mut journal).expect("both");
     assert_eq!(
@@ -693,7 +709,7 @@ fn a_socket_shut_down_ends_the_broker_s_service() {
     let roots = place.roots(uid, std::process::id(), &service_group(uid), Some("active"));
     let mut broker = Broker::new(listener, roots, TimerfdClockId::Boottime);
     UnixStream::from(kept)
-        .shutdown(std::net::Shutdown::Both)
+        .shutdown(Shutdown::Both)
         .expect("shut down");
     let ended = broker.serve_once(&mut Vec::new()).expect_err("ended");
     assert_eq!(ended.kind(), std::io::ErrorKind::BrokenPipe);

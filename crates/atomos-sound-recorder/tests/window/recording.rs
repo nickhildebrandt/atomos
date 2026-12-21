@@ -28,6 +28,10 @@ pub(crate) fn recording_tests() -> Vec<Test> {
             paused_kept_named,
         ),
         Test::new("a_cancelled_recording_is_deleted_unless_undone", cancelled),
+        Test::new(
+            "a_recording_cancelled_before_its_folder_is_read_stays_unlisted",
+            cancelled_unread,
+        ),
         Test::new("a_recording_is_made_as_the_preferences_choose", as_chosen),
         Test::new(
             "without_a_microphone_record_is_disabled_and_says_why",
@@ -207,6 +211,32 @@ fn cancelled() {
     window.set_content(None::<&gtk::Widget>);
     until("the deletion is carried out", || !second.exists());
     assert!(made.exists(), "the undone one stays");
+    window.destroy();
+}
+
+/// A recording cancelled before the window's folder is read stays off the
+/// list while its deletion is pending: the listing reads its file and
+/// leaves it. A listing still reading the folder of a window just opened
+/// listed it again, after it was kept (measurement 0163).
+fn cancelled_unread() {
+    let root = scratch("unread-");
+    let places = places(root.path());
+    super::made(&places, "Older", 5, super::DAY);
+    let window = Window::new(&registered(), &fresh_settings(), &places, super::TONE);
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    started(&window);
+    act(&window, "recorder.cancel", None);
+    finished(&window);
+    // Kept for its deletion, which its toast carries out once it goes.
+    assert!(places.recordings().join("Recording 1.opus").exists());
+    toasted(&window, "deleted");
+    window.load();
+    // One batch of the listing reads both files: once the older one is
+    // listed, the cancelled one was read as well.
+    until("the folder is read", || {
+        names(&window).contains(&"Older".to_owned())
+    });
+    assert_eq!(names(&window), ["Older"]);
     window.destroy();
 }
 

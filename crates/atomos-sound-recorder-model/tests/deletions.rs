@@ -12,6 +12,12 @@ fn each_toast_takes_back_its_own_deletion() {
     assert!(deletions.is_empty());
     let first = deletions.defer("Interview");
     let second = deletions.defer("Interview");
+    let lecture = deletions.defer("Lecture");
+    assert_eq!(
+        deletions.pending().collect::<Vec<_>>(),
+        [&"Interview", &"Interview", &"Lecture"]
+    );
+    assert_eq!(deletions.undo(lecture), Some("Lecture"));
     assert_ne!(
         first, second,
         "two recordings of one name are two deletions"
@@ -51,6 +57,7 @@ proptest! {
                 prop_assert_eq!(deletions.confirm(number).is_some(), open.remove(&number));
             }
             prop_assert_eq!(deletions.len(), open.len());
+            prop_assert_eq!(deletions.pending().count(), open.len());
         }
     }
 }

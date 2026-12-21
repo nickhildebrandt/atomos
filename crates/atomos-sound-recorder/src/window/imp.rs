@@ -4,6 +4,7 @@
 //! actions (upstream's `Window`, `src/window.ts`).
 
 use std::cell::{Cell, OnceCell, RefCell};
+use std::rc::Rc;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -95,8 +96,9 @@ pub struct Window {
     /// The handler of each listed recording's name, which the search
     /// follows: one a recording, shown or not.
     pub(super) named: RefCell<Vec<(Recording, glib::SignalHandlerId)>>,
-    /// The deletions not yet carried out, each put back by time if undone.
-    pub(super) deletions: RefCell<Deletions<Recording>>,
+    /// The deletions not yet carried out, each put back by time if undone,
+    /// which every list of the window leaves unlisted.
+    pub(super) deletions: Rc<RefCell<Deletions<Recording>>>,
     /// The cookie of the suspend held off while a recording runs, asked
     /// once a recording; 0 where the session refused.
     pub(super) inhibition: Cell<Option<u32>>,
