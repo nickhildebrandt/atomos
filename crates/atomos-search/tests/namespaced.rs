@@ -5,15 +5,21 @@
 //! home that is a file system of its own; two datasets mounted beneath it
 //! -- child datasets of the home's, as ZFS mounts them, one of them deeper
 //! down; a file system of another kind beneath it, as a stick would be;
-//! and a bind mount of a part of another file system.
+//! a dataset beneath it that is no child of the home's, as a shared one
+//! would be; and a bind mount of a part of another file system.
 //!
 //! The feed's service serves the grant as it serves a session's -- the
 //! home judged against the mount table, the datasets found and marked --
-//! with one difference: its group marks each directory
+//! with two differences. Its group marks each directory
 //! ([`Scope::Directory`]), as any user may, where the service marks each
 //! whole file system, which only `CAP_SYS_ADMIN` over the file system's
-//! own user namespace may (the VM tier claims that mark). The test claims
-//! that the datasets are granted, and the other kind and the part are not;
+//! own user namespace may (the VM tier claims that mark). And the table it
+//! reads says the test's tmpfs mounts named as datasets are ZFS: the test
+//! has no pool to make a dataset in, and the service grants a home
+//! dataset alone,
+//! a ZFS file system named `<pool>/atomos-homes/<name>`. The test claims
+//! that the datasets are granted, and the other kind, the other dataset
+//! and the part are not;
 //! that the service holds no capability from its reply on, nor marks a
 //! file system after; and that the index walks into the datasets and
 //! follows the changes in them, a dataset whose directory above was
@@ -24,10 +30,12 @@
 
 use std::fs;
 use std::os::fd::OwnedFd;
+use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::net::UnixListener;
 use std::path::Path;
 use std::process::ExitCode;
 
+use atomos_mounts::Mount;
 use atomos_search::home::Home;
 use atomos_search::index::Index;
 use atomos_search::names::{Kind, Names, Node, ROOT};
@@ -49,6 +57,12 @@ const HOME: &str = "/tmp/home";
 
 /// The feed's socket.
 const SOCKET: &str = "/tmp/feed";
+
+/// The pool the test's tmpfs mounts are named as datasets of.
+const POOL: &str = "tank";
+
+/// The home's dataset, as the home module names it.
+const DATASET: &str = "tank/atomos-homes/person";
 
 fn main() -> ExitCode {
     let mut arguments = Arguments::from_args();
@@ -90,12 +104,32 @@ fn namespaces() -> Result<(), String> {
         MountPropagationFlags::PRIVATE | MountPropagationFlags::REC,
     )
     .map_err(|errno| format!("/ made private: {}", atomos_error::said(&errno)))?;
-    tmpfs(PLACE).map_err(|errno| format!("{PLACE} mounted: {}", atomos_error::said(&errno)))
+    tmpfs(PLACE, "tmpfs")
+        .map_err(|errno| format!("{PLACE} mounted: {}", atomos_error::said(&errno)))
 }
 
-/// A tmpfs mounted at `target`.
-fn tmpfs(target: &str) -> Result<(), Errno> {
-    atomos_syscall::mount::mount("tmpfs", target, "tmpfs", MountFlags::empty(), "mode=0700")
+/// A tmpfs mounted at `target` from the source `source`.
+fn tmpfs(target: &str, source: &str) -> Result<(), Errno> {
+    atomos_syscall::mount::mount(source, target, "tmpfs", MountFlags::empty(), "mode=0700")
+}
+
+/// The mount table as the service reads it here: each tmpfs mount named
+/// as a dataset of [`POOL`] said to be ZFS, as it would be on a machine.
+fn table() -> Result<Vec<Mount>, atomos_mounts::Error> {
+    let pool = format!("{POOL}/");
+    Ok(atomos_mounts::table()?
+        .into_iter()
+        .map(|mount| {
+            if mount.kind == "tmpfs" && mount.source.as_bytes().starts_with(pool.as_bytes()) {
+                Mount {
+                    kind: "zfs".to_owned(),
+                    ..mount
+                }
+            } else {
+                mount
+            }
+        })
+        .collect())
 }
 
 /// What the capability sets and `no_new_privs` of the thread `thread` say:
@@ -120,15 +154,23 @@ fn opened(path: &str) -> OwnedFd {
 
 fn a_home_s_dataset_is_granted_marked_walked_and_followed() {
     // The home, a dataset beneath it and one deeper down, a file system of
-    // another kind, and a part of the place's own file system bound beneath
-    // it: the part holds more than the person's, and neither it nor the
-    // other kind is a dataset of theirs.
+    // another kind, a dataset that is no child of the home's, and a part of
+    // the place's own file system bound beneath it: the part holds more
+    // than the person's, and neither it, the other kind nor the other
+    // dataset is a dataset of theirs.
     fs::create_dir(HOME).expect("the home's place");
-    tmpfs(HOME).expect("the home mounted");
+    tmpfs(HOME, DATASET).expect("the home mounted");
     fs::create_dir(format!("{HOME}/child")).expect("the dataset's place");
-    tmpfs(&format!("{HOME}/child")).expect("the dataset mounted");
+    tmpfs(&format!("{HOME}/child"), &format!("{DATASET}/child")).expect("the dataset mounted");
     fs::create_dir_all(format!("{HOME}/nest/inner")).expect("the deeper dataset's place");
-    tmpfs(&format!("{HOME}/nest/inner")).expect("the deeper dataset mounted");
+    tmpfs(
+        &format!("{HOME}/nest/inner"),
+        &format!("{DATASET}/nest/inner"),
+    )
+    .expect("the deeper dataset mounted");
+    fs::create_dir(format!("{HOME}/shared")).expect("the other dataset's place");
+    tmpfs(&format!("{HOME}/shared"), &format!("{POOL}/shared")).expect("the other dataset mounted");
+    fs::write(format!("{HOME}/shared/theirs"), b"").expect("a file on it");
     fs::write(format!("{HOME}/nest/inner/kept"), b"").expect("a file in it");
     fs::create_dir(format!("{HOME}/stick")).expect("the other kind's place");
     atomos_syscall::mount::mount(
@@ -167,7 +209,7 @@ fn a_home_s_dataset_is_granted_marked_walked_and_followed() {
     let listener = UnixListener::bind(SOCKET).expect("listening");
     let session = std::thread::spawn(move || session(server));
     let (connection, _) = listener.accept().expect("the session's connection");
-    serve(connection, atomos_mounts::table, Scope::Directory)
+    serve(connection, table, Scope::Directory)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     session.join().expect("the session ran");
     // The thread that served may no longer do what root of the namespace
@@ -180,7 +222,7 @@ fn a_home_s_dataset_is_granted_marked_walked_and_followed() {
     );
     let refused = std::thread::spawn(|| requested(Path::new(SOCKET), &opened(HOME)));
     let (connection, _) = listener.accept().expect("the session's connection");
-    let kernel = serve(connection, atomos_mounts::table, Scope::FileSystem).expect_err("refused");
+    let kernel = serve(connection, table, Scope::FileSystem).expect_err("refused");
     assert!(
         matches!(kernel, Error::Refused(Refusal::Kernel(Errno::PERM))),
         "{kernel:?}"
@@ -201,7 +243,7 @@ fn session(server: i32) {
     assert_eq!(
         granted.datasets,
         ["child", "nest/inner"],
-        "the datasets, and not the other kind or the part"
+        "the datasets, and not the other kind, the other dataset or the part"
     );
     let mut feed = granted.feed;
     // The feed answers its first ask once the relay runs: the service gave
@@ -227,8 +269,8 @@ fn session(server: i32) {
     );
     let walked = index.rescan();
     assert_eq!(
-        walked.closed, 2,
-        "the other kind and the part alone are held closed: {walked:?}"
+        walked.closed, 3,
+        "the other kind, the other dataset and the part alone are held closed: {walked:?}"
     );
     let names = index.names();
     let child = names.child(ROOT, b"child").expect("the dataset walked");
@@ -255,7 +297,7 @@ fn session(server: i32) {
     let inner = names.child(nest, b"inner").expect("the deeper dataset");
     assert!(names.child(inner, b"kept").is_some(), "its file");
     let nothing: &[Node] = &[];
-    for closed in [&b"part"[..], b"stick"] {
+    for closed in [&b"part"[..], b"shared", b"stick"] {
         let node = names.child(ROOT, closed).expect("held");
         assert_eq!(names.kind(node), Some(Kind::Closed));
         assert_eq!(names.children(node), nothing);

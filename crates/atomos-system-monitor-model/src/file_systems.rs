@@ -24,7 +24,7 @@ use atomos_mounts::Mount;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileSystem {
     /// Its source: the device or the dataset (`/dev/nvme0n1p2`,
-    /// `rpool/home`).
+    /// `rpool/home`), made text lossily, as it is shown.
     pub device: String,
     /// Where it is mounted.
     pub directory: PathBuf,
@@ -112,7 +112,7 @@ pub fn listed(mounts: &[Mount], mut usage: impl FnMut(&Path) -> Option<Usage>) -
         let bytes = |units: u64| units.saturating_mul(usage.block);
         let total = bytes(usage.blocks);
         listed.push(FileSystem {
-            device: mount.source.clone(),
+            device: mount.source.to_string_lossy().into_owned(),
             directory: mount.point.clone(),
             kind: mount.kind.clone(),
             total,
@@ -142,7 +142,7 @@ mod tests {
             point: PathBuf::from(point),
             options: Vec::new(),
             kind: kind.to_owned(),
-            source: format!("/dev/{device}"),
+            source: format!("/dev/{device}").into(),
         }
     }
 

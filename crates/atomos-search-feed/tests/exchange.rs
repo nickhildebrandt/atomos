@@ -61,6 +61,10 @@ fn the_interface_describes_its_method_and_every_refusal() {
         Refusal::NoMountRoot,
         Refusal::Unmounted { id: 0 },
         Refusal::Part { root: "/".into() },
+        Refusal::NotAHome {
+            kind: "vfat".into(),
+            origin: "/dev/sdb1".into(),
+        },
         Refusal::Elsewhere { point: "/".into() },
         Refusal::MountsUnreadable,
         Refusal::Kernel(atomos_syscall_process::Errno::PERM),

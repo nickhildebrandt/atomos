@@ -4,10 +4,12 @@
 //! their own reaches it: every refusal, judged by what the kernel says of
 //! the home passed and of the table's place for its mount, and the
 //! datasets beneath a home that is granted -- `/`, root's, against a table
-//! that shows it whole. A home that is a file system of the user's own,
-//! and a dataset beneath it, are atomos-search's tests/namespaced.rs; the
-//! refusals as the reply names them are each turned into the reply and
-//! back.
+//! that says it is a home dataset, ZFS's `<pool>/atomos-homes/<name>`. A
+//! root the person owns on any other mount is refused, and a mount
+//! beneath the home that is no child dataset of it is left out. A home
+//! that is a file system of the user's own, and a dataset beneath it, are
+//! atomos-search's tests/namespaced.rs; the refusals as the reply names
+//! them are each turned into the reply and back.
 
 mod common;
 
@@ -32,6 +34,20 @@ fn root_mount() -> Mount {
         .into_iter()
         .rfind(|mount| mount.point == Path::new("/"))
         .expect("a root")
+}
+
+/// The home dataset a table that says `/` is root's home would name.
+const HOME: &str = "tank/atomos-homes/root";
+
+/// The mount `/` is, said to show its file system whole, a file system of
+/// the type `kind` from the source `source`.
+fn root_as(kind: &str, source: &str) -> Mount {
+    Mount {
+        root: PathBuf::from("/"),
+        kind: kind.to_owned(),
+        source: source.into(),
+        ..root_mount()
+    }
 }
 
 #[test]
@@ -60,14 +76,15 @@ fn a_home_that_is_no_directory_another_s_or_no_mount_s_root_is_refused() {
 fn a_mount_root_this_process_does_not_see_whole_and_in_its_place_is_refused() {
     // `/` is root's, a mount's root, and its file system's whole.
     let root = opened(Path::new("/"));
-    let mount = root_mount();
     assert_eq!(
         granted(0, &root, &[]).map(drop),
-        Err(Refusal::Unmounted { id: mount.id })
+        Err(Refusal::Unmounted {
+            id: root_mount().id
+        })
     );
     let part = Mount {
         root: PathBuf::from("/srv/part"),
-        ..mount.clone()
+        ..root_as("zfs", HOME)
     };
     assert_eq!(
         granted(0, &root, &[part]).map(drop),
@@ -80,9 +97,8 @@ fn a_mount_root_this_process_does_not_see_whole_and_in_its_place_is_refused() {
     // directory, or none, is refused too.
     let elsewhere = tempfile::tempdir().expect("a directory");
     let covered = Mount {
-        root: PathBuf::from("/"),
         point: elsewhere.path().to_path_buf(),
-        ..mount.clone()
+        ..root_as("zfs", HOME)
     };
     assert_eq!(
         granted(0, &root, &[covered]).map(drop),
@@ -91,9 +107,8 @@ fn a_mount_root_this_process_does_not_see_whole_and_in_its_place_is_refused() {
         })
     );
     let gone = Mount {
-        root: PathBuf::from("/"),
         point: elsewhere.path().join("none"),
-        ..mount
+        ..root_as("zfs", HOME)
     };
     assert_eq!(
         granted(0, &root, &[gone]).map(drop),
@@ -109,9 +124,8 @@ fn a_place_reached_by_a_symbolic_link_is_refused_and_not_followed() {
     let link = place.path().join("root");
     symlink("/", &link).expect("a link");
     let linked = Mount {
-        root: PathBuf::from("/"),
         point: link,
-        ..root_mount()
+        ..root_as("zfs", HOME)
     };
     assert_eq!(
         granted(0, &opened(Path::new("/")), &[linked]).map(drop),
@@ -120,11 +134,53 @@ fn a_place_reached_by_a_symbolic_link_is_refused_and_not_followed() {
 }
 
 #[test]
-fn a_home_granted_names_the_datasets_beneath_it_of_its_kind_whole_and_its_user_s() {
-    // `/` shown whole, and the table's other mounts as they are: `/proc`
-    // is a file system of its own, whole, root's, beneath `/` on every
-    // Linux system -- and of `/`'s own kind where the table says `/` is
-    // a proc file system too.
+fn a_root_the_person_owns_on_a_mount_that_is_no_home_dataset_is_refused_unmarked() {
+    // `/` is root's, a mount's root, shown whole and in its place: had it
+    // been granted, its whole file system would be marked. On a FAT or
+    // exFAT stick mapped to the person, on another file system, as a
+    // dataset not named as a home, as the homes' parent, a dataset
+    // beneath a home or a home's snapshot, it is refused, by its type and
+    // its source.
+    let root = opened(Path::new("/"));
+    for (kind, source) in [
+        ("vfat", "/dev/sdb1"),
+        ("exfat", "/dev/sdc1"),
+        ("btrfs", HOME),
+        ("ext4", "/dev/mapper/shared"),
+        ("zfs", "tank/shared"),
+        ("zfs", "tank/home/root"),
+        ("zfs", "tank/atomos-homes"),
+        ("zfs", "tank/atomos-homes/"),
+        ("zfs", "/atomos-homes/root"),
+        ("zfs", "tank/atomos-homes/root/child"),
+        ("zfs", "tank/atomos-homes/root@kept"),
+        ("zfs", ""),
+    ] {
+        assert_eq!(
+            granted(0, &root, &[root_as(kind, source)]).map(drop),
+            Err(Refusal::NotAHome {
+                kind: kind.to_owned(),
+                origin: source.to_owned(),
+            }),
+            "{kind} from {source:?}"
+        );
+    }
+    let said = atomos_error::said(&Refusal::NotAHome {
+        kind: "vfat".to_owned(),
+        origin: "/dev/sdb1".to_owned(),
+    });
+    assert!(
+        said.contains("vfat") && said.contains("/dev/sdb1") && said.contains("no home dataset"),
+        "{said}"
+    );
+}
+
+#[test]
+fn a_home_dataset_is_granted_with_the_child_datasets_beneath_it_alone() {
+    // `/` said to be root's home dataset, and the table's other mounts as
+    // they are: `/proc` is a file system of its own, whole, root's,
+    // beneath `/` on every Linux system -- a child dataset of the home's
+    // where the table says it is one, ZFS and named beneath the home.
     let root = opened(Path::new("/"));
     let table = atomos_mounts::table().expect("the mount table");
     let id = root_mount().id;
@@ -133,17 +189,19 @@ fn a_home_granted_names_the_datasets_beneath_it_of_its_kind_whole_and_its_user_s
         .find(|mount| mount.point == Path::new("/proc"))
         .expect("/proc")
         .clone();
-    let whole = |kind: &str| Mount {
-        root: PathBuf::from("/"),
+    let proc_as = |kind: &str, source: &str| Mount {
         kind: kind.to_owned(),
-        ..root_mount()
+        source: source.into(),
+        ..proc_mount.clone()
     };
-    let with_root = |kind: &str| -> Vec<Mount> {
+    let with = |home: Mount, proc_said: Mount| -> Vec<Mount> {
         table
             .iter()
             .map(|mount| {
                 if mount.id == id {
-                    whole(kind)
+                    home.clone()
+                } else if mount.id == proc_mount.id {
+                    proc_said.clone()
                 } else {
                     mount.clone()
                 }
@@ -157,36 +215,62 @@ fn a_home_granted_names_the_datasets_beneath_it_of_its_kind_whole_and_its_user_s
             .map(|dataset| dataset.path)
             .collect()
     };
-    let datasets = paths(&with_root(&proc_mount.kind));
+    let child = format!("{HOME}/proc");
+    let datasets = paths(&with(root_as("zfs", HOME), proc_as("zfs", &child)));
     assert!(datasets.iter().any(|path| path == "proc"), "{datasets:?}");
     assert!(datasets.is_sorted(), "{datasets:?}");
     assert!(
         datasets.windows(2).all(|pair| pair[0] != pair[1]),
         "{datasets:?}"
     );
-    // One of another kind than the home's is none, and is not opened: a
-    // stick or a FUSE mount beneath a home.
-    let datasets = paths(&with_root("zfs"));
-    assert!(!datasets.iter().any(|path| path == "proc"), "{datasets:?}");
+    // The same rule for each mount beneath the home: one of another type
+    // than the home's, or a ZFS dataset not named beneath the home's --
+    // a stick, a FUSE mount, a shared dataset mounted there, the home's
+    // snapshot or its child's, a dataset whose name only begins as the
+    // home's -- is
+    // none, and is not opened.
+    for (kind, source) in [
+        ("vfat", child.as_str()),
+        ("exfat", "/dev/sdb1"),
+        ("fuse.sshfs", "host:/srv"),
+        ("zfs", "tank/shared"),
+        ("zfs", "tank/atomos-homes/other"),
+        ("zfs", HOME),
+        ("zfs", "tank/atomos-homes/root@kept"),
+        ("zfs", "tank/atomos-homes/root/proc@kept"),
+        ("zfs", "tank/atomos-homes/rooted/proc"),
+        ("zfs", "tank/atomos-homes/root/"),
+    ] {
+        let datasets = paths(&with(root_as("zfs", HOME), proc_as(kind, source)));
+        assert!(
+            !datasets.iter().any(|path| path == "proc"),
+            "{kind} from {source:?}: {datasets:?}"
+        );
+    }
     // Nor is a part shown beneath it, nor one whose place is no mount's
     // root now.
     let shown_part = Mount {
         root: PathBuf::from("/self"),
-        ..proc_mount.clone()
+        ..proc_as("zfs", &child)
     };
     let moved = Mount {
         id,
-        ..proc_mount.clone()
+        ..proc_as("zfs", &child)
     };
     for mounts in [
-        vec![whole(&proc_mount.kind), shown_part],
-        vec![whole(&proc_mount.kind), moved],
+        vec![root_as("zfs", HOME), shown_part],
+        vec![root_as("zfs", HOME), moved],
     ] {
         assert_eq!(paths(&mounts), Vec::<String>::new());
     }
     if me() != 0 {
         assert_eq!(
-            granted(me(), &root, &with_root(&proc_mount.kind)).map(drop),
+            granted(
+                me(),
+                &root,
+                &with(root_as("zfs", HOME), proc_as("zfs", &child))
+            )
+            .map(drop),
             Err(Refusal::Foreign {
                 owner: 0,
                 peer: me()
@@ -206,6 +290,10 @@ fn each_refusal_is_its_reply_and_back_and_is_said() {
         Refusal::Unmounted { id: 7 },
         Refusal::Part {
             root: PathBuf::from("/x"),
+        },
+        Refusal::NotAHome {
+            kind: "vfat".to_owned(),
+            origin: "/dev/sdb1".to_owned(),
         },
         Refusal::Elsewhere {
             point: PathBuf::from("/x"),
@@ -236,6 +324,8 @@ fn each_refusal_is_its_reply_and_back_and_is_said() {
         ("Foreign", json!({ "owner": 1 })),
         ("Unmounted", json!({})),
         ("Part", json!({ "root": 1 })),
+        ("NotAHome", json!({ "kind": "vfat" })),
+        ("NotAHome", json!({ "kind": "vfat", "origin": 1 })),
         ("Elsewhere", json!({})),
         ("Kernel", json!({ "errno": -1 })),
         ("Unknown", json!({})),

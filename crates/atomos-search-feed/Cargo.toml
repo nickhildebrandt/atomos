@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The central search's one privileged step: a fanotify group marking a person's home and the datasets beneath it, granted over Varlink where they are the person's alone, its events relayed after every capability is given up"
+description = "The central search's one privileged step: a fanotify group marking a person's home dataset and its child datasets, granted over Varlink where the home is a home dataset atomos made and the person's, its events relayed after every capability is given up"
 
 [dependencies]
 # A refusal and a failure said whole, each cause under it once (§5d rule
