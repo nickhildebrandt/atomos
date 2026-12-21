@@ -1,0 +1,436 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-system-monitor\n"
+"PO-Revision-Date: 2026-07-30 11:33+0500\n"
+"Last-Translator: Baurzhan Muftakhidinov\n"
+"Language-Team: Kazakh\n"
+"Language: kk\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Device"
+msgstr "Құрылғы"
+
+msgid "Directory"
+msgstr "Бума"
+
+msgid "Type"
+msgstr "Түрі"
+
+msgid "Total"
+msgstr "Жалпы"
+
+msgid "Available"
+msgstr "Қолжетерлік"
+
+msgid "Used"
+msgstr "Қолданылуда"
+
+msgid "_Pause…"
+msgstr "_Аялдату…"
+
+msgid "_Resume"
+msgstr "_Жалғастыру"
+
+msgid "_End…"
+msgstr "А_яқтау…"
+
+msgid "_Force Stop…"
+msgstr "Мә_жбүрлі тоқтату…"
+
+msgid "Search processes and users"
+msgstr "Үрдістер мен пайдаланушылар ішінен іздеу"
+
+msgid "Name"
+msgstr "Аты"
+
+msgid "CPU"
+msgstr "Процессор"
+
+msgid "ID"
+msgstr "ID"
+
+msgid "Memory"
+msgstr "Жады"
+
+msgid "Disk Read"
+msgstr "Дисктен оқу"
+
+msgid "Disk Write"
+msgstr "Дискке жазу"
+
+msgctxt "interface"
+msgid "_End Process…"
+msgstr "Үрдісті а_яқтау…"
+
+msgid "More Actions"
+msgstr "Қосымша әрекеттер"
+
+msgid "Memory and Swap"
+msgstr "Жады және своп"
+
+msgid "Swap"
+msgstr "Своп"
+
+msgid "Network"
+msgstr "Желі"
+
+msgid "Receiving"
+msgstr "Қабылдау"
+
+msgid "Total Received"
+msgstr "Жалпы қабылданған"
+
+msgid "Sending"
+msgstr "Жіберу"
+
+msgid "Total Sent"
+msgstr "Жалпы жіберілген"
+
+msgid "Disk"
+msgstr "Диск"
+
+msgid "Reading"
+msgstr "Оқу"
+
+msgid "Total Read"
+msgstr "Жалпы оқылған"
+
+msgid "Writing"
+msgstr "Жазу"
+
+msgid "Total Written"
+msgstr "Жалпы жазылған"
+
+msgid "Ac_tive Processes"
+msgstr "_Белсенді үрдістер"
+
+msgid "All Pro_cesses"
+msgstr "Бар_лық үрдістер"
+
+msgid "_My Processes"
+msgstr "М_енің үрдістерім"
+
+msgid "_Refresh"
+msgstr "Жаңар_ту"
+
+msgid "System Monitor"
+msgstr "Жүйелік бақылаушы"
+
+msgid "Main Menu"
+msgstr "Басты мәзір"
+
+msgid "Search"
+msgstr "Іздеу"
+
+msgid "_Resources"
+msgstr "_Ресурстар"
+
+msgid "_Processes"
+msgstr "Ү_рдістер"
+
+msgid "_File Systems"
+msgstr "_Файлдық жүйелер"
+
+msgid "Cannot Kill Process"
+msgstr "Үрдісті өлтіру мүмкін емес"
+
+msgid "Kill failed on %i: %s"
+msgstr "%i үшін мәжбүрлі аяқтау сәтсіз аяқталды: %s"
+
+#. xgettext: primary alert message for killing single process
+msgid "Force Stop %s?"
+msgstr "%s мәжбүрлі тоқтату керек пе?"
+
+#. xgettext: primary alert message for ending single process
+msgid "End %s?"
+msgstr "%s аяқтау керек пе?"
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping single process
+msgid "Temporarily Stop %s?"
+msgstr "%s тоқтатылуы керек пе?"
+
+#. xgettext: primary alert message for killing multiple processes
+msgid "Force Stop Selected Process?"
+msgid_plural "Force Stop %d Selected Processes?"
+msgstr[0] "Таңдалған %d үрдісті мәжбүрлі тоқтату керек пе?"
+
+#. xgettext: primary alert message for ending multiple processes
+msgid "End Selected Process?"
+msgid_plural "End %d Selected Processes?"
+msgstr[0] "Таңдалған %d үрдісті аяқтау керек пе?"
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping multiple processes
+msgid "Temporarily Stop Selected Process?"
+msgid_plural "Temporarily Stop %d Selected Processes?"
+msgstr[0] "Таңдалған %d процесті уақытша тоқтату керек пе?"
+
+#. xgettext: secondary alert message
+msgid "Force stopping processes can result in data loss, crashes, and system failures"
+msgstr "Үрдістерді мәжбүрлі тоқтату деректер жоғалуы, құлаулар мен жүйе қателеріне әкеп соғуы мүмкін"
+
+msgid "_Force Stop"
+msgstr "Мә_жбүрлі тоқтату"
+
+#. xgettext: secondary alert message
+msgid "Ending processes can result in data loss, crashes, and system failures"
+msgstr "Үрдістерді аяқтау деректер жоғалуы, құлаулар мен жүйе қателеріне әкеп соғуы мүмкін"
+
+msgid "_End"
+msgstr "А_яқтау"
+
+#. SIGSTOP
+#. xgettext: secondary alert message
+msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
+msgstr "Процестерді тоқтату (аялдату) деректердің жоғалуына, апаттық жағдайларға және жүйелік сәтсіздіктерге әкелуі мүмкін"
+
+msgid "_Pause"
+msgstr "_Аялдату"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "Baurzhan Muftakhidinov"
+
+msgid "_Preferences"
+msgstr "Ба_птаулар"
+
+msgid "_Keyboard Shortcuts"
+msgstr "Пер_нетақта жарлықтары"
+
+msgid "_Help"
+msgstr "Кө_мек"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Location"
+msgstr ""
+
+msgid "View Options"
+msgstr ""
+
+msgid "View current processes and monitor system state"
+msgstr "Ағымдағы үрдістерді қарау және жүйе қалып-күйін бақылау"
+
+msgid "_About System Monitor"
+msgstr "Жүйелік бақылаушы қолданбасы тур_алы"
+
+msgid "Print version information and exit"
+msgstr ""
+
+#. Translators: %d is the number of a processor, counted from one.
+msgid "CPU%d"
+msgstr "Процессор%d"
+
+#. xgettext: rate, 10MiB/s or 10Mbit/s
+msgid "%s/s"
+msgstr "%s/с"
+
+#. Translators: %s is the size of the memory's cache.
+msgid "Cache %s"
+msgstr "Кэш  %s"
+
+msgid "not available"
+msgstr "қол жетімсіз"
+
+#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
+msgid "%1$s (%2$s%%) of %3$s"
+msgstr ""
+
+msgid "_Close"
+msgstr "Жа_бу"
+
+msgid "_Cancel"
+msgstr "Ба_с тарту"
+
+msgid "The system's state could not be read"
+msgstr ""
+
+msgid "Not every process is listed: more run than the list holds"
+msgstr ""
+
+msgid "CPU History"
+msgstr ""
+
+msgid "Memory and Swap History"
+msgstr ""
+
+msgid "Network History"
+msgstr ""
+
+msgid "Disk History"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Processes"
+msgstr "Процестер"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "Іздеу"
+
+msgctxt "shortcuts dialog"
+msgid "Refresh"
+msgstr "Жаңарту"
+
+msgctxt "shortcuts dialog"
+msgid "Send Stop (Pause) Signal"
+msgstr "Тоқтату (аялдату) сигналын жіберу"
+
+msgctxt "shortcuts dialog"
+msgid "Send Continue (Resume) Signal"
+msgstr "Жалғастыру сигналын жіберу"
+
+msgctxt "shortcuts dialog"
+msgid "Send Terminate (End Process) Signal"
+msgstr "Аяқтау (процесті соңы) сигналын жіберу"
+
+msgctxt "shortcuts dialog"
+msgid "Send Kill (Force Stop) Signal"
+msgstr "Өлтіру (мәжбүрлеп тоқтату) сигналын жіберу"
+
+msgctxt "shortcuts dialog"
+msgid "Views"
+msgstr "Көріністер"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Resources"
+msgstr "Ресурстарға ауысу"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Processes"
+msgstr "Процестерге ауысу"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to File Systems"
+msgstr "Файлдық жүйелерге ауысу"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr "Қолданба"
+
+msgctxt "shortcuts dialog"
+msgid "Open Menu"
+msgstr "Мәзірді ашу"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Shortcuts"
+msgstr "Пернетақта жарлықтары"
+
+msgctxt "shortcuts dialog"
+msgid "Help"
+msgstr "Көмек"
+
+msgctxt "shortcuts dialog"
+msgid "Close Window"
+msgstr "Терезені жабу"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "Шығу"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"
+msgstr "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;Бақылау;Жүйе;Үрдіс;Процессор;Жады;Желі;Тарихы;Қолданылуы;Өнімділік;Тапсырма;Басқарушы;Белсенділік;"
+
+msgid "View and manage system resources"
+msgstr "Жүйелік ресурстарды қарау және басқару"
+
+msgid "System Monitor is a process viewer and system monitor with an attractive, easy-to-use interface."
+msgstr "Жүйелік бақылаушы - интерфейсі икемді әрі қолдануға ыңғайлы, үрдістерді қарауға және жүйені бақылауға арналған сайман."
+
+msgid "System Monitor can help you find out what applications are using the processor or the memory of your computer, can manage the running applications, force stop processes not responding, and change the state of existing processes."
+msgstr ""
+
+msgid "The resource graphs feature shows you a quick overview of what is going on with your computer displaying recent network, memory and processor usage."
+msgstr "Ресурстар графиктері мүмкіндігі сізге жүйеңізде не болып жатқанын жуырдағы желі, жады және процессор қолданылуын көрсету арқылы хабарлайды."
+
+msgid "Saves the currently viewed tab"
+msgstr "Ағымдағы қаралған бетті сақтайды"
+
+msgid "Determines which processes to show."
+msgstr "Қай үрдістерді көрсетуді анықтайды."
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

@@ -1,0 +1,445 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-system-monitor\n"
+"PO-Revision-Date: 2026-11-30 14:49+0000\n"
+"Last-Translator: Xavi Ivars\n"
+"Language-Team: Catalan\n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+
+msgid "Device"
+msgstr "Dispositiu"
+
+msgid "Directory"
+msgstr "Directori"
+
+msgid "Type"
+msgstr "Tipus"
+
+msgid "Total"
+msgstr "Total"
+
+msgid "Available"
+msgstr "Disponible"
+
+msgid "Used"
+msgstr "Utilitzat"
+
+msgid "_Pause…"
+msgstr "_Pausa..."
+
+msgid "_Resume"
+msgstr "_Continua"
+
+msgid "_End…"
+msgstr "_Finalitza..."
+
+msgid "_Force Stop…"
+msgstr "_Força la parada…"
+
+msgid "Search processes and users"
+msgstr "Cerca processos i usuaris"
+
+msgid "Name"
+msgstr "Nom"
+
+msgid "CPU"
+msgstr "CPU"
+
+msgid "ID"
+msgstr "Identificador"
+
+msgid "Memory"
+msgstr "Memòria"
+
+msgid "Disk Read"
+msgstr "Lectures de disc"
+
+msgid "Disk Write"
+msgstr "Escriptures de disc"
+
+msgctxt "interface"
+msgid "_End Process…"
+msgstr "_Finalitza el procés…"
+
+msgid "More Actions"
+msgstr "Més accions"
+
+msgid "Memory and Swap"
+msgstr "Memòria i espai d'intercanvi"
+
+msgid "Swap"
+msgstr "Espai d'intercanvi"
+
+msgid "Network"
+msgstr "Xarxa"
+
+msgid "Receiving"
+msgstr "Es rep"
+
+msgid "Total Received"
+msgstr "Total rebut"
+
+msgid "Sending"
+msgstr "S'envia"
+
+msgid "Total Sent"
+msgstr "Total enviat"
+
+msgid "Disk"
+msgstr "Disc"
+
+msgid "Reading"
+msgstr "S'està llegint"
+
+msgid "Total Read"
+msgstr "Total llegit"
+
+msgid "Writing"
+msgstr "S'està escrivint"
+
+msgid "Total Written"
+msgstr "Total escrit"
+
+msgid "Ac_tive Processes"
+msgstr "Processos ac_tius"
+
+msgid "All Pro_cesses"
+msgstr "Tots els pro_cessos"
+
+msgid "_My Processes"
+msgstr "Els _meus processos"
+
+msgid "_Refresh"
+msgstr "_Actualitza"
+
+msgid "System Monitor"
+msgstr "Monitor del sistema"
+
+msgid "Main Menu"
+msgstr "Menú principal"
+
+msgid "Search"
+msgstr "Cerca"
+
+msgid "_Resources"
+msgstr "_Recursos"
+
+msgid "_Processes"
+msgstr "_Processos"
+
+msgid "_File Systems"
+msgstr "Sistemes de _fitxers"
+
+msgid "Cannot Kill Process"
+msgstr "No s'ha pogut matar el procés"
+
+msgid "Kill failed on %i: %s"
+msgstr "Ha fallat en matar a %i: %s"
+
+#. xgettext: primary alert message for killing single process
+msgid "Force Stop %s?"
+msgstr "Voleu forçar la parada de %s?"
+
+#. xgettext: primary alert message for ending single process
+msgid "End %s?"
+msgstr "Voleu finalitzar %s?"
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping single process
+msgid "Temporarily Stop %s?"
+msgstr "Voleu parar temporalment %s?"
+
+#. xgettext: primary alert message for killing multiple processes
+msgid "Force Stop Selected Process?"
+msgid_plural "Force Stop %d Selected Processes?"
+msgstr[0] "Voleu forçar la parada del procés seleccionat?"
+msgstr[1] "Voleu forçar la parada dels %d processos seleccionats?"
+
+#. xgettext: primary alert message for ending multiple processes
+msgid "End Selected Process?"
+msgid_plural "End %d Selected Processes?"
+msgstr[0] "Voleu finalitzar el procés seleccionat?"
+msgstr[1] "Voleu finalitzar els %d processos seleccionats?"
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping multiple processes
+msgid "Temporarily Stop Selected Process?"
+msgid_plural "Temporarily Stop %d Selected Processes?"
+msgstr[0] "Voleu parar temporalment el procés seleccionat?"
+msgstr[1] "Para temporalment %d processos seleccionats?"
+
+#. xgettext: secondary alert message
+msgid "Force stopping processes can result in data loss, crashes, and system failures"
+msgstr "La parada forçada de processos pot provocar pèrdua de dades, trencaments i fallades del sistema"
+
+msgid "_Force Stop"
+msgstr "_Força la parada"
+
+#. xgettext: secondary alert message
+msgid "Ending processes can result in data loss, crashes, and system failures"
+msgstr "Finalitzar processos pot provocar pèrdua de dades, trencaments i fallades del sistema"
+
+msgid "_End"
+msgstr "_Finalitza"
+
+#. SIGSTOP
+#. xgettext: secondary alert message
+msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
+msgstr "La parada (o pausa) de processos pot provocar pèrdua de dades, trencaments i fallades del sistema"
+
+msgid "_Pause"
+msgstr "_Pausa"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Jesús Moreno\n"
+"Jordi Mallach\n"
+"Gil Forcada\n"
+"Victor Dargallo\n"
+"Xavi Ivars"
+
+msgid "_Preferences"
+msgstr "_Preferències"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Dreceres de teclat"
+
+msgid "_Help"
+msgstr "_Ajuda"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Location"
+msgstr ""
+
+msgid "View Options"
+msgstr ""
+
+msgid "View current processes and monitor system state"
+msgstr "Visualitza els processos actuals i supervisa l'estat del sistema"
+
+msgid "_About System Monitor"
+msgstr "Quant _al Monitor del sistema"
+
+msgid "Print version information and exit"
+msgstr ""
+
+#. Translators: %d is the number of a processor, counted from one.
+msgid "CPU%d"
+msgstr "CPU%d"
+
+#. xgettext: rate, 10MiB/s or 10Mbit/s
+msgid "%s/s"
+msgstr "%s/s"
+
+#. Translators: %s is the size of the memory's cache.
+msgid "Cache %s"
+msgstr "Memòria cau %s"
+
+msgid "not available"
+msgstr "no disponible"
+
+#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
+msgid "%1$s (%2$s%%) of %3$s"
+msgstr ""
+
+msgid "_Close"
+msgstr "Tan_ca"
+
+msgid "_Cancel"
+msgstr "_Cancel·la"
+
+msgid "The system's state could not be read"
+msgstr ""
+
+msgid "Not every process is listed: more run than the list holds"
+msgstr ""
+
+msgid "CPU History"
+msgstr ""
+
+msgid "Memory and Swap History"
+msgstr ""
+
+msgid "Network History"
+msgstr ""
+
+msgid "Disk History"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Processes"
+msgstr "Processos"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "Cerca"
+
+msgctxt "shortcuts dialog"
+msgid "Refresh"
+msgstr "Actualitza"
+
+msgctxt "shortcuts dialog"
+msgid "Send Stop (Pause) Signal"
+msgstr "Envia un senyal de parada (pausa)"
+
+msgctxt "shortcuts dialog"
+msgid "Send Continue (Resume) Signal"
+msgstr "Envia un senyal de continuació"
+
+msgctxt "shortcuts dialog"
+msgid "Send Terminate (End Process) Signal"
+msgstr "Envia el senyal de terminació (final del procés)"
+
+msgctxt "shortcuts dialog"
+msgid "Send Kill (Force Stop) Signal"
+msgstr "Envia el senyal de matar (parada per força)"
+
+msgctxt "shortcuts dialog"
+msgid "Views"
+msgstr "Vistes"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Resources"
+msgstr "Canvia als recursos"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Processes"
+msgstr "Canvia als processos"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to File Systems"
+msgstr "Canvia als sistemes de fitxers"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr "Aplicació"
+
+msgctxt "shortcuts dialog"
+msgid "Open Menu"
+msgstr "Obri el menú"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Shortcuts"
+msgstr "Dreceres de teclat"
+
+msgctxt "shortcuts dialog"
+msgid "Help"
+msgstr "Ajuda"
+
+msgctxt "shortcuts dialog"
+msgid "Close Window"
+msgstr "Tanca la finestra"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "Ix"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"
+msgstr "Monitor;Sistema;Procés;CPU;Memòria;Xarxa;Història;Ús;Rendiment;Tasca;Gestor;Activitat;"
+
+msgid "View and manage system resources"
+msgstr "Visualitzeu i gestioneu els recursos del sistema"
+
+msgid "System Monitor is a process viewer and system monitor with an attractive, easy-to-use interface."
+msgstr "El Monitor del sistema és un visualitzador de processos i un monitor del sistema amb una interfície atractiva i fàcil d'utilitzar."
+
+msgid "System Monitor can help you find out what applications are using the processor or the memory of your computer, can manage the running applications, force stop processes not responding, and change the state of existing processes."
+msgstr ""
+
+msgid "The resource graphs feature shows you a quick overview of what is going on with your computer displaying recent network, memory and processor usage."
+msgstr "Els gràfics dels recursos vos permeten tindre una visió general de què està passant a l'ordinador, es mostra l'ús recent de la xarxa, la memòria i els processadors."
+
+msgid "Saves the currently viewed tab"
+msgstr "Guarda la pestanya visualitzada actualment"
+
+msgid "Determines which processes to show."
+msgstr "Determina quins processos es mostren."
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

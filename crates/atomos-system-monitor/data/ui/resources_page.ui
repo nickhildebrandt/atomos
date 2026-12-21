@@ -1,0 +1,411 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Ported from GNOME System Monitor's Resources page (data/interface.ui, main at
+     d464bed8): a graph of the last minute for the processors, memory and swap, the
+     network and the disks, each with its legend. Upstream's expanders, whose state was
+     four settings, are headings: every graph is always shown. The legends flow, so that
+     a machine of many processors wraps its entries rather than widening the window
+     (upstream's issues #383 and #364). The swatches' colours are upstream's defaults,
+     set in code. -->
+<interface domain="atomos-system-monitor">
+  <requires lib="gtk" version="4.18"/>
+  <template class="AtomosSystemMonitorResourcesPage" parent="AdwBin">
+    <property name="child">
+      <object class="GtkScrolledWindow">
+        <property name="hscrollbar-policy">never</property>
+        <property name="child">
+          <object class="GtkBox">
+            <property name="orientation">vertical</property>
+            <property name="spacing">12</property>
+            <property name="margin-start">18</property>
+            <property name="margin-end">18</property>
+            <property name="margin-top">12</property>
+            <property name="margin-bottom">18</property>
+            <child>
+              <object class="GtkLabel">
+                <property name="label" translatable="yes">CPU</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="title-4"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="AtomosSystemMonitorGraph" id="cpu_graph"/>
+            </child>
+            <child>
+              <object class="GtkFlowBox" id="cpu_legend">
+                <property name="selection-mode">none</property>
+                <property name="column-spacing">18</property>
+                <property name="row-spacing">6</property>
+                <property name="max-children-per-line">8</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="label" translatable="yes">Memory and Swap</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="title-4"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="AtomosSystemMonitorGraph" id="memory_graph"/>
+            </child>
+            <child>
+              <object class="GtkFlowBox" id="memory_legend">
+                <property name="selection-mode">none</property>
+                <property name="column-spacing">18</property>
+                <property name="row-spacing">6</property>
+                <property name="max-children-per-line">8</property>
+                    <child>
+                      <object class="GtkBox">
+                        <property name="spacing">6</property>
+                        <child>
+                          <object class="GtkLabel" id="memory_swatch">
+                            <property name="use-markup">True</property>
+                            <property name="valign">start</property>
+                            <property name="accessible-role">presentation</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkBox">
+                            <property name="orientation">vertical</property>
+                            <child>
+                              <object class="GtkLabel" id="memory_title">
+                                <property name="label" translatable="yes">Memory</property>
+                                <property name="xalign">0</property>
+                                <style>
+                                  <class name="heading"/>
+                                </style>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkLabel" id="memory_value">
+                                <property name="xalign">0</property>
+                                <property name="wrap">True</property>
+                                <style>
+                                  <class name="numeric"/>
+                                </style>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkBox">
+                        <property name="spacing">6</property>
+                        <child>
+                          <object class="GtkLabel" id="swap_swatch">
+                            <property name="use-markup">True</property>
+                            <property name="valign">start</property>
+                            <property name="accessible-role">presentation</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkBox">
+                            <property name="orientation">vertical</property>
+                            <child>
+                              <object class="GtkLabel" id="swap_title">
+                                <property name="label" translatable="yes">Swap</property>
+                                <property name="xalign">0</property>
+                                <style>
+                                  <class name="heading"/>
+                                </style>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkLabel" id="swap_value">
+                                <property name="xalign">0</property>
+                                <property name="wrap">True</property>
+                                <style>
+                                  <class name="numeric"/>
+                                </style>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="label" translatable="yes">Network</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="title-4"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="AtomosSystemMonitorGraph" id="network_graph"/>
+            </child>
+            <child>
+              <object class="GtkFlowBox" id="network_legend">
+                <property name="selection-mode">none</property>
+                <property name="column-spacing">18</property>
+                <property name="row-spacing">6</property>
+                <property name="max-children-per-line">8</property>
+                    <child>
+                      <object class="GtkBox">
+                        <property name="spacing">6</property>
+                        <child>
+                          <object class="GtkLabel" id="received_swatch">
+                            <property name="use-markup">True</property>
+                            <property name="valign">start</property>
+                            <property name="accessible-role">presentation</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkBox">
+                            <property name="orientation">vertical</property>
+                            <child>
+                              <object class="GtkLabel" id="received_title">
+                                <property name="label" translatable="yes">Receiving</property>
+                                <property name="xalign">0</property>
+                                <style>
+                                  <class name="heading"/>
+                                </style>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkLabel" id="received_value">
+                                <property name="xalign">0</property>
+                                <property name="wrap">True</property>
+                                <style>
+                                  <class name="numeric"/>
+                                </style>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkBox">
+                                <property name="spacing">6</property>
+                                <child>
+                                  <object class="GtkLabel">
+                                    <property name="label" translatable="yes">Total Received</property>
+                                    <property name="xalign">0</property>
+                                    <style>
+                                      <class name="dim-label"/>
+                                    </style>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkLabel" id="received_total">
+                                    <property name="xalign">0</property>
+                                    <style>
+                                      <class name="numeric"/>
+                                      <class name="dim-label"/>
+                                    </style>
+                                  </object>
+                                </child>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkBox">
+                        <property name="spacing">6</property>
+                        <child>
+                          <object class="GtkLabel" id="sent_swatch">
+                            <property name="use-markup">True</property>
+                            <property name="valign">start</property>
+                            <property name="accessible-role">presentation</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkBox">
+                            <property name="orientation">vertical</property>
+                            <child>
+                              <object class="GtkLabel" id="sent_title">
+                                <property name="label" translatable="yes">Sending</property>
+                                <property name="xalign">0</property>
+                                <style>
+                                  <class name="heading"/>
+                                </style>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkLabel" id="sent_value">
+                                <property name="xalign">0</property>
+                                <property name="wrap">True</property>
+                                <style>
+                                  <class name="numeric"/>
+                                </style>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkBox">
+                                <property name="spacing">6</property>
+                                <child>
+                                  <object class="GtkLabel">
+                                    <property name="label" translatable="yes">Total Sent</property>
+                                    <property name="xalign">0</property>
+                                    <style>
+                                      <class name="dim-label"/>
+                                    </style>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkLabel" id="sent_total">
+                                    <property name="xalign">0</property>
+                                    <style>
+                                      <class name="numeric"/>
+                                      <class name="dim-label"/>
+                                    </style>
+                                  </object>
+                                </child>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="label" translatable="yes">Disk</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="title-4"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="AtomosSystemMonitorGraph" id="disk_graph"/>
+            </child>
+            <child>
+              <object class="GtkFlowBox" id="disk_legend">
+                <property name="selection-mode">none</property>
+                <property name="column-spacing">18</property>
+                <property name="row-spacing">6</property>
+                <property name="max-children-per-line">8</property>
+                    <child>
+                      <object class="GtkBox">
+                        <property name="spacing">6</property>
+                        <child>
+                          <object class="GtkLabel" id="read_swatch">
+                            <property name="use-markup">True</property>
+                            <property name="valign">start</property>
+                            <property name="accessible-role">presentation</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkBox">
+                            <property name="orientation">vertical</property>
+                            <child>
+                              <object class="GtkLabel" id="read_title">
+                                <property name="label" translatable="yes">Reading</property>
+                                <property name="xalign">0</property>
+                                <style>
+                                  <class name="heading"/>
+                                </style>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkLabel" id="read_value">
+                                <property name="xalign">0</property>
+                                <property name="wrap">True</property>
+                                <style>
+                                  <class name="numeric"/>
+                                </style>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkBox">
+                                <property name="spacing">6</property>
+                                <child>
+                                  <object class="GtkLabel">
+                                    <property name="label" translatable="yes">Total Read</property>
+                                    <property name="xalign">0</property>
+                                    <style>
+                                      <class name="dim-label"/>
+                                    </style>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkLabel" id="read_total">
+                                    <property name="xalign">0</property>
+                                    <style>
+                                      <class name="numeric"/>
+                                      <class name="dim-label"/>
+                                    </style>
+                                  </object>
+                                </child>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkBox">
+                        <property name="spacing">6</property>
+                        <child>
+                          <object class="GtkLabel" id="written_swatch">
+                            <property name="use-markup">True</property>
+                            <property name="valign">start</property>
+                            <property name="accessible-role">presentation</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkBox">
+                            <property name="orientation">vertical</property>
+                            <child>
+                              <object class="GtkLabel" id="written_title">
+                                <property name="label" translatable="yes">Writing</property>
+                                <property name="xalign">0</property>
+                                <style>
+                                  <class name="heading"/>
+                                </style>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkLabel" id="written_value">
+                                <property name="xalign">0</property>
+                                <property name="wrap">True</property>
+                                <style>
+                                  <class name="numeric"/>
+                                </style>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkBox">
+                                <property name="spacing">6</property>
+                                <child>
+                                  <object class="GtkLabel">
+                                    <property name="label" translatable="yes">Total Written</property>
+                                    <property name="xalign">0</property>
+                                    <style>
+                                      <class name="dim-label"/>
+                                    </style>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkLabel" id="written_total">
+                                    <property name="xalign">0</property>
+                                    <style>
+                                      <class name="numeric"/>
+                                      <class name="dim-label"/>
+                                    </style>
+                                  </object>
+                                </child>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+              </object>
+            </child>
+          </object>
+        </property>
+      </object>
+    </property>
+  </template>
+</interface>

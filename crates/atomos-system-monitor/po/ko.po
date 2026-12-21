@@ -1,0 +1,441 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-system-monitor\n"
+"PO-Revision-Date: 2026-08-23 17:00+0900\n"
+"Last-Translator: Seong-ho Cho\n"
+"Language-Team: GNOME Korea\n"
+"Language: ko\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Device"
+msgstr "장치"
+
+msgid "Directory"
+msgstr "디렉터리"
+
+msgid "Type"
+msgstr "종류"
+
+msgid "Total"
+msgstr "전체"
+
+msgid "Available"
+msgstr "사용 가능"
+
+msgid "Used"
+msgstr "사용 중"
+
+msgid "_Pause…"
+msgstr "일시 정지(_P)…"
+
+msgid "_Resume"
+msgstr "재개(_R)"
+
+msgid "_End…"
+msgstr "끝내기(_E)…"
+
+msgid "_Force Stop…"
+msgstr "강제 중지(_F)…"
+
+msgid "Search processes and users"
+msgstr "프로세스와 사용자 검색"
+
+msgid "Name"
+msgstr "이름"
+
+msgid "CPU"
+msgstr "CPU"
+
+msgid "ID"
+msgstr "ID"
+
+msgid "Memory"
+msgstr "메모리"
+
+msgid "Disk Read"
+msgstr "디스크 읽기"
+
+msgid "Disk Write"
+msgstr "디스크 쓰기"
+
+msgctxt "interface"
+msgid "_End Process…"
+msgstr "프로세스 중단(_E)…"
+
+msgid "More Actions"
+msgstr "더 많은 동작"
+
+msgid "Memory and Swap"
+msgstr "메모리 및 스왑"
+
+msgid "Swap"
+msgstr "스왑"
+
+msgid "Network"
+msgstr "네트워크"
+
+msgid "Receiving"
+msgstr "받기"
+
+msgid "Total Received"
+msgstr "전체 받음"
+
+msgid "Sending"
+msgstr "보내기"
+
+msgid "Total Sent"
+msgstr "전체 보냄"
+
+msgid "Disk"
+msgstr "디스크"
+
+msgid "Reading"
+msgstr "읽기"
+
+msgid "Total Read"
+msgstr "전체 읽음"
+
+msgid "Writing"
+msgstr "기록"
+
+msgid "Total Written"
+msgstr "전체 기록"
+
+msgid "Ac_tive Processes"
+msgstr "활성 프로세스(_T)"
+
+msgid "All Pro_cesses"
+msgstr "모든 프로세스(_C)"
+
+msgid "_My Processes"
+msgstr "내 프로세스(_M)"
+
+msgid "_Refresh"
+msgstr "새로 고침(_R)"
+
+msgid "System Monitor"
+msgstr "시스템 정보"
+
+msgid "Main Menu"
+msgstr "메인 메뉴"
+
+msgid "Search"
+msgstr "검색"
+
+msgid "_Resources"
+msgstr "자원(_R)"
+
+msgid "_Processes"
+msgstr "프로세스(_P)"
+
+msgid "_File Systems"
+msgstr "파일시스템(_F)"
+
+msgid "Cannot Kill Process"
+msgstr "프로세스를 강제로 중단할 수 없습니다"
+
+msgid "Kill failed on %i: %s"
+msgstr "%i 강제 종료 실패: %s"
+
+#. xgettext: primary alert message for killing single process
+msgid "Force Stop %s?"
+msgstr "%s을(를) 강제로 멈추시겠습니까?"
+
+#. xgettext: primary alert message for ending single process
+msgid "End %s?"
+msgstr "%s을(를) 끝내시겠습니까?"
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping single process
+msgid "Temporarily Stop %s?"
+msgstr "%s을(를) 임시로 멈추시겠습니까?"
+
+#. xgettext: primary alert message for killing multiple processes
+msgid "Force Stop Selected Process?"
+msgid_plural "Force Stop %d Selected Processes?"
+msgstr[0] "선택한 프로세스 %d개를 강제로 멈추시겠습니까?"
+
+#. xgettext: primary alert message for ending multiple processes
+msgid "End Selected Process?"
+msgid_plural "End %d Selected Processes?"
+msgstr[0] "선택한 프로세스 %d개를 끝내시겠습니까?"
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping multiple processes
+msgid "Temporarily Stop Selected Process?"
+msgid_plural "Temporarily Stop %d Selected Processes?"
+msgstr[0] "선택한 프로세스 %d개를 임시로 멈추시겠습니까?"
+
+#. xgettext: secondary alert message
+msgid "Force stopping processes can result in data loss, crashes, and system failures"
+msgstr "프로세스를 강제로 멈추면 데이터를 잃거나, 치명적 오류가 발생하거나, 시스템 동작이 망가질 수 있습니다"
+
+msgid "_Force Stop"
+msgstr "강제 중단(_F)"
+
+#. xgettext: secondary alert message
+msgid "Ending processes can result in data loss, crashes, and system failures"
+msgstr "프로세스를 끝내면 데이터를 잃거나, 치명적 오류가 발생하거나, 시스템 동작이 망가질 수 있습니다"
+
+msgid "_End"
+msgstr "중단(_E)"
+
+#. SIGSTOP
+#. xgettext: secondary alert message
+msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
+msgstr "프로세스를 멈추면 (일시 정지하면) 데이터를 잃거나, 치명적 오류가 발생하거나, 시스템 동작이 망가질 수 있습니다"
+
+msgid "_Pause"
+msgstr "일시 정지(_P)"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"류창우\n"
+"차영호\n"
+"김경곤\n"
+"조 환\n"
+"조성호"
+
+msgid "_Preferences"
+msgstr "기본 설정(_P)"
+
+msgid "_Keyboard Shortcuts"
+msgstr "키보드 바로 가기(_K)"
+
+msgid "_Help"
+msgstr "도움말(_H)"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Location"
+msgstr ""
+
+msgid "View Options"
+msgstr ""
+
+msgid "View current processes and monitor system state"
+msgstr "현재 프로세스와 시스템 상태를 봅니다"
+
+msgid "_About System Monitor"
+msgstr "시스템 감시 정보(_A)"
+
+msgid "Print version information and exit"
+msgstr ""
+
+#. Translators: %d is the number of a processor, counted from one.
+msgid "CPU%d"
+msgstr "CPU%d"
+
+#. xgettext: rate, 10MiB/s or 10Mbit/s
+msgid "%s/s"
+msgstr "%s/초"
+
+#. Translators: %s is the size of the memory's cache.
+msgid "Cache %s"
+msgstr "캐시 %s"
+
+msgid "not available"
+msgstr "사용 불가능"
+
+#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
+msgid "%1$s (%2$s%%) of %3$s"
+msgstr ""
+
+msgid "_Close"
+msgstr "닫기(_C)"
+
+msgid "_Cancel"
+msgstr "취소(_C)"
+
+msgid "The system's state could not be read"
+msgstr ""
+
+msgid "Not every process is listed: more run than the list holds"
+msgstr ""
+
+msgid "CPU History"
+msgstr ""
+
+msgid "Memory and Swap History"
+msgstr ""
+
+msgid "Network History"
+msgstr ""
+
+msgid "Disk History"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Processes"
+msgstr "프로세스"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "검색"
+
+msgctxt "shortcuts dialog"
+msgid "Refresh"
+msgstr "새로 고침"
+
+msgctxt "shortcuts dialog"
+msgid "Send Stop (Pause) Signal"
+msgstr "정지 (일시 정지) 시그널 보내기"
+
+msgctxt "shortcuts dialog"
+msgid "Send Continue (Resume) Signal"
+msgstr "계속 (재개) 시그널 보내기"
+
+msgctxt "shortcuts dialog"
+msgid "Send Terminate (End Process) Signal"
+msgstr "중단 (프로세스 끝내기) 시그널 보내기"
+
+msgctxt "shortcuts dialog"
+msgid "Send Kill (Force Stop) Signal"
+msgstr "강제 종료 (강제 멈춤) 시그널 보내기"
+
+msgctxt "shortcuts dialog"
+msgid "Views"
+msgstr "보기"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Resources"
+msgstr "자원 정보 표시"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Processes"
+msgstr "프로세스 정보 표시"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to File Systems"
+msgstr "파일 시스템 표시"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr "앱"
+
+msgctxt "shortcuts dialog"
+msgid "Open Menu"
+msgstr "메뉴 열기"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Shortcuts"
+msgstr "키보드 바로 가기"
+
+msgctxt "shortcuts dialog"
+msgid "Help"
+msgstr "도움말"
+
+msgctxt "shortcuts dialog"
+msgid "Close Window"
+msgstr "창 닫기"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "끝내기"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"
+msgstr "Monitor;감시;System;시스템;Process;프로세스;CPU;프로세서;Memory;메모리;Network;네트워크;History;기록;Usage;내역;Performance;성능;Task;작업;Manager;관리;Activity;활동;"
+
+msgid "View and manage system resources"
+msgstr "시스템 자원을 보고 관리합니다"
+
+msgid "System Monitor is a process viewer and system monitor with an attractive, easy-to-use interface."
+msgstr "시스템 정보 프로그램은 실행 중인 프로세스를 보고 시스템 정보를 보는 프로그램으로 보기 좋고 사용하기 쉽습니다."
+
+msgid "System Monitor can help you find out what applications are using the processor or the memory of your computer, can manage the running applications, force stop processes not responding, and change the state of existing processes."
+msgstr ""
+
+msgid "The resource graphs feature shows you a quick overview of what is going on with your computer displaying recent network, memory and processor usage."
+msgstr "자원 그래프 기능을 사용하면 컴퓨터에 무슨 일이 발생하고 있는지 빠르게 파악할 수 있습니다. 여기서 최근 네트워크, 메모리, 프로세서 사용량을 표시합니다."
+
+msgid "Saves the currently viewed tab"
+msgstr "현재 표시하는 탭을 저장합니다"
+
+msgid "Determines which processes to show."
+msgstr "어느 프로세스를 표시할지 결정합니다."
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

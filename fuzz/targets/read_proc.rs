@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The kernel's files the System Monitor reads -- a process's `stat`,
+//! `statm`, `status`, `io` and command line, and `/proc/stat`,
+//! `/proc/meminfo`, `/proc/uptime`, `/proc/net/dev`, `/proc/diskstats` and
+//! `/etc/passwd` -- read by `atomos-system-monitor-model` (§7: every parser
+//! boundary). A process's name and command line are written by whoever
+//! runs it, so every parser is held to any bytes: the first byte chooses
+//! the parser, the rest is its input, and the reading ends in a value or a
+//! refusal, never in a panic.
+
+use atomos_system_monitor_model::{accounts, proc};
+
+/// One run: the parser the first byte chooses, fed the rest, and what it
+/// read held to what its file can say.
+fn exercise(data: &[u8]) {
+    let Some((choice, input)) = data.split_first() else {
+        return;
+    };
+    match choice % 11 {
+        0 => {
+            if let Ok(stat) = proc::stat::read(input) {
+                assert!(stat.name.len() <= input.len() * 3, "a name is of the line");
+            }
+        }
+        1 => {
+            let _ = proc::statm::read(input);
+        }
+        2 => {
+            let _ = proc::status::read(input);
+        }
+        3 => {
+            let _ = proc::io::read(input);
+        }
+        4 => {
+            let arguments = proc::cmdline::arguments(input);
+            assert!(arguments.len() <= input.len() + 1);
+        }
+        5 => {
+            if let Ok(cpus) = proc::cpu::read(input) {
+                assert!(cpus.each.len() <= input.len());
+            }
+        }
+        6 => {
+            let _ = proc::meminfo::read(input);
+        }
+        7 => {
+            let _ = proc::uptime::read(input);
+        }
+        8 => {
+            if let Ok(interfaces) = proc::net_dev::read(input) {
+                assert!(interfaces.windows(2).all(|pair| pair[0].name <= pair[1].name));
+            }
+        }
+        9 => {
+            if let Ok(disks) = proc::diskstats::read(input) {
+                assert!(disks.windows(2).all(|pair| pair[0].name <= pair[1].name));
+            }
+        }
+        _ => {
+            let _ = accounts::read(input);
+        }
+    }
+}
+
+/// Under AFL -- `cargo afl build` sets this -- the loop is AFL's.
+#[cfg(fuzzing)]
+fn main() {
+    afl::fuzz!(|data: &[u8]| {
+        exercise(data);
+    });
+}
+
+/// Without it, one input from stdin: how a crash gets reproduced.
+#[cfg(not(fuzzing))]
+fn main() {
+    use std::io::Read as _;
+    let mut data = Vec::new();
+    if std::io::stdin().read_to_end(&mut data).is_err() {
+        eprintln!("read_proc: could not read the input from stdin");
+        std::process::exit(3);
+    }
+    exercise(&data);
+}

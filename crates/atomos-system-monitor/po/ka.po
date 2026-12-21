@@ -1,0 +1,440 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-system-monitor\n"
+"PO-Revision-Date: 2026-07-31 05:45+0200\n"
+"Last-Translator: Ekaterine Papava\n"
+"Language-Team: Georgian\n"
+"Language: ka\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Device"
+msgstr "მოწყობილობა"
+
+msgid "Directory"
+msgstr "საქაღალდე"
+
+msgid "Type"
+msgstr "ტიპით"
+
+msgid "Total"
+msgstr "ჯამში"
+
+msgid "Available"
+msgstr "ხელმისაწვდომია"
+
+msgid "Used"
+msgstr "გამოყენებული"
+
+msgid "_Pause…"
+msgstr "_შეჩერება…"
+
+msgid "_Resume"
+msgstr "_გაგრძელება"
+
+msgid "_End…"
+msgstr "_დასრულება…"
+
+msgid "_Force Stop…"
+msgstr "ძალით _გაჩერება…"
+
+msgid "Search processes and users"
+msgstr "პროცესების და მომხმარებლების ძებნა"
+
+msgid "Name"
+msgstr "სახელი"
+
+msgid "CPU"
+msgstr "CPU"
+
+msgid "ID"
+msgstr "ID"
+
+msgid "Memory"
+msgstr "მეხსიერება"
+
+msgid "Disk Read"
+msgstr "დისკის წაკითხვა"
+
+msgid "Disk Write"
+msgstr "დისკზე ჩაწერა"
+
+msgctxt "interface"
+msgid "_End Process…"
+msgstr "_პროცესის დასრულება…"
+
+msgid "More Actions"
+msgstr "მეტი ქმედება"
+
+msgid "Memory and Swap"
+msgstr "მეხსიერება და სვოპი"
+
+msgid "Swap"
+msgstr "სვაპი"
+
+msgid "Network"
+msgstr "ქსელი"
+
+msgid "Receiving"
+msgstr "მიღება"
+
+msgid "Total Received"
+msgstr "სულ მიღებული"
+
+msgid "Sending"
+msgstr "გაგზავნა"
+
+msgid "Total Sent"
+msgstr "გაგზავნილი ჯამში"
+
+msgid "Disk"
+msgstr "დისკი"
+
+msgid "Reading"
+msgstr "წაკითხვა"
+
+msgid "Total Read"
+msgstr "სულ წაკითხული"
+
+msgid "Writing"
+msgstr "ჩაწერა"
+
+msgid "Total Written"
+msgstr "სულ ჩაწერილი"
+
+msgid "Ac_tive Processes"
+msgstr "_აქტიური პროცესები"
+
+msgid "All Pro_cesses"
+msgstr "_ყველა პროცესი"
+
+msgid "_My Processes"
+msgstr "_ჩემი პროცესები"
+
+msgid "_Refresh"
+msgstr "_განახლება"
+
+msgid "System Monitor"
+msgstr "სისტემური მონიტორი"
+
+msgid "Main Menu"
+msgstr "მთავარი მენიუ"
+
+msgid "Search"
+msgstr "ძებნა"
+
+msgid "_Resources"
+msgstr "­_რესურსები"
+
+msgid "_Processes"
+msgstr "_პროცესები"
+
+msgid "_File Systems"
+msgstr "_ფაილური სისტემები"
+
+msgid "Cannot Kill Process"
+msgstr "პროცესის მოკვლა შეუძლებელია"
+
+msgid "Kill failed on %i: %s"
+msgstr "%i-ზე მოკვლა ჩავარდა: %s"
+
+#. xgettext: primary alert message for killing single process
+msgid "Force Stop %s?"
+msgstr "გავაჩერო ძალით %s?"
+
+#. xgettext: primary alert message for ending single process
+msgid "End %s?"
+msgstr "დავასრულო %s?"
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping single process
+msgid "Temporarily Stop %s?"
+msgstr "გავაჩერო %s დროებით?"
+
+#. xgettext: primary alert message for killing multiple processes
+msgid "Force Stop Selected Process?"
+msgid_plural "Force Stop %d Selected Processes?"
+msgstr[0] "გავაჩერო ძალით მონიშნული პროცესი?"
+msgstr[1] "გავაჩერო ძალით %d მონიშნული პროცესი?"
+
+#. xgettext: primary alert message for ending multiple processes
+msgid "End Selected Process?"
+msgid_plural "End %d Selected Processes?"
+msgstr[0] "დავასრულო მონიშნული პროცესი?"
+msgstr[1] "დავასრულო %d მონიშნული პროცესი?"
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping multiple processes
+msgid "Temporarily Stop Selected Process?"
+msgid_plural "Temporarily Stop %d Selected Processes?"
+msgstr[0] "გავაჩერო დროებით მონიშნული პროცესი?"
+msgstr[1] "გავაჩერო დროებით %d მონიშნული პროცესი?"
+
+#. xgettext: secondary alert message
+msgid "Force stopping processes can result in data loss, crashes, and system failures"
+msgstr "ძალით გაჩერებამ, შეიძლება, მონაცემების კარგვა, ავარიები და სისტემური ჩავარდნები გამოიწვიოს"
+
+msgid "_Force Stop"
+msgstr "ძალით _გაჩერება"
+
+#. xgettext: secondary alert message
+msgid "Ending processes can result in data loss, crashes, and system failures"
+msgstr "პროცესების დასრულებამ, შეიძლება, მონაცემების კარგვა, ავარიები და სისტემური ჩავარდნები გამოიწვიოს"
+
+msgid "_End"
+msgstr "_დასრულება"
+
+#. SIGSTOP
+#. xgettext: secondary alert message
+msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
+msgstr "პროცესების გაჩერებამ (შეჩერებამ), შეიძლება, მონაცემების კარგვა, ავარიები და სისტემური ჩავარდნები გამოიწვიოს"
+
+msgid "_Pause"
+msgstr "_შეჩერება"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "temuri doghonadze"
+
+msgid "_Preferences"
+msgstr "_მორგება"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_კლავიატურის მალსახმობები"
+
+msgid "_Help"
+msgstr "_დახმარება"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Location"
+msgstr ""
+
+msgid "View Options"
+msgstr ""
+
+msgid "View current processes and monitor system state"
+msgstr "მიმდინარე პროცესების დათვალიერება და სისტემის მდგომარეობის მონიტორინგი"
+
+msgid "_About System Monitor"
+msgstr "_სისტემური მონიტორის შესახებ"
+
+msgid "Print version information and exit"
+msgstr ""
+
+#. Translators: %d is the number of a processor, counted from one.
+msgid "CPU%d"
+msgstr "CPU%d"
+
+#. xgettext: rate, 10MiB/s or 10Mbit/s
+msgid "%s/s"
+msgstr "%s/წმ"
+
+#. Translators: %s is the size of the memory's cache.
+msgid "Cache %s"
+msgstr "ქეში: %s"
+
+msgid "not available"
+msgstr "მიუწვდომელია"
+
+#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
+msgid "%1$s (%2$s%%) of %3$s"
+msgstr ""
+
+msgid "_Close"
+msgstr "დახურვა"
+
+msgid "_Cancel"
+msgstr "_გაუქმება"
+
+msgid "The system's state could not be read"
+msgstr ""
+
+msgid "Not every process is listed: more run than the list holds"
+msgstr ""
+
+msgid "CPU History"
+msgstr ""
+
+msgid "Memory and Swap History"
+msgstr ""
+
+msgid "Network History"
+msgstr ""
+
+msgid "Disk History"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Processes"
+msgstr "პროცესები"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "ძებნა"
+
+msgctxt "shortcuts dialog"
+msgid "Refresh"
+msgstr "განახლება"
+
+msgctxt "shortcuts dialog"
+msgid "Send Stop (Pause) Signal"
+msgstr "გაჩერების (შეჩერების) სიგნალის გაგზავნა"
+
+msgctxt "shortcuts dialog"
+msgid "Send Continue (Resume) Signal"
+msgstr "გაგრძელების სიგნალის გაგზავნა"
+
+msgctxt "shortcuts dialog"
+msgid "Send Terminate (End Process) Signal"
+msgstr "შეწყვეტის (პროცესის დასრულების) სიგნალის გაგზავნა"
+
+msgctxt "shortcuts dialog"
+msgid "Send Kill (Force Stop) Signal"
+msgstr "მოკვლის (ძალით გაჩერების) სიგნალის გაგზავნა"
+
+msgctxt "shortcuts dialog"
+msgid "Views"
+msgstr "ხედები"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Resources"
+msgstr "რესურსებზე გადართვა"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Processes"
+msgstr "პროცესებზე გადართვა"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to File Systems"
+msgstr "ფაილური სისტემებზე გადართვა"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr "აპი"
+
+msgctxt "shortcuts dialog"
+msgid "Open Menu"
+msgstr "მენიუს გახსნა"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Shortcuts"
+msgstr "კლავიატურის მალსახმობები"
+
+msgctxt "shortcuts dialog"
+msgid "Help"
+msgstr "დახმარება"
+
+msgctxt "shortcuts dialog"
+msgid "Close Window"
+msgstr "ფანჯრის დახურვა"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "გასვლა"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"
+msgstr "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"
+
+msgid "View and manage system resources"
+msgstr "დაათვალიერეთ და მართეთ სისტემური რესურსები"
+
+msgid "System Monitor is a process viewer and system monitor with an attractive, easy-to-use interface."
+msgstr "System Monitor პროცესების დამთვალიერებელი და სისტემური მონიტორია მიმზიდველი, იოლი ინტერფეისით."
+
+msgid "System Monitor can help you find out what applications are using the processor or the memory of your computer, can manage the running applications, force stop processes not responding, and change the state of existing processes."
+msgstr ""
+
+msgid "The resource graphs feature shows you a quick overview of what is going on with your computer displaying recent network, memory and processor usage."
+msgstr "რესურსის გრაფიკების ფუნქცია გაჩვენებთ სწრაფ ხედს, რა ხდება თქვენს კომპიუტერში, უახლესი ქსელის, მეხსიერებისა და პროცესორის გამოყენების ჩვენებით."
+
+msgid "Saves the currently viewed tab"
+msgstr "ამ ჩანართის შენახვა"
+
+msgid "Determines which processes to show."
+msgstr "განსაზღვრავს, რომელ პროცესებს გაჩვენებთ."
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

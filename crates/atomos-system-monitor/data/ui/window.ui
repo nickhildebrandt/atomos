@@ -1,0 +1,166 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Ported from GNOME System Monitor's data/interface.ui (main at d464bed8): the
+     header's view switcher over the three pages, the search toggle and the main menu.
+     The pages are widgets of their own (processes_page.ui, resources_page.ui,
+     file_systems_page.ui), and the search bar is the Processes page's, which alone is
+     searched. Below 600sp the switcher moves to a bar at the bottom, as every app of the
+     desktop does (the rulebook, R23.7); the window works down to 360x294. -->
+<interface domain="atomos-system-monitor">
+  <requires lib="gtk" version="4.18"/>
+  <!-- Whose processes are listed, upstream's choices (data/menus.ui): a view option
+       beside the content, not in the primary menu (R23.4). -->
+  <menu id="whose_menu">
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">Ac_tive Processes</attribute>
+        <attribute name="action">win.show-whose-processes</attribute>
+        <attribute name="target">active</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">All Pro_cesses</attribute>
+        <attribute name="action">win.show-whose-processes</attribute>
+        <attribute name="target">all</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">_My Processes</attribute>
+        <attribute name="action">win.show-whose-processes</attribute>
+        <attribute name="target">user</attribute>
+      </item>
+    </section>
+  </menu>
+  <!-- Refresh, upstream's, then the standard group the kit adds (R23.2). -->
+  <menu id="primary_menu">
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">_Refresh</attribute>
+        <attribute name="action">win.refresh</attribute>
+      </item>
+    </section>
+  </menu>
+  <template class="AtomosSystemMonitorWindow" parent="AdwApplicationWindow">
+    <property name="width-request">360</property>
+    <property name="height-request">294</property>
+    <property name="default-width">800</property>
+    <property name="default-height">720</property>
+    <property name="title" translatable="yes">System Monitor</property>
+    <child>
+      <object class="AdwBreakpoint">
+        <condition>max-width: 600sp</condition>
+        <setter object="switcher_bar" property="reveal">True</setter>
+        <setter object="header_bar" property="title-widget"/>
+      </object>
+    </child>
+    <!-- Phone width: the disk columns give way too. A window applies one breakpoint,
+         the last that matches, so this one repeats the narrow one's setters. -->
+    <child>
+      <object class="AdwBreakpoint">
+        <condition>max-width: 400sp</condition>
+        <setter object="switcher_bar" property="reveal">True</setter>
+        <setter object="header_bar" property="title-widget"/>
+        <setter object="processes_page" property="narrow">True</setter>
+      </object>
+    </child>
+    <property name="content">
+      <object class="AdwToolbarView">
+        <child type="top">
+          <object class="AdwHeaderBar" id="header_bar">
+            <property name="title-widget">
+              <object class="AdwViewSwitcher">
+                <property name="stack">stack</property>
+                <property name="policy">wide</property>
+              </object>
+            </property>
+            <child type="end">
+              <object class="GtkMenuButton" id="menu_button">
+                <property name="icon-name">open-menu-symbolic</property>
+                <property name="menu-model">primary_menu</property>
+                <property name="primary">True</property>
+                <property name="tooltip-text" translatable="yes">Main Menu</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Main Menu</property>
+                </accessibility>
+              </object>
+            </child>
+            <!-- Whose processes, on the Processes page alone. -->
+            <child type="end">
+              <object class="AtomosKitViewOptions" id="view_options">
+                <property name="menu-model">whose_menu</property>
+                <binding name="visible">
+                  <closure type="gboolean" function="is_processes">
+                    <lookup name="visible-child-name">stack</lookup>
+                  </closure>
+                </binding>
+              </object>
+            </child>
+            <!-- Search, on the Processes page alone, where there is something to
+                 search (R23.4). -->
+            <child type="end">
+              <object class="GtkToggleButton" id="search_button">
+                <property name="icon-name">edit-find-symbolic</property>
+                <property name="tooltip-text" translatable="yes">Search</property>
+                <binding name="visible">
+                  <closure type="gboolean" function="is_processes">
+                    <lookup name="visible-child-name">stack</lookup>
+                  </closure>
+                </binding>
+                <property name="active" bind-source="processes_page" bind-property="search-mode" bind-flags="sync-create|bidirectional"/>
+                <accessibility>
+                  <property name="label" translatable="yes">Search</property>
+                </accessibility>
+              </object>
+            </child>
+          </object>
+        </child>
+        <property name="content">
+          <object class="AdwToastOverlay" id="toasts">
+            <property name="child">
+              <object class="AdwViewStack" id="stack">
+                <property name="hexpand">True</property>
+                <property name="vexpand">True</property>
+                <child>
+                  <object class="AdwViewStackPage">
+                    <property name="name">resources</property>
+                    <property name="title" translatable="yes">_Resources</property>
+                    <property name="use-underline">True</property>
+                    <property name="icon-name">de.ts13.atomos.SystemMonitor-resources-symbolic</property>
+                    <property name="child">
+                      <object class="AtomosSystemMonitorResourcesPage" id="resources_page"/>
+                    </property>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwViewStackPage">
+                    <property name="name">processes</property>
+                    <property name="title" translatable="yes">_Processes</property>
+                    <property name="use-underline">True</property>
+                    <property name="icon-name">de.ts13.atomos.SystemMonitor-processes-symbolic</property>
+                    <property name="child">
+                      <object class="AtomosSystemMonitorProcessesPage" id="processes_page"/>
+                    </property>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwViewStackPage">
+                    <property name="name">disks</property>
+                    <property name="title" translatable="yes">_File Systems</property>
+                    <property name="use-underline">True</property>
+                    <property name="icon-name">drive-harddisk-symbolic</property>
+                    <property name="child">
+                      <object class="AtomosSystemMonitorFileSystemsPage" id="file_systems_page"/>
+                    </property>
+                  </object>
+                </child>
+              </object>
+            </property>
+          </object>
+        </property>
+        <child type="bottom">
+          <object class="AdwViewSwitcherBar" id="switcher_bar">
+            <property name="stack">stack</property>
+          </object>
+        </child>
+      </object>
+    </property>
+  </template>
+</interface>

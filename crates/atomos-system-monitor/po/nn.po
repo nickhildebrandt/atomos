@@ -1,0 +1,444 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-system-monitor\n"
+"PO-Revision-Date: 2026-09-12 20:22+0200\n"
+"Last-Translator: Roy-Magne Mo\n"
+"Language-Team: Norwegian Nynorsk\n"
+"Language: nn\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Device"
+msgstr "Eining"
+
+msgid "Directory"
+msgstr "Katalog"
+
+msgid "Type"
+msgstr "Type"
+
+msgid "Total"
+msgstr "Totalt"
+
+msgid "Available"
+msgstr "Tilgjengeleg"
+
+msgid "Used"
+msgstr "Brukt"
+
+msgid "_Pause…"
+msgstr "_Pause …"
+
+msgid "_Resume"
+msgstr "_Hald fram"
+
+msgid "_End…"
+msgstr "_Avslutt …"
+
+msgid "_Force Stop…"
+msgstr "_Tving avslutting …"
+
+msgid "Search processes and users"
+msgstr "Søk i prosessar og brukarar"
+
+msgid "Name"
+msgstr "Namn"
+
+msgid "CPU"
+msgstr "CPU"
+
+msgid "ID"
+msgstr "ID"
+
+msgid "Memory"
+msgstr "Minne"
+
+msgid "Disk Read"
+msgstr "Disklesing"
+
+msgid "Disk Write"
+msgstr "Diskskriving"
+
+msgctxt "interface"
+msgid "_End Process…"
+msgstr "_Avslutt prosess …"
+
+msgid "More Actions"
+msgstr "Fleire handlingar"
+
+msgid "Memory and Swap"
+msgstr "Minne og swap"
+
+msgid "Swap"
+msgstr "Swap"
+
+msgid "Network"
+msgstr "Nettverk"
+
+msgid "Receiving"
+msgstr "Mottek"
+
+msgid "Total Received"
+msgstr "Totalt motteken"
+
+msgid "Sending"
+msgstr "Sender"
+
+msgid "Total Sent"
+msgstr "Totalt sendt"
+
+msgid "Disk"
+msgstr "Disk"
+
+msgid "Reading"
+msgstr "Lesing"
+
+msgid "Total Read"
+msgstr "Total lesing"
+
+msgid "Writing"
+msgstr "Skriv"
+
+msgid "Total Written"
+msgstr "Totalt skrive"
+
+msgid "Ac_tive Processes"
+msgstr "_Køyrande prosessar"
+
+msgid "All Pro_cesses"
+msgstr "_Alle prosessar"
+
+msgid "_My Processes"
+msgstr "_Mine prosessar"
+
+msgid "_Refresh"
+msgstr "Oppdate_r"
+
+msgid "System Monitor"
+msgstr "Systemovervakar"
+
+msgid "Main Menu"
+msgstr "Hovudmeny"
+
+msgid "Search"
+msgstr "Søk"
+
+msgid "_Resources"
+msgstr "_Ressursar"
+
+msgid "_Processes"
+msgstr "_Prosessar"
+
+msgid "_File Systems"
+msgstr "_Filsystem"
+
+msgid "Cannot Kill Process"
+msgstr "Kan ikkje avslutte prosess"
+
+msgid "Kill failed on %i: %s"
+msgstr "Avslutting mislukkast på %i: %s"
+
+#. xgettext: primary alert message for killing single process
+msgid "Force Stop %s?"
+msgstr "Tving avslutjing %s?"
+
+#. xgettext: primary alert message for ending single process
+msgid "End %s?"
+msgstr "Avslutt %s?"
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping single process
+msgid "Temporarily Stop %s?"
+msgstr "Stopp mellombels %s?"
+
+#. xgettext: primary alert message for killing multiple processes
+msgid "Force Stop Selected Process?"
+msgid_plural "Force Stop %d Selected Processes?"
+msgstr[0] "Tving avslutning av vald prosess?"
+msgstr[1] "Tving avslutning av %d valde prosessar?"
+
+#. xgettext: primary alert message for ending multiple processes
+msgid "End Selected Process?"
+msgid_plural "End %d Selected Processes?"
+msgstr[0] "Avslutte vald prosess?"
+msgstr[1] "Avslutt %d utvalde prosessar?"
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping multiple processes
+msgid "Temporarily Stop Selected Process?"
+msgid_plural "Temporarily Stop %d Selected Processes?"
+msgstr[0] "Stoppa vald prosess mellombels?"
+msgstr[1] "Stopp mellombels %d valde prosessar?"
+
+#. xgettext: secondary alert message
+msgid "Force stopping processes can result in data loss, crashes, and system failures"
+msgstr "Å tvinge prosessar til å stoppe kan føre til tap av data, krasj og systemfeil"
+
+msgid "_Force Stop"
+msgstr "_Tving avslutting"
+
+#. xgettext: secondary alert message
+msgid "Ending processes can result in data loss, crashes, and system failures"
+msgstr "Å avslutte prosessar kan føre til tap av data, krasj og systemfeil"
+
+msgid "_End"
+msgstr "_Avslutt"
+
+#. SIGSTOP
+#. xgettext: secondary alert message
+msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
+msgstr "Å stoppe (pause) prosessar kan føre til tap av data, krasj og systemfeil"
+
+msgid "_Pause"
+msgstr "_Pause"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Åsmund Skjæveland\n"
+"Eskild Hustvedt\n"
+"Send feilmeldingar og kommentarar til\n"
+"Roy-Magne Mo"
+
+msgid "_Preferences"
+msgstr "_Innstillingar"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Tastaturforkortingar"
+
+msgid "_Help"
+msgstr "_Hjelp"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Location"
+msgstr ""
+
+msgid "View Options"
+msgstr ""
+
+msgid "View current processes and monitor system state"
+msgstr "Vis køyrande prosessar og overvak systemtilstanden"
+
+msgid "_About System Monitor"
+msgstr "_Om systemovervaking"
+
+msgid "Print version information and exit"
+msgstr ""
+
+#. Translators: %d is the number of a processor, counted from one.
+msgid "CPU%d"
+msgstr "CPU%d"
+
+#. xgettext: rate, 10MiB/s or 10Mbit/s
+msgid "%s/s"
+msgstr "%s/s"
+
+#. Translators: %s is the size of the memory's cache.
+msgid "Cache %s"
+msgstr "Mellomlager %s"
+
+msgid "not available"
+msgstr "ikkje tilgjengeleg"
+
+#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
+msgid "%1$s (%2$s%%) of %3$s"
+msgstr ""
+
+msgid "_Close"
+msgstr "_Lukk"
+
+msgid "_Cancel"
+msgstr "_Avbryt"
+
+msgid "The system's state could not be read"
+msgstr ""
+
+msgid "Not every process is listed: more run than the list holds"
+msgstr ""
+
+msgid "CPU History"
+msgstr ""
+
+msgid "Memory and Swap History"
+msgstr ""
+
+msgid "Network History"
+msgstr ""
+
+msgid "Disk History"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Processes"
+msgstr "Prosessar"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "Søk"
+
+msgctxt "shortcuts dialog"
+msgid "Refresh"
+msgstr "Oppdater"
+
+msgctxt "shortcuts dialog"
+msgid "Send Stop (Pause) Signal"
+msgstr "Send Stopp (Pause)-signal"
+
+msgctxt "shortcuts dialog"
+msgid "Send Continue (Resume) Signal"
+msgstr "Send Fortset (ta opp att) Signal"
+
+msgctxt "shortcuts dialog"
+msgid "Send Terminate (End Process) Signal"
+msgstr "Send avbryt (avslutt prosess) signal"
+
+msgctxt "shortcuts dialog"
+msgid "Send Kill (Force Stop) Signal"
+msgstr "Send Kill (Tving stopp)-signal"
+
+msgctxt "shortcuts dialog"
+msgid "Views"
+msgstr "Visingar"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Resources"
+msgstr "Byt til ressursar"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Processes"
+msgstr "Byt til prosessar"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to File Systems"
+msgstr "Byt til filsystem"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr "Program"
+
+msgctxt "shortcuts dialog"
+msgid "Open Menu"
+msgstr "Opne meny"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Shortcuts"
+msgstr "Tastatursnarvegar"
+
+msgctxt "shortcuts dialog"
+msgid "Help"
+msgstr "Hjelp"
+
+msgctxt "shortcuts dialog"
+msgid "Close Window"
+msgstr "Lukk vindauget"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "Avslutt"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"
+msgstr "Overvaking;System;Prosess;Prosessor;Minne;Nettverk;Historikk;Bruk;Yting;Oppgåve;Handterar;Aktivitet;"
+
+msgid "View and manage system resources"
+msgstr "Vis og administrer systemressursar"
+
+msgid "System Monitor is a process viewer and system monitor with an attractive, easy-to-use interface."
+msgstr "Systemovervaking er ein prosessvisar og systemovervakar med eit attraktivt og lettvint grensesnitt."
+
+msgid "System Monitor can help you find out what applications are using the processor or the memory of your computer, can manage the running applications, force stop processes not responding, and change the state of existing processes."
+msgstr ""
+
+msgid "The resource graphs feature shows you a quick overview of what is going on with your computer displaying recent network, memory and processor usage."
+msgstr "Ressursgraf-funksjonen gjev deg eit raskt oversikt over kva som skjer med datamaskina di ved å vise nyleg nettverks-, minne- og prosessorbruk."
+
+msgid "Saves the currently viewed tab"
+msgstr "Lagrar den opne arkfana"
+
+msgid "Determines which processes to show."
+msgstr "Avgjer kva prosessar som skal visast."
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

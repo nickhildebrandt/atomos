@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The messages new in the port, which GNOME System Monitor's template at main (d464bed8) does not have: context, identifier, why.
+# The rows follow the template's order; the list only shrinks (the rulebook, R9.5).
+	Keyboard Shortcuts	the kit's title of the shortcuts dialog, without a context; upstream's catalogues translate it only in the context "shortcuts dialog"
+	Part of the atomos Desktop.	new in the atomos Desktop's kit (the rulebook, R23): shared by every app
+	This program comes with absolutely no warranty. You may share and change it under the terms of the <a href="%1$s">%2$s</a>.	new in the atomos Desktop's kit (the rulebook, R23): shared by every app
+	Licensed under the <a href="%1$s">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href="%4$s">%5$s</a>.	new in the atomos Desktop's kit (the rulebook, R23): shared by every app
+	Its licences and authors are named in <a href="%s">its copyright file</a>.	new in the atomos Desktop's kit (the rulebook, R23): shared by every app
+	Authors of %s	new in the atomos Desktop's kit (the rulebook, R23): shared by every app
+	GNU General Public License, version 2 or later	new in the atomos Desktop's kit (the rulebook, R23): shared by every app
+	GNU General Public License, version 3 or later	new in the atomos Desktop's kit (the rulebook, R23): shared by every app
+	GNU Library General Public License, version 2 or later	new in the atomos Desktop's kit (the rulebook, R23): shared by every app
+	GNU Lesser General Public License, version 2.1 or later	new in the atomos Desktop's kit (the rulebook, R23): shared by every app
+	GNU Lesser General Public License, version 3 or later	new in the atomos Desktop's kit (the rulebook, R23): shared by every app
+	Apache License, Version 2.0	new in the atomos Desktop's kit (the rulebook, R23): shared by every app
+	The manual is not installed	new in the atomos Desktop's kit (the rulebook, R23): shared by every app
+	The manual could not be opened	new in the atomos Desktop's kit (the rulebook, R23): shared by every app
+	Operations	new in the atomos Desktop's kit (the rulebook, R23): shared by every app
+	Cancel	new in the atomos Desktop's kit (the rulebook, R23): shared by every app
+	Finished	new in the atomos Desktop's kit (the rulebook, R23): shared by every app
+	Cancelled	new in the atomos Desktop's kit (the rulebook, R23): shared by every app
+	%d operation has ended	new in the atomos Desktop's kit (the rulebook, R23): shared by every app
+	Operations are running	new in the atomos Desktop's kit (the rulebook, R23): shared by every app
+	Location	new in the atomos Desktop's kit (the rulebook, R23): shared by every app
+	View Options	new in the atomos Desktop's kit (the rulebook, R23): shared by every app
+	Print version information and exit	new in the port: upstream has no --version
+	%1$s (%2$s%%) of %3$s	upstream's "%s (%.1f%%) of %s" with its number a string, as the desktop's filler takes every value; the translations carry over once rewritten
+	The system's state could not be read	new in the port: upstream's libgtop said nothing where the system could not be read
+	Not every process is listed: more run than the list holds	new in the port: upstream listed every process, however many; the port's list is bounded
+	CPU History	new in the port: the graph's accessible name, which upstream's graphs lack (issue #12); some catalogues keep it from an older release, the template at main does not
+	Memory and Swap History	new in the port: the graph's accessible name (issue #12)
+	Network History	new in the port: the graph's accessible name (issue #12)
+	Disk History	new in the port: the graph's accessible name (issue #12)
+	System Monitor can help you find out what applications are using the processor or the memory of your computer, can manage the running applications, force stop processes not responding, and change the state of existing processes.	the metainfo's paragraph, reworded: the port changes no priority yet
+	Window width	the kit's window-state keys' summary or description in the schema (the rulebook, R23.13), in place of upstream's
+	The width of the main window when it was last closed, not maximised; -1 where it was never closed.	the kit's window-state keys' summary or description in the schema (the rulebook, R23.13), in place of upstream's
+	Window height	the kit's window-state keys' summary or description in the schema (the rulebook, R23.13), in place of upstream's
+	The height of the main window when it was last closed, not maximised; -1 where it was never closed.	the kit's window-state keys' summary or description in the schema (the rulebook, R23.13), in place of upstream's
+	Window maximized	the kit's window-state keys' summary or description in the schema (the rulebook, R23.13), in place of upstream's
+	Whether the main window was maximised when it was last closed.	the kit's window-state keys' summary or description in the schema (the rulebook, R23.13), in place of upstream's

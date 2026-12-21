@@ -293,6 +293,7 @@ dependencies = [
  "atomos-settings",
  "atomos-sound-recorder-model",
  "atomos-syscall",
+ "atomos-system-monitor-model",
  "atomos-template",
  "atomos-test-world",
  "atomos-testd",
@@ -618,6 +619,16 @@ version = "0.1.0"
 dependencies = [
  "bitflags",
  "libc",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-system-monitor-model"
+version = "0.1.0"
+dependencies = [
+ "atomos-gettext",
+ "atomos-mounts",
+ "atomos-syscall",
  "thiserror",
 ]
 

@@ -1,0 +1,454 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-system-monitor\n"
+"PO-Revision-Date: 2026-09-05 11:37+0200\n"
+"Last-Translator: Guillaume Bernard\n"
+"Language-Team: French\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "Device"
+msgstr "Périphérique"
+
+msgid "Directory"
+msgstr "Répertoire"
+
+msgid "Type"
+msgstr "Type"
+
+msgid "Total"
+msgstr "Total"
+
+msgid "Available"
+msgstr "Disponible"
+
+msgid "Used"
+msgstr "Utilisé"
+
+msgid "_Pause…"
+msgstr "_Mettre en pause"
+
+msgid "_Resume"
+msgstr "_Reprendre"
+
+msgid "_End…"
+msgstr "_Arrêter"
+
+msgid "_Force Stop…"
+msgstr "_Forcer l’arrêt"
+
+msgid "Search processes and users"
+msgstr "Rechercher des processus et utilisateurs"
+
+msgid "Name"
+msgstr "Nom"
+
+msgid "CPU"
+msgstr "CPU"
+
+msgid "ID"
+msgstr "ID"
+
+msgid "Memory"
+msgstr "Mémoire"
+
+msgid "Disk Read"
+msgstr "Lecture disque"
+
+msgid "Disk Write"
+msgstr "Écriture disque"
+
+msgctxt "interface"
+msgid "_End Process…"
+msgstr "_Terminer le processus"
+
+msgid "More Actions"
+msgstr "Plus d’actions"
+
+msgid "Memory and Swap"
+msgstr "Mémoire et espace d’échange"
+
+msgid "Swap"
+msgstr "Espace d’échange"
+
+msgid "Network"
+msgstr "Réseau"
+
+msgid "Receiving"
+msgstr "Réception"
+
+msgid "Total Received"
+msgstr "Total reçu"
+
+msgid "Sending"
+msgstr "Envoi"
+
+msgid "Total Sent"
+msgstr "Total envoyé"
+
+msgid "Disk"
+msgstr "Disque"
+
+msgid "Reading"
+msgstr "Lecture"
+
+msgid "Total Read"
+msgstr "Total lu"
+
+msgid "Writing"
+msgstr "Écriture"
+
+msgid "Total Written"
+msgstr "Total écrit"
+
+msgid "Ac_tive Processes"
+msgstr "Processus ac_tifs"
+
+msgid "All Pro_cesses"
+msgstr "Tous les pro_cessus"
+
+msgid "_My Processes"
+msgstr "_Mes processus"
+
+msgid "_Refresh"
+msgstr "A_ctualiser"
+
+msgid "System Monitor"
+msgstr "Moniteur système"
+
+msgid "Main Menu"
+msgstr "Menu principal"
+
+msgid "Search"
+msgstr "Rechercher"
+
+msgid "_Resources"
+msgstr "_Ressources"
+
+msgid "_Processes"
+msgstr "_Processus"
+
+msgid "_File Systems"
+msgstr "Systèmes de _fichiers"
+
+msgid "Cannot Kill Process"
+msgstr "Impossible de forcer l’arrêt du processus"
+
+msgid "Kill failed on %i: %s"
+msgstr "Échec lors de la tentative d’arrêt forcé du processus %i : %s"
+
+#. xgettext: primary alert message for killing single process
+msgid "Force Stop %s?"
+msgstr "Forcer l’arrêt de %s ?"
+
+#. xgettext: primary alert message for ending single process
+msgid "End %s?"
+msgstr "Terminer %s ?"
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping single process
+msgid "Temporarily Stop %s?"
+msgstr "Arrêter %s temporairement ?"
+
+#. xgettext: primary alert message for killing multiple processes
+msgid "Force Stop Selected Process?"
+msgid_plural "Force Stop %d Selected Processes?"
+msgstr[0] "Forcer l’arrêt du processus sélectionné ?"
+msgstr[1] "Forcer l’arrêt des %d processus sélectionnés ?"
+
+#. xgettext: primary alert message for ending multiple processes
+msgid "End Selected Process?"
+msgid_plural "End %d Selected Processes?"
+msgstr[0] "Terminer le processus sélectionné ?"
+msgstr[1] "Terminer les %d processus sélectionnés ?"
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping multiple processes
+msgid "Temporarily Stop Selected Process?"
+msgid_plural "Temporarily Stop %d Selected Processes?"
+msgstr[0] "Arrêter temporairement le processus sélectionné ?"
+msgstr[1] "Arrêter temporairement les %d processus sélectionnés ?"
+
+#. xgettext: secondary alert message
+msgid "Force stopping processes can result in data loss, crashes, and system failures"
+msgstr "Forcer l’arrêt de processus peut occasionner des pertes de données, des plantages et des défaillances du système"
+
+msgid "_Force Stop"
+msgstr "_Forcer l’arrêt"
+
+#. xgettext: secondary alert message
+msgid "Ending processes can result in data loss, crashes, and system failures"
+msgstr "Terminer des processus peut occasionner des pertes de données, des plantages et des défaillances du système"
+
+msgid "_End"
+msgstr "_Arrêter"
+
+#. SIGSTOP
+#. xgettext: secondary alert message
+msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
+msgstr "Mettre des processus en pause peut occasionner des pertes de données, des plantages et des défaillances du système"
+
+msgid "_Pause"
+msgstr "_Pause"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Mathieu Gauthier-Pilote\n"
+"Christophe Merlet\n"
+"Benoît Dejean\n"
+"Robert-André Mauchin\n"
+"Stéphane Raimbault\n"
+"Claude Paroz\n"
+"Alain Lojewski\n"
+"Bruno Brouard\n"
+"Alexandre Franke\n"
+"Charles Monzat\n"
+"Guillaume Bernard\n"
+"Julien Humbert\n"
+"Lucas Cialdella\n"
+"Lucien Ouoba"
+
+msgid "_Preferences"
+msgstr "_Préférences"
+
+msgid "_Keyboard Shortcuts"
+msgstr "Raccourcis _clavier"
+
+msgid "_Help"
+msgstr "Aid_e"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Location"
+msgstr ""
+
+msgid "View Options"
+msgstr ""
+
+msgid "View current processes and monitor system state"
+msgstr "Afficher les processus en cours et surveiller l’état du système"
+
+msgid "_About System Monitor"
+msgstr "À _propos de Moniteur système"
+
+msgid "Print version information and exit"
+msgstr ""
+
+#. Translators: %d is the number of a processor, counted from one.
+msgid "CPU%d"
+msgstr "CPU%d"
+
+#. xgettext: rate, 10MiB/s or 10Mbit/s
+msgid "%s/s"
+msgstr "%s/s"
+
+#. Translators: %s is the size of the memory's cache.
+msgid "Cache %s"
+msgstr "Cache %s"
+
+msgid "not available"
+msgstr "non disponible"
+
+#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
+msgid "%1$s (%2$s%%) of %3$s"
+msgstr ""
+
+msgid "_Close"
+msgstr "_Fermer"
+
+msgid "_Cancel"
+msgstr "A_nnuler"
+
+msgid "The system's state could not be read"
+msgstr ""
+
+msgid "Not every process is listed: more run than the list holds"
+msgstr ""
+
+msgid "CPU History"
+msgstr ""
+
+msgid "Memory and Swap History"
+msgstr ""
+
+msgid "Network History"
+msgstr ""
+
+msgid "Disk History"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Processes"
+msgstr "Processus"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "Rechercher"
+
+msgctxt "shortcuts dialog"
+msgid "Refresh"
+msgstr "Actualiser"
+
+msgctxt "shortcuts dialog"
+msgid "Send Stop (Pause) Signal"
+msgstr "Envoyer un signal pour mettre en pause le processus"
+
+msgctxt "shortcuts dialog"
+msgid "Send Continue (Resume) Signal"
+msgstr "Envoyer un signal de reprise au processus"
+
+msgctxt "shortcuts dialog"
+msgid "Send Terminate (End Process) Signal"
+msgstr "Envoyer un signal pour mettre fin au processus"
+
+msgctxt "shortcuts dialog"
+msgid "Send Kill (Force Stop) Signal"
+msgstr "Envoyer un signal pour forcer l’arrêt du processus"
+
+msgctxt "shortcuts dialog"
+msgid "Views"
+msgstr "Vues"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Resources"
+msgstr "Basculer vers Ressources"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Processes"
+msgstr "Basculer vers Processus"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to File Systems"
+msgstr "Basculer vers les Systèmes de fichiers"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr "Application"
+
+msgctxt "shortcuts dialog"
+msgid "Open Menu"
+msgstr "Ouvrir le menu"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Shortcuts"
+msgstr "Raccourcis clavier"
+
+msgctxt "shortcuts dialog"
+msgid "Help"
+msgstr "Aide"
+
+msgctxt "shortcuts dialog"
+msgid "Close Window"
+msgstr "Fermer la fenêtre"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "Quitter"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"
+msgstr "Moniteur;Système;Processus;CPU;Mémoire;Réseau;Historique;Utilisation;Performance;Tâche;Activité;"
+
+msgid "View and manage system resources"
+msgstr "Voir et gérer les ressources du système"
+
+msgid "System Monitor is a process viewer and system monitor with an attractive, easy-to-use interface."
+msgstr "Le Moniteur système est un visionneur de processus et moniteur système avec une interface conviviale et facile à utiliser."
+
+msgid "System Monitor can help you find out what applications are using the processor or the memory of your computer, can manage the running applications, force stop processes not responding, and change the state of existing processes."
+msgstr ""
+
+msgid "The resource graphs feature shows you a quick overview of what is going on with your computer displaying recent network, memory and processor usage."
+msgstr "Le graphique des ressources affiche une vue d’ensemble de ce qui se passe sur votre ordinateur en montrant l’utilisation récente du réseau, de la mémoire et du processeur."
+
+msgid "Saves the currently viewed tab"
+msgstr "Enregistre l’onglet actuellement visible"
+
+msgid "Determines which processes to show."
+msgstr "Détermine quels processus afficher."
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

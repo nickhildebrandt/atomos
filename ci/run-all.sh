@@ -1447,6 +1447,7 @@ GPL_CRATES+=(atomos-sound-recorder atomos-sound-recorder-model)
 GPL_CRATES+=(atomos-archive-manager atomos-archive-manager-model)
 GPL_CRATES+=(atomos-compositor atomos-multiprecision)
 GPL_CRATES+=(atomos-text-editor atomos-text-editor-model)
+GPL_CRATES+=(atomos-system-monitor atomos-system-monitor-model)
 
 # The crates of the atomos Desktop that run on GLib's main loop (§14,
 # decision 0103): the apps, their kit and their harness, which alone may be
@@ -2097,6 +2098,13 @@ check_dependency_direction() {
         # kernel's interface, which opens an .editorconfig file without waiting.
         "atomos-text-editor-model:"
         "atomos-text-editor: atomos-text-editor-model atomos-desktop-kit atomos-gettext atomos-journal atomos-syscall atomos-version"
+        # The System Monitor: the model reads the kernel's files under /proc
+        # and the mount table through the one parser of each, and signals a
+        # process through its pidfd, so it alone stands on the kernel's
+        # interface; the program on its model and the desktop kit, GPL as it
+        # ports GNOME System Monitor.
+        "atomos-system-monitor-model: atomos-gettext atomos-mounts atomos-syscall"
+        "atomos-system-monitor: atomos-system-monitor-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version"
     )
     # The edges as Cargo reads them (D6): a dependency renamed with
     # `package =`, one under [target.'cfg(...)'.dependencies], one inherited
@@ -8410,6 +8418,8 @@ oracle_groups() {
         # The Text Editor's settings schema, compiled by GLib's compiler, held
         # to the committed fixture its window tests open settings from.
         "atomos-text-editor:/usr/bin/glib-compile-schemas"
+        # The System Monitor's settings schema alike.
+        "atomos-system-monitor:/usr/bin/glib-compile-schemas"
         # Debian's GLib, Pango and GtkSourceView 5, called through python3's
         # ctypes: every character folded, upper-cased and placed in a word
         # as they do it, and random texts and paths answered by them as by
