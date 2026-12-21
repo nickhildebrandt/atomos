@@ -968,7 +968,18 @@ fn a_filesystem_named_by_uuid_or_label_is_mounted_on_any_target_with_nothing_ins
         &image,
         "/etc/systemd/system/dev-disk-by\\x2duuid-0e5c1d2b\\x2d9a7f\\x2d4e63\\x2d8a1b\\x2d2c3d4e5f6a7b.device.d/10-atomos-patience.conf",
     );
+    // Ten seconds from udev's coldplug, the earliest the label can be
+    // linked -- not from the boot's transaction -- and the mount's wait is
+    // the device's alone.
     assert!(patience.contains("JobRunningTimeoutSec=10s"), "{patience}");
+    assert!(
+        patience.contains("After=systemd-udev-trigger.service\n"),
+        "{patience}"
+    );
+    for unit in [&by_uuid, &subvolume] {
+        assert!(!unit.contains("JobTimeoutSec"), "{unit}");
+        assert!(!unit.contains("JobRunningTimeoutSec"), "{unit}");
+    }
     assert!(
         !sandbox.installed().iter().any(|word| word == "btrfs-progs"),
         "nothing is installed for a filesystem the kernel mounts"

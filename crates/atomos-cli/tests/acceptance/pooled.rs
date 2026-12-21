@@ -138,6 +138,28 @@ pub(crate) fn loads_the_openzfs_its_build_signed(at: &Path) {
     drop(machine);
 }
 
+/// That the sealed journal verified (`passed`, journalctl having said
+/// `answered`) -- and where it did not, what moved the machine's clock this
+/// boot, for a seal that failed on the order of its entries ("Older entry
+/// after newer tag", 2026-12-18, four runs, no evidence kept): chrony's
+/// steps and journald's own lines -- a time jump it rotated on -- each with
+/// the wall clock and the monotonic one, and the clock's state now.
+fn verified_or_accounted(passed: bool, answered: &str, port: u16, root: &Path) {
+    assert!(
+        passed,
+        "the sealed journal did not verify:\n{answered}\n{}",
+        logged_in_as(
+            "root",
+            port,
+            root,
+            "journalctl --boot --no-pager --output=short-monotonic --unit=chrony.service \
+         --unit=systemd-journald.service; journalctl --boot --no-pager --output=short-full \
+         --unit=chrony.service --lines=20; chronyc -n tracking; timedatectl",
+        )
+        .1
+    );
+}
+
 /// What `script` says, run by root on the machine through `port` with
 /// `root`'s key, held to have run.
 fn as_root(port: u16, root: &Path, script: &str) -> String {
@@ -221,7 +243,7 @@ pub(crate) fn seals_its_journal_against_a_changed_file(at: &Path) {
     let written =
         |key: &sealing::VerificationKey| -> String { key.written().expose_secret().to_string() };
     let (passed, answered) = ran(verification(&written(&key), &named));
-    assert!(passed, "the sealed journal did not verify:\n{answered}");
+    verified_or_accounted(passed, &answered, port, &root);
     for file in &named {
         let shown = ran(header(file));
         assert_eq!(

@@ -109,6 +109,38 @@ fn typed_to(arguments: &[String]) -> String {
     }
 }
 
+/// How long the `atomos` command of `arguments` may take: `atomos test`, or
+/// a build that tests what it built, through to its verdict
+/// ([`Timeout::Acceptance`]) -- the getting-started page tests its machine
+/// and breaks every claim -- and any other command a scenario's time.
+fn bound_of(arguments: &[String]) -> Timeout {
+    let tests = match arguments {
+        [first, ..] if first == "test" => true,
+        [first, rest @ ..] if first == "build" => rest.iter().any(|word| word == "--test"),
+        _ => false,
+    };
+    if tests {
+        Timeout::Acceptance
+    } else {
+        Timeout::Scenario
+    }
+}
+
+#[test]
+fn a_page_s_atomos_test_is_bounded_as_a_whole_run_and_every_other_command_as_a_scenario() {
+    let words = |line: &str| -> Vec<String> { line.split(' ').map(str::to_owned).collect() };
+    for (line, bound) in [
+        ("test first-image.qcow2 --keys keys", Timeout::Acceptance),
+        ("build first-image.atomos.yaml --test", Timeout::Acceptance),
+        ("build first-image.atomos.yaml", Timeout::Scenario),
+        ("validate first-image.atomos.yaml", Timeout::Scenario),
+        ("init", Timeout::Scenario),
+    ] {
+        assert_eq!(bound_of(&words(line)), bound, "{line}");
+    }
+    assert_eq!(bound_of(&[]), Timeout::Scenario);
+}
+
 /// `page`, followed in `at` as its reader follows it.
 #[must_use]
 fn followed(page: &Path, at: &Path) -> Followed {
@@ -174,7 +206,7 @@ fn followed(page: &Path, at: &Path) -> Followed {
                         .env("XDG_CACHE_HOME", &cache_home)
                         .args(arguments)
                         .stdin(typed_to(arguments))
-                        .timeout(Timeout::Scenario)
+                        .timeout(bound_of(arguments))
                         .output()
                         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
                     let wrong = held(&block.at, &shown, &ran);
