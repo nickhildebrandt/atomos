@@ -40,6 +40,12 @@ const PATIENCE: Duration = Timeout::Answer.duration();
 /// A day.
 const DAY: u64 = 24 * 60 * 60;
 
+/// The bus of a watch that has no unit to restart: one nothing listens at,
+/// so that a restart asked by mistake is refused at once rather than put to
+/// the systemd of the machine the test runs on, which the watch's client
+/// reaches where it is named no bus (CONTRIBUTING §7, decision 0150).
+const NO_BUS: &str = "unix:path=/nonexistent/atomos-keyring-test-bus";
+
 /// `days` after `from`.
 fn after(from: SystemTime, days: u64) -> SystemTime {
     from + Duration::from_secs(days * DAY)
@@ -237,7 +243,7 @@ fn the_root_is_said_to_end_every_day_from_sixty_days_before() {
         issued.read().expect("read").validity().expect("valid").ends,
         ends
     );
-    let mut watch = Watch::new(watched_table(), vault, issued, None);
+    let mut watch = Watch::new(watched_table(), vault, issued, Some(NO_BUS.to_owned()));
     assert_eq!(
         lines(watch.look(after(made, ten_years - 61))),
         Vec::<String>::new()
@@ -281,7 +287,7 @@ fn a_machine_given_nothing_of_the_ca_s_is_not_watched() {
     let issued = Arc::new(RwLock::new(
         issue::issued(&table, &vault, made).expect("nothing to issue"),
     ));
-    let mut watch = Watch::new(table, vault, issued, None);
+    let mut watch = Watch::new(table, vault, issued, Some(NO_BUS.to_owned()));
     assert_eq!(lines(watch.look(after(made, 3_700))), Vec::<String>::new());
 }
 
@@ -368,8 +374,13 @@ fn an_intermediate_issued_by_a_clock_since_set_back_is_issued_again_and_its_unit
     // there given on.
     let passphrase: SecretBox<str> = SecretBox::new(Box::from("a long passphrase"));
     let rootless = Arc::new(Vault::create(&passphrase, Cost::FLOOR).expect("a vault"));
-    let mut unissuing =
-        Watch::new(watched_table(), rootless, Arc::clone(&issued), None).keeping(Periods::SHORT);
+    let mut unissuing = Watch::new(
+        watched_table(),
+        rootless,
+        Arc::clone(&issued),
+        Some(NO_BUS.to_owned()),
+    )
+    .keeping(Periods::SHORT);
     let said = lines(unissuing.look(set));
     assert_eq!(said.len(), 1, "{said:?}");
     assert!(
@@ -432,7 +443,12 @@ fn an_intermediate_not_issued_again_is_said_to_end_as_critical() {
     // The vault the watch issues from holds no root.
     let passphrase: SecretBox<str> = SecretBox::new(Box::from("a long passphrase"));
     let rootless = Arc::new(Vault::create(&passphrase, Cost::FLOOR).expect("a vault"));
-    let mut watch = Watch::new(watched_table(), rootless, Arc::clone(&issued), None);
+    let mut watch = Watch::new(
+        watched_table(),
+        rootless,
+        Arc::clone(&issued),
+        Some(NO_BUS.to_owned()),
+    );
     let said = lines(watch.look(after(made, 336)));
     assert_eq!(said.len(), 1, "{said:?}");
     assert!(

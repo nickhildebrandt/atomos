@@ -8575,11 +8575,12 @@ oracle_groups() {
         # the test's own.
         "atomos-config:bash timeout sh head wc sed ls tr:the_blessed_claim_"
         # The claim that the TPM's counter is the day of the version that runs
-        # (decision 0078), as the claim asks it, of a stand-in counter.
-        "atomos-config:timeout bash date od tr cat systemctl journalctl:the_floor_claim_"
+        # (decision 0078), as the claim asks it, of a stand-in counter and a
+        # stand-in systemd and journal.
+        "atomos-config:timeout bash sh date od tr cat grep tail:the_floor_claim_"
         # And where nothing can set the machine's clock: the half as it was
         # read at boot, stood in for, whatever the raise said.
-        "atomos-config:timeout bash date od tr cat grep tail systemctl journalctl:a_minimum_nothing_could_raise_"
+        "atomos-config:timeout bash sh date od tr cat grep tail:a_minimum_nothing_could_raise_"
         # And the record's breaker, the TPM's tools stood in for.
         "atomos-config:sh od tr cp touch rm:the_record_s_breaker_"
         # The claim that boot-complete.target is ordered after every check it
@@ -10891,6 +10892,19 @@ case "$TIER" in
     commit|feature|release) PROPTEST_CASES="${ATOMOS_PROPTEST_CASES:-256}" ;;
 esac
 export PROPTEST_CASES
+
+# CONTRIBUTING §7: no test reaches the services of the machine it runs on.
+# Every program this runs -- cargo, each test, what a test starts, the
+# acceptance tests' programs -- is given the system bus at an address where
+# nothing listens, over whatever the shell's says. A test that asks the
+# machine's systemd or another system service as an unprivileged user --
+# `systemctl start`, `busctl`, `systemd-run` without `--user`, libdbus, sd-bus
+# or GIO -- is refused at once with "No such file or directory", rather than
+# changing a developer's machine or putting polkit's password prompt on their
+# desktop (a set-user-ID program and root's systemctl pass it by: CONTRIBUTING
+# says what keeps them out). The session bus, and so `systemd-run --user`, is
+# untouched.
+export DBUS_SYSTEM_BUS_ADDRESS="unix:path=/nonexistent/atomos-tests-reach-no-system-bus"
 
 if [ $# -eq 0 ]; then
     printf '%satomos — CONTRIBUTING.md pipeline%s' "$BOLD" "$OFF"

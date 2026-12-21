@@ -48,6 +48,7 @@ fn main() -> ExitCode {
         Test::new("a_language_is_compiled_for_the_test_s_locale", compiled),
         Test::new("a_catalogue_that_cannot_be_compiled_is_said", uncompiled),
         Test::new("the_bus_starts_no_program_of_the_machine", unactivated),
+        Test::new("the_system_bus_is_none_of_the_machine_s", no_system_bus),
         Test::new("a_run_leaves_no_display_behind", nothing_left),
         Test::new(
             "a_variable_the_target_names_replaces_the_display_s",
@@ -479,6 +480,26 @@ fn unactivated() {
     let refused = portal_asked();
     assert!(
         refused.matches(gtk::gio::DBusError::ServiceUnknown),
+        "{}",
+        atomos_journal::said(&refused)
+    );
+}
+
+/// The system bus a test on the display is given is a socket its runtime
+/// directory never holds: asked for it, GIO is refused at once, and nothing
+/// reaches the machine's systemd or polkit (CONTRIBUTING §7).
+fn no_system_bus() {
+    let runtime = std::env::var_os("XDG_RUNTIME_DIR").expect("the display's runtime directory");
+    let socket = Path::new(&runtime).join(display::NO_SYSTEM_BUS);
+    assert_eq!(
+        std::env::var_os("DBUS_SYSTEM_BUS_ADDRESS"),
+        Some(format!("unix:path={}", socket.display()).into())
+    );
+    assert!(!socket.exists(), "{}", socket.display());
+    let refused = gtk::gio::bus_get_sync(gtk::gio::BusType::System, gtk::gio::Cancellable::NONE)
+        .expect_err("no system bus");
+    assert!(
+        refused.matches(gtk::gio::IOErrorEnum::NotFound),
         "{}",
         atomos_journal::said(&refused)
     );
