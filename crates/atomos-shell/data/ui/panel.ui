@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- The top bar: gnome-shell's Panel (js/ui/panel.js, main at 9f080c59):
+     at the left the Activities button with the workspace indicator, in the
+     middle the clock, which opens the date menu, at the right the system
+     area, empty until the quick settings come. -->
+<interface domain="atomos-shell">
+  <template class="AtomosShellPanel" parent="GtkWindow">
+    <property name="decorated">false</property>
+    <property name="title" translatable="yes">Top Bar</property>
+    <style>
+      <class name="panel-window"/>
+    </style>
+    <property name="child">
+      <object class="GtkCenterBox" id="bar">
+        <property name="name">panel</property>
+        <style>
+          <class name="panel"/>
+        </style>
+        <property name="start-widget">
+          <object class="GtkToggleButton" id="activities">
+            <property name="name">panelActivities</property>
+            <property name="action-name">panel.toggle-overview</property>
+            <property name="tooltip-text" translatable="yes" comments="Translators: If there is no suitable word for &quot;Activities&quot;&#10;in your language, you can use the word for &quot;Overview&quot;.">Activities</property>
+            <binding name="active">
+              <lookup name="overview" type="AtomosShellState">
+                <lookup name="state">AtomosShellPanel</lookup>
+              </lookup>
+            </binding>
+            <accessibility>
+              <property name="label" translatable="yes" comments="Translators: If there is no suitable word for &quot;Activities&quot;&#10;in your language, you can use the word for &quot;Overview&quot;.">Activities</property>
+            </accessibility>
+            <style>
+              <class name="panel-button"/>
+            </style>
+            <property name="child">
+              <object class="AtomosShellWorkspaceDots" id="dots">
+                <binding name="model">
+                  <lookup name="workspaces" type="AtomosShellState">
+                    <lookup name="state">AtomosShellPanel</lookup>
+                  </lookup>
+                </binding>
+              </object>
+            </property>
+          </object>
+        </property>
+        <property name="center-widget">
+          <object class="GtkMenuButton" id="clock">
+            <property name="always-show-arrow">false</property>
+            <style>
+              <class name="panel-button"/>
+              <class name="clock-display"/>
+            </style>
+            <property name="child">
+              <object class="GtkLabel">
+                <binding name="label">
+                  <lookup name="text" type="AtomosShellWallClock">
+                    <lookup name="clock">AtomosShellPanel</lookup>
+                  </lookup>
+                </binding>
+                <style>
+                  <class name="clock"/>
+                </style>
+              </object>
+            </property>
+          </object>
+        </property>
+        <property name="end-widget">
+          <object class="GtkBox" id="system">
+            <style>
+              <class name="system-area"/>
+            </style>
+          </object>
+        </property>
+      </object>
+    </property>
+  </template>
+</interface>

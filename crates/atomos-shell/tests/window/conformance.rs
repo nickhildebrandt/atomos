@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The shell held to the rulebook's interaction patterns (§23) by the test
+//! kit's one call, as every app's window tests are. The shell is no app: it
+//! has no primary menu, no key table, no about dialog and no manual page of
+//! its own yet, and its windows are the compositor's to size. The test
+//! asserts the exact departures, each said beside it.
+
+use std::path::Path;
+
+use adw::prelude::*;
+use atomos_desktop_kit::program::{CLOSE_WINDOW, Keyboard, Licence, Origin, Program};
+use atomos_desktop_testkit::conformance;
+use atomos_desktop_testkit::harness::Test;
+use atomos_shell::application;
+use atomos_shell::messages::DOMAIN;
+
+use crate::panel::panel;
+use crate::{registered, state, test};
+
+pub(crate) fn conformance_tests() -> Vec<Test> {
+    vec![test(
+        "conformance::the_shell_s_departures",
+        the_shell_s_departures,
+    )]
+}
+
+/// The shell described as the kit describes an app: what the checks read.
+static PROGRAM: Program = Program {
+    identifier: application::IDENTIFIER,
+    name: "Shell",
+    summary: "The top bar, the overview and the window switcher",
+    about: "",
+    domain: DOMAIN,
+    stylesheet: application::STYLESHEET,
+    licence: Licence::Gpl3OrLater,
+    origin: Origin {
+        project: "GNOME Shell",
+        version: "48.7",
+        copyright: "",
+        authors: &[],
+        licence: Licence::Gpl2OrLater,
+    },
+    libraries: &[],
+    manual: "desktop/shell",
+    preferences: None,
+    close: CLOSE_WINDOW,
+    keys: &[],
+    keyboard: Keyboard::Application,
+};
+
+fn the_shell_s_departures() {
+    let (state, _) = state();
+    let (panel, _, _) = panel(&state);
+    let found = conformance::violations(
+        &PROGRAM,
+        &registered(),
+        &panel,
+        Path::new(env!("CARGO_MANIFEST_DIR")),
+    );
+    panel.destroy();
+    assert_eq!(
+        found,
+        [
+            // The top bar is gnome-shell's: its menus are the clock's date
+            // menu and, later, the system menu, never an app's primary menu.
+            "the window shows 0 primary menu buttons, and shows one",
+            // The shell is no app a person quits, closes, asks for its keys
+            // or opens a manual page from: the compositor starts it again
+            // when it ends (R22.38), and its keys -- Super, Alt+Tab -- are
+            // the compositor's to bind.
+            "the table does not list app.quit with its key <Control>q",
+            "the table does not list window.close with its key <Control>w",
+            "the table does not list app.shortcuts with its key <Control>question",
+            "the table does not list app.help with its key F1",
+        ]
+    );
+}

@@ -24,6 +24,12 @@ including what a person sees and what a screen reader reads.
      libadwaita's types carry GTK 4.18's interfaces; the workspace names
      it `adw`, as its own documentation and every example do;
    - `glib` and `gio` 0.22 with `v2_84`;
+   - `gio-unix` 0.22 with `v2_84` (*named here 2026-12-21, block
+     shell1*): `GDesktopAppInfo`, through which the shell reads the apps'
+     desktop entries for its dock and search and the kit's launcher reads
+     whether an entry is D-Bus activatable -- reading alone: an app is
+     started by D-Bus activation on its well-known name (decision 0238),
+     never by GIO -- and Files' mount monitor;
    - `sourceview5` 0.11 with `v5_16`;
    - `vte4` 0.10 with `v0_80`, the Console's terminal (**added
      2026-12-21**, M22.24): Debian 13's VTE 0.80.1, through gtk-rs's own

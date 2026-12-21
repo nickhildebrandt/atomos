@@ -1,11 +1,11 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 
-//! An app asked to open files by D-Bus activation: the bus name a desktop
-//! file ID makes, refused where the ID is no well-known name, and the
+//! An app launched by D-Bus activation: the bus name a desktop file ID
+//! makes, refused where the ID is no well-known name, and the
 //! object path the name makes, each as the Desktop Entry Specification
 //! and the D-Bus Specification have them.
 
-use atomos_files_model::launch::{LONGEST_NAME, bus_name, object_path};
+use atomos_desktop_kit::launch::{LONGEST_NAME, bus_name, object_path};
 use proptest::prelude::*;
 
 #[test]

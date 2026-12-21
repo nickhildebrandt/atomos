@@ -1,0 +1,289 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! `atomos-notifications`, the atomos Desktop's notification daemon.
+//!
+//! It serves `org.freedesktop.Notifications`, `org.gtk.Notifications` and
+//! the shell's `de.ts13.atomos.Notifications1` on the session bus that
+//! `DBUS_SESSION_BUS_ADDRESS` names, and keeps what it holds in
+//! `$XDG_STATE_HOME/atomos/notifications` (`~/.local/state` where the
+//! variable is not set). The shell's interface answers the connection that
+//! owns `de.ts13.atomos.Shell` alone: the daemon asks the bus who does at
+//! its start and follows the bus's word of each change after.
+//!
+//! A change is written within a second of it and at most once a second
+//! (`pacing`), not before its caller is answered: one peer's loop of
+//! notifications cannot make the disk's work endless, and its messages are
+//! handled a bounded number at a time, so that it holds back neither a
+//! write nor a stop. A write that fails is said once, tried again each
+//! second -- said again when it succeeds -- and tried once more before the
+//! daemon ends. What waits to be written is written before the daemon
+//! ends, however it ends in order: `SIGTERM` -- systemd's stop, at the end
+//! of the session -- and `SIGINT`, which it reads from a descriptor in its
+//! loop and ends on with success, and its bus going away, which it ends on
+//! with the bus's error. So nothing a caller was told is lost but by a
+//! crash or `SIGKILL`, which lose a second at the most, or by a disk that
+//! refuses the record to the end, which is said. Another owner of one of
+//! its names ends it: two daemons would split the list. Its lines go to its
+//! standard error, as `sd-daemon(3)` prefixes them. `--version` says its
+//! version.
+
+#![forbid(unsafe_code)]
+
+use std::convert::Infallible;
+use std::fmt::Write as _;
+use std::io::{self, Write as _};
+use std::os::fd::AsFd as _;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use atomos_dbus::connection::{self, Connection};
+use atomos_dbus::message::{Kind, Message};
+use atomos_event_loop::{EventLoop, Generic, PostAction, Signals};
+use atomos_journal::Priority;
+use atomos_notifications::pacing::{self, Pacer};
+use atomos_notifications::record;
+use atomos_notifications::service::{self, NAMES, SHELL};
+use atomos_notifications::store::Store;
+use atomos_syscall_process::process::Signal;
+
+/// How long a call to the bus may take.
+const CALL: Duration = Duration::from_secs(5);
+
+/// How long the daemon waits for a message at once where no write waits;
+/// it waits again after.
+const IDLE: Duration = Duration::from_secs(3600);
+
+/// `RequestName`'s `DO_NOT_QUEUE`, and its answer for the primary owner.
+const DO_NOT_QUEUE: u32 = 4;
+const PRIMARY: u32 = 1;
+
+/// Why the daemon ended.
+#[derive(Debug, thiserror::Error)]
+enum Error {
+    /// No session bus is named.
+    #[error("DBUS_SESSION_BUS_ADDRESS names no session bus")]
+    NoBus,
+    /// Neither `XDG_STATE_HOME` nor `HOME` is set.
+    #[error("neither XDG_STATE_HOME nor HOME is set: there is no place to keep the notifications")]
+    NoState,
+    /// The bus failed.
+    #[error(transparent)]
+    Bus(#[from] connection::Error),
+    /// One of its names has another owner.
+    #[error("{0} has another owner on the session bus")]
+    Taken(&'static str),
+    /// The stop signals could not be read from a descriptor, or the loop
+    /// that waits on them and on the bus could not be made or turned.
+    #[error("the loop that waits on the bus and the stop signals failed")]
+    Loop(#[from] atomos_event_loop::Error),
+    /// The bus's descriptor could not be duplicated for the loop.
+    #[error("the session bus's descriptor could not be handed to the loop")]
+    Descriptor(#[from] io::Error),
+}
+
+fn main() -> ExitCode {
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    if atomos_version::asked(&arguments) {
+        println!("{}", atomos_version::Identity::of(env!("CARGO_BIN_NAME")));
+        return ExitCode::SUCCESS;
+    }
+    let Err(error) = run();
+    say(Priority::Error, &atomos_error::said(&error));
+    ExitCode::FAILURE
+}
+
+/// What the daemon holds while it serves.
+struct Daemon {
+    store: Store,
+    /// Where the record is kept.
+    path: PathBuf,
+    /// The connection that owns the shell's name, where one does.
+    shell: Option<String>,
+    pacer: Pacer,
+    /// Whether the last write failed, and was said.
+    failing: bool,
+}
+
+impl Daemon {
+    /// `message` taken in: the messages that answer it. The bus's word of
+    /// the shell's name changes who the shell is; a call is answered, and
+    /// a change it makes waits for its write; anything else is nothing to
+    /// answer.
+    fn answered(&mut self, message: &Message) -> Vec<Message> {
+        if service::follow_shell(&mut self.shell, message) || message.kind() != Kind::MethodCall {
+            return Vec::new();
+        }
+        let answer = service::answer(
+            &mut self.store,
+            message,
+            self.shell.as_deref(),
+            now_us(),
+            atomos_version::STATED,
+        );
+        if answer.changed {
+            self.pacer.changed(Instant::now());
+        }
+        answer.messages
+    }
+
+    /// The record written at `now`. One that cannot be written is said --
+    /// once, not at each try -- tried again an interval later, and the
+    /// store still served: a full disk takes the notifications' memory
+    /// across a restart, not the notifications. Written again after it
+    /// failed, that is said too.
+    fn write(&mut self, now: Instant) {
+        match record::save(&self.store, &self.path) {
+            Ok(()) => {
+                if self.failing {
+                    say(Priority::Info, "the record is written again");
+                }
+                self.failing = false;
+                self.pacer.written(now);
+            }
+            Err(error) => {
+                if !self.failing {
+                    say(
+                        Priority::Error,
+                        &format!("{}; tried again each second", atomos_error::said(&error)),
+                    );
+                }
+                self.failing = true;
+                self.pacer.failed(now);
+            }
+        }
+    }
+}
+
+/// Serves until `SIGTERM` or `SIGINT`, which end the process with success,
+/// or why it cannot -- its bus gone among them; what waits to be written is
+/// written first.
+fn run() -> Result<Infallible, Error> {
+    // Blocked and read from a descriptor before anything else: from here
+    // the two are the loop's, however soon they come, and end it with
+    // what waits written.
+    let signals = Signals::new(&[Signal::TERM, Signal::INT])?;
+    let address = std::env::var("DBUS_SESSION_BUS_ADDRESS").map_err(|_| Error::NoBus)?;
+    let state = std::env::var_os("XDG_STATE_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|home| Path::new(&home).join(".local/state")))
+        .ok_or(Error::NoState)?;
+    let path = record::path(&state);
+    let store = record::load(&path).unwrap_or_else(|error| {
+        say(
+            Priority::Warning,
+            &format!(
+                "{}; starting with no notifications",
+                atomos_error::said(&error)
+            ),
+        );
+        Store::default()
+    });
+    let mut bus = Connection::open(&address, CALL)?;
+    for name in NAMES {
+        if bus.request_name(name, DO_NOT_QUEUE, CALL)? != PRIMARY {
+            return Err(Error::Taken(name));
+        }
+    }
+    // The bus's word of each change first, then who owns the name now: a
+    // change between the two comes after the answer, and is followed.
+    let rule = service::shell_rule().map_err(connection::Error::Rule)?;
+    bus.add_match(&rule, CALL)?;
+    let shell = bus.name_owner(SHELL, CALL)?.map(|owner| owner.to_string());
+    let mut event_loop = EventLoop::new()?;
+    let handle = event_loop.handle();
+    // The bus's descriptor wakes the loop alone: the messages are read
+    // after each turn, those read already with an answer among them.
+    let readable = Generic::new(bus.as_fd().try_clone_to_owned()?);
+    handle.insert_source(readable, |(), _| Ok(PostAction::Continue))?;
+    handle.insert_source(signals, |signal, stop: &mut Option<Signal>| {
+        *stop = Some(signal);
+    })?;
+    say(
+        Priority::Info,
+        &format!(
+            "serving {} notification(s) from {}",
+            store.notifications().len(),
+            path.display()
+        ),
+    );
+    let mut daemon = Daemon {
+        store,
+        path,
+        shell,
+        pacer: Pacer::default(),
+        failing: false,
+    };
+    let served = serve(&mut bus, &mut event_loop, &mut daemon);
+    // However the loop ended, what a caller was told is kept: the last
+    // try, said whatever was said before, as what it does not write is
+    // lost.
+    if daemon.pacer.pending() {
+        daemon.failing = false;
+        daemon.write(Instant::now());
+    }
+    let signal = served?;
+    say(Priority::Notice, &format!("stopping, as {signal} asked"));
+    // Ended here, the loop -- and with it the block of the stop signals --
+    // still held: one more that came while it stopped, a second SIGTERM or
+    // Ctrl-C, is read by nobody, rather than delivered as the block is
+    // lifted and ending it by its default action, with another status.
+    std::process::exit(0)
+}
+
+/// Answers what comes on `bus` and writes the record as its pacer asks,
+/// turning `event_loop` between, until a stop signal comes: which one.
+fn serve(
+    bus: &mut Connection,
+    event_loop: &mut EventLoop<Option<Signal>>,
+    daemon: &mut Daemon,
+) -> Result<Signal, Error> {
+    let mut stop = None;
+    loop {
+        // What came, without waiting -- what an answer read with it as well
+        // as what the socket holds -- a turn's worth at the most.
+        let more = pacing::turn(|| {
+            let Some(message) = bus.receive(Duration::ZERO)? else {
+                return Ok(false);
+            };
+            for reply in daemon.answered(&message) {
+                bus.send(&reply, CALL)?;
+            }
+            Ok::<_, connection::Error>(true)
+        })?;
+        if let Some(signal) = stop {
+            return Ok(signal);
+        }
+        let now = Instant::now();
+        if daemon.pacer.due(now) {
+            daemon.write(now);
+        }
+        // Where more may wait, the loop only looks at the signals before
+        // the next turn.
+        let wait = if more {
+            Duration::ZERO
+        } else {
+            daemon.pacer.wait(now).unwrap_or(IDLE)
+        };
+        event_loop.dispatch(Some(wait), &mut stop)?;
+    }
+}
+
+/// Microseconds since the epoch: a notification's time.
+fn now_us() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| {
+            i64::try_from(since.as_micros()).unwrap_or(i64::MAX)
+        })
+}
+
+/// `text` said at `priority`, each of its lines prefixed as `sd-daemon(3)`
+/// reads them.
+fn say(priority: Priority, text: &str) {
+    let mut lines = String::new();
+    for part in text.lines() {
+        let _written = writeln!(lines, "{priority}{part}");
+    }
+    let _written = std::io::stderr().lock().write_all(lines.as_bytes());
+}

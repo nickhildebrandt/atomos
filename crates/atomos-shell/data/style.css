@@ -1,0 +1,435 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * The shell's look: gnome-shell's stylesheet (data/theme/gnome-shell-sass,
+ * main at 9f080c59; 48.7 as Debian ships it) ported to GTK's CSS, its dark
+ * variant, as the shell is always dark. Each value names the file and line
+ * of upstream's it comes from; a colour is upstream's SCSS expression
+ * computed once:
+ *
+ *   $_base_color_dark       #222226  (_default-colors.scss:4)
+ *   $system_fg_color        #fafafb  (_colors.scss:22, $_base_color_light)
+ *   $system_bg_color        #2e2e33  (_colors.scss:45, lighten(#222226, 5%))
+ *   $osd_bg_color           #2e2e33  (_colors.scss:18, lighten(#222226, 5%))
+ *   $system_overlay_bg_color #38383b (_colors.scss:48, mix(#222226, #fafafb, 90%))
+ *   $panel_bg_color         #000000  (_colors.scss:25, $dark_5)
+ *   entry background        #404045  (_drawing.scss:95, mix($system_fg_color, $system_bg_color, 9%))
+ *   $insensitive_fg_color   #9a9a9c  (_colors.scss:51, mix(#ffffff, #36363a, 50%))
+ *
+ * The base sizes: $base_padding 6px, $base_margin 4px, $base_border_radius
+ * 8px, $modal_radius 16px, $forced_circular_radius 999px (_common.scss:31-40).
+ */
+
+/* Top bar (widgets/_panel.scss) */
+
+window.panel-window {
+  background: none;
+}
+
+.panel {
+  /* #panel: _panel.scss:14-16 */
+  background-color: #000000;
+  color: #ffffff;
+  font-weight: bold;
+  min-height: 2.2em;
+  font-feature-settings: "tnum";
+}
+
+.panel menubutton.panel-button {
+  /* The menu button is a frame: its button is the panel button. */
+  padding: 0;
+  background: none;
+}
+
+.panel .panel-button:not(menubutton),
+.panel menubutton.panel-button > button {
+  /* panel_button(): _drawing.scss:409-433 */
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: none;
+  box-shadow: none;
+  min-height: 0;
+  padding: 0 12px;
+  color: #ffffff;
+  font-weight: bold;
+  transition-duration: 150ms;
+}
+
+.panel .panel-button:not(menubutton):hover,
+.panel .panel-button:not(menubutton):focus-visible,
+.panel menubutton.panel-button > button:hover,
+.panel menubutton.panel-button > button:focus-visible {
+  /* $hover_fill, transparentize($fg, .83): _drawing.scss:419 */
+  box-shadow: inset 0 0 0 100px alpha(#ffffff, 0.17);
+}
+
+.panel .panel-button:not(menubutton):active,
+.panel .panel-button:not(menubutton):checked,
+.panel menubutton.panel-button > button:active,
+.panel menubutton.panel-button > button:checked {
+  /* $active_fill, transparentize($fg, .72): _drawing.scss:420 */
+  box-shadow: inset 0 0 0 100px alpha(#ffffff, 0.28);
+}
+
+.panel .panel-button:not(menubutton):checked:hover,
+.panel menubutton.panel-button > button:checked:hover {
+  /* $active_hover_fill, transparentize($fg, .68): _drawing.scss:421 */
+  box-shadow: inset 0 0 0 100px alpha(#ffffff, 0.32);
+}
+
+.panel #panelActivities {
+  /* #panelActivities StBoxLayout: padding 0 $scaled_padding * 0.5,
+     _panel.scss:48-51 */
+  padding: 0 15px;
+}
+
+workspace-dots {
+  /* .workspace-dot: background-color $panel_fg_color, _panel.scss:53-58 */
+  color: #ffffff;
+}
+
+/* Date menu (widgets/_calendar.scss) */
+
+/* The date menu's surface, drawn by the menu itself, so that the popover
+   and a window holding the menu draw it from this one rule: the popover's
+   content (.popup-menu-content, widgets/_popovers.scss:27-33), its radius
+   .datemenu-popover's. */
+.datemenu {
+  /* background-color: $bg_color, _popovers.scss:29; dark #36363a,
+     _colors.scss:12 */
+  background-color: #36363a;
+  /* .popup-menu color: $fg_color, _popovers.scss:18; $light_1,
+     _colors.scss:13 */
+  color: #ffffff;
+  /* border: 1px solid $outer_borders_color, _popovers.scss:31;
+     lighten($bg_color, 5%) = #424247, _colors.scss:40 */
+  border: 1px solid #424247;
+  /* .datemenu-popover: $base_border_radius * 1.5 + $base_padding * 3,
+     _calendar.scss:8-10, in place of $modal_radius * 1.25,
+     _popovers.scss:30 */
+  border-radius: 30px;
+  /* padding: $base_padding, _popovers.scss:28, and #calendarArea's
+     $base_margin, _calendar.scss:4-6 (_common.scss:31-32) */
+  padding: 10px;
+}
+
+window.datemenu-window {
+  /* A window holding the menu alone, as the tests show it: nothing of its
+     own around the menu's surface. */
+  background: none;
+}
+
+popover.datemenu-popover > contents {
+  /* The menu draws the surface; the popover keeps libadwaita's shadow, as
+     .popup-menu-content's box-shadow, _popovers.scss:32. */
+  background: none;
+  border: none;
+  border-radius: 30px;
+  padding: 0;
+}
+
+.datemenu-calendar-column {
+  /* _calendar.scss:13-16 */
+  border-spacing: 6px;
+}
+
+.datemenu-today-button {
+  /* %card_flat, padding $base_padding * 1.5: _calendar.scss:23-25 */
+  padding: 9px;
+  border-radius: 12px;
+}
+
+.datemenu-today-button .day-label {
+  /* _calendar.scss:28-30 */
+  font-weight: bold;
+}
+
+.datemenu-today-button .date-label {
+  /* %title_2: _common.scss:251-254 */
+  font-weight: 800;
+  font-size: 15pt;
+}
+
+.calendar {
+  /* %card_flat: _calendar.scss:39-43 */
+  background-color: alpha(#ffffff, 0.08);
+  border-radius: 12px;
+  padding: 0;
+}
+
+.calendar-month-label {
+  /* %heading, padding 8px 0, width 10em: _calendar.scss:54-61 */
+  font-weight: 700;
+  font-size: 11pt;
+  padding: 8px 0;
+  min-width: 10em;
+}
+
+.calendar .pager-button {
+  /* height and width 2.6em: _calendar.scss:64-69 */
+  min-width: 2.6em;
+  min-height: 2.6em;
+  padding: 0;
+}
+
+.calendar gridview,
+.calendar gridview > child {
+  background: none;
+  padding: 0;
+  min-width: 0;
+  min-height: 0;
+}
+
+.calendar-day {
+  /* _calendar.scss:73-82; %smaller, _common.scss:281-284 */
+  font-size: 9pt;
+  font-weight: bold;
+  font-feature-settings: "tnum";
+  border-radius: 999px;
+  min-width: 3em;
+  min-height: 3em;
+  margin: 2px;
+}
+
+.calendar-weekend {
+  /* $insensitive_fg_color: _calendar.scss:86-87 */
+  color: #9a9a9c;
+}
+
+.calendar-other-month {
+  /* transparentize($fg_color, 0.5), normal: _calendar.scss:94-96 */
+  color: alpha(#ffffff, 0.5);
+  font-weight: normal;
+}
+
+.calendar-today {
+  /* %default_button: the accent, _calendar.scss:111-114 */
+  background-color: @accent_bg_color;
+  color: @accent_fg_color;
+}
+
+.calendar-day-heading {
+  /* _calendar.scss:127-136 */
+  font-size: 9pt;
+  font-weight: bold;
+  margin: 4px;
+  padding: 3px 6px;
+  border-radius: 8px;
+}
+
+.calendar-week-number {
+  /* _calendar.scss:139-149 */
+  font-size: 9pt;
+  font-weight: bold;
+  font-feature-settings: "tnum";
+  margin: 6px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background-color: alpha(#9a9a9c, 0.2);
+  color: #9a9a9c;
+}
+
+/* Overview (widgets/_overview.scss, _search-entry.scss, _search-results.scss,
+   _dash.scss, _window-picker.scss) */
+
+window.overview-window {
+  /* Transparent but for its widgets: the compositor draws the overview's
+     background (#overviewGroup, $system_base_color: _overview.scss:7-9)
+     and the windows beneath. */
+  background: none;
+  color: #fafafb;
+}
+
+.search-entry {
+  /* _search-entry.scss:2-6; %entry_common, _common.scss:175-177;
+     %system_entry, _common.scss:337-339 */
+  border-radius: 999px;
+  margin-top: 12px;
+  margin-bottom: 6px;
+  min-width: 24em;
+  padding: 9px;
+  background-color: #404045;
+  color: #fafafb;
+}
+
+.search-entry:focus-within {
+  /* entry(focus): the accent's inset border, _drawing.scss:96 */
+  box-shadow: inset 0 0 0 2px @accent_color;
+}
+
+.workspace-strip {
+  background: none;
+  margin-bottom: 6px;
+}
+
+.workspace-strip > row {
+  background: none;
+  padding: 0 4px;
+}
+
+.workspace-thumbnail {
+  /* The strip's placeholders, rounded as .workspace-background:
+     _window-picker.scss:57-61, scaled down. */
+  min-width: 64px;
+  min-height: 40px;
+  padding: 0;
+  border-radius: 6px;
+  background-color: alpha(#fafafb, 0.1);
+  border: 2px solid transparent;
+}
+
+.workspace-thumbnail:checked {
+  border-color: #fafafb;
+  background-color: alpha(#fafafb, 0.2);
+}
+
+.search-section-content {
+  /* _search-results.scss:25-31 */
+  background-color: #38383b;
+  color: #fafafb;
+  border-radius: 24px;
+  padding: 12px;
+  margin: 0 12px;
+}
+
+.search-results,
+.search-results > row {
+  background: none;
+}
+
+.search-statustext {
+  /* %title_1, transparentize($system_fg_color, .2): _search-results.scss:48-51 */
+  font-weight: 800;
+  font-size: 20pt;
+  color: alpha(#fafafb, 0.8);
+}
+
+.overview-tile {
+  /* tile_button(): radius $base_border_radius * 3, padding $base_padding * 2:
+     _app-grid.scss:21-26 */
+  border-radius: 24px;
+  padding: 12px;
+  border-spacing: 6px;
+}
+
+.search-results > row:hover .overview-tile,
+.dash > row:hover .overview-icon {
+  /* button(hover) of a flat tile: _drawing.scss:367 */
+  background-color: alpha(#fafafb, 0.1);
+}
+
+.dash-background {
+  /* _dash.scss:4-25: $system_overlay_bg_color, radius $modal_radius +
+     $dash_padding, padding $dash_padding less $dash_spacing at the sides;
+     margin-bottom $dash_edge_offset, _dash.scss:96-99 */
+  background-color: #38383b;
+  border-radius: 28px;
+  padding: 12px 10px;
+  margin-bottom: 12px;
+}
+
+.dash,
+.dash > row {
+  background: none;
+  padding: 0;
+}
+
+.dash-item {
+  /* .overview-tile in the dash: margin 0 $dash_spacing, _dash.scss:48-56 */
+  margin: 0 2px;
+}
+
+.dash .overview-icon {
+  /* %tile: radius $base_border_radius * 2, padding $base_padding,
+     _common.scss:84-90 */
+  border-radius: 16px;
+  padding: 6px;
+  border-spacing: 2px;
+}
+
+.app-grid-running-dot {
+  /* _app-grid.scss:45-51; offset-y -$dash_padding, _dash.scss:64-72 */
+  min-width: 5px;
+  min-height: 5px;
+  border-radius: 5px;
+  background-color: #fafafb;
+}
+
+progressbar.dash-progress {
+  margin: 0 4px;
+}
+
+progressbar.dash-progress > trough {
+  /* The launcher entry's progress under the icon: the dot's colour and
+     radius, new in the port. */
+  min-width: 0;
+  min-height: 4px;
+  border-radius: 2px;
+  background-color: alpha(#fafafb, 0.2);
+}
+
+progressbar.dash-progress > trough > progress {
+  min-height: 4px;
+  border-radius: 2px;
+  background-color: @accent_bg_color;
+}
+
+.dash-count {
+  /* The launcher entry's count: a badge in the accent, new in the port. */
+  font-size: 9pt;
+  font-weight: bold;
+  font-feature-settings: "tnum";
+  min-width: 12px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background-color: @accent_bg_color;
+  color: @accent_fg_color;
+}
+
+.window-caption {
+  /* %tooltip: _window-picker.scss:28-30; _common.scss:225-232 */
+  background-color: alpha(#000000, 0.9);
+  border: 1px solid alpha(#ffffff, 0.1);
+  color: #ffffff;
+  border-radius: 999px;
+  padding: 6px 12px;
+}
+
+/* Window switcher (widgets/_switcher-popup.scss) */
+
+window.switcher-popup {
+  background: none;
+}
+
+.switcher-list {
+  /* %osd_panel: _common.scss:291-296; padding $switcher_padding, radius
+     $modal_radius + $switcher_padding: _switcher-popup.scss:4-18 */
+  color: #ffffff;
+  background-color: #2e2e33;
+  border: 1px solid alpha(#ffffff, 0.02);
+  border-radius: 28px;
+  padding: 12px;
+}
+
+.switcher-list-item-container,
+.switcher-list-item-container > row {
+  background: none;
+  padding: 0;
+}
+
+.switcher-list-item-container > row {
+  /* .item-box: tile_button($osd_fg_color, $osd_bg_color), %tile:
+     _switcher-popup.scss:26-29, _common.scss:84-90 */
+  border-radius: 16px;
+  padding: 6px;
+  margin: 0 6px;
+}
+
+.switcher-list-item-container > row:selected {
+  /* transparentize($osd_fg_color, 0.8): _switcher-popup.scss:32-34 */
+  background-color: alpha(#ffffff, 0.2);
+  color: #ffffff;
+}
+
+.alt-tab-app {
+  border-spacing: 6px;
+}

@@ -288,11 +288,14 @@ lays itself before it reads a byte of that work. Nothing on the machine is
 hoped for, which is what the ban is about. The clause is as narrow as the
 mechanism: one primitive starts a helper, `atomos-syscall`'s `pidfd_spawn`
 -- the C library's pidfd_spawn(3), an explicit map of descriptors and no
-other, an environment the caller writes whole, no `PATH` -- and one module
-calls it, `atomos-confinement`'s launcher (`launch.rs`), where `Command` and the
-`exec` family stay refused. It is not a way to run a program of the
-machine's, a shell or another's binary, and a second caller is a change to
-this paragraph and to the check that holds it. Which crates may start a
+other, an environment the caller writes whole, no `PATH` -- and two modules
+call it: `atomos-confinement`'s launcher (`launch.rs`), and, the second
+caller, `atomos-compositor`'s `shell::supervisor`, which starts the shell's
+components under §15.16 with their two sockets at 3 and 4 and nothing else
+of the compositor's; in both, `Command` and the `exec` family stay refused.
+It is not a way to run a program of the machine's, a shell or another's
+binary, and a third caller is a change to this paragraph and to the check
+that holds it. Which crates may start a
 helper at all is the direction table's (§5): a crate reaches the launcher
 only by a row that names `atomos-confinement`, and each such row is reviewed as
 the start of programs it allows. A helper confines itself before its work, and
@@ -338,7 +341,8 @@ a build runs on the operator's.
 relatives anywhere outside test code, which is what makes "inside the binary" a
 rule rather than an aspiration: libc's `system` and `popen` among them;
 `posix_spawn` and `pidfd_spawn` too, but in the two files of `atomos-syscall`
-that make the call and the one launcher of `atomos-confinement` that asks it;
+that make the call, the one launcher of `atomos-confinement` and the
+compositor's shell supervisor (§15.16) that ask it;
 the service manager's `StartTransientUnit`, but in the host-spawn service's
 `shell.rs`;
 and each under whatever name a `use` declaration brings it in by -- a group
@@ -712,7 +716,13 @@ with the person's service but the Varlink protocol between them;
 and [decision 0227](docs/decisions/0227-the-portal-front-end-is-atomos-s-own.md),
 which made the portal front end atomos's own, `atomos-portal`: one program
 on the person's bus that tells each caller by the unit it runs in, and
-serves the person's settings without GLib.
+serves the person's settings without GLib;
+and the owner's shell layout of 2026-12-20 with Q-641 of 2026-12-21, which
+made the shell's top bar, overview and window switcher processes of their
+own the compositor starts -- a model and a program, as every app of the
+desktop is -- and the notifications a daemon of their own beside them,
+linking no GTK and on the bus alone, so that a shell restarted loses none
+and an app's notification reaches no process that draws.
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -789,8 +799,8 @@ can test.
 | `atomos-pgwire` | PostgreSQL's frontend and backend protocol as the atomos pooler speaks it (decision 0158): the messages of protocols 3.0 and 3.2 read and written without any input or output, the startup packets and cancel keys, and the SQL a client sends lexed and classified by what it leaves behind in a session |
 | `atomos-pooler` | The atomos pooler for PostgreSQL (decision 0158): sessions lent a server connection a transaction at a time, their settings and prepared statements carried to the next, state that cannot be carried pinned by what the classifier and the database's catalogue say, and the fence that resolves a commit in flight when its primary failed |
 | `atomos-gettext` | GNU gettext's message catalogues: a PO file read and held complete, and the MO file the C library looks a translation up in, written |
-| `atomos-desktop-kit` | What every app of the atomos Desktop is built on: the application's skeleton, its primary menu, help, about dialog, keyboard shortcuts, layout widths, window state, translations and settings, on GTK 4 and libadwaita |
-| `atomos-desktop-testkit` | The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, an app's translations compiled for a test, fakes of the session's services -- the session manager's inhibitions, notifications -- read back, and an app held to the rulebook's interaction patterns |
+| `atomos-desktop-kit` | What every app of the atomos Desktop is built on: the application's skeleton, its primary menu, help, about dialog, keyboard shortcuts, layout widths, window state, translations and settings, and the one launcher of apps by D-Bus activation, on GTK 4 and libadwaita |
+| `atomos-desktop-testkit` | The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, an app's translations compiled for a test, fakes of the session's services -- the session manager's inhibitions, notifications, an app reached by D-Bus activation -- read back, and an app held to the rulebook's interaction patterns |
 | `atomos-multiprecision` | GNU GMP, MPFR and MPC, Debian's, behind a safe interface: exact integers and fractions, and floating-point and complex numbers of any precision, correctly rounded, as the Calculator counts with them (adopted from rug) |
 | `atomos-calculator-model` | The Calculator's engine, without a screen: GNOME Calculator's language, numbers, units, functions and editing ported, every evaluation bounded in work |
 | `atomos-calculator` | The Calculator of the atomos Desktop: GNOME Calculator ported to Rust on GTK 4 and libadwaita |
@@ -820,12 +830,15 @@ can test.
 | `atomos-event-loop` | The atomos compositor's event loop: descriptors, timers and signals waited for on epoll, each source's events handed to its callback (adopted from calloop) |
 | `atomos-wayland` | The Wayland protocol as the atomos compositor serves it: Smithay's protocol frontend, adopted and trimmed |
 | `atomos-compositor` | The atomos Desktop's compositor: one program for the desktop, the login screen and the kiosk, drawing on the GPU |
+| `atomos-shell-model` | The atomos Desktop shell's engine, without a screen: gnome-shell's top bar, overview, dock and window switcher state ported |
+| `atomos-shell` | The atomos Desktop's shell: gnome-shell's top bar, activities overview, dock and window switcher, each a GTK 4 process the compositor starts |
+| `atomos-notifications` | The atomos Desktop's notification daemon: both notification interfaces served without GTK, Do Not Disturb and the unread count kept on disk |
 | `atomos-cyclonedx` | A bill of materials held to CycloneDX's own JSON Schema: the schema as CycloneDX published it, pinned by its hashes, and the part of JSON Schema draft 7 it uses, every other keyword refused |
 | `atomos-textdomain` | The C library's message domains: a domain bound to the directory its catalogues are under and its messages to UTF-8, by bindtextdomain(3) and bind_textdomain_codeset(3) behind a safe interface |
 | `atomos-text-editor-model` | The Text Editor's model, without a screen: the settings a document discovers from its modelines, its EditorConfig files and its language, and the session, drafts and recent documents kept between runs, every input bounded |
 | `atomos-text-editor` | The Text Editor of the atomos Desktop: GNOME Text Editor ported to Rust on GTK 4, libadwaita and GtkSourceView |
 | `atomos-graph` | The one dependency model's engine (decision 0159): nodes of the caller's own types, the relations atomos names, and the analyses every graph of atomos is read by -- an order in levels with every cycle and why, closures and the chain that explains each, and k-of-n structure functions with their minimal cut sets -- pure, and the same to the byte for the same graph |
-| `atomos-files-model` | Files's model, without a screen: folders listed and sorted, locations read, names checked, a folder searched, files copied, moved, renamed and put in the trash with undo, starred files, the app a file opens in, and the thumbnailer's protocol, every input bounded |
+| `atomos-files-model` | Files's model, without a screen: folders listed and sorted, locations read, names checked, a folder searched, files copied, moved, renamed and put in the trash with undo, starred files, and the thumbnailer's protocol, every input bounded |
 | `atomos-files` | Files of the atomos Desktop: GNOME Files ported to Rust on GTK 4 and libadwaita |
 | `atomos-files-thumbnailer` | The helper that makes Files's thumbnails: an image it must not trust decoded and scaled in a confinement it lays before it reads a byte |
 | `atomos-crc` | The one CRC-32 of atomos: the reflected IEEE polynomial a GPT, a PNG and a ZIP check with, and Castagnoli's btrfs does, from tables made at compile time and read eight bytes a step |
@@ -2185,6 +2198,28 @@ groups, both by `ci/source-order.py`, whose `derives --fix` and `imports
     threads, zones, umasks and networks, beside each other (§10; the flake hunt,
     [measurement 0154](docs/measurements/0154-the-flake-hunt.md)).
 
+44. **A macro is for generated code and for clear repetition alone** (the
+    owner's decision of 2026-12-21): the code a generator's macro writes --
+    wayland-server's dispatch delegations, until protocol code is generated
+    once and checked in (M22.74) -- and the same item written for many
+    types or forms, such as an operator's four forms or a trait for each
+    tuple arity, or `format!`'s arguments forwarded, which only a macro can
+    do. Never a language of its own inside logic: control flow that a
+    function, `?` or a method says is written as one, so that a reader
+    reads Rust and nothing the file invents. The workspace writes no
+    procedural macros. The macros adopted with minijinja that break the
+    rule are debt, kept on the list below only until they are rewritten.
+
+**Enforcement of rule 44:** in `contract`, `check_macros`:
+`ci/macros.py` reads every crate's Rust files and the fuzz targets for
+`macro_rules!`, comments and literals masked, and the manifests for
+`proc-macro = true`, which fails outright. Every file that defines macros is
+a row of `ci/macros.tsv`: its count, met exactly, and its reason --
+`generated:`, `repetition:` or `debt:`. A new macro is a new row someone
+reads; a macro gone lowers its row; the list only shrinks. The script asks
+itself its fixed cases before it reads the tree. Whether a repetition is one,
+and that no macro is a language of its own, review holds.
+
 **Enforcement:** `disallowed-methods` in `clippy.toml` for `std::env::temp_dir`
 everywhere -- a unit test makes its directory with `tempfile` too, and code
 outside the tests that needs the system's temporary directory says why in an
@@ -2779,8 +2814,10 @@ Two rules govern them, and the second is the one that gets forgotten:
   line: `ci/coverage-exceptions.tsv`, code only a running machine reaches,
   each with what it is, why, and how it is covered instead -- any other
   exception is the owner's to approve, and one that comes out whole is taken
-  off; a temporary one names the roadmap row that removes it (`removed by
-  M<row>`), and the contract stage's `check_temporary_exceptions` fails it
+  off; one of some lines alone names them in a column of their own
+  (`lines: 130-134`), the rest of its file held to 100 % and a named line a
+  test reaches failed, so that it is narrowed; a temporary one names the
+  roadmap row that removes it (`removed by M<row>`), and the contract stage's `check_temporary_exceptions` fails it
   once that row has landed; `ci/coverage-machines.tsv`, code only a running
   machine reaches whose machines are measured (roadmap M0.101), each with the
   QEMU tests that reach it -- excepted below the release tier, and in it
@@ -5794,7 +5831,7 @@ from outside (§15.7).
 
 ## §15 Exceptions
 
-There are exactly **eleven** granted exceptions, and all eleven are named
+There are exactly **twelve** granted exceptions, and all twelve are named
 here — under the numbers they were granted with, so that what cites one by
 its number still finds it; the second, the eighth, the tenth and the
 fourteenth places are withdrawn ones. The fourth was withdrawn and is
@@ -6049,6 +6086,27 @@ narrowed to dpkg when apt left:
     2026-12-20, between about 21:40 and 22:19; it takes effect when the CI
     slice that brings `atomos-ci` lands (the CI rewrite's lane, ci1), and until
     then `ci/run-all.sh` is the pipeline, as §10 says.
+16. **The compositor may start the shell's components** ([Q-641](docs/QUESTIONS.md),
+    granted by the owner on 2026-12-21; the desktop rulebook's R22.34 and
+    R22.38) -- only `atomos-compositor`'s `shell::supervisor`, and only one
+    program: `/usr/lib/atomos/atomos-shell`, or the absolute path the
+    compositor's `--shell` names, with its component's name as its one
+    argument, no `PATH` lookup and no shell, started by `atomos-syscall`'s
+    `pidfd_spawn` -- §3's one primitive, of which this is the second caller
+    -- with an explicit map of descriptors: `/dev/null`, the compositor's
+    standard output and error, and the two sockets the compositor connected
+    itself, the private protocol's at 3 and GTK's at 4, every other
+    descriptor closed; the component is watched and waited for by its
+    pidfd. Its environment is written whole: the variables of a fixed list
+    taken from the compositor's own, and `ATOMOS_SHELL_SOCKET=3` and
+    `WAYLAND_SOCKET=4`, which name the sockets -- the only route by which a
+    component reaches an interface the public socket does not offer. A component that
+    ends is started again after 100 ms, each wait twice the last up to 5 s,
+    and is given up at its sixth end within a minute. Why: the shell's
+    components are processes of their own, so that a crash of one leaves the
+    compositor and the others running (desktop-quality ST-1), and only the
+    compositor can hand a process a socket it connected itself; a systemd
+    service per component, the alternative put to the owner, cannot.
 
 15. **The CI's driver may start programs, from one module**
     (`atomos_ci::process`; the owner's decision of 2026-12-20, [decision
@@ -6080,8 +6138,9 @@ grants it. Until then, the rule applies.
 **An exception you grant yourself is a rule violation.**
 
 **Enforcement:** the `unsafe` and `contract` stages carry exactly these
-allowlist entries and no others — and more that are test environment,
-never on a build path: `atomos-testkit/src/qemu.rs` starts QEMU for the
+allowlist entries and no others -- the sixteenth's is one file,
+`atomos-compositor/src/shell/supervisor.rs` -- and more that are test
+environment, never on a build path: `atomos-testkit/src/qemu.rs` starts QEMU for the
 acceptance tests, `atomos-testkit/src/run.rs` runs a program a test runs
 to its end -- `atomos` as a reader of the manual runs it -- and ends its
 process group at its deadline, `atomos-desktop-testkit/src/display.rs` starts, each

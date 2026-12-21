@@ -1,0 +1,645 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! `atomos-notifications` as a program, on a bus of the test's own --
+//! Debian's `dbus-daemon` with its session configuration -- and a state
+//! directory of the test's own: it serves, keeps what it holds across a
+//! restart, writes a burst within a second and twice at the most, writes
+//! what waits before `SIGTERM` ends it, answers and signals the owner of
+//! the shell's name alone and follows that name's owner, ends with its bus
+//! and when a name of its own is another's, says why it cannot start, says
+//! its version, and links Debian's C library alone.
+
+use std::io::{BufRead as _, BufReader};
+use std::path::Path;
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+use atomos_dbus::connection::{self, BUS, BUS_PATH, Connection};
+use atomos_dbus::matching::MatchRule;
+use atomos_dbus::message::{Flags, Kind, Message};
+use atomos_dbus::signature::Type;
+use atomos_dbus::value::{Array, Value};
+use atomos_notifications::pacing::{INTERVAL, TURN};
+use atomos_notifications::service::{FREEDESKTOP, FREEDESKTOP_PATH, INTERFACE, PATH, SHELL};
+use atomos_notifications::store::PER_APP;
+use atomos_syscall_process::process::{Pid, Signal, kill_process};
+use atomos_testkit::run::{self, Run};
+use atomos_testkit::timeout::Timeout;
+
+const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-notifications");
+
+/// How long the bus, the daemon and each answer are waited for.
+const PATIENCE: Duration = Timeout::Answer.duration();
+
+/// The line the daemon ends with when its bus goes away.
+const BUS_GONE: &str = "<3>the bus closed the connection";
+
+/// A bus of the test's own, gone with the test.
+struct Bus {
+    daemon: Child,
+    _directory: tempfile::TempDir,
+    address: String,
+}
+
+impl Bus {
+    fn start() -> Self {
+        // Under the system's temporary directory: dbus-daemon binds the
+        // socket by its path, which deep in a checkout is longer than a
+        // socket's address holds (108 bytes).
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-notifications-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let socket = directory.path().join("bus");
+        let daemon = Command::new("dbus-daemon")
+            .arg("--session")
+            .arg("--nofork")
+            .arg("--nopidfile")
+            .arg(format!("--address=unix:path={}", socket.display()))
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap_or_else(|error| panic!("dbus-daemon: {}", atomos_error::said(&error)));
+        let started = Instant::now();
+        while !socket.exists() {
+            assert!(started.elapsed() < PATIENCE, "the bus did not come up");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        Self {
+            daemon,
+            _directory: directory,
+            address: format!("unix:path={}", socket.display()),
+        }
+    }
+
+    fn connect(&self) -> Connection {
+        Connection::open(&self.address, PATIENCE)
+            .unwrap_or_else(|error| panic!("a connection: {}", atomos_error::said(&error)))
+    }
+
+    /// A connection that owns the shell's name, as the shell's does.
+    fn shell(&self) -> Connection {
+        let mut shell = self.connect();
+        assert_eq!(shell.request_name(SHELL, 4, PATIENCE).expect("the name"), 1);
+        shell
+    }
+}
+
+impl Drop for Bus {
+    fn drop(&mut self) {
+        let _ = self.daemon.kill();
+        let _ = self.daemon.wait();
+    }
+}
+
+/// The daemon, serving once this returns, and the line it said so with.
+struct Daemon {
+    child: Child,
+    said: mpsc::Receiver<String>,
+}
+
+impl Daemon {
+    fn start(bus: &Bus, state: &Path) -> (Self, String) {
+        // The test's environment, so a measured run's profile is written
+        // where it is read; the two variables the daemon reads, its own.
+        let mut child = Command::new(PROGRAM)
+            .env("DBUS_SESSION_BUS_ADDRESS", &bus.address)
+            .env("XDG_STATE_HOME", state)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap_or_else(|error| panic!("the daemon: {}", atomos_error::said(&error)));
+        let stderr = child.stderr.take().expect("its standard error");
+        let (sender, said) = mpsc::channel();
+        std::thread::spawn(move || {
+            for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+                if sender.send(line).is_err() {
+                    break;
+                }
+            }
+        });
+        let mut daemon = Self { child, said };
+        let line = daemon.line();
+        (daemon, line)
+    }
+
+    fn line(&mut self) -> String {
+        self.said
+            .recv_timeout(PATIENCE)
+            .expect("the daemon says a line")
+    }
+
+    /// Sends it `SIGTERM`, as systemd stops it: whether it ended with
+    /// success, and its last line.
+    fn stop(mut self) -> (bool, String) {
+        let pid = Pid::from_raw(i32::try_from(self.child.id()).expect("a pid")).expect("a pid");
+        kill_process(pid, Signal::TERM).expect("SIGTERM sent");
+        assert!(
+            run::ended(&self.child, Timeout::Answer).expect("waited for"),
+            "the daemon outlived SIGTERM"
+        );
+        let status = self.child.wait().expect("its status");
+        (status.success(), self.line())
+    }
+
+    /// Ends its bus, and with it the daemon: its last line. A call
+    /// answered first, so that the daemon has sent what earlier calls made
+    /// -- the shell's signals after a reply among them -- and the bus goes
+    /// while it waits, not while it writes.
+    fn end(mut self, bus: Bus) -> String {
+        let mut last = bus.connect();
+        let _ = call(
+            &mut last,
+            FREEDESKTOP_PATH,
+            FREEDESKTOP,
+            "GetCapabilities",
+            Vec::new(),
+        );
+        drop(last);
+        drop(bus);
+        assert!(
+            run::ended(&self.child, Timeout::Answer).expect("waited for"),
+            "the daemon outlived its bus"
+        );
+        let status = self.child.wait().expect("its status");
+        assert!(!status.success(), "{status:?}");
+        self.line()
+    }
+}
+
+/// A daemon a failed test leaves is not left running.
+impl Drop for Daemon {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// `member` of `interface` at `path` called on the daemon: its answer.
+fn asked(
+    bus: &mut Connection,
+    path: &str,
+    interface: &str,
+    member: &str,
+    body: Vec<Value>,
+) -> Result<Message, connection::Error> {
+    let message = Message::method_call(path, member)
+        .and_then(|message| message.with_interface(interface))
+        .and_then(|message| message.with_destination(interface))
+        .and_then(|message| message.with_body(body))
+        .expect("a call");
+    bus.call(&message, PATIENCE)
+}
+
+fn call(
+    bus: &mut Connection,
+    path: &str,
+    interface: &str,
+    member: &str,
+    body: Vec<Value>,
+) -> Vec<Value> {
+    let reply = asked(bus, path, interface, member, body)
+        .unwrap_or_else(|error| panic!("{member}: {}", atomos_error::said(&error)));
+    reply.body().expect("a body").to_vec()
+}
+
+/// The name of the error `member` of the shell's interface is refused
+/// with, called from `bus`.
+fn refused(bus: &mut Connection, member: &str) -> String {
+    match asked(bus, PATH, INTERFACE, member, Vec::new()) {
+        Err(connection::Error::Refused { name, .. }) => name,
+        other => panic!("{member} was not refused: {other:?}"),
+    }
+}
+
+/// How many notifications the record at `path` holds, none where there is
+/// no record.
+fn recorded(path: &Path) -> usize {
+    std::fs::read_to_string(path).map_or(0, |kept| kept.matches("\nn\t").count())
+}
+
+/// Waits until the record at `path` holds `count` notifications: how long
+/// that took.
+fn on_disk(path: &Path, count: usize) {
+    let started = Instant::now();
+    while recorded(path) != count {
+        assert!(
+            started.elapsed() < PATIENCE,
+            "the record holds {} notification(s), not {count}",
+            recorded(path)
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// A `Notify` of `summary`, as the mail application sends it.
+fn notification(summary: &str) -> Vec<Value> {
+    vec![
+        "Mail".into(),
+        0_u32.into(),
+        "mail-unread".into(),
+        summary.into(),
+        "From <b>Ada</b>".into(),
+        Array::new(Type::String, Vec::new())
+            .expect("no actions")
+            .into(),
+        Array::dictionary(Type::String, Type::Variant, Vec::new())
+            .expect("no hints")
+            .into(),
+        Value::Int32(-1),
+    ]
+}
+
+fn notify(bus: &mut Connection, summary: &str) -> u32 {
+    let body = notification(summary);
+    call(bus, FREEDESKTOP_PATH, FREEDESKTOP, "Notify", body)[0]
+        .uint32()
+        .expect("a number")
+}
+
+/// The summaries the daemon lists.
+fn summaries(bus: &mut Connection) -> Vec<String> {
+    let body = call(bus, PATH, INTERFACE, "List", Vec::new());
+    body[0]
+        .array()
+        .expect("an array")
+        .items()
+        .iter()
+        .map(|item| match item {
+            Value::Struct(fields) => fields[3].string().expect("a summary").to_owned(),
+            other => panic!("not a notification: {other:?}"),
+        })
+        .collect()
+}
+
+#[test]
+fn it_serves_and_keeps_what_it_holds_across_a_restart() {
+    let state = tempfile::tempdir().expect("a state directory");
+    let record = state.path().join("atomos/notifications");
+    let bus = Bus::start();
+    let (daemon, line) = Daemon::start(&bus, state.path());
+    assert_eq!(
+        line,
+        format!("<6>serving 0 notification(s) from {}", record.display())
+    );
+    let mut client = bus.connect();
+    let mut shell = bus.shell();
+    assert_eq!(notify(&mut client, "First"), 1);
+    assert_eq!(notify(&mut client, "Second"), 2);
+    assert_eq!(summaries(&mut shell), ["First", "Second"]);
+    let unread = call(&mut shell, PATH, INTERFACE, "State", Vec::new());
+    assert_eq!(
+        (unread[0].boolean(), unread[1].uint32()),
+        (Some(false), Some(2))
+    );
+    // Both on disk within a second.
+    on_disk(&record, 2);
+    assert_eq!(daemon.end(bus), BUS_GONE);
+    let bus = Bus::start();
+    let (daemon, line) = Daemon::start(&bus, state.path());
+    assert_eq!(
+        line,
+        format!("<6>serving 2 notification(s) from {}", record.display())
+    );
+    let mut client = bus.connect();
+    let mut shell = bus.shell();
+    assert_eq!(summaries(&mut shell), ["First", "Second"]);
+    // The first change written at once, the next waiting for its second
+    // -- and written as the bus goes.
+    assert_eq!(notify(&mut client, "Third"), 3);
+    assert_eq!(notify(&mut client, "Fourth"), 4);
+    assert_eq!(daemon.end(bus), BUS_GONE);
+    assert_eq!(recorded(&record), 4);
+}
+
+#[test]
+fn a_burst_is_written_whole_without_a_stop() {
+    let state = tempfile::tempdir().expect("a state directory");
+    let record = state.path().join("atomos/notifications");
+    let bus = Bus::start();
+    let (daemon, _) = Daemon::start(&bus, state.path());
+    let mut client = bus.connect();
+    // As many as one application may keep.
+    let count = u32::try_from(PER_APP).expect("a count");
+    for index in 1..=count {
+        assert_eq!(notify(&mut client, &format!("Burst {index}")), index);
+    }
+    // Written whole without a stop to make it: within a second of the
+    // last change, as the pacer's own tests hold it, and waited for here
+    // as long as the bus is.
+    on_disk(&record, PER_APP);
+    assert_eq!(daemon.end(bus), BUS_GONE);
+}
+
+#[test]
+fn sigterm_right_after_a_burst_leaves_every_notification_on_disk() {
+    let state = tempfile::tempdir().expect("a state directory");
+    let record = state.path().join("atomos/notifications");
+    let bus = Bus::start();
+    let (daemon, _) = Daemon::start(&bus, state.path());
+    let mut client = bus.connect();
+    for index in 1..=20 {
+        assert_eq!(notify(&mut client, &format!("Burst {index}")), index);
+    }
+    // The first written at once, the rest waiting for their second.
+    let (succeeded, said) = daemon.stop();
+    assert!(succeeded, "{said}");
+    assert_eq!(said, "<5>stopping, as SIGTERM asked");
+    assert_eq!(recorded(&record), 20);
+    let (daemon, line) = Daemon::start(&bus, state.path());
+    assert_eq!(
+        line,
+        format!("<6>serving 20 notification(s) from {}", record.display())
+    );
+    let mut shell = bus.shell();
+    assert_eq!(summaries(&mut shell).len(), 20);
+    assert_eq!(daemon.end(bus), BUS_GONE);
+}
+
+/// The members of the shell's interface's signals that came to `bus`,
+/// without waiting for more.
+fn shell_signals(bus: &mut Connection) -> Vec<String> {
+    let mut members = Vec::new();
+    while let Some(message) = bus.receive(Duration::ZERO).expect("received") {
+        if message.kind() == Kind::Signal
+            && message.interface().map(ToString::to_string).as_deref() == Some(INTERFACE)
+        {
+            members.extend(message.member().map(ToString::to_string));
+        }
+    }
+    members
+}
+
+#[test]
+fn the_shell_s_name_owner_alone_is_answered_and_signalled() {
+    let state = tempfile::tempdir().expect("a state directory");
+    let bus = Bus::start();
+    let mut first = bus.shell();
+    let (daemon, _) = Daemon::start(&bus, state.path());
+    let mut client = bus.connect();
+    // A bystander that asks for the shell's signals, without eavesdropping.
+    let mut bystander = bus.connect();
+    let rule = MatchRule::new()
+        .kind(Kind::Signal)
+        .interface(INTERFACE)
+        .expect("an interface");
+    bystander
+        .add_match(&rule, PATIENCE)
+        .expect("the rule added");
+    assert_eq!(notify(&mut client, "First"), 1);
+    // Its call is answered after the signals the notification sent: any
+    // that were broadcast came before the answer.
+    let _ = call(
+        &mut bystander,
+        FREEDESKTOP_PATH,
+        FREEDESKTOP,
+        "GetCapabilities",
+        Vec::new(),
+    );
+    assert_eq!(shell_signals(&mut bystander), Vec::<String>::new());
+    assert_eq!(
+        refused(&mut bystander, "List"),
+        "org.freedesktop.DBus.Error.AccessDenied"
+    );
+    let _ = call(&mut first, PATH, INTERFACE, "State", Vec::new());
+    assert_eq!(shell_signals(&mut first), ["Added", "StateChanged"]);
+    // The name changes hands: the next owner is answered and signalled,
+    // the last no more.
+    let release = Message::method_call(BUS_PATH, "ReleaseName")
+        .and_then(|message| message.with_interface(BUS))
+        .and_then(|message| message.with_destination(BUS))
+        .and_then(|message| message.with_body(vec![SHELL.into()]))
+        .expect("a call");
+    let _ = first.call(&release, PATIENCE).expect("released");
+    assert_eq!(
+        refused(&mut first, "List"),
+        "org.freedesktop.DBus.Error.AccessDenied"
+    );
+    let mut second = bus.shell();
+    assert_eq!(summaries(&mut second), ["First"]);
+    assert_eq!(notify(&mut client, "Second"), 2);
+    let _ = call(&mut second, PATH, INTERFACE, "State", Vec::new());
+    assert_eq!(shell_signals(&mut second), ["Added", "StateChanged"]);
+    let _ = call(
+        &mut first,
+        FREEDESKTOP_PATH,
+        FREEDESKTOP,
+        "GetCapabilities",
+        Vec::new(),
+    );
+    assert_eq!(shell_signals(&mut first), Vec::<String>::new());
+    // Its owner gone with its connection: nobody is signalled.
+    drop(second);
+    assert_eq!(
+        refused(&mut first, "List"),
+        "org.freedesktop.DBus.Error.AccessDenied"
+    );
+    assert_eq!(notify(&mut client, "Third"), 3);
+    let _ = call(
+        &mut bystander,
+        FREEDESKTOP_PATH,
+        FREEDESKTOP,
+        "GetCapabilities",
+        Vec::new(),
+    );
+    assert_eq!(shell_signals(&mut bystander), Vec::<String>::new());
+    assert_eq!(daemon.end(bus), BUS_GONE);
+}
+
+#[test]
+fn a_record_it_cannot_read_is_said_and_it_starts_empty() {
+    let state = tempfile::tempdir().expect("a state directory");
+    let record = state.path().join("atomos/notifications");
+    std::fs::create_dir_all(record.parent().expect("a directory")).expect("the directory");
+    std::fs::write(&record, "not a record\n").expect("written");
+    let bus = Bus::start();
+    let (mut daemon, line) = Daemon::start(&bus, state.path());
+    assert!(line.starts_with("<4>"), "{line}");
+    assert!(line.ends_with("; starting with no notifications"), "{line}");
+    assert_eq!(
+        daemon.line(),
+        format!("<6>serving 0 notification(s) from {}", record.display())
+    );
+    assert_eq!(daemon.end(bus), BUS_GONE);
+}
+
+#[test]
+fn a_record_it_cannot_write_is_said_and_it_serves_on() {
+    // Its directory is a file: neither read nor written.
+    let state = tempfile::tempdir().expect("a state directory");
+    std::fs::write(state.path().join("atomos"), "").expect("a file in its place");
+    let bus = Bus::start();
+    let (mut daemon, line) = Daemon::start(&bus, state.path());
+    assert!(line.starts_with("<4>"), "{line}");
+    let _serving = daemon.line();
+    let mut client = bus.connect();
+    let mut shell = bus.shell();
+    for index in 1..=20 {
+        assert_eq!(notify(&mut client, "Kept in memory"), index);
+    }
+    // Said once, however often it is tried again.
+    let refused = daemon.line();
+    assert!(refused.starts_with("<3>"), "{refused}");
+    assert!(refused.ends_with("; tried again each second"), "{refused}");
+    assert_eq!(summaries(&mut shell).len(), 20);
+    // A second try or more, each failing unsaid.
+    std::thread::sleep(2 * INTERVAL);
+    // The disk is given back: the next try writes what waited.
+    std::fs::remove_file(state.path().join("atomos")).expect("the file removed");
+    assert_eq!(daemon.line(), "<6>the record is written again");
+    assert_eq!(recorded(&state.path().join("atomos/notifications")), 20);
+    // Nothing waits as the bus goes: the next line is its going.
+    assert_eq!(daemon.end(bus), BUS_GONE);
+}
+
+#[test]
+fn a_record_it_cannot_write_is_tried_once_more_as_it_stops() {
+    let state = tempfile::tempdir().expect("a state directory");
+    std::fs::write(state.path().join("atomos"), "").expect("a file in its place");
+    let bus = Bus::start();
+    let (mut daemon, _) = Daemon::start(&bus, state.path());
+    let _serving = daemon.line();
+    let mut client = bus.connect();
+    assert_eq!(notify(&mut client, "Kept in memory"), 1);
+    let refused = daemon.line();
+    assert!(refused.starts_with("<3>"), "{refused}");
+    // Still waiting: tried as it stops, and said again, since what that
+    // last try does not write is lost.
+    let pid = Pid::from_raw(i32::try_from(daemon.child.id()).expect("a pid")).expect("a pid");
+    kill_process(pid, Signal::TERM).expect("SIGTERM sent");
+    let again = daemon.line();
+    assert!(again.starts_with("<3>"), "{again}");
+    let (succeeded, said) = daemon.stop();
+    assert!(succeeded, "{said}");
+    assert_eq!(said, "<5>stopping, as SIGTERM asked");
+}
+
+#[test]
+fn a_flood_of_calls_holds_back_neither_a_stop_nor_its_write() {
+    let state = tempfile::tempdir().expect("a state directory");
+    let record = state.path().join("atomos/notifications");
+    let bus = Bus::start();
+    let (daemon, _) = Daemon::start(&bus, state.path());
+    let pid = Pid::from_raw(i32::try_from(daemon.child.id()).expect("a pid")).expect("a pid");
+    let mut client = bus.connect();
+    // `count` calls that ask no answer, sent while the daemon is stopped
+    // and reads nothing, so that they wait in its socket all at once; the
+    // bus's answer after it passed every one of them on.
+    let flood = |client: &mut Connection, count: usize| {
+        kill_process(pid, Signal::STOP).expect("SIGSTOP sent");
+        for index in 0..count {
+            let call = Message::method_call(FREEDESKTOP_PATH, "Notify")
+                .and_then(|message| message.with_interface(FREEDESKTOP))
+                .and_then(|message| message.with_destination(FREEDESKTOP))
+                .and_then(|message| message.with_body(notification(&format!("Flood {index}"))))
+                .expect("a call")
+                .with_flags(Flags::NO_REPLY_EXPECTED);
+            let _ = client.send(&call, PATIENCE).expect("sent");
+        }
+        let _ = client.name_owner(FREEDESKTOP, PATIENCE).expect("the owner");
+    };
+    // Turn after turn, every one handled, the next call answered after.
+    flood(&mut client, 2 * TURN);
+    kill_process(pid, Signal::CONT).expect("SIGCONT sent");
+    let first = u32::try_from(2 * TURN).expect("a count");
+    assert_eq!(notify(&mut client, "Answered"), first + 1);
+    // SIGTERM with a flood: it stops a turn or two in, with what it
+    // handled written -- the next number tells how many it took.
+    flood(&mut client, 4 * TURN);
+    kill_process(pid, Signal::TERM).expect("SIGTERM sent");
+    kill_process(pid, Signal::CONT).expect("SIGCONT sent");
+    let (succeeded, said) = daemon.stop();
+    assert!(succeeded, "{said}");
+    let (daemon, _) = Daemon::start(&bus, state.path());
+    let handled = notify(&mut client, "After") - first - 2;
+    assert!(
+        (1..=u32::try_from(2 * TURN).expect("a count")).contains(&handled),
+        "{handled} handled of {}",
+        4 * TURN
+    );
+    assert_eq!(recorded(&record), PER_APP);
+    assert_eq!(daemon.end(bus), BUS_GONE);
+}
+
+#[test]
+fn another_owner_of_its_name_ends_it() {
+    let bus = Bus::start();
+    let mut other = bus.connect();
+    assert_eq!(
+        other
+            .request_name(FREEDESKTOP, 4, PATIENCE)
+            .expect("the name"),
+        1
+    );
+    let out = Run::new(PROGRAM)
+        .env("DBUS_SESSION_BUS_ADDRESS", &bus.address)
+        .env("XDG_STATE_HOME", "/nonexistent")
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert!(!out.status.success(), "{out:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr),
+        "<3>org.freedesktop.Notifications has another owner on the session bus\n"
+    );
+}
+
+#[test]
+fn without_a_bus_or_a_place_for_its_state_it_says_why_and_ends() {
+    let no_bus = Run::new(PROGRAM)
+        .env_remove("DBUS_SESSION_BUS_ADDRESS")
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert!(!no_bus.status.success(), "{no_bus:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&no_bus.stderr),
+        "<3>DBUS_SESSION_BUS_ADDRESS names no session bus\n"
+    );
+    let no_state = Run::new(PROGRAM)
+        .env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent")
+        .env_remove("XDG_STATE_HOME")
+        .env_remove("HOME")
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert!(!no_state.status.success(), "{no_state:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&no_state.stderr),
+        "<3>neither XDG_STATE_HOME nor HOME is set: there is no place to keep the notifications\n"
+    );
+    // A bus that is not there: the client's failure, said whole.
+    let home = tempfile::tempdir().expect("a home");
+    let gone = Run::new(PROGRAM)
+        .env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/bus")
+        .env_remove("XDG_STATE_HOME")
+        .env("HOME", home.path())
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert!(!gone.status.success(), "{gone:?}");
+    assert!(
+        String::from_utf8_lossy(&gone.stderr).starts_with("<3>"),
+        "{gone:?}"
+    );
+}
+
+#[test]
+fn the_program_says_its_version_and_the_commit_it_was_built_from() {
+    let out = Run::new(PROGRAM)
+        .args(["--version"])
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        format!("{}\n", atomos_version::Identity::of("atomos-notifications"))
+    );
+    assert_eq!(String::from_utf8_lossy(&out.stderr), "");
+}
+
+#[test]
+fn it_links_debian_s_c_library_alone() {
+    // No GLib and no libdbus: the bus through atomos-dbus (decision 0150).
+    let linked = atomos_testkit::linked::read(PROGRAM).expect("the program");
+    assert_eq!(linked.loader.as_deref(), Some("ld-linux-x86-64.so.2"));
+    assert_eq!(linked.libraries, ["libc.so.6", "libgcc_s.so.1"]);
+}

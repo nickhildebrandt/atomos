@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Hidden Helper
+Exec=/usr/bin/true
+DBusActivatable=true
+NoDisplay=true

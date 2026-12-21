@@ -10,7 +10,11 @@ Held against three lists:
 
 - the exceptions, `<path>\t<what, why, how instead>`: code only a running
   machine reaches, and no machine of a test is measured in. One that comes
-  out whole is taken off.
+  out whole is taken off. An exception of some lines alone says them first,
+  `<path>\tlines: 130-134\t<why>` or `line: 48`: every other line of the
+  file is held to 100 %, and a line it names that a test reaches fails as
+  well, so that it is narrowed; a column that begins as one and is spelt
+  otherwise is refused, never read as the whole file's.
 - the machines' list, `<path>\t<tests>\t<lines>\t<what, why>` and, for a
   file its machines reach by their timing, `\tvaries: <why>`: code only a
   running machine reaches, whose machines are measured (roadmap M0.101) --
@@ -251,6 +255,18 @@ JUDGED = [
     # A file on two lists.
     ([HOST], f"{X}\t1\n", "", LISTED, "host", "", [("FAIL", "is on the gaps and on the machines' list")]),
     ([HOST], "", f"{X}\twhy\n", LISTED, "host", "", [("FAIL", "is on the exceptions and on the machines' list")]),
+    # An exception of some lines alone (FD-4 of shell1's review of
+    # 2026-12-21: a file of "one line only" was excepted whole): the line
+    # short named; one short it does not name, and one named a test reaches;
+    # a range that reaches over a line covered; columns spelt otherwise.
+    ([HOST], "", f"{X}\tline: 2\twhy\n", "", "host", "", []),
+    ([HOST], "", f"{X}\tline: 3\twhy\n", "", "host", "",
+     [("FAIL", "has uncovered lines its exception does not name: 2"),
+      ("FAIL", "names lines a test reaches: 3")]),
+    ([HOST], "", f"{X}\tlines: 1-2\twhy\n", "", "host", "", [("FAIL", "names lines a test reaches: 1")]),
+    ([HOST], "", f"{X}\tlines:2\twhy\n", "", "host", "", [("FAIL", "names its lines wrongly")]),
+    ([HOST], "", f"{X}\tLines: 2\twhy\n", "", "host", "", [("FAIL", "names its lines wrongly")]),
+    ([HOST], "", f"{X}\tlines: 3-2\twhy\n", "", "host", "", [("FAIL", "names its lines wrongly")]),
     # An exception the machines cover whole moves to their list; an entry of
     # their list the host covers whole leaves it.
     ([HOST, REACHED], "", f"{X}\twhy\n", "", "machines", "", [("FAIL", "move it to ci/coverage-machines.tsv")]),
@@ -315,6 +331,44 @@ def checked():
                 wrong.append(f"FAIL\tthe judging of run {number} of JUDGED is wrong: "
                              f"it did not say {missed} and said {unnamed}")
     return wrong
+
+
+def excepted_lines(entry):
+    """The lines an exception's first column names -- `lines: 130-134,140`
+    or `line: 48` -- as a set; None for an exception of the whole file; the
+    empty set for a column that begins as one and names none rightly."""
+    kind, colon, span = entry[0].partition(":")
+    # Any column that begins as one -- `lines:130`, `Line : 4` -- is read
+    # as one, so that a slip of spelling is refused rather than taken for
+    # an exception of the whole file.
+    if not colon or kind.strip().lower() not in ("line", "lines"):
+        return None
+    if kind != kind.strip().lower() or not span.startswith(" "):
+        return set()
+    lines = set()
+    for part in span.split(","):
+        start, dash, end = part.strip().partition("-")
+        if not start.isdigit() or (dash and not end.isdigit()) or (dash and int(end) < int(start)):
+            return set()
+        lines.update(range(int(start), int(end if dash else start) + 1))
+    return lines
+
+
+def judged_lines(name, lines, uncovered):
+    """What an exception of `lines` alone says of the file `name`, whose
+    `uncovered` lines the run measured: a line short outside them fails, and
+    so does one of them a test reached."""
+    if not lines:
+        return [f"FAIL\tthe exception {name} names its lines wrongly: `lines: <a>-<b>,<c>`"]
+    said = []
+    outside = sorted(set(uncovered) - lines)
+    if outside:
+        said.append(f"FAIL\t{name} has uncovered lines its exception does not name: "
+                    f"{ranges(outside)}: cover them")
+    reached = sorted(lines - set(uncovered))
+    if reached:
+        said.append(f"FAIL\tthe exception {name} names lines a test reaches: {ranges(reached)}: narrow it")
+    return said
 
 
 def listed(path, says):
@@ -420,8 +474,11 @@ def judged(lcov_paths, root, gaps_path, exceptions_path, machines_path, ran, wri
         for name in sorted(names):
             says(f"FAIL\t{name} is on the {first} and on the {second}: a file is on one list")
     for name in sorted(exceptions):
+        lines = excepted_lines(exceptions[name])
         if not os.path.isfile(root + name):
             says(f"FAIL\tthe exception {name} is no file")
+        elif lines is not None:
+            said.extend(judged_lines(name, lines, which.get(name, [])))
         elif uncovered.get(name) == 0 and ran == "machines":
             says(f"FAIL\tthe exception {name} is covered whole with the machines' tests: "
                  "move it to ci/coverage-machines.tsv with the tests that reach it")

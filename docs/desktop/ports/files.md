@@ -74,7 +74,7 @@ planned.
 | nautilus-search-engine.c (412), -model.c, -localsearch.c | the providers run together | the crawler alone | no indexer (§8) |
 | nautilus-tag-manager.c (871), nautilus-starred-directory.c | starred files | model `starred` (`Starred`, `starrable`) | a file of its own (D3) |
 | GIO's `g_unix_mount_guess_should_display` (`gio/gunixmounts.c`), nautilus-sidebar.c's mounts | the drives the sidebar lists | model `drives` (`shown`, `current`, `SYSTEM_KINDS`) over `atomos-mounts` | mounted file systems only |
-| nautilus-mime-actions.c (2341), nautilus-program-choosing.c (308), GIO's `gio/gdesktopappinfo.c` | a file opened in its type's app | model `launch` (`bus_name`, `object_path`); program `launcher.rs` (`activatable`, `open_in`) | D-Bus activation, no unit made (F4, decision 0238) |
+| nautilus-mime-actions.c (2341), nautilus-program-choosing.c (308), GIO's `gio/gdesktopappinfo.c` | a file opened in its type's app | the desktop's one launcher, `atomos-desktop-kit::launch` (`bus_name`, `object_path`, `activatable`, `open`), which the shell launches by too; program `launcher.rs` (`activatable`, `open_in`) | D-Bus activation, no unit made (F4, decision 0238) |
 | nautilus-thumbnails.c (840), nautilus-image.c (879), nautilus-file.c (`nautilus_file_should_show_thumbnail`) | which files get a thumbnail, at what size; the thumbnail made | model `thumbnail` (policy, protocol, `make`); program `thumbnails.rs` (queue), `icon/`; helper `lib.rs`, `main.rs` | a confined helper of atomos's own (F5) |
 | (none) | every message the model returns | model `messages` | upstream's msgids |
 | nautilus-application.c (1367), nautilus-main.c | the application, its options, its windows | program `application.rs` | D-Bus services dropped (§8) |
@@ -130,7 +130,7 @@ person's file system and four small formats beside it.
   `$XDG_DATA_HOME/atomos-files/starred`, one `file:` URI a line, in the
   order of the paths, bounded in lines and length, written beside itself,
   synced and renamed over the old (D3).
-- **Desktop file IDs** (model `launch`): the well-known name an
+- **Desktop file IDs** (the kit's `launch`, shared with the shell): the well-known name an
   activatable app's ID makes, or none, and the object path made of it, as
   the Desktop Entry and D-Bus Specifications have them (§3.5).
 - **The thumbnailer's protocol** (model `thumbnail`): a request of a magic

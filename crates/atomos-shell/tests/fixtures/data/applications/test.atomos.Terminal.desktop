@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Terminal
+Comment=Reached by its command alone
+Exec=/usr/bin/true
+Icon=utilities-terminal
+Keywords=shell;console;

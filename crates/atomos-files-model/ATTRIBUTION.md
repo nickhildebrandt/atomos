@@ -73,10 +73,6 @@ upstream writes it, and the modules it became.
   its authors' line names Jamie McCracken, Cosimo Cecchi, Federico Mena
   Quintero and Carlos Soriano) asks them through its volume monitor ->
   `drives`.
-- `src/nautilus-mime-actions.c` (SPDX-FileCopyrightText: 2000, 2001 Eazel,
-  Inc.), with GIO's `g_desktop_app_info_launch_uris_with_dbus`
-  (`gio/gdesktopappinfo.c`), and the Desktop Entry Specification's
-  "D-Bus Activation" -> `launch`.
 - `src/nautilus-thumbnails.c` (SPDX-FileCopyrightText: 2000, 2001 Eazel,
   Inc.; 2002, 2003 Red Hat, Inc.) -> `thumbnail` (the size by the
   monitors' scale, `get_thumbnail_scale`); the protocol and the helper's

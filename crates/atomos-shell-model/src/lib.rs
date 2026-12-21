@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The atomos Desktop shell's engine, without a screen: what gnome-shell's
+//! top bar, activities overview, dock and window switcher decide, ported
+//! from gnome-shell (main at 9f080c59, and 48.7 as Debian ships it) and,
+//! for the clock's formats, gnome-desktop's `GnomeWallClock`.
+//!
+//! gnome-shell read the desktop from Mutter's objects in its own process;
+//! the atomos Desktop's shell is three processes the compositor starts --
+//! the top bar, the overview and the window switcher -- each told the
+//! desktop over the compositor's private protocol, `atomos_shell_v1`. The
+//! modules:
+//!
+//! - [`desktop`] is the protocol's state on the client's side, applied a
+//!   group at a time, and what the components derive from it;
+//! - [`dock`] the dock's items, [`launcher`] the launcher entries' progress
+//!   and counts under them;
+//! - [`calendar`] the date menu's month, [`clock`] the top bar clock's
+//!   format, [`workspaces`] the Activities button's dots and whether the
+//!   overview shows its strip;
+//! - [`text`] every message the engine names, gnome-shell's and
+//!   gnome-desktop's own.
+//!
+//! Nothing here draws, translates or reads a clock: the program hands in
+//! the time, the locale's translations and the apps installed, and shows
+//! what comes back (the rulebook, R4.1).
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+pub mod calendar;
+pub mod clock;
+pub mod desktop;
+pub mod dock;
+pub mod launcher;
+pub mod text;
+pub mod workspaces;
+
+// The dates of the calendar's signatures are jiff's: re-exported once, so
+// that a caller names the very types this crate was built against.
+pub use jiff::civil::{Date, Weekday};

@@ -1,0 +1,116 @@
+Window GtkWindow
+  Generic AtomosShellDateMenu
+    Generic GtkBox
+      Button GtkButton
+        Generic GtkBox
+          Label GtkLabel "Tuesday" [named]
+          Label GtkLabel "\u{2007}5. March 2024" [named]
+      Generic GtkBox
+        Generic GtkBox
+          Button GtkButton [named]
+            Presentation GtkImage
+          Label GtkLabel "March" [named]
+          Button GtkButton [named]
+            Presentation GtkImage
+        Generic GtkBox
+          Generic GtkBox
+            Grid GtkFlowBox
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "M" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "D" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "M" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "D" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "F" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "S" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "S" [named]
+            Grid GtkFlowBox
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "26" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "27" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "28" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "29" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "01" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "02" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "03" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "04" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "05" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "06" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "07" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "08" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "09" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "10" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "11" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "12" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "13" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "14" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "15" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "16" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "17" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "18" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "19" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "20" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "21" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "22" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "23" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "24" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "25" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "26" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "27" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "28" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "29" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "30" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "31" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "01" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "02" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "03" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "04" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "05" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "06" [named]
+              Presentation GtkFlowBoxChild
+                Label GtkLabel "07" [named]

@@ -11,7 +11,8 @@
 //! window: Clutter's frame clock ([`frame_clock`]), the desktop's Wayland
 //! state ([`desktop`]), its painting ([`paint`]), a headless screen
 //! ([`headless`]) and a DRM one ([`kms`]), and the session that turns them
-//! ([`session`]). The map of what follows, and of what of Mutter each part
+//! ([`session`]), and the shell's components it starts and keeps running
+//! ([`shell`]). The map of what follows, and of what of Mutter each part
 //! ports, is `docs/desktop/ports/compositor.md`.
 
 #![forbid(unsafe_code)]
@@ -27,5 +28,6 @@ pub mod kms;
 pub mod logind;
 pub mod paint;
 pub mod session;
+pub mod shell;
 pub mod time;
 pub mod timing;

@@ -1,0 +1,76 @@
+[package]
+name = "atomos-shell"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The atomos Desktop's shell: gnome-shell's top bar, activities overview, dock and window switcher, each a GTK 4 process the compositor starts"
+
+# The three components on a headless display: GTK on one thread, the
+# harness's (decision 0104).
+[[test]]
+name = "window"
+harness = false
+
+[dependencies]
+adw = { workspace = true }
+# The translations, the journal's sayings and the kit's stylesheet every
+# process of the atomos Desktop is built on.
+atomos-desktop-kit = { workspace = true }
+# A failure said whole, with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The desktop's one message type, which the program names its messages by
+# (§5d rule 28).
+atomos-gettext = { workspace = true }
+# The priority of a line the journal is told.
+atomos-journal = { workspace = true }
+# The engine: the protocol's state, the dock's items, the launcher entries,
+# the calendar and the clock's format, without a screen.
+atomos-shell-model = { workspace = true }
+# The socket the compositor connected, taken from the number it was handed
+# on, and the top bar clock's timerfd on CLOCK_REALTIME with
+# TFD_TIMER_CANCEL_ON_SET (rules R21.1, R22.4).
+atomos-syscall = { workspace = true }
+# The error number a call fails with, and a process's signals (decision
+# 0200).
+atomos-syscall-process = { workspace = true }
+# What --version says, as every program does (decision 0068).
+atomos-version = { workspace = true }
+gio = { workspace = true }
+# The desktop entries: read for the dock, and searched by GLib's ranking;
+# an app is started by D-Bus activation (the kit's launch), never by GIO.
+gio-unix = { workspace = true }
+glib = { workspace = true }
+# The compositor's socket and the clock's timer, watched on GLib's main
+# loop.
+glib-unix = { workspace = true }
+gtk = { workspace = true }
+# The clock's and the calendar's instants and dates, which the engine
+# takes.
+jiff = { workspace = true }
+thiserror = { workspace = true }
+# A Wayland client on the pure-Rust backend: atomos_shell_v1 on the
+# compositor's private socket (decision 0112).
+wayland-client = { workspace = true }
+# The client side of atomos_shell_v1, generated from the compositor's XML at
+# compile time.
+wayland-scanner = { workspace = true }
+
+[dev-dependencies]
+# The headless display, the harness, the reference pictures and the
+# accessibility trees of the UI tests (decision 0104).
+atomos-desktop-testkit = { workspace = true }
+# The bounds of the tests' waits (§5d rule 35).
+atomos-testkit = { workspace = true }
+# The protocol's server side, the compositor's, which the client is tested
+# against.
+atomos-wayland = { workspace = true }
+# The directories the tests write into (§5d rule 31).
+tempfile = { workspace = true }
+# The server's display the client test connects to.
+wayland-server = { workspace = true }
+
+[lints]
+workspace = true

@@ -33,6 +33,7 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::fmt::Debug;
 use std::io;
+use std::mem;
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
@@ -58,6 +59,7 @@ use crate::input::libinput::Context;
 use crate::input::{self, Devices, Event, Input, Request, milliseconds};
 use crate::kms;
 use crate::logind::{self, Change, Logind, Pausing};
+use crate::shell::{self, supervisor::Started, supervisor::Supervisor};
 use crate::time::{callback_time, now_us};
 
 /// What a session draws on: the headless screen
@@ -235,6 +237,13 @@ pub struct Session<S> {
     stopping: bool,
     in_front: bool,
     leds: Leds,
+    shell: Option<Supervisor<&'static str>>,
+    /// The pidfds of the shell's components started since the loop last
+    /// took them ([`turn`]), each to be watched until it becomes readable.
+    started_components: Vec<Rc<OwnedFd>>,
+    /// Whether a component's pidfd became readable since the components
+    /// were last reaped: they are, in the turn's [`Session::advance`].
+    component_ended: bool,
 }
 
 impl<S: Screen> Session<S> {
@@ -292,6 +301,9 @@ impl<S: Screen> Session<S> {
             stopping: false,
             in_front: true,
             leds: Leds::default(),
+            shell: None,
+            started_components: Vec::new(),
+            component_ended: false,
         };
         session.take_seat(now_us()?)?;
         Ok(session)
@@ -368,7 +380,43 @@ impl<S: Screen> Session<S> {
     pub fn take_said(&mut self) -> Vec<(Priority, String)> {
         let mut said = std::mem::take(&mut self.said);
         said.append(&mut self.desktop.take_said());
+        if let Some(shell) = &mut self.shell {
+            said.append(&mut shell.take_said());
+        }
         said
+    }
+
+    /// Starts the shell's components ([`shell::COMPONENTS`]) from
+    /// `program`, at `now_us`, and keeps them running from here on: the
+    /// near end of each socket a component is handed is served as a
+    /// client, as an accepted one is, and its pidfd is watched from the
+    /// next [`turn`]. The role each socket comes with decides nothing yet:
+    /// it is what serving the shell's own global by role (R22.34) is to
+    /// read, which comes with the access control of `atomos-wayland`.
+    pub fn start_shell(&mut self, program: &Path, now_us: i64) {
+        let mut shell = Supervisor::new(program, &shell::COMPONENTS, std::env::vars_os());
+        let mut started = Vec::new();
+        shell.start(now_us, &mut |component| started.push(component));
+        self.shell = Some(shell);
+        self.serve_components(started);
+    }
+
+    /// Serves the sockets of the components `started`, and keeps their
+    /// pidfds for the loop to watch.
+    fn serve_components(&mut self, started: Vec<Started<&'static str>>) {
+        for component in started {
+            self.started_components.push(component.process);
+            for stream in component.sockets {
+                self.accept(Accepted::Client(stream));
+            }
+        }
+    }
+
+    /// Ends the shell's components: the session stops.
+    pub fn stop_shell(&mut self) {
+        if let Some(shell) = &mut self.shell {
+            shell.stop();
+        }
     }
 
     /// Serves a connected client.
@@ -605,14 +653,13 @@ impl<S: Screen> Session<S> {
     pub fn deadline(&self) -> Option<i64> {
         let presentation = self.waiting.front().and_then(|waiting| waiting.at_us);
         let frame = self.clock.ready_time().filter(|_| !self.screen.is_busy());
-        match (presentation, frame) {
-            (Some(one), Some(other)) => Some(one.min(other)),
-            (one, other) => one.or(other),
-        }
+        let restart = self.shell.as_ref().and_then(Supervisor::deadline);
+        [presentation, frame, restart].into_iter().flatten().min()
     }
 
     /// Does what is due at `now_us`: presents the frames whose time has
-    /// come and dispatches the frame the clock asks for.
+    /// come, dispatches the frame the clock asks for, reaps the shell's
+    /// components that ended and starts again those whose time has come.
     ///
     /// # Errors
     ///
@@ -638,6 +685,14 @@ impl<S: Screen> Session<S> {
                 continue;
             }
             break;
+        }
+        if let Some(shell) = &mut self.shell {
+            if mem::take(&mut self.component_ended) {
+                shell.reap(now_us);
+            }
+            let mut started = Vec::new();
+            shell.advance(now_us, &mut |component| started.push(component));
+            self.serve_components(started);
         }
         self.flush();
         Ok(())
@@ -734,10 +789,10 @@ impl<S: Screen> Session<S> {
     }
 }
 
-/// SIGTERM and SIGINT, blocked in the calling thread and read from a
-/// descriptor: made before any other thread starts -- Mesa starts its own
-/// with the screen -- so that every thread inherits the block, and neither
-/// signal can end the process by its default action.
+/// SIGTERM and SIGINT, which stop the session: blocked in the calling
+/// thread and read from a descriptor, made before any other thread starts -- Mesa starts its own
+/// with the screen -- so that every thread inherits the block, and none
+/// can end the process or go unread.
 ///
 /// # Errors
 ///
@@ -819,6 +874,18 @@ pub fn turn<S: Screen>(
     session: &mut Session<S>,
     longest: Duration,
 ) -> Result<(), Error> {
+    // A component started in the last turn is watched before the loop
+    // waits: its pidfd becomes readable when it ends, once, and its
+    // source goes then.
+    for process in mem::take(&mut session.started_components) {
+        event_loop
+            .handle()
+            .insert_source(Generic::new(process), |(), session: &mut Session<S>| {
+                session.component_ended = true;
+                Ok(PostAction::Remove)
+            })
+            .map_err(Error::from)?;
+    }
     let now = now_us()?;
     let wait = session.deadline().map_or(longest, |deadline| {
         Duration::from_micros(u64::try_from(deadline.saturating_sub(now)).unwrap_or(0)).min(longest)
@@ -843,12 +910,18 @@ pub fn serve<S: Screen + 'static>(
     event_loop: &mut EventLoop<Session<S>>,
     mut say: impl FnMut(Priority, &str),
 ) -> Result<(), Error> {
-    while !session.is_stopping() {
-        turn(event_loop, session, LONGEST_WAIT)?;
+    // What was said before the first turn -- the shell's components
+    // started -- is said before the loop first waits.
+    loop {
         for (priority, line) in session.take_said() {
             say(priority, &line);
         }
+        if session.is_stopping() {
+            break;
+        }
+        turn(event_loop, session, LONGEST_WAIT)?;
     }
+    session.stop_shell();
     Ok(())
 }
 
