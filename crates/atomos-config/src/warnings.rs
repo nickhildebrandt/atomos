@@ -473,9 +473,11 @@ entries! {
     NOT_ASSESSED = "not-assessed", Scan, Operational, Operation, None,
         "Part of an image could not be assessed for vulnerabilities";
     /// A feed older than a scan takes as today's knowledge: the feeds of an
-    /// earlier report, taken again (decision 0075).
+    /// earlier report, taken again (decision 0075), or a feed frozen at its
+    /// source, its content older than its publisher ever leaves it
+    /// (decision 0147).
     FEEDS_OUT_OF_DATE = "feeds-out-of-date", Scan, Operational, Operation, None,
-        "The scan's feeds are older than a day";
+        "The scan's feeds are not current";
     /// A scan that took exactly the feeds an earlier report names, and
     /// fetched none: a reproduction of that report (decision 0075).
     FEEDS_REPRODUCED = "feeds-reproduced", Scan, Information, Operation, None,

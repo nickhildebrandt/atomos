@@ -232,5 +232,5 @@ rather than left to answer nothing:
 | [`not-tested`](not-tested.md) | the test | The image was built and not tested | operational | -- |
 | [`prober-doubts-itself`](prober-doubts-itself.md) | the test | The prober's claims about itself did not all hold | operational | -- |
 | [`not-assessed`](not-assessed.md) | the scan | Part of an image could not be assessed for vulnerabilities | operational | -- |
-| [`feeds-out-of-date`](feeds-out-of-date.md) | the scan | The scan's feeds are older than a day | operational | -- |
+| [`feeds-out-of-date`](feeds-out-of-date.md) | the scan | The scan's feeds are not current | operational | -- |
 | [`feeds-reproduced`](feeds-reproduced.md) | the scan | The scan took the feeds an earlier report names, and fetched none | information | -- |

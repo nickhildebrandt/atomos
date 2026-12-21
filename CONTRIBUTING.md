@@ -1276,7 +1276,10 @@ inherited from the workspace, each by the crate it is:
   waits out a failure to accept. Today it links the hypervisor,
   `atomos-image` and the journal's crate, and the table in `ci/legacy.sh`
   permits those edges alone: one to `atomos-init` is added there when it is
-  made. It is never linked
+  made. The publisher a scan's tests fetch their feeds from is the harness's
+  too, and links what it publishes by: `atomos-cryptography`'s TLS (decision
+  0074) and `atomos-archive`'s ZIP writer, OSV's archive written by the one
+  writer (decision 0135). It is never linked
   the other way: no crate depends on it but as a development dependency,
   except `atomos-desktop-testkit`, a harness built on it for the timeouts
   every test of atomos waits by, itself a development dependency alone
@@ -3642,7 +3645,7 @@ than after a QEMU boot, and the tiers that run each:
 | `format` | rustfmt | commit, feature, release |
 | `lint` | the order rules -- derive order, import groups -- and `atomos-conformance`'s rules, read from the syntax tree of the files the index holds; nothing compiled | commit, feature, release |
 | `unsafe` | `unsafe` only where §3 allows it | commit, feature, release |
-| `deps` | licences, advisories, unused and banned dependencies | commit, feature, release |
+| `deps` | licences, advisories -- against the local advisory snapshot, never fetched -- unused and banned dependencies | commit, feature, release |
 | `secrets` | `ci/secrets.py`: private keys, token forms, high-entropy values given to a secret's name, unsealed vault files; the changed files in a block, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |
 | `docs` | the documentation's structure: links and heading jumps, unique numbers, every module's page, the warnings catalogue | commit, feature, release |
 | `contract` | the contracts between configuration, modules, plan and documentation | feature, release |
@@ -3657,6 +3660,35 @@ than after a QEMU boot, and the tiers that run each:
 | `readme` | the README's way to atomos followed on a new Debian 13 booted from Debian's cloud image: the source cloned, the host set up, the programs built, the package made and installed with `apt`, every command as the README writes it, and the atomos installed so held to the commit and an example (§8) | release |
 | `outstanding` | what stage 3 asks for and is not built yet, each named as a skip | release |
 | `fuzz`, `mutation` | in no tier: the server runs them around the clock, by name | -- |
+
+### The advisory snapshot, a portable job
+
+*(Decided 2026-12-20: Q-625, question 3.)* Stages 1 and 2 judge the
+dependencies against a **local advisory snapshot**, never against the
+network: the `deps` stage runs `cargo deny --offline` and `cargo audit
+--no-fetch`, both reading the one copy of the RustSec database that `cargo
+deny fetch db` keeps under `$CARGO_HOME/advisory-dbs`. A copy is current for
+24 hours from the moment its refresh finished, which the refresh writes
+beside it (`atomos-refreshed`); an older one, one with no such moment, one
+more than an hour ahead of the machine's clock, or a place holding no copy
+or two, fails the stage with the command that refreshes it, and no advisory
+is judged: the audits do not run, and `cargo deny` checks the bans, licences
+and sources alone. The release tier refreshes first. An advisory published
+within the day is caught at the next refresh rather than at the commit: the
+trade that lets a commit be judged with the network down, and never failed
+by it.
+
+Every scheduled job of the CI is written as a **portable job**: what it runs,
+how often and what it needs, so that the systemd timers of today become a
+schedule of GitLab's or GitHub's later without a second definition.
+
+| Job | Runs | When | Needs | Today |
+| --- | --- | --- | --- | --- |
+| advisory snapshot | `ci/advisory-snapshot.py refresh` | every six hours, and at once after a start that missed one; at least daily | the network to RustSec's repository, `cargo-deny` | `ci/jobs/atomos-advisory-snapshot.{service,timer}`, a user's timer, set up by `ci/advisory-snapshot.py install` on every machine that runs stage 1 or 2 |
+
+`ci/advisory-snapshot.py` answers its fixed cases of the age rule first --
+the edges of the 24 hours, a stamp ahead of the clock, one of no moment, no
+copy and two -- and fails where one is answered wrongly.
 
 A whole run starts by sweeping the build directories, `target/`,
 `fuzz/target/` and `fuzz/target-afl/` (`ci/build-sweep.py`), a unit at a time

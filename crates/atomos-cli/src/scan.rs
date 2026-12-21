@@ -13,9 +13,12 @@
 //! report of every image in its versioned envelope. A critical finding, or
 //! one known to be exploited that is not negligible, holds the scan to
 //! failing: it exits with [`VULNERABLE`]. A scan that could not assess what
-//! it exists to assess, or took feeds older than a day, holds no verdict:
-//! it exits with [`INCOMPLETE`], never with a pass ([decision
-//! 0075](../../../docs/decisions/0075-the-vulnerability-scan.md)).
+//! it exists to assess, took feeds older than a day, or feeds whose content
+//! is older than its publisher ever leaves it -- frozen at their source,
+//! however recently fetched -- holds no verdict: it exits with
+//! [`INCOMPLETE`], never with a pass ([decision
+//! 0075](../../../docs/decisions/0075-the-vulnerability-scan.md), [decision
+//! 0147](../../../docs/decisions/0147-a-feed-is-current-by-its-content.md)).
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -43,7 +46,8 @@ pub(crate) const VULNERABLE: u8 = 4;
 
 /// What `atomos scan` exits with when it holds no verdict on all it was
 /// given: something it exists to assess was not, or its feeds are older
-/// than a day. Never a pass, and below a finding that holds an image back.
+/// than a day or frozen at their source. Never a pass, and below a finding
+/// that holds an image back.
 pub(crate) const INCOMPLETE: u8 = 3;
 
 /// `atomos scan`, with what it is told: what it exits with.
@@ -352,13 +356,15 @@ fn row(vulnerability: &Vulnerability) -> [String; 6] {
 }
 
 /// The feeds a scan took, as a table: each by its name, when it was
-/// fetched and its digest -- what `--feeds` takes again.
+/// fetched, the moment its content is of and its digest -- what `--feeds`
+/// takes again.
 fn fed(report: &Report) -> Summary {
-    let mut summary = Summary::new("Feeds, as fetched, by their SHA-256");
+    let mut summary = Summary::new("Feeds: fetched, of, and their SHA-256");
     for kept in &report.feeds {
         summary.row([
             kept.feed.as_str(),
             kept.fetched.as_str(),
+            kept.dated.as_deref().unwrap_or("-"),
             kept.sha256.as_str(),
         ]);
     }
@@ -451,6 +457,7 @@ mod tests {
             fetched: fetched.to_owned(),
             modified: None,
             entity_tag: None,
+            dated: None,
         };
         let path = std::path::Path::new("gw.scan.json");
         let said = |pinned: &[atomos_scan::feeds::Kept]| {

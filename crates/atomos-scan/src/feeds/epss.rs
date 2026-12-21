@@ -14,14 +14,16 @@
 
 use std::collections::BTreeMap;
 use std::io::BufRead;
+use std::time::SystemTime;
 
 /// One day's scores.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Scores {
     /// The model that scored them: `v2026.06.15`.
     pub model: String,
-    /// When it scored them, as the file says it.
-    pub scored: String,
+    /// When it scored them, as the file's `score_date` says: the moment its
+    /// content is of.
+    pub scored: SystemTime,
     /// Every CVE's, by the CVE.
     pub scores: BTreeMap<String, Likelihood>,
 }
@@ -42,7 +44,8 @@ pub const WHOLE: u32 = 100_000;
 /// Why the file does not read.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
-    /// The comment naming the model and its moment is missing.
+    /// The comment naming the model and its moment is missing, or names
+    /// no moment RFC 3339 reads.
     #[error("EPSS's file does not begin with its model and its score date")]
     Model,
     /// The header is not `cve,epss,percentile`.
@@ -85,6 +88,7 @@ pub fn read(input: impl BufRead) -> Result<Scores, Error> {
             .ok_or(Error::Model)
     };
     let (model, date) = (said("model_version")?, said("score_date")?);
+    let moment = crate::feeds::instant(&date).ok_or(Error::Model)?;
     if next()?.as_deref().map(str::trim_end) != Some("cve,epss,percentile") {
         return Err(Error::Header);
     }
@@ -113,7 +117,7 @@ pub fn read(input: impl BufRead) -> Result<Scores, Error> {
     }
     Ok(Scores {
         model,
-        scored: date,
+        scored: moment,
         scores,
     })
 }
@@ -161,6 +165,8 @@ fn fraction(text: &str) -> Option<u32> {
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, UNIX_EPOCH};
+
     use proptest::prelude::{any, proptest};
 
     use super::{Error, Likelihood, WHOLE, fraction, read};
@@ -177,7 +183,10 @@ mod tests {
         )
         .expect("the file");
         assert_eq!(scores.model, "v2026.06.15");
-        assert_eq!(scores.scored, "2026-12-13T12:00:20Z");
+        assert_eq!(
+            scores.scored,
+            UNIX_EPOCH + Duration::from_secs(1_797_163_220)
+        );
         assert_eq!(
             scores.scores["CVE-1999-0001"],
             Likelihood {
@@ -192,14 +201,16 @@ mod tests {
 
     #[test]
     fn a_file_not_of_its_form_is_refused_at_its_line() {
-        let head = "#model_version:v1,score_date:d\ncve,epss,percentile\n";
+        let head = "#model_version:v1,score_date:2026-12-13T12:00:20Z\ncve,epss,percentile\n";
         for (text, refused) in [
             (String::new(), Error::Model),
             ("cve,epss,percentile\n".to_owned(), Error::Model),
             ("#score_date:d\n".to_owned(), Error::Model),
             ("#model_version:v1\n".to_owned(), Error::Model),
+            // A score date that is no moment.
+            ("#model_version:v1,score_date:d\n".to_owned(), Error::Model),
             (
-                "#model_version:v1,score_date:d\ncve,epss\n".to_owned(),
+                "#model_version:v1,score_date:2026-12-13T12:00:20Z\ncve,epss\n".to_owned(),
                 Error::Header,
             ),
             (format!("{head}CVE-1,0.1\n"), Error::Line(3)),

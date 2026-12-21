@@ -5,6 +5,7 @@
 //! bytes are not what its digest says is no feed, however well it parses.
 
 use std::io::{BufRead, BufReader, Read};
+use std::time::SystemTime;
 
 use atomos_cache::{Payload, Store};
 
@@ -119,25 +120,23 @@ fn unpacks(store: &Store, kept: &Kept) -> bool {
     })
 }
 
-/// Every record of OSV's archive `kept` -- held to its digest, then read
-/// where it is kept, an entry at a time -- that affects a package of
-/// `ecosystem` named in `wanted`.
+/// What OSV's archive `kept` -- held to its digest, then read where it is
+/// kept, an entry at a time -- holds for the release `ecosystem` of the
+/// packages `wanted`, its records' moments credible at `now`
+/// ([`osv::archive::read`]).
 ///
 /// # Errors
 ///
 /// [`Error::Unkept`], for an archive not kept or not as its digest says;
 /// [`Error::Unread`], for one that does not read, or an entry that is no
-/// record.
+/// record or says no moment it was modified.
 pub(super) fn records(
     store: &Store,
     kept: &Kept,
     ecosystem: &str,
     wanted: &std::collections::BTreeSet<String>,
-) -> Result<Vec<osv::Record>, Error> {
-    let unread = |why: String| Error::Unread {
-        feed: kept.feed.clone(),
-        why,
-    };
+    now: SystemTime,
+) -> Result<osv::archive::Release, Error> {
     let mut payload = payload(store, kept)?;
     if !held(
         Hashing::new(BufReader::new(&mut payload), ARRIVING).finished(),
@@ -147,22 +146,10 @@ pub(super) fn records(
     }
     // Read again from its start, by a reader of its own.
     let mut archive = BufReader::new(self::payload(store, kept)?);
-    let read = atomos_archive::zip::read(&mut archive, &osv::bounds())
-        .map_err(|error| unread(atomos_error::said(&error)))?;
-    let mut records = Vec::new();
-    for entry in &read.entries {
-        let contents = entry
-            .contents(&mut archive)
-            .map_err(|error| unread(atomos_error::said(&error)))?;
-        let record = osv::read(&contents)
-            .map_err(|error| unread(format!("{}: {}", entry.name, atomos_error::said(&error))))?;
-        if record.affected.iter().any(|affected| {
-            affected.package.ecosystem == ecosystem && wanted.contains(&affected.package.name)
-        }) {
-            records.push(record);
-        }
-    }
-    Ok(records)
+    osv::archive::read(&mut archive, ecosystem, wanted, now).map_err(|error| Error::Unread {
+        feed: kept.feed.clone(),
+        why: atomos_error::said(&error),
+    })
 }
 
 #[cfg(test)]

@@ -239,6 +239,7 @@ mod tests {
             fetched: "2026-12-13T21:00:00Z".to_owned(),
             modified: None,
             entity_tag: Some("\"1\"".to_owned()),
+            dated: Some("2026-12-11T20:18:40Z".to_owned()),
         }
     }
 
@@ -318,7 +319,7 @@ mod tests {
             serde_json::json!({
                 "feed": "cisa-kev", "url": "https://www.cisa.gov/kev.json",
                 "sha256": "ab".repeat(32), "size": 3, "fetched": "2026-12-13T21:00:00Z",
-                "entity_tag": "\"1\""
+                "entity_tag": "\"1\"", "dated": "2026-12-11T20:18:40Z"
             })
         );
         assert_eq!(result["images"][0]["image"]["name"], "gw");
