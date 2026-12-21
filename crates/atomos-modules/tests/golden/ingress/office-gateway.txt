@@ -304,7 +304,7 @@ DevicePolicy=closed
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=The XDP ingress program's pins
-JobTimeoutSec=10s
+JobRunningTimeoutSec=10s
 
 [Mount]
 What=bpf

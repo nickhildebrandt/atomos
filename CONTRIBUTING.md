@@ -2444,7 +2444,13 @@ Two rules govern them, and the second is the one that gets forgotten:
   minutes); `Build`, an image built from the cache the tests share and,
   installed, written -- `atomos install`, OpenZFS compiled first where the
   cache holds none (ten minutes); `Scenario`, a machine through a scenario
-  after its boot (a quarter of an hour). A timeout is a bound whose end fails the test; a
+  after its boot (a quarter of an hour); `Acceptance`, `atomos test`
+  through to its verdict -- each machine of a project built, booted, asked,
+  disturbed and broken, one after another (three hours). A category is
+  chosen by what the wait holds whole: a run that holds several of the
+  others, one after another, is not bounded by any one of them (a quarter
+  of an hour for a router's `atomos test` killed every such run in the
+  effect stage from 2026-12-20 to 2026-12-21). A timeout is a bound whose end fails the test; a
   duration whose end the test expects, or hands to the code under test, is
   its subject and stays a literal.
 

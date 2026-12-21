@@ -38,12 +38,27 @@ pub struct Mount {
 /// service may keep what it runs where it keeps its state.
 const MOUNT_OPTIONS: &[&str] = &["nodev", "nosuid"];
 
-/// How long a mount waits for its device before it fails, and how long the
-/// device is waited for at all (Q-061). A missing pool is a broken machine and
-/// should look like one -- in seconds, rather than after the minute and a half
-/// systemd waits for a device by default, which is a boot somebody sits out
-/// rather than one somebody reports.
+/// How long a mount's device is waited for once udev has been told of every
+/// device there is (Q-061), and how long a mount of memory may take once it
+/// runs. A missing pool is a broken machine and should look like one -- in
+/// seconds, rather than after the minute and a half systemd waits for a
+/// device by default, which is a boot somebody sits out rather than one
+/// somebody reports.
 const MOUNT_PATIENCE: &str = "10s";
+
+/// What a device's wait is ordered after, so that it counts from there:
+/// udev's coldplug, which tells udev of every device the kernel found
+/// before it ran -- the earliest a label or a UUID can be linked. A device
+/// job has no ordering of its own, so without it the job runs from the
+/// boot's transaction, before udev runs at all, and so does every timeout
+/// counted on it -- the device's `JobRunningTimeoutSec=` and the mount's
+/// `JobTimeoutSec=` alike: on a machine that came up slowly the mount's ran
+/// out 0.9 s after the coldplug began, the disk there and never linked in
+/// time (the effect stage, d81f3e026, 2026-12-21: queued at 15.2 s,
+/// coldplug at 24.6 s, timed out at 25.5 s). Ordered after it, the job
+/// waits until the coldplug has run and only then starts its time. The
+/// pools' imports wait after it the same way (`storage`).
+const DEVICES_TOLD: &str = "systemd-udev-trigger.service";
 
 /// Write a mount unit and enable it for the local filesystems.
 ///
@@ -81,14 +96,16 @@ pub fn mount(rootfs: &mut Rootfs, mount: &Mount) -> Result<(), Error> {
         return Err(refused(format!("{option:?} is not one mount option")));
     }
 
-    // The device's own wait as well: one that ran on for its minute and a
-    // half after the mount gave up would hold the boot's jobs for nothing.
+    // The device's wait, from udev's coldplug: the mount waits for nothing
+    // else, so it is the mount's too.
     let device = format!("{}.device", escaped_path(&mount.what));
     systemfile::install(
         rootfs,
         &SystemFile {
             path: format!("{DIRECTORY}/{device}.d/10-atomos-patience.conf"),
-            contents: format!("[Unit]\nJobRunningTimeoutSec={MOUNT_PATIENCE}\n"),
+            contents: format!(
+                "[Unit]\nAfter={DEVICES_TOLD}\nJobRunningTimeoutSec={MOUNT_PATIENCE}\n"
+            ),
             because: format!("how long {} is waited for", mount.what),
         },
     )?;
@@ -108,9 +125,10 @@ pub fn mount(rootfs: &mut Rootfs, mount: &Mount) -> Result<(), Error> {
 /// What a mount unit waits for, and how long.
 #[derive(Clone, Copy)]
 enum Waits<'a> {
-    /// Its device, [`MOUNT_PATIENCE`] from when it is asked for.
+    /// Its device, [`MOUNT_PATIENCE`] from udev's coldplug ([`DEVICES_TOLD`]),
+    /// which the device's own wait bounds.
     OnItsDevice,
-    /// Nothing but itself: memory.
+    /// Nothing but itself: memory, [`MOUNT_PATIENCE`] from when it runs.
     Nothing,
     /// These units, apart by spaces, each required and waited for; then the
     /// mount, [`DATASET_PATIENCE`] at most -- and, where it waits for a key,
@@ -424,9 +442,8 @@ fn mount_unit(
                  {}\
                  {}",
                 match waits {
-                    Waits::OnItsDevice | Waits::Nothing => {
-                        format!("JobTimeoutSec={MOUNT_PATIENCE}\n")
-                    }
+                    Waits::OnItsDevice => String::new(),
+                    Waits::Nothing => format!("JobRunningTimeoutSec={MOUNT_PATIENCE}\n"),
                     // Bound to what makes it, after it; stopped before it,
                     // once nothing needs it, and at the machine's stop.
                     Waits::While(holder) => format!(

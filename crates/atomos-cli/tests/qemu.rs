@@ -1375,9 +1375,31 @@ fn an_administrator_diagnoses_a_machine_only_where_the_right_reaches_it() {
         refused_by_key(DIAGNOSTICS, port, &ada),
         "ada was not refused as the principal"
     );
-    // And dora is let in still: the refusals were sshd's, of those keys.
-    let (ended, state) = logged_in_as(DIAGNOSTICS, port, &diagnosing.here, "");
-    assert!(ended, "dora was not let in after them: {state}");
+    // And dora is let in still: the refusals were sshd's, of those keys. Each
+    // cost the address they came from five seconds of `PerSourcePenalties`
+    // (the ssh module's): four of them, and sshd drops every connection
+    // from 10.0.2.2 -- QEMU's user network gives it to all of them -- until
+    // the penalty ends ("activating ipv4 penalty of 19 seconds", the effect
+    // stage, 688b27f96), so dora is asked again until it has.
+    let deadline = std::time::Instant::now() + Timeout::Start.duration();
+    let state = loop {
+        let (ended, state) = logged_in_as(DIAGNOSTICS, port, &diagnosing.here, "");
+        if ended {
+            break state;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "dora was not let in after them, past the penalty: {state}\n{}",
+            tail(&plain(&machine.said()))
+        );
+        std::thread::sleep(Duration::from_secs(2));
+    };
+    assert!(
+        state
+            .lines()
+            .any(|line| line.split_whitespace().eq(["machine", "bounded"])),
+        "{state}"
+    );
     drop(machine);
 }
 
@@ -1816,14 +1838,14 @@ fn a_build_with_test_places_what_ships_and_then_tests_it() {
     // hold a db key.
     signing_keys(&at.join("keys"));
     let report = at.join("report.xml");
-    // A build and a test of what it built: within a scenario's time.
+    // A build and a test of what it built: `atomos test`'s time.
     let out = atomos_build(&at, &configuration.display().to_string(), None)
         .args(["--test"])
         // Its claims broken by the tests that boot it as it ships.
         .args(["--leave-out", "breaking"])
         .args(["--testd".into(), shipped("atomos-testd")])
         .args(["--report".into(), format!("junit={}", report.display())])
-        .timeout(Timeout::Scenario)
+        .timeout(Timeout::Acceptance)
         .output()
         .expect("atomos runs");
     let said = format!(

@@ -191,7 +191,7 @@ pub(crate) fn atomos_test_run(
                 .flat_map(|line| [*line, "\n"])
                 .collect::<String>(),
         )
-        .timeout(Timeout::Scenario)
+        .timeout(Timeout::Acceptance)
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     (

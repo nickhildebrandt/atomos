@@ -126,7 +126,7 @@ WantedBy=multi-user.target
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=What the kiosk keeps, in memory of its own: a tenth of it
-JobTimeoutSec=10s
+JobRunningTimeoutSec=10s
 
 [Mount]
 What=tmpfs

@@ -254,6 +254,16 @@ fn about_a_command(kind: &str, fields: &[&str]) -> Option<Answer> {
         Ok(ran) => ran,
         Err(why) => return Some(Answer::Failed(why)),
     };
+    // Nor is what a journal read that left a file out did not print, read
+    // every time: the line may be in the file it skipped.
+    if kind == "command-excludes" && left_a_file_out(argv, &ran) {
+        return Some(Answer::Failed(format!(
+            "{} left a journal file out in each of its {JOURNAL_READS} reads, so what it did \
+             not print says nothing: {}",
+            argv.join(" "),
+            shorten(ran.said.trim())
+        )));
+    }
     // What a command that failed did not print is not something it said: its
     // error has no needle in it either.
     if kind == "command-excludes" && !ran.worked {
@@ -900,7 +910,59 @@ const PATIENCE: std::time::Duration = std::time::Duration::from_secs(60);
 /// office` -- and a needle of `office` found there passed a claim about a
 /// profile that was not there. What it complained of is what a failure says.
 fn output_of(argv: &[&str]) -> Result<Ran, String> {
-    output_within(argv, patience_of(argv))
+    read_whole(argv, patience_of(argv), JOURNAL_PAUSE)
+}
+
+/// How often a journal read is asked at most: once, and twice again where
+/// `journalctl` says it left a file out ([`left_a_file_out`]).
+const JOURNAL_READS: usize = 3;
+
+/// How long a journal read waits before it is asked again: longer than
+/// journald takes to open the file it rotated to.
+const JOURNAL_PAUSE: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// [`output_within`] -- and a journal read that `journalctl` says left a
+/// file out read again, `pause` apart, [`JOURNAL_READS`] times at most:
+/// the last read's answer. journalctl lists the directory and then opens
+/// each file by its name; a rotation between the two -- the file renamed to
+/// an archive, a new one made under its name and not yet written -- leaves
+/// it a file it calls truncated and skips, and what the archive holds
+/// unread. A claim asked of such a read failed on a machine that held it:
+/// `hardening:kernel/iommu_strict`, 13 ms after `iommu_translated` held on
+/// the same boot's kernel lines, said no line, only the start of
+/// journalctl's complaint of a file, "Journal file /run/log/journal/..."
+/// (effect stage, 18a03c1b6, 2026-12-21).
+fn read_whole(
+    argv: &[&str],
+    patience: std::time::Duration,
+    pause: std::time::Duration,
+) -> Result<Ran, String> {
+    let mut ran = output_within(argv, patience)?;
+    for _ in 1..JOURNAL_READS {
+        if !left_a_file_out(argv, &ran) {
+            break;
+        }
+        std::thread::sleep(pause);
+        ran = output_within(argv, patience)?;
+    }
+    Ok(ran)
+}
+
+/// Whether `argv` is `journalctl` and it complained of a file it skipped:
+/// truncated, corrupted, of a feature it does not know or not opened at
+/// all, each said as systemd 257's journalctl says it ("Journal file ... is
+/// truncated, ignoring file.", "An error was encountered while opening
+/// journal file or directory ..., ignoring file: ..."). A read can also be
+/// incomplete and say nothing -- the directory listed, the file renamed,
+/// and its successor written before journalctl opens it -- which no
+/// second read is asked for.
+fn left_a_file_out(argv: &[&str], ran: &Ran) -> bool {
+    let journalctl = argv
+        .first()
+        .and_then(|program| std::path::Path::new(program).file_name())
+        .is_some_and(|name| name == "journalctl");
+    let complained = ran.said.get(ran.printed.len()..).unwrap_or_default();
+    journalctl && complained.contains(", ignoring file")
 }
 
 /// How long `argv` is given: [`PATIENCE`] -- or, where it runs what it runs
@@ -1990,6 +2052,129 @@ mod tests {
             "{why}"
         );
         assert!(started.elapsed() < std::time::Duration::from_secs(10));
+    }
+
+    /// A program at `name` in a directory of its own that counts its runs in
+    /// `runs` beside it and, on its `n`th, does what `script` says for `$n`.
+    fn counting(name: &str, script: &str) -> (tempfile::TempDir, String) {
+        let directory = tempfile::tempdir().expect("a directory");
+        let program = directory.path().join(name);
+        atomos_testkit::executable::write(
+            &program,
+            format!(
+                "#!/bin/sh\nn=$(($(cat {runs} 2>/dev/null || echo 0) + 1))\necho $n > {runs}\n\
+                 {script}\n",
+                runs = directory.path().join("runs").display()
+            ),
+            0o755,
+        );
+        (directory, program.display().to_string())
+    }
+
+    /// How often the program of [`counting`] in `directory` ran.
+    fn runs(directory: &tempfile::TempDir) -> String {
+        std::fs::read_to_string(directory.path().join("runs"))
+            .expect("it ran")
+            .trim()
+            .to_owned()
+    }
+
+    #[test]
+    fn a_journal_read_that_left_a_file_out_is_read_again_and_its_second_answer_taken() {
+        // The first read meets a file rotated under it; the second reads it
+        // whole.
+        let (directory, journalctl) = counting(
+            "journalctl",
+            "if [ $n = 1 ]; then echo 'Journal file /run/log/journal/x/system.journal is \
+             truncated, ignoring file.' >&2; else echo 'iommu: DMA domain TLB invalidation \
+             policy: strict mode'; fi",
+        );
+        let ran = super::read_whole(
+            &[&journalctl, "--dmesg"],
+            atomos_testkit::timeout::Timeout::Start.duration(),
+            std::time::Duration::ZERO,
+        )
+        .expect("it ran");
+        assert_eq!(runs(&directory), "2");
+        assert!(ran.worked);
+        assert_eq!(
+            ran.printed,
+            "iommu: DMA domain TLB invalidation policy: strict mode\n"
+        );
+        assert!(!ran.said.contains("ignoring file"), "{}", ran.said);
+    }
+
+    #[test]
+    fn a_journal_read_that_leaves_a_file_out_every_time_is_asked_three_times_and_says_so() {
+        let (directory, journalctl) = counting(
+            "journalctl",
+            "echo 'Journal file /run/log/journal/x/system.journal corrupted, ignoring file.' >&2",
+        );
+        let ran = super::read_whole(
+            &[&journalctl],
+            atomos_testkit::timeout::Timeout::Start.duration(),
+            std::time::Duration::ZERO,
+        )
+        .expect("it ran");
+        assert_eq!(runs(&directory), super::JOURNAL_READS.to_string());
+        assert_eq!(ran.printed, "");
+        assert!(
+            ran.said.contains("corrupted, ignoring file."),
+            "{}",
+            ran.said
+        );
+    }
+
+    #[test]
+    fn an_absence_is_not_shown_by_a_journal_read_that_left_a_file_out_every_time() {
+        // Nothing printed, a file skipped each time: the claim that a line
+        // is absent fails, saying why; the claim that one is present holds
+        // where the reads found it all the same.
+        let (_directory, journalctl) = counting(
+            "journalctl",
+            "echo 'present'; echo 'An error was encountered while opening journal file or \
+             directory /run/log/journal/x, ignoring file: Permission denied' >&2",
+        );
+        let absent = super::about_a_command("command-excludes", &["absent", &journalctl])
+            .expect("a claim about a command");
+        let super::Answer::Failed(why) = absent else {
+            panic!("an absence held on an incomplete read: {absent:?}")
+        };
+        assert!(
+            why.contains("left a journal file out in each of its 3 reads"),
+            "{why}"
+        );
+        let present = super::about_a_command("command-contains", &["present", &journalctl])
+            .expect("a claim about a command");
+        assert!(matches!(present, super::Answer::Ok), "{present:?}");
+    }
+
+    #[test]
+    fn a_read_is_asked_once_where_it_is_whole_no_journal_or_prints_the_words_itself() {
+        // journalctl that read every file; another program saying journalctl's
+        // words; journalctl printing them as a line of the journal -- each is
+        // asked once.
+        for (name, script) in [
+            ("journalctl", "echo 'a line'"),
+            (
+                "sh",
+                "echo 'Journal file x is truncated, ignoring file.' >&2",
+            ),
+            (
+                "journalctl",
+                "echo 'Journal file x is truncated, ignoring file.'",
+            ),
+        ] {
+            let (directory, program) = counting(name, script);
+            let ran = super::read_whole(
+                &[&program],
+                atomos_testkit::timeout::Timeout::Start.duration(),
+                std::time::Duration::ZERO,
+            )
+            .expect("it ran");
+            assert_eq!(runs(&directory), "1", "{name}: {script}");
+            assert!(ran.worked);
+        }
     }
 
     #[test]

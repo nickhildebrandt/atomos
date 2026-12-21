@@ -46,6 +46,19 @@ pub enum Timeout {
     /// again, dialling its provider, probing another machine, its breakers
     /// run: a quarter of an hour.
     Scenario,
+    /// `atomos test` through to its verdict: each machine of a project
+    /// built, booted beside the prober and the stand-ins, every claim asked
+    /// from inside and from every network, disturbed and broken -- a
+    /// [`Self::Build`], a [`Self::Boot`] and a [`Self::Scenario`] for each
+    /// machine and each disturbance, one after another: three hours. Such a
+    /// run had no bound of its own but the effect stage's until 2026-12-20,
+    /// when it was given a quarter of an hour and every router's run ended
+    /// there. The longest a test of one such run took whole on the release
+    /// lane (atomos-build4, 21 tests at once, 2026-12-20) was 4825 s, the
+    /// threat-feed gateway's: three hours is a little over twice that. A
+    /// test of several runs -- the pairwise variants, 16 693 s for all of
+    /// them, two at a time -- bounds each run by it, not the test.
+    Acceptance,
 }
 
 impl Timeout {
@@ -58,6 +71,7 @@ impl Timeout {
             Self::Boot => Duration::from_mins(5),
             Self::Build => Duration::from_mins(10),
             Self::Scenario => Duration::from_mins(15),
+            Self::Acceptance => Duration::from_hours(3),
         }
     }
 }
@@ -82,6 +96,7 @@ mod tests {
             Timeout::Boot,
             Timeout::Build,
             Timeout::Scenario,
+            Timeout::Acceptance,
         ];
         for pair in categories.windows(2) {
             assert!(pair[0].duration() < pair[1].duration(), "{pair:?}");
