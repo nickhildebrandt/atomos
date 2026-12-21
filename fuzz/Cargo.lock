@@ -111,8 +111,8 @@ dependencies = [
  "atomos-ingress",
  "atomos-journal",
  "atomos-syscall",
+ "atomos-test-world",
  "atomos-vault",
- "atomos-world",
  "atomos-yaml",
  "hex",
  "serde",
@@ -195,8 +195,8 @@ dependencies = [
  "atomos-oci",
  "atomos-syscall",
  "atomos-template",
+ "atomos-test-world",
  "atomos-wake",
- "atomos-world",
  "atomos-yaml",
  "flate2",
  "hex",
@@ -282,6 +282,7 @@ dependencies = [
  "atomos-sound-recorder-model",
  "atomos-syscall",
  "atomos-template",
+ "atomos-test-world",
  "atomos-testd",
  "atomos-testkit",
  "atomos-text-editor-model",
@@ -290,7 +291,6 @@ dependencies = [
  "atomos-vault",
  "atomos-wake",
  "atomos-wayland",
- "atomos-world",
  "atomos-yaml",
  "flate2",
  "serde",
@@ -620,6 +620,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-test-world"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-testd"
 version = "0.1.0"
 dependencies = [
@@ -631,8 +638,8 @@ dependencies = [
  "atomos-journal",
  "atomos-mounts",
  "atomos-syscall",
+ "atomos-test-world",
  "atomos-version",
- "atomos-world",
  "hex",
  "openssl",
  "socket2",
@@ -732,13 +739,6 @@ dependencies = [
  "thiserror",
  "wayland-protocols",
  "wayland-server",
-]
-
-[[package]]
-name = "atomos-world"
-version = "0.1.0"
-dependencies = [
- "thiserror",
 ]
 
 [[package]]

@@ -665,7 +665,7 @@ can test.
 | `atomos-journal` | A line for the journal: its priority, named as sd-daemon(3) names them, and an error said with every cause under it; and the journal's files, read by one reader of their format, as systemd lays it out |
 | `atomos-mounts` | The kernel's mount table, `/proc/self/mountinfo`, read by one pure parser for both sides of the workspace: each mount's device, place, options and type |
 | `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; and the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099) |
-| `atomos-world` | The world file `atomos test` hands the prober, and the escaped, tab-separated line it shares with the claims: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
+| `atomos-test-world` | The world file `atomos test` hands the prober, and the escaped, tab-separated line it shares with the claims: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
 | `atomos-removal` | A directory taken away whole -- renamed out of its name, the rename synced, and only then removed -- and a directory's names sorted out into what such removals left and the rest, each in order (§5d rule 41) |
 | `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the files under a place, in a fixed order, the crates a manifest links and the versions the lock pins them at, and FNV-1a over their bytes |
 | `atomos-version` | The exact atomos a program is: the workspace's version and the commit it was built from, said one way by every program |
@@ -921,15 +921,15 @@ inherited from the workspace, each by the crate it is:
   takes a kept version and a test's run away whole by it, and `cargo
   xtask` the oracles' tree: one rule of taking a directory away (§5d rule
   41) that no crate both may reach held (§5d rule 28).
-- `atomos-journal`, `atomos-mounts` and `atomos-world` depend on nothing of this project.
-  Both sides need them and no crate both may reach holds what they hold (§5d
-  rule 28): the programs inside an image say their journal lines with the
-  one's priorities -- and a failure to accept a connection, waited out, as
-  one decides it, which the harness's server waits out the same way -- and
-  the build its errors as one line too, as every program, `atomos` and
-  `cargo xtask` among them, says its last word and every test a failure
-  (rule 39) -- and so every crate that makes an error text may reach it;
-  the other is the one reader of the
+- `atomos-journal`, `atomos-mounts` and `atomos-test-world` depend on
+  nothing of this project. Both sides need them and no crate both may
+  reach holds what they hold (§5d rule 28): the programs inside an image
+  say their journal lines with the one's priorities -- and a failure to
+  accept a connection, waited out, as one decides it, which the harness's
+  server waits out the same way -- and the build its errors as one line
+  too, as every program, `atomos` and `cargo xtask` among them, says its
+  last word and every test a failure (rule 39) -- and so every crate that
+  makes an error text may reach it; the other is the one reader of the
   mount table that `atomos installer write`, `atomos install`, the build
   sandbox and the test daemon read.
 - `atomos-cache` depends on nothing of this project but

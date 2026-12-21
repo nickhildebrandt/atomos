@@ -107,7 +107,7 @@ pub(crate) trait Units {
 
 /// The unit of the machine's own a process runs in, read from its
 /// `/proc/<pid>/cgroup`, `cgroup`: a service of atomos's, outside the
-/// test's own slice ([`atomos_world::TEST_SLICE`]). None for a process of
+/// test's own slice ([`atomos_test_world::TEST_SLICE`]). None for a process of
 /// any other unit, and none for one of the test's, whatever its unit is
 /// called -- placed apart by where it runs, which no unit of the image's
 /// is, never by its name.
@@ -115,7 +115,9 @@ pub(crate) fn machine_s_unit(cgroup: &str) -> Option<&str> {
     let path = cgroup.lines().find_map(|line| line.strip_prefix("0::"))?;
     let unit = path.rsplit('/').next()?;
     let atomos_s = unit.starts_with("atomos") && unit.ends_with(".service");
-    let test_s = path.split('/').any(|part| part == atomos_world::TEST_SLICE);
+    let test_s = path
+        .split('/')
+        .any(|part| part == atomos_test_world::TEST_SLICE);
     (atomos_s && !test_s).then_some(unit)
 }
 
@@ -462,7 +464,7 @@ pub(crate) mod tests {
             assert_eq!(
                 machine_s_unit(&format!(
                     "0::/atomos.slice/{}/{unit}\n",
-                    atomos_world::TEST_SLICE
+                    atomos_test_world::TEST_SLICE
                 )),
                 None,
                 "{unit}"

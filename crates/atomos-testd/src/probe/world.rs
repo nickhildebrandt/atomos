@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_journal::said;
-use atomos_world::Kind;
+use atomos_test_world::Kind;
 
 use super::{Address, HANDED, INTERNET, Internet, Network, Prober, RUN, Side, Stand, itself, run};
 use crate::answer::{output_within, start};
@@ -60,7 +60,7 @@ pub(crate) struct Beyond {
 /// The first line that is none of them.
 pub(crate) fn world(text: &str) -> Result<Beyond, String> {
     let mut out = Beyond::default();
-    let lines = atomos_world::read(text).map_err(|error| said(&error))?;
+    let lines = atomos_test_world::read(text).map_err(|error| said(&error))?;
     for (index, line) in lines.into_iter().enumerate() {
         match (line.kind, &line.fields[..]) {
             (Kind::Resolver, [address, proven]) => out.resolvers.push(Resolver {
@@ -643,7 +643,7 @@ mod tests {
     use std::net::Ipv4Addr;
     use std::path::Path;
 
-    use atomos_world::Kind;
+    use atomos_test_world::Kind;
 
     use crate::probe::{Address, Internet};
 
@@ -972,7 +972,7 @@ mod tests {
                 Kind::Hub => &["lab", "keeper", "10.9.0.2", "10.9.0.20", "gw"],
                 Kind::Telemetry => &["https://telemetry.example.com:4318"],
             };
-            let line = atomos_world::written(kind, fields);
+            let line = atomos_test_world::written(kind, fields);
             assert!(super::world(&line).is_ok(), "{line}");
         }
     }

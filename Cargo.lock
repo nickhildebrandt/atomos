@@ -223,12 +223,12 @@ dependencies = [
  "atomos-scan",
  "atomos-settings",
  "atomos-syscall",
+ "atomos-test-world",
  "atomos-testkit",
  "atomos-tui",
  "atomos-update",
  "atomos-vault",
  "atomos-version",
- "atomos-world",
  "clap",
  "clap_complete",
  "clap_mangen",
@@ -352,9 +352,9 @@ dependencies = [
  "atomos-ingress",
  "atomos-journal",
  "atomos-syscall",
+ "atomos-test-world",
  "atomos-testkit",
  "atomos-vault",
- "atomos-world",
  "atomos-yaml",
  "hex",
  "indoc",
@@ -502,9 +502,9 @@ dependencies = [
  "atomos-pools",
  "atomos-syscall",
  "atomos-template",
+ "atomos-test-world",
  "atomos-testkit",
  "atomos-wake",
- "atomos-world",
  "atomos-yaml",
  "flate2",
  "hex",
@@ -1026,6 +1026,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-test-world"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-testd"
 version = "0.1.0"
 dependencies = [
@@ -1042,9 +1050,9 @@ dependencies = [
  "atomos-modules",
  "atomos-mounts",
  "atomos-syscall",
+ "atomos-test-world",
  "atomos-testkit",
  "atomos-version",
- "atomos-world",
  "hex",
  "openssl",
  "proptest",
@@ -1213,14 +1221,6 @@ dependencies = [
  "wayland-client",
  "wayland-protocols",
  "wayland-server",
-]
-
-[[package]]
-name = "atomos-world"
-version = "0.1.0"
-dependencies = [
- "proptest",
- "thiserror",
 ]
 
 [[package]]

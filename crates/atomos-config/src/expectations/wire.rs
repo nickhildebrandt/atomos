@@ -13,7 +13,7 @@
 //! against each other. A round trip between them would prove only that this
 //! agrees with itself.
 
-use atomos_world::{Kind, escape, unescape};
+use atomos_test_world::{Kind, escape, unescape};
 
 use super::{Breaker, Check, Expectation, Level};
 use crate::schema::Config;
@@ -201,7 +201,7 @@ pub enum Error {
     /// A world line of no kind there is, or with another number of fields
     /// than its kind has.
     #[error(transparent)]
-    World(#[from] atomos_world::Error),
+    World(#[from] atomos_test_world::Error),
     /// A mount found by neither a label nor a UUID.
     #[error("line {line}: a mount found by neither `label` nor `uuid`")]
     FoundBy {
@@ -540,7 +540,7 @@ pub struct Provider {
 pub fn world_read(text: &str) -> Result<World, Error> {
     use crate::schema::vault::Unlock;
     let mut read = World::default();
-    for (index, line) in atomos_world::read(text)?.into_iter().enumerate() {
+    for (index, line) in atomos_test_world::read(text)?.into_iter().enumerate() {
         match (line.kind, &line.fields[..]) {
             (Kind::Resolver, [address, proven]) => read.resolvers.push(Resolver {
                 address: address.clone(),
@@ -1031,10 +1031,10 @@ fn in_front(out: &mut String, network: &crate::schema::networks::Network) {
     }
 }
 
-/// A line of the world, of `kind` with `fields`, as [`atomos_world`] writes
+/// A line of the world, of `kind` with `fields`, as [`atomos_test_world`] writes
 /// it.
 fn world_line(out: &mut String, kind: Kind, fields: &[&str]) {
-    out.push_str(&atomos_world::written(kind, fields));
+    out.push_str(&atomos_test_world::written(kind, fields));
 }
 
 /// One line of a file the daemon reads: its fields, each escaped, apart by

@@ -37,7 +37,7 @@ pub(super) fn logins(keys: Option<&PathBuf>) -> Result<Option<String>> {
         {
             let key = std::fs::read_to_string(entry.path())
                 .with_context(|| format!("reading {}", entry.path().display()))?;
-            found.push(format!("{account}\t{}\n", atomos_world::escape(&key)));
+            found.push(format!("{account}\t{}\n", atomos_test_world::escape(&key)));
         }
     }
     found.sort();
@@ -121,7 +121,7 @@ fn pulled_by(
     (display, hub_vault): (&str, Option<&atomos_vault::Vault>),
 ) -> Result<Option<String>> {
     use atomos_config::schema::backup::{host_entry, pull_entry, restore_entry};
-    use atomos_world::escape;
+    use atomos_test_world::escape;
 
     let (Some(hub), Some(hub_vault)) = (carried.hub.as_ref(), hub_vault) else {
         return Ok(None);
@@ -788,7 +788,7 @@ mod tests {
             .expect("handed")
             .expect("a hub");
         let lines: Vec<&str> = handed.lines().collect();
-        let escaped = atomos_world::escape;
+        let escaped = atomos_test_world::escape;
         assert_eq!(lines[0], "hub\tlab\t10.9.0.2\t10.9.0.20\tfiles");
         assert_eq!(lines[1], format!("pull\t{}", escaped(&hubs[0].1)));
         assert_eq!(lines[2], format!("host\t{}", escaped(&hubs[1].1)));

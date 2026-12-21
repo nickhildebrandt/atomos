@@ -105,6 +105,9 @@ atomos-settings = { path = "../crates/atomos-settings" }
 # (`read_directory_entries`, `read_socket_address`, `read_drm_events`).
 atomos-syscall = { path = "../crates/atomos-syscall" }
 atomos-template = { path = "../crates/atomos-template" }
+# The world file the prober is handed, as both its readers read it
+# (`read_world`).
+atomos-test-world = { path = "../crates/atomos-test-world" }
 # The head of an HTTP answer as the TLS checker reads it (`read_https_head`),
 # a TCP segment as the prober reads it off a wire (`read_tcp_segment`),
 # DNS messages on a stream as the world's resolvers read them
@@ -165,9 +168,6 @@ atomos-vault = { path = "../crates/atomos-vault" }
 # A record on the wake broker's socket (`read_wake_request`, decision
 # 0138).
 atomos-wake = { path = "../crates/atomos-wake" }
-# The world file the prober is handed, as both its readers read it
-# (`read_world`).
-atomos-world = { path = "../crates/atomos-world" }
 # atomos's own YAML reader: its events, its typed reading and its places
 # (`read_yaml`), and the judge the editor's target holds the editor to
 # (`edit`), independent of the editor's model of the text.

@@ -31,7 +31,7 @@ members = [
     "crates/atomos-journal",
     "crates/atomos-mounts",
     "crates/atomos-yaml",
-    "crates/atomos-world",
+    "crates/atomos-test-world",
     "crates/atomos-removal",
     "crates/atomos-epoch",
     "crates/atomos-revision",
@@ -276,6 +276,7 @@ atomos-scan = { path = "crates/atomos-scan", version = "0.1.0" }
 atomos-settings = { path = "crates/atomos-settings", version = "0.1.0" }
 atomos-syscall = { path = "crates/atomos-syscall", version = "0.1.0" }
 atomos-template = { path = "crates/atomos-template", version = "0.1.0" }
+atomos-test-world = { path = "crates/atomos-test-world", version = "0.1.0" }
 atomos-testkit = { path = "crates/atomos-testkit", version = "0.1.0" }
 atomos-textdomain = { path = "crates/atomos-textdomain", version = "0.1.0" }
 atomos-text-editor-model = { path = "crates/atomos-text-editor-model", version = "0.1.0" }
@@ -286,7 +287,6 @@ atomos-vault = { path = "crates/atomos-vault", version = "0.1.0" }
 atomos-version = { path = "crates/atomos-version", version = "0.1.0" }
 atomos-wake = { path = "crates/atomos-wake", version = "0.1.0" }
 atomos-wayland = { path = "crates/atomos-wayland", version = "0.1.0" }
-atomos-world = { path = "crates/atomos-world", version = "0.1.0" }
 
 # Lints live here so that a crate cannot quietly opt out of them. Each crate
 # carries the attributes in its root as well (§3), because an attribute in the

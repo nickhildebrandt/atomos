@@ -42,14 +42,14 @@ atomos-mounts = { workspace = true }
 # ingress program's runs are made in, stopped and continued by `SIGSTOP`
 # and `SIGCONT` (`xdp-verdicts`), which the standard library cannot send.
 atomos-syscall = { workspace = true }
-# What the program says to `--version`, as every atomos program says it
-# (decision 0068).
-atomos-version = { workspace = true }
 # The world file the prober is handed and the line the claims are written
 # in: each kind of line and its fields, and a field's escaping, one
 # definition with the build that writes them; and the slice the test's own
 # units run in, which the build places them in (§5d rule 28).
-atomos-world = { workspace = true }
+atomos-test-world = { workspace = true }
+# What the program says to `--version`, as every atomos program says it
+# (decision 0068).
+atomos-version = { workspace = true }
 # Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate
 # (decision 0053).
 hex = { workspace = true }
