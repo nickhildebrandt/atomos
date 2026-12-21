@@ -4573,6 +4573,42 @@ and cert-manager are the ACME client once they are built
 
 **Status:** built for NTS; ACME waits for the cluster.
 
+## §12g A database is designed and reached by its two standards
+
+Every application's database on a PostgreSQL atomos runs, a user's included,
+keeps the rules both standards open with: one application, one ORM, one
+database, written by its own migrations alone, maintained by the
+application itself, restorable on its own; three roles -- owner, migrator,
+runtime -- and no role that spans applications; a user's database made by
+self-service from the project's configuration; and no step of atomos
+running an application's code with rights the application does not
+have. Every schema a service of
+atomos's own keeps in its CloudNativePG cluster (Q-362; a cluster per
+service or consistency group, as amended on 2026-12-18) follows the
+[Database Design Standard](docs/database/design.md) -- the model, keys,
+types, constraints, indexes, retention, partitions, vacuum, history,
+personal and secret data, changes without downtime -- and every service
+reaches it as the [Database Access Standard](docs/database/access.md)
+says: through `atomos-db` alone and the node's pooler (Q-606), which holds
+the roles' certificates and opens TLS 1.3 to the cluster, so that no
+application holds a database credential; as its three roles, in
+serializable transactions retried, with migrations embedded and run by the
+update's planner as the migrator, and its maintenance its own. A system
+outside the project and a person reach a database through the pooler's
+public listener alone, by certificate, by SCRAM inside TLS only
+acknowledged, unencrypted never. Each service's schema passes the
+[design review](docs/database/review.md) before it lands and every six
+months after. The standards' rules carry identifiers (`DDS-`, `DAS-`),
+sources and checks, as the [API Standard](docs/api/standard.md)'s do; a
+departure from a SHOULD is written in the service's data dictionary, and a
+MUST is changed only by changing its standard
+([decision 0230](docs/decisions/0230-the-database-standards.md)).
+
+**Status:** written; the checks (migration lint, catalogue test, plan
+test) are built with `atomos-db` (M0.69--M0.71, M5.29), the pooler with
+its rows (M5.135--M5.149), a user's database with the workloads (M5.84,
+M5.91), outside systems and people's access with M5.106.
+
 ## §13 Reproducibility and cache
 
 **Packages are pinned, by a lock list, and the list moves every day there is

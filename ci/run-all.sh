@@ -512,6 +512,9 @@ BREAKERS=(
     "check_links|breaker_links_spaced_name|-|a page.md:1 links to \"gone.md\": no such file"
     "check_fuzz_lock|breaker_fuzz_lock_moved|-|fuzz/Cargo.toml is not there"
     "check_api_standard|breaker_api_standard_moved|-|docs/api/standard.md is not there"
+    "check_database_standards|breaker_database_standards_moved|-|docs/database/design.md is not there"
+    "check_database_standards|breaker_database_standards_unnamed|-|docs/database/access.md: DDS-999 is named but is no rule of the standard"
+    "check_database_standards|breaker_database_standards_twice|-|DAS-001 is the id of 2 rows"
     "check_manual_style|breaker_manual_style_moved|-|manual/.vale.ini is not there"
     "check_manual|breaker_manual_moved|-|manual/book.toml is not there"
     "check_one_colour_policy|breaker_colour_by_default|-|clap has its color feature in a program a release ships"
@@ -7423,68 +7426,85 @@ PYEOF
     [ "$wrong" -eq 0 ] || action "give the newer row the next free id of its milestone, and name it so wherever it is referred to"
 }
 
-# The atomos API Standard (Q-355) is a table of rules that its checks -- the
-# lint, the breaking-change diff, the fuzzing, the system tests -- will read by
+# A standard of atomos's -- the API Standard (Q-355), the database standards
+# (Q-581, decision 0230) -- is a table of rules that its checks will read by
 # their ids. Until they are built, its form is held here: every rule row is an
 # id used once, a level of BCP 14 (or `withdrawn`), the rule, its source and
-# its checks, each one of the five kinds; every conflict row's id is used once; and every rule
-# the page names is a row of it, so that no reference points at nothing.
-check_api_standard() {
-    ask_breakers check_api_standard || return
-    local page="docs/api/standard.md"
-    [ -f "$REPO_ROOT/$page" ] || { missing "$page" "the API standard's check"; return; }
-    have_python "the API standard's rules" || return
+# its checks, each one of the standard's kinds; every conflict row's id is used
+# once on its page; and every rule a page names is a row of the standard, so
+# that no reference points at nothing. A standard of several pages is read as
+# one: each page holds the rules of its own prefix, and may name the others'; a
+# page given without a prefix holds none and only names them.
+#
+# read_standard_rules <what> <checks, comma-separated> <page>[:<prefix>]...
+read_standard_rules() {
+    local what="$1" checks="$2"
+    shift 2
+    local pair
+    for pair in "$@"; do
+        [ -f "$REPO_ROOT/${pair%%:*}" ] || { missing "${pair%%:*}" "$what's check"; return; }
+    done
+    have_python "$what's rules" || return
     local said
-    if ! said="$(python3 -I - "$REPO_ROOT/$page" "$page" <<'PYEOF'
+    if ! said="$(python3 -I - "$REPO_ROOT" "$checks" "$@" <<'PYEOF'
 import collections, re, sys
 
-path, name = sys.argv[1], sys.argv[2]
+root, checks, pairs = sys.argv[1], set(sys.argv[2].split(",")), sys.argv[3:]
 LEVELS = {"MUST", "MUST NOT", "SHOULD", "SHOULD NOT", "MAY", "withdrawn"}
-CHECKS = {"lint", "diff", "fuzz", "system", "review"}
-rules, conflicts = collections.defaultdict(list), collections.defaultdict(list)
-named, in_fence = set(), False
-for number, line in enumerate(open(path, encoding="utf-8").read().splitlines(), 1):
-    if line.lstrip().startswith("```"):
-        in_fence = not in_fence
-        continue
-    if in_fence:
-        continue
-    cells = [cell.strip() for cell in re.split(r"(?<!\\)\|", line)[1:-1]]
-    if cells and re.fullmatch(r"C-\d{2,}", cells[0]):
-        conflicts[cells[0]].append(number)
-    if not cells or not cells[0].startswith("API-"):
-        named.update(re.findall(r"\bAPI-\d+\b", line))
-        continue
-    rule = cells[0]
-    if not re.fullmatch(r"API-\d{3,}", rule):
-        print(f"FAIL\t{name}:{number}: \"{rule}\" is not a rule id, API- and three digits or more")
-        continue
-    rules[rule].append(number)
-    if len(cells) != 5:
-        print(f"FAIL\t{name}:{number}: {rule} has {len(cells)} cells, not five: id, level, rule, source, check")
-        continue
-    _, level, text, source, check = cells
-    named.update(set(re.findall(r"\bAPI-\d+\b", text + " " + source)) - {rule})
-    if level not in LEVELS:
-        print(f"FAIL\t{name}:{number}: {rule}'s level \"{level}\" is none of {', '.join(sorted(LEVELS))}")
-    if not text or not source:
-        print(f"FAIL\t{name}:{number}: {rule} has no {'rule' if not text else 'source'}")
-    kinds = [kind.strip() for kind in check.split(",")]
-    if level == "withdrawn":
-        if check != "--":
-            print(f"FAIL\t{name}:{number}: {rule} is withdrawn and still names a check, \"{check}\"")
-    elif not kinds or any(kind not in CHECKS for kind in kinds) or len(set(kinds)) != len(kinds):
-        print(f"FAIL\t{name}:{number}: {rule}'s check \"{check}\" is not a list of {', '.join(sorted(CHECKS))}, each once")
-for table in (rules, conflicts):
-    for key, where in sorted(table.items()):
+pages = [(pair.split(":", 1) + [None])[:2] for pair in pairs]
+prefixes = {prefix for _, prefix in pages if prefix}
+mention = re.compile(r"\b(?:%s)-\d+\b" % "|".join(sorted(prefixes)))
+rules, named = collections.defaultdict(list), collections.defaultdict(set)
+for name, prefix in pages:
+    conflicts, in_fence = collections.defaultdict(list), False
+    lines = open(f"{root}/{name}", encoding="utf-8").read().splitlines()
+    for number, line in enumerate(lines, 1):
+        if line.lstrip().startswith("```"):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        cells = [cell.strip() for cell in re.split(r"(?<!\\)\|", line)[1:-1]]
+        if cells and re.fullmatch(r"C-\d{2,}", cells[0]):
+            conflicts[cells[0]].append(number)
+        if not prefix or not cells or not cells[0].startswith(prefix + "-"):
+            for found in mention.findall(line):
+                named[found].add(name)
+            continue
+        rule = cells[0]
+        if not re.fullmatch(prefix + r"-\d{3,}", rule):
+            print(f"FAIL\t{name}:{number}: \"{rule}\" is not a rule id, {prefix}- and three digits or more")
+            continue
+        rules[rule].append(f"{name}:{number}")
+        if len(cells) != 5:
+            print(f"FAIL\t{name}:{number}: {rule} has {len(cells)} cells, not five: id, level, rule, source, check")
+            continue
+        _, level, text, source, check = cells
+        for found in set(mention.findall(text + " " + source)) - {rule}:
+            named[found].add(name)
+        if level not in LEVELS:
+            print(f"FAIL\t{name}:{number}: {rule}'s level \"{level}\" is none of {', '.join(sorted(LEVELS))}")
+        if not text or not source:
+            print(f"FAIL\t{name}:{number}: {rule} has no {'rule' if not text else 'source'}")
+        kinds = [kind.strip() for kind in check.split(",")]
+        if level == "withdrawn":
+            if check != "--":
+                print(f"FAIL\t{name}:{number}: {rule} is withdrawn and still names a check, \"{check}\"")
+        elif not kinds or any(kind not in checks for kind in kinds) or len(set(kinds)) != len(kinds):
+            print(f"FAIL\t{name}:{number}: {rule}'s check \"{check}\" is not a list of {', '.join(sorted(checks))}, each once")
+    for key, where in sorted(conflicts.items()):
         if len(where) > 1:
             print(f"FAIL\t{name}: {key} is the id of {len(where)} rows, lines {', '.join(map(str, where))}")
-for missing in sorted(named - set(rules)):
-    print(f"FAIL\t{name}: {missing} is named but is no rule of the page")
-print(f"NOTE\t{name}: {len(rules)} rule(s) and {len(conflicts)} conflict(s) read")
+    if prefix:
+        print(f"NOTE\t{name}: {sum(1 for rule in rules if rule.startswith(prefix + '-'))} rule(s) and {len(conflicts)} conflict(s) read")
+for key, where in sorted(rules.items()):
+    if len(where) > 1:
+        print(f"FAIL\t{key} is the id of {len(where)} rows: {', '.join(where)}")
+for missing in sorted(set(named) - set(rules)):
+    print(f"FAIL\t{', '.join(sorted(named[missing]))}: {missing} is named but is no rule of the standard")
 PYEOF
 )"; then
-        fail "the API standard: $page could not be read"
+        fail "$what: $* could not be read"
         return
     fi
     local line wrong=0
@@ -7494,13 +7514,29 @@ PYEOF
             NOTE$'\t'*) note "${line#NOTE$'\t'}" ;;
         esac
     done <<<"$said"
-    [ "$wrong" -eq 0 ] || action "give each rule the next free id, a BCP 14 level, its source and its checks (lint, diff, fuzz, system, review), as the page's \"How to read this standard\" says"
+    [ "$wrong" -eq 0 ] || action "give each rule of $what the next free id, a BCP 14 level, its source and its checks ($checks), as its \"How to read this standard\" says"
+}
+
+check_api_standard() {
+    ask_breakers check_api_standard || return
+    read_standard_rules "the API standard" lint,diff,fuzz,system,review \
+        docs/api/standard.md:API
+}
+
+# The database standards (Q-581, decision 0230): the design standard's DDS-
+# rules and the access standard's DAS- rules, which name each other's, and the
+# design review, which names both.
+check_database_standards() {
+    ask_breakers check_database_standards || return
+    read_standard_rules "the database standards" lint,catalogue,plan,test,system,review \
+        docs/database/design.md:DDS docs/database/access.md:DAS docs/database/review.md
 }
 
 stage_docs() {
     check_warnings_catalogue
     check_unique_ids
     check_api_standard
+    check_database_standards
 
     # §8: every module has a page of its own, docs/modules/<id>.md, with the
     # nine sections the index names, and the index links to it. Every YAML block
@@ -7560,6 +7596,29 @@ breaker_fuzz_lock_moved() {
 }
 breaker_api_standard_moved() {
     check_api_standard
+}
+breaker_database_standards_moved() {
+    check_database_standards
+}
+# The database standards are read as one: a rule one page names and no page
+# holds, and an id two pages give each a row.
+lay_database_standards() {
+    mkdir -p "$1/docs/database"
+    printf '| ID | Level | Rule | Source | Check |\n| --- | --- | --- | --- | --- |\n| DDS-001 | MUST | A rule. | A source | review |\n' \
+        >"$1/docs/database/design.md"
+    printf '| ID | Level | Rule | Source | Check |\n| --- | --- | --- | --- | --- |\n| DAS-001 | MUST | A rule, beside DDS-001. | A source | test |\n' \
+        >"$1/docs/database/access.md"
+    printf 'Holds DDS-001 and DAS-001.\n' >"$1/docs/database/review.md"
+}
+breaker_database_standards_unnamed() {
+    lay_database_standards "$1"
+    printf 'And DDS-999.\n' >>"$1/docs/database/access.md"
+    check_database_standards
+}
+breaker_database_standards_twice() {
+    lay_database_standards "$1"
+    printf '| DAS-001 | MUST | The same id again. | A source | test |\n' >>"$1/docs/database/access.md"
+    check_database_standards
 }
 breaker_manual_style_moved() {
     check_manual_style
