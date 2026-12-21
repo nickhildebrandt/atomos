@@ -368,6 +368,12 @@ fn a_desktop_session_carries_its_manual_and_opens_it_in_the_browser() {
     let at = workspace("built-desktop");
     let configuration = at.join("runner.atomos.yaml");
     in_its_project(&at, VM_CONFIGURATION);
+    // A project with a desktop chooses whom positions are looked up with
+    // (decision 0201): nobody, here.
+    let project = at.join(atomos_config::project::FILE);
+    let mut blocks = std::fs::read_to_string(&project).expect("the project");
+    blocks.push_str("location:\n  lookup: none\n");
+    std::fs::write(&project, blocks).expect("the project's choice");
     std::fs::write(
         &configuration,
         format!(

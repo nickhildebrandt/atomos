@@ -1,0 +1,49 @@
+[package]
+name = "atomos-location"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The location service of the atomos Desktop (decision 0201): where the machine is, for the applications a person granted it precisely or approximately, from the access points around, the site's position, the public address or the timezone -- a coarsened position for an approximate grant, and access points sent only for a precise one"
+
+[dependencies]
+# The machine's private randomness, which the offset is drawn from
+# (decision 0074).
+atomos-cryptography = { workspace = true }
+# A lookup over HTTPS, as every atomos program asks, on the machine's own
+# trust store (Q-237).
+atomos-https = { workspace = true }
+# A line for the journal, and an error said with every cause under it.
+atomos-journal = { workspace = true }
+# Who may call, judged by the peer's pidfd: a logged-in person's process in
+# a unit the settings name (rulebook R22.35, decision 0216).
+atomos-peer = { workspace = true }
+# The socket systemd hands it, and the wait in poll(2) (decision 0125).
+atomos-syscall = { workspace = true }
+# Its interface, org.atomos.Location, on atomos's own Varlink (one protocol
+# for the system layer, the owner, 2026-12-20).
+atomos-varlink = { workspace = true }
+# The line it says to `--version`, as every atomos program (decision 0068).
+atomos-version = { workspace = true }
+# A BSSID written as the lookup takes it.
+hex = { workspace = true }
+# A lookup's request and answer, and a Varlink message's parameters, are
+# JSON.
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+ureq = { workspace = true }
+
+[dev-dependencies]
+# What the program is linked against, and how long a test waits.
+atomos-testkit = { workspace = true }
+# Its readers and its decisions held to any input (§7); the afl targets
+# are fuzz/targets/read_location_*.rs.
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052): the socket a test's service binds, its settings and its offset.
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

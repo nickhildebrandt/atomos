@@ -361,6 +361,12 @@ fn project_file(name: &str, proprietary: bool) -> String {
          # the decoders Mesa carries: a weakening, proprietary-left-out.\n\
          proprietary: {proprietary}\n\
          \n\
+         # Whom a desktop's applications have the machine's position looked up\n\
+         # with, as a person grants it: beacondb, free and keyless; google, with\n\
+         # the project's key; none asks nobody. A project with a desktop chooses.\n\
+         # location:\n\
+         #   lookup: beacondb\n\
+         \n\
          # Every network, once: a machine says only that it is on one.\n\
          # networks:\n\
          #   - name: uplink\n\

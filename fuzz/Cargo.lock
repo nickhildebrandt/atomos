@@ -262,6 +262,7 @@ dependencies = [
  "atomos-init",
  "atomos-jinja",
  "atomos-journal",
+ "atomos-location",
  "atomos-modulekit",
  "atomos-modules",
  "atomos-mounts",
@@ -270,6 +271,7 @@ dependencies = [
  "atomos-network-plan",
  "atomos-node",
  "atomos-oci",
+ "atomos-peer",
  "atomos-pools",
  "atomos-pppoe",
  "atomos-qemu",
@@ -371,6 +373,23 @@ name = "atomos-journal"
 version = "0.1.0"
 dependencies = [
  "thiserror",
+]
+
+[[package]]
+name = "atomos-location"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-https",
+ "atomos-journal",
+ "atomos-peer",
+ "atomos-syscall",
+ "atomos-varlink",
+ "atomos-version",
+ "hex",
+ "serde_json",
+ "thiserror",
+ "ureq",
 ]
 
 [[package]]
@@ -478,6 +497,14 @@ dependencies = [
  "thiserror",
  "tracing",
  "ureq",
+]
+
+[[package]]
+name = "atomos-peer"
+version = "0.1.0"
+dependencies = [
+ "atomos-syscall",
+ "thiserror",
 ]
 
 [[package]]
@@ -679,6 +706,7 @@ name = "atomos-wake"
 version = "0.1.0"
 dependencies = [
  "atomos-journal",
+ "atomos-peer",
  "atomos-syscall",
  "atomos-version",
  "thiserror",

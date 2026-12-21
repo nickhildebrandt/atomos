@@ -280,6 +280,10 @@ Upstream has none. The port's:
 - **The automatic "current location" clock** (`geocoding.vala`, GeoClue,
   geocode-glib, the `geolocation` key): the owner's R1.4, no location
   service. With it go upstream issues #152, #248, #318, #408 and #467.
+  Since the owner's P-1 to P-4 (2026-12-20) atomos has a location service
+  of its own ([decision 0201](../../decisions/0201-the-location-service.md));
+  the clock comes back on the portal's Location with M12.67, never on
+  GeoClue.
 - **The GNOME Shell search provider** (`search-provider.vala`, the
   `.search-provider.ini`) and **`org.gnome.Shell.ClocksIntegration`**
   (`world-shell-world-clocks.vala`), with `app.add-location`: there is no

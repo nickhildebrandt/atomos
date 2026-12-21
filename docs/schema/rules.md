@@ -160,6 +160,8 @@ added there.
 | **A count** | a whole number: `disks: 2`, `concurrent: 8192` | a unit beside it |
 | **A size** | a whole number and a binary unit, `B`, `KiB`, `MiB`, `GiB`, `TiB`: `512MiB`, `8GiB` | `8G`, `8GB`, `8 GiB`, a fraction |
 | **A duration** | a whole number and one unit, `ms`, `s`, `min`, `h`, `d`: `30s`, `5min`, `90d` | `5m`, `1h30min`, a number alone |
+| **A distance** | a whole number and one unit, `m` or `km`: `100m`, `5km` | `100`, `0.1km`, `100 m`, a mile |
+| **A place on the Earth** | `latitude` and `longitude` in decimal degrees of WGS 84, north and east positive, and the `radius` the place is within, a distance: `latitude: 52.52`, `longitude: 13.405`, `radius: 100m` | degrees, minutes and seconds; a pair in a list |
 | **No limit**, where one may be lifted | `unlimited` | `0`, `-1`, `none` |
 | **A share** of a whole the field names | a whole number from 1 to 100 and `%`: `file_cache: 50%` | `0.5`, `50`, `50 %`, a fraction |
 | **A rate of packets, requests or acts** | a count, `/` and a unit of time, `s`, `min`, `h`, `d`: `100/s`, `1000/min`, `100/d` | `100/minute`, `100 per second` |
@@ -258,7 +260,7 @@ named for what a field does:
 | --- | --- | --- |
 | **identity** | -- | `name`: a pool's, a dataset's, a test's, a service's. Never absent: required |
 | **fact** | Fact | `disks`, `range`, `vlan`, `instances`, a bond's `mode`, an account's `service`, a machine's `address`, `site` and `way_out` |
-| **choice** | Choice | `target`, `keyboard`, `locale`, `sleep`, `journal.keep`, `file_cache`, `updates.reachable_from`, `vault.unlock`; the project's `sites`, `proprietary`, `time.servers`, `threats`, `backup.every` and `backup.keep` |
+| **choice** | Choice | `target`, `keyboard`, `locale`, `sleep`, `journal.keep`, `file_cache`, `updates.reachable_from`, `vault.unlock`; the project's `sites`, `proprietary`, `time.servers`, `threats`, `backup.every`, `backup.keep` and, with a desktop, `location.lookup` |
 | **standard** | Standard | `dnssec`, `isolation`, a pool's `encrypted`, a network's `connections`, the project's `brake` limits |
 | **consequence** | Consequence | a machine's `file` in the project's entry; the half of a field that does not apply (below) |
 | **opening** | Nothing | `reachable_from`, a service's `ports`, an account's `groups`, a kiosk's `allow` |

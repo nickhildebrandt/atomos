@@ -10,6 +10,7 @@ mod common;
 
 use atomos_config::error::Error;
 use atomos_config::expectations::{Breaker, Check, derive};
+use atomos_config::schema::location::Lookup;
 use atomos_config::threats::{Allowed, of};
 use atomos_feeds::feed::Feed;
 
@@ -946,13 +947,79 @@ fn every_host_atomos_reaches_is_never_refused() {
         found.iter().any(|(host, _)| host == "deb.debian.org"),
         "{found:?}"
     );
+    // A lookup's host is reached where the project chose it, and never
+    // refused there (`the_lookup_the_project_chose_is_never_refused_and_no_other`).
+    let looked_up = |host: &str| {
+        [Lookup::Beacondb, Lookup::Google, Lookup::None]
+            .iter()
+            .filter_map(|lookup| lookup.url())
+            .any(|url| url.split('/').nth(2) == Some(host))
+    };
+    assert!(looked_up("api.beacondb.net") && looked_up("www.googleapis.com"));
     let unpassed: Vec<&(String, String)> = found
         .iter()
-        .filter(|(host, _)| !reached_by_nobody(host) && !never_refused(host))
+        .filter(|(host, _)| !reached_by_nobody(host) && !never_refused(host) && !looked_up(host))
         .collect();
     assert!(unpassed.is_empty(), "reached and refusable: {unpassed:?}");
     assert!(reached_by_nobody("www.example.com"));
     assert!(reached_by_nobody("mirror"));
     assert!(reached_by_nobody("router.local"));
     assert!(!reached_by_nobody("deb.debian.org"));
+}
+
+#[test]
+fn the_lookup_the_project_chose_is_never_refused_and_no_other() {
+    // `gw` of a project whose desktop is another machine's, `desk`'s.
+    let gw_of = |location: &str| {
+        let project = format!(
+            "{}  - name: desk\n    instances: one\n",
+            club_project(&format!("{KEYED}{location}"))
+        );
+        let gw = "networks:\n  - network: lan\n    role: provider\n  - network: wan\n    role: \
+                  consumer\n    address: dhcp\nvault:\n  unlock: passphrase\ndns:\n  upstream: \
+                  [9.9.9.9, 149.112.112.112]\n";
+        // The desk opens its vault where its lookup takes the key from it.
+        let desk = format!(
+            "networks:\n  - network: lan\n    role: consumer\nusers:\n  - name: ada\n    \
+             service: false\n    shell: /bin/bash\ndesktop:\n  users: [ada]\n{}",
+            if location.contains("key:") {
+                "vault:\n  unlock: tpm\n"
+            } else {
+                ""
+            }
+        );
+        let mut every = atomos_config::recommended::every(&project, &[gw, &desk])
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        of(&every.swap_remove(0)).expect("protected").passed
+    };
+    let looked_up = |passed: &[atomos_config::threats::Passed]| -> Vec<(String, String)> {
+        passed
+            .iter()
+            .filter(|passed| {
+                ["api.beacondb.net", "www.googleapis.com"].contains(&passed.name.as_str())
+            })
+            .map(|passed| (passed.name.clone(), passed.why.clone()))
+            .collect()
+    };
+    let why = "where the project's desktops look their position up".to_owned();
+    assert_eq!(
+        looked_up(&gw_of("location:\n  lookup: beacondb\n")),
+        [("api.beacondb.net".to_owned(), why.clone())]
+    );
+    assert_eq!(
+        looked_up(&gw_of(
+            "location:\n  lookup: google\n  key: vault:google-geolocation\n"
+        )),
+        [("www.googleapis.com".to_owned(), why.clone())]
+    );
+    // Nobody asked: neither is passed.
+    assert_eq!(
+        looked_up(&gw_of("location:\n  lookup: none\n")),
+        Vec::<(String, String)>::new()
+    );
+    // No block, written as recommended: beaconDB's.
+    assert_eq!(
+        looked_up(&gw_of("")),
+        [("api.beacondb.net".to_owned(), why)]
+    );
 }

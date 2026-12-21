@@ -79,6 +79,7 @@ accident — which is how ports get left open.
 | `firewall` | map | `routes` saying what is permitted, from a network to a network. A machine a route crosses drops, logs and counts what Feodo Tracker and Spamhaus DROP list, both ways ([threats](../modules/threats.md), decision 0092). A free feed of addresses the project's `threats` leaves out is a build error until the project acknowledges `threat-feed-left-out` |
 | `ssh` | map | `reachable_from`, and `users` with a declared key source. Absent means SSH is off |
 | `wireguard` | map | **The project's**, on the network it joins: `port` (default 51820), and `peers` — `name`, `address`, `key` (the device's public key, or `generate`), `tunnel` (`split` by default, or `full`, which needs a way out). Its end is the network's provider ([WireGuard](#wireguard-joins-a-network-it-never-makes-one)) |
+| `location` | map | **The project's**, where a machine has a desktop, and there a choice: `lookup`, whom an application's position is looked up with -- `beacondb`, the recommendation, `google` with the project's `key`, or `none`. A site's `position` and its `rooms`' are the project's facts ([where a machine is](#where-a-machine-is)) |
 | `dyndns` | map | The instance's `domain` kept pointing at the public address: `dyndns2: <update URL>` or `rfc2136: <server>`, the kind as the field's name, `username` and `password` for dyndns2 or `key_name` and `key` for rfc2136 — the secrets as `vault:` references — and, behind somebody else's NAT, `address_from` and `every` ([DynDNS](#dyndns-keeps-the-domain-pointing-at-the-machine)) |
 | `vault` | map | `unlock`: how the vault opens at boot — `passphrase`, `tpm` (an installation's) or `hypervisor` (a virtual machine's). Required wherever something needs a vault -- a secret referenced, the host key of SSH beside a pool, an encrypted pool's key, the backup's keys, a WireGuard tunnel's end, a link, the internal CA's certificates, the receiver's key of a machine versions are pushed to -- and without a default: which way decides who can open the machine's secrets. Refused where nothing is kept in it ([how the vault opens](#how-the-vault-opens)) |
 | `services` | list | Programs run as services of the operator's own (M3.22): each a `name`, the `package` that brings the program (optional), its `command`, the `ports` it answers on with the networks that reach them, `reachable_from`, the `countries` the internet reaches it from where it names a network the internet reaches into, and the paths it `reads`. Its unit is atomos's, under the baseline ([services](#a-program-runs-as-a-service-of-its-own)) |
@@ -290,6 +291,70 @@ because which display server a machine runs, X or Wayland, is not this block's
 decision (§12c). Nothing it installs pulls in the X server, and an oracle checks
 that against Debian's own dependency graph
 ([decision 0015](../decisions/0015-coarse-driver-categories.md)).
+
+## Where a machine is
+
+```yaml
+# atomos.project.yaml
+sites:
+  - name: berlin
+    timezone: Europe/Berlin
+    position: { latitude: 52.52, longitude: 13.405, radius: 200m }
+    rooms:
+      - name: server-room
+        position: { latitude: 52.5201, longitude: 13.4049, radius: 10m }
+      - name: office
+location:
+  lookup: beacondb  # free, no key; google with the project's key; none asks nobody
+machines:
+  - name: desk
+    room: office
+```
+
+A desktop's applications ask where the machine is -- a map, the weather, a
+clock's sunrise -- through the portal, as a person grants each of them, and
+`atomos-location` answers ([decision 0201](../decisions/0201-the-location-service.md)).
+What it knows, in the order it is asked:
+
+- **The access points around the machine, looked up**, for an application
+  a person granted the precise position, where the project chose a service
+  -- first, as a laptop is not always at its site. Filtered: a hidden
+  network, a mobile hotspot and every name with `_nomap` or `_optout` in it
+  never leave the machine, and the rest only while that application's
+  session runs. Never for an approximate grant, which is never given what
+  they found either, and nothing is ever contributed to the service.
+- **The machine's room's position, else its site's**: a fact the project
+  writes once, for every machine standing there, and the first answer for
+  an approximate grant. A room without a position stands at its site's.
+  `radius` is how far the true place may be from it, a distance: `10m` for
+  a room, a few hundred metres for a campus. A portable machine that has
+  left its site is still placed there, until a precise grant's access
+  points say otherwise.
+- **The site's timezone**, as tzdata places it: a country's worth, and
+  nothing leaves the machine for it.
+- **The public address, looked up**, for a machine the project places
+  nowhere, where it chose a service: a city's worth.
+
+A lookup's answer holds until the access points around the machine move, or
+an hour at most, counting the hours the machine sleeps: the same
+neighbourhood is not told the service again while it is the same, and never
+twice within a minute. A lookup that failed is asked again after a minute,
+and twice as long after each failure in a row. An application granted the
+approximate position is given it coarsened, without its source or its age. On a gateway, the resolver
+lets the chosen service's host through whatever a threat feed lists, and
+no other service's.
+
+`location.lookup` is a choice wherever a machine of the project has a
+desktop, and refused where none has: `beacondb`, a free service that needs no
+key, is recommended; `google` needs the project's `key` from the vault, and
+warns [`location-on-google-maps-only`](../warnings/location-on-google-maps-only.md),
+as Google's terms allow the positions it finds to be shown on its own maps
+alone; `none` asks nobody, so a machine knows no more than its room, site
+and timezone. An approximate grant is given a position coarsened to a 2 km
+grid with an offset of the machine's own that moves slowly
+([measurement 0147](../measurements/0147-the-coarsened-position-under-averaging.md)),
+never closer. No position of a machine goes anywhere central: a site's and
+a room's are the project's data, and a dashboard may show them.
 
 ## What is not free: one consent
 
