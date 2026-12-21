@@ -22,7 +22,7 @@ use atomos_dbus::connection::{BUS, BUS_PATH, Connection};
 use atomos_dbus::message::Message;
 use atomos_testkit::timeout::Timeout;
 
-use common::logind::{Bus, FakeLogind, Flooder, Keeping, Misanswer, NULL, SESSION, Say};
+use common::logind::{Bus, FakeLogind, Flooder, Keeping, MANAGER, Misanswer, NULL, SESSION, Say};
 
 /// How long a signal is waited for.
 const ANSWER: Duration = Timeout::Answer.duration();
@@ -282,7 +282,7 @@ fn the_session_coming_to_the_front_and_leaving_it_is_read() {
     fake.say(Say::OtherProperty);
     fake.say(Say::PropertiesMalformed);
     fake.say(Say::ResumeMalformed);
-    fake.say(Say::Lock);
+    fake.say(Say::Unread);
     fake.say(Say::Call);
     // The last of them, to know every one before it came.
     fake.say(Say::Pause("gone"));
@@ -304,6 +304,37 @@ fn the_session_coming_to_the_front_and_leaving_it_is_read() {
     assert!(logind.is_active());
 }
 
+/// The bus's own method `member`, called by `connection`.
+fn of_the_bus(connection: &mut Connection, member: &str) -> Message {
+    let call = Message::method_call(BUS_PATH, member)
+        .and_then(|call| call.with_interface(BUS))
+        .and_then(|call| call.with_destination(BUS))
+        .expect("a call");
+    connection.call(&call, ANSWER).expect("the bus's answer")
+}
+
+/// The unique names of every connection on the bus, the compositor's
+/// among them: where a forgery is sent by name, past every match rule.
+fn unique_names(connection: &mut Connection) -> Vec<String> {
+    of_the_bus(connection, "ListNames")
+        .body()
+        .expect("its body")[0]
+        .array()
+        .expect("an array")
+        .items()
+        .iter()
+        .filter_map(|name| name.string().filter(|name| name.starts_with(':')))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// A round trip to the bus: it has routed all `connection` sent before
+/// logind's next signal, so a forgery taken would be read first -- the bus
+/// keeps the order of each sender's messages, not across senders.
+fn routed(connection: &mut Connection) {
+    of_the_bus(connection, "GetId");
+}
+
 #[test]
 fn a_signal_from_anybody_but_logind_is_not_taken() {
     let bus = Bus::start("compositor-logind");
@@ -320,22 +351,11 @@ fn a_signal_from_anybody_but_logind_is_not_taken() {
     impostor.send(&pause(), ANSWER).expect("sent to all");
     // Sent to every connection by name, the compositor's among them, past
     // every match rule.
-    let listed = Message::method_call(BUS_PATH, "ListNames")
-        .and_then(|call| call.with_interface(BUS))
-        .and_then(|call| call.with_destination(BUS))
-        .expect("a call");
-    let names = impostor.call(&listed, ANSWER).expect("the names");
-    let names: Vec<String> = names.body().expect("its body")[0]
-        .array()
-        .expect("an array")
-        .items()
-        .iter()
-        .filter_map(|name| name.string().map(str::to_owned))
-        .collect();
-    for name in names.iter().filter(|name| name.starts_with(':')) {
-        let addressed = pause().with_destination(name).expect("addressed");
+    for name in unique_names(&mut impostor) {
+        let addressed = pause().with_destination(&name).expect("addressed");
         impostor.send(&addressed, ANSWER).expect("sent by name");
     }
+    routed(&mut impostor);
     // logind's own, last.
     fake.say(Say::Pause("pause"));
     let read = changes(&mut logind, 1);
@@ -533,4 +553,166 @@ fn a_bus_gone_is_said_when_the_changes_are_read() {
     bus.stop();
     let refused = logind.changes().expect_err("the bus gone");
     assert!(matches!(refused, Error::Read(_)), "{refused:?}");
+}
+
+#[test]
+fn a_lock_an_unlock_and_sleep_are_read_from_logind_alone() {
+    let bus = Bus::start("compositor-logind");
+    let fake = FakeLogind::start(&bus, Keeping::default());
+    let mut logind = session(&bus);
+    fake.say(Say::Lock);
+    fake.say(Say::Sleep(true));
+    fake.say(Say::SleepMalformed);
+    fake.say(Say::ManagerOther);
+    fake.say(Say::SleepOnTheSession);
+    fake.say(Say::Sleep(false));
+    fake.say(Say::Unlock);
+    let read = changes(&mut logind, 4);
+    assert!(
+        matches!(
+            &read[..],
+            [
+                Change::Lock,
+                Change::Sleep(true),
+                Change::Sleep(false),
+                Change::Unlock
+            ]
+        ),
+        "{read:?}"
+    );
+    // The same signals from anybody else are no lock and no sleep.
+    let mut impostor = Connection::open(bus.address(), ANSWER).expect("another connection");
+    for name in unique_names(&mut impostor) {
+        let forgeries = [
+            Message::signal(MANAGER, "org.freedesktop.login1.Manager", "PrepareForSleep")
+                .and_then(|sleep| sleep.with_body(vec![true.into()])),
+            Message::signal(SESSION, "org.freedesktop.login1.Session", "Lock"),
+            Message::signal(SESSION, "org.freedesktop.login1.Session", "Unlock"),
+        ];
+        for forgery in forgeries {
+            let addressed = forgery
+                .and_then(|forgery| forgery.with_destination(&name))
+                .expect("a signal by name");
+            impostor.send(&addressed, ANSWER).expect("sent by name");
+        }
+    }
+    routed(&mut impostor);
+    fake.say(Say::Pause("gone"));
+    let read = changes(&mut logind, 1);
+    assert!(
+        matches!(
+            &read[..],
+            [Change::Paused {
+                kind: Pausing::Gone,
+                ..
+            }]
+        ),
+        "only logind's: {read:?}"
+    );
+}
+
+#[test]
+fn an_inhibitor_of_sleep_is_a_descriptor_held_until_it_is_closed() {
+    let bus = Bus::start("compositor-logind");
+    let fake = FakeLogind::start(&bus, Keeping::default());
+    let mut logind = session(&bus);
+    let inhibitor = logind.inhibit_sleep().expect("an inhibitor");
+    assert_eq!(
+        fake.calls().last().map(String::as_str),
+        Some("Inhibit sleep atomos Desktop The screen is locked before the machine sleeps delay")
+    );
+    assert_eq!(fake.inhibitors(), (1, 1));
+    drop(inhibitor);
+    // Closed once every copy is: the compositor's, and those the bus and
+    // the test's logind let go of on threads and in processes of their
+    // own, a moment after the answer came.
+    let started = Instant::now();
+    while fake.inhibitors() != (1, 0) {
+        assert!(
+            started.elapsed() < ANSWER,
+            "still held: {:?}",
+            fake.inhibitors()
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    drop(logind);
+    drop(fake);
+    let refusing = FakeLogind::start(
+        &bus,
+        Keeping {
+            refused: &["Inhibit"],
+            ..Keeping::default()
+        },
+    );
+    let refused = session(&bus).inhibit_sleep().expect_err("refused");
+    assert!(matches!(refused, Error::Refused { .. }), "{refused:?}");
+    assert_eq!(
+        atomos_error::said(&refused),
+        "logind did not let the compositor delay sleep: the call was refused as \
+         org.freedesktop.DBus.Error.AccessDenied: Permission denied"
+    );
+    drop(refusing);
+    // An answer without its descriptor holds nothing.
+    let _fake = FakeLogind::start(
+        &bus,
+        Keeping {
+            misanswers: Some(("Inhibit", Misanswer::Empty)),
+            ..Keeping::default()
+        },
+    );
+    let misanswered = session(&bus).inhibit_sleep().expect_err("no descriptor");
+    assert_eq!(
+        atomos_error::said(&misanswered),
+        "logind did not let the compositor delay sleep: the answer to Inhibit is not of its \
+         method's shape"
+    );
+}
+
+#[test]
+fn an_inhibitor_refused_as_a_sleep_runs_says_the_sleep() {
+    let bus = Bus::start("compositor-logind");
+    let _fake = FakeLogind::start(
+        &bus,
+        Keeping {
+            sleeping: true,
+            ..Keeping::default()
+        },
+    );
+    let refused = session(&bus).inhibit_sleep().expect_err("refused");
+    assert!(matches!(refused, Error::SleepUnderway(_)), "{refused:?}");
+    assert_eq!(
+        atomos_error::said(&refused),
+        "logind did not let the compositor delay sleep: the sleep runs already: the call was \
+         refused as org.freedesktop.login1.OperationInProgress: The operation inhibition has \
+         been requested for is already running"
+    );
+}
+
+#[test]
+fn whether_the_session_is_locked_is_told_to_logind() {
+    let bus = Bus::start("compositor-logind");
+    let fake = FakeLogind::start(&bus, Keeping::default());
+    let mut logind = session(&bus);
+    logind.set_locked_hint(true).expect("told");
+    logind.set_locked_hint(false).expect("told");
+    let calls = fake.calls();
+    assert_eq!(
+        calls[calls.len() - 2..],
+        ["SetLockedHint 1".to_owned(), "SetLockedHint 0".to_owned()]
+    );
+    drop(logind);
+    drop(fake);
+    let _fake = FakeLogind::start(
+        &bus,
+        Keeping {
+            refused: &["SetLockedHint"],
+            ..Keeping::default()
+        },
+    );
+    let refused = session(&bus).set_locked_hint(true).expect_err("refused");
+    assert_eq!(
+        atomos_error::said(&refused),
+        "logind did not take whether the session is locked: the call was refused as \
+         org.freedesktop.DBus.Error.AccessDenied: Permission denied"
+    );
 }

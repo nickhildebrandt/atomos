@@ -622,8 +622,16 @@ impl<S: Screen> Session<S> {
                     Change::Lost => return Err(logind::Error::Lost.into()),
                     // As the session is already; taken already, or gone:
                     // what follows is the session's leaving the front, or
-                    // libinput's own removal of a device.
-                    Change::Active(_) | Change::Paused { .. } | Change::Resumed { .. } => {}
+                    // libinput's own removal of a device. A lock, an
+                    // unlock and a sleep are read and dropped until the
+                    // lock screen's session part (roadmap M22.109) acts on
+                    // them.
+                    Change::Active(_)
+                    | Change::Paused { .. }
+                    | Change::Resumed { .. }
+                    | Change::Lock
+                    | Change::Unlock
+                    | Change::Sleep(_) => {}
                 }
             }
         }
