@@ -340,6 +340,32 @@ msgstr "_Ingoa"
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
+msgid "No Bluetooth Found"
+msgstr "Kāore he Bluetooth i Kitea"
+
+msgid "Plug in a dongle to use Bluetooth"
+msgstr "Monoa mai he pūāpiti hei whakamahi i te Bluetooth"
+
+msgid "Bluetooth Turned Off"
+msgstr "Kua Weto te Bluetooth"
+
+msgid "Turn on to connect devices"
+msgstr ""
+
+msgid "Devices"
+msgstr "Ngā pūrere"
+
+msgid "Searching for devices…"
+msgstr ""
+
+msgctxt "Bluetooth device"
+msgid "Disconnected"
+msgstr ""
+
+msgctxt "Bluetooth device"
+msgid "Not Set Up"
+msgstr ""
+
 msgid "This setting is not available yet."
 msgstr ""
 

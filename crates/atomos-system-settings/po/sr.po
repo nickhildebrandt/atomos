@@ -341,6 +341,32 @@ msgstr "_Назив"
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
+msgid "No Bluetooth Found"
+msgstr "Није пронађен блутут"
+
+msgid "Plug in a dongle to use Bluetooth"
+msgstr "Убаците УСБ блутут уређај за коришћење блутута"
+
+msgid "Bluetooth Turned Off"
+msgstr "Блутут је угашен"
+
+msgid "Turn on to connect devices"
+msgstr ""
+
+msgid "Devices"
+msgstr "Уређаји"
+
+msgid "Searching for devices…"
+msgstr ""
+
+msgctxt "Bluetooth device"
+msgid "Disconnected"
+msgstr ""
+
+msgctxt "Bluetooth device"
+msgid "Not Set Up"
+msgstr ""
+
 msgid "This setting is not available yet."
 msgstr ""
 

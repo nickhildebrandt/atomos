@@ -350,6 +350,32 @@ msgstr "Ai_nm"
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
+msgid "No Bluetooth Found"
+msgstr "Cha deach Bluetooth a lorg"
+
+msgid "Plug in a dongle to use Bluetooth"
+msgstr ""
+
+msgid "Bluetooth Turned Off"
+msgstr "Tha Bluetooth dheth"
+
+msgid "Turn on to connect devices"
+msgstr ""
+
+msgid "Devices"
+msgstr "Innleadan"
+
+msgid "Searching for devices…"
+msgstr ""
+
+msgctxt "Bluetooth device"
+msgid "Disconnected"
+msgstr ""
+
+msgctxt "Bluetooth device"
+msgid "Not Set Up"
+msgstr ""
+
 msgid "This setting is not available yet."
 msgstr ""
 

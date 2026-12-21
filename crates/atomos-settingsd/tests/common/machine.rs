@@ -62,7 +62,18 @@ pub(crate) struct Setup {
     /// How long systemd waits to hear the daemon is alive, where it
     /// watches.
     pub(crate) watchdog: Option<Duration>,
+    /// Whether Bluetooth is served, at [`BLUETOOTH`] in the machine's
+    /// directory, its callers' control groups read under [`PROCESSES`]
+    /// there.
+    pub(crate) bluetooth: bool,
 }
+
+/// Where Bluetooth is served, in the machine's directory.
+pub(crate) const BLUETOOTH: &str = "runtime/atomos-settingsd/org.atomos.Bluetooth";
+
+/// Where the callers' control groups are read, in the machine's
+/// directory: `/proc`'s place.
+pub(crate) const PROCESSES: &str = "processes";
 
 impl Setup {
     /// A laptop's: one firmware backlight of 1000 levels at 505, half way
@@ -83,6 +94,7 @@ impl Setup {
             session_reachable: true,
             compositor_gone: false,
             watchdog: None,
+            bluetooth: false,
         }
     }
 }
@@ -174,6 +186,10 @@ impl Machine {
             power: power_place,
             backlights,
             compositor: Some(stream),
+            bluetooth: setup.bluetooth.then(|| atomos_settingsd::bluetooth::Place {
+                socket: directory.path().join(BLUETOOTH),
+                processes: directory.path().join(PROCESSES),
+            }),
             uid: UID,
         };
         let journal = Journal::default();

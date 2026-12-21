@@ -7,6 +7,7 @@
 //! | --- | --- | --- |
 //! | Power | `atomos-power` | `org.atomos.Power.Subscribe`, `SetProfile` (Varlink) |
 //! | Network | the atomos Network Manager | `org.atomos.NetworkManager.Subscribe` of networks and links (Varlink) |
+//! | Bluetooth | the settings daemon | `org.atomos.Bluetooth.Watch`, a search (`Discover`) while the page is open, `SetPowered`, `Pair`, `Connect`, `Disconnect` (Varlink, decision 0226) |
 //! | Sound | PipeWire's `PulseAudio` server | the `PulseAudio` native protocol on `pulse/native` in the person's runtime directory (decision 0241) |
 //! | Date & Time | the time service, as timedated reports the kernel's word; the machine's time zone; the desktop's settings | `org.freedesktop.timedate1`'s `NTPSynchronized` (D-Bus), asked each minute; the C library's and GLib's local zone, `/etc/localtime` (Q-043); `org.gnome.desktop.interface`'s `clock-format` |
 //! | Users | accountsservice | `org.freedesktop.Accounts.FindUserByName`, the person's `org.freedesktop.Accounts.User` (D-Bus) |
@@ -38,6 +39,7 @@ use atomos_journal::Priority;
 use atomos_pulseaudio::{self as pulse, Direction, Request};
 use atomos_syscall::fs::{self, FileType, Mode, OFlags};
 use atomos_syscall_process::Errno;
+use atomos_system_settings_model::bluetooth;
 use atomos_system_settings_model::datetime::{self, ClockFormat, Synchronisation};
 use atomos_system_settings_model::keyboard::{self, Registry};
 use atomos_system_settings_model::network::{self, Applied, Networks};
@@ -100,6 +102,9 @@ pub enum Error {
     /// The Network Manager's answer could not be read.
     #[error("the network manager's answer could not be read")]
     Network(#[from] network::Error),
+    /// The Bluetooth service's answer could not be read.
+    #[error("the Bluetooth service's answer could not be read")]
+    Bluetooth(#[from] bluetooth::Error),
     /// A file could not be opened, or asked what it is.
     #[error("the file could not be opened")]
     Opened(#[source] Errno),
@@ -135,6 +140,7 @@ impl Error {
             Self::Bus(error) => refused(error),
             Self::Power(_)
             | Self::Network(_)
+            | Self::Bluetooth(_)
             | Self::Opened(_)
             | Self::File(_)
             | Self::TooLong(_)
@@ -159,13 +165,14 @@ pub fn fed(window: &Window, page: &Page, panel: Panel) {
             &sources,
         )),
         Panel::Network => page.feed(network_fed(page.clone(), &sources)),
+        Panel::Bluetooth => bluetooth_fed(window, page, &sources),
         Panel::DateTime => datetime_fed(page, &window.interface(), &sources),
         Panel::Keyboard => page.feed(keyboard_fed(page.clone(), sources)),
         Panel::Sound => page.feed(sound_fed(window.clone(), page.clone(), sources)),
         Panel::Users => page.feed(users_fed(page.clone(), sources)),
         Panel::System => page.show(system::view()),
         Panel::About => page.show(system::about(&(sources.release)())),
-        Panel::Wifi | Panel::Bluetooth | Panel::Displays => {
+        Panel::Wifi | Panel::Displays => {
             page.show(waiting::view(panel).unwrap_or_default());
         }
     }
@@ -294,6 +301,148 @@ fn network_fed(page: Page, sources: &Sources) -> impl Future<Output = ()> + use<
             }
         },
     )
+}
+
+/// The Bluetooth page fed by the settings daemon's state of Bluetooth,
+/// followed again as it comes back; a search held open on the page's
+/// adapter for as long as the page lives -- the daemon ends it as the page
+/// hangs up --; and the page's actions ([`bluetooth::actions`]), each a
+/// call of the daemon's, a refusal said.
+fn bluetooth_fed(window: &Window, page: &Page, sources: &Sources) {
+    let held: Rc<RefCell<Option<bluetooth::State>>> = Rc::default();
+    page.insert_action_group(
+        bluetooth::actions::GROUP,
+        Some(&bluetooth_actions(window, page, sources, &held)),
+    );
+    let call = Call {
+        method: String::from("org.atomos.Bluetooth.Watch"),
+        more: true,
+        ..Call::default()
+    };
+    let searched = Rc::new(Cell::new(false));
+    let following = page.clone();
+    let socket = sources.bluetooth.clone();
+    let answer = sources.answer;
+    page.feed(varlink::follow(
+        sources.bluetooth.clone(),
+        call,
+        sources.answer,
+        move |reply| {
+            let state = reply
+                .map_err(Error::from)
+                .and_then(|reply| bluetooth::read(&parameters(&reply)).map_err(Error::from));
+            match state {
+                Ok(state) => {
+                    if let Some(adapter) = state.adapter().filter(|_| !searched.replace(true)) {
+                        following.feed(searched_on(&socket, &adapter.object, answer));
+                    }
+                    following.show(bluetooth::view(&state));
+                    held.replace(Some(state));
+                }
+                Err(error) => {
+                    held.replace(None);
+                    gone(&following, Panel::Bluetooth, &error);
+                }
+            }
+            Flow::Continue
+        },
+    ));
+}
+
+/// A search on `adapter`, held open on the socket at `socket` until the
+/// page that feeds it goes: the daemon searches while the adapter is on.
+fn searched_on(
+    socket: &Path,
+    adapter: &str,
+    answer: std::time::Duration,
+) -> impl Future<Output = ()> + use<> {
+    let mut parameters = serde_json::Map::new();
+    parameters.insert(
+        String::from("adapter"),
+        serde_json::Value::String(adapter.to_owned()),
+    );
+    let call = Call {
+        method: String::from("org.atomos.Bluetooth.Discover"),
+        parameters,
+        more: true,
+        ..Call::default()
+    };
+    varlink::follow(socket.to_path_buf(), call, answer, |_| Flow::Continue)
+}
+
+/// The Bluetooth page's actions: the switch of an adapter `held` names,
+/// and a device's, which asks what its row offers of the device `held`
+/// names -- one gone since its row was drawn asks nothing. A refusal is
+/// said, and `page` shows what it shows again, so that a switch the daemon
+/// did not take stands where the daemon has it.
+fn bluetooth_actions(
+    window: &Window,
+    page: &Page,
+    sources: &Sources,
+    held: &Rc<RefCell<Option<bluetooth::State>>>,
+) -> gio::SimpleActionGroup {
+    let group = gio::SimpleActionGroup::new();
+    let asked = glib::clone!(
+        #[weak]
+        window,
+        #[weak]
+        page,
+        move |socket: std::path::PathBuf,
+              method: &'static str,
+              parameters: serde_json::Map<String, serde_json::Value>,
+              answer| {
+            glib::spawn_future_local(async move {
+                if let Err(error) = varlink::call(&socket, method, parameters, answer).await {
+                    window.refused(&Error::Varlink(error));
+                    page.show(page.view());
+                }
+            });
+        }
+    );
+    let powered = gio::SimpleAction::new(
+        "powered",
+        Some(glib::VariantTy::new("(sb)").unwrap_or(glib::VariantTy::VARIANT)),
+    );
+    let (socket, answer, switched) = (sources.bluetooth.clone(), sources.answer, Rc::clone(held));
+    let ask = asked.clone();
+    powered.connect_activate(move |_, target| {
+        let held_adapter = target
+            .and_then(glib::Variant::get::<(String, bool)>)
+            .filter(|(adapter, _)| {
+                switched
+                    .borrow()
+                    .as_ref()
+                    .is_some_and(|state| state.adapter_at(adapter).is_some())
+            });
+        if let Some((adapter, on)) = held_adapter {
+            let mut parameters = serde_json::Map::new();
+            parameters.insert(String::from("adapter"), adapter.into());
+            parameters.insert(String::from("powered"), on.into());
+            ask(
+                socket.clone(),
+                "org.atomos.Bluetooth.SetPowered",
+                parameters,
+                answer,
+            );
+        }
+    });
+    group.add_action(&powered);
+    let device = gio::SimpleAction::new("device", Some(glib::VariantTy::STRING));
+    let (socket, held) = (sources.bluetooth.clone(), Rc::clone(held));
+    device.connect_activate(move |_, target| {
+        let object = target.and_then(glib::Variant::str).unwrap_or_default();
+        let offered = held
+            .borrow()
+            .as_ref()
+            .and_then(|state| bluetooth::ask(state, object));
+        if let Some(offered) = offered {
+            let mut parameters = serde_json::Map::new();
+            parameters.insert(String::from("device"), object.into());
+            asked(socket.clone(), offered.method(), parameters, answer);
+        }
+    });
+    group.add_action(&device);
+    group
 }
 
 /// The Date & Time page fed by the clock's synchronisation as timedated

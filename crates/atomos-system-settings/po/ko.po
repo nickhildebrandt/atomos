@@ -340,6 +340,32 @@ msgstr "이름(_N)"
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
+msgid "No Bluetooth Found"
+msgstr "블루투스 없음"
+
+msgid "Plug in a dongle to use Bluetooth"
+msgstr "블루투스를 사용하려면 동글을 연결하십시오"
+
+msgid "Bluetooth Turned Off"
+msgstr "블루투스 꺼짐"
+
+msgid "Turn on to connect devices"
+msgstr ""
+
+msgid "Devices"
+msgstr "장치"
+
+msgid "Searching for devices…"
+msgstr ""
+
+msgctxt "Bluetooth device"
+msgid "Disconnected"
+msgstr ""
+
+msgctxt "Bluetooth device"
+msgid "Not Set Up"
+msgstr ""
+
 msgid "This setting is not available yet."
 msgstr ""
 

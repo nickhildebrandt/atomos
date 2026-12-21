@@ -337,6 +337,32 @@ msgstr "_Ахьӡ"
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
+msgid "No Bluetooth Found"
+msgstr "Арнаалагақәа Bluetooth ԥшаам"
+
+msgid "Plug in a dongle to use Bluetooth"
+msgstr ""
+
+msgid "Bluetooth Turned Off"
+msgstr "Арнаалага Bluetooth аҿыхуп"
+
+msgid "Turn on to connect devices"
+msgstr ""
+
+msgid "Devices"
+msgstr ""
+
+msgid "Searching for devices…"
+msgstr ""
+
+msgctxt "Bluetooth device"
+msgid "Disconnected"
+msgstr ""
+
+msgctxt "Bluetooth device"
+msgid "Not Set Up"
+msgstr ""
+
 msgid "This setting is not available yet."
 msgstr ""
 

@@ -339,6 +339,32 @@ msgstr "名前(_N)"
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
+msgid "No Bluetooth Found"
+msgstr "Bluetooth が見つかりませんでした"
+
+msgid "Plug in a dongle to use Bluetooth"
+msgstr "Bluetooth を使用するにはドングルを接続してください"
+
+msgid "Bluetooth Turned Off"
+msgstr "Bluetooth がオフになっています"
+
+msgid "Turn on to connect devices"
+msgstr ""
+
+msgid "Devices"
+msgstr "デバイス"
+
+msgid "Searching for devices…"
+msgstr ""
+
+msgctxt "Bluetooth device"
+msgid "Disconnected"
+msgstr ""
+
+msgctxt "Bluetooth device"
+msgid "Not Set Up"
+msgstr ""
+
 msgid "This setting is not available yet."
 msgstr ""
 

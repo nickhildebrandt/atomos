@@ -340,6 +340,32 @@ msgstr "名称(_N)"
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
+msgid "No Bluetooth Found"
+msgstr "未找到蓝牙"
+
+msgid "Plug in a dongle to use Bluetooth"
+msgstr "插入蓝牙适配器以使用蓝牙"
+
+msgid "Bluetooth Turned Off"
+msgstr "蓝牙已关闭"
+
+msgid "Turn on to connect devices"
+msgstr ""
+
+msgid "Devices"
+msgstr "设备"
+
+msgid "Searching for devices…"
+msgstr ""
+
+msgctxt "Bluetooth device"
+msgid "Disconnected"
+msgstr ""
+
+msgctxt "Bluetooth device"
+msgid "Not Set Up"
+msgstr ""
+
 msgid "This setting is not available yet."
 msgstr ""
 

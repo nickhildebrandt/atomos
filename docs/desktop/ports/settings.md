@@ -59,6 +59,7 @@ every reader a `read` with a fuzz target):
 | `panels/keyboard/` through libgnome-desktop's `gnome-xkb-info.c` | the layouts' names in the person's language | `keyboard::DOMAIN`, `keyboard::view` | second slice; xkeyboard-config's catalogues |
 | `panels/sound/cc-sound-panel.c`, `cc-device-combo-row.c`, `cc-volume-slider.c` | the Sound page: output and input, each its device and volume | `sound` | second slice |
 | `panels/system/users/cc-user-page.c` | the person's name and picture | `users` | second slice; read only, the person's own account |
+| `panels/bluetooth/cc-bluetooth-panel.c` with gnome-bluetooth's `bluetooth-settings-widget.c` | the radio's switch, the devices and their state, the search while the page is open | `bluetooth` | third slice (roadmap M22.106, decision 0226 as amended 2026-12-23): the settings daemon's `org.atomos.Bluetooth` in place of gnome-bluetooth's client of BlueZ; a device's row pairs, connects or disconnects; no pairing question here -- the protected dialog takes them |
 | -- | a page that waits, a service that does not answer | `waiting` | new in the port |
 | -- | what a page shows: groups, rows and their kinds | `view`, `text` | new in the port (decision 0217, point 3) |
 

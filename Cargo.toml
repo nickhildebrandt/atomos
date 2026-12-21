@@ -170,6 +170,7 @@ members = [
     "crates/atomos-jsonpath",
     "crates/atomos-openssl",
     "crates/atomos-realtime",
+    "crates/atomos-bluetooth",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built plain by the replay
@@ -412,6 +413,7 @@ atomos-archive-manager-model = { path = "crates/atomos-archive-manager-model", v
 atomos-archive-reader = { path = "crates/atomos-archive-reader", version = "0.1.0" }
 atomos-console-host = { path = "crates/atomos-console-host", version = "0.1.0" }
 atomos-console-model = { path = "crates/atomos-console-model", version = "0.1.0" }
+atomos-bluetooth = { path = "crates/atomos-bluetooth", version = "0.1.0" }
 atomos-dbus = { path = "crates/atomos-dbus", version = "0.1.0" }
 atomos-desktop-kit = { path = "crates/atomos-desktop-kit", version = "0.1.0" }
 atomos-desktop-testkit = { path = "crates/atomos-desktop-testkit", version = "0.1.0" }

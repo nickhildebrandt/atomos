@@ -1,0 +1,143 @@
+# Bluetooth as Settings and the shell's quick settings ask for it (decision
+# 0226): what BlueZ holds, the question the person is asked while a device
+# pairs, and what the person does. The settings daemon serves it, on a
+# socket in the person's runtime directory that only the person's own
+# processes reach; BlueZ's client and its one pairing agent live there, and
+# nowhere else in the session. MakeVisible, Pair and Answer are Settings'
+# alone, and any other caller is refused them (PermissionDenied); an app
+# other than Settings is not served at all until the person can allow it
+# (decision 0274); while the session is locked, nothing that could bond a
+# device is done (Locked).
+interface org.atomos.Bluetooth
+
+# A Bluetooth controller of the machine.
+type Adapter (
+  object: string,
+  address: string,
+  name: string,
+  powered: bool,
+  visible: bool,
+  discovering: bool
+)
+
+# A device worth the person's attention: one paired, or one that gave a
+# name while the machine searched. Its label is what the person is shown:
+# never a character that could make it read as another's.
+type Device (
+  object: string,
+  adapter: string,
+  address: string,
+  label: string,
+  icon: ?string,
+  paired: bool,
+  trusted: bool,
+  blocked: bool,
+  connected: bool,
+  signal: ?int,
+  battery: ?int
+)
+
+# What the person is asked while a device pairs: whether both sides show
+# the same six digits (compare), the six digits the device shows typed here
+# (enter), or whether a device that asked to pair with nothing compared may
+# (allow). Its id is new for every question, and an answer names it.
+type Question (
+  id: int,
+  device: string,
+  label: string,
+  kind: (compare, enter, allow),
+  passkey: ?int
+)
+
+# The six digits to type on the device's keyboard, and how many it says
+# were typed.
+type Notice (
+  device: string,
+  label: string,
+  passkey: int,
+  entered: int
+)
+
+# How something the person asked for, or a device asked, ended: paired,
+# connected, or not and why; a device that paired by itself with nothing
+# asked, and so was taken away again (unbidden); BlueZ gone from the bus.
+type Outcome (
+  device: ?string,
+  kind: (paired, notPaired, connected, notConnected, unbidden, gone),
+  failure: ?(declined, authentication, timedOut, unreachable, already, cancelled, gone, other),
+  said: ?string
+)
+
+# What BlueZ holds, and what the person is asked or shown. With `more`, the
+# same again whenever any of it changes, with how a pairing or connection
+# ended where one did. A watcher that falls behind is told Behind, and
+# watches again.
+method Watch() -> (
+  present: bool,
+  adapters: []Adapter,
+  devices: []Device,
+  question: ?Question,
+  notice: ?Notice,
+  outcome: ?Outcome
+)
+
+# The adapter's radio switched on or off.
+method SetPowered(adapter: string, powered: bool) -> ()
+
+# The machine made visible to devices around it for `seconds`, from 1 up to
+# 300: while it is, one device may ask to pair, and pairs at the person's
+# word with the digits compared.
+method MakeVisible(adapter: string, seconds: int) -> ()
+
+# The machine no longer visible, and the invitation withdrawn.
+method Hide(adapter: string) -> ()
+
+# A search for devices on the adapter, for as long as the call is open and
+# whenever the adapter is on: asked with more, answered once at once, and
+# ended as the caller hangs up (ExpectedMore without more).
+method Discover(adapter: string) -> ()
+
+# The device paired; Watch says how it ended.
+method Pair(device: string) -> ()
+
+# The pairing of the device given up.
+method CancelPairing(device: string) -> ()
+
+# The person's answer to question `question`, by the id Watch gave it:
+# accepted -- a comparison with the digits it showed, digits to enter with
+# those typed -- or declined. An answer to a question no longer asked, or a
+# comparison confirmed with other digits, is Unanswerable, and answers
+# nothing: it cannot approve a pairing the person did not see.
+method Answer(question: int, accept: bool, passkey: ?int) -> ()
+
+# The device connected; Watch says how it ended.
+method Connect(device: string) -> ()
+
+# The device disconnected.
+method Disconnect(device: string) -> ()
+
+# The device forgotten: its keys removed.
+method Forget(device: string) -> ()
+
+# No adapter or device of BlueZ's is the object named.
+error UnknownObject (object: string)
+
+# A pairing runs already: one at a time.
+error PairingRuns ()
+
+# The machine may be visible for 1 to `longest` seconds.
+error OutOfBounds (longest: int)
+
+# Nothing is asked, another question is than the one answered, or the
+# answer does not answer what is.
+error Unanswerable ()
+
+# The session is locked: nothing pairs, and the machine is not made
+# visible, until it is unlocked.
+error Locked ()
+
+# BlueZ refused it, did not answer, or is not on the bus.
+error Refused (said: string)
+
+# A watcher fell behind what changed; it watches again.
+error Behind ()

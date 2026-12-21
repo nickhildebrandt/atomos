@@ -340,6 +340,32 @@ msgstr "_ชื่อ"
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr ""
 
+msgid "No Bluetooth Found"
+msgstr "ไม่พบบลูทูธ"
+
+msgid "Plug in a dongle to use Bluetooth"
+msgstr "เสียบดองเกิลเพื่อใช้บลูทูธ"
+
+msgid "Bluetooth Turned Off"
+msgstr "บลูทูธปิดอยู่"
+
+msgid "Turn on to connect devices"
+msgstr ""
+
+msgid "Devices"
+msgstr "อุปกรณ์"
+
+msgid "Searching for devices…"
+msgstr ""
+
+msgctxt "Bluetooth device"
+msgid "Disconnected"
+msgstr ""
+
+msgctxt "Bluetooth device"
+msgid "Not Set Up"
+msgstr ""
+
 msgid "This setting is not available yet."
 msgstr ""
 
