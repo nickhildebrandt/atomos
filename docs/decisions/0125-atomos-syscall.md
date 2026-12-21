@@ -102,6 +102,15 @@ that makes a system call depends on it, PID 1 among them.
      is refused with `EINVAL` before any call, never masked);
    - SC-9, `execv`'s vector ends with a null pointer, each entry before it
      a string of SC-1.
+   - SC-10, a message's control data (`sendmsg(2)`, `recvmsg(2)`) is a
+     byte buffer in the kernel's layout of `cmsg(3)`, written and read by
+     safe code, and each descriptor number of an `SCM_RIGHTS` message the
+     kernel wrote is owned once (added with `atomos-dbus`, decision 0150).
+   - SC-11, a descriptor the process was passed as it started (systemd's
+     socket activation, from 3 on) is owned once it is checked open, once
+     per process: `process::listened` takes the numbers the environment
+     names behind a flag no second call passes (added with the time
+     service's steerer, R-110).
 3. **Safer shapes than rustix's, where rustix's invited mistakes.**
    - A directory argument is a sealed trait, `Directory`: a borrowed
      descriptor, `&File`, `&OwnedFd`, or `CWD`, a value of its own type --

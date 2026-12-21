@@ -69,6 +69,13 @@
 //!   nothing else (as SC-5). A number the buffer could not hold is no
 //!   descriptor of the process: the kernel installs none it cannot write
 //!   (`MSG_CTRUNC`).
+//! - **SC-11** A descriptor the process was passed as it started --
+//!   systemd's socket activation, `sd_listen_fds(3)`, from 3 on -- is owned
+//!   by an [`OwnedFd`](std::os::fd::OwnedFd) from the moment it is checked
+//!   open, once per process and by nothing else: `process::listened` takes
+//!   the numbers the environment names once, behind a flag no second call
+//!   passes, and no other code of atomos's makes a descriptor of a number
+//!   it did not open itself.
 
 // The one place the crate lifts the lint, and the reason §3 names this
 // module.
@@ -88,6 +95,7 @@ pub(crate) mod io;
 pub(crate) mod mount;
 pub(crate) mod net;
 pub(crate) mod process;
+pub(crate) mod ptp;
 pub(crate) mod system;
 pub(crate) mod termios;
 pub(crate) mod thread;
@@ -189,6 +197,16 @@ unsafe impl Zeroable for libc::ifreq {}
 // SAFETY: as above, integers and raw pointers, which are null when zero;
 // each pointer is set to a borrowed buffer before the call reads it.
 unsafe impl Zeroable for libc::msghdr {}
+// SAFETY: as above, integers, a `timeval` of integers, and padding
+// integers.
+unsafe impl Zeroable for libc::timex {}
+// SAFETY: as above, three `ptp_clock_time`s of integers and an array of
+// integers.
+unsafe impl Zeroable for libc::ptp_sys_offset_precise {}
+// SAFETY: as above, integers and an array of `ptp_clock_time`s.
+unsafe impl Zeroable for libc::ptp_sys_offset_extended {}
+// SAFETY: as above, integers and an array of `ptp_clock_time`s.
+unsafe impl Zeroable for libc::ptp_sys_offset {}
 
 #[cfg(test)]
 mod tests {

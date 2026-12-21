@@ -12,3 +12,4 @@
 crates/atomos-syscall	rustix	1.1.6	1.1.6	e5e76742e5294153d4dde1207dbec5bdd81eef6fabdc0d2118babadabfd858aa
 crates/atomos-multiprecision	gmp-mpfr-sys	1.6.8	1.7.1	7db155b537cb791b133341f99f68371d86ee7fa4c79aacfbc376d72d23c70531
 crates/atomos-multiprecision	rug	1.28.1	1.30.0	07a8857882aec59d27254b02481c709327c13de6fad1da60bfc4f9783eaaa61e
+crates/atomos-ntp	ntp-proto	1.9.0	1.9.0	f73f4f1d273d1cd34c8d821c2767c949d415b91935948f97166ba27cf6628ac0

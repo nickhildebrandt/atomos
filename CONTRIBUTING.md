@@ -103,7 +103,7 @@ module that cannot do its job without `unsafe`:
   makes beyond the standard library's -- PID 1's `finit_module`, `mount`,
   `MS_MOVE`, `chroot` and `execv` among them -- each a function that makes
   one call through the C library and nothing else, each `SAFETY:` comment
-  naming the preconditions (SC-1 to SC-10) it relies on. The crate is
+  naming the preconditions (SC-1 to SC-11) it relies on. The crate is
   rustix adopted: taken in, restructured, trimmed to what atomos calls, on
   its libc backend alone, and watched upstream (the owner's decision A-2 of
   2026-12-18; [decision 0125](docs/decisions/0125-atomos-syscall.md)). Every
@@ -434,7 +434,11 @@ hybrid in Debian 13, and the internal CA is P-384 (Q-202) until roadmap
 M4.13 moves it under the signature rule. Two programs in an image speak TLS
 through another library than OpenSSL, against the first rule above: chrony,
 on GnuTLS, and the kiosk's Chromium, on its bundled BoringSSL (decision
-0066) -- open for the owner's ruling.
+0066) -- open for the owner's ruling. chrony's goes with chrony (the owner's
+R-110 of 2026-12-20): NTS's cipher, AES-SIV-CMAC (EX-5), and its key
+exchange's TLS 1.3, the hybrid offered first and `ntske/1` agreed, are
+OpenSSL's, through `atomos_cryptography::nts` and `tls::NtsClient`, for
+atomos's own time service.
 
 ### Own Rust for control logic, established implementations for cryptographic protocols
 
@@ -456,13 +460,13 @@ named exception of this section (Q-500).
 
 ## §5 Workspace and dependency direction
 
-All seventy crates are created on day one, even while empty. Cutting a grown
+All seventy-three crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
 The list grew from twelve to thirteen, then fourteen, then sixteen, then
 seventeen, then nineteen, then twenty, then twenty-one, then twenty-two, then
-twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, then sixty-seven, then seventy, each time deliberately and with the reason written down
+twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, then sixty-seven, then seventy, then seventy-two, then seventy-three, each time deliberately and with the reason written down
 (`Q-015`, `Q-019`, `Q-054`,
 the owner's order of 2026-10-10 that put showing and asking each in a crate of
 its own, §6b, that of 2026-10-11 that made the template engine atomos's own,
@@ -549,7 +553,14 @@ journal and asks over HTTPS --
 0137](docs/decisions/0137-dhcpv4-a-state-machine-of-atomos-s-own.md), which
 made DHCPv4 -- one codec, the client as a state machine, the option policy
 and the privacy of each network -- a crate the Network Manager's engines,
-the test daemon's server and the installer's probe share).
+the test daemon's server and the installer's probe share;
+and the owner's R-110 of 2026-12-20, which replaced chrony by ntpd-rs's
+protocol core adopted as a crate of atomos's own, pure --
+[decision 0153](docs/decisions/0153-the-network-time-protocol-adopted-from-ntp-proto.md)
+-- and the time service a program of its own on the target, whose process
+that sets the clock holds `CAP_SYS_TIME` alone and is not the one that
+talks to the network --
+[decision 0207](docs/decisions/0207-the-time-service.md)).
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -582,12 +593,15 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-ingress` | The XDP ingress program in front of the network stack (decision 0086): compiled by the build; loaded and pinned, and attached to each network's port, by short-lived units that alone hold CAP_BPF; told the clients that hold a lease by a service that holds no capability; and the networks Kea serves held to those it protects |
 | `atomos-network-plan` | The network plan (decision 0121): one definition of a machine's networks, links, addresses, routes, rules, sessions, wireless networks, VRRP groups and enforcement elements, the reader that holds a plan together and its writer |
 | `atomos-dhcp` | DHCPv4 and the IPv4 address a link learns (decision 0137): one codec of DHCP's messages, the IPv4 and UDP around them and ARP's packets, shared by the client, atomos-testd's server and the installer's probe; the client as a state machine that decides and does nothing; the option policy and the privacy of each network; conflict detection by the authority over an address; IPv4 link-local; and public suffixes refused as search domains |
+| `atomos-publicsuffix` | The Public Suffix List as Debian's `publicsuffix` installs it: its one reader, which tells whether a name is a public suffix -- refused as a search domain by the DHCP client -- and the registrable domain a name lies in, a time server's operator (decision 0207) |
 | `atomos-network-manager` | The atomos Network Manager (decision 0121): the one writer of a machine's links, their addresses, routes and rules, driving the kernel towards the network plan over route netlink, and telling systemd when it holds it |
 | `atomos-wake` | The one process that holds CAP_WAKE_ALARM (decision 0138): a suspended machine woken at the instant a logged-in person's alarm service asks for, one instant on the boot clock per person, kept as long as the service's connection, and asked by nobody else |
 | `atomos-testd` | Assertion daemon running inside the guest |
 | `atomos-vault` | Secrets, keys and TPM sealing |
 | `atomos-keyring` | The open vault on a running machine (Q-115), and the runtime Unix socket: networks, WireGuard profiles, access |
 | `atomos-dyndns` | Determines the public address and keeps the record current |
+| `atomos-ntp` | The Network Time Protocol as atomos keeps time by it (decision 0153): NTPv4's packets, NTS's key exchange and cookies, and the filter, selection and clock control of ntp-proto adopted, pure, with no process, socket or clock of its own |
+| `atomos-time` | The time service (decision 0207): the clock kept over NTS from servers of independent operators, and from the hypervisor's clock on a virtual machine, by a process with the network and no privilege, and set by one that holds CAP_SYS_TIME alone and every step and slew to its bounds |
 | `atomos-node` | The agent every machine runs (Q-366): its first part, the journal shipped as OpenTelemetry's logs over HTTPS with mutual TLS to the project's telemetry receiver, read from journald's own files by a cursor kept per file, so that the journal is the buffer and nothing is lost while the receiver is away |
 | `atomos-settings` | The settings file: the machine's own bindings, with a parser and a writer |
 | `atomos-installer` | The program that assigns hardware and writes the machine's bindings, with its terminal interface |
@@ -734,6 +748,23 @@ inherited from the workspace, each by the crate it is:
   (`serving::SOCKET`, `serving::PROGRAM`) -- constants, no process -- so
   that the units the desktop writes and the program the build lays are
   where the broker is.
+- `atomos-ntp` depends on nothing of this project but
+  `atomos-cryptography`, whose AEAD proves NTS's packets and whose
+  randomness draws their nonces (decision 0153). It is ntp-proto's
+  protocol core adopted -- packets, the key exchange's records, cookies,
+  the sources' filter, selection and the clock's control -- and pure: no
+  process, no socket, no clock read, so that what it decides is tested and
+  fuzzed alone. `atomos-time` is the one crate that depends on it.
+- `atomos-time` depends on `atomos-ntp`, the protocol it keeps time by, on
+  `atomos-cryptography`, whose TLS its key exchange is made over, on
+  `atomos-publicsuffix`, whose reader of the Public Suffix List tells a
+  server's operator, on `atomos-journal`, `atomos-syscall`, whose calls
+  set and read the kernel's clock, read the hypervisor's and time a
+  packet's arrival, on `atomos-version` and on `atomos-yaml`, which reads
+  the file the build writes for it (decision 0207). It runs on the target,
+  as the units of the `time` module ask it, and depends on nothing above it -- not the
+  keyring, not the vault, nothing from the build side: a clock is what
+  every certificate and signature beneath them is judged by.
 - `atomos-settings` depends on nothing of this project but
   `atomos-cryptography`, whose digest names a profile,
   `atomos-network-plan`, the plan it writes for the Network Manager,
@@ -755,12 +786,18 @@ inherited from the workspace, each by the crate it is:
   links, their addresses, routes and rules, and nothing from the build side
   reaches it.
 - `atomos-dhcp` depends on nothing of this project but `atomos-journal`,
-  which says a refused option with its causes. It decides and does
+  which says a refused option with its causes, and `atomos-publicsuffix`,
+  whose suffixes a lease refuses as search domains. It decides and does
   nothing -- no socket, no clock, no randomness of its own (decision 0137)
   --, so that the Network Manager's engines, `atomos-testd`'s DHCP server
   and the installer's probe speak one codec and whoever runs it inherits
   nothing through it; `atomos-testd` depends on it for the server a
   breaker or the prober stands for and the frames the prober floods with.
+- `atomos-publicsuffix` depends on nothing of this project. It is the
+  Public Suffix List's one reader, for the DHCP client, which refuses a
+  public suffix as a search domain, and the time service, whose operator
+  is a server's registrable domain (decision 0207): a leaf, so that
+  neither inherits the other through it.
 - `atomos-installer` may depend on `atomos-settings`, the file it writes, on
   `atomos-output` and `atomos-tui`, through which it shows and asks, and on
   what it needs to look at the machine in front of it, and on nothing from the

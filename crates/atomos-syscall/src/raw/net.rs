@@ -5,7 +5,8 @@
 // (ATTRIBUTION.md).
 
 //! Sockets: made, bound, connected, listened on, accepted, sent and
-//! received on, their options, and a network card's index.
+//! received on -- a message with its control messages among them -- their
+//! options, and a network card's index.
 
 use std::os::fd::{AsRawFd as _, BorrowedFd, FromRawFd as _, OwnedFd};
 
@@ -95,6 +96,25 @@ pub(crate) fn sendto(socket: BorrowedFd<'_>, data: &[u8], address: &[u8]) -> Res
     })
 }
 
+/// `shutdown(2)`.
+pub(crate) fn shutdown(socket: BorrowedFd<'_>, how: i32) -> Result<(), Errno> {
+    // SAFETY: SC-2; an integer.
+    checked(unsafe { libc::shutdown(socket.as_raw_fd(), how) }).map(drop)
+}
+
+/// `send(2)` on a connected socket, never raising `SIGPIPE`.
+pub(crate) fn send(socket: BorrowedFd<'_>, data: &[u8]) -> Result<usize, Errno> {
+    // SAFETY: SC-2; the data is a slice the call reads and its length.
+    counted(unsafe {
+        libc::send(
+            socket.as_raw_fd(),
+            data.as_ptr().cast(),
+            data.len(),
+            libc::MSG_NOSIGNAL,
+        )
+    })
+}
+
 /// `recvfrom(2)`, and the sender's address where `address` is given: how
 /// many bytes came, which may be more than the buffer with `MSG_TRUNC`,
 /// and the address's length.
@@ -165,38 +185,61 @@ pub(crate) fn sendmsg(
     counted(unsafe { libc::sendmsg(socket.as_raw_fd(), &raw const message, flags) })
 }
 
-/// `recvmsg(2)` into `buffer`, with `MSG_CMSG_CLOEXEC`: how many bytes
-/// came, at most the buffer's length, every descriptor an `SCM_RIGHTS`
-/// message of the control data brought, owned, and the message's flags.
+/// What `recvmsg(2)` said: how many bytes came -- more than the buffer
+/// holds where `MSG_TRUNC` asked for a datagram's whole length -- the
+/// length of the sender's address, the control data the kernel wrote,
+/// every descriptor an `SCM_RIGHTS` message of it brought, owned, and the
+/// message's flags.
+pub(crate) struct Received {
+    /// The bytes that came.
+    pub(crate) came: usize,
+    /// The sender's address's length, clamped to its buffer.
+    pub(crate) address: usize,
+    /// The control data, as long as the kernel wrote it.
+    pub(crate) control: Vec<u8>,
+    /// The descriptors it brought, each owned once.
+    pub(crate) descriptors: Vec<OwnedFd>,
+    /// The message's flags (`MSG_CTRUNC` and the like).
+    pub(crate) flags: i32,
+}
+
+/// `recvmsg(2)` into `buffer`, with `MSG_CMSG_CLOEXEC`, the sender's
+/// address into `address`, and room for the control data of
+/// `net::message::CONTROL` bytes.
 pub(crate) fn recvmsg(
     socket: BorrowedFd<'_>,
     buffer: &mut [u8],
+    address: &mut [u8; crate::net::LONGEST],
     flags: i32,
-) -> Result<(usize, Vec<OwnedFd>, i32), Errno> {
+) -> Result<Received, Errno> {
     let mut control = vec![0_u8; crate::net::message::CONTROL];
     let mut vector = libc::iovec {
         iov_base: buffer.as_mut_ptr().cast(),
         iov_len: buffer.len(),
     };
     let mut message: libc::msghdr = zeroed();
+    message.msg_name = address.as_mut_ptr().cast();
+    message.msg_namelen = length(address)?;
     message.msg_iov = &raw mut vector;
     message.msg_iovlen = 1;
     message.msg_control = control.as_mut_ptr().cast();
     message.msg_controllen = control.len();
-    // SAFETY: SC-2; SC-3 -- the one `iovec` is the buffer and its length;
-    // SC-4 -- a `msghdr` of this frame, its name null (not asked for), its
-    // control data a buffer of this frame and its length, which the kernel
-    // writes no further than and sets to what it wrote (clamped below);
-    // SC-10.
-    let received = counted(unsafe {
+    // SAFETY: SC-2; SC-3 -- the one `iovec` is the buffer and its length,
+    // the count read clamped by the caller; SC-4 -- a `msghdr` of this
+    // frame, borrowed for the call alone; SC-6 -- the address's buffer and
+    // its length, which the call sets to what it wrote, clamped below;
+    // SC-10 -- the control data a buffer of this frame and its length,
+    // which the kernel writes no further than and sets to what it wrote,
+    // clamped below.
+    let came = counted(unsafe {
         libc::recvmsg(
             socket.as_raw_fd(),
             &raw mut message,
             flags | libc::MSG_CMSG_CLOEXEC,
         )
     })?;
-    let written = message.msg_controllen.min(control.len());
-    let descriptors = crate::net::message::rights_in(&control[..written])
+    control.truncate(message.msg_controllen.min(control.len()));
+    let descriptors = crate::net::message::rights_in(&control)
         .into_iter()
         .map(|number| {
             // SAFETY: SC-10 -- a number of an `SCM_RIGHTS` message the
@@ -206,7 +249,15 @@ pub(crate) fn recvmsg(
             unsafe { OwnedFd::from_raw_fd(number) }
         })
         .collect();
-    Ok((received.min(buffer.len()), descriptors, message.msg_flags))
+    Ok(Received {
+        came,
+        address: usize::try_from(message.msg_namelen)
+            .unwrap_or(0)
+            .min(crate::net::LONGEST),
+        control,
+        descriptors,
+        flags: message.msg_flags,
+    })
 }
 
 /// A value an option of `setsockopt(2)` and `getsockopt(2)` is.
@@ -222,8 +273,8 @@ pub(crate) fn recvmsg(
 pub(crate) unsafe trait OptionValue: Zeroable {}
 
 // SAFETY: SC-4 -- `int`, the type of SO_REUSEADDR, SO_REUSEPORT,
-// IPV6_V6ONLY and SO_DOMAIN, the options `net::sockopt` reads and sets as
-// one.
+// IPV6_V6ONLY, SO_DOMAIN and SO_TIMESTAMPNS, the options `net::sockopt`
+// reads and sets as one.
 unsafe impl OptionValue for libc::c_int {}
 // SAFETY: SC-4 -- `struct timeval`, the type of SO_RCVTIMEO and
 // SO_SNDTIMEO.

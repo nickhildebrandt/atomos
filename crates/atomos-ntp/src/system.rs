@@ -1,0 +1,684 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Follows ntp-proto 1.9.0's src/system.rs by the ntpd-rs contributors
+// (Trifecta Tech Foundation, Tweede Golf), under Apache-2.0 OR MIT
+// (ATTRIBUTION.md).
+
+//! The system: the sources, the clock's control over them, and what the
+//! clock is known to be. The caller creates its sources here, hands each
+//! source's word to the system and the system's word to every source, and
+//! carries out what the system says to do to the clock.
+
+use std::collections::HashMap;
+use std::net::SocketAddr;
+use std::time::Duration;
+
+use crate::algorithm::kalman::{
+    AlgorithmConfiguration, KalmanClockController, KalmanControllerMessage,
+};
+use crate::algorithm::{ClockAction, StateUpdate};
+use crate::configuration::{Operator, Origin, SourceConfiguration, SourceId, Synchronisation};
+use crate::identifiers::ReferenceId;
+use crate::packet::NtpLeapIndicator;
+use crate::source::{
+    NtpSource, NtpSourceAction, NtpSourceUpdate, NtsSession, OneWaySource, OneWaySourceUpdate,
+};
+use crate::time::{NtpDuration, NtpTimestamp};
+
+/// What the clock is known to be: how uncertain its time is and grows,
+/// the round trip to its reference, and the leap second announced.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TimeSnapshot {
+    /// The clock's precision.
+    pub precision: NtpDuration,
+    /// The round trip to its reference.
+    pub root_delay: NtpDuration,
+    /// The moment the variance below is of.
+    pub root_variance_base_time: NtpTimestamp,
+    /// The offset's variance then.
+    pub root_variance_base: f64,
+    /// Its growth per second.
+    pub root_variance_linear: f64,
+    /// Per second squared.
+    pub root_variance_quadratic: f64,
+    /// Per second cubed: the wander.
+    pub root_variance_cubic: f64,
+    /// The leap second announced.
+    pub leap_indicator: NtpLeapIndicator,
+    /// How far the clock has been stepped in all.
+    pub accumulated_steps: NtpDuration,
+}
+
+impl TimeSnapshot {
+    /// How uncertain the clock's time is at `now`: the variance grown
+    /// since it was estimated, as a standard deviation.
+    #[must_use]
+    pub fn root_dispersion(&self, now: NtpTimestamp) -> NtpDuration {
+        let elapsed = (now - self.root_variance_base_time).to_seconds();
+        NtpDuration::from_seconds(
+            (self.root_variance_base
+                + elapsed * self.root_variance_linear
+                + elapsed.powi(2) * self.root_variance_quadratic
+                + elapsed.powi(3) * self.root_variance_cubic)
+                .sqrt(),
+        )
+    }
+}
+
+impl Default for TimeSnapshot {
+    /// A clock nothing is known of yet.
+    fn default() -> Self {
+        Self {
+            precision: NtpDuration::from_exponent(-18),
+            root_delay: NtpDuration::ZERO,
+            root_variance_base_time: NtpTimestamp::default(),
+            root_variance_base: 0.0,
+            root_variance_linear: 0.0,
+            root_variance_quadratic: 0.0,
+            root_variance_cubic: 0.0,
+            leap_indicator: NtpLeapIndicator::Unknown,
+            accumulated_steps: NtpDuration::ZERO,
+        }
+    }
+}
+
+/// What the system is, as the status record says it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SystemSnapshot {
+    /// Its stratum: one more than the source it follows, sixteen while it
+    /// follows none.
+    pub stratum: u8,
+    /// The source it follows.
+    pub reference_id: ReferenceId,
+    /// What the clock is known to be.
+    pub time_snapshot: TimeSnapshot,
+    /// Whether the clock has been set from an agreeing quorum since the
+    /// start.
+    pub synchronised: bool,
+}
+
+impl Default for SystemSnapshot {
+    fn default() -> Self {
+        Self {
+            stratum: 16,
+            reference_id: ReferenceId::NONE,
+            time_snapshot: TimeSnapshot::default(),
+            synchronised: false,
+        }
+    }
+}
+
+/// What a source was last seen as, for the system's stratum and
+/// reference.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SourceSnapshot {
+    /// A server, of this stratum and reference.
+    Ntp {
+        /// Its stratum.
+        stratum: u8,
+        /// Its reference.
+        reference_id: ReferenceId,
+    },
+    /// A clock read directly, of this stratum.
+    OneWay {
+        /// Its stratum.
+        stratum: u8,
+    },
+}
+
+/// What the system asks the caller to do.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SystemAction {
+    /// Hand this to every source.
+    UpdateSources(KalmanControllerMessage),
+    /// Call [`System::handle_timer`] after this long.
+    SetTimer(Duration),
+    /// Do this to the clock.
+    Clock(ClockAction),
+}
+
+/// The sources and the clock's control.
+#[derive(Debug)]
+pub struct System {
+    /// What the system is.
+    state: SystemSnapshot,
+    /// Each source's last snapshot.
+    sources: HashMap<SourceId, Option<SourceSnapshot>>,
+    /// The sources the last selection took, the most certain first.
+    used: Vec<SourceId>,
+    /// The clock's control.
+    controller: KalmanClockController,
+}
+
+impl System {
+    /// A system that sets the clock when `synchronisation` says it may,
+    /// the kernel's frequency offset now being `frequency`.
+    #[must_use]
+    pub fn new(
+        synchronisation: Synchronisation,
+        algorithm: AlgorithmConfiguration,
+        frequency: f64,
+    ) -> Self {
+        Self {
+            state: SystemSnapshot::default(),
+            sources: HashMap::new(),
+            used: Vec::new(),
+            controller: KalmanClockController::new(synchronisation, algorithm, frequency),
+        }
+    }
+
+    /// What the system is.
+    #[must_use]
+    pub const fn system_snapshot(&self) -> SystemSnapshot {
+        self.state
+    }
+
+    /// The sources the last selection took, the most certain first: those
+    /// agreeing, against those outvoted; none before the first and none
+    /// while no quorum agrees.
+    #[must_use]
+    pub fn used_sources(&self) -> &[SourceId] {
+        &self.used
+    }
+
+    /// A source `id` of the server of `operator` -- none where it is not
+    /// known -- at `address`, asked over `nts`; and its first actions.
+    pub fn create_ntp_source(
+        &mut self,
+        id: SourceId,
+        operator: Option<Operator>,
+        source: SourceConfiguration,
+        address: SocketAddr,
+        nts: NtsSession,
+    ) -> (NtpSource, Vec<NtpSourceAction>) {
+        let controller = self.controller.add_source(
+            id,
+            operator.map_or(Origin::Unattributed(id), Origin::Server),
+            source,
+        );
+        self.sources.insert(id, None);
+        NtpSource::new(address, source, controller, nts)
+    }
+
+    /// A source `id` of the hypervisor's clock, whose readings vary by
+    /// `noise` (a variance) and are off by `accuracy` seconds at most.
+    pub fn create_hypervisor_source(
+        &mut self,
+        id: SourceId,
+        source: SourceConfiguration,
+        noise: f64,
+        accuracy: f64,
+    ) -> OneWaySource {
+        let controller = self
+            .controller
+            .add_one_way_source(id, source, noise, accuracy);
+        self.sources.insert(id, None);
+        OneWaySource::new(controller)
+    }
+
+    /// `id` gone.
+    pub fn handle_source_remove(&mut self, id: SourceId) {
+        self.controller.remove_source(id);
+        self.sources.remove(&id);
+        self.used.retain(|used| *used != id);
+    }
+
+    /// A server's source's word taken in, at `now` on the clock kept.
+    pub fn handle_source_update(
+        &mut self,
+        id: SourceId,
+        update: NtpSourceUpdate,
+        now: NtpTimestamp,
+    ) -> Vec<SystemAction> {
+        let usable = update.snapshot.accept_synchronisation().is_ok();
+        self.controller.source_update(id, usable);
+        let Some(entry) = self.sources.get_mut(&id) else {
+            return Vec::new();
+        };
+        *entry = Some(SourceSnapshot::Ntp {
+            stratum: update.snapshot.stratum,
+            reference_id: update.snapshot.reference_id,
+        });
+        match update.message {
+            Some(message) => {
+                let state = self.controller.source_message(id, message, now);
+                self.handle_algorithm_state_update(state)
+            }
+            None => Vec::new(),
+        }
+    }
+
+    /// A clock read directly's word taken in, at `now`.
+    pub fn handle_one_way_source_update(
+        &mut self,
+        id: SourceId,
+        update: OneWaySourceUpdate,
+        now: NtpTimestamp,
+    ) -> Vec<SystemAction> {
+        self.controller.source_update(id, true);
+        let Some(entry) = self.sources.get_mut(&id) else {
+            return Vec::new();
+        };
+        *entry = Some(SourceSnapshot::OneWay {
+            stratum: update.stratum,
+        });
+        match update.message {
+            Some(message) => {
+                let state = self.controller.source_message(id, message, now);
+                self.handle_algorithm_state_update(state)
+            }
+            None => Vec::new(),
+        }
+    }
+
+    /// The step `step` the controller asked for was not taken -- the
+    /// steerer refused it, or could not be asked -- so the clock is as it
+    /// was: the estimates put back, the sources not told of it (their word
+    /// of the step is the caller's to keep back), and the system
+    /// unsynchronised until the controller's next word, which asks again.
+    pub fn handle_step_refused(&mut self, step: NtpDuration) {
+        self.controller.step_refused(step.to_seconds());
+        self.state.synchronised = false;
+        self.state.time_snapshot = self.controller.timedata();
+    }
+
+    /// A step the controller asked for whose outcome is not known -- the
+    /// steerer was asked and fell silent, or the connection broke before it
+    /// answered: the step may have been taken, so it is neither undone nor
+    /// built on. Every estimate is dropped, the system unsynchronised, and
+    /// the sources are to start their filters again: the action returned,
+    /// for the caller to pass on.
+    pub fn handle_step_unknown(&mut self) -> Vec<SystemAction> {
+        self.controller.clock_unknown();
+        self.used.clear();
+        self.state.synchronised = false;
+        self.state.time_snapshot = self.controller.timedata();
+        vec![SystemAction::UpdateSources(
+            KalmanControllerMessage::Restart,
+        )]
+    }
+
+    /// The system's timer ran out at `now`: a slew ends.
+    pub fn handle_timer(&mut self, now: NtpTimestamp) -> Vec<SystemAction> {
+        let state = self.controller.time_update(now);
+        self.handle_algorithm_state_update(state)
+    }
+
+    /// What the controller made of it, as actions, and the system brought
+    /// up to date.
+    fn handle_algorithm_state_update(&mut self, update: StateUpdate) -> Vec<SystemAction> {
+        if let Some(followed) = update
+            .used_sources
+            .as_ref()
+            .and_then(|used| used.first())
+            .and_then(|first| self.sources.get(first).copied().flatten())
+        {
+            let (stratum, reference_id) = match followed {
+                SourceSnapshot::Ntp {
+                    stratum,
+                    reference_id,
+                } => (stratum, reference_id),
+                SourceSnapshot::OneWay { stratum } => (stratum, ReferenceId::from_bytes(*b"PHC\0")),
+            };
+            self.state.stratum = stratum.saturating_add(1);
+            self.state.reference_id = reference_id;
+            self.state.synchronised = true;
+        }
+        if let Some(used) = update.used_sources {
+            self.used = used;
+        }
+        if let Some(time_snapshot) = update.time_snapshot {
+            self.state.time_snapshot = time_snapshot;
+        }
+        let mut actions: Vec<SystemAction> =
+            update.clock.into_iter().map(SystemAction::Clock).collect();
+        if let Some(timeout) = update.next_update {
+            actions.push(SystemAction::SetTimer(timeout));
+        }
+        if let Some(message) = update.source_message {
+            actions.push(SystemAction::UpdateSources(message));
+        }
+        actions
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::{System, SystemAction, SystemSnapshot, TimeSnapshot};
+    use crate::algorithm::ClockAction;
+    use crate::algorithm::kalman::{AlgorithmConfiguration, KalmanControllerMessage};
+    use crate::configuration::{Operator, SourceConfiguration, SourceId, Synchronisation};
+    use crate::identifiers::ReferenceId;
+    use crate::packet::NtpLeapIndicator;
+    use crate::packet::tests::said;
+    use crate::source::tests::{address, answered, polled, session};
+    use crate::source::{Measurement, NtpSource, NtpSourceAction};
+    use crate::time::{NtpDuration, NtpInstant, NtpTimestamp};
+
+    fn system() -> System {
+        System::new(
+            Synchronisation::default(),
+            AlgorithmConfiguration::default(),
+            0.0,
+        )
+    }
+
+    fn send() -> NtpTimestamp {
+        NtpTimestamp::from_seconds_nanoseconds(4_000_000_000, 0)
+    }
+
+    fn receive() -> NtpTimestamp {
+        send() + NtpDuration::from_seconds(0.010)
+    }
+
+    /// Source `id`'s server, of operator `id`, asked `later` seconds after
+    /// [`send`] and answering `ahead` seconds ahead: the system's actions
+    /// on it.
+    fn answer(
+        system: &mut System,
+        source: &mut NtpSource,
+        (id, later): (u32, f64),
+        ahead: f64,
+    ) -> Vec<SystemAction> {
+        let now = NtpInstant::now();
+        let bytes = polled(source, now);
+        let sent = send() + NtpDuration::from_seconds(later);
+        let received = receive() + NtpDuration::from_seconds(later);
+        let back = answered(&bytes, sent, ahead, said());
+        let actions = source.handle_incoming(&back, now, sent, received);
+        let [NtpSourceAction::UpdateSystem(update)] = actions.as_slice() else {
+            panic!("an update: {actions:?}");
+        };
+        system.handle_source_update(SourceId(id), *update, received)
+    }
+
+    fn mobilise(system: &mut System, id: u32) -> NtpSource {
+        system
+            .create_ntp_source(
+                SourceId(id),
+                Some(Operator(id)),
+                SourceConfiguration::default(),
+                address(),
+                session(8, 100),
+            )
+            .0
+    }
+
+    #[test]
+    fn two_operators_answering_two_seconds_ahead_step_the_clock() {
+        let mut system = system();
+        assert_eq!(system.system_snapshot(), SystemSnapshot::default());
+        assert_eq!(system.used_sources(), []);
+        let mut first = mobilise(&mut system, 1);
+        let mut second = mobilise(&mut system, 2);
+        assert_eq!(answer(&mut system, &mut first, (1, 0.0), 2.0), []);
+        assert_eq!(system.used_sources(), []);
+        let actions = answer(&mut system, &mut second, (2, 0.0), 2.0);
+        let [
+            SystemAction::Clock(ClockAction::Step(step)),
+            SystemAction::Clock(ClockAction::ErrorEstimates { .. }),
+            SystemAction::Clock(ClockAction::Leap(NtpLeapIndicator::NoWarning)),
+            SystemAction::UpdateSources(message),
+        ] = actions.as_slice()
+        else {
+            panic!("a step: {actions:?}");
+        };
+        assert!(
+            step.to_seconds() > 1.0 && step.to_seconds() < 2.0,
+            "{step:?}"
+        );
+        for source in [&mut first, &mut second] {
+            source.handle_system_update(message);
+        }
+        let mut used = system.used_sources().to_vec();
+        used.sort_unstable();
+        assert_eq!(used, [SourceId(1), SourceId(2)]);
+        let snapshot = system.system_snapshot();
+        assert!(snapshot.synchronised);
+        assert_eq!(snapshot.stratum, 2);
+        assert_eq!(snapshot.reference_id, ReferenceId::from_bytes(*b"PTB\0"));
+        assert_eq!(snapshot.time_snapshot.accumulated_steps, step.abs());
+        // A word that leaves no agreement empties the selection: one a
+        // minute on, after the step the estimates moved past.
+        let mut lying = answer(&mut system, &mut second, (2, 60.0), 30.0);
+        lying.retain(|action| matches!(action, SystemAction::Clock(ClockAction::Step(_))));
+        assert_eq!(lying, []);
+        assert_eq!(system.used_sources(), []);
+        // The slew's end, though there is none, sets the frequency again,
+        // and leaves the selection as it was.
+        let timer = system.handle_timer(receive());
+        assert_eq!(system.used_sources(), []);
+        assert!(matches!(
+            timer.as_slice(),
+            [
+                SystemAction::Clock(ClockAction::Frequency(_)),
+                SystemAction::UpdateSources(KalmanControllerMessage::FrequencyChange { .. })
+            ]
+        ));
+    }
+
+    #[test]
+    fn a_step_the_clock_did_not_take_is_asked_again() {
+        let mut system = system();
+        let mut first = mobilise(&mut system, 1);
+        let mut second = mobilise(&mut system, 2);
+        answer(&mut system, &mut first, (1, 0.0), 2.0);
+        let actions = answer(&mut system, &mut second, (2, 0.0), 2.0);
+        let Some(SystemAction::Clock(ClockAction::Step(step))) = actions.first() else {
+            panic!("a step: {actions:?}");
+        };
+        // Refused: the sources are not told, the system is unsynchronised
+        // and has taken no step.
+        system.handle_step_refused(*step);
+        let snapshot = system.system_snapshot();
+        assert!(!snapshot.synchronised);
+        assert_eq!(snapshot.time_snapshot.accumulated_steps, NtpDuration::ZERO);
+        // The clock still two seconds behind, the next word asks the same
+        // step again.
+        let mut retried = None;
+        for round in 1..=8_u32 {
+            let later = f64::from(round);
+            for (id, source) in [(1, &mut first), (2, &mut second)] {
+                let again = answer(&mut system, source, (id, later), 2.0);
+                if let Some(SystemAction::Clock(ClockAction::Step(step))) = again.first() {
+                    retried = retried.or(Some(*step));
+                }
+            }
+        }
+        let retried = retried.expect("the step asked again");
+        assert!(
+            (retried.to_seconds() - step.to_seconds()).abs() < 0.1,
+            "{retried:?} after {step:?}"
+        );
+        assert!(system.system_snapshot().synchronised);
+    }
+
+    #[test]
+    fn servers_of_no_known_operator_vote_each_alone_and_a_liar_among_them_is_outvoted() {
+        // A configuration of addresses alone: none known, none to agree.
+        let mut system = System::new(
+            Synchronisation {
+                agreeing_operators: 0,
+                agreeing_unattributed: 2,
+            },
+            AlgorithmConfiguration::default(),
+            0.0,
+        );
+        let mut sources: Vec<NtpSource> = (1..=3)
+            .map(|id| {
+                system
+                    .create_ntp_source(
+                        SourceId(id),
+                        None,
+                        SourceConfiguration::default(),
+                        address(),
+                        session(8, 100),
+                    )
+                    .0
+            })
+            .collect();
+        // Two two seconds ahead, the third a minute: were the three one
+        // operator, their intervals would not meet and nothing be set.
+        let [first, second, third] = sources.as_mut_slice() else {
+            panic!("three sources");
+        };
+        // The first to answer, alone, sets nothing.
+        assert_eq!(answer(&mut system, third, (3, 0.0), 60.0), []);
+        assert_eq!(answer(&mut system, first, (1, 0.0), 2.0), []);
+        let actions = answer(&mut system, second, (2, 0.0), 2.0);
+        let Some(SystemAction::Clock(ClockAction::Step(step))) = actions.first() else {
+            panic!("a step: {actions:?}");
+        };
+        assert!(
+            step.to_seconds() > 1.0 && step.to_seconds() < 2.0,
+            "{step:?}"
+        );
+        let mut used = system.used_sources().to_vec();
+        used.sort_unstable();
+        assert_eq!(used, [SourceId(1), SourceId(2)]);
+    }
+
+    #[test]
+    fn two_operators_half_a_second_ahead_start_a_slew_with_its_timer() {
+        let mut system = system();
+        let mut first = mobilise(&mut system, 1);
+        let mut second = mobilise(&mut system, 2);
+        // Above twice the first measurements' uncertainty, a tenth of a
+        // second each, and below the step's second.
+        answer(&mut system, &mut first, (1, 0.0), 0.5);
+        let actions = answer(&mut system, &mut second, (2, 0.0), 0.5);
+        assert!(
+            matches!(
+                actions.as_slice(),
+                [
+                    SystemAction::Clock(ClockAction::Frequency(_)),
+                    SystemAction::Clock(ClockAction::ErrorEstimates { .. }),
+                    SystemAction::Clock(ClockAction::Leap(_)),
+                    SystemAction::SetTimer(_),
+                    SystemAction::UpdateSources(KalmanControllerMessage::FrequencyChange { .. }),
+                ]
+            ),
+            "{actions:?}"
+        );
+    }
+
+    #[test]
+    fn a_word_with_no_measurement_or_of_a_removed_source_changes_nothing() {
+        let mut system = system();
+        let mut source = mobilise(&mut system, 1);
+        let actions = source.handle_timer(NtpInstant::now()).expect("a request");
+        let Some(NtpSourceAction::UpdateSystem(update)) = actions.get(1) else {
+            panic!("an update: {actions:?}");
+        };
+        assert_eq!(update.message, None);
+        assert_eq!(
+            system.handle_source_update(SourceId(1), *update, receive()),
+            []
+        );
+        system.handle_source_remove(SourceId(1));
+        assert_eq!(
+            system.handle_source_update(SourceId(1), *update, receive()),
+            []
+        );
+        assert_eq!(system.system_snapshot().stratum, 16);
+    }
+
+    #[test]
+    fn the_hypervisor_s_clock_alone_steps_the_clock_once_its_filter_runs() {
+        let mut system = system();
+        let mut hypervisor = system.create_hypervisor_source(
+            SourceId(9),
+            SourceConfiguration::default(),
+            1e-12,
+            1e-7,
+        );
+        let start = NtpInstant::now();
+        let mut stepped = None;
+        for second in 0..8u32 {
+            let update = hypervisor.handle_measurement(Measurement {
+                delay: (),
+                offset: NtpDuration::from_seconds(3.0),
+                localtime: send() + NtpDuration::from_seconds(f64::from(second)),
+                monotime: start + Duration::from_secs(u64::from(second)),
+                stratum: 0,
+                root_delay: NtpDuration::ZERO,
+                root_dispersion: NtpDuration::ZERO,
+                leap: NtpLeapIndicator::NoWarning,
+                precision: -30,
+            });
+            let localtime = send() + NtpDuration::from_seconds(f64::from(second));
+            for action in system.handle_one_way_source_update(SourceId(9), update, localtime) {
+                if let SystemAction::Clock(ClockAction::Step(step)) = action {
+                    stepped = Some(step);
+                }
+            }
+        }
+        // Its first readings are too uncertain to set anything; the eighth
+        // starts the filter, alone enough on a virtual machine.
+        let step = stepped.expect("a step");
+        assert!((step.to_seconds() - 3.0).abs() < 1e-3, "{step:?}");
+        let snapshot = system.system_snapshot();
+        assert_eq!(snapshot.stratum, 1);
+        assert_eq!(snapshot.reference_id, ReferenceId::from_bytes(*b"PHC\0"));
+        assert_eq!(system.used_sources(), [SourceId(9)]);
+        let none = super::OneWaySourceUpdate {
+            stratum: 0,
+            message: None,
+        };
+        assert_eq!(
+            system.handle_one_way_source_update(SourceId(9), none, send()),
+            []
+        );
+        system.handle_source_remove(SourceId(9));
+        assert_eq!(system.used_sources(), []);
+        assert_eq!(
+            system.handle_one_way_source_update(SourceId(9), none, send()),
+            []
+        );
+    }
+
+    #[test]
+    fn the_clock_s_uncertainty_grows_from_its_estimate_by_the_variances() {
+        let snapshot = TimeSnapshot {
+            root_variance_base_time: NtpTimestamp::default(),
+            root_variance_base: 1e-6,
+            root_variance_linear: 1e-8,
+            root_variance_quadratic: 1e-10,
+            root_variance_cubic: 1e-12,
+            ..TimeSnapshot::default()
+        };
+        let now = NtpTimestamp::default() + NtpDuration::from_seconds(10.0);
+        let expected = (1e-6_f64 + 10.0 * 1e-8 + 100.0 * 1e-10 + 1000.0 * 1e-12).sqrt();
+        assert!((snapshot.root_dispersion(now).to_seconds() - expected).abs() < 1e-9);
+        assert_eq!(
+            TimeSnapshot::default().leap_indicator,
+            NtpLeapIndicator::Unknown
+        );
+    }
+
+    #[test]
+    fn a_step_in_doubt_is_neither_undone_nor_built_on() {
+        let mut system = system();
+        let mut first = mobilise(&mut system, 1);
+        let mut second = mobilise(&mut system, 2);
+        answer(&mut system, &mut first, (1, 0.0), 2.0);
+        let actions = answer(&mut system, &mut second, (2, 0.0), 2.0);
+        let Some(SystemAction::Clock(ClockAction::Step(step))) = actions.first() else {
+            panic!("a step: {actions:?}");
+        };
+        assert!(system.system_snapshot().synchronised);
+        let restart = system.handle_step_unknown();
+        assert_eq!(
+            restart,
+            [SystemAction::UpdateSources(
+                KalmanControllerMessage::Restart
+            )]
+        );
+        let snapshot = system.system_snapshot();
+        assert!(!snapshot.synchronised);
+        assert_eq!(system.used_sources(), []);
+        assert_eq!(snapshot.time_snapshot.accumulated_steps, step.abs());
+    }
+}

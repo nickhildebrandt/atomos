@@ -32,8 +32,7 @@ atomos-cryptography = { path = "../crates/atomos-cryptography" }
 atomos-cyclonedx = { path = "../crates/atomos-cyclonedx" }
 # A DHCPv4 server's message, the IPv4 and UDP around it and the search list
 # in it (`read_dhcp4_message`, `read_dhcp4_datagram`, `read_domain_search`),
-# ARP's packets (`read_arp_packet`), the Public Suffix List
-# (`read_public_suffix_list`), and a client driven over its life
+# ARP's packets (`read_arp_packet`), and a client driven over its life
 # (`drive_dhcp4_client`).
 atomos-dhcp = { path = "../crates/atomos-dhcp" }
 # D-Bus as atomos speaks it (decision 0150): a message, the values of a
@@ -63,6 +62,9 @@ atomos-mounts = { path = "../crates/atomos-mounts" }
 # netlink answers, read (`read_route_netlink`).
 atomos-network-manager = { path = "../crates/atomos-network-manager" }
 atomos-network-plan = { path = "../crates/atomos-network-plan" }
+# The Public Suffix List, read (`read_public_suffix_list`), and the drive of
+# the DHCP client the suffixes it refuses (`drive_dhcp4_client`).
+atomos-publicsuffix = { path = "../crates/atomos-publicsuffix" }
 # An attachment of the XDP program as `atomos-ingress` reads it from its units'
 # command lines (`read_xdp_attachment`), Kea's lease file (`read_kea_leases`),
 # a link's descriptor information (`read_link_fdinfo`) and a network's
@@ -74,6 +76,9 @@ atomos-ingress = { path = "../crates/atomos-ingress" }
 # entries as it reads them (`read_journal_entries`), and its settings and
 # cursor (`read_shipper_state`).
 atomos-node = { path = "../crates/atomos-node" }
+# An NTP packet with NTS's fields (`read_ntp_packet`) and an NTS key
+# exchange's answer (`read_nts_key_exchange`), decision 0153.
+atomos-ntp = { path = "../crates/atomos-ntp" }
 # A registry's answers, a `Content-Range` as the fetch scheduler reads it
 # (`read_content_range`), and an answer to a part of a file as it judges it
 # (`judge_partial_answer`).
@@ -81,6 +86,11 @@ atomos-oci = { path = "../crates/atomos-oci" }
 atomos-pools = { path = "../crates/atomos-pools" }
 atomos-pppoe = { path = "../crates/atomos-pppoe" }
 atomos-qemu = { path = "../crates/atomos-qemu" }
+# The time service's steering messages (`read_steer_message`), its status
+# record (`read_time_status`), a resolver's answer to its query with
+# checking disabled (`read_server_addresses`) and the file the build writes for it
+# (`read_time_configuration`), decision 0207.
+atomos-time = { path = "../crates/atomos-time" }
 # A replicated volume's generation, its fencing token
 # (`read_replication_generation`).
 atomos-replication = { path = "../crates/atomos-replication" }
@@ -650,3 +660,27 @@ path = "targets/read_position.rs"
 # fuzz/ resolves its own graph, so it names the fork again.
 [patch.crates-io]
 calloop = { path = "../forks/calloop" }
+
+[[bin]]
+name = "read_steer_message"
+path = "targets/read_steer_message.rs"
+
+[[bin]]
+name = "read_time_status"
+path = "targets/read_time_status.rs"
+
+[[bin]]
+name = "read_server_addresses"
+path = "targets/read_server_addresses.rs"
+
+[[bin]]
+name = "read_time_configuration"
+path = "targets/read_time_configuration.rs"
+
+[[bin]]
+name = "read_ntp_packet"
+path = "targets/read_ntp_packet.rs"
+
+[[bin]]
+name = "read_nts_key_exchange"
+path = "targets/read_nts_key_exchange.rs"

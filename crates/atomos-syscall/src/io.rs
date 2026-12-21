@@ -54,6 +54,15 @@ pub fn fcntl_getfd(file: impl AsFd) -> Result<FdFlags, Errno> {
     raw::io::fcntl_getfd(file.as_fd()).map(|flags| FdFlags::from_bits_retain(flags.cast_unsigned()))
 }
 
+/// `fcntl(F_SETFD)`: the descriptor's own flags set.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn fcntl_setfd(file: impl AsFd, flags: FdFlags) -> Result<(), Errno> {
+    raw::io::fcntl_setfd(file.as_fd(), flags.bits().cast_signed())
+}
+
 /// `dup2(2)` three times: standard input, output and error each made a
 /// copy of `file`, without `FD_CLOEXEC`, what each was closed.
 ///

@@ -1,0 +1,9 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 50997690ee0763a17c4a9a19f65e71f9fd9761e902d6fd1167af5b752738337e # shrinks to requests = [(Step(7425647236854775808), 0)]
+cc c7b62d3b49f2374d2dc68950d0068708f46feaed48d73fee876a1724711bc752 # shrinks to requests = [(Leap(None), 0, false), (Leap(Unsynchronised), 0, false), (Step(1001000000000), 0, false)]
+cc e74b6e12954cb4107c3f34f43c7fa46a29536797dacb7671a92a41227adec089 # shrinks to requests = [(Step(-1000000000), 0, false), (Step(-66000000000), 60, false), (Step(306333333333), 60, false), (Step(628000000000), 60, false)]

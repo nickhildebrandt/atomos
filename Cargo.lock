@@ -445,6 +445,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-journal",
+ "atomos-publicsuffix",
  "atomos-testkit",
  "proptest",
  "socket2",
@@ -784,6 +785,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-ntp"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-oci"
 version = "0.1.0"
 dependencies = [
@@ -843,6 +853,15 @@ dependencies = [
  "proptest",
  "secrecy",
  "tempfile",
+]
+
+[[package]]
+name = "atomos-publicsuffix"
+version = "0.1.0"
+dependencies = [
+ "atomos-journal",
+ "proptest",
+ "thiserror",
 ]
 
 [[package]]
@@ -1065,6 +1084,24 @@ name = "atomos-textdomain"
 version = "0.1.0"
 dependencies = [
  "atomos-journal",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-time"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-journal",
+ "atomos-ntp",
+ "atomos-publicsuffix",
+ "atomos-syscall",
+ "atomos-testkit",
+ "atomos-version",
+ "atomos-yaml",
+ "proptest",
+ "serde",
+ "tempfile",
  "thiserror",
 ]
 

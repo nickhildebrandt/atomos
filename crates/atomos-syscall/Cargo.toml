@@ -22,8 +22,9 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # The kernel's own constants and structures, generated from its UAPI
 # headers by bindgen: what every constant and layout of libc's this crate
-# hands the kernel is held to (decision 0125).
-linux-raw-sys = { workspace = true }
+# hands the kernel is held to (decision 0125) -- the PTP clock's requests
+# among them, whose numbers encode their structures' sizes.
+linux-raw-sys = { workspace = true, features = ["ioctl"] }
 # A parser's properties: the directory entries the kernel writes (§7).
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision

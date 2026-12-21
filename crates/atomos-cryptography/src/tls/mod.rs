@@ -19,7 +19,11 @@
 //! ([`Identity`], [`Pin`]). And the certificate and key a client presents
 //! where a server asks it for one ([`Certified`]): the client that presents
 //! it ([`Client::machine_presenting`]), and the server a test stands up
-//! that asks for it ([`Server::presenting_and_asking`]).
+//! that asks for it ([`Server::presenting_and_asking`]). And the client of
+//! NTS's key exchange ([`NtsClient`], RFC 8915), TLS 1.3 alone with
+//! `ntske/1` agreed by ALPN, which judges a certificate's dates by the
+//! image's [`Dates`] while the clock is not set, and the exporter its keys
+//! come from ([`Stream::exported`]).
 //!
 //! Moved here from `atomos-https` (decision 0074), call for call: every
 //! handshake offers what it offered. `atomos-https` keeps HTTP. The
@@ -30,6 +34,7 @@ pub mod admission;
 mod certified;
 pub mod hello;
 mod mutual;
+mod nts;
 mod server;
 pub mod trust;
 mod uninterrupted;
@@ -47,6 +52,7 @@ use crate::policy::{self, TlsVersion};
 
 pub use certified::Certified;
 pub use mutual::{Identity, Pin, Pinned, Receiver};
+pub use nts::{Dates, NTS_PROTOCOL, NtsClient};
 pub use server::Server;
 pub use uninterrupted::{Socket, Uninterrupted};
 
@@ -109,6 +115,22 @@ pub enum Error {
         /// Why: the certificate's verdict where that refused it, else
         /// OpenSSL's.
         why: String,
+    },
+    /// NTS's key exchange came to a connection without the protocol it
+    /// asks for ([`NtsClient`], RFC 8915 section 4).
+    #[error(
+        "TLS with {host}: the server agreed no NTS key exchange (ALPN ntske/1, RFC 8915 section \
+         4)"
+    )]
+    Unagreed {
+        /// The host asked for.
+        host: String,
+    },
+    /// The connection's exporter gave no keys (RFC 8446 section 7.5).
+    #[error("TLS's exporter gave no keys: {why}")]
+    Unexported {
+        /// What OpenSSL said.
+        why: crate::Refused,
     },
     /// A [`Server`]'s handshake did not come to a connection.
     #[error("TLS with a client: {why}")]
@@ -183,23 +205,9 @@ impl Client {
         machine: impl FnOnce() -> Result<trust::Store, trust::Error>,
         presenting: Option<&Certified>,
     ) -> Result<Self, Error> {
-        let mut builder = builder(presenting)?;
-        let store = machine()?;
-        loaded(&mut builder, &store)?;
-        let connector = builder.build();
-        if store.file.is_some()
-            && connector
-                .context()
-                .cert_store()
-                .all_certificates()
-                .is_empty()
-        {
-            return Err(Error::Untrusted(trust::Error::Unread {
-                store,
-                why: "its file holds no certificate".to_owned(),
-            }));
-        }
-        Ok(Self { connector })
+        Ok(Self {
+            connector: machine_connector(builder(presenting)?, machine, Vec::new())?,
+        })
     }
 
     /// A client that trusts the roots `pem` holds, and only them -- not the
@@ -294,15 +302,63 @@ fn builder(presenting: Option<&Certified>) -> Result<SslConnectorBuilder, Error>
 /// [`Error::Rootless`] where `pem` holds no certificate, and
 /// [`Error::Unmade`] where OpenSSL cannot read it.
 fn roots(pem: &[u8]) -> Result<X509Store, Error> {
-    let roots = X509::stack_from_pem(pem).map_err(unmade)?;
-    if roots.is_empty() {
-        return Err(Error::Rootless);
-    }
     let mut store = X509StoreBuilder::new().map_err(unmade)?;
-    for root in roots {
+    for root in certificates(pem)? {
         store.add_cert(root).map_err(unmade)?;
     }
     Ok(store.build())
+}
+
+/// The certificates `pem` holds, one at the least.
+///
+/// # Errors
+///
+/// [`Error::Rootless`] where `pem` holds none, and [`Error::Unmade`] where
+/// OpenSSL cannot read it.
+fn certificates(pem: &[u8]) -> Result<Vec<X509>, Error> {
+    let certificates = X509::stack_from_pem(pem).map_err(unmade)?;
+    if certificates.is_empty() {
+        return Err(Error::Rootless);
+    }
+    Ok(certificates)
+}
+
+/// The client `builder` makes, trusting the machine's store as `machine`
+/// finds it and the roots `also` holds beside it, and nothing else: a
+/// [`Client`]'s, with none beside it, and an [`NtsClient`]'s.
+///
+/// # Errors
+///
+/// [`Error::Untrusted`] where the machine has no store, it cannot be read,
+/// or its file yields no root but those given beside it; [`Error::Unmade`]
+/// where OpenSSL would not hold a root given.
+fn machine_connector(
+    mut builder: SslConnectorBuilder,
+    machine: impl FnOnce() -> Result<trust::Store, trust::Error>,
+    also: Vec<X509>,
+) -> Result<SslConnector, Error> {
+    let store = machine()?;
+    let given = also
+        .iter()
+        .map(|root| root.to_der())
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(unmade)?;
+    loaded(&mut builder, &store, also)?;
+    let connector = builder.build();
+    let machine_s = connector
+        .context()
+        .cert_store()
+        .all_certificates()
+        .iter()
+        .filter(|held| held.to_der().map_or(true, |der| !given.contains(&der)))
+        .count();
+    if store.file.is_some() && machine_s == 0 {
+        return Err(Error::Untrusted(trust::Error::Unread {
+            store,
+            why: "its file holds no certificate".to_owned(),
+        }));
+    }
+    Ok(connector)
 }
 
 /// What OpenSSL said where it would not make or configure a client.
@@ -310,19 +366,28 @@ fn unmade(why: openssl::error::ErrorStack) -> Error {
     Error::Unmade { why: why.into() }
 }
 
-/// `builder` trusting `store` and nothing else: `SslConnector` begins from
-/// where OpenSSL was built to look, and that store is replaced. Its file is
-/// read whole, its directories looked in when a root is needed.
+/// `builder` trusting `store` and the roots `also` holds, and nothing
+/// else: `SslConnector` begins from where OpenSSL was built to look, and
+/// that store is replaced. Its file is read whole, its directories looked
+/// in when a root is needed.
 ///
 /// # Errors
 ///
-/// [`trust::Error::Unread`] where OpenSSL could not read the store.
-fn loaded(builder: &mut SslConnectorBuilder, store: &trust::Store) -> Result<(), trust::Error> {
+/// [`trust::Error::Unread`] where OpenSSL could not read the store, or
+/// would not hold a root given beside it.
+fn loaded(
+    builder: &mut SslConnectorBuilder,
+    store: &trust::Store,
+    also: Vec<X509>,
+) -> Result<(), trust::Error> {
     let unread = |why: String| trust::Error::Unread {
         store: store.clone(),
         why,
     };
-    let fresh = X509StoreBuilder::new().map_err(|error| unread(said(&error)))?;
+    let mut fresh = X509StoreBuilder::new().map_err(|error| unread(said(&error)))?;
+    for root in also {
+        fresh.add_cert(root).map_err(|error| unread(said(&error)))?;
+    }
     builder.set_cert_store(fresh.build());
     let directories = store.lookup_path();
     builder
@@ -362,6 +427,37 @@ impl<S> Stream<S> {
     /// The stream it is made over, to set how long a step may take.
     pub fn get_mut(&mut self) -> &mut S {
         self.0.get_mut()
+    }
+
+    /// The protocol the handshake agreed by ALPN (RFC 7301), where it
+    /// agreed one.
+    #[must_use]
+    pub fn protocol(&self) -> Option<&[u8]> {
+        self.0.ssl().selected_alpn_protocol()
+    }
+
+    /// `length` bytes of keys from the connection's exporter, under
+    /// `label` and `context` (RFC 8446 section 7.5; RFC 5705): what NTS's
+    /// keys are (RFC 8915 section 5.1), the same at both ends and nowhere
+    /// else. Made in the box they are kept in.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unexported`] where OpenSSL would export none: the handshake
+    /// is not complete, or the length is beyond the exporter's.
+    pub fn exported(
+        &self,
+        label: &str,
+        context: &[u8],
+        length: usize,
+    ) -> Result<crate::secret::Bytes, Error> {
+        use secrecy::ExposeSecretMut as _;
+        let mut keys = crate::secret::Bytes::from(vec![0u8; length].into_boxed_slice());
+        self.0
+            .ssl()
+            .export_keying_material(keys.expose_secret_mut(), label, Some(context))
+            .map_err(|why| Error::Unexported { why: why.into() })?;
+        Ok(keys)
     }
 }
 

@@ -8,7 +8,7 @@
 //! program.
 
 use std::ffi::CStr;
-use std::os::fd::{AsRawFd as _, BorrowedFd, OwnedFd};
+use std::os::fd::{AsRawFd as _, BorrowedFd, FromRawFd as _, OwnedFd};
 
 use super::{checked, checked_long, owned_long, zeroed};
 use crate::Errno;
@@ -35,6 +35,18 @@ pub(crate) fn getgid() -> u32 {
 pub(crate) fn getegid() -> u32 {
     // SAFETY: no argument; it cannot fail.
     unsafe { libc::getegid() }
+}
+
+/// A descriptor the process was passed as it started, owned (SC-11): two
+/// calls, the check that it is open and the taking, whose precondition is
+/// the pair's.
+pub(crate) fn inherited(descriptor: libc::c_int) -> Result<OwnedFd, Errno> {
+    // SAFETY: SC-11 -- `F_GETFD` reads the descriptor's flags and writes no
+    // memory; a number that is not open fails with `EBADF`.
+    checked(unsafe { libc::fcntl(descriptor, libc::F_GETFD) })?;
+    // SAFETY: SC-11 -- open, as checked above, passed to the process as it
+    // started, and taken once by `process::listened` alone.
+    Ok(unsafe { OwnedFd::from_raw_fd(descriptor) })
 }
 
 /// `kill(2)`: a process by its ID, or a group by the negated ID.

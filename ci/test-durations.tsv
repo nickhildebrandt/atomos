@@ -248,3 +248,8 @@ crates/atomos-wake/tests/serving.rs	Duration::from_millis(50)	a wake a moment ah
 crates/atomos-wake/tests/serving.rs	Duration::from_millis(20)	a wake a moment ahead, due before the service leaves
 crates/atomos-qemu/src/monitor.rs	Duration::from_secs(30)	the time an event is awaited for, an argument whose use the test is about
 crates/atomos-qemu/src/monitor.rs	Duration::from_millis(200)	a window: the event is never to come within it
+crates/atomos-ntp/src/source.rs	Duration::from_secs(6)	a moment past the five seconds a source waits for an answer, at which it takes none
+crates/atomos-ntp/src/time.rs	Duration::from_millis(2500)	a length converted to NTP's fixed point
+crates/atomos-ntp/src/time.rs	Duration::from_secs(3)	the distance between two monotonic moments, measured either way
+crates/atomos-ntp/src/time.rs	Duration::from_secs(1)	the shortest poll interval a timer waits, a second
+crates/atomos-ntp/src/time.rs	Duration::from_secs(64)	a poll interval of 2^6 seconds as a timer's length

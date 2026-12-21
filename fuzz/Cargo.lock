@@ -154,6 +154,7 @@ name = "atomos-dhcp"
 version = "0.1.0"
 dependencies = [
  "atomos-journal",
+ "atomos-publicsuffix",
  "thiserror",
 ]
 
@@ -259,9 +260,11 @@ dependencies = [
  "atomos-network-manager",
  "atomos-network-plan",
  "atomos-node",
+ "atomos-ntp",
  "atomos-oci",
  "atomos-pools",
  "atomos-pppoe",
+ "atomos-publicsuffix",
  "atomos-qemu",
  "atomos-replication",
  "atomos-revision",
@@ -273,6 +276,7 @@ dependencies = [
  "atomos-testd",
  "atomos-testkit",
  "atomos-text-editor-model",
+ "atomos-time",
  "atomos-update",
  "atomos-vault",
  "atomos-wake",
@@ -448,6 +452,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-ntp"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-oci"
 version = "0.1.0"
 dependencies = [
@@ -487,6 +499,13 @@ dependencies = [
  "atomos-qemu",
  "openssl",
  "secrecy",
+]
+
+[[package]]
+name = "atomos-publicsuffix"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
 ]
 
 [[package]]
@@ -608,6 +627,21 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-time"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-journal",
+ "atomos-ntp",
+ "atomos-publicsuffix",
+ "atomos-syscall",
+ "atomos-version",
+ "atomos-yaml",
+ "serde",
  "thiserror",
 ]
 

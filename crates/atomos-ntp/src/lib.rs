@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Follows ntp-proto 1.9.0's src/lib.rs by the ntpd-rs contributors (Trifecta
+// Tech Foundation, Tweede Golf), under Apache-2.0 OR MIT (ATTRIBUTION.md).
+
+//! The Network Time Protocol as atomos keeps time by it (decision 0153):
+//! ntp-proto 1.9.0, the audited core of ntpd-rs, adopted as atomos code and
+//! trimmed to an NTS client of NTP version 4.
+//!
+//! - [`packet`]: NTP version 4's packet with NTS's extension fields, its request
+//!   written and its answer read and authenticated;
+//! - [`key_exchange`]: NTS's key exchange, its records written and read,
+//!   with no TLS of its own;
+//! - [`source`]: a server's source, asked at its poll interval, and the
+//!   hypervisor's clock, read directly;
+//! - [`system`] and [`algorithm`]: every source's Kalman filter, the
+//!   selection of those that agree -- counted by operator, the owner's
+//!   quorum rule (decision 0207) -- and what the clock is told;
+//! - [`configuration`], [`time`] and [`identifiers`]: what the caller says,
+//!   and how NTP counts time and names a reference.
+//!
+//! Nothing here has a socket, a clock, a file or a thread: the time
+//! service, `atomos-time`, does the TLS, the network and the clock, and
+//! hands what comes and goes through these types. Its cryptography is
+//! `atomos-cryptography`'s, on OpenSSL (CONTRIBUTING §4).
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+pub mod algorithm;
+pub mod configuration;
+mod cookies;
+pub mod identifiers;
+pub mod key_exchange;
+pub mod packet;
+pub mod source;
+pub mod system;
+pub mod time;

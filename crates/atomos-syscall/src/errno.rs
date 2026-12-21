@@ -21,6 +21,9 @@ impl Errno {
     pub const ACCESS: Self = Self(libc::EACCES);
     /// `EAGAIN`: nothing now; try again.
     pub const AGAIN: Self = Self(libc::EAGAIN);
+    /// `EALREADY`: what is asked was done already -- the descriptors a
+    /// process was passed as it started, taken once.
+    pub const ALREADY: Self = Self(libc::EALREADY);
     /// `EBADF`: not an open descriptor, or not open for this.
     pub const BADF: Self = Self(libc::EBADF);
     /// `EBUSY`: the resource is in use.
@@ -137,6 +140,7 @@ mod tests {
         for (ours, theirs) in [
             (Errno::ACCESS, kernel::EACCES),
             (Errno::AGAIN, kernel::EAGAIN),
+            (Errno::ALREADY, kernel::EALREADY),
             (Errno::BADF, kernel::EBADF),
             (Errno::BUSY, kernel::EBUSY),
             (Errno::CANCELED, kernel::ECANCELED),

@@ -56,6 +56,7 @@ pub mod mount;
 pub mod net;
 pub mod path;
 pub mod process;
+pub mod ptp;
 mod raw;
 pub mod system;
 pub mod termios;

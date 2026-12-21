@@ -1407,6 +1407,20 @@ check_dependency_direction() {
         # version, and the pidfds, timers and poll(2) it judges a caller and
         # holds a wake by; nothing from the build side.
         "atomos-wake: atomos-journal atomos-syscall atomos-version"
+        # The Network Time Protocol adopted from ntp-proto (decision 0153):
+        # NTPv4's packets, NTS's key exchange and cookies, and the clock's
+        # filter, selection and control, pure -- no process, socket or clock
+        # of its own -- with the policy's AEAD its packets are proven by and
+        # its randomness. Nothing from the build side.
+        "atomos-ntp: atomos-cryptography"
+        # The time service (decision 0207): the protocol it keeps time by,
+        # the policy's TLS its key exchange is made over, a journal line,
+        # the kernel's clock and sockets, what it says to --version, and the
+        # YAML its configuration is read as (decision 0126), and the Public
+        # Suffix List's one reader, whose registrable domain is a time
+        # server's operator. Time depends on nothing above it: not the
+        # keyring, not the vault, nothing from the build side.
+        "atomos-time: atomos-ntp atomos-cryptography atomos-publicsuffix atomos-journal atomos-syscall atomos-version atomos-yaml"
         # One HTTPS client (Q-237): both sides ask over it, so it depends on
         # nothing of this project but the policy's TLS client.
         "atomos-https: atomos-cryptography"
@@ -1441,8 +1455,14 @@ check_dependency_direction() {
         # codec, the client, the option policy, conflict detection and
         # link-local, shared by the Network Manager's engines, the test
         # daemon's server and the installer's probe. It decides and does
-        # nothing, and says an error with its causes as every crate does.
-        "atomos-dhcp: atomos-journal"
+        # nothing, and says an error with its causes as every crate does; the
+        # Public Suffix List's one reader tells it the search domains to
+        # refuse.
+        "atomos-dhcp: atomos-journal atomos-publicsuffix"
+        # The Public Suffix List (decision 0207): one reader for the DHCP
+        # client and the time service, a leaf, so that neither inherits the
+        # other through it.
+        "atomos-publicsuffix:"
         # §5 lets the installer depend on atomos-settings and atomos-tui too;
         # it links neither, and the edge is added here when it does.
         "atomos-installer: atomos-output atomos-version"
@@ -5465,7 +5485,7 @@ check_one_way_of_speaking() {
     # that build says as a warning.
     # And the atomos Desktop's one journal line (§5d rule 27): every app
     # inside an image says it through the kit's `journal::say`, one file.
-    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|pools|update|feeds|ingress|network-manager|node|wake|clocks-alarms)/|^crates/atomos-desktop-kit/src/journal\.rs$'
+    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|pools|update|feeds|ingress|network-manager|node|wake|clocks-alarms|time)/|^crates/atomos-desktop-kit/src/journal\.rs$'
     # The compositor is a program inside an image too, which the unit that
     # runs it reads; its journal lines are written in one file, as the kit's.
     exempt="$exempt|^crates/atomos-compositor/src/journal\\.rs\$"

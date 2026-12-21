@@ -1,4 +1,4 @@
-# The seventy crates of CONTRIBUTING.md §5, each added deliberately and
+# The seventy-two crates of CONTRIBUTING.md §5, each added deliberately and
 # with its reason written down. Cutting a grown monolith into crates afterwards
 # does not work: by the time you try, everything depends on everything.
 
@@ -44,6 +44,8 @@ members = [
     "crates/atomos-feeds",
     "crates/atomos-ingress",
     "crates/atomos-node",
+    "crates/atomos-ntp",
+    "crates/atomos-time",
     "crates/atomos-hardware",
     "crates/atomos-brake",
     "crates/atomos-replication",
@@ -75,6 +77,7 @@ members = [
     "crates/atomos-text-editor",
     "crates/atomos-dbus",
     "crates/atomos-wake",
+    "crates/atomos-publicsuffix",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built by the fuzz stage.
@@ -237,6 +240,7 @@ atomos-dbus = { path = "crates/atomos-dbus", version = "0.1.0" }
 atomos-desktop-kit = { path = "crates/atomos-desktop-kit", version = "0.1.0" }
 atomos-desktop-testkit = { path = "crates/atomos-desktop-testkit", version = "0.1.0" }
 atomos-dhcp = { path = "crates/atomos-dhcp", version = "0.1.0" }
+atomos-publicsuffix = { path = "crates/atomos-publicsuffix", version = "0.1.0" }
 atomos-feeds = { path = "crates/atomos-feeds", version = "0.1.0" }
 atomos-gettext = { path = "crates/atomos-gettext", version = "0.1.0" }
 atomos-graphics = { path = "crates/atomos-graphics", version = "0.1.0" }
@@ -256,6 +260,7 @@ atomos-network-plan = { path = "crates/atomos-network-plan", version = "0.1.0" }
 atomos-yaml = { path = "crates/atomos-yaml", version = "0.1.0" }
 atomos-ingress = { path = "crates/atomos-ingress", version = "0.1.0" }
 atomos-node = { path = "crates/atomos-node", version = "0.1.0" }
+atomos-ntp = { path = "crates/atomos-ntp", version = "0.1.0" }
 atomos-oci = { path = "crates/atomos-oci", version = "0.1.0" }
 atomos-output = { path = "crates/atomos-output", version = "0.1.0" }
 atomos-pppoe = { path = "crates/atomos-pppoe", version = "0.1.0" }

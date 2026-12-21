@@ -4,12 +4,14 @@
 // rustix contributors, under the Apache License 2.0 (ATTRIBUTION.md).
 
 //! A process: its IDs, the signals it sends, the children it waits for, its
-//! limits, its mask of permissions, its session, its root, and the program
-//! it becomes.
+//! limits, its mask of permissions, its session, its root, the program it
+//! becomes, and the descriptors systemd passed it as it started.
 
-use std::ffi::CStr;
+use std::ffi::{CStr, OsStr};
 use std::num::NonZeroI32;
+use std::ops::Range;
 use std::os::fd::{AsFd, OwnedFd, RawFd};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use bitflags::bitflags;
 
@@ -241,6 +243,91 @@ pub fn getpid() -> Result<Pid, Errno> {
     Pid::from_raw(raw::process::getpid()).ok_or(Errno::INVAL)
 }
 
+/// The first descriptor systemd passes a process it starts,
+/// `SD_LISTEN_FDS_START`.
+const LISTEN_FDS_START: RawFd = 3;
+
+/// Whether this process has taken the descriptors it was passed (SC-11).
+static LISTENED: AtomicBool = AtomicBool::new(false);
+
+/// The descriptors systemd passed this process as it started it --
+/// `sd_listen_fds(3)`, the sockets of a socket unit -- each owned and closed
+/// when the process executes a program: none where it was passed none.
+///
+/// systemd says them in the environment: `LISTEN_PID`, the process they are
+/// for, which a child that inherited the environment is not, and
+/// `LISTEN_FDS`, how many, numbered from 3 on. The variables are left as
+/// they are -- a program with threads cannot change its environment
+/// soundly -- and the descriptors are taken once: a second call that finds
+/// them fails, rather than make a second owner of each. It is to be called
+/// before the process opens or closes any descriptor of its own: one closed
+/// and opened again at a number the variables name would be owned twice,
+/// which nothing in the variables can tell (SC-11).
+///
+/// # Errors
+///
+/// [`Errno::INVAL`] for a `LISTEN_PID` or `LISTEN_FDS` that is no number,
+/// or more descriptors than numbers; [`Errno::ALREADY`] for a second call
+/// once they were taken; [`Errno::BADF`] for a number the variables name
+/// that is not open.
+pub fn listened() -> Result<Vec<OwnedFd>, Errno> {
+    let pid = std::env::var_os("LISTEN_PID");
+    let count = std::env::var_os("LISTEN_FDS");
+    taken(
+        passed(getpid()?, pid.as_deref(), count.as_deref())?,
+        &LISTENED,
+    )
+}
+
+/// The numbers of the descriptors passed to the process `pid`, as the
+/// variables `LISTEN_PID` and `LISTEN_FDS` say them: none where either is
+/// not set or the descriptors are another process's.
+///
+/// # Errors
+///
+/// [`Errno::INVAL`] for a variable that is no number, or more descriptors
+/// than numbers.
+fn passed(pid: Pid, for_pid: Option<&OsStr>, count: Option<&OsStr>) -> Result<Range<RawFd>, Errno> {
+    let number = |value: &OsStr| value.to_str()?.parse::<u32>().ok();
+    let (Some(for_pid), Some(count)) = (for_pid, count) else {
+        return Ok(LISTEN_FDS_START..LISTEN_FDS_START);
+    };
+    let for_pid = number(for_pid).ok_or(Errno::INVAL)?;
+    let count = number(count).ok_or(Errno::INVAL)?;
+    if for_pid != pid.as_raw_nonzero().get().cast_unsigned() {
+        return Ok(LISTEN_FDS_START..LISTEN_FDS_START);
+    }
+    let end = RawFd::try_from(count)
+        .ok()
+        .and_then(|count| LISTEN_FDS_START.checked_add(count))
+        .ok_or(Errno::INVAL)?;
+    Ok(LISTEN_FDS_START..end)
+}
+
+/// The descriptors numbered `passed`, owned and closed on exec, where
+/// `taken` says they have not been taken yet, which it says from here on;
+/// none for no numbers, with `taken` left as it was.
+///
+/// # Errors
+///
+/// [`Errno::ALREADY`] where they were taken; [`Errno::BADF`] for a number
+/// that is not open; what the kernel answered.
+fn taken(passed: Range<RawFd>, taken: &AtomicBool) -> Result<Vec<OwnedFd>, Errno> {
+    if passed.is_empty() {
+        return Ok(Vec::new());
+    }
+    if taken.swap(true, Ordering::SeqCst) {
+        return Err(Errno::ALREADY);
+    }
+    passed
+        .map(|descriptor| {
+            let file = raw::process::inherited(descriptor)?;
+            crate::io::fcntl_setfd(&file, crate::io::FdFlags::CLOEXEC)?;
+            Ok(file)
+        })
+        .collect()
+}
+
 /// `pidfd_getfd(2)`: a descriptor of this process's own of the file the
 /// process `process` names has open as `target`, close-on-exec. A number
 /// nobody owns as an `OwnedFd` -- one a C library hands out -- becomes an
@@ -363,14 +450,95 @@ pub fn execv(path: &CStr, arguments: &[&CStr]) -> Errno {
 
 #[cfg(test)]
 mod tests {
-    use std::os::fd::AsFd as _;
+    use std::ffi::OsStr;
+    use std::os::fd::{AsFd as _, IntoRawFd as _};
     use std::os::unix::process::ExitStatusExt as _;
     use std::process::Command;
+    use std::sync::atomic::AtomicBool;
 
     use super::{Pid, PidfdFlags, Resource, Rlimit, Signal, WaitId, WaitIdOptions};
     use crate::Errno;
     use crate::fs::Mode;
+    use crate::io::FdFlags;
     use crate::raw::process::forked;
+
+    #[test]
+    fn the_descriptors_passed_are_those_the_environment_names_for_this_process() {
+        let pid = Pid::from_raw(4242).expect("a process");
+        let said = |for_pid: Option<&str>, count: Option<&str>| {
+            super::passed(pid, for_pid.map(OsStr::new), count.map(OsStr::new))
+        };
+        assert_eq!(said(Some("4242"), Some("2")), Ok(3..5));
+        assert_eq!(said(Some("4242"), Some("0")), Ok(3..3));
+        // Unset, or for another process -- a child that inherited the
+        // environment -- none.
+        assert_eq!(said(None, Some("2")), Ok(3..3));
+        assert_eq!(said(Some("4242"), None), Ok(3..3));
+        assert_eq!(said(Some("4243"), Some("2")), Ok(3..3));
+        // What is no number, or more descriptors than numbers, is refused.
+        for (for_pid, count) in [
+            ("pid", "2"),
+            ("4242", "two"),
+            ("-4242", "2"),
+            ("4242", "-1"),
+            ("4242", "2147483645"),
+            ("4242", "4294967295"),
+        ] {
+            assert_eq!(
+                said(Some(for_pid), Some(count)),
+                Err(Errno::INVAL),
+                "{for_pid} {count}"
+            );
+        }
+        assert_eq!(said(Some("4242"), Some("2147483644")), Ok(3..i32::MAX));
+        // A variable that is no text is no number either.
+        let bytes: &OsStr = std::os::unix::ffi::OsStrExt::from_bytes(b"\xff");
+        assert_eq!(
+            super::passed(pid, Some(bytes), Some(OsStr::new("1"))),
+            Err(Errno::INVAL)
+        );
+    }
+
+    #[test]
+    fn the_descriptors_passed_are_taken_once_and_closed_on_exec() {
+        // A descriptor of the test's own, without `FD_CLOEXEC`, let go of
+        // as an `OwnedFd` -- its number open and owned by nothing, as one
+        // systemd passed is.
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("passed");
+        std::fs::write(&path, b"passed").expect("written");
+        let file = std::fs::File::open(&path).expect("opened");
+        crate::io::fcntl_setfd(&file, FdFlags::empty()).expect("set");
+        assert_eq!(crate::io::fcntl_getfd(&file), Ok(FdFlags::empty()));
+        let inode = crate::fs::fstat(&file).expect("its status").st_ino;
+        let number = file.into_raw_fd();
+        let guard = AtomicBool::new(false);
+        // None to take leaves the guard as it was.
+        assert_eq!(
+            super::taken(number..number, &guard).map(|taken| taken.len()),
+            Ok(0)
+        );
+        let taken = super::taken(number..number + 1, &guard).expect("taken");
+        assert_eq!(taken.len(), 1);
+        assert_eq!(
+            crate::fs::fstat(&taken[0]).expect("its status").st_ino,
+            inode
+        );
+        assert_eq!(crate::io::fcntl_getfd(&taken[0]), Ok(FdFlags::CLOEXEC));
+        // A second take finds them taken, and touches no number.
+        assert_eq!(
+            super::taken(number..number + 1, &guard).map(drop),
+            Err(Errno::ALREADY)
+        );
+        // A number that is not open -- none the process may open, past its
+        // limit -- is refused, never owned.
+        assert_eq!(
+            super::taken(i32::MAX - 1..i32::MAX, &AtomicBool::new(false)).map(drop),
+            Err(Errno::BADF)
+        );
+        // This process was passed nothing: `cargo test` is no socket unit.
+        assert_eq!(super::listened().map(|taken| taken.len()), Ok(0));
+    }
 
     #[test]
     fn the_ids_are_the_process_s_own() {

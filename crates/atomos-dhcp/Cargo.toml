@@ -12,6 +12,9 @@ description = "DHCPv4 and the IPv4 address a link learns (decision 0137): one co
 # An option refused with every cause under it, as a lease records why
 # it left an option out (§5d rule 39).
 atomos-journal = { workspace = true }
+# The Public Suffix List's one reader, whose suffixes a lease refuses as
+# search domains (roadmap M21.8).
+atomos-publicsuffix = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

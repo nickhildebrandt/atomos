@@ -38,3 +38,20 @@ pub(crate) fn timerfd_settime(
     })
     .map(drop)
 }
+
+/// A `struct timex` all zero, which writes nothing (SC-4): what a call of
+/// [`clock_adjtime`] is made with before its fields are set.
+pub(crate) fn timex() -> libc::timex {
+    zeroed()
+}
+
+/// `clock_adjtime(2)` of a clock: the clock's state as the call returns it
+/// (`TIME_*`), the record read and written in place.
+pub(crate) fn clock_adjtime(
+    clock: libc::clockid_t,
+    timex: &mut libc::timex,
+) -> Result<libc::c_int, Errno> {
+    // SAFETY: SC-4 -- a `struct timex`, borrowed for the call, which the
+    // kernel reads the fields `modes` names from and writes whole.
+    checked(unsafe { libc::clock_adjtime(clock, timex) })
+}

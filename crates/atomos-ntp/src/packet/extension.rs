@@ -1,0 +1,432 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Follows ntp-proto 1.9.0's src/packet/extension_fields.rs by the ntpd-rs
+// contributors (Trifecta Tech Foundation, Tweede Golf), under Apache-2.0
+// OR MIT (ATTRIBUTION.md).
+
+//! NTP version 4's extension fields (RFC 7822) as NTS uses them (RFC 8915 section
+//! 5): the unique identifier, the cookie and its placeholder, and the
+//! authenticator that seals what comes before it and carries the fields
+//! only the two ends may read.
+
+use atomos_cryptography::nts::Key;
+
+use super::Error;
+
+/// The unique identifier's field type (RFC 8915 section 5.3).
+const UNIQUE_IDENTIFIER: u16 = 0x0104;
+/// The cookie's (section 5.4).
+const COOKIE: u16 = 0x0204;
+/// The cookie placeholder's (section 5.5).
+const COOKIE_PLACEHOLDER: u16 = 0x0304;
+/// The authenticator and encrypted fields' (section 5.6).
+const AUTHENTICATOR: u16 = 0x0404;
+
+/// How long a field's header is: its type and its length, two bytes each.
+const HEADER: usize = 4;
+
+/// The shortest field RFC 7822 allows before an authenticator, and the
+/// shortest of the last field of a packet without one: 16 and 28 bytes
+/// (section 7.5.1.4).
+const SHORTEST: usize = 16;
+/// The shortest last field without an authenticator after it.
+const SHORTEST_LAST: usize = 28;
+
+/// One extension field, as NTS knows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ExtensionField {
+    /// The unique identifier a request carries and its answer returns
+    /// (RFC 8915 section 5.3): 32 random bytes of the client's.
+    UniqueIdentifier(Vec<u8>),
+    /// A cookie (section 5.4): the server's state, opaque to the client.
+    Cookie(Vec<u8>),
+    /// A placeholder (section 5.5): room for one more cookie in the
+    /// answer, as long as the cookie the request carries.
+    CookiePlaceholder {
+        /// The cookie's length the placeholder holds room for.
+        length: u16,
+    },
+    /// A field NTS does not name, kept as it came.
+    Unknown {
+        /// Its type.
+        type_id: u16,
+        /// Its value, with the padding it came with.
+        value: Vec<u8>,
+    },
+}
+
+impl ExtensionField {
+    /// Its type and value, as the wire carries them.
+    fn parts(&self) -> (u16, Vec<u8>) {
+        match self {
+            Self::UniqueIdentifier(identifier) => (UNIQUE_IDENTIFIER, identifier.clone()),
+            Self::Cookie(cookie) => (COOKIE, cookie.clone()),
+            Self::CookiePlaceholder { length } => {
+                (COOKIE_PLACEHOLDER, vec![0; usize::from(*length)])
+            }
+            Self::Unknown { type_id, value } => (*type_id, value.clone()),
+        }
+    }
+
+    /// The field as `out` gets it: its header, its value, and zeros up to
+    /// a multiple of four bytes and at least `shortest` bytes in all.
+    fn write(&self, out: &mut Vec<u8>, shortest: usize) -> Result<(), Error> {
+        let (type_id, value) = self.parts();
+        let length = (HEADER + value.len()).max(shortest).next_multiple_of(4);
+        let written = u16::try_from(length).map_err(|_| Error::Oversized { length })?;
+        out.extend_from_slice(&type_id.to_be_bytes());
+        out.extend_from_slice(&written.to_be_bytes());
+        out.extend_from_slice(&value);
+        out.resize(out.len() + length - HEADER - value.len(), 0);
+        Ok(())
+    }
+
+    /// The field a raw one is: a placeholder holds zeros alone.
+    fn decoded(raw: &Raw<'_>) -> Result<Self, Error> {
+        Ok(match raw.type_id {
+            UNIQUE_IDENTIFIER => Self::UniqueIdentifier(raw.value.to_vec()),
+            COOKIE => Self::Cookie(raw.value.to_vec()),
+            COOKIE_PLACEHOLDER => {
+                if raw.value.iter().any(|byte| *byte != 0) {
+                    return Err(Error::Placeholder);
+                }
+                // A raw field's value fits the u16 its length was read from.
+                let length = u16::try_from(raw.value.len()).map_err(|_| Error::Placeholder)?;
+                Self::CookiePlaceholder { length }
+            }
+            type_id => Self::Unknown {
+                type_id,
+                value: raw.value.to_vec(),
+            },
+        })
+    }
+}
+
+/// A packet's extension fields, by what vouches for them.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Fields {
+    /// The fields before an authenticator that opened: sealed, not secret.
+    pub authenticated: Vec<ExtensionField>,
+    /// The fields inside it: sealed and secret.
+    pub encrypted: Vec<ExtensionField>,
+    /// The fields nothing vouches for: those of a packet with no
+    /// authenticator, and those after one.
+    pub untrusted: Vec<ExtensionField>,
+}
+
+impl Fields {
+    /// The fields after a packet's header, as `out` gets them: the
+    /// authenticated ones and the authenticator sealing them and the
+    /// header under `key`, where there are any, then the untrusted ones.
+    pub(super) fn write(&self, out: &mut Vec<u8>, key: Option<&Key>) -> Result<(), Error> {
+        if !self.authenticated.is_empty() || !self.encrypted.is_empty() {
+            let key = key.ok_or(Error::Keyless)?;
+            for field in &self.authenticated {
+                field.write(out, SHORTEST)?;
+            }
+            // RFC 8915 section 5.5: the fields inside the authenticator may
+            // be as short as their content, padded to four bytes.
+            let mut plaintext = Vec::new();
+            for field in &self.encrypted {
+                field.write(&mut plaintext, 0)?;
+            }
+            let nonce = atomos_cryptography::random::public_array::<16>()?;
+            let sealed = key.seal(&nonce, out, &plaintext)?;
+            let mut value = Vec::new();
+            value.extend_from_slice(&16u16.to_be_bytes());
+            let sealed_length = u16::try_from(sealed.len()).map_err(|_| Error::Oversized {
+                length: sealed.len(),
+            })?;
+            value.extend_from_slice(&sealed_length.to_be_bytes());
+            value.extend_from_slice(&nonce);
+            value.extend_from_slice(&sealed);
+            value.resize(value.len().next_multiple_of(4), 0);
+            ExtensionField::Unknown {
+                type_id: AUTHENTICATOR,
+                value,
+            }
+            .write(out, 0)?;
+        }
+        let last = self.untrusted.len().saturating_sub(1);
+        for (index, field) in self.untrusted.iter().enumerate() {
+            field.write(
+                out,
+                if index == last {
+                    SHORTEST_LAST
+                } else {
+                    SHORTEST
+                },
+            )?;
+        }
+        Ok(())
+    }
+
+    /// The fields of `packet` after its header of `header` bytes, the
+    /// authenticator opened with `key`. Where it did not open, or there is
+    /// no key to open it with, the fields are said all the same, every one
+    /// of them untrusted, and `false` beside them.
+    pub(super) fn read(
+        packet: &[u8],
+        header: usize,
+        key: Option<&Key>,
+    ) -> Result<(Self, bool), Error> {
+        let mut fields = Self::default();
+        let mut authentic = true;
+        let mut offset = header;
+        while offset < packet.len() {
+            let raw = Raw::read(&packet[offset..])?;
+            if raw.type_id == AUTHENTICATOR {
+                let opened = match key {
+                    Some(key) => open(&raw, &packet[..offset], key)?,
+                    None => None,
+                };
+                match opened {
+                    Some(encrypted) => {
+                        fields.encrypted.extend(encrypted);
+                        fields.authenticated.append(&mut fields.untrusted);
+                    }
+                    None => authentic = false,
+                }
+            } else {
+                fields.untrusted.push(ExtensionField::decoded(&raw)?);
+            }
+            offset += raw.length;
+        }
+        Ok((fields, authentic))
+    }
+}
+
+/// The fields an authenticator carries, opened with `key` over
+/// `associated`, the packet before it; none where it did not open.
+fn open(raw: &Raw<'_>, associated: &[u8], key: &Key) -> Result<Option<Vec<ExtensionField>>, Error> {
+    let [n0, n1, c0, c1, rest @ ..] = raw.value else {
+        return Err(Error::Length);
+    };
+    let nonce_length = usize::from(u16::from_be_bytes([*n0, *n1]));
+    let sealed_length = usize::from(u16::from_be_bytes([*c0, *c1]));
+    let nonce = rest.get(..nonce_length).ok_or(Error::Length)?;
+    let start = nonce_length.next_multiple_of(4);
+    let sealed = rest
+        .get(start..start + sealed_length)
+        .ok_or(Error::Length)?;
+    let Ok(plaintext) = key.open(nonce, associated, sealed) else {
+        return Ok(None);
+    };
+    let mut encrypted = Vec::new();
+    let mut offset = 0;
+    while offset < plaintext.len() {
+        let inner = Raw::read(&plaintext[offset..])?;
+        if inner.type_id == AUTHENTICATOR {
+            return Err(Error::Nested);
+        }
+        encrypted.push(ExtensionField::decoded(&inner)?);
+        offset += inner.length;
+    }
+    Ok(Some(encrypted))
+}
+
+/// One field as the wire frames it, not yet told apart.
+struct Raw<'a> {
+    /// Its type.
+    type_id: u16,
+    /// Its value and its padding.
+    value: &'a [u8],
+    /// How many bytes it takes, header included.
+    length: usize,
+}
+
+impl<'a> Raw<'a> {
+    /// The field at the start of `bytes`: a length of at least its header,
+    /// a multiple of four, and no longer than what is there.
+    fn read(bytes: &'a [u8]) -> Result<Self, Error> {
+        let [t0, t1, l0, l1, ..] = *bytes else {
+            return Err(Error::Length);
+        };
+        let length = usize::from(u16::from_be_bytes([l0, l1]));
+        if length < HEADER || !length.is_multiple_of(4) {
+            return Err(Error::Length);
+        }
+        let value = bytes.get(HEADER..length).ok_or(Error::Length)?;
+        Ok(Self {
+            type_id: u16::from_be_bytes([t0, t1]),
+            value,
+            length,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_cryptography::nts::{Algorithm, Key};
+    use atomos_cryptography::secret;
+
+    use super::{AUTHENTICATOR, ExtensionField, Fields};
+    use crate::packet::Error;
+
+    fn key() -> Key {
+        Key::new(Algorithm::SivCmac256, secret::bytes(&[7; 32])).expect("a key")
+    }
+
+    #[test]
+    fn fields_are_padded_to_four_bytes_and_their_shortest_length() {
+        let mut out = Vec::new();
+        ExtensionField::Cookie(vec![1, 2, 3])
+            .write(&mut out, 16)
+            .expect("written");
+        assert_eq!(out, [0x02, 0x04, 0, 16, 1, 2, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        let mut short = Vec::new();
+        ExtensionField::CookiePlaceholder { length: 5 }
+            .write(&mut short, 0)
+            .expect("written");
+        assert_eq!(short, [0x03, 0x04, 0, 12, 0, 0, 0, 0, 0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn a_field_longer_than_its_length_field_holds_is_refused() {
+        let mut out = Vec::new();
+        let error = ExtensionField::Cookie(vec![0; 70_000])
+            .write(&mut out, 0)
+            .expect_err("too long");
+        assert!(matches!(error, Error::Oversized { length: 70_004 }));
+    }
+
+    #[test]
+    fn sealed_fields_read_back_authenticated_and_encrypted() {
+        let fields = Fields {
+            authenticated: vec![
+                ExtensionField::UniqueIdentifier(vec![9; 32]),
+                ExtensionField::CookiePlaceholder { length: 64 },
+            ],
+            encrypted: vec![ExtensionField::Cookie(vec![5; 64])],
+            untrusted: vec![
+                ExtensionField::Unknown {
+                    type_id: 0x1235,
+                    value: vec![1; 12],
+                },
+                ExtensionField::Unknown {
+                    type_id: 0x1234,
+                    value: vec![0; 24],
+                },
+            ],
+        };
+        let mut packet = vec![0xAB; 48];
+        fields.write(&mut packet, Some(&key())).expect("written");
+        let (read, authentic) = Fields::read(&packet, 48, Some(&key())).expect("read");
+        assert!(authentic);
+        assert_eq!(read, fields);
+    }
+
+    #[test]
+    fn fields_under_another_key_read_as_untrusted_and_not_authentic() {
+        let fields = Fields {
+            authenticated: vec![ExtensionField::UniqueIdentifier(vec![9; 32])],
+            ..Fields::default()
+        };
+        let mut packet = vec![0; 48];
+        fields.write(&mut packet, Some(&key())).expect("written");
+        let other = Key::new(Algorithm::SivCmac256, secret::bytes(&[8; 32])).expect("a key");
+        let (read, authentic) = Fields::read(&packet, 48, Some(&other)).expect("read");
+        assert!(!authentic);
+        assert_eq!(read.untrusted, fields.authenticated);
+        assert_eq!(read.authenticated, Vec::new());
+    }
+
+    #[test]
+    fn secret_fields_longer_together_than_an_authenticator_holds_are_refused() {
+        let fields = Fields {
+            encrypted: vec![
+                ExtensionField::Cookie(vec![1; 40_000]),
+                ExtensionField::Cookie(vec![2; 40_000]),
+            ],
+            ..Fields::default()
+        };
+        let error = fields
+            .write(&mut Vec::new(), Some(&key()))
+            .expect_err("too long");
+        // The two fields' 80008 bytes and the tag.
+        assert!(matches!(error, Error::Oversized { length: 80_024 }));
+        let untrusted = Fields {
+            untrusted: vec![ExtensionField::Cookie(vec![1; 70_000])],
+            ..Fields::default()
+        };
+        let error = untrusted
+            .write(&mut Vec::new(), None)
+            .expect_err("too long");
+        assert!(matches!(error, Error::Oversized { .. }));
+    }
+
+    #[test]
+    fn sealed_fields_need_a_key_to_be_written() {
+        let fields = Fields {
+            encrypted: vec![ExtensionField::Cookie(vec![1])],
+            ..Fields::default()
+        };
+        let error = fields.write(&mut Vec::new(), None).expect_err("no key");
+        assert!(matches!(error, Error::Keyless));
+    }
+
+    #[test]
+    fn malformed_framing_is_refused() {
+        let key = key();
+        for packet in [
+            // A header cut short.
+            vec![0x01, 0x04, 0],
+            // A length under the header's.
+            vec![0x01, 0x04, 0, 2],
+            // A length no multiple of four.
+            vec![0x01, 0x04, 0, 6, 0, 0],
+            // A length beyond the packet.
+            vec![0x01, 0x04, 0, 16, 0, 0, 0, 0],
+            // An authenticator too short for its lengths.
+            vec![0x04, 0x04, 0, 4],
+            // An authenticator whose nonce runs past it.
+            vec![0x04, 0x04, 0, 8, 0, 16, 0, 0],
+            // One whose sealed bytes run past it.
+            vec![0x04, 0x04, 0, 12, 0, 0, 0, 16, 0, 0, 0, 0],
+        ] {
+            let error = Fields::read(&packet, 0, Some(&key)).expect_err("malformed");
+            assert!(matches!(error, Error::Length), "{packet:?}");
+        }
+        let placeholder = [0x03, 0x04, 0, 8, 0, 1, 0, 0];
+        let error = Fields::read(&placeholder, 0, Some(&key)).expect_err("not zeros");
+        assert!(matches!(error, Error::Placeholder));
+    }
+
+    #[test]
+    fn an_authenticator_inside_an_authenticator_is_refused() {
+        let key = key();
+        let fields = Fields {
+            encrypted: vec![ExtensionField::Unknown {
+                type_id: AUTHENTICATOR,
+                value: vec![0; 4],
+            }],
+            ..Fields::default()
+        };
+        let mut packet = Vec::new();
+        fields.write(&mut packet, Some(&key)).expect("written");
+        let error = Fields::read(&packet, 0, Some(&key)).expect_err("nested");
+        assert!(matches!(error, Error::Nested));
+    }
+
+    #[test]
+    fn malformed_sealed_content_is_refused() {
+        let key = key();
+        // An authenticator over a plaintext whose field is cut short.
+        let nonce = [3u8; 16];
+        let sealed = key.seal(&nonce, &[], &[0x02, 0x04, 0]).expect("sealed");
+        let mut value = vec![0, 16];
+        value.extend_from_slice(&u16::try_from(sealed.len()).expect("short").to_be_bytes());
+        value.extend_from_slice(&nonce);
+        value.extend_from_slice(&sealed);
+        value.resize(value.len().next_multiple_of(4), 0);
+        let mut packet = Vec::new();
+        ExtensionField::Unknown {
+            type_id: AUTHENTICATOR,
+            value,
+        }
+        .write(&mut packet, 0)
+        .expect("written");
+        let error = Fields::read(&packet, 0, Some(&key)).expect_err("cut short");
+        assert!(matches!(error, Error::Length));
+    }
+}

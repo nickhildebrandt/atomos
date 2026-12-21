@@ -187,6 +187,25 @@ pub fn set_ipv6_v6only(socket: impl AsFd, only: bool) -> Result<(), Errno> {
     )
 }
 
+/// `setsockopt(SO_TIMESTAMPNS)`: whether each datagram received carries
+/// the moment the kernel received it, by the wall clock in nanoseconds --
+/// the control message [`recvmsg`](super::recvmsg) reads as
+/// [`Received::time`](super::Received::time). The kernel takes the time
+/// as the datagram leaves the card's driver, before any wait for this
+/// process, which is what a measurement of a network's delay needs.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn set_socket_timestampns(socket: impl AsFd, stamped: bool) -> Result<(), Errno> {
+    raw::net::setsockopt(
+        socket.as_fd(),
+        libc::SOL_SOCKET,
+        libc::SO_TIMESTAMPNS,
+        &flag(stamped),
+    )
+}
+
 /// `getsockopt(SO_DOMAIN)`: the socket's address family.
 ///
 /// # Errors

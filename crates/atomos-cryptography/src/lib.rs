@@ -10,7 +10,8 @@
 //! atomos dictates. Every other module here is what a crate asks for in its
 //! stead: a [`digest`], [`random`] bytes, a [`seal`], a key from a
 //! [`password`] or from another key ([`mod@derive`]), a [`mac`], the keys
-//! journald seals its journal with ([`fsprg`]), a [`tls`]
+//! journald seals its journal with ([`fsprg`]), the cipher a time packet of
+//! NTS is sealed with ([`nts`]), a [`tls`]
 //! client -- or the TLS server a test stands up for one to ask -- and the
 //! socket TLS is made over, which no signal interrupts
 //! ([`tls::Uninterrupted`], what every socket of atomos's given a timeout is
@@ -37,6 +38,7 @@ pub mod derive;
 pub mod digest;
 pub mod fsprg;
 pub mod mac;
+pub mod nts;
 pub mod password;
 pub mod policy;
 pub mod random;
