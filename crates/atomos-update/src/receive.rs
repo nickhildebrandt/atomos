@@ -37,7 +37,7 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use atomos_cryptography::SecretBox;
+use atomos_cryptography::secret::SecretBox;
 use atomos_cryptography::tls::admission::{Admission, Admitted};
 use atomos_cryptography::tls::{Receiver, Uninterrupted};
 use atomos_journal::Priority;

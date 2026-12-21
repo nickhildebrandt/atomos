@@ -22,10 +22,11 @@ hex = { workspace = true }
 # standard's phase 2 moves them into atomos-cryptography (items 2 to 5 and
 # 18; `ci/cryptography-dependents.tsv`).
 openssl = { workspace = true }
-# Keys leave no copy behind when they go out of scope, and cannot be printed
-# by accident (master prompt section 20).
-secrecy = { workspace = true }
 thiserror = { workspace = true }
+# Keys wiped where they are held outside a box, by volatile writes the
+# compiler keeps (master prompt section 20); the box itself is
+# atomos-cryptography's (decision 0156).
+zeroize = { workspace = true }
 
 [dev-dependencies]
 # The program Git asks for a passphrase, written so that starting it is never

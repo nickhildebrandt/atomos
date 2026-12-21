@@ -30,6 +30,7 @@
 
 use std::time::SystemTime;
 
+use atomos_cryptography::secret::{SecretBox, SecretString};
 use openssl::asn1::{Asn1Integer, Asn1Object, Asn1OctetString, Asn1Time};
 use openssl::bn::{BigNum, MsbOption};
 use openssl::ec::{EcGroup, EcKey};
@@ -42,7 +43,6 @@ use openssl::x509::extension::{
     SubjectKeyIdentifier,
 };
 use openssl::x509::{X509, X509Builder, X509Extension, X509NameBuilder};
-use secrecy::{ExposeSecret as _, SecretBox, SecretString};
 
 /// The vault entry the root is: its domain, its certificate and its key.
 pub const ENTRY: &str = "ca_root";

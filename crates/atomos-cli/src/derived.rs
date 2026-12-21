@@ -28,9 +28,9 @@ use atomos_config::schema::Config;
 use atomos_config::schema::backup;
 use atomos_config::schema::telemetry;
 use atomos_config::schema::vault::{self, CA_ROOT};
+use atomos_cryptography::secret::SecretBox;
 use atomos_node::settings::RENEWED_WITHIN;
 use atomos_output::{Route, Summary};
-use secrecy::{ExposeSecret as _, SecretBox};
 
 use crate::reading::Place;
 
@@ -653,7 +653,6 @@ mod tests {
     use atomos_output::Summary;
     use atomos_vault::administrator::PrivateKey;
     use atomos_vault::project;
-    use secrecy::ExposeSecret as _;
 
     use super::{
         CA_ROOT_FILE, Key, Made, for_the_build, made_under_lock, missing, needed, renewed, told,

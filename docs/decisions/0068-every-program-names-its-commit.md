@@ -43,8 +43,10 @@ was not shown to be that commit, and the day the commit was made, at UTC;
 or `(unknown)` where no revision was stated. The version is said either
 way, so that the line is never empty (the owner, 2026-12-20).
 `atomos --version` and `-V` say it through clap; `atomos-testd`,
-`atomos-keyring`, `atomos-dyndns`, `atomos-pools`, `atomos-installer`,
-`atomos-update`, `atomos-feeds` and `atomos-ingress` say it to `--version`,
+`atomos-keyring`, `atomos-dyndns`, `atomos-pools`, `atomos-update`,
+`atomos-feeds` and `atomos-ingress` say it to `--version` (the stub
+`atomos-installer` did too, until [decision
+0156](0156-simplification-audit-first-measured-cuts.md) removed it),
 their one argument; the desktop's apps in their About dialog; `atomos-init`,
 which takes no argument -- PID 1's are the kernel's, and it never exits --
 says it as the first line it writes to the journal, so that a boot's log

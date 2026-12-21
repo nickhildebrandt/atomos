@@ -633,7 +633,7 @@ pub(crate) struct Made {
     /// The machine's own vault the image carries, for a machine of a project
     /// whose vault opens at boot: where it is kept, and its passphrase, which
     /// a test opens a copy of it by rather than asking again.
-    pub(crate) vault: Option<(PathBuf, secrecy::SecretBox<str>)>,
+    pub(crate) vault: Option<(PathBuf, atomos_cryptography::secret::SecretBox<str>)>,
     /// For a class's image, the class's name: each device it boots is named
     /// of it at boot (Q-273), and a test boots two.
     pub(crate) class: Option<String>,

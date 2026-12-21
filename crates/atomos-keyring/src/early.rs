@@ -38,10 +38,10 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use atomos_cryptography::secret::SecretBox;
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_journal::Priority;
 use atomos_vault::EarlyKey;
-use secrecy::{ExposeSecret as _, SecretBox};
 use zeroize::Zeroizing;
 
 use crate::say;
@@ -477,7 +477,7 @@ pub fn fetch(socket: &Path) -> Option<SecretBox<str>> {
 mod tests {
     use std::cell::RefCell;
 
-    use secrecy::{ExposeSecret as _, SecretBox};
+    use atomos_cryptography::secret::SecretBox;
 
     use super::{Giving, NONE_KEPT, Unopened, first, kept, made, opened, serve_from};
 

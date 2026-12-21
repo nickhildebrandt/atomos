@@ -27,7 +27,6 @@ use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 use atomos_journal::Priority;
 use atomos_vault::Vault;
-use secrecy::ExposeSecret as _;
 
 use crate::say;
 use crate::secrets::Table;

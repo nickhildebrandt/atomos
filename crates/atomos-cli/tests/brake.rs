@@ -20,7 +20,6 @@ use std::path::Path;
 use atomos_brake::class::Class;
 use atomos_update::manifest::{Declared, Held, Manifest, Purpose};
 use atomos_vault::administrator::{Administrator, PrivateKey, PublicKey};
-use secrecy::ExposeSecret as _;
 
 use common::{PHRASE, Workspace, opened, run, run_as, says_whole};
 

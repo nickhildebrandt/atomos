@@ -3007,7 +3007,7 @@ other, or either not of its form, stops the build. A release says neither
 marker: it is held to
 `ci/release-identity.ere`, the one pattern a clean build's line matches. Every program beside it says
 the same line under its own name to `--version` -- `atomos-testd`,
-`atomos-keyring`, `atomos-dyndns`, `atomos-pools`, `atomos-installer` --
+`atomos-keyring`, `atomos-dyndns`, `atomos-pools` --
 and `atomos-init` as the first line it writes to the journal at boot. The
 record of every build names the commit too ([the
 manifest](build/manifest.md)).

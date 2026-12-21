@@ -30,9 +30,9 @@
 use std::io::{IsTerminal as _, Write as _};
 use std::os::fd::{AsFd as _, BorrowedFd};
 
+use atomos_cryptography::secret::SecretBox;
 use atomos_syscall::Errno;
 use atomos_syscall::termios::{LocalModes, OptionalActions, Termios, tcgetattr, tcsetattr};
-use secrecy::SecretBox;
 use zeroize::Zeroizing;
 
 /// Why a question got no answer.
@@ -241,8 +241,6 @@ fn restore(terminal: BorrowedFd<'_>, was: &Termios) {
 mod tests {
     use std::io::Write as _;
     use std::os::fd::AsFd as _;
-
-    use secrecy::ExposeSecret as _;
 
     use super::{Error, answer_from, one_line, secret_from};
 

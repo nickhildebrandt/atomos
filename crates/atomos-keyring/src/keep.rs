@@ -18,10 +18,10 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use atomos_cryptography::secret::SecretBox;
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_journal::Priority;
 use atomos_vault::Vault;
-use secrecy::SecretBox;
 
 use crate::credentials::Table;
 use crate::runtime::Kept;

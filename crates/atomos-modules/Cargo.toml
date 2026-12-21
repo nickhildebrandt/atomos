@@ -139,9 +139,6 @@ atomos-update = { workspace = true }
 # Property tests of what the package facility takes back after an install,
 # over every mix of links that were there and links an install made.
 proptest = { workspace = true }
-# A router pair's members' keys, as the authority issues them for the
-# oracle of two Kea servers (decision 0128): read out of their wrapper.
-secrecy = { workspace = true }
 serde_json = { workspace = true }
 # The derivation's source, read as Rust for the strings it writes claims'
 # ids with: the module contract's reverse check, exact where a text search

@@ -1525,7 +1525,7 @@ fn asked_of(at: &Path, script: &str) -> bool {
 #[ignore = "an oracle: needs sh, grep, sed, cut and tr, and the mechanism stage runs it"]
 fn the_claims_of_what_a_machine_s_vault_holds_hold_broken_and_mended() {
     use atomos_config::expectations::{Breaker, Check, derive};
-    use secrecy::SecretBox;
+    use atomos_cryptography::secret::SecretBox;
 
     // A machine of a project whose vault is its own: what it refers to, as
     // its build makes it.
@@ -1755,7 +1755,7 @@ const BEFORE_0057: &str = "the passphrase of a vault sealed before decision 0057
 /// decision 0057, at the floor's cost: its entries `pppoe-isp` and
 /// `wlan_office`.
 fn under_a_passphrase() -> String {
-    use secrecy::SecretBox;
+    use atomos_cryptography::secret::SecretBox;
     let mut vault = atomos_vault::Vault::create(
         &SecretBox::new(Box::from(BEFORE_0057)),
         atomos_cryptography::password::Cost::FLOOR,

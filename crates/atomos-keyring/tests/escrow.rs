@@ -13,7 +13,6 @@ use atomos_testkit::run::Run;
 use atomos_testkit::sealed::{self, Said};
 use atomos_vault::administrator::PrivateKey;
 use atomos_vault::sealing::{self, ESCROW, SEALING_KEY, Unverified, Verdict};
-use secrecy::ExposeSecret as _;
 
 /// A key as Debian 13's journalctl prints it.
 const PRINTED: &str = "3c5e16-32ffb1-c4e329-a4c354/1e78e5-35a4e900\n";

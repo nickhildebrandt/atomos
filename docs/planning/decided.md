@@ -100,7 +100,7 @@ All four points as recommended. In what order they can be built:
    open stops the machine and says why — **never** a fallback to the passphrase
    (§6a).
 3. **`atomos-keyring` holds the open vault** — the one process with the master
-   keys in memory (`secrecy`, `zeroize`), confined like every unit, answering on
+   keys in memory (`atomos-cryptography`'s `SecretBox`, `zeroize`), confined like every unit, answering on
    a Unix socket only.
 4. **The build writes a table** — each entry and the unit allowed it — from the
    `vault:` references and the modules that consume them. The keyring asks the

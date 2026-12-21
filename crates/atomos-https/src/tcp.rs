@@ -53,7 +53,6 @@ use std::net::{SocketAddr, TcpStream};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use atomos_cryptography::ExposeSecret as _;
 use atomos_cryptography::tls::Uninterrupted;
 use ureq::unversioned::resolver::{ResolvedSocketAddrs, Resolver};
 use ureq::unversioned::transport::{

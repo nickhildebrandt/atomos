@@ -20,7 +20,6 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
-use atomos_cryptography::ExposeSecret as _;
 use atomos_cryptography::tls::admission::Asked;
 use atomos_cryptography::tls::{self, Identity, Pin, Pinned, Uninterrupted};
 use atomos_testkit::run;

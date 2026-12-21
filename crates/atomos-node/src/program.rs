@@ -34,7 +34,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use atomos_cryptography::{ExposeSecret as _, secret, tls};
+use atomos_cryptography::{secret, tls};
 use atomos_journal::{Priority, said};
 use zeroize::Zeroizing;
 
@@ -1517,7 +1517,6 @@ mod tests {
     /// A machine's certificate from a project's internal CA, chain and key
     /// in one PEM, as the keyring gives it.
     fn credential() -> Vec<u8> {
-        use atomos_cryptography::ExposeSecret as _;
         let now = std::time::SystemTime::now();
         let root = atomos_vault::authority::Root::made("lab", "localhost", now).expect("a root");
         let client = root

@@ -16,8 +16,6 @@ atomos-cryptography = { workspace = true }
 atomos-qemu = { workspace = true }
 # CHAP's MD5 (RFC 1994), which the provider it plays dictates (EX-5).
 openssl = { workspace = true }
-# The account's password, held where it is wiped when the concentrator stops.
-secrecy = { workspace = true }
 
 [dev-dependencies]
 # How long a test waits before it fails: the harness's categories (§7).

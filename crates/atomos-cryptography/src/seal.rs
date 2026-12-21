@@ -9,9 +9,8 @@
 
 use openssl::cipher::Cipher;
 use openssl::cipher_ctx::CipherCtx;
-use secrecy::{ExposeSecret as _, SecretBox};
 
-use crate::secret::{KEY, Key};
+use crate::secret::{KEY, Key, SecretBox};
 use crate::{policy, random};
 
 /// Why a sealing did not open: deliberately nothing more (see [`unseal`]).
@@ -119,7 +118,7 @@ pub fn unseal(key: &Key, sealed: &[u8], about: &[u8]) -> Result<SecretBox<Vec<u8
         // against it as they are opened.
         context.set_tag(tag)?;
         context.cipher_update(about, None)?;
-        let out = secrecy::ExposeSecretMut::expose_secret_mut(&mut plain);
+        let out = plain.expose_secret_mut();
         context.cipher_update_vec(body, out)?;
         context.cipher_final_vec(out)?;
         Ok::<_, openssl::error::ErrorStack>(())
@@ -130,10 +129,8 @@ pub fn unseal(key: &Key, sealed: &[u8], about: &[u8]) -> Result<SecretBox<Vec<u8
 
 #[cfg(test)]
 mod tests {
-    use secrecy::SecretBox;
-
     use super::{seal, unseal};
-    use crate::secret::{KEY, Key};
+    use crate::secret::{KEY, Key, SecretBox};
 
     fn key(byte: u8) -> Key {
         SecretBox::new(Box::new([byte; KEY]))
@@ -141,7 +138,6 @@ mod tests {
 
     #[test]
     fn what_was_sealed_comes_back() {
-        use secrecy::ExposeSecret as _;
         let sealed = seal(&key(1), b"a secret", b"its name").expect("sealed");
         let plain = unseal(&key(1), &sealed, b"its name").expect("opened");
         assert_eq!(plain.expose_secret().as_slice(), b"a secret");

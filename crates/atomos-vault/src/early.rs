@@ -26,8 +26,8 @@
 //! early key sealed with that key against the two before it.
 
 use atomos_cryptography::password::Cost;
+use atomos_cryptography::secret::SecretBox;
 use atomos_cryptography::{random, seal};
-use secrecy::{ExposeSecret as _, SecretBox};
 
 use crate::format::{self, Error};
 
@@ -139,7 +139,7 @@ fn bound(header: &str) -> String {
 #[cfg(test)]
 mod tests {
     use atomos_cryptography::password::Cost;
-    use secrecy::SecretBox;
+    use atomos_cryptography::secret::SecretBox;
 
     use super::{EARLY_KEY, EarlyKey};
     use crate::Error;

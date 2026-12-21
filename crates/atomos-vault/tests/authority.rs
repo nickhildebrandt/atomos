@@ -17,7 +17,6 @@ use openssl::nid::Nid;
 use openssl::pkey::PKey;
 use openssl::x509::extension::{ExtendedKeyUsage, SubjectAlternativeName};
 use openssl::x509::{X509, X509Builder, X509NameBuilder};
-use secrecy::ExposeSecret as _;
 
 const DOMAIN: &str = "office.example.com";
 

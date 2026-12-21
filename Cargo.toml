@@ -1,4 +1,4 @@
-# The seventy-two crates of CONTRIBUTING.md §5, each added deliberately and
+# The seventy-one crates of CONTRIBUTING.md §5, each added deliberately and
 # with its reason written down. Cutting a grown monolith into crates afterwards
 # does not work: by the time you try, everything depends on everything.
 
@@ -21,7 +21,6 @@ members = [
     "crates/atomos-keyring",
     "crates/atomos-dyndns",
     "crates/atomos-settings",
-    "crates/atomos-installer",
     "crates/atomos-template",
     "crates/atomos-jinja",
     "crates/atomos-output",
@@ -118,7 +117,12 @@ bzip2 = { version = "0.6.1", default-features = false, features = ["bzip2-sys"] 
 # The compositor's event loop, on epoll, which the Wayland server
 # dispatches on (decision 0112).
 calloop = "0.14.5"
-clap = "4.6.7"
+# Without its `color` feature: atomos-output decides alone whether a
+# terminal is coloured (NO_COLOR, TERM=dumb), and `--help` and a usage
+# error are plain text -- one colour policy, and anstream, anstyle-parse,
+# anstyle-query, colorchoice, utf8parse and is_terminal_polyfill out of the
+# program (decision 0156). The deps stage holds the shipped graph to it.
+clap = { version = "4.6.7", default-features = false, features = ["std", "help", "usage", "error-context", "suggestions"] }
 clap_complete = "4.6.11"
 clap_mangen = "0.3.4"
 dbus = "0.9.12"
@@ -180,7 +184,6 @@ roff = "1.1.1"
 # tempfile and xattr pull it in. Its floor, 1.1.6, whose fix of an unsound
 # call (RUSTSEC-2026-0486) no build may go without, is held over both locks
 # by the deps stage's advisories, which fail an affected version.
-secrecy = "0.10.3"
 serde = "1.0.228"
 # At least 1.0.157, which fixed the three advisories of 2026-12-06; the
 # requirement, not only the lock, keeps a build from an older one.
@@ -216,7 +219,7 @@ zeroize = "1.9.0"
 zstd = { version = "0.14.3", default-features = false, features = ["pkg-config"] }
 
 # The workspace's own crates that another depends on, by path. The programs
-# no crate links (atomos-installer, -testd, -xtask) are not here: Cargo warns
+# no crate links (atomos-testd, -xtask) are not here: Cargo warns
 # of a workspace dependency nobody uses. atomos-cli is, for the grammar of its
 # command line, which atomos-xtask renders the manual's reference from.
 atomos-archive = { path = "crates/atomos-archive", version = "0.1.0" }

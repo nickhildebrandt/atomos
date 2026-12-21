@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::SystemTime;
 
-use atomos_cryptography::{ExposeSecret as _, secret, tls};
+use atomos_cryptography::{secret, tls};
 use atomos_node::journal::file::File;
 use atomos_node::otlp::{self, Value};
 use atomos_node::program::{CURSOR, Https, Round, Shipper};

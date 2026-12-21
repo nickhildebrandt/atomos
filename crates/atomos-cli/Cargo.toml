@@ -158,7 +158,6 @@ clap_mangen = { workspace = true }
 # (decision 0053).
 hex = { workspace = true }
 roff = { workspace = true }
-secrecy = { workspace = true }
 # `atomos doctor --json`: the answer's envelope, the command's own, around
 # what atomos-hardware says of the machine (decision 0099).
 serde = { workspace = true, features = ["derive"] }

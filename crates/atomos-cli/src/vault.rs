@@ -32,10 +32,10 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Result};
 use atomos_config::edit::Replacement;
 use atomos_cryptography::password::Cost;
+use atomos_cryptography::secret::SecretBox;
 use atomos_output::{Output, Summary};
 use atomos_vault::administrator::PrivateKey;
 use atomos_vault::{Vault, project};
-use secrecy::{ExposeSecret as _, SecretBox};
 
 /// How a vault command has the answers it needs: asked on the terminal, or
 /// read from standard input when nobody is there.
@@ -710,15 +710,11 @@ pub(crate) fn set(
         SecretBox::new(Box::new(bytes))
     } else {
         let typed = Asking::secret(&format!("the secret for {entry:?}"))?;
-        SecretBox::new(Box::new(
-            secrecy::ExposeSecret::expose_secret(&typed)
-                .as_bytes()
-                .to_vec(),
-        ))
+        SecretBox::new(Box::new(typed.expose_secret().as_bytes().to_vec()))
     };
     // Nothing given, or standard input that ended: an empty entry would be
     // delivered to a machine as its secret, and fail there instead of here.
-    if secrecy::ExposeSecret::expose_secret(&secret).is_empty() {
+    if secret.expose_secret().is_empty() {
         anyhow::bail!(
             "nothing was given for {entry:?} -- an empty line, an empty file, or standard input \
              that ended -- and an empty secret is not one. Nothing in the vault was changed"
@@ -797,11 +793,7 @@ pub(crate) fn generate(
     let mut vault = route.run(opening, || opened(config, asking))?;
     route.run(making, || {
         let made = atomos_vault::random_secret(length).context("making the secret")?;
-        let bytes = SecretBox::new(Box::new(
-            secrecy::ExposeSecret::expose_secret(&made)
-                .as_bytes()
-                .to_vec(),
-        ));
+        let bytes = SecretBox::new(Box::new(made.expose_secret().as_bytes().to_vec()));
         vault.put(entry, &bytes).context("putting it in")
     })?;
     route.run(writing, || write_project(path, &vault))?;
@@ -966,7 +958,7 @@ pub(crate) fn show(
             config.display()
         )
     })?;
-    let bytes = secrecy::ExposeSecret::expose_secret(&secret);
+    let bytes = secret.expose_secret();
     if let Ok(text) = std::str::from_utf8(bytes) {
         atomos_output::answer(text);
     } else {
@@ -986,7 +978,7 @@ const SHORTEST: usize = 12;
 /// Whether `passphrase` is one to encrypt an administrator's key under:
 /// twelve characters at least, and more than one of them.
 pub(crate) fn strong(passphrase: &SecretBox<str>) -> Result<()> {
-    let typed = secrecy::ExposeSecret::expose_secret(passphrase);
+    let typed = passphrase.expose_secret();
     anyhow::ensure!(
         !typed.is_empty(),
         "an empty passphrase -- an empty line, or standard input that ended -- encrypts the key \
@@ -1237,7 +1229,6 @@ pub(crate) fn write_text(path: &Path, written: &str) -> Result<()> {
 
 /// Whether two secrets are the same, without saying how they differ.
 pub(crate) fn same(one: &SecretBox<str>, other: &SecretBox<str>) -> bool {
-    use secrecy::ExposeSecret as _;
     one.expose_secret() == other.expose_secret()
 }
 
@@ -1247,9 +1238,9 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use atomos_cryptography::password::Cost;
+    use atomos_cryptography::secret::SecretBox;
     use atomos_vault::administrator::PrivateKey;
     use atomos_vault::{Runtime, Vault, project};
-    use secrecy::{ExposeSecret as _, SecretBox};
 
     use super::{
         Asking, MACHINE_VAULT, Reason, anchor_now, beside, held_to, key_file_from, locked, names,
@@ -1638,7 +1629,7 @@ mod tests {
     fn a_vault_that_cannot_be_read_is_named_before_any_passphrase_is_tried() {
         let at = tempfile::tempdir().expect("a directory");
         let missing = at.path().join("atomos.project.vault");
-        let refused = super::open(&missing, &secrecy::SecretBox::new(Box::from("unused")))
+        let refused = super::open(&missing, &SecretBox::new(Box::from("unused")))
             .expect_err("nothing to open");
         assert!(
             refused

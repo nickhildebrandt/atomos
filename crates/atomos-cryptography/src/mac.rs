@@ -13,7 +13,6 @@
 
 use openssl::pkey::{PKey, Private};
 use openssl::sign::Signer;
-use secrecy::ExposeSecret as _;
 
 use crate::policy::{self, MacProfile};
 use crate::secret;

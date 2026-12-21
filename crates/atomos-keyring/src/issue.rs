@@ -22,10 +22,10 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::time::SystemTime;
 
+use atomos_cryptography::secret::SecretBox;
 use atomos_journal::Priority;
 use atomos_vault::Vault;
 use atomos_vault::authority::{ENTRY, ROOT_CERTIFICATE, Root, SERVERS_CERTIFICATE, SERVERS_KEY};
-use secrecy::{ExposeSecret as _, SecretBox};
 
 use crate::credentials::{Peer, Table};
 use crate::runtime::Kept;

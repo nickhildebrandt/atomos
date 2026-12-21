@@ -1,7 +1,7 @@
 # 0038 — atomos-dyndns speaks HTTPS and TSIG with the crates the build has
 
 **Date:** 2026-10-18 · **Status:** accepted; since 2026-10-19 built for the GNU target and linked
-against the image's libraries rather than static against musl, so `clang` compiles nothing
+against the image's libraries, so that no C is compiled
 for it ([decision 0039](0039-linked-against-debian.md)), and its cryptography superseded by
 [0040](0040-openssl-everywhere.md): HMAC-SHA256, the id's randomness and base64 are OpenSSL's,
 and the module installs `libssl3t64` with every block; HTTPS is OpenSSL's
@@ -20,8 +20,9 @@ too since [Q-237](../QUESTIONS.md#settled), through `atomos-https` · **Paragrap
 Q-135 has a machine keep its domain pointing at its public address, by
 dyndns2 over HTTPS or by a DNS UPDATE signed with TSIG (RFC 2136, RFC 8945),
 from a program of its own on the target system that runs under systemd with
-the one secret the keyring gives its unit. The program is static against musl,
-as everything atomos puts on a machine is (§5), and is the first such program
+the one secret the keyring gives its unit. The program is built for the GNU
+target against the image's libraries, as everything atomos puts on a machine is
+([0039](0039-linked-against-debian.md)), and is the first such program
 that makes requests to the outside: it needs an HTTP client with TLS, an
 HMAC, randomness for a message's id nobody between can guess, and the
 kernel's announcements of a changed address.
@@ -60,21 +61,13 @@ this program signs carries, byte for byte, the MAC `nsupdate` signs the same
 update with, and an answer `nsupdate` refuses is one this program refuses
 (`crates/atomos-dyndns/tests/rfc2136.rs`, in the `mechanism` stage).
 
-**`ring`'s C is compiled by `clang` for the musl target**
-(`CC_x86_64_unknown_linux_musl` in `.cargo/config.toml`). The `cc` crate
-would otherwise look for `x86_64-linux-musl-gcc` or `musl-gcc`, a wrapper a
-build machine has only with `musl-tools` installed for it; `clang` targets
-musl from the one installation, with the same `-march=x86-64-v3` the rest of
-the C is compiled with. It is the one C in a static program so far.
-
-The program is 2.0 MB static, stripped, with fat LTO; `atomos-keyring` is
-2.1 MB.
+**No C is compiled for it.** Its TLS, its HMAC and its randomness are
+OpenSSL's, Debian's `libssl3t64` and `libcrypto`, linked as shared objects
+([0039](0039-linked-against-debian.md), [0040](0040-openssl-everywhere.md)).
 
 *Alternatives:* `ddclient` or `nsupdate` run by a timer -- an interpreter or
 BIND's libraries on every machine that keeps a domain, polling where the
-kernel would say; `hickory-proto` for the DNS messages; `musl-gcc`
-(`musl-tools`), one more package on the build machine beside the `clang` it
-has.
+kernel would say; `hickory-proto` for the DNS messages.
 
 *To drop it:* the protocols are three modules (`dyndns2`, `update`, `tsig`)
 behind one loop in `main.rs`; `nsupdate` and a provider's own answers are what

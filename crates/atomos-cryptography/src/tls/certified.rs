@@ -21,7 +21,7 @@ use openssl::ssl::SslContextBuilder;
 use openssl::x509::X509;
 
 use super::{Error, unmade};
-use crate::{ExposeSecret as _, secret};
+use crate::secret;
 
 /// A client's certificate chain and the private key its first certificate
 /// certifies: what a client presents where a server asks it for a

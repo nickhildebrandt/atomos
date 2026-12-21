@@ -57,7 +57,6 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-image | yes | yes | yes | yes |
 | atomos-ingress | yes | yes | yes | yes |
 | atomos-init | yes | yes | yes | yes |
-| atomos-installer | no -- not built yet (V4): it says so and fails | yes | no -- not built yet | no -- not built yet |
 | atomos-jinja | yes | yes | yes | yes |
 | atomos-journal | yes | no -- a type, a function and the journal's file format, held by their unit tests and by the programs that read and say through them | no -- the readers of the format, the vault's verifier and the shipper, hold it to any input through it | yes |
 | atomos-keyring | yes | yes | yes | no -- its readers are held by property tests, the vault's format by the vault's |

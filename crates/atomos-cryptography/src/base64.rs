@@ -36,14 +36,12 @@ pub fn decode(text: &str) -> Result<Vec<u8>, Malformed> {
 ///
 /// [`Malformed`], where OpenSSL reads no base64 in it.
 pub fn decode_secret(text: &str) -> Result<secret::Bytes, Malformed> {
-    let decoded = secrecy::zeroize::Zeroizing::new(decode(text)?);
+    let decoded = zeroize::Zeroizing::new(decode(text)?);
     Ok(secret::bytes(&decoded))
 }
 
 #[cfg(test)]
 mod tests {
-    use secrecy::ExposeSecret as _;
-
     use super::{Malformed, decode, decode_secret, encode};
 
     #[test]

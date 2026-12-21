@@ -82,7 +82,7 @@ a bus of its own; the program's paths are the image's, and only a file under
 
 | Crate | For | Why this one |
 | --- | --- | --- |
-| `zbus` | NetworkManager's secret agent protocol over D-Bus | Pure Rust, the ecosystem's D-Bus, static with musl; its blocking API keeps the keyring synchronous. The alternative is the protocol by hand — the wire format, authentication, marshalling, signals — in the one process that holds the keys. Dropping it means writing that, or giving NetworkManager its secrets some other way it does not have |
+| `zbus` | NetworkManager's secret agent protocol over D-Bus | Pure Rust, the ecosystem's D-Bus; its blocking API keeps the keyring synchronous. The alternative is the protocol by hand — the wire format, authentication, marshalling, signals — in the one process that holds the keys. Dropping it means writing that, or giving NetworkManager its secrets some other way it does not have |
 
 ## Alternatives
 

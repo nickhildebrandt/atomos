@@ -43,9 +43,8 @@ pub mod sealing;
 use std::collections::BTreeMap;
 
 use atomos_cryptography::password::Cost;
-use atomos_cryptography::secret::{KEY, Key};
+use atomos_cryptography::secret::{KEY, Key, SecretBox};
 use atomos_cryptography::{derive, random, seal};
-use secrecy::{ExposeSecret as _, SecretBox};
 
 use format::Half;
 
@@ -73,7 +72,7 @@ pub fn usable_name(name: &str) -> Result<(), Error> {
 /// [`Error::Unusable`] if the machine cannot produce randomness.
 pub fn random_passphrase() -> Result<SecretBox<str>, Error> {
     let mut bytes = SecretBox::new(Box::new([0u8; 32]));
-    random::private(secrecy::ExposeSecretMut::expose_secret_mut(&mut bytes))?;
+    random::private(bytes.expose_secret_mut())?;
     Ok(SecretBox::new(
         hex::encode(bytes.expose_secret()).into_boxed_str(),
     ))
@@ -111,7 +110,7 @@ pub fn random_secret(length: usize) -> Result<SecretBox<str>, Error> {
     let mut out = String::with_capacity(length);
     while out.len() < length {
         let mut drawn = SecretBox::new(Box::new([0u8; 64]));
-        random::private(secrecy::ExposeSecretMut::expose_secret_mut(&mut drawn))?;
+        random::private(drawn.expose_secret_mut())?;
         for byte in drawn.expose_secret() {
             let byte = usize::from(*byte);
             if byte < kept && out.len() < length {
@@ -549,9 +548,8 @@ mod tests {
     use std::collections::BTreeMap;
 
     use atomos_cryptography::password::Cost;
-    use atomos_cryptography::secret::{KEY, Key};
+    use atomos_cryptography::secret::{KEY, Key, SecretBox};
     use atomos_cryptography::{random, seal};
-    use secrecy::SecretBox;
 
     use crate::format::{self, Half};
     use crate::{Error, Vault};

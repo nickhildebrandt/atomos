@@ -44,11 +44,6 @@ pub mod seal;
 pub mod secret;
 pub mod tls;
 
-// The box every secret of this crate's is in (`secret::Key`,
-// `secret::Bytes`), and the one way to read one: a caller that holds a
-// secret needs no dependency of its own to read it.
-pub use secrecy::{ExposeSecret, SecretBox};
-
 /// What OpenSSL said when it refused, as its words: the one form an error
 /// of the library's leaves this crate in, so that no crate holds an
 /// OpenSSL object it could call.

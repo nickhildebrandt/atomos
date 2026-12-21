@@ -48,7 +48,9 @@ who=${SUDO_USER:?run it through sudo, so it knows whose machine it is}
 # bus daemon its UI tests draw and register on, the one font family their
 # reference pictures are drawn in, and the Adwaita icons; msgfmt and
 # glib-compile-schemas, the oracles of atomos-gettext and of a compiled
-# schema fixture; and Debian's GNOME Calculator, the Calculator's oracle and
+# schema fixture; xmllint, libxml2's reader, which strips the Clocks' icons
+# and reads the JUnit report `atomos test` writes (decision 0156); and
+# Debian's GNOME Calculator, the Calculator's oracle and
 # the measure its start-up is compared with. The desktop's compositor
 # (decision 0113): libEGL, libGLESv2, libgbm and libdrm to link against,
 # Mesa's EGL and its drivers -- llvmpipe where there is no GPU -- to draw
@@ -63,7 +65,7 @@ env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     libegl-dev libgles-dev libgbm-dev libdrm-dev libegl-mesa0 libgl1-mesa-dri valgrind \
     libinput-dev libudev-dev libxkbcommon-dev xkb-data \
     weston dbus-daemon fonts-dejavu-core adwaita-icon-theme \
-    gettext libglib2.0-bin gnome-calculator \
+    gettext libglib2.0-bin libxml2-utils gnome-calculator \
     libssl-dev libdbus-1-dev liblzma-dev libzstd-dev zlib1g-dev \
     libbz2-dev \
     libjemalloc-dev pkg-config uidmap \

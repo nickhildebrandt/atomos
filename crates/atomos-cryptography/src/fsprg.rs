@@ -51,8 +51,7 @@
 
 use openssl::bn::{BigNum, BigNumContext, BigNumRef};
 use openssl::error::ErrorStack;
-use secrecy::zeroize::Zeroizing;
-use secrecy::{ExposeSecret as _, ExposeSecretMut as _};
+use zeroize::Zeroizing;
 
 use crate::digest::Sha256;
 use crate::secret;
@@ -482,7 +481,6 @@ impl State {
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;
-    use secrecy::ExposeSecret as _;
 
     use super::{
         Error, MasterKey, SECURITY, SEED, State, composed, decomposed, imported, randomised,

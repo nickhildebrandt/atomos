@@ -9,9 +9,9 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, anyhow, bail};
 use atomos_config::schema::vault::Unlock;
+use atomos_cryptography::secret::SecretBox;
 use atomos_output::Output;
 use atomos_qemu::machine::{Capture, Card, HardwareAddress, Network};
-use secrecy::{ExposeSecret as _, SecretBox};
 
 use super::building::fitted_for_a_test;
 use super::disturbing::{Disturbance, Disturbed, Machines};
@@ -904,8 +904,8 @@ mod tests {
     use std::collections::BTreeMap;
     use std::path::{Path, PathBuf};
 
+    use atomos_cryptography::secret::SecretBox;
     use atomos_qemu::machine::{Card, Network};
-    use secrecy::SecretBox;
 
     use super::super::tests::{wire, wired};
 

@@ -58,8 +58,9 @@ goes.
 | `atomos-init`, `opt-level = "z"` | 504,952 bytes | |
 | `atomos-init`, `opt-level = "s"` | | **497,208 bytes** (−3 %) |
 
-Most of `atomos-init` is musl and the precompiled standard library, which none of
-these settings reach; that is why the difference is small. It is taken anyway:
+Most of `atomos-init`, as it was measured -- static, with its C library
+inside -- was that C library and the precompiled standard library, which
+none of these settings reach; that is why the difference is small. It is taken anyway:
 init computes next to nothing, so what it costs at boot is what is loaded.
 
 ## What assuming AVX2 costs
@@ -87,9 +88,8 @@ Not in the compiler's options. In order of what a build pays:
    did not change (Q-028).
 2. **Unpacking a new base image**, 0.17 s, on every new `stable-slim` — gzip in
    `miniz_oxide`, for which `flate2` offers a faster backend.
-3. When `atomos` ships static against musl (§5), **musl's allocator**, which is
-   known to be slow for exactly this kind of work (many small allocations into
-   `BTreeMap`s). Today the binary is built against glibc, so it does not apply
-   yet.
+3. The allocator, for many small allocations into `BTreeMap`s: `atomos`
+   allocates through Debian's jemalloc
+   ([decision 0069](../decisions/0069-a-debian-package-for-debian-13.md)).
 
 They are in the [performance log](../planning/performance.md).

@@ -444,7 +444,8 @@ however it is renamed, and through whatever crate pulls it in:
    package's type on. A member without the edge cannot name it: the
    compiler refuses.
 4. `atomos-cryptography`'s own public API names no type of a cryptography
-   crate but a secret's box.
+   crate but a `memory` crate's: `zeroize`'s, which its own `SecretBox` is
+   built on (decision 0156).
 5. A row's end is a phase-2 item, a standing exception `policy.rs`
    defines, `test`, `audit` or `non-security`; `test` admits test code
    alone. A row of atomos's own code that the `affected` stage's base has
@@ -490,13 +491,13 @@ named exception of this section (Q-500).
 
 ## §5 Workspace and dependency direction
 
-All seventy-two crates are created on day one, even while empty. Cutting a grown
+All seventy-one crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
 The list grew from twelve to thirteen, then fourteen, then sixteen, then
 seventeen, then nineteen, then twenty, then twenty-one, then twenty-two, then
-twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, then sixty-seven, then seventy, then seventy-one, then seventy-two, each time deliberately and with the reason written down
+twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, then sixty-seven, then seventy, then seventy-one, then seventy-two, and back to seventy-one, each time deliberately and with the reason written down
 (`Q-015`, `Q-019`, `Q-054`,
 the owner's order of 2026-10-10 that put showing and asking each in a crate of
 its own, §6b, that of 2026-10-11 that made the template engine atomos's own,
@@ -592,7 +593,11 @@ and the owner's decision of 2026-12-20 that the archive reader waits for
 the desktop's mechanism of confined helpers, built early, [decision
 0139](docs/decisions/0139-the-desktop-s-helpers-confine-themselves.md),
 which made the start of a helper and the layers it confines itself by a
-crate of their own, the first slice of every app's confinement).
+crate of their own, the first slice of every app's confinement);
+and [decision 0156](docs/decisions/0156-simplification-audit-first-measured-cuts.md),
+which removed `atomos-installer`, a program that said it was not built yet
+and was never placed: the installer is atomos Setup (roadmap M8.24), and
+`atomos install` and `atomos installer write` are the command line's).
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -603,9 +608,10 @@ contract between sides that otherwise do not know each other**: the installer
 writes the settings file, the build reads it for a machine whose wiring is known
 in advance, and something on the target reads it at every boot. A format read in
 several places belongs in exactly one, or two parsers drift apart and the
-difference is a machine that does not come up. **`atomos-installer` only uses
-it** — one program, with a person in front of it — and a tool with a terminal
-interface in the same crate as a file format is a crate nobody can test.
+difference is a machine that does not come up. **The installer only uses
+it** — atomos Setup (roadmap M8.24), with a person in front of it — and a tool
+with a terminal interface in the same crate as a file format is a crate nobody
+can test.
 
 | Crate | Responsibility |
 | --- | --- |
@@ -634,7 +640,6 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-dyndns` | Determines the public address and keeps the record current |
 | `atomos-node` | The agent every machine runs (Q-366): its first part, the journal shipped as OpenTelemetry's logs over HTTPS with mutual TLS to the project's telemetry receiver, read from journald's own files by a cursor kept per file, so that the journal is the buffer and nothing is lost while the receiver is away |
 | `atomos-settings` | The settings file: the machine's own bindings, with a parser and a writer |
-| `atomos-installer` | The program that assigns hardware and writes the machine's bindings, with its terminal interface |
 | `atomos-template` | Rendering a template with a set of values: the pure half, with no process and no filesystem |
 | `atomos-jinja` | The template engine: Jinja2's language, atomos's own (decision 0030) |
 | `atomos-yaml` | atomos's own YAML reader: the subset every configuration, settings file and template is written in, read by one grammar into events with their places for the editor and the template, and through serde into typed values, every refusal at its line and column in the file's terms |
@@ -812,15 +817,12 @@ inherited from the workspace, each by the crate it is:
   0136). The Network Manager serves over it, and its engines, the firewall's
   writer and the agents that read the model call over it; it knows no
   interface but Varlink's own service interface.
-- `atomos-installer` may depend on `atomos-settings`, the file it writes, on
-  `atomos-output` and `atomos-tui`, through which it shows and asks, and on
-  what it needs to look at the machine in front of it, and on nothing from the
-  build side either. It runs where the hardware is. Today it links
-  `atomos-output` alone, and the table in `ci/run-all.sh` permits that edge
-  alone: one to `atomos-settings` or `atomos-tui` is added there when it is
-  made.
-- `atomos-output` and `atomos-tui` depend on nothing of this project. Every
-  tool shows and asks through them, and they cannot reach into what they show.
+- `atomos-output` and `atomos-tui` depend on nothing of this project but
+  `atomos-syscall`, the terminal's calls, and -- `atomos-tui` alone --
+  `atomos-cryptography`, itself on `atomos-journal` and OpenSSL, whose
+  `SecretBox` a typed secret is kept in, the one secret type of atomos's own
+  (decision 0156). Every tool shows and asks through them, and they cannot
+  reach into what they show.
 - `atomos-template` depends on nothing of this project but `atomos-jinja`,
   `atomos-yaml`, whose events say where a printed value landed, and the
   journal's leaf (rule 39 below), and on nothing that can reach a process
@@ -2127,9 +2129,13 @@ a disk, checking a settings file, installing a machine — not for one of them.
   heap of lines.
 - **No emoji.** A check mark is the one symbol, and it is drawn so that it reads
   as professional output. Colour only where a terminal takes it, and never as the
-  only carrier of meaning.
+  only carrier of meaning, and decided by `atomos-output` alone: clap is built
+  without its `color` feature, so `--help` and a usage error are plain text
+  (decision 0156).
 
-**Enforcement:** the `contract` stage refuses a print macro, and a write to
+**Enforcement:** the `deps` stage's `check_one_colour_policy` fails where
+clap's `color` feature is in the graph of a program a release ships. The
+`contract` stage refuses a print macro, and a write to
 standard output or standard error, in every crate but `atomos-output` and
 `atomos-tui`. The daemons that run inside an image, which answer a serial line
 or a socket rather than a person, are the named exception, and so is one line

@@ -30,7 +30,7 @@
 use std::collections::BTreeMap;
 
 use atomos_config::schema::Config;
-use atomos_cryptography::{ExposeSecret as _, random};
+use atomos_cryptography::random;
 use atomos_modulekit::material::Generated;
 use zeroize::Zeroizing;
 

@@ -10,8 +10,8 @@
 //! the price.
 
 use atomos_cryptography::password::Cost;
+use atomos_cryptography::secret::SecretBox;
 use atomos_vault::{Error, Runtime, SECRET_LENGTHS, Vault, random_passphrase, random_secret};
-use secrecy::SecretBox;
 
 /// A passphrase, as the type that will not print itself.
 fn phrase(text: &str) -> SecretBox<str> {
@@ -25,7 +25,6 @@ fn secret(bytes: &[u8]) -> SecretBox<Vec<u8>> {
 
 /// What comes out, as bytes a test can look at.
 fn seen(vault: &Vault, name: &str) -> Vec<u8> {
-    use secrecy::ExposeSecret as _;
     vault
         .get(name)
         .unwrap_or_else(|error| panic!("{name}: {}", atomos_journal::said(&error)))
@@ -434,7 +433,6 @@ fn what_the_default_cost_costs() {
 
 /// What comes out of a runtime vault, as bytes a test can look at.
 fn kept(runtime: &Runtime, name: &str) -> Vec<u8> {
-    use secrecy::ExposeSecret as _;
     runtime
         .get(name)
         .unwrap_or_else(|error| panic!("{name}: {}", atomos_journal::said(&error)))
@@ -582,7 +580,6 @@ fn a_pool_s_key_is_the_vault_s_own_for_that_pool_and_no_other() {
     // one vault and one pool however often it is asked and however the vault
     // was opened -- the keyring derives it again at every boot -- and another
     // for another pool, another vault, or the runtime vault.
-    use secrecy::ExposeSecret as _;
     let (vault, written) = two_entries();
     let key = |vault: &Vault, pool: &str| *vault.pool_key(pool).expect("a key").expose_secret();
     let data = key(&vault, "data");
@@ -648,7 +645,6 @@ fn a_vault_under_another_passphrase_is_the_same_vault_to_everything_but_it() {
 
 #[test]
 fn a_passphrase_nobody_chose_is_a_new_one_each_time_and_typeable() {
-    use secrecy::ExposeSecret as _;
     let (one, other) = (
         random_passphrase().expect("one"),
         random_passphrase().expect("another"),
@@ -665,7 +661,6 @@ fn a_passphrase_nobody_chose_is_a_new_one_each_time_and_typeable() {
 #[test]
 fn a_generated_secret_is_letters_and_digits_of_its_length_and_each_as_likely() {
     // Q-224: what `vault generate` puts in.
-    use secrecy::ExposeSecret as _;
     let secret = random_secret(40).expect("made");
     let secret = secret.expose_secret();
     assert_eq!(secret.len(), 40);
@@ -718,7 +713,6 @@ fn every_key_the_vault_derives_is_the_one_pinned_for_it() {
     // every key derived -- the passphrase's by Argon2id, the runtime key,
     // each pool's by HKDF under its label -- is the one
     // pinned: a changed label, cost or derivation fails here.
-    use secrecy::ExposeSecret as _;
 
     let keys: std::collections::BTreeMap<&str, &str> = include_str!("fixtures/known/operator.keys")
         .lines()
@@ -765,7 +759,6 @@ fn the_pinned_administrator_key_opens_the_pinned_project_vault_and_its_anchor() 
     // names the key as founder and administrator.
     use atomos_vault::administrator::PrivateKey;
     use atomos_vault::project;
-    use secrecy::ExposeSecret as _;
 
     let key = PrivateKey::read(
         include_str!("fixtures/known/administrator.key"),
