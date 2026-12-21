@@ -11,6 +11,46 @@ use crate::common::projects::alone;
 use crate::common::refusals::expect_invalid;
 
 #[test]
+fn a_copy_to_a_file_of_keys_in_a_home_is_refused_naming_ssh_users() {
+    // Decision 0229: sshd reads every account's keys from root's file for
+    // it, written from `ssh.users`, and no key in a home -- a copy there
+    // would look like access and grant none.
+    for to in [
+        "/home/ada/.ssh/authorized_keys",
+        "/home/ada/.ssh/authorized_keys2",
+        "/root/.ssh/authorized_keys",
+        "/var/lib/git/.ssh/authorized_keys",
+    ] {
+        let invalid = expect_invalid(&format!("files:\n  - from: ./x\n    to: {to}\n"));
+        assert_eq!(invalid.field, "files.to", "{to}");
+        assert_eq!(
+            invalid.problem, "a copy to a file of SSH keys in a home, which grants nothing",
+            "{to}"
+        );
+        assert!(
+            invalid.remedy.contains("`ssh.users`"),
+            "{to}: {}",
+            invalid.remedy
+        );
+        assert!(
+            invalid.remedy.contains("/etc/atomos/ssh/<account>"),
+            "{}",
+            invalid.remedy
+        );
+    }
+    // What else a person keeps in ~/.ssh is theirs to be given.
+    for to in [
+        "/home/ada/.ssh/config",
+        "/home/ada/.ssh/known_hosts",
+        "/home/ada/authorized_keys",
+        "/home/ada/.ssh",
+    ] {
+        alone(&format!("files:\n  - from: ./x\n    to: {to}\n"))
+            .unwrap_or_else(|error| panic!("{to}: {}", atomos_journal::said(&error)));
+    }
+}
+
+#[test]
 fn a_copy_where_the_hardening_lives_is_refused_naming_what_to_use_instead() {
     // Q-099: these are read in name order, so a file there undoes the
     // baseline -- sshd takes the first value, sysctl the last -- and the

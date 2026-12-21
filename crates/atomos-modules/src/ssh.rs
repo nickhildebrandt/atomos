@@ -101,8 +101,9 @@
 //! one, `atomos-diagnostics`, for `diagnostics`: its program says the
 //! machine's state and changes nothing. An administrator whose rights do not
 //! reach this machine has no key here at all, and a machine nobody holds
-//! the right on has no such account. A `Match` block at the end of
-//! `/etc/ssh/sshd_config.d/10-atomos.conf` points `sshd` at the keys and takes the terminal away;
+//! the right on has no such account. Its keys are its account's file of
+//! [`SSH_AUTHORISED_KEYS`], as every account's are; a `Match` block at the
+//! end of `/etc/ssh/sshd_config.d/10-atomos.conf` takes the terminal away;
 //! the account is allowed beside `ssh.users`.
 //!
 //! [decision 0096]: ../../../docs/decisions/0096-the-administrators-rights.md
@@ -114,8 +115,8 @@
 use std::fmt::Write as _;
 
 use atomos_config::expectations::{
-    SSH_CIPHERS, SSH_DIAGNOSTICS_KEYS, SSH_DIAGNOSTICS_PROGRAM, SSH_HOST_KEY, SSH_HOST_KEY_AGENT,
-    SSH_HOST_KEY_AGENT_SOCKET, SSH_KEX, SSH_MACS,
+    SSH_AUTHORISED_KEYS, SSH_CIPHERS, SSH_DIAGNOSTICS_PROGRAM, SSH_HOST_KEY, SSH_HOST_KEY_AGENT,
+    SSH_HOST_KEY_AGENT_SOCKET, SSH_KEX, SSH_MACS, authorised_keys,
 };
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
@@ -210,10 +211,12 @@ const DECIDED: &[(&str, &str)] = &[
     // An RSA key shorter than the BSI's 3000 bits is refused: the check step
     // refuses it first, with the line it is on.
     ("RequiredRSASize", "3072"),
-    // The one file the keys are in, which `users` writes: OpenSSH's own
-    // default reads a second, `authorized_keys2`, which nothing here writes
-    // and a copy could -- keys nobody declared, past every check on them.
-    ("AuthorizedKeysFile", ".ssh/authorized_keys"),
+    // The one file the keys are in, which `users` writes: root's, in the
+    // image, never the account's home -- which the person, a program of
+    // theirs, or a filesystem mounted over it could add a key to, past every
+    // check on them. OpenSSH's own default reads two in the home, the second
+    // `authorized_keys2`, which nothing here writes and a copy could.
+    ("AuthorizedKeysFile", SSH_AUTHORISED_KEYS),
     // Nothing is carried through this connection but the session itself. A
     // forwarded port is a way into a network for something that was only
     // allowed a shell.
@@ -371,7 +374,9 @@ impl Module for Ssh {
                     ),
                     |step, file| step.reads(Place::path(file)).writes(Place::path(file)),
                 )
-                .writes(Place::path(SSH_DIAGNOSTICS_KEYS))
+                .writes(Place::path(authorised_keys(
+                    Principal::Diagnostics.account(),
+                )))
                 .writes(Place::path(SSH_DIAGNOSTICS_PROGRAM))
                 .with(
                     DIAGNOSTICS,
@@ -438,16 +443,12 @@ impl Module for Ssh {
         if !principals.is_empty() {
             let _ = writeln!(
                 contents,
-                "\n# The administrators' principals (decision 0096): the keys of those who\n\
-                 # hold the right on this machine, in a file of root's, and no terminal.\n\
+                "\n# The administrators' principals (decision 0096): no terminal. Their keys\n\
+                 # are each principal's file of root's, as every account's are.\n\
                  # Last in the file, where a Match block ends."
             );
             for account in &principals {
-                let _ = writeln!(
-                    contents,
-                    "Match User {account}\n    AuthorizedKeysFile {SSH_DIAGNOSTICS_KEYS}\n    \
-                     PermitTTY no"
-                );
+                let _ = writeln!(contents, "Match User {account}\n    PermitTTY no");
             }
         }
 
@@ -472,21 +473,21 @@ const ROOT: &str = "root";
 const DIAGNOSTICS: &str = "diagnostics";
 
 /// The diagnostics principal (decision 0096): its account, whose shell is
-/// its one program, the program, and the keys that log in to it, in a file
-/// of root's each administrator's line names them in.
+/// its one program, the program, and the keys that log in to it, a line
+/// each administrator holds the right by, in the account's file of root's
+/// as every account's keys are ([`account::authorise`]).
 fn diagnosing(build: &mut Build<'_>, keys: &str) -> Result<(), Error> {
+    let name = Principal::Diagnostics.account();
     account::install(
         build.image,
-        &Account::service(Principal::Diagnostics.account()).restricted_to(SSH_DIAGNOSTICS_PROGRAM),
+        &Account::service(name).restricted_to(SSH_DIAGNOSTICS_PROGRAM),
     )?;
     build
         .image
         .write(SSH_DIAGNOSTICS_PROGRAM, DIAGNOSE.as_bytes(), 0o755)
         .map_err(|error| Error::tree(ID, "the diagnostics principal's program", error))?;
-    build
-        .image
-        .write(SSH_DIAGNOSTICS_KEYS, keys.as_bytes(), 0o644)
-        .map_err(|error| Error::tree(ID, "the diagnostics principal's keys", error))
+    let lines: Vec<String> = keys.lines().map(str::to_owned).collect();
+    account::authorise(build.image, name, &lines)
 }
 
 /// The diagnostics principal's program: the machine's name, its version and

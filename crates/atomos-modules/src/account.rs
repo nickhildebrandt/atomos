@@ -21,10 +21,15 @@
 //! - **Every account gets a group of its own**, named after it. A shared
 //!   primary group makes every file a person creates readable by people who
 //!   were never mentioned.
-//! - **A home directory is `0700`**, `.ssh` is `0700`, `authorized_keys` is
-//!   `0600`, and all of them belong to the account. Those are the permissions
-//!   OpenSSH refuses to work without, and getting them wrong is a failure at
-//!   the first login rather than at the build.
+//! - **A home directory is `0700`** and belongs to the account: nobody else
+//!   reads what a person keeps.
+//! - **The keys that log in as an account are root's, never its home's**:
+//!   its file of `/etc/atomos/ssh`, root's, `0640` and in the account's own
+//!   group, which `sshd` reads as the account and no other account reads
+//!   ([`authorised_keys`], decision 0229). A key in a home is one the person
+//!   -- or any program running as them -- could add, and one a filesystem
+//!   mounted over the home would hide or bring; a home that outlives a start
+//!   is exactly such a filesystem.
 //! - **`/etc/skel` is not copied.** The root filesystem is immutable and its
 //!   contents are declared; a home directory filled with files nobody wrote
 //!   down is the opposite of that. What belongs in a home directory can be put
@@ -42,6 +47,7 @@
 use std::collections::BTreeSet;
 
 use atomos_config::accounts::{PEOPLE, SERVICES, derived, first_free};
+use atomos_config::expectations::authorised_keys;
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
@@ -83,9 +89,6 @@ pub const RESTRICTED: &str = "/usr/lib/atomos/";
 /// A path that does not exist, which is what Debian's own system accounts
 /// carry: a service whose home is `/` can write there by accident.
 const NO_HOME: &str = "/nonexistent";
-
-/// Where people's home directories go.
-const HOME: &str = "/home";
 
 /// What an account is for.
 ///
@@ -225,7 +228,7 @@ impl Account {
     /// Where this account's home is, resolved.
     fn directory(&self) -> String {
         match &self.home {
-            Home::Own => format!("{HOME}/{}", self.name),
+            Home::Own => atomos_config::schema::home_of(&self.name),
             Home::At(path) => path.clone(),
             Home::None => NO_HOME.to_owned(),
         }
@@ -402,21 +405,22 @@ fn make_home(rootfs: &mut Rootfs, account: &Account, ids: Ids) -> Result<(), Err
         .map_err(|source| Error::tree(ID, format!("making {home}"), source))
 }
 
-/// Let these keys log in as an account that is there: `.ssh` and
-/// `authorized_keys` in its home, owned by it.
+/// Let these keys log in as an account that is there: its file of
+/// `/etc/atomos/ssh` ([`authorised_keys`]), root's, `0640` and in the
+/// account's own group -- `sshd` reads it as the account, which may read it
+/// and never change it, and no other account reads which keys are its.
 ///
 /// Apart from creating the account, so that a key -- what an operator changes
 /// most about one -- is a step of its own the plan can put last (Q-106). The
-/// account's ids and its home are read from where creating it wrote them.
+/// account is read from where creating it wrote it.
 ///
 /// # Errors
 ///
-/// [`Error::Unsupported`] if there is no such account or its home is not
-/// there; [`Error::Tree`] if a path is refused.
+/// [`Error::Unsupported`] if there is no such account; [`Error::Tree`] if a
+/// path is refused.
 pub fn authorise(rootfs: &mut Rootfs, name: &str, keys: &[String]) -> Result<(), Error> {
     let passwd = read(rootfs, PASSWD);
-    let id = |index| field(&passwd, name, index).and_then(|id| id.parse::<u32>().ok());
-    let (Some(uid), Some(gid), Some(home)) = (id(2), id(3), field(&passwd, name, 5)) else {
+    let Some(group) = field(&passwd, name, 3).and_then(|gid| gid.parse().ok()) else {
         return Err(Error::Unsupported {
             module: ID,
             problem: format!(
@@ -425,34 +429,17 @@ pub fn authorise(rootfs: &mut Rootfs, name: &str, keys: &[String]) -> Result<(),
             ),
         });
     };
-    let home = home.to_owned();
-    if !rootfs
-        .entry(&home)
-        .is_some_and(|entry| matches!(entry.content, Content::Directory))
-    {
-        return Err(Error::Unsupported {
-            module: ID,
-            problem: format!("keys for {name:?}, whose home {home} is not a directory"),
-        });
-    }
-    let owner = Owner::user(uid, gid);
-
-    // Put, not made where missing: a directory something else left there --
-    // a file copied into it makes the directories on its way, as root's -- is
-    // the account's all the same, and closed.
-    let ssh = format!("{home}/.ssh");
-    rootfs
-        .put(&ssh, Entry::directory(0o700).owned_by(owner))
-        .map_err(|source| Error::tree(ID, format!("making {ssh}"), source))?;
-
     let mut contents = String::new();
     for key in keys {
         contents.push_str(key.trim());
         contents.push('\n');
     }
-    let keys = format!("{ssh}/authorized_keys");
+    let keys = authorised_keys(name);
     rootfs
-        .put(&keys, Entry::file(contents, 0o600).owned_by(owner))
+        .put(
+            &keys,
+            Entry::file(contents, 0o640).owned_by(Owner::user(0, group)),
+        )
         .map_err(|source| Error::tree(ID, format!("writing {keys}"), source))
 }
 

@@ -444,9 +444,14 @@ impl Machine {
     /// As [`Machine::new`], on a disk of `sector`-byte sectors, laid out in
     /// them as the installer lays such a disk out (decision 0133).
     pub(crate) fn on(b: Option<&str>, sector: sector::Size) -> Self {
+        // Under the system's temporary directory, not CARGO_TARGET_TMPDIR:
+        // the writer's socket is bound under the machine's root by its path,
+        // which deep in a checkout -- coverage's target the deepest -- is
+        // longer than a socket's address holds (108 bytes). Its disk is a
+        // mebibyte, and sparse.
         let directory = tempfile::Builder::new()
             .prefix("atomos-update-")
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+            .tempdir()
             .expect("a directory of the test's own");
         let key = PrivateKey::generate().expect("a key");
         let machine = Self {

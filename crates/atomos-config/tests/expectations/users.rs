@@ -46,7 +46,9 @@ fn a_declared_key_is_claimed_present_by_its_body_not_its_comment() {
     let Check::FileContains { path, needle } = &claim.check else {
         panic!("expected a file check");
     };
-    assert_eq!(path, "/home/nick/.ssh/authorized_keys");
+    // Root's file for the account, never its home (`SSH_AUTHORISED_KEYS`).
+    assert_eq!(path, "/etc/atomos/ssh/nick");
+    assert_eq!(path, &atomos_config::expectations::authorised_keys("nick"));
     assert_eq!(needle, "AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse");
     assert!(!needle.contains("@ws"), "the comment is free text");
 }

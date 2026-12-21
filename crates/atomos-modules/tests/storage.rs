@@ -975,6 +975,27 @@ fn a_filesystem_named_by_uuid_or_label_is_mounted_on_any_target_with_nothing_ins
     );
 }
 
+#[test]
+fn a_person_s_home_a_mount_holds_is_given_to_them_at_every_start() {
+    // A subvolume made by hand is root's: the rules make its top the
+    // person's, once the local filesystems are mounted -- and a mount that
+    // holds no home writes none.
+    let image = build(
+        "target: vm\nusers:\n  - name: ada\n    shell: /bin/bash\n    service: false\n\
+         mounts:\n  - path: /home/ada\n    label: work\n    subvolume: home-ada\n  - path: \
+         /srv/work\n    label: work\n",
+        &Recording::default(),
+    );
+    let rules = text(&image, atomos_config::schema::mounts::HOMES_OWNED);
+    assert!(rules.ends_with("d /home/ada 0700 ada ada -\n"), "{rules}");
+    assert_eq!(rules.matches("\nd ").count(), 1, "the home alone:\n{rules}");
+    let image = build(
+        "target: vm\nmounts:\n  - path: /srv/work\n    label: work\n",
+        &Recording::default(),
+    );
+    assert!(!image.exists(atomos_config::schema::mounts::HOMES_OWNED));
+}
+
 /// The service units of `image` written for the machine that run as root,
 /// as the image keys their paths.
 fn of_roots(image: &atomos_modulekit::rootfs::Rootfs) -> Vec<String> {

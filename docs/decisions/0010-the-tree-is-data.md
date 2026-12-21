@@ -21,8 +21,8 @@ moment a module needs an owner:
 - A build runs **unprivileged** (§15.4). No process here can give a file to
   `root`, and almost every file in a root filesystem is root's.
 - The first module that needs this is the account module: a home directory
-  belongs to the account, `authorized_keys` more so. There is no `chown` a
-  build may make.
+  belongs to the account, and the file of its keys is root's in the
+  account's group. There is no `chown` a build may make.
 
 So a directory-backed tree needs either a table of ownership beside it — two
 things that can disagree — or the sandbox in place before anything can be

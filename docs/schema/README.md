@@ -651,7 +651,7 @@ services:
 `domains`, plural, is gone rather than pending: there is **one** domain for the
 whole instance, inside and out, and networks take subdomains below it.
 
-Four example projects hold the part of this that is implemented today, and a
+Five example projects hold the part of this that is implemented today, and a
 test asserts each of their machines validates. They grow as the schema does, so the examples and the
 code cannot drift.
 
@@ -660,6 +660,7 @@ code cannot drift.
 | [`office/`](../../examples/office/atomos.project.yaml), [`gateway.atomos.yaml`](../../examples/office/gw01.atomos.yaml) | A router and application host: two networks, a firewall matrix, storage pools, SSH -- and [`files.atomos.yaml`](../../examples/office/files.atomos.yaml), a file server with a pool of two disks on the network it runs |
 | [`lobby/`](../../examples/lobby/atomos.project.yaml), [`kiosk.atomos.yaml`](../../examples/lobby/kiosk01.atomos.yaml) | The other end of the range: installed, no pools, no SSH, one network it does not run, and one page on its screen |
 | [`ci/`](../../examples/ci/atomos.project.yaml), [`runner.atomos.yaml`](../../examples/ci/runner.atomos.yaml) | A pipeline runner: a virtual machine, whose disk the installer writes in its hypervisor's format, with a partition per pool |
+| [`laptop-desktop/`](../../examples/laptop-desktop/atomos.project.yaml), [`laptop.atomos.yaml`](../../examples/laptop-desktop/laptop.atomos.yaml) | A person's laptop: the atomos Desktop at power-on, its graphics', sound's and Wi-Fi's firmware under the project's consent, and the home on its work disk, a btrfs subvolume, so that it outlives a start -- [how it is installed](../planning/the-laptop-desktop.md) |
 | [`studio/`](../../examples/studio/atomos.project.yaml) | How machines refer to each other: a router that runs four networks, a [file server](../../examples/studio/files.atomos.yaml) and an [intranet](../../examples/studio/intranet.atomos.yaml) on a network of their own, each at the address its name leads to, and a class of [desks](../../examples/studio/desk.atomos.yaml) that names none of them -- the router's routes, the project's backup target and a test one machine asks of another ([its validation](../cli.md#a-project-its-machines-told-of-each-other)) |
 
 Several rather than one because the interesting rules are the ones that apply to

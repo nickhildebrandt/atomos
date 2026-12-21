@@ -28,6 +28,7 @@ What a copy carries:
 | Contents | Byte for byte, including a file nothing can read as text |
 | Mode | The declared one, or Git's: `0755` where the source's owner may execute it, `0644` otherwise — never the umask of whoever checked the project out |
 | Owner and group | The declared ones, resolved against the **image's** accounts rather than the build machine's, or `root` |
+| Directories on the way | Those missing between the owner's home and the copy, the owner's with their own group and `0700`, as the home is, whatever the copy's `group` -- a copy into `~/.ssh` leaves `~/.ssh` the person's; elsewhere root's and `0755` |
 | Links | As links. Following one would let a tree pull in whatever it points at |
 
 In a tree, a declared `mode` applies to every **file** as written, and to every
@@ -188,6 +189,7 @@ step refuses them, naming every line involved:
 | `/etc/hostname`, `/etc/localtime`, `/etc/default/keyboard`, `/etc/locale.conf` | A module writes it from the machine's identity fields, and which one survives would depend on the order of the steps |
 | `/etc/hosts`, `/etc/vconsole.conf`, `/usr/lib/os-release` and its link `/etc/os-release`, `/etc/machine-id`, `/etc/nftables.conf` | Every image has them, written by a module |
 | Anything in `/etc/ssh/sshd_config.d/`, `sysctl.d/`, `modprobe.d/` (`/usr/local/lib`'s included), systemd's unit directories — `system.control` and `system.attached`, which outrank `/etc/systemd/system`, and `/usr/local/lib/systemd` among them — its generator directories or its `*.conf.d` directories, and `/etc/ssh/sshd_config` or `/etc/sysctl.conf` themselves, and the account database — `/etc/passwd`, `group`, `shadow`, `gshadow`, which `users` puts together with root locked and no password anywhere — in a tree as well | Where the hardening lives: these are read in name order, so a file there undoes the baseline, and the hardening has no switch (§12, Q-099). The refusal names the field that says what is wanted there instead — `ssh`, `drivers`, `apps`, `users` — and there is no exception for these |
+| A file of SSH keys in a home -- `~/.ssh/authorized_keys`, or one beside it named so -- in a tree as well | It would grant nothing: `sshd` reads every account's keys from root's file for it under `/etc/atomos/ssh`, written from `ssh.users`, which the refusal names ([decision 0229](../decisions/0229-ssh-keys-are-declared-and-outside-the-home.md)). The rest of `~/.ssh` is the person's to be given |
 | Anything under `/proc`, `/sys`, `/dev`, `/run`, `/tmp` | The kernel mounts those fresh on every boot |
 | An owner or group name the configuration does not create | The file would belong to whatever the name resolved to, which is nobody |
 

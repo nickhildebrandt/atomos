@@ -727,8 +727,8 @@ fn what_installs_packages_is_what_reaches_the_package_module() {
 #[test]
 fn a_declared_user_becomes_an_account_with_its_keys_in_place() {
     // The small face of the account module: four things in the block, and an
-    // account, a group, a home nobody else can read and a key file at the mode
-    // OpenSSH insists on.
+    // account, a group, a home nobody else can read and a key file of root's
+    // that OpenSSH reads as the account.
     //
     // The keys need an `ssh` block to be served by, because the check step
     // refuses a file that looks like it grants access and does not -- which is
@@ -789,11 +789,12 @@ ssh:
         "there is no password and nothing to age"
     );
     assert_eq!(workspace.mode("home/ada"), 0o700);
-    assert_eq!(workspace.mode("home/ada/.ssh/authorized_keys"), 0o600);
+    // The keys in root's file for the account, which sshd reads as it.
+    assert_eq!(workspace.mode("etc/atomos/ssh/ada"), 0o640);
+    assert!(workspace.read("etc/atomos/ssh/ada").contains("ada@laptop"));
     assert!(
-        workspace
-            .read("home/ada/.ssh/authorized_keys")
-            .contains("ada@laptop")
+        workspace.0.entry("/home/ada/.ssh").is_none(),
+        "nothing of the keys in the home"
     );
 }
 

@@ -1,0 +1,236 @@
+# The laptop's desktop image, and how it takes the laptop over
+
+21 December 2026 · a plan, written before the laptop is touched
+
+The owner's HP EliteBook 650 G10 is the first machine to run the atomos
+Desktop as somebody's own (the owner, 2026-12-21: the first usable desktop on
+the owner's laptop). This page is how its image is made, what it carries beside the
+desktop, and how it is installed in steps that can each be undone. Nothing
+here has been done to the laptop: installing is a step of its own, with the
+owner there.
+
+The project is [`examples/laptop-desktop/`](../../examples/laptop-desktop/):
+the checks hold it as every example (`atomos-config`'s
+`every_configuration_the_repository_keeps_passes_the_check`). Its QEMU test,
+`the_laptop_s_desktop_image_boots_into_its_person_s_session`, which builds it
+and starts it as the laptop's stand-in -- its card, its screen, its work
+disk with the home's subvolume -- **is not in the repository yet**: it
+starts the desktop machine path's session (M12.1), was run and passed on
+that path before it landed, and is added over it once it lands and run
+again ([M0.21](roadmap.md)'s one item left). Step 0 below waits for it.
+The owner's own copy differs from the example in what is the owner's alone
+and nothing else: the owner's SSH key where the example's stands in, the
+Ethernet card's own hardware address, and the owner's entry as the
+project's administrator (below, [Afterwards](#afterwards-every-change-is-an-update)).
+
+## What is on the laptop
+
+- **The internal NVMe disk is Windows's**, with its own ESP and boot entry.
+  Nothing on this page reads or writes it, its table included.
+- **atomos's disk is `sda`**, a USB SanDisk Portable SSD of 931.5 GiB:
+  - `sda1`, the ESP of 2 GiB, which atomos owns: systemd-boot at the
+    fallback path `EFI/BOOT/BOOTX64.EFI` and under `EFI/atomos/`, the UKIs
+    under `EFI/Linux/`;
+  - `sda2`, btrfs labelled `atomos-work`, mounted at `/srv/work`: the
+    release key's sealed credentials, the hardware tests' results, the GPT
+    and ESP backups;
+  - `sda3` to `sda6`, slot A and its verity partition, slot B and its
+    verity partition ([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)),
+    slot A holding the image the laptop runs since 2026-12-20, slot B empty.
+- **The firmware starts one entry**, `Boot0003`, its own device entry for
+  the USB disk: HP's firmware deletes at its next start every file entry it
+  did not make (QA, 2026-12-20), so the laptop always starts
+  `EFI/BOOT/BOOTX64.EFI`, systemd-boot, which starts the newest UKI in
+  `EFI/Linux/`. `Boot0003` hands it HP's vendor data as load options, which
+  the image's own command line makes harmless
+  ([decision 0102](../decisions/0102-the-image-s-own-command-line.md)).
+  Secure Boot is off.
+
+## The desktop and the release runner, on one machine
+
+The question was how the desktop image and the release runner live on a
+laptop that starts one entry: in the two slots of one installation, or the
+runner inside the desktop image. **The runner goes inside the desktop
+image**, because the alternatives are not open:
+
+- **Two systems in the two slots: no.** The slots are two versions of *one*
+  machine. The writer takes a version only of the project and the machine
+  the running one is ([decision 0067](../decisions/0067-atomos-writes-its-own-updates.md)),
+  always into the slot that is not running, so the next update of either
+  system would overwrite the other; and boot counting falls back to the other
+  slot when a version does not start, so a desktop that failed to start would
+  come up as the runner, and the reverse, with nothing said.
+- **Two installations on the one disk: no, by construction.** Every slot
+  partition's name is fixed and its GUID derived from the disk's own and the
+  slot's name ([`atomos_image::disk`](../../crates/atomos-image/src/disk.rs)),
+  the same for a second installation on the same disk; the writer finds its
+  slots only on a table that holds exactly one set
+  (`atomos_image::disk::slots`), and `install --beside` refuses a disk that
+  holds a partition named or identified as a slot's.
+- **A second disk: no.** The firmware starts the one USB disk it keeps an
+  entry for; another needs the owner at the boot menu at every start.
+
+And the runner has little left to carry. Since 2026-12-18 stage 3 runs on
+`atomos-build4` ([M2.14](roadmap.md)); the laptop keeps the release key,
+sealed to its TPM, for the step that compares two builds' sums and signs
+them (M2.14's third step, not yet built), and is the machine of the hardware
+tests. What the desktop image carries for that, and what it leaves out:
+
+| Kept | Why |
+| --- | --- |
+| `/srv/work`, by its label | the sealed credentials, the results, the backups |
+| `openssl` | the signer's one program, which systemd hands the key it opened from the TPM |
+| the TPM's libraries | systemd opens the credentials with them; the `updates` module brings them on every installation |
+| SSH by key for the person and for root, from the home network | the release lane reaches the signer, QA the machine; root alone writes boot entries and the work disk |
+| `kvm` for the person | the hardware tests' and development's virtual machines |
+
+| Left out | Why |
+| --- | --- |
+| the build toolchains, QEMU and the test oracles | stage 3 runs on `atomos-build4`; the runner image carried them for its own release loop ([M0.21](roadmap.md)'s amendment of 2026-12-20) |
+| the release page (nginx on port 80) | a machine that runs a service never sleeps, and a laptop must; where releases are published is not yet stated ([M2.14](roadmap.md)) |
+
+**The release key is no safer in a runner of its own.** The release lane's
+key script sealed its two halves with `systemd-creds encrypt
+--with-key=tpm2`, which binds them to no image's PCR policy key -- only
+`tpm2-with-public-key`, or `auto` where the key is there, does -- and to
+the default PCRs, PCR 7 alone, the state of Secure Boot: any system started on this laptop with Secure Boot as
+it is -- the runner's image as much as the desktop's -- opens them as root.
+Keeping the runner apart from the desktop would separate nothing until the
+credentials are sealed to a signed policy over PCR 11 that only a signer's
+own image meets, or the key moves to a token ([M2.20](roadmap.md)). That
+is a question for the owner, not a reason for a second system.
+
+**Secure Boot stays as it is until then.** Turning it on, or enrolling the
+project's db certificate, changes PCR 7, and the credentials no longer
+open: the key exists nowhere else.
+
+## A home that outlives a start
+
+The image keeps nothing of its own across a start (it declares no pool), so
+the person's files, settings and browser profile live on the work disk: a
+btrfs subvolume `home-nick` of `atomos-work`, mounted at `/home/nick`
+(`mounts:`, Q-114). Three consequences, all built with the image:
+
+- **The keys that log in are not in the home.** A filesystem mounted over a
+  home hides what the image put there, and a home that is a person's to
+  write is one a key could be added to. Every account's keys are now root's
+  file for it, `/etc/atomos/ssh/<account>`, `0640` in the account's own
+  group, which `sshd` reads as the account
+  (`AuthorizedKeysFile /etc/atomos/ssh/%u`, the [ssh](../modules/ssh.md)
+  module) -- for every machine, not the laptop alone, and the home datasets
+  unlocked at login ([M22.16](roadmap.md)) need it as much.
+- **The home is the person's, whoever made it.** A filesystem's top is
+  whoever made it -- root, for a subvolume made by hand. The rules
+  `/etc/tmpfiles.d/atomos-homes.conf` give a home a mount holds to its
+  person, `0700`, at every start once the local filesystems are mounted,
+  and the claim `mounts:home/home/nick` asks it, broken by the home given to
+  root and mended by the rules themselves.
+- **It is not encrypted**, as nothing on the work disk is: btrfs has no
+  encryption of its own on Debian 13's kernel, and the disk was laid out
+  before atomos's encrypted pools. The person's home datasets, unlocked at
+  login, are M22.16's; until then the laptop's home is as safe as the room
+  it is in.
+
+## Installing it, step by step
+
+QA runs the steps, the owner there for the restart. Each step says how it is
+undone; none is taken before the one before it has been read back.
+
+0. **Ready.** The owner's project validates; the image is built from it as
+   the person, never as root; the QEMU test passes on the build VM against
+   the same commit. Nothing else runs on the laptop.
+1. **Evidence, and nothing changed.** `sgdisk --backup` of `sda` to
+   `/srv/work/gpt/` and to the coordinator's machine, as on 2026-12-13; the
+   ESP's files copied to both, its `settings.yml` among them; the release
+   key's two `.cred` files copied to the coordinator's machine -- sealed to
+   this TPM, they open nowhere else, and step 4 resizes the filesystem that
+   holds their only copy; `efibootmgr -v` and `btrfs filesystem usage
+   /srv/work` kept; and that the release key opens, without a byte of it
+   shown: `systemd-run --wait -p
+   LoadCredentialEncrypted=atomos-release-ed25519:/srv/work/release-key-ed25519.cred
+   sh -c 'test -s "$CREDENTIALS_DIRECTORY/atomos-release-ed25519"'`, and the
+   same for the ML-DSA-87 half. *Undone:* nothing to undo.
+2. **The home.** `btrfs subvolume create /srv/work/home-nick`. Its owner
+   and mode are the image's to give: at every start the desktop's image
+   makes the home a mount holds its person's, `0700`, once the local
+   filesystems are mounted. The running image does not use it. *Undone:*
+   `btrfs subvolume delete /srv/work/home-nick`.
+3. **The runner's slots out of the way.** Every slot partition's name and
+   GUID are the ones the new installation's will have, and the installer
+   refuses a disk that holds one. `sda5` and `sda6`, slot B, hold nothing:
+   `sgdisk --delete` both, the kernel told (`partx -d`). `sda3` and `sda4`,
+   slot A, hold the running system: renamed and given new GUIDs, `sgdisk
+   --change-name=3:runner-a --change-name=4:runner-a-verity
+   --partition-guid=3:R --partition-guid=4:R`. The runner keeps starting
+   from them: `atomos-init` finds its slot by the verity partition's top
+   block the signed command line's root hash is the digest of, and names no
+   partition. *Undone:* the table from step 1's backup (`sgdisk
+   --load-backup`).
+4. **Room for the new slots.** As on 2026-12-13, by hand, since the
+   installer's online shrink is not built ([M8.15](roadmap.md)): `btrfs
+   filesystem resize -16897m /srv/work` -- the slots' 16.5 GiB and the
+   mebibyte their alignment may take -- its new size read back, then
+   `sda2`'s partition shrunk to it, its start unchanged, and the kernel
+   told (`partx -u`). `atomos-work` keeps far more than what it holds and
+   its margin. *Undone:* the partition grown back, then `btrfs filesystem
+   resize max`.
+5. **The desktop installed beside.** As root, with `sda1` unmounted:
+   `atomos install laptop.atomos.yaml --settings <file> --image
+   dist/laptop.efi --beside /dev/sda`, the file the runner's own
+   `settings.yml` from step 1 (`hostname: laptop`) -- or, where the
+   installer refuses its words, one that says the same in today's, which the
+   runner is then shown to read before step 6. It places the four
+   partitions in the room step 4 made -- the first free stretch that holds
+   them -- writes slot A, and writes onto the ESP the settings, the new UKI
+   and systemd-boot, both under `EFI/atomos/` and at the fallback path, the
+   one there before kept as `EFI/atomos/previous.efi`; the old UKI and the
+   runner's slot stay where they are, untouched, the system running from
+   them. *Undone:* the four new partitions deleted and the ESP's files put
+   back from step 1's copy; systemd-boot starts the old UKI as before.
+6. **The restart, with the owner there.** systemd-boot starts the newest
+   UKI, the desktop's; its menu, shown by holding the space bar as the
+   laptop starts, still offers the runner's. An installation is not on
+   trial as an update is -- no boot count is started for it -- so a desktop
+   that does not start is left by the owner, choosing the runner's entry
+   there. *Undone:* the runner's entry chosen in the menu.
+7. **Read back on the running desktop.** The person's session on the
+   screen and its apps drawn; `/srv/work` and `/home/nick` mounted, the home
+   the person's; SSH by key as the person and as root from the home
+   network; Wi-Fi's, the graphics' and the sound's firmware loaded (the
+   kernel's log: GuC, iwlwifi, SOF); step 1's check of the release key,
+   again; every claim of the machine asked (`atomos test`'s claims on the
+   machine itself). *Undone:* step 6's.
+8. **The old slot A taken away, days later**, once the desktop has started
+   unattended, been suspended and resumed, and signed: `sda3` and `sda4`
+   (`runner-a`, `runner-a-verity`) deleted and the old UKI removed from the
+   ESP, the owner's yes first.
+   From then the table holds exactly one set of slots again, which the
+   writer needs to take updates. The 16.5 GiB they free stays free: it is
+   not beside `atomos-work`. *Undone:* only by installing the runner's image
+   again, kept with its build record on the coordinator's machine.
+
+## Afterwards, every change is an update
+
+The runner's image listed no administrator, so it could not be pushed a
+version, and the first change is the install above. The owner's copy of the
+project lists the owner as its administrator (`atomos admin init`, then
+`atomos admin add`, by the owner), so every later version is pushed by `atomos publish`
+into the slot not running ([decision 0098](../decisions/0098-versions-pushed-without-a-management-server.md)),
+tried with boot counting and kept only where it starts: every step after
+the first undoes itself.
+
+## What waits
+
+- **Wi-Fi to choose at the desktop**: the card's firmware is there, the
+  networks to join wait for the atomos Network Manager's Wi-Fi and its
+  interface to the desktop (M21.12, M21.31); until then the laptop is on
+  its cable at home.
+- **The shell** -- the top bar and the dock (M22.12, M22.13) -- and the
+  login screen (M22.17): until they land the session opens at power-on for
+  its one person and the apps start with it.
+- **The home encrypted and unlocked at login** (M22.16, the storage
+  design's datasets).
+- **The signer** itself, M2.14's third step, and its unit in the image.
+- **The risk analysis counts a mount as data** (M3.120): it says this
+  machine keeps no data an image does not make again, though a person's
+  home is mounted on it.

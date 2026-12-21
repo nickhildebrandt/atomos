@@ -28,7 +28,7 @@ picks which ([§12b](../../CONTRIBUTING.md#12b-a-service-user-is-a-service-user)
 One field outside the block reaches this module too: `ssh.users[].keys`. With
 `keys: [generate]`, the build makes a pair, the private half goes to the operator
 and never into the image ([decision 0013](../decisions/0013-generated-key-material.md)),
-and the public half is put into this account's `authorized_keys` as if it had
+and the public half is put into this account's file of keys as if it had
 been declared. The account does not decide *whether* it may log in — that is
 the [ssh](ssh.md) block's — this module only reads it to learn where the key
 comes from.
@@ -42,7 +42,7 @@ What each kind of account gets:
 | Password | None: `!` in `/etc/shadow`, which no hash can produce | The same |
 | Shell | `/bin/bash`, or `shell` | `/usr/sbin/nologin` |
 | Home | `/home/<name>`, mode `0700` | `/nonexistent` — none at all |
-| Keys | `/home/<name>/.ssh/authorized_keys`, mode `0600`, in `.ssh` at `0700` | None, and none possible |
+| Keys | `/etc/atomos/ssh/<name>`, mode `0640`, root's and in the account's own group: read by `sshd` as the account, by no other account, never in its home | None, and none possible |
 
 ## Prerequisites
 
@@ -73,9 +73,11 @@ All of it is decided in [account](account.md), and none of it is a parameter:
   see.
 - **A group of its own.** A shared primary group makes every file a person
   creates readable by people who were never mentioned.
-- **A home nobody else can read**, and `.ssh` and `authorized_keys` at the
-  modes OpenSSH insists on. Got wrong, they are a failure at the first login
-  rather than at the build, which is why no caller gets to choose them.
+- **A home nobody else can read**, and the keys that log in as the account
+  in a file of root's outside it, which the account reads and cannot change:
+  a key in a home is one the person, a program of theirs or a filesystem
+  mounted over the home -- a home that outlives a start -- could add. No
+  caller gets to choose either.
 - **No `/etc/skel`.** A home directory full of files nobody wrote down is the
   opposite of a declared root filesystem.
 - **A name the image already has is refused, not merged.** Two accounts of one

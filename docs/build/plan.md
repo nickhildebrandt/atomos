@@ -52,7 +52,7 @@ declared outright, come the edges:
 | Every step of a module named in another's `after`, before every step of that one | The fallback, for what no read or write says; followed through modules that have no steps. Today every entry names a module whose code the other calls |
 | A step whose file another takes over (`replaces_atomos`), before that one | The copy is what the machine gets |
 | A step that writes what another reads, before it — unless each reads what the other writes | The reader has to see what it reads |
-| A step that writes a directory, before a step that writes inside it — unless each writes inside the other's, or the inner one writes what the outer one reads | Writing a path makes the directories above it that are not there, as root's and open: a copy to `~/.ssh/config` before the step that makes `~/.ssh` would leave that step finding the copy's |
+| A step that writes a directory, before a step that writes inside it — unless each writes inside the other's, or the inner one writes what the outer one reads | Writing a path makes the directories above it that are not there, as root's and open: a copy into a home before the step that makes the home would leave that step finding the copy's |
 | A step that runs a program, before a step that writes files | A program can write anywhere, so the file a step writes is written after it: the configuration's word is the last, and no package replaces it |
 
 **No edge is ever overridden.** A graph with a cycle in it is two declarations

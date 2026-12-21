@@ -270,12 +270,12 @@ fn root_is_claimed_refused_unless_the_block_lets_it_in_by_key() {
             .iter()
             .any(|expectation| expectation.id == "ssh:root_refused")
     );
-    // Its key where root's home is, and let in by name.
+    // Its key in root's file for it, as every account's, and let in by name.
     let generated = claim(&rooted, "ssh:generated_key/root");
     assert_eq!(
         generated.check,
         Check::FileContains {
-            path: "/root/.ssh/authorized_keys".to_owned(),
+            path: "/etc/atomos/ssh/root".to_owned(),
             needle: "ssh-ed25519 ".to_owned(),
         }
     );
@@ -303,17 +303,12 @@ fn root_is_claimed_refused_unless_the_block_lets_it_in_by_key() {
         let Breaker::Commands { breaks, mends } = &logs_in.breaker else {
             panic!("{logs_in:?}");
         };
-        let home = if name == "root" {
-            "/root".to_owned()
-        } else {
-            format!("/home/{name}")
-        };
         assert_eq!(
             breaks,
-            &format!("mv {home}/.ssh/authorized_keys {home}/.ssh/authorized_keys.broken")
+            &format!("mv /etc/atomos/ssh/{name} /etc/atomos/ssh/{name}.broken")
         );
         assert!(
-            mends.ends_with(&format!(" {home}/.ssh/authorized_keys")),
+            mends.ends_with(&format!(" /etc/atomos/ssh/{name}")),
             "{mends}"
         );
     }

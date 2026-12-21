@@ -11,7 +11,7 @@ HostbasedAuthentication no
 IgnoreRhosts yes
 UsePAM yes
 RequiredRSASize 3072
-AuthorizedKeysFile .ssh/authorized_keys
+AuthorizedKeysFile /etc/atomos/ssh/%u
 DisableForwarding yes
 AllowTcpForwarding no
 AllowAgentForwarding no

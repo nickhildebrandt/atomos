@@ -6,6 +6,14 @@
 then the module's name decided everything
 **Paragraphs:** §5a, §13, §14
 
+**Amended 2026-12-21** ([decision 0229](0229-ssh-keys-are-declared-and-outside-the-home.md),
+the laptop's desktop image): the keys step writes nothing
+in a home any more -- every account's keys are root's file for it,
+`/etc/atomos/ssh/<account>` -- so the case below is the `files` module's
+now: a copy into a person's home makes the directories on its way the
+person's, `0700`, as the home is, and declares them. The edge for a
+directory and what is inside it is unchanged.
+
 ## Context
 
 A step's key is chained onto the one before it, so every step after a changed

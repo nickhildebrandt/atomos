@@ -54,7 +54,7 @@ a system where access is declared and one where it accumulates.
 | `ssh.reachable_from` | list of network names | — | yes, at least one | The networks port 22 is opened on. Each must be declared under `networks`, and none may be one the internet reaches into (`internet: exposed`). On one the internet is behind and does not reach into (`internet: outbound`), port 22 is accepted from the network's own subnet and IPv6 link-local alone, and the network says its `range` where the machine takes its address by DHCP (Q-330). Read by [`firewall`](firewall.md), which writes the opening; this module does not open anything itself |
 | `ssh.users` | list | — | yes | The accounts allowed in |
 | `ssh.users.user` | string | — | yes | An account declared under `users`, listed once — or `root`, every image's, which has no entry there (Q-178). It becomes `AllowUsers <name>` |
-| `ssh.users.keys` | list: public keys, and `generate` | — | yes, at least one | What the account logs in with (Q-250). A public key as a `.pub` file holds it, one line each in the account's `authorized_keys`; `generate`, an ed25519 pair made at build time, its public half into `authorized_keys` and its private half into the machine's key directory, `atomos.project.keys/<machine>/`, at 0600, and never into the image ([decision 0013](../decisions/0013-generated-key-material.md)). Root takes either, as every account does |
+| `ssh.users.keys` | list: public keys, and `generate` | — | yes, at least one | What the account logs in with (Q-250). A public key as a `.pub` file holds it, one line each in the account's file of keys, `/etc/atomos/ssh/<account>`; `generate`, an ed25519 pair made at build time, its public half into that file and its private half into the machine's key directory, `atomos.project.keys/<machine>/`, at 0600, and never into the image ([decision 0013](../decisions/0013-generated-key-material.md)). Root takes either, as every account does |
 
 The keys are written here and nowhere else: what lets an account in is said
 where it is let in, so no key can sit on an account nothing serves.
@@ -63,10 +63,10 @@ What is decided here and cannot be set:
 
 | Setting | Values |
 | --- | --- |
-| Keys, and only keys — from one file, the one `users` writes | `PubkeyAuthentication yes`, `AuthenticationMethods publickey`, `PasswordAuthentication no`, `KbdInteractiveAuthentication no`, `PermitEmptyPasswords no`, `AuthorizedKeysFile .ssh/authorized_keys` — not also `authorized_keys2`, which OpenSSH reads by default and a copy could fill with keys nobody declared |
+| Keys, and only keys — from one file, the one `users` writes | `PubkeyAuthentication yes`, `AuthenticationMethods publickey`, `PasswordAuthentication no`, `KbdInteractiveAuthentication no`, `PermitEmptyPasswords no`, `AuthorizedKeysFile /etc/atomos/ssh/%u` — a file of root's in the image for each account, never the account's home: a key in a home is one the person, a program running as them or a filesystem mounted over the home could add, and OpenSSH's default reads two there, the second `authorized_keys2`, which nothing here writes and a copy could fill with keys nobody declared; a `files:` copy to `~/.ssh/authorized_keys*` is refused at the check step, naming `ssh.users` ([decision 0229](../decisions/0229-ssh-keys-are-declared-and-outside-the-home.md)) |
 | No other door, by name | `GSSAPIAuthentication no`, `HostbasedAuthentication no`, `IgnoreRhosts yes`; `UsePAM yes`, so that PAM's account and session halves still run for a key's login |
 | An RSA key long enough | `RequiredRSASize 3072`; the check step refuses a shorter key first, with its length |
-| Root by key alone, and only where the block names it (Q-178) | `PermitRootLogin prohibit-password` where `ssh.users` names `root`, whose keys -- the one the build makes it, `keys: [generate]`, a public key of the operator's own, or both (Q-250) -- go into `/root/.ssh/authorized_keys`, and which warns ([`root-over-ssh`](../warnings/root-over-ssh.md)); `PermitRootLogin no` where it does not — and then there is no key on root's account either; both are said rather than one relied on |
+| Root by key alone, and only where the block names it (Q-178) | `PermitRootLogin prohibit-password` where `ssh.users` names `root`, whose keys -- the one the build makes it, `keys: [generate]`, a public key of the operator's own, or both (Q-250) -- go into `/etc/atomos/ssh/root`, and which warns ([`root-over-ssh`](../warnings/root-over-ssh.md)); `PermitRootLogin no` where it does not — and then there is no key on root's account either; both are said rather than one relied on |
 | Nothing carried but the session | `DisableForwarding yes`, and each kind of forwarding off by its own name too: `AllowTcpForwarding no`, `AllowAgentForwarding no`, `AllowStreamLocalForwarding no`, `GatewayPorts no`, `PermitTunnel no`, `X11Forwarding no` |
 | The client's environment stays the client's | `PermitUserEnvironment no` |
 | Modern algorithms, written out | `KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com` — post-quantum hybrids alone; `Ciphers aes256-gcm@openssh.com,aes128-gcm@openssh.com`; `MACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com`; `HostKeyAlgorithms ssh-ed25519,ssh-ed25519-cert-v01@openssh.com`, the one host key there is; `RekeyLimit 1G 1h`; `PubkeyAcceptedAlgorithms ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,sk-ssh-ed25519@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com,rsa-sha2-512,rsa-sha2-256`, and `PubkeyAuthOptions touch-required`, so a security key signs only when it is touched. Written out rather than left to the distribution, because "whatever this build of OpenSSH defaults to" is not something anybody can check |
@@ -205,15 +205,18 @@ holds it on this machine and the `ssh` block is there, the module
   machine's name, version, kernel, uptime, load, memory, systemd's state and
   every failed unit, read where any account reads them, and refuses with
   status 2 any command a client sends;
-- writes `/etc/atomos/ssh/atomos-diagnostics`, `0644`, root's: the keys of
+- writes `/etc/atomos/ssh/atomos-diagnostics`, the account's file as every
+  account's is -- root's, `0640`, in the account's own group: the keys of
   exactly the administrators who hold the right here, each named by its
   comment, from the project's signed list, and each `restrict`ed -- no
   forwarding, no terminal, no agent -- beside the fragment's own
   `DisableForwarding yes`;
 - allows the account beside `ssh.users`, and ends the fragment with a
-  `Match User atomos-diagnostics` block that points `AuthorizedKeysFile` at
-  that file and says `PermitTTY no`. A `Match` block ends with the file that
-  includes it (OpenSSH 10.0, checked with `sshd -T`), so it is last.
+  `Match User atomos-diagnostics` block that says `PermitTTY no`; `sshd`
+  finds the keys where it finds every account's,
+  `AuthorizedKeysFile /etc/atomos/ssh/%u`. A `Match` block ends with the
+  file that includes it (OpenSSH 10.0, checked with `sshd -T`), so it is
+  last.
 
 An administrator whose rights do not reach this machine has no key in the
 file; a machine nobody holds `diagnostics` on has no account, no file and no
@@ -443,10 +446,10 @@ about either.
 | Without the block: no fragment, `openssh-server` never asked for, no `ssh` step | No account is let in that the block does not name; keys on an account are not a request (the derived default waits for M18.11) |
 | With it: the package is asked for and `ssh.service` is linked into `multi-user.target.wants` | Asked for, so installed and started |
 | Every line of keys only, no root, no forwarding, `PermitUserEnvironment no` | Each is a decision, and each is checked by name |
-| Root named in the block: `PermitRootLogin prohibit-password`, `AllowUsers root`, and its keys -- the build's, the operator's own, or both (Q-250) -- in `/root/.ssh/authorized_keys`, `0600`, root's; without it, `PermitRootLogin no` and no key there | Root by key alone, and only where the block says so (Q-178) |
+| Root named in the block: `PermitRootLogin prohibit-password`, `AllowUsers root`, and its keys -- the build's, the operator's own, or both (Q-250) -- in `/etc/atomos/ssh/root`, `0640`, root's; without it, `PermitRootLogin no` and no key there | Root by key alone, and only where the block says so (Q-178) |
 | The algorithm lines are written, and nothing with `hmac-sha1` or `cbc` | Not left to the distribution |
 | `AllowUsers nick`, and `archivist` — an account that exists and was not granted — nowhere | A key is not a permission |
-| An owner and an administrator holding `diagnostics` at the machine's site: `atomos-diagnostics` in `/etc/passwd` with the report as its shell, the keys file holding both keys, `0644` and root's, `AllowUsers atomos-diagnostics`, the `Match` block last, the step `Let administrators diagnose: ada, dora`; at another site, only the owner's key; with nobody holding it, no account, file or `Match` block; without SSH, no principal | A right reaches the machine where its scope does, and nowhere else (decision 0096) |
+| An owner and an administrator holding `diagnostics` at the machine's site: `atomos-diagnostics` in `/etc/passwd` with the report as its shell, the keys file holding both keys, `0640`, root's and in the account's own group, `AllowUsers atomos-diagnostics`, the `Match` block last, the step `Let administrators diagnose: ada, dora`; at another site, only the owner's key; with nobody holding it, no account, file or `Match` block; without SSH, no principal | A right reaches the machine where its scope does, and nowhere else (decision 0096) |
 | The report run as `sshd` runs it: every line with no argument, status 2 and `refused:` with `-c` | Its one command, whatever a client asks |
 | The claims: the keys file exactly, `sshd -T`'s reading for the account and the program, each with its breaker; `ssh:principal_refused/atomos-diagnostics` where nobody holds it | Each shown able to fail |
 | No `etc/ssh/ssh_host_*` left in the image | The one thing a host key may never be is shared |
@@ -461,7 +464,7 @@ about either.
 | A configuration that gains a pool changes the server step's key, and every step's built on it | A machine that starts keeping its key is not served the server whose agent read it from `/etc/ssh` (§13) |
 | `/usr/lib/openssh/sftp-server` and `/etc/ssh/sshd_config` are still there | A file a package installed is not this project's to delete |
 | `/etc/nftables.conf` has `iifname "private" tcp dport 22 accept` with its reason, and no `dport 22` without the block | The port is the block's statement, though the firewall writes it |
-| A generated public key is the line in `/home/nick/.ssh/authorized_keys`, and two different keys give two different plans | The account gets the key this build made, and the cache cannot serve the previous one |
+| A generated public key is the line in `/etc/atomos/ssh/nick`, and two different keys give two different plans | The account gets the key this build made, and the cache cannot serve the previous one |
 | A build with no key for a `generate` account fails, naming `nick` and `ssh-nick`; validating plans without one | A machine locked against its own operator is a defect, not a configuration |
 | The server is installed by a step of its own, which lets nobody in | Who may log in is the other step's, so that changing it does not install the server again (Q-106) |
 
@@ -495,9 +498,9 @@ level is the one the code assigns:
 | `ssh:closed/<network>` | L4 | Without a block: port 22 not reachable from any declared network |
 | `ssh:allowed/<account>` | L2 | sshd's own reading for that account (`sshd -T`) has exactly `allowusers <account>` — not a line for a longer name that begins with it |
 | `ssh:denied/<account>` | L2 | For every account the block does not name: `sshd -T -C user=<account>` does not print `allowusers <account>` |
-| `ssh:key/<account>/<n>` | L1 | For each public key `keys` writes: the account's `authorized_keys` holds its body — the comment at the end of a key line is free text nothing depends on; root's in `/root` |
-| `ssh:generated_key/<account>` | L1 | For `keys: [generate]`: the account's `authorized_keys` holds an `ssh-ed25519` key — root's in `/root` |
-| `ssh:logs_in/<account>` | L4 | For `keys: [generate]`: the account logs in from the first network SSH answers on, asked by [the prober](../planning/the-prober.md) with the private half the build kept in the keys directory, as the operator logs in with it (Q-159) -- sshd says it let that account in. Broken by the account's `authorized_keys` set aside |
+| `ssh:key/<account>/<n>` | L1 | For each public key `keys` writes: the account's file of keys, `/etc/atomos/ssh/<account>`, holds its body — the comment at the end of a key line is free text nothing depends on |
+| `ssh:generated_key/<account>` | L1 | For `keys: [generate]`: the account's file of keys holds an `ssh-ed25519` key |
+| `ssh:logs_in/<account>` | L4 | For `keys: [generate]`: the account logs in from the first network SSH answers on, asked by [the prober](../planning/the-prober.md) with the private half the build kept in the keys directory, as the operator logs in with it (Q-159) -- sshd says it let that account in. Broken by the account's file of keys set aside |
 | `ssh:root_by_key_only`, `ssh:root_refused` | L2 | sshd's own reading for root (`sshd -T -C user=root`): `permitrootlogin without-password` — `prohibit-password` by its older name — where the block names root, `permitrootlogin no` where it does not. Broken by a first line that permits root's login outright |
 | `ssh:host_key_ed25519` | L3 | sshd's own reading (`sshd -T`) has exactly one `hostkey`, `/run/atomos-ssh-host-key-agent/ssh_host_ed25519_key`, and `hostkeyagent` the agent's socket. Broken by a second host key read first |
 | `ssh:host_key_agent` | L3 | `sshd` signs with the key the agent holds: the agent (`ssh-add -L`, as root) holds the one key `sshd` names, and `ssh-keyscan` of the machine itself is shown that key -- which it is only with the server's signature by it. Where not, it says what the client heard, what `sshd` is told and what the agent answers. Broken by stopping the agent and leaving `sshd` running (`--job-mode=ignore-dependencies`), mended by starting both |
