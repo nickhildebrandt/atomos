@@ -5,16 +5,16 @@
 //!
 //! What a build reads: the manifest and the lock file, `rust-toolchain.toml`
 //! (the toolchain's release), `.cargo/config.toml` (what reaches the
-//! compile, [`super::cargo_config`]) and every file below `crates/` and
-//! `forks/` -- every crate of the workspace, and not only the programs',
-//! since cargo reads every member of a workspace before it builds one, and
-//! every crate the manifest patches crates.io's with. Nothing else of the
-//! repository: not the documentation, not `ci/`, not the fuzz targets, and
-//! no name below those folders that begins with a dot. A folder the
-//! workspace does not have holds nothing; a path the manifest names outside
-//! them is a test's to catch, which reads the manifest. A link is refused
-//! rather than followed, since it could point anywhere on the machine that
-//! builds.
+//! compile, [`super::cargo_config`]) and every file below the folders of the
+//! workspace's members, as its manifest names them (`folders`) -- every
+//! crate of the workspace, and not only the programs', since cargo reads
+//! every member of a workspace before it builds one; `crates/` for atomos's.
+//! Every other path the manifest names lies below one of those folders, or
+//! the build is refused: cargo would read it, and the environment would not
+//! hold it. Nothing else of the repository: not the documentation, not
+//! `ci/`, not the fuzz targets, and no name below those folders that begins
+//! with a dot. A link is refused rather than followed, since it could point
+//! anywhere on the machine that builds.
 //!
 //! **The revision is stated, never read** ([decision 0068]). No crate reads
 //! a Git repository: the tooling computes the revision with Git itself
@@ -34,14 +34,15 @@
 //!
 //! [decision 0068]: ../../../../docs/decisions/0068-every-program-names-its-commit.md
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use atomos_modulekit::rootfs::Entry;
 
 use super::Error;
 
-/// What of the repository's top a build reads, besides [`FOLDERS`].
+/// What of the repository's top a build reads, besides its members'
+/// folders ([`folders`]).
 const TOP: [&str; 4] = [
     "Cargo.toml",
     "Cargo.lock",
@@ -49,14 +50,11 @@ const TOP: [&str; 4] = [
     ".cargo/config.toml",
 ];
 
-/// What of the top cargo is given in the environment, besides [`FOLDERS`]:
+/// What of the top cargo is given in the environment, besides its members'
+/// folders:
 /// the toolchain is laid by the build, and what `.cargo/config.toml` may
 /// say reaches cargo through its home ([`super::cargo_config`]).
 const LAID: [&str; 2] = ["Cargo.toml", "Cargo.lock"];
-
-/// The folders a build reads every file of: the workspace's crates, and the
-/// crates its manifest patches crates.io's with.
-const FOLDERS: [&str; 2] = ["crates", "forks"];
 
 /// The most the workspace may hold: it is a few dozen mebibytes.
 const LARGEST: u64 = 1 << 30;
@@ -116,6 +114,13 @@ pub enum Unread {
          commit, as ci/revision.py states it, or with uncommitted changes allowed"
     )]
     Uncommitted(String),
+    /// The manifest names a path below no folder of its members, or a
+    /// member that is no relative path below a folder.
+    #[error(
+        "the manifest names {0:?}, below no folder of its members: a build lays those alone, and \
+         cargo would read it from the machine that builds"
+    )]
+    Elsewhere(String),
 }
 
 /// The source a build is made of, as it records it.
@@ -133,6 +138,8 @@ pub struct Workspace {
     /// Every file read, by its path below the workspace: its mode and its
     /// bytes.
     files: BTreeMap<String, (u32, Vec<u8>)>,
+    /// The folders of its members ([`folders`]).
+    folders: BTreeSet<String>,
     /// What it is.
     source: Source,
 }
@@ -172,7 +179,7 @@ impl Workspace {
                 LAID.contains(&path.as_str())
                     || path
                         .split_once('/')
-                        .is_some_and(|(folder, _)| FOLDERS.contains(&folder))
+                        .is_some_and(|(folder, _)| self.folders.contains(folder))
             })
             .map(|(path, (mode, bytes))| (path, Entry::file(bytes, mode)))
             .collect()
@@ -186,7 +193,8 @@ impl Workspace {
 ///
 /// [`Error::Workspace`], naming the path: no statement of a clean revision
 /// where one is required, a path that could not be read, a link, a name
-/// that is not UTF-8, or a workspace larger than [`LARGEST`].
+/// that is not UTF-8, a manifest that names a path below no folder of its
+/// members ([`folders`]), or a workspace larger than [`LARGEST`].
 pub(super) fn of(
     root: &Path,
     revision: Option<&Revision>,
@@ -214,21 +222,97 @@ pub(super) fn of(
         let path = root.join(top);
         files.insert(top.to_owned(), entry(&path, &metadata(&path)?, &mut left)?);
     }
-    for folder in FOLDERS {
-        let at = root.join(folder);
-        match std::fs::symlink_metadata(&at) {
-            Err(why) if why.kind() == std::io::ErrorKind::NotFound => {}
-            _ => {
-                folder_at(&at)?;
-                walked(root, folder, &mut files, &mut left)?;
-            }
-        }
+    let manifest = root.join("Cargo.toml");
+    let refused = |why: Unread| Error::Workspace {
+        path: manifest.clone(),
+        why,
+    };
+    let text = files.get("Cargo.toml").map_or(&[][..], |(_, bytes)| bytes);
+    let text = std::str::from_utf8(text).map_err(|_| {
+        refused(Unread::Unreadable(std::io::Error::from(
+            std::io::ErrorKind::InvalidData,
+        )))
+    })?;
+    let folders = folders(text).map_err(refused)?;
+    for folder in &folders {
+        folder_at(&root.join(folder))?;
+        walked(root, folder, &mut files, &mut left)?;
     }
     let source = Source {
         digest: hex::encode(digest(&files)),
         revision: revision.cloned(),
     };
-    Ok(Workspace { files, source })
+    Ok(Workspace {
+        files,
+        folders,
+        source,
+    })
+}
+
+/// The folders a build reads every file of, from `manifest`, the
+/// workspace's `Cargo.toml`: the first folder of every member it names, as
+/// `members = [...]` lists them on one line or one a line -- `crates` alone
+/// for atomos's. Not a second list kept by hand: what the manifest says its
+/// members are is what is laid.
+///
+/// # Errors
+///
+/// [`Unread::Elsewhere`], naming it: a member that is no relative path below
+/// a folder, a line of the list that is no string, or any other path the
+/// manifest names (`path = "..."`) below no folder of its members.
+pub(super) fn folders(manifest: &str) -> Result<BTreeSet<String>, Unread> {
+    let elsewhere = |named: &str| Unread::Elsewhere(named.to_owned());
+    let mut members: Vec<String> = Vec::new();
+    let mut paths: Vec<&str> = Vec::new();
+    let mut listing = false;
+    for line in manifest.lines().map(str::trim) {
+        if line.starts_with('#') {
+            continue;
+        }
+        if listing {
+            if line == "]" {
+                listing = false;
+            } else {
+                let member = super::basic_string(line.trim_end_matches(','))
+                    .ok_or_else(|| elsewhere(line))?;
+                members.push(member.to_owned());
+            }
+            continue;
+        }
+        if let Some(value) = line.strip_prefix("members = ") {
+            if value == "[" {
+                listing = true;
+            } else {
+                members.extend(super::cargo_config::strings(value).ok_or_else(|| elsewhere(line))?);
+            }
+            continue;
+        }
+        let mut rest = line;
+        while let Some((_, after)) = rest.split_once("path = \"") {
+            let (path, beyond) = after.split_once('"').unwrap_or((after, ""));
+            paths.push(path);
+            rest = beyond;
+        }
+    }
+    let mut folders = BTreeSet::new();
+    for member in &members {
+        folders.insert(folder(member).ok_or_else(|| elsewhere(member))?.to_owned());
+    }
+    for path in paths {
+        if !folder(path).is_some_and(|folder| folders.contains(folder)) {
+            return Err(elsewhere(path));
+        }
+    }
+    Ok(folders)
+}
+
+/// The folder `path` lies below: its first part, where it is a relative path
+/// of two parts or more, none of them empty, `.` or `..`.
+fn folder(path: &str) -> Option<&str> {
+    let (first, _) = path.split_once('/')?;
+    path.split('/')
+        .all(|part| !["", ".", ".."].contains(&part))
+        .then_some(first)
 }
 
 /// Every file below `root`'s `relative`, into `files`.
@@ -356,7 +440,7 @@ mod tests {
     /// file.
     fn made(at: &std::path::Path) {
         for (path, bytes) in [
-            ("Cargo.toml", "[workspace]\n"),
+            ("Cargo.toml", "[workspace]\nmembers = [\"crates/a\"]\n"),
             ("Cargo.lock", "version = 4\n"),
             ("rust-toolchain.toml", "[toolchain]\n"),
             (".cargo/config.toml", "[build]\n"),
@@ -365,7 +449,7 @@ mod tests {
             ("crates/a/.hidden", "left out\n"),
             ("crates/.git/HEAD", "left out\n"),
             ("crates/a/tests/run.sh", "#!/bin/sh\n"),
-            ("forks/b/src/lib.rs", "pub fn b() {}\n"),
+            ("tools/b/src/lib.rs", "left out: no member's folder\n"),
             ("docs/a.md", "left out\n"),
         ] {
             let path = at.join(path);
@@ -397,7 +481,6 @@ mod tests {
                 "crates/a/Cargo.toml",
                 "crates/a/src/main.rs",
                 "crates/a/tests/run.sh",
-                "forks/b/src/lib.rs",
                 "rust-toolchain.toml",
             ]
         );
@@ -424,7 +507,6 @@ mod tests {
                 "crates/a/Cargo.toml",
                 "crates/a/src/main.rs",
                 "crates/a/tests/run.sh",
-                "forks/b/src/lib.rs",
             ]
         );
         let again = of(directory.path(), None, Uncommitted::Allowed).expect("again");
@@ -445,30 +527,55 @@ mod tests {
 
     #[test]
     fn every_member_and_every_path_the_manifest_names_is_below_a_folder_a_build_reads() {
+        // The workspace's own: its members one a line, and every crate of it
+        // named by a path below them.
         let manifest = include_str!("../../../../Cargo.toml");
-        let mut named = Vec::new();
-        let mut members = false;
-        for line in manifest.lines().map(str::trim) {
-            if line == "members = [" {
-                members = true;
-            } else if members && line == "]" {
-                members = false;
-            } else if members {
-                named.push(line.trim_end_matches(',').trim_matches('"'));
-            } else if let Some((_, after)) = line.split_once("path = \"") {
-                named.push(after.split('"').next().unwrap_or_default());
-            }
-        }
-        assert!(
-            named.len() > 60,
-            "the manifest's members and paths: {named:?}"
+        assert!(manifest.matches("path = \"crates/").count() > 60);
+        assert_eq!(
+            super::folders(manifest).map_err(|why| atomos_journal::said(&why)),
+            Ok(["crates".to_owned()].into())
         );
-        assert!(named.contains(&"forks/calloop"), "{named:?}");
-        for path in named {
-            let folder = path.split('/').next().unwrap_or_default();
+        // Members on one line, in two folders, and a path below each.
+        assert_eq!(
+            super::folders(
+                "[workspace]\nmembers = [\"crates/a\", \"tools/t\"]\n\n[workspace.dependencies]\n\
+                 a = { path = \"crates/a\" }\nt = { path = \"tools/t\" } # a tool\n"
+            )
+            .map_err(|why| atomos_journal::said(&why)),
+            Ok(["crates".to_owned(), "tools".to_owned()].into())
+        );
+        // What lies below no member's folder, or is no path below a folder,
+        // is refused by name.
+        for (manifest, named) in [
+            (
+                "[workspace]\nmembers = [\n    \"crates/a\",\n]\n[dependencies]\nb = { path = \"vendor/b\" }\n",
+                "vendor/b",
+            ),
+            (
+                "[workspace]\nmembers = [\"crates/a\"]\nb = { path = \"crates/../../b\" }\n",
+                "crates/../../b",
+            ),
+            ("[workspace]\nmembers = [\"/srv/a\"]\n", "/srv/a"),
+            ("[workspace]\nmembers = [\"a\"]\n", "a"),
+            ("[workspace]\nmembers = [\n    crates/a,\n]\n", "crates/a,"),
+            (
+                "[workspace]\nmembers = [crates/a]\n",
+                "members = [crates/a]",
+            ),
+            (
+                "[workspace]\nmembers = [\"crates/a\"]\nb = { path = \"crates/b",
+                "crates/b",
+            ),
+        ] {
+            let Err(Unread::Elsewhere(said)) = super::folders(manifest) else {
+                panic!("refused: {manifest}");
+            };
+            assert_eq!(said, named, "{manifest}");
             assert!(
-                super::FOLDERS.contains(&folder),
-                "{path} is below no folder a build of the programs reads: add it to FOLDERS"
+                Unread::Elsewhere(said)
+                    .to_string()
+                    .contains("below no folder of its members"),
+                "{manifest}"
             );
         }
     }
@@ -546,7 +653,7 @@ mod tests {
 
     #[test]
     fn a_folder_that_is_a_link_is_refused_and_not_followed() {
-        for folder in ["forks", ".cargo"] {
+        for folder in ["crates", ".cargo"] {
             let directory = tempfile::TempDir::new().expect("a directory");
             made(directory.path());
             let elsewhere = tempfile::TempDir::new().expect("elsewhere");
@@ -626,14 +733,48 @@ mod tests {
             "{}",
             atomos_journal::said(&why)
         );
-        std::fs::write(&path, [0xff]).expect("no text");
+        let toolchain = directory.path().join("rust-toolchain.toml");
+        std::fs::write(&toolchain, [0xff]).expect("no text");
         let workspace = of(directory.path(), None, Uncommitted::Allowed).expect("read");
         let Err(Error::Workspace { path: named, .. }) =
-            workspace.text(directory.path(), "Cargo.toml")
+            workspace.text(directory.path(), "rust-toolchain.toml")
         else {
             panic!("no text");
         };
+        assert_eq!(named, toolchain);
+        // A manifest that is no text names no member: refused as it is read.
+        std::fs::write(&path, [0xff]).expect("no text");
+        let Err(Error::Workspace { path: named, .. }) =
+            of(directory.path(), None, Uncommitted::Allowed)
+        else {
+            panic!("a manifest that is no text is refused");
+        };
         assert_eq!(named, path);
+        // One whose members' folder is not there: refused naming it.
+        std::fs::write(&path, "[workspace]\nmembers = [\"gone/a\"]\n").expect("written");
+        let Err(Error::Workspace { path: named, .. }) =
+            of(directory.path(), None, Uncommitted::Allowed)
+        else {
+            panic!("a member's folder that is not there is refused");
+        };
+        assert_eq!(named, directory.path().join("gone"));
+        // And one that names a path below no member's folder.
+        std::fs::write(
+            &path,
+            "[workspace]\nmembers = [\"crates/a\"]\nb = { path = \"tools/b\" }\n",
+        )
+        .expect("written");
+        let Err(Error::Workspace { path: named, why }) =
+            of(directory.path(), None, Uncommitted::Allowed)
+        else {
+            panic!("a path below no member's folder is refused");
+        };
+        assert_eq!(named, path);
+        assert!(
+            matches!(&why, Unread::Elsewhere(said) if said == "tools/b"),
+            "{}",
+            atomos_journal::said(&why)
+        );
         assert_eq!(
             workspace.text(directory.path(), "absent").expect("none"),
             "",

@@ -251,7 +251,7 @@ fn held(flag: &str, allowed: &[&str], line: usize) -> Result<(), Malformed> {
 
 /// The strings `value` is, an array of [`super::basic_string`]s on one line, a comma
 /// between each two: none for anything else.
-fn strings(value: &str) -> Option<Vec<String>> {
+pub(super) fn strings(value: &str) -> Option<Vec<String>> {
     let mut rest = value.strip_prefix('[')?.strip_suffix(']')?.trim();
     let mut strings = Vec::new();
     while !rest.is_empty() {
