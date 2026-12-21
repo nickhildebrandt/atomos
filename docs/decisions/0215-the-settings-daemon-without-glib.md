@@ -88,15 +88,25 @@ everything it listens to.**
    `SetIdleHint`; the suspend is the manager's `Suspend(false)`.
    `BlockInhibited`, `LidClosed`, the session's `Active` and `LockedHint`
    and `PrepareForSleep` are followed as logind announces them; nothing is
-   polled (R22.4). Only what logind broadcasts is believed: a signal sent
-   to the daemon alone, which any peer on the system bus may send, is
-   dropped. A call to logind waits for its answer while the bus delivers
-   the rest, and `atomos-dbus` lets go what comes past its sixteen
-   mebibytes: a flood of such signals during `SetBrightness` or
-   `ListInhibitors` would cost the daemon one of logind's -- the release
-   of an idle inhibitor, after which it would never dim or lock again. So
-   wherever messages were let go, logind's state (`Active`, `LockedHint`,
-   the inhibitors) is read again whole at the next round. The inhibitors
+   polled (R22.4). Only what logind broadcasts is believed, and only from
+   the unique name that holds `org.freedesktop.login1`: the daemon asks
+   the bus for it (`GetNameOwner`) once its match rules are in place, and
+   follows the bus's `NameOwnerChanged` of the name, so that a restarted
+   logind is heard and its state read again. A signal sent to the daemon
+   alone, or by any other peer, is dropped. The match rules already name
+   logind's sender, so a conforming bus delivers no stranger's broadcast;
+   the daemon checks all the same, as a lock bypass must not rest on the
+   broker alone. A call to logind waits for its answer while the bus
+   delivers the rest; meanwhile the connection keeps only what logind and
+   the bus send (`keep_only_from`), and `atomos-dbus` lets go what comes
+   past its sixteen mebibytes. Lost there could be the release of an idle
+   inhibitor, after which the daemon would never dim or lock again, the
+   lid's closing, or a wake. So wherever messages were let go, logind's
+   state (`Active`, `LockedHint`, the inhibitors, `LidClosed`) is read
+   again whole at the next round: a lid closed meanwhile locks the session
+   as its closing would have, and the idle count starts again as after a
+   wake. Where logind cannot be read then, the daemon fails closed and
+   locks the session. The inhibitors
    are read by `ListInhibitors` whenever
    `BlockInhibited` changes: `idle` held back only by an inhibitor of the
    person's own -- logind lets anyone take one (polkit's

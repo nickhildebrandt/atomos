@@ -22,7 +22,7 @@ use atomos_testkit::timeout::Timeout;
 
 use common::awaited;
 use common::compositor::{Offered, Order as Compositor};
-use common::logind::{manager_changed, prepare_for_sleep, session_changed};
+use common::logind::{Lost, manager_changed, prepare_for_sleep, session_changed};
 use common::machine::{Machine, Setup, UID};
 use common::power::{Order as Power, answered_an_error, laptop, replied, saving};
 
@@ -787,20 +787,132 @@ fn logind_s_state_is_read_again_where_its_signals_were_let_go_during_a_call() {
         .journal
         .awaited("held back by inhibitors: idle true, sleep false");
     awaited("nothing asked", || machine.compositor.asked().is_empty());
-    // logind answers the step behind a flood of a stranger's size, and its
-    // announcement that the inhibitor is gone is lost in it.
-    machine
-        .said
-        .flood
-        .store(true, std::sync::atomic::Ordering::Relaxed);
+    // logind answers the step behind a flood past what the daemon keeps,
+    // and its announcement that the inhibitor is gone is lost in it.
+    *machine.said.lost.lock().expect("the loss") = Some(Lost::Inhibitors);
     assert_eq!(percent(machine.call(INTERFACE, "StepUp", Vec::new())), 55);
     machine.journal.awaited(
-        "messages on the system bus were let go while a call waited: logind's state read again",
+        "messages on the system bus were let go while a call waited: logind's state read again, and the count starts again",
     );
     // Read again, the inhibitors are none: every phase asked anew.
     awaited("everything asked again", || {
         machine.compositor.asked().len() == 5
     });
+    assert_eq!(machine.logind.calls("Lock").len(), 0);
+}
+
+#[test]
+fn a_lid_closed_while_its_announcement_was_let_go_locks_the_session_and_counts_again() {
+    let mut machine = laptop_serving();
+    machine.compositor.order(Compositor::Idle(DIM));
+    awaited("the dim", || display(&mut machine) == "dimmed");
+    *machine.said.lost.lock().expect("the loss") = Some(Lost::Lid);
+    assert_eq!(percent(machine.call(INTERFACE, "StepUp", Vec::new())), 55);
+    // The lid's announcement never reached the daemon; logind's state read
+    // again, the lid closed locks the session all the same.
+    awaited("the lock", || machine.logind.calls("Lock").len() == 1);
+    machine.journal.awaited("locking the session");
+    assert!(
+        !machine.journal.text().contains("the lid closed"),
+        "{}",
+        machine.journal.text()
+    );
+    // A wake may have gone unheard too: the count starts again, and the
+    // compositor's next absence dims the panel anew.
+    awaited("the panel back", || display(&mut machine) == "on");
+    machine.compositor.order(Compositor::Idle(DIM));
+    awaited("the dim again", || display(&mut machine) == "dimmed");
+}
+
+#[test]
+fn logind_unreadable_after_a_loss_locks_the_session() {
+    let mut machine = laptop_serving();
+    *machine.said.lost.lock().expect("the loss") = Some(Lost::Unreadable);
+    assert_eq!(percent(machine.call(INTERFACE, "StepUp", Vec::new())), 55);
+    machine
+        .journal
+        .awaited("logind's state could not be read, so the session is locked: ");
+    awaited("the lock", || machine.logind.calls("Lock").len() == 1);
+    // The daemon serves on.
+    assert_eq!(percent(machine.call(INTERFACE, "StepDown", Vec::new())), 50);
+}
+
+#[test]
+fn a_stranger_saying_what_logind_would_is_not_heard() {
+    let mut machine = laptop_serving();
+    let daemon = machine.logind.callers("GetUser")[0].clone();
+    let mut stranger = machine.system.connect();
+    let unique = stranger.unique_name().to_string();
+    // The bus's word that the stranger holds logind's name, sent by the
+    // stranger itself; then logind's words, to everybody and to the daemon.
+    let moved = || {
+        atomos_dbus::message::Message::signal(
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus",
+            "NameOwnerChanged",
+        )
+        .and_then(|signal| {
+            signal.with_body(vec![
+                "org.freedesktop.login1".into(),
+                "".into(),
+                unique.as_str().into(),
+            ])
+        })
+        .expect("a signal")
+    };
+    for signal in [
+        moved().with_destination(&daemon).expect("addressed"),
+        moved(),
+        manager_changed("LidClosed", true.into()),
+        manager_changed("LidClosed", true.into())
+            .with_destination(&daemon)
+            .expect("addressed"),
+        prepare_for_sleep(false),
+    ] {
+        stranger
+            .send(&signal, Timeout::Answer.duration())
+            .expect("sent");
+    }
+    // Once the bus answered the stranger, it has handed the daemon all it
+    // hands it: what logind says next comes after.
+    let ping = atomos_dbus::message::Message::method_call("/org/freedesktop/DBus", "GetId")
+        .and_then(|call| call.with_interface("org.freedesktop.DBus"))
+        .and_then(|call| call.with_destination("org.freedesktop.DBus"))
+        .expect("a call");
+    stranger
+        .call(&ping, Timeout::Answer.duration())
+        .expect("answered");
+    machine.inhibit(&[("sleep", 0)]);
+    machine
+        .journal
+        .awaited("dim, lock, blank, warning and suspend after 150 s, 300 s, 330 s, never, never");
+    let said = machine.journal.text();
+    for unheard in [
+        "logind's name is held by",
+        "the lid closed",
+        "the machine woke",
+    ] {
+        assert!(!said.contains(unheard), "{unheard} in {said}");
+    }
+    assert_eq!(machine.logind.calls("Lock").len(), 0);
+    assert_eq!(display(&mut machine), "on");
+}
+
+#[test]
+fn a_restarted_logind_is_followed_and_read_again() {
+    let mut machine = laptop_serving();
+    machine.logind.stop();
+    machine.journal.awaited("logind's name is held by nobody");
+    machine.logind = common::logind::start(&machine.system, machine.said.clone());
+    machine
+        .journal
+        .awaited("logind came back: logind's state read again, and the count starts again");
+    // What the new logind says is heard: its lid closed locks the session.
+    machine
+        .logind
+        .emit(manager_changed("LidClosed", true.into()));
+    machine.journal.awaited("the lid closed");
+    awaited("the lock", || machine.logind.calls("Lock").len() == 1);
 }
 
 #[test]

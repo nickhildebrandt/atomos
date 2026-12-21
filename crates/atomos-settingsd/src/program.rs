@@ -18,12 +18,20 @@
 //! round that comes of it tells systemd the daemon is alive, so that only
 //! a loop that goes round is taken for one.
 //!
-//! **Messages let go.** A call to logind waits for its answer while the
-//! bus delivers what else comes; past atomos-dbus's bound what comes is let
-//! go and counted -- a flood of signals any peer may send the daemon costs
-//! it that, not its memory. A signal of logind's among them would be lost,
-//! and the daemon would act on a session or inhibitors that changed: at the
-//! next round, logind's state is read again whole.
+//! **Only logind is heard, and nothing of it is lost unseen.** A signal
+//! counts where the unique name that holds logind's name broadcast it; the
+//! daemon asks the bus who that is at the start and follows the bus's
+//! word of each change, so that a restarted logind is heard and nobody
+//! else ever is ([`logind::heard`]). While a call waits for its answer, the
+//! connection keeps only what logind and the bus send, so that a
+//! stranger's flood costs the daemon nothing it heeds; what logind itself
+//! sends past atomos-dbus's bound is let go and counted. Where any was --
+//! or logind's name moved --, a signal may have been lost: logind's state
+//! is read again whole at the next round -- the session, the inhibitors,
+//! the lid, closed meanwhile, locking the session -- and the count starts
+//! again, as after a wake that may have gone unheard. Where logind cannot
+//! be read then, the session is locked: a lid closed unseen is not to
+//! leave it open.
 //!
 //! **What fails, and what it does then.**
 //!
@@ -250,6 +258,8 @@ pub struct Daemon {
     system: Connection,
     session: Connection,
     session_path: String,
+    /// The unique name that holds logind's name; `None` while nobody does.
+    logind: Option<String>,
     /// The person the daemon acts for.
     uid: u32,
     power_place: PathBuf,
@@ -290,9 +300,19 @@ impl Daemon {
     pub fn start(places: Places, pace: Pace, journal: &mut dyn Write) -> Result<Self, Error> {
         let mut system = Connection::open(&places.system_bus, ANSWER).map_err(system_bus)?;
         let session_path = session_of(&mut system, places.uid)?;
-        for rule in logind::rules(&session_path)? {
+        for rule in logind::rules(&session_path)?
+            .into_iter()
+            .chain([logind::owner_rule()?])
+        {
             system.add_match(&rule, ANSWER).map_err(system_bus)?;
         }
+        // Asked once its changes are listened for, so that none is missed.
+        let logind = system
+            .name_owner(logind::LOGIND, ANSWER)
+            .map_err(system_bus)?
+            .as_deref()
+            .map(str::to_owned);
+        system.keep_only_from(kept(logind.as_deref()));
         let conditions = conditions(&mut system, &session_path, places.uid, journal)?;
         let mut session = Connection::open(&places.session_bus, ANSWER).map_err(session_bus)?;
         // DBUS_NAME_FLAG_DO_NOT_QUEUE: one daemon a session, never a second
@@ -321,6 +341,7 @@ impl Daemon {
             system,
             session,
             session_path,
+            logind,
             uid: places.uid,
             power_place: places.power,
             power: None,
@@ -437,21 +458,93 @@ impl Daemon {
         if lost == 0 {
             return Ok(());
         }
+        self.read_again(
+            &format!("{lost} messages on the system bus were let go while a call waited"),
+            journal,
+        )
+    }
+
+    /// logind's state read again whole, `why` said: a signal of logind's
+    /// may have been lost. The count starts again, as after a wake that may
+    /// have gone unheard; the session's conditions and the inhibitors are
+    /// taken as read, and a lid that is closed locks the session as its
+    /// closing would have. Where logind cannot be read, the session is
+    /// locked: a lid closed unseen is not to leave it open.
+    fn read_again(&mut self, why: &str, journal: &mut dyn Write) -> Result<(), Error> {
         say(
             journal,
             Priority::Warning,
+            format_args!("{why}: logind's state read again, and the count starts again"),
+        );
+        let effects = self.count_again()?;
+        self.apply(effects, journal)?;
+        let now = *self.state.conditions();
+        let read = conditions(&mut self.system, &self.session_path, self.uid, journal)
+            .and_then(|read| Ok((read, lid_closed(&mut self.system)?)));
+        let effects = match read {
+            Ok((read, closed)) => {
+                let mut effects = self.state.conditions_changed(Conditions {
+                    on_battery: now.on_battery,
+                    power_saver: now.power_saver,
+                    ..read
+                });
+                let docked = closed && docked(&mut self.system, journal);
+                effects.extend(self.state.lid(closed, docked));
+                effects
+            }
+            Err(error) => {
+                say(
+                    journal,
+                    Priority::Warning,
+                    format_args!(
+                        "logind's state could not be read, so the session is locked: {}",
+                        said(&error)
+                    ),
+                );
+                vec![Effect::Lock]
+            }
+        };
+        self.apply(effects, journal)
+    }
+
+    /// The count started again, and the panel's level read: what a wake
+    /// asks of the state.
+    fn count_again(&mut self) -> Result<Vec<Effect>, Error> {
+        let level = self
+            .state
+            .backlight()
+            .and_then(|panel| read_level(&self.backlights, panel));
+        // The count starts again: a wake with no input -- an alarm's, the
+        // network's -- is an absence too, and the compositor's
+        // notifications that went idle before the sleep would never go idle
+        // again.
+        if let Some(idling) = &mut self.idling {
+            idling.restart(self.state.delays())?;
+        }
+        Ok(self.state.woke(level))
+    }
+
+    /// logind's name held by `owner` from now on, or by nobody: only its
+    /// signals heard, and its state read again where it came back.
+    fn logind_moved(
+        &mut self,
+        owner: Option<String>,
+        journal: &mut dyn Write,
+    ) -> Result<(), Error> {
+        say(
+            journal,
+            Priority::Notice,
             format_args!(
-                "{lost} messages on the system bus were let go while a call waited: logind's state read again"
+                "logind's name is held by {}",
+                owner.as_deref().unwrap_or("nobody")
             ),
         );
-        let now = *self.state.conditions();
-        let read = conditions(&mut self.system, &self.session_path, self.uid, journal)?;
-        let effects = self.state.conditions_changed(Conditions {
-            on_battery: now.on_battery,
-            power_saver: now.power_saver,
-            ..read
-        });
-        self.apply(effects, journal)
+        self.system.keep_only_from(kept(owner.as_deref()));
+        self.logind = owner;
+        if self.logind.is_some() {
+            self.read_again("logind came back", journal)?;
+        }
+        Ok(())
     }
 
     /// The panel's level read, and taken where another moved it.
@@ -513,12 +606,16 @@ impl Daemon {
     /// What came on the system bus: logind's signals.
     fn system_messages(&mut self, journal: &mut dyn Write) -> Result<(), Error> {
         while let Some(message) = self.system.receive(Duration::ZERO).map_err(system_bus)? {
-            // Only what logind broadcasts: the bus hands the daemon those
-            // of its signals the match rules name, and a signal sent to the
-            // daemon alone -- which any peer on the bus may send -- is no
-            // word of logind's.
-            if message.kind() != Kind::Signal || message.destination().is_some() {
-                continue;
+            // Only what logind broadcasts, from the name that holds its
+            // name: a signal sent to the daemon alone, or by anybody else,
+            // is no word of logind's.
+            match logind::heard(&message, self.logind.as_deref()) {
+                logind::Heard::Logind => {}
+                logind::Heard::Owner(owner) => {
+                    self.logind_moved(owner, journal)?;
+                    continue;
+                }
+                logind::Heard::Other => continue,
             }
             for told in logind::told(&message, &self.session_path) {
                 let conditions = *self.state.conditions();
@@ -560,18 +657,7 @@ impl Daemon {
                             Priority::Info,
                             "the machine woke: the count starts again",
                         );
-                        let level = self
-                            .state
-                            .backlight()
-                            .and_then(|panel| read_level(&self.backlights, panel));
-                        // The count starts again: a wake with no input --
-                        // an alarm's, the network's -- is an absence too,
-                        // and the compositor's notifications that went idle
-                        // before the sleep would never go idle again.
-                        if let Some(idling) = &mut self.idling {
-                            idling.restart(self.state.delays())?;
-                        }
-                        self.state.woke(level)
+                        self.count_again()?
                     }
                 };
                 self.apply(effects, journal)?;
@@ -972,6 +1058,30 @@ fn listed_inhibitors(system: &mut Connection, uid: u32) -> Result<(bool, bool), 
         .first()
         .map_or((false, false), |listed| logind::held(listed, uid));
     Ok(held)
+}
+
+/// What the connection keeps while a call waits: what logind -- the unique
+/// name `logind`, where somebody holds its name -- and the bus send.
+fn kept(logind: Option<&str>) -> Vec<String> {
+    logind
+        .into_iter()
+        .chain([logind::BUS])
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Whether logind says the lid is closed.
+fn lid_closed(system: &mut Connection) -> Result<bool, Error> {
+    system
+        .property(
+            logind::LOGIND,
+            logind::MANAGER_PATH,
+            logind::MANAGER,
+            "LidClosed",
+            ANSWER,
+        )
+        .map(|value| value.boolean().unwrap_or_default())
+        .map_err(system_bus)
 }
 
 /// Whether logind says the machine is docked -- an external display in

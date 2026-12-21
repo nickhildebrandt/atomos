@@ -15,6 +15,8 @@
 //!   and `none`;
 //! - `3`: the rest as a message on a bus: through `interface::handled`,
 //!   every call answered or handed on and every answer written; through
+//!   `logind::heard`, heard as logind's only from the name that holds
+//!   logind's name, and as its owner's change only from the bus; through
 //!   `logind::told`, read as logind's signal, never a panic; and its first
 //!   value through `logind::held`, read as logind's list of inhibitors,
 //!   holding nothing back that names neither word.
@@ -141,6 +143,16 @@ fn call(rest: &[u8]) {
         answer
             .encode(NonZeroU32::MIN)
             .expect("every answer is written");
+    }
+    let sender = call.sender().map(ToString::to_string);
+    match logind::heard(&call, Some(":1.4")) {
+        logind::Heard::Logind => assert_eq!(sender.as_deref(), Some(":1.4"), "heard from another"),
+        logind::Heard::Owner(_) => assert_eq!(
+            sender.as_deref(),
+            Some(logind::BUS),
+            "an owner said by a peer"
+        ),
+        logind::Heard::Other => {}
     }
     let _ = logind::told(&call, "/org/freedesktop/login1/session/c1");
     if let Some(first) = call.body().ok().and_then(<[_]>::first) {

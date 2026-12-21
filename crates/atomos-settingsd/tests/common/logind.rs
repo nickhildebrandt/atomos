@@ -10,6 +10,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+use atomos_dbus::connection::QUEUED_BYTES;
 use atomos_dbus::message::Message;
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::Type;
@@ -42,6 +43,8 @@ pub(crate) struct Said {
     pub(crate) inhibitors: Arc<Mutex<Vec<(String, u32)>>>,
     /// The manager's `Docked`.
     pub(crate) docked: Arc<AtomicBool>,
+    /// The manager's `LidClosed`.
+    pub(crate) lid_closed: Arc<AtomicBool>,
     /// The session's `Active`.
     pub(crate) active: bool,
     /// The session's `LockedHint`.
@@ -50,11 +53,24 @@ pub(crate) struct Said {
     pub(crate) refused: Vec<&'static str>,
     /// Where `SetBrightness` writes, as the kernel lists backlights.
     pub(crate) backlights: PathBuf,
-    /// Whether the next `SetBrightness` is answered behind a flood: more
-    /// unicast signals to the caller than it keeps while its call waits,
-    /// then the inhibitors released and `BlockInhibited` announced -- lost
-    /// in the flood -- and then the answer.
-    pub(crate) flood: Arc<AtomicBool>,
+    /// What is lost when the next `SetBrightness` is answered behind a
+    /// flood -- a unicast signal to the caller as large as all it keeps
+    /// while its call waits, then the change announced, let go behind it,
+    /// and then the answer --; `None` answers it at once.
+    pub(crate) lost: Arc<Mutex<Option<Lost>>>,
+    /// Whether every property is refused from now on.
+    pub(crate) unreadable: Arc<AtomicBool>,
+}
+
+/// What changes while a flood loses its announcement.
+#[derive(Clone, Copy)]
+pub(crate) enum Lost {
+    /// The inhibitors released: `BlockInhibited`.
+    Inhibitors,
+    /// The lid closed: `LidClosed`.
+    Lid,
+    /// The lid closed, and logind's properties refused from then on.
+    Unreadable,
 }
 
 impl Said {
@@ -70,11 +86,13 @@ impl Said {
                 0,
             )])),
             docked: Arc::new(AtomicBool::new(false)),
+            lid_closed: Arc::new(AtomicBool::new(false)),
             active: true,
             locked: false,
             refused: Vec::new(),
             backlights: PathBuf::new(),
-            flood: Arc::new(AtomicBool::new(false)),
+            lost: Arc::new(Mutex::new(None)),
+            unreadable: Arc::new(AtomicBool::new(false)),
         }
     }
 }
@@ -104,6 +122,7 @@ fn answer(said: &Said, call: &Message) -> Reply {
         .filter(|_| member == "Get");
     if said.refused.contains(&member.as_str())
         || property.is_some_and(|name| said.refused.contains(&name))
+        || (property.is_some() && said.unreadable.load(Ordering::Relaxed))
     {
         return Reply::Refused(DENIED);
     }
@@ -113,6 +132,7 @@ fn answer(said: &Said, call: &Message) -> Reply {
         "Get" => match body.get(1).and_then(Value::string).unwrap_or_default() {
             "Display" => variant(Value::Struct(vec!["c1".into(), path(said.display)])),
             "Docked" => variant(said.docked.load(Ordering::Relaxed).into()),
+            "LidClosed" => variant(said.lid_closed.load(Ordering::Relaxed).into()),
             "Active" => variant(said.active.into()),
             "LockedHint" => variant(said.locked.into()),
             "Virtualization" => said
@@ -157,29 +177,33 @@ fn answer(said: &Said, call: &Message) -> Reply {
                 .expect("the backlight's level");
             std::fs::rename(place.join("brightness.new"), place.join("brightness"))
                 .expect("the backlight's level");
-            if said.flood.swap(false, Ordering::Relaxed) {
-                said.inhibitors.lock().expect("the inhibitors").clear();
+            if let Some(lost) = said.lost.lock().expect("the loss").take() {
+                let announced = match lost {
+                    Lost::Inhibitors => {
+                        said.inhibitors.lock().expect("the inhibitors").clear();
+                        manager_changed("BlockInhibited", "".into())
+                    }
+                    Lost::Lid | Lost::Unreadable => {
+                        said.lid_closed.store(true, Ordering::Relaxed);
+                        said.unreadable
+                            .store(matches!(lost, Lost::Unreadable), Ordering::Relaxed);
+                        manager_changed("LidClosed", true.into())
+                    }
+                };
                 let caller = call.sender().map(ToString::to_string).expect("a caller");
-                let mut first: Vec<Message> = (0..FLOOD)
-                    .map(|_| {
-                        Message::signal(MANAGER, "org.example.Flood", "Flood")
-                            .and_then(|signal| signal.with_destination(&caller))
-                            .and_then(|signal| signal.with_body(vec!["x".repeat(1 << 20).into()]))
-                            .expect("a signal")
-                    })
-                    .collect();
-                first.push(manager_changed("BlockInhibited", "".into()));
-                return Reply::After(first, Vec::new());
+                // The first message queued is kept whatever its size;
+                // whatever comes behind it, while the call waits, is let go.
+                let flood = Message::signal(MANAGER, "org.example.Flood", "Flood")
+                    .and_then(|signal| signal.with_destination(&caller))
+                    .and_then(|signal| signal.with_body(vec!["x".repeat(QUEUED_BYTES).into()]))
+                    .expect("a signal");
+                return Reply::After(vec![flood, announced], Vec::new());
             }
             Reply::Values(Vec::new())
         }
         _ => Reply::Values(Vec::new()),
     }
 }
-
-/// How many signals of a mebibyte the flood is: past what a connection
-/// keeps while its call waits (atomos-dbus's sixteen).
-const FLOOD: usize = 20;
 
 /// logind's `PropertiesChanged` of the object at `path`'s `interface`.
 pub(crate) fn changed(path: &str, interface: &str, changed: Vec<(&str, Value)>) -> Message {

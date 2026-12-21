@@ -131,13 +131,19 @@ impl Peer {
     pub(crate) fn emit(&self, signal: Message) {
         self.outgoing.send(signal).expect("the service runs");
     }
-}
 
-impl Drop for Peer {
-    fn drop(&mut self) {
+    /// The service gone from the bus once this returns: its connection
+    /// closed, its names let go of -- as a service that exits.
+    pub(crate) fn stop(&mut self) {
         self.stopped.store(true, Ordering::Relaxed);
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
+    }
+}
+
+impl Drop for Peer {
+    fn drop(&mut self) {
+        self.stop();
     }
 }
