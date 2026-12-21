@@ -1,0 +1,847 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The daemon at work on a machine laid out for it (decision 0215): its
+//! two buses with logind and systemd and a notification server played on
+//! them, the power service on a socket, the compositor over a socket pair
+//! and a backlight in a directory. What it does is read from what those
+//! were asked -- logind's calls, the panel's file, the notifications --
+//! and from what it publishes and says.
+
+mod common;
+
+use std::time::{Duration, Instant};
+
+use atomos_dbus::connection;
+use atomos_dbus::matching::MatchRule;
+use atomos_dbus::message::Kind;
+use atomos_dbus::value::Value;
+use atomos_settingsd::interface::{INTERFACE, PATH};
+use atomos_settingsd::program::{Error, Places};
+use atomos_syscall_process::Errno;
+use atomos_testkit::timeout::Timeout;
+
+use common::awaited;
+use common::compositor::{Offered, Order as Compositor};
+use common::logind::{manager_changed, prepare_for_sleep, session_changed};
+use common::machine::{Machine, Setup, UID};
+use common::power::{Order as Power, answered_an_error, laptop, replied, saving};
+
+/// The notifications of the GNOME delays, in milliseconds: dim, lock,
+/// blank, warning and suspend.
+const DIM: u32 = 150_000;
+const LOCK: u32 = 300_000;
+const BLANK: u32 = 330_000;
+const WARNING: u32 = 450_000;
+const SUSPEND: u32 = 900_000;
+
+/// The daemon's `Display`, as a word.
+fn display(machine: &mut Machine) -> String {
+    machine
+        .property("Display")
+        .string()
+        .expect("a word")
+        .to_owned()
+}
+
+/// The daemon's `Brightness`.
+fn brightness(machine: &mut Machine) -> i32 {
+    match machine.property("Brightness") {
+        Value::Int32(percent) => percent,
+        other => panic!("an int32, not {other:?}"),
+    }
+}
+
+/// The int32 an answer carries.
+fn percent(answer: Result<atomos_dbus::message::Message, connection::Error>) -> i32 {
+    match answer.expect("answered").body().expect("a body") {
+        [Value::Int32(percent)] => *percent,
+        other => panic!("an int32, not {other:?}"),
+    }
+}
+
+/// The name of the error a call was refused with.
+fn refused(answer: Result<atomos_dbus::message::Message, connection::Error>) -> String {
+    match answer {
+        Err(connection::Error::Refused { name, .. }) => name,
+        other => panic!("refused, not {other:?}"),
+    }
+}
+
+/// The summaries of the notifications shown.
+fn summaries(machine: &Machine) -> Vec<String> {
+    machine
+        .notified("Notify")
+        .iter()
+        .map(|body| body[3].string().expect("a summary").to_owned())
+        .collect()
+}
+
+/// A machine serving, its compositor asked for the five phases.
+fn laptop_serving() -> Machine {
+    let machine = Machine::serving(Setup::laptop());
+    awaited("five notifications", || {
+        machine.compositor.asked().len() == 5
+    });
+    machine
+}
+
+#[test]
+fn the_panel_s_brightness_is_published_stepped_and_set_through_logind() {
+    let mut machine = laptop_serving();
+    assert!(
+        machine.journal.text().contains(
+            "the panel's backlight is intel_backlight (firmware, 990 levels above a floor of 10, scale unknown), at level 505"
+        ),
+        "{}",
+        machine.journal.text()
+    );
+    assert_eq!(brightness(&mut machine), 50);
+    assert_eq!(display(&mut machine), "on");
+    let rule = MatchRule::new()
+        .kind(Kind::Signal)
+        .path(PATH)
+        .and_then(|rule| rule.member("PropertiesChanged"))
+        .expect("a rule");
+    machine
+        .client
+        .add_match(&rule, Timeout::Answer.duration())
+        .expect("matched");
+    assert_eq!(percent(machine.call(INTERFACE, "StepUp", Vec::new())), 55);
+    assert_eq!(machine.level("intel_backlight"), 555);
+    assert_eq!(
+        machine.logind.calls("SetBrightness"),
+        [vec![
+            Value::from("backlight"),
+            "intel_backlight".into(),
+            555_u32.into()
+        ]]
+    );
+    // The bus's own NameAcquired comes first, unasked.
+    let signal = std::iter::from_fn(|| {
+        machine
+            .client
+            .receive(Timeout::Answer.duration())
+            .expect("the bus")
+    })
+    .find(|message| {
+        message
+            .member()
+            .is_some_and(|member| -> bool { &**member == "PropertiesChanged" })
+    })
+    .expect("the change announced");
+    let body = signal.body().expect("a body");
+    assert_eq!(body[0].string(), Some(INTERFACE));
+    let changed = body[1].array().expect("the changed");
+    assert_eq!(
+        changed.entry("Brightness").and_then(Value::variant),
+        Some(&Value::Int32(55))
+    );
+    assert_eq!(brightness(&mut machine), 55);
+    assert_eq!(percent(machine.call(INTERFACE, "StepDown", Vec::new())), 50);
+    assert_eq!(machine.level("intel_backlight"), 505);
+    let set = machine.call(
+        "org.freedesktop.DBus.Properties",
+        "Set",
+        vec![
+            INTERFACE.into(),
+            "Brightness".into(),
+            Value::Variant(Box::new(80_i32.into())),
+        ],
+    );
+    set.expect("set");
+    assert_eq!(machine.level("intel_backlight"), 802);
+    assert_eq!(brightness(&mut machine), 80);
+}
+
+#[test]
+fn an_absence_dims_locks_darkens_warns_and_suspends_and_the_return_undoes_it() {
+    let mut machine = laptop_serving();
+    machine.compositor.order(Compositor::Idle(DIM));
+    awaited("the dim", || machine.level("intel_backlight") < 505);
+    assert_eq!(display(&mut machine), "dimmed");
+    // The person's brightness is published, not the dimmed one.
+    assert_eq!(brightness(&mut machine), 50);
+    machine.compositor.order(Compositor::Idle(LOCK));
+    awaited("the lock and the idle hint", || {
+        machine.logind.calls("Lock").len() == 1
+            && machine.logind.calls("SetIdleHint") == [vec![Value::from(true)]]
+    });
+    machine.compositor.order(Compositor::Idle(BLANK));
+    awaited("the dark", || display(&mut machine) == "off");
+    machine.compositor.order(Compositor::Idle(WARNING));
+    awaited("the warning", || {
+        summaries(&machine) == ["Automatic Suspend"]
+    });
+    machine.compositor.order(Compositor::Idle(SUSPEND));
+    awaited("the suspend", || {
+        machine.logind.calls("Suspend") == [vec![Value::from(false)]]
+    });
+    machine.compositor.order(Compositor::Resume);
+    awaited("the return", || machine.level("intel_backlight") == 505);
+    awaited("the warning withdrawn", || {
+        machine.notified("CloseNotification") == [vec![Value::from(1_u32)]]
+    });
+    awaited("the idle hint withdrawn", || {
+        machine.logind.calls("SetIdleHint").len() == 2
+    });
+    assert_eq!(machine.logind.calls("SetIdleHint")[1], [Value::from(false)]);
+    assert_eq!(display(&mut machine), "on");
+    let said = machine.journal.text();
+    for line in [
+        "<6>atomos-settingsd: idle: dim\n",
+        "<6>atomos-settingsd: locking the session\n",
+        "<5>atomos-settingsd: suspending the machine: nobody used it\n",
+    ] {
+        assert!(said.contains(line), "{line} in {said}");
+    }
+}
+
+#[test]
+fn the_person_s_inhibitors_the_lock_the_session_and_the_lid_move_the_phases() {
+    let machine = laptop_serving();
+    // Another person's idle inhibitor holds nothing of this session back;
+    // their sleep inhibitor holds the machine's suspend.
+    machine.inhibit(&[("idle:sleep", UID + 1)]);
+    machine
+        .journal
+        .awaited("held back by inhibitors: idle false, sleep true");
+    awaited("the dim, lock and blank alone", || {
+        machine.compositor.asked() == [DIM, LOCK, BLANK]
+    });
+    machine.inhibit(&[("idle:sleep", UID)]);
+    machine
+        .journal
+        .awaited("held back by inhibitors: idle true, sleep true");
+    machine
+        .journal
+        .awaited("after never, never, never, never, never");
+    awaited("nothing asked", || machine.compositor.asked().is_empty());
+    // The lid closed, the machine not docked: the session locked.
+    machine
+        .logind
+        .emit(manager_changed("LidClosed", true.into()));
+    machine.journal.awaited("the lid closed");
+    awaited("the lock", || machine.logind.calls("Lock").len() == 1);
+    // Locked, the blank comes thirty seconds on; inhibited, no suspend.
+    machine
+        .logind
+        .emit(session_changed("LockedHint", true.into()));
+    awaited("the blank's alone", || {
+        machine.compositor.asked() == [30_000]
+    });
+    machine.logind.emit(session_changed("Active", false.into()));
+    awaited("nothing asked", || machine.compositor.asked().is_empty());
+    machine
+        .logind
+        .emit(manager_changed("LidClosed", false.into()));
+    machine.journal.awaited("the lid opened");
+    // Unlocked and docked, the lid closing is no absence: nothing locks.
+    machine
+        .logind
+        .emit(session_changed("LockedHint", false.into()));
+    machine
+        .said
+        .docked
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    machine
+        .logind
+        .emit(manager_changed("LidClosed", true.into()));
+    // A property the daemon does not follow changes nothing; the session
+    // active again asks for what an unlocked, inhibited one has: nothing.
+    machine.logind.emit(manager_changed("Docked", true.into()));
+    machine.logind.emit(session_changed("Active", true.into()));
+    awaited("the second lid", || {
+        machine.journal.text().matches("the lid closed").count() == 2
+    });
+    machine.inhibit(&[]);
+    awaited("everything asked again", || {
+        machine.compositor.asked().len() == 5
+    });
+    assert_eq!(machine.logind.calls("Lock").len(), 1);
+}
+
+#[test]
+fn a_return_after_the_phases_moved_while_away_is_heard() {
+    let mut machine = laptop_serving();
+    machine.compositor.order(Compositor::Idle(DIM));
+    machine.compositor.order(Compositor::Idle(LOCK));
+    awaited("the lock", || machine.logind.calls("Lock").len() == 1);
+    // The session locked: the dim and the lock, gone idle, are let go of
+    // and the blank asked thirty seconds on.
+    machine
+        .logind
+        .emit(session_changed("LockedHint", true.into()));
+    awaited("the blank thirty seconds on", || {
+        machine.compositor.asked().contains(&30_000)
+    });
+    machine.compositor.order(Compositor::Resume);
+    awaited("the return", || machine.level("intel_backlight") == 505);
+    awaited("the idle hint withdrawn", || {
+        machine.logind.calls("SetIdleHint").len() == 2
+    });
+    assert_eq!(display(&mut machine), "on");
+    // What was kept for the return is let go of once it came.
+    awaited("the locked session's phases alone", || {
+        machine.compositor.asked() == [30_000, WARNING, SUSPEND]
+    });
+}
+
+#[test]
+fn waking_reads_the_panel_s_level_anew() {
+    let mut machine = laptop_serving();
+    // A wake that finds the panel as it was leaves it as it was.
+    machine.logind.emit(prepare_for_sleep(true));
+    machine.logind.emit(prepare_for_sleep(false));
+    machine
+        .journal
+        .awaited("the machine woke: the count starts again");
+    assert_eq!(brightness(&mut machine), 50);
+    machine.logind.emit(prepare_for_sleep(true));
+    // Firmware set the panel anew while the machine slept.
+    common::backlight(
+        &machine.directory.path().join("backlights"),
+        "intel_backlight",
+        "firmware",
+        1000,
+        802,
+    );
+    machine.logind.emit(prepare_for_sleep(false));
+    awaited("the level read anew", || brightness(&mut machine) == 80);
+}
+
+#[test]
+fn a_wake_after_a_dim_brings_the_person_s_level_back_and_counts_again() {
+    let mut machine = laptop_serving();
+    machine.compositor.order(Compositor::Idle(DIM));
+    awaited("the dim", || machine.level("intel_backlight") < 505);
+    let dimmed = machine.level("intel_backlight");
+    machine.logind.emit(prepare_for_sleep(true));
+    machine.logind.emit(prepare_for_sleep(false));
+    // The dimmed level read at the wake is not the person's.
+    awaited("the person's level", || {
+        machine.level("intel_backlight") == 505
+    });
+    assert_eq!(brightness(&mut machine), 50);
+    // Nobody touched anything since: the count starts again, and dims.
+    machine.compositor.order(Compositor::Idle(DIM));
+    awaited("the dim again", || {
+        machine.level("intel_backlight") == dimmed
+    });
+}
+
+#[test]
+fn the_battery_warns_low_then_critical_and_the_mains_withdraws_it() {
+    let mut machine = laptop_serving();
+    let power = machine.power.take().expect("the power service");
+    awaited("the subscription", || {
+        power.subscribed.load(std::sync::atomic::Ordering::Relaxed) == 1
+    });
+    let call = power.calls.lock().expect("the calls")[0].clone();
+    assert!(call.contains("\"org.atomos.Power.Subscribe\""), "{call}");
+    assert!(call.contains("\"more\":true"), "{call}");
+    power.order(Power::State(laptop(false, 15, false)));
+    awaited("the low battery", || summaries(&machine) == ["Low Battery"]);
+    let low = &machine.notified("Notify")[0];
+    assert_eq!(low[1], Value::from(0_u32));
+    // The power service placed power-saver for it: said in the one notice.
+    assert_eq!(
+        low[4],
+        Value::from("15% battery remaining. Power Saver is on.")
+    );
+    // Published for the shell's battery indicator.
+    let read = |machine: &mut Machine| {
+        ["Battery", "Charging", "OnBattery", "Warning"].map(|name| machine.property(name))
+    };
+    assert_eq!(
+        read(&mut machine),
+        [Value::Int32(15), false.into(), true.into(), "low".into()]
+    );
+    power.order(Power::State(laptop(false, 4, false)));
+    awaited("the critical battery", || summaries(&machine).len() == 2);
+    let critical = &machine.notified("Notify")[1];
+    assert_eq!(critical[3], Value::from("Battery Almost Empty"));
+    // In place of the low battery's.
+    assert_eq!(critical[1], Value::from(1_u32));
+    power.order(Power::State(laptop(true, 4, true)));
+    awaited("the warning withdrawn", || {
+        machine.notified("CloseNotification") == [vec![Value::from(2_u32)]]
+    });
+    assert_eq!(
+        read(&mut machine),
+        [Value::Int32(4), true.into(), false.into(), "none".into()]
+    );
+    // The power saver the person chose dims after thirty seconds.
+    power.order(Power::State(saving(60)));
+    awaited("the power saver's dim", || {
+        machine.compositor.asked().first() == Some(&30_000)
+    });
+    assert_eq!(brightness(&mut machine), 50);
+}
+
+#[test]
+fn mains_plugged_in_while_away_shows_the_panel_a_while() {
+    let mut machine = laptop_serving();
+    let power = machine.power.as_ref().expect("the power service");
+    power.order(Power::State(laptop(false, 15, false)));
+    awaited("the low battery", || summaries(&machine) == ["Low Battery"]);
+    // Power-saver placed for it: the dim after thirty seconds.
+    awaited("the power saver's dim", || {
+        machine.compositor.asked().first() == Some(&30_000)
+    });
+    machine.compositor.order(Compositor::Idle(30_000));
+    awaited("the dim", || machine.level("intel_backlight") < 505);
+    let dimmed = machine.level("intel_backlight");
+    let power = machine.power.as_ref().expect("the power service");
+    power.order(Power::State(laptop(true, 15, true)));
+    // The panel shown, and after the showing the absence's dim again: as
+    // logind was asked, however short the showing looked to the test.
+    let set = |machine: &Machine| -> Vec<Value> {
+        machine
+            .logind
+            .calls("SetBrightness")
+            .into_iter()
+            .map(|call| call[2].clone())
+            .collect()
+    };
+    awaited("shown, then dimmed again", || {
+        set(&machine) == [Value::from(dimmed), 505_u32.into(), dimmed.into()]
+    });
+    assert_eq!(display(&mut machine), "dimmed");
+    assert_eq!(
+        machine.notified("CloseNotification"),
+        [vec![Value::from(1_u32)]]
+    );
+}
+
+#[test]
+fn the_power_service_absent_gone_or_garbled_is_asked_again() {
+    let mut machine = Machine::serving(Setup {
+        power: false,
+        ..Setup::laptop()
+    });
+    // Asked again at doubling intervals, up to the longest.
+    machine
+        .journal
+        .awaited("the battery is not known, asked again in 0.05 s");
+    machine
+        .journal
+        .awaited("the battery is not known, asked again in 0.1 s");
+    let place = machine.directory.path().join("power");
+    machine.power = Some(common::power::Power::start(&place));
+    let subscribed = |machine: &Machine| {
+        machine
+            .power
+            .as_ref()
+            .expect("the power service")
+            .subscribed
+            .load(std::sync::atomic::Ordering::Relaxed)
+    };
+    awaited("the subscription", || subscribed(&machine) == 1);
+    let power = machine.power.as_ref().expect("the power service");
+    power.order(Power::Raw(
+        b"{\"parameters\":{\"state\":{}},\"continues\":true}\0".to_vec(),
+    ));
+    machine
+        .journal
+        .awaited("the power service's state is passed over");
+    power.order(Power::End);
+    machine
+        .journal
+        .awaited("the power service is gone (it ended the connection)");
+    awaited("the second subscription", || subscribed(&machine) == 2);
+    let power = machine.power.as_ref().expect("the power service");
+    power.order(Power::Raw(b"not a message\0".to_vec()));
+    awaited("the third subscription", || subscribed(&machine) == 3);
+    let gone = machine
+        .journal
+        .text()
+        .matches("the power service is gone (")
+        .count();
+    assert_eq!(gone, 2, "{}", machine.journal.text());
+}
+
+#[test]
+fn a_session_less_person_a_refusing_logind_or_a_name_held_end_the_start() {
+    let mut no_session = Setup::laptop();
+    no_session.said.display = "/";
+    assert!(matches!(
+        Machine::start(no_session).ended(),
+        Error::NoSession
+    ));
+    let mut no_user = Setup::laptop();
+    no_user.said.refused = vec!["GetUser"];
+    assert!(matches!(
+        Machine::start(no_user).ended(),
+        Error::Bus { bus: "system", .. }
+    ));
+    let taken = Setup {
+        taken: true,
+        ..Setup::laptop()
+    };
+    assert!(matches!(Machine::start(taken).ended(), Error::Taken { .. }));
+}
+
+#[test]
+fn a_virtual_machine_never_suspends_and_an_unsaid_one_is_taken_as_none() {
+    let mut virtual_machine = Setup::laptop();
+    virtual_machine.said.virtualisation = Some("kvm");
+    let machine = Machine::serving(virtual_machine);
+    machine
+        .journal
+        .awaited("after 150 s, 300 s, 330 s, never, never\n");
+    let mut unsaid = Setup::laptop();
+    unsaid.said.virtualisation = None;
+    let machine = Machine::serving(unsaid);
+    machine
+        .journal
+        .awaited("systemd did not say whether the machine is virtual, taken as not");
+    machine
+        .journal
+        .awaited("after 150 s, 300 s, 330 s, 450 s, 900 s\n");
+}
+
+#[test]
+fn a_compositor_without_the_notifier_leaves_the_brightness_served() {
+    let mut machine = Machine::serving(Setup {
+        offered: Offered {
+            seat: true,
+            notifier: false,
+        },
+        ..Setup::laptop()
+    });
+    machine
+        .journal
+        .awaited("the compositor offers no ext_idle_notifier_v1");
+    assert_eq!(percent(machine.call(INTERFACE, "StepUp", Vec::new())), 55);
+    machine.inhibit(&[("sleep", 0)]);
+    machine
+        .journal
+        .awaited("dim, lock, blank, warning and suspend after 150 s, 300 s, 330 s, never, never");
+    // A wake has no count to start again, and brings the level back all
+    // the same.
+    machine.logind.emit(prepare_for_sleep(false));
+    machine
+        .journal
+        .awaited("the machine woke: the count starts again");
+    assert_eq!(brightness(&mut machine), 55);
+}
+
+#[test]
+fn the_compositor_or_a_bus_gone_ends_the_daemon() {
+    let mut machine = laptop_serving();
+    machine.compositor.order(Compositor::End);
+    assert!(matches!(machine.ended(), Error::Compositor(_)));
+    let mut machine = laptop_serving();
+    machine.system.stop();
+    assert!(matches!(machine.ended(), Error::Bus { bus: "system", .. }));
+    let mut machine = laptop_serving();
+    machine.session.stop();
+    assert!(matches!(machine.ended(), Error::Bus { bus: "session", .. }));
+}
+
+#[test]
+fn a_machine_without_a_backlight_refuses_the_steps() {
+    let mut machine = Machine::serving(Setup {
+        backlights: vec![("odd_backlight", "odd", 1000, 500)],
+        ..Setup::laptop()
+    });
+    machine
+        .journal
+        .awaited("the backlight odd_backlight is passed over");
+    machine
+        .journal
+        .awaited("the machine has no backlight it can set");
+    assert_eq!(brightness(&mut machine), -1);
+    assert_eq!(
+        refused(machine.call(INTERFACE, "StepUp", Vec::new())),
+        "de.ts13.atomos.SettingsDaemon.Error.NoBacklight"
+    );
+}
+
+#[test]
+fn logind_s_and_the_notification_server_s_refusals_are_said() {
+    let mut setup = Setup {
+        notifications: false,
+        ..Setup::laptop()
+    };
+    setup.said.refused = vec!["SetBrightness", "Lock", "ListInhibitors", "Docked"];
+    let mut machine = Machine::serving(setup);
+    machine
+        .journal
+        .awaited("logind did not list its inhibitors, none taken as held");
+    awaited("five notifications", || {
+        machine.compositor.asked().len() == 5
+    });
+    assert_eq!(
+        refused(machine.call(INTERFACE, "StepUp", Vec::new())),
+        "de.ts13.atomos.SettingsDaemon.Error.Failed"
+    );
+    machine
+        .journal
+        .awaited("logind did not set the panel's level to 555");
+    let refusals = |machine: &Machine| {
+        machine
+            .journal
+            .text()
+            .matches("logind did not set the panel's level to")
+            .count()
+    };
+    machine.compositor.order(Compositor::Idle(DIM));
+    awaited("the dim refused", || refusals(&machine) == 2);
+    machine.compositor.order(Compositor::Idle(LOCK));
+    machine.journal.awaited("Lock was refused");
+    machine.compositor.order(Compositor::Idle(WARNING));
+    machine.journal.awaited("Notify was refused");
+    // Whether docked not said: taken as not, and the lid's lock asked.
+    machine
+        .logind
+        .emit(manager_changed("LidClosed", true.into()));
+    machine
+        .journal
+        .awaited("logind did not say whether the machine is docked, taken as not");
+    awaited("the lid's lock refused", || {
+        machine.journal.text().matches("Lock was refused").count() == 2
+    });
+    machine.compositor.order(Compositor::Resume);
+    // The undim refused too; nothing was shown, so nothing is withdrawn.
+    awaited("the undim refused", || refusals(&machine) == 3);
+    assert_eq!(machine.level("intel_backlight"), 505);
+}
+
+#[test]
+fn a_signal_sent_to_the_daemon_alone_is_no_word_of_logind_s() {
+    let mut machine = laptop_serving();
+    let daemon = machine.logind.callers("GetUser")[0].clone();
+    // Any peer on the system bus may send the daemon a signal of its own,
+    // saying what logind would: the session locked.
+    let mut peer = machine.system.connect();
+    let spoofed = session_changed("LockedHint", true.into())
+        .with_destination(&daemon)
+        .expect("addressed");
+    peer.send(&spoofed, Timeout::Answer.duration())
+        .expect("sent");
+    // Once the bus answered the peer, it has handed the daemon the
+    // signal: what logind says next comes after it.
+    let ping = atomos_dbus::message::Message::method_call("/org/freedesktop/DBus", "GetId")
+        .and_then(|call| call.with_interface("org.freedesktop.DBus"))
+        .and_then(|call| call.with_destination("org.freedesktop.DBus"))
+        .expect("a call");
+    peer.call(&ping, Timeout::Answer.duration())
+        .expect("answered");
+    machine.inhibit(&[("sleep", 0)]);
+    machine
+        .journal
+        .awaited("dim, lock, blank, warning and suspend after 150 s, 300 s, 330 s, never, never");
+    assert_eq!(display(&mut machine), "on");
+}
+
+#[test]
+fn an_unreachable_session_bus_or_a_compositor_gone_ends_the_start() {
+    let unreachable = Setup {
+        session_reachable: false,
+        ..Setup::laptop()
+    };
+    assert!(matches!(
+        Machine::start(unreachable).ended(),
+        Error::Bus { bus: "session", .. }
+    ));
+    let gone = Setup {
+        compositor_gone: true,
+        ..Setup::laptop()
+    };
+    assert!(matches!(Machine::start(gone).ended(), Error::Compositor(_)));
+}
+
+#[test]
+fn a_call_from_the_power_service_is_passed_over_and_a_message_cut_short_ends_it() {
+    let machine = laptop_serving();
+    let power = machine.power.as_ref().expect("the power service");
+    awaited("the subscription", || {
+        power.subscribed.load(std::sync::atomic::Ordering::Relaxed) == 1
+    });
+    power.order(Power::Raw(
+        b"{\"method\":\"org.atomos.Power.GetState\"}\0".to_vec(),
+    ));
+    power.order(Power::State(laptop(false, 15, false)));
+    awaited("the low battery", || summaries(&machine) == ["Low Battery"]);
+    power.order(Power::Raw(b"{\"parameters\":".to_vec()));
+    power.order(Power::End);
+    machine.journal.awaited("the power service is gone (");
+    awaited("the second subscription", || {
+        power.subscribed.load(std::sync::atomic::Ordering::Relaxed) == 2
+    });
+    assert!(
+        !machine.journal.text().contains("it ended the connection"),
+        "{}",
+        machine.journal.text()
+    );
+}
+
+#[test]
+fn the_machine_s_places_are_the_environment_s_or_the_conventions() {
+    let named = |name: &str| (name != "WAYLAND_SOCKET").then(|| format!("unix:path=/test/{name}"));
+    let places = Places::of(1000, named).expect("named");
+    assert_eq!(places.system_bus, "unix:path=/test/DBUS_SYSTEM_BUS_ADDRESS");
+    assert_eq!(
+        places.session_bus,
+        "unix:path=/test/DBUS_SESSION_BUS_ADDRESS"
+    );
+    // The session bus at `bus` in the person's runtime directory, as
+    // systemd's user manager puts it; the directory's name escaped as the
+    // D-Bus Specification has an address's value escaped.
+    let runtime = |directory: &'static str| {
+        move |name: &str| (name == "XDG_RUNTIME_DIR").then(|| directory.to_owned())
+    };
+    let places = Places::of(1000, runtime("/run/user/1000")).expect("named");
+    assert_eq!(places.system_bus, "unix:path=/run/dbus/system_bus_socket");
+    assert_eq!(places.session_bus, "unix:path=/run/user/1000/bus");
+    assert_eq!(
+        places.power,
+        std::path::Path::new("/run/atomos-power/org.atomos.Power")
+    );
+    assert_eq!(
+        places.backlights,
+        std::path::Path::new("/sys/class/backlight")
+    );
+    assert!(places.compositor.is_none());
+    assert_eq!(places.uid, 1000);
+    let escaped = Places::of(1000, runtime("/run/a user,1")).expect("named");
+    assert_eq!(escaped.session_bus, "unix:path=/run/a%20user%2c1/bus");
+    // Neither names it, or a directory that is no absolute path: no guess.
+    for unnamed in [
+        Places::of(1000, |_| None),
+        Places::of(1000, runtime("run/user")),
+    ] {
+        assert!(matches!(unnamed, Err(Error::NoSessionBus)), "{unnamed:?}");
+    }
+}
+
+#[test]
+fn a_compositor_s_socket_named_but_not_handed_ends_the_start() {
+    // A descriptor the test's process made, close-on-exec: no compositor
+    // handed it, and it is never taken.
+    let own = tempfile::tempfile().expect("a file");
+    let number = std::os::fd::AsRawFd::as_raw_fd(&own).to_string();
+    for (value, why) in [
+        ("wayland-0", Errno::INVAL),
+        ("2", Errno::INVAL),
+        ("1048575", Errno::BADF),
+        (number.as_str(), Errno::BUSY),
+    ] {
+        let places = Places::of(1000, |name| match name {
+            "WAYLAND_SOCKET" => Some(value.to_owned()),
+            "XDG_RUNTIME_DIR" => Some("/run/user/1000".to_owned()),
+            _ => None,
+        });
+        let Err(Error::Handed {
+            value: said,
+            source,
+        }) = places
+        else {
+            panic!("{value} refused, not {places:?}");
+        };
+        assert_eq!((said.as_str(), source), (value, why));
+    }
+    assert_eq!(
+        atomos_error::said(&Error::Handed {
+            value: "wayland-0".to_owned(),
+            source: Errno::INVAL
+        }),
+        "WAYLAND_SOCKET=wayland-0 names no socket the compositor handed the daemon: Invalid argument (os error 22)"
+    );
+}
+
+#[test]
+fn an_error_or_a_last_reply_of_the_power_service_ends_it_and_the_battery_is_forgotten() {
+    let machine = laptop_serving();
+    let power = machine.power.as_ref().expect("the power service");
+    let subscribed = || power.subscribed.load(std::sync::atomic::Ordering::Relaxed);
+    awaited("the subscription", || subscribed() == 1);
+    power.order(Power::State(laptop(false, 15, false)));
+    awaited("the low battery", || summaries(&machine) == ["Low Battery"]);
+    // An error, as the service writes one.
+    power.order(Power::Raw(answered_an_error()));
+    machine.journal.awaited(
+        "the power service is gone (it answered the error org.atomos.Power.ProfileNotOffered)",
+    );
+    // Not known, the battery warns of nothing: the warning is withdrawn.
+    awaited("the warning withdrawn", || {
+        machine.notified("CloseNotification") == [vec![Value::from(1_u32)]]
+    });
+    awaited("the second subscription", || subscribed() == 2);
+    // A reply that does not continue, as the service writes the last.
+    power.order(Power::Raw(replied(laptop(false, 15, false), false)));
+    machine
+        .journal
+        .awaited("the power service is gone (it ended the subscription)");
+    // Its last state was taken all the same.
+    awaited("the low battery again", || summaries(&machine).len() == 2);
+    awaited("the third subscription", || subscribed() == 3);
+}
+
+#[test]
+fn logind_s_state_is_read_again_where_its_signals_were_let_go_during_a_call() {
+    let mut machine = laptop_serving();
+    machine.inhibit(&[("idle", UID)]);
+    machine
+        .journal
+        .awaited("held back by inhibitors: idle true, sleep false");
+    awaited("nothing asked", || machine.compositor.asked().is_empty());
+    // logind answers the step behind a flood of a stranger's size, and its
+    // announcement that the inhibitor is gone is lost in it.
+    machine
+        .said
+        .flood
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    assert_eq!(percent(machine.call(INTERFACE, "StepUp", Vec::new())), 55);
+    machine.journal.awaited(
+        "messages on the system bus were let go while a call waited: logind's state read again",
+    );
+    // Read again, the inhibitors are none: every phase asked anew.
+    awaited("everything asked again", || {
+        machine.compositor.asked().len() == 5
+    });
+}
+
+#[test]
+fn a_level_the_firmware_moved_is_published_dimmed_from_and_brought_back() {
+    let mut machine = laptop_serving();
+    assert_eq!(brightness(&mut machine), 50);
+    // The firmware's keys move the panel; the daemon reads it when asked.
+    machine.moved("intel_backlight", 100);
+    assert_eq!(brightness(&mut machine), 9);
+    // Lower still, then away: the dim never brightens the panel, and the
+    // return brings back the person's level, not the one first read.
+    machine.moved("intel_backlight", 80);
+    machine.compositor.order(Compositor::Idle(DIM));
+    awaited("the dim", || display(&mut machine) == "dimmed");
+    assert_eq!(machine.level("intel_backlight"), 80);
+    machine.compositor.order(Compositor::Resume);
+    awaited("the return", || display(&mut machine) == "on");
+    assert_eq!(machine.level("intel_backlight"), 80);
+    assert_eq!(
+        machine.logind.calls("SetBrightness"),
+        Vec::<Vec<Value>>::new()
+    );
+}
+
+#[test]
+fn the_watchdog_hears_the_daemon_alive_at_half_its_time_and_no_more_often() {
+    let beat = Duration::from_millis(100);
+    let started = Instant::now();
+    let watched = Machine::serving(Setup {
+        watchdog: Some(beat * 2),
+        ..Setup::laptop()
+    });
+    let told = || watched.told.lock().expect("told").clone();
+    awaited("three beats", || told().len() >= 3);
+    let elapsed = started.elapsed();
+    let told = told();
+    assert!(told.iter().all(|state| state == "WATCHDOG=1"), "{told:?}");
+    // Nothing changing, the daemon wakes for it alone: once a half.
+    let most = usize::try_from(elapsed.as_millis() / beat.as_millis()).unwrap_or(usize::MAX) + 1;
+    assert!(told.len() <= most, "{} beats in {elapsed:?}", told.len());
+    // Unwatched, nothing is told and nothing wakes it.
+    let unwatched = laptop_serving();
+    assert_eq!(*unwatched.told.lock().expect("told"), Vec::<String>::new());
+}

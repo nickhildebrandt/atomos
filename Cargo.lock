@@ -1607,6 +1607,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-settingsd"
+version = "0.1.0"
+dependencies = [
+ "atomos-dbus",
+ "atomos-error",
+ "atomos-journal",
+ "atomos-power",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-varlink",
+ "atomos-version",
+ "atomos-wayland-protocols",
+ "proptest",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "wayland-client",
+ "wayland-server",
+]
+
+[[package]]
 name = "atomos-shell"
 version = "0.1.0"
 dependencies = [

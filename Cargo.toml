@@ -128,6 +128,7 @@ members = [
     "crates/atomos-shell-model",
     "crates/atomos-shell",
     "crates/atomos-notifications",
+    "crates/atomos-settingsd",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built by the fuzz stage.
@@ -281,8 +282,9 @@ ureq = { version = "3.4.2", default-features = false }
 # and a client alike (atomos-wayland-protocols, roadmap M22.74).
 wayland-backend = "0.3.17"
 # A Wayland client: the core protocol's client side, which the generated
-# client code builds on, and through it the shell's components and the
-# compositor's tests (decision 0112).
+# client code builds on, and through it the shell's components, the
+# compositor's tests (decision 0112), and the settings daemon, which counts
+# an absence through it (decision 0215).
 wayland-client = "0.31.15"
 # The Wayland server on the pure-Rust backend (decision 0112; desktop-quality
 # ST-8: no libwayland).
@@ -370,6 +372,7 @@ atomos-oci = { path = "crates/atomos-oci", version = "0.1.0" }
 atomos-output = { path = "crates/atomos-output", version = "0.1.0" }
 atomos-peer = { path = "crates/atomos-peer", version = "0.1.0" }
 atomos-polkit-agent-model = { path = "crates/atomos-polkit-agent-model", version = "0.1.0" }
+atomos-power = { path = "crates/atomos-power", version = "0.1.0" }
 atomos-pppoe = { path = "crates/atomos-pppoe", version = "0.1.0" }
 atomos-provider-simulator = { path = "crates/atomos-provider-simulator", version = "0.1.0" }
 atomos-qemu = { path = "crates/atomos-qemu", version = "0.1.0" }

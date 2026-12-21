@@ -1,0 +1,258 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The daemon's reader of `org.atomos.Power` held to the power service's
+//! own code (decision 0215, the coordinator's decision 4 of settingsd1's
+//! fix round): every state below is written by `atomos_power::interface`
+//! from the service's own policy -- no copy of its schema -- and read by
+//! `Power::of`, so that a field the service renames or retypes fails here.
+
+use atomos_power::interface::{State, refusal};
+use atomos_power::machine::Degraded;
+use atomos_power::policy::{Hold, Policy, Refused};
+use atomos_power::profile::Profile;
+use atomos_power::supply::{Battery, Supply};
+use atomos_settingsd::power::{Malformed, Power, Saver, Warning};
+use serde_json::{Map, Value};
+
+/// A supply on mains or not, with a battery at `percent` (none where it
+/// says none), charging or not.
+fn supply(mains: bool, percent: Option<u8>, charging: bool) -> Supply {
+    Supply {
+        mains,
+        battery: Some(Battery { percent, charging }),
+    }
+}
+
+/// The parameters of the reply the service sends of `policy`, as
+/// `GetState` and `Subscribe` both carry it.
+fn replied(policy: &Policy) -> Map<String, Value> {
+    State::of(policy, &[], &[], false).wire().parameters
+}
+
+/// What the daemon reads of the reply the service sends of `policy`.
+fn read(policy: &Policy) -> Power {
+    Power::of(&replied(policy)).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+#[test]
+fn a_laptop_on_its_battery_is_read_with_its_charge_and_its_warning() {
+    let power = read(&Policy::new(
+        Profile::Balanced,
+        Profile::ALL.to_vec(),
+        supply(false, Some(64), false),
+    ));
+    assert_eq!(
+        power,
+        Power {
+            mains: false,
+            percent: Some(64),
+            charging: false,
+            saver: Saver::Off,
+        }
+    );
+    assert!(power.on_battery());
+    assert_eq!(power.warning(), Warning::None);
+}
+
+#[test]
+fn mains_charging_and_a_desktop_without_a_battery_warn_of_nothing() {
+    let charging = read(&Policy::new(
+        Profile::Balanced,
+        Profile::ALL.to_vec(),
+        supply(true, Some(4), true),
+    ));
+    assert_eq!((charging.mains, charging.charging), (true, true));
+    assert!(!charging.on_battery());
+    assert_eq!(charging.warning(), Warning::None);
+    let desktop = read(&Policy::new(
+        Profile::Performance,
+        Profile::ALL.to_vec(),
+        Supply::MAINS,
+    ));
+    assert_eq!(
+        desktop,
+        Power {
+            mains: true,
+            percent: None,
+            charging: false,
+            saver: Saver::Off,
+        }
+    );
+}
+
+#[test]
+fn a_battery_that_says_no_charge_is_known_by_none() {
+    // The service leaves the percent out where no battery says it.
+    let unknown = read(&Policy::new(
+        Profile::Balanced,
+        Profile::ALL.to_vec(),
+        supply(false, None, false),
+    ));
+    assert_eq!(unknown.percent, None);
+    assert!(!unknown.on_battery());
+    assert_eq!(unknown.warning(), Warning::None);
+}
+
+#[test]
+fn power_saver_is_read_as_chosen_held_or_placed_for_the_battery() {
+    let on_battery = supply(false, Some(50), false);
+    // Chosen by the person.
+    let chosen = read(&Policy::new(
+        Profile::PowerSaver,
+        Profile::ALL.to_vec(),
+        on_battery,
+    ));
+    assert_eq!(chosen.saver, Saver::On);
+    // Held by a program.
+    let mut held = Policy::new(Profile::Balanced, Profile::ALL.to_vec(), on_battery);
+    held.hold(
+        1,
+        Hold {
+            profile: Profile::PowerSaver,
+            application: "org.example.Player".to_owned(),
+            reason: "a long film".to_owned(),
+            uid: 1000,
+        },
+    )
+    .unwrap_or_else(|refused| panic!("{refused:?}"));
+    assert_eq!(read(&held).saver, Saver::On);
+    // Placed by the service for the low battery: the one notice says it.
+    let low = read(&Policy::new(
+        Profile::Balanced,
+        Profile::ALL.to_vec(),
+        supply(false, Some(20), false),
+    ));
+    assert_eq!(low.saver, Saver::ForTheBattery);
+    assert_eq!(low.warning(), Warning::Low);
+    // Declined by the person's choice: no longer for the battery.
+    let mut declined = Policy::new(
+        Profile::Balanced,
+        Profile::ALL.to_vec(),
+        supply(false, Some(15), false),
+    );
+    declined
+        .choose(Profile::Balanced)
+        .unwrap_or_else(|refused| panic!("{refused:?}"));
+    assert_eq!(read(&declined).saver, Saver::Off);
+    // Placed where the hardware offers no power-saver: nothing is saved,
+    // and nothing is said to be.
+    let unoffered = read(&Policy::new(
+        Profile::Balanced,
+        vec![Profile::Balanced, Profile::Performance],
+        supply(false, Some(10), false),
+    ));
+    assert_eq!(unoffered.saver, Saver::Off);
+    assert!(!unoffered.saver.on());
+}
+
+#[test]
+fn the_rest_of_the_state_is_passed_over() {
+    // Degraded, defaults and the settings not met are the service's own
+    // to show; the daemon reads past them.
+    let policy = Policy::new(
+        Profile::Performance,
+        Profile::ALL.to_vec(),
+        supply(false, Some(30), false),
+    );
+    let parameters = State::of(&policy, &[Degraded::Lap, Degraded::Heat], &[], true)
+        .wire()
+        .parameters;
+    let power =
+        Power::of(&parameters).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!((power.percent, power.saver), (Some(30), Saver::Off));
+}
+
+#[test]
+fn an_error_the_service_answers_carries_no_state() {
+    for refused in [
+        Refused::NotOffered(Profile::Performance),
+        Refused::NotHeld(Profile::Balanced),
+    ] {
+        let reply = refusal(refused);
+        assert!(reply.error.is_some(), "{reply:?}");
+        assert!(!reply.continues);
+        assert_eq!(Power::of(&reply.parameters), Err(Malformed::Field("state")));
+    }
+}
+
+#[test]
+fn a_state_of_another_shape_is_refused_by_its_field() {
+    // The service's state, each field of the daemon's broken in turn.
+    let base = replied(&Policy::new(
+        Profile::Balanced,
+        Profile::ALL.to_vec(),
+        supply(false, Some(50), false),
+    ));
+    let broken = |field: &str, value: Option<Value>| {
+        let mut parameters = base.clone();
+        let state = parameters
+            .get_mut("state")
+            .and_then(Value::as_object_mut)
+            .unwrap_or_else(|| panic!("the service's state is an object"));
+        match value {
+            Some(value) => state.insert(field.to_owned(), value),
+            None => state.remove(field),
+        };
+        Power::of(&parameters)
+    };
+    for field in ["mains", "profile", "lowBattery"] {
+        assert_eq!(broken(field, None), Err(Malformed::Field(field)), "{field}");
+        assert_eq!(
+            broken(field, Some(Value::from(7))),
+            Err(Malformed::Field(field)),
+            "{field}"
+        );
+    }
+    assert_eq!(
+        broken("battery", Some(Value::from(7))),
+        Err(Malformed::Field("battery"))
+    );
+    for (battery, field) in [
+        (
+            serde_json::json!({"percent": 101, "charging": false}),
+            "battery.percent",
+        ),
+        (
+            serde_json::json!({"percent": -1, "charging": false}),
+            "battery.percent",
+        ),
+        (
+            serde_json::json!({"percent": "full", "charging": false}),
+            "battery.percent",
+        ),
+        (serde_json::json!({"percent": 50}), "battery.charging"),
+    ] {
+        assert_eq!(
+            broken("battery", Some(battery.clone())),
+            Err(Malformed::Field(field)),
+            "{battery}"
+        );
+    }
+    // A battery the service leaves out, or writes as null, is none.
+    assert_eq!(broken("battery", None).map(|power| power.percent), Ok(None));
+    assert_eq!(
+        broken("battery", Some(Value::Null)).map(|power| power.percent),
+        Ok(None)
+    );
+    assert_eq!(Power::of(&Map::new()), Err(Malformed::Field("state")));
+}
+
+#[test]
+fn the_daemon_asks_where_and_what_the_service_serves() {
+    assert_eq!(
+        atomos_settingsd::power::SOCKET,
+        atomos_power::program::SOCKET
+    );
+    assert_eq!(
+        atomos_settingsd::power::INTERFACE,
+        atomos_power::interface::INTERFACE
+    );
+    assert_eq!(
+        atomos_settingsd::power::SUBSCRIBE,
+        format!("{}.Subscribe", atomos_power::interface::INTERFACE)
+    );
+    assert!(
+        atomos_power::interface::DESCRIPTION.contains("method Subscribe() -> (state: State)"),
+        "the service's interface names Subscribe"
+    );
+}

@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 434e34c13d8ff131d30bc2b3153233209beb664c23873f6ea8e98d47cc2ae833 # shrinks to conditions = Conditions { active: true, locked: false, idle_inhibited: false, sleep_inhibited: false, on_battery: false, power_saver: true, virtual_machine: false }, idle = Some(1), suspend = None

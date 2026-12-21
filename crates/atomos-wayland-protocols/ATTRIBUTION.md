@@ -45,8 +45,10 @@ one `protocols/pins.yaml` names, and an update whose XML changes a
   2008-2013 Kristian Høgsberg, © 2013 Rafael Antognolli, © 2013 Jasper St.
   Pierre, © 2010-2013 Intel Corporation, © 2015-2017 Samsung Electronics
   Co., Ltd, © 2015-2017 Red Hat Inc.
+- `protocols/ext-idle-notify-v1.xml`, from wayland-protocols: Copyright ©
+  2015 Martin Gräßlin, © 2022 Simon Ser.
 
-Both under the same permission, word for word from wayland.xml:
+All under the same permission, word for word from wayland.xml:
 
     Permission is hereby granted, free of charge, to any person
     obtaining a copy of this software and associated documentation files

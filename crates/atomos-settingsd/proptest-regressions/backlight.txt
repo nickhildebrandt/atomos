@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 63df4931c37af6a5698a8ac8032ff41e99fcee6196836cfac913ffac09759c08 # shrinks to panel = Backlight { name: "any", kind: Firmware, max: 27, scale: Linear }, percent = 9

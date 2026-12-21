@@ -34,6 +34,13 @@ pub(crate) fn fcntl_getfd(file: BorrowedFd<'_>) -> Result<libc::c_int, Errno> {
     checked(unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GETFD) })
 }
 
+/// `fcntl(F_SETFD)`: the descriptor's own flags set to `flags`.
+pub(crate) fn fcntl_setfd(file: BorrowedFd<'_>, flags: libc::c_int) -> Result<(), Errno> {
+    // SAFETY: SC-2; the command writes no memory and changes the flags of
+    // the descriptor borrowed alone.
+    checked(unsafe { libc::fcntl(file.as_raw_fd(), libc::F_SETFD, flags) }).map(drop)
+}
+
 /// `fcntl(F_GETFD)` of a descriptor number no Rust value holds: its own
 /// flags, or [`Errno::BADF`] where the number is no open descriptor.
 pub(crate) fn fcntl_getfd_number(number: libc::c_int) -> Result<libc::c_int, Errno> {
@@ -54,9 +61,11 @@ pub(crate) fn fcntl_setfd_number(number: libc::c_int, flags: libc::c_int) -> Res
 
 /// A descriptor systemd handed the service at its start, owned.
 pub(crate) fn inherited(number: libc::c_int) -> OwnedFd {
-    // SAFETY: SC-11 -- `io::take_inherited` checked `number` open and not
-    // close-on-exec, so no descriptor this crate or the standard library
-    // made, and takes the numbers once a process; owned here once.
+    // SAFETY: SC-11 -- `io::take_inherited` and `io::take_inherited_number`
+    // checked `number` open and not close-on-exec, so no descriptor this
+    // crate or the standard library made, and marked it close-on-exec under
+    // one lock before owning it, so that no second call takes it; owned
+    // here once.
     unsafe { OwnedFd::from_raw_fd(number) }
 }
 

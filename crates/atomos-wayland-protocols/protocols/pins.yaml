@@ -26,6 +26,11 @@ protocols:
     upstream: wayland-protocols
     path: stable/xdg-shell/xdg-shell.xml
     sha256: 8cd3980d0783e1f55d12901ac51533204af71487cc4dc69ee00bb7096647d9de
+  - module: ext_idle_notify
+    sides: [server, client]
+    upstream: wayland-protocols
+    path: staging/ext-idle-notify/ext-idle-notify-v1.xml
+    sha256: e56a9c22684e6b46655f7221b798328e304c1efc8f63f01241a1cf8c070f4c30
   - module: atomos_shell
     sides: [server, client]
     path: atomos-shell-v1.xml

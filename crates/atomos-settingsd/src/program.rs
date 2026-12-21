@@ -1,0 +1,1115 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The settings daemon at work (decision 0215): its connections -- the
+//! system bus to logind and systemd, the session bus it serves and
+//! notifies on, the power service's socket and the compositor's count --
+//! two timers, and the one loop that waits on all of them in `poll(2)` and
+//! hands what comes to the [`State`], doing what it answers.
+//!
+//! **Idle means silent** (rulebook R22.5): with nothing changing, it wakes
+//! once a minute at most. Logind's and the power service's changes are
+//! announced, the compositor says when a phase is reached, and its timers
+//! run only for the fifteen seconds the panel is shown when mains is
+//! plugged in while the person is away, and until the next attempt at the
+//! power service after it went away -- each a timer of its own, so that
+//! neither cuts the other short. The one wake with nothing changing is the
+//! watchdog's (R22.39): where systemd watches the daemon, the wait ends at
+//! half its time -- a minute, for the unit's `WatchdogSec=120s` -- and the
+//! round that comes of it tells systemd the daemon is alive, so that only
+//! a loop that goes round is taken for one.
+//!
+//! **Messages let go.** A call to logind waits for its answer while the
+//! bus delivers what else comes; past atomos-dbus's bound what comes is let
+//! go and counted -- a flood of signals any peer may send the daemon costs
+//! it that, not its memory. A signal of logind's among them would be lost,
+//! and the daemon would act on a session or inhibitors that changed: at the
+//! next round, logind's state is read again whole.
+//!
+//! **What fails, and what it does then.**
+//!
+//! - The system bus, the session bus, or the name on it: the daemon ends,
+//!   failed -- without them it can do nothing -- and systemd starts it
+//!   again with the session.
+//! - No graphical session for the person: it ends, as it has nothing to
+//!   act for.
+//! - No session bus named: it ends -- neither `DBUS_SESSION_BUS_ADDRESS`
+//!   nor `XDG_RUNTIME_DIR` says where it is.
+//! - No compositor's socket handed (`WAYLAND_SOCKET`), or the compositor
+//!   without the idle notifier (roadmap M22.71): said once, and the daemon
+//!   serves the brightness and the battery without the idle policy. The
+//!   notifier tells whether the person is at the machine, and the
+//!   compositor serves it to the settings daemon alone (R22.34), on the
+//!   connection it made for the daemon it started; the public display, which
+//!   every application reaches, is never asked for it. A socket named but
+//!   not one the process was handed ends the start; the compositor gone
+//!   later ends the daemon, as the session is.
+//! - The power service gone, not there, answering an error or ending the
+//!   subscription: said, asked again after a minute and then at doubling
+//!   intervals up to a quarter of an hour -- set back to a minute only
+//!   once it said its state; the battery is meanwhile not known, which
+//!   warns of nothing (a warning shown is withdrawn), and the policy is
+//!   that of a machine on mains.
+//! - A call to logind or to the notification server refused: said, and the
+//!   daemon goes on.
+
+use std::io::Write;
+use std::os::fd::OwnedFd;
+use std::os::unix::net::UnixStream;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use atomos_dbus::connection::Connection;
+use atomos_dbus::message::{Kind, Message};
+use atomos_error::said;
+use atomos_journal::Priority;
+use atomos_journal::notify::Supervisor;
+use atomos_syscall::event::{PollFd, PollFlags};
+use atomos_syscall::time::{Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec};
+use atomos_syscall_process::Errno;
+use atomos_varlink::connection::{self as varlink, Descriptors, Filled};
+use atomos_varlink::message::{Call, Message as VarlinkMessage};
+
+use crate::backlight::{self, Backlight};
+use crate::idle::{Conditions, SHOWN_ON_MAINS, Timings};
+use crate::idling::{self, Heard, Idling};
+use crate::interface::{self, Handled, Published};
+use crate::logind::{self, Told};
+use crate::notices;
+use crate::power::{self, Power};
+use crate::state::{Effect, State};
+
+/// How long a call on a bus is waited for.
+pub const ANSWER: Duration = Duration::from_secs(5);
+
+/// How long the daemon's own waits last: the machine's in the program,
+/// shorter ones in a test, which would otherwise wait minutes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Pace {
+    /// How long the panel is shown when mains is plugged in while the
+    /// person is away.
+    pub shown: Duration,
+    /// The first wait before the power service is asked again.
+    pub retry_first: Duration,
+    /// The longest wait before the power service is asked again.
+    pub retry_longest: Duration,
+}
+
+impl Pace {
+    /// The machine's: GNOME's fifteen seconds shown (`POWER_UP_TIME_ON_AC`),
+    /// the power service asked again after a minute, then at doubling
+    /// intervals up to a quarter of an hour.
+    pub const MACHINE: Self = Self {
+        shown: SHOWN_ON_MAINS,
+        retry_first: Duration::from_mins(1),
+        retry_longest: Duration::from_mins(15),
+    };
+}
+
+/// The longest message the power service's state may be.
+const POWER_LIMIT: usize = 64 * 1024;
+
+/// Where the daemon finds what it works with: the machine's places in
+/// the program, a test's own in a test.
+#[derive(Debug)]
+pub struct Places {
+    /// The system bus's address.
+    pub system_bus: String,
+    /// The session bus's address.
+    pub session_bus: String,
+    /// The power service's socket.
+    pub power: PathBuf,
+    /// Where the kernel lists its backlights.
+    pub backlights: PathBuf,
+    /// The connection the compositor made for the daemon and handed it,
+    /// where it did.
+    pub compositor: Option<UnixStream>,
+    /// The person the daemon acts for.
+    pub uid: u32,
+}
+
+impl Places {
+    /// The machine's, for the person `uid`, as `environment` names them:
+    ///
+    /// - the system bus at `DBUS_SYSTEM_BUS_ADDRESS`, or where the D-Bus
+    ///   Specification puts it;
+    /// - the session bus at `DBUS_SESSION_BUS_ADDRESS`, or -- the
+    ///   specification defining no default for it -- at `bus` in the
+    ///   person's runtime directory, `XDG_RUNTIME_DIR`, where systemd's
+    ///   user manager and sd-bus put it;
+    /// - the compositor's connection, the descriptor `WAYLAND_SOCKET` names,
+    ///   taken; none where it names none.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NoSessionBus`] where neither names the session bus;
+    /// [`Error::Handed`] where `WAYLAND_SOCKET` names no descriptor the
+    /// process was handed.
+    pub fn of(uid: u32, environment: impl Fn(&str) -> Option<String>) -> Result<Self, Error> {
+        let session_bus = environment("DBUS_SESSION_BUS_ADDRESS")
+            .or_else(|| {
+                environment("XDG_RUNTIME_DIR")
+                    .filter(|directory| directory.starts_with('/'))
+                    .map(|directory| {
+                        format!("unix:path={}", address_value(&format!("{directory}/bus")))
+                    })
+            })
+            .ok_or(Error::NoSessionBus)?;
+        let compositor = environment("WAYLAND_SOCKET")
+            .map(|value| {
+                value
+                    .parse::<i32>()
+                    .map_err(|_| Errno::INVAL)
+                    .and_then(atomos_syscall::io::take_inherited_number)
+                    .map(UnixStream::from)
+                    .map_err(|source| Error::Handed { value, source })
+            })
+            .transpose()?;
+        Ok(Self {
+            system_bus: environment("DBUS_SYSTEM_BUS_ADDRESS")
+                .unwrap_or_else(|| atomos_dbus::address::SYSTEM_BUS.to_owned()),
+            session_bus,
+            power: PathBuf::from(power::SOCKET),
+            backlights: PathBuf::from(backlight::BACKLIGHTS),
+            compositor,
+            uid,
+        })
+    }
+}
+
+/// `text` as the value of a D-Bus address's key: each byte but those the
+/// D-Bus Specification lets stand (`[-0-9A-Za-z_/.\*]`) as `%` and two hex
+/// digits.
+fn address_value(text: &str) -> String {
+    text.bytes()
+        .map(|byte| {
+            if byte.is_ascii_alphanumeric() || b"-_/.\\*".contains(&byte) {
+                char::from(byte).to_string()
+            } else {
+                format!("%{byte:02x}")
+            }
+        })
+        .collect()
+}
+
+/// Why the daemon ended.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// A bus failed.
+    #[error("the {bus} bus failed")]
+    Bus {
+        /// Which.
+        bus: &'static str,
+        /// What failed.
+        #[source]
+        source: atomos_dbus::connection::Error,
+    },
+    /// A message could not be made.
+    #[error("a message could not be made")]
+    Message(#[from] atomos_dbus::message::Error),
+    /// A match rule could not be made.
+    #[error("a match rule could not be made")]
+    Rule(#[from] atomos_dbus::matching::Error),
+    /// An answer could not be made.
+    #[error("an answer could not be made")]
+    Answer(#[from] interface::Error),
+    /// A notification could not be made.
+    #[error("a notification could not be made")]
+    Notice(#[from] notices::Error),
+    /// The person has no graphical session.
+    #[error("the person has no graphical session")]
+    NoSession,
+    /// Nothing names the session bus.
+    #[error("neither DBUS_SESSION_BUS_ADDRESS nor XDG_RUNTIME_DIR names the session bus")]
+    NoSessionBus,
+    /// The compositor's socket is named but was not handed.
+    #[error("WAYLAND_SOCKET={value} names no socket the compositor handed the daemon")]
+    Handed {
+        /// What it says.
+        value: String,
+        /// Why it was not taken.
+        #[source]
+        source: Errno,
+    },
+    /// Another holds the daemon's name.
+    #[error("another process holds {name} on the session bus")]
+    Taken {
+        /// The name.
+        name: &'static str,
+    },
+    /// The compositor's connection failed.
+    #[error("the compositor's connection failed")]
+    Compositor(#[from] idling::Error),
+    /// The kernel failed a wait or the timer.
+    #[error("the kernel failed the wait or the timer")]
+    Kernel(#[from] atomos_syscall_process::Errno),
+}
+
+/// The daemon: its connections, its timers and its state.
+#[derive(Debug)]
+pub struct Daemon {
+    system: Connection,
+    session: Connection,
+    session_path: String,
+    /// The person the daemon acts for.
+    uid: u32,
+    power_place: PathBuf,
+    power: Option<varlink::Connection>,
+    pace: Pace,
+    /// How long until the power service is asked again, next time it is
+    /// not there.
+    retry: Duration,
+    backlights: PathBuf,
+    idling: Option<Idling>,
+    /// The end of the panel's showing.
+    showing: OwnedFd,
+    /// The next attempt at the power service.
+    retrying: OwnedFd,
+    state: State,
+    published: Published,
+    notified: [Option<u32>; 2],
+    /// When systemd is next told the daemon is alive, where it watches.
+    beat_at: Option<Instant>,
+}
+
+/// Which bus a call goes over.
+#[derive(Debug, Clone, Copy)]
+enum Bus {
+    System,
+    Session,
+}
+
+impl Daemon {
+    /// The daemon at `places`, its state at the start read: the person's
+    /// session and its conditions from logind, the panel, the power
+    /// service's first state and the compositor's count, its name taken and
+    /// its object served. What it says goes to `journal`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] for what the daemon cannot work without.
+    pub fn start(places: Places, pace: Pace, journal: &mut dyn Write) -> Result<Self, Error> {
+        let mut system = Connection::open(&places.system_bus, ANSWER).map_err(system_bus)?;
+        let session_path = session_of(&mut system, places.uid)?;
+        for rule in logind::rules(&session_path)? {
+            system.add_match(&rule, ANSWER).map_err(system_bus)?;
+        }
+        let conditions = conditions(&mut system, &session_path, places.uid, journal)?;
+        let mut session = Connection::open(&places.session_bus, ANSWER).map_err(session_bus)?;
+        // DBUS_NAME_FLAG_DO_NOT_QUEUE: one daemon a session, never a second
+        // waiting behind it.
+        if session
+            .request_name(interface::NAME, 4, ANSWER)
+            .map_err(session_bus)?
+            != 1
+        {
+            return Err(Error::Taken {
+                name: interface::NAME,
+            });
+        }
+        let panel = panel(&places.backlights, journal);
+        let state = State::new(Timings::GNOME, conditions, panel);
+        let idling = idling(places.compositor, journal)?;
+        let timer = || {
+            atomos_syscall::time::timerfd_create(
+                TimerfdClockId::Boottime,
+                TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC,
+            )
+        };
+        let (showing, retrying) = (timer()?, timer()?);
+        let published = published(&state);
+        let mut daemon = Self {
+            system,
+            session,
+            session_path,
+            uid: places.uid,
+            power_place: places.power,
+            power: None,
+            pace,
+            retry: pace.retry_first,
+            backlights: places.backlights,
+            idling,
+            showing,
+            retrying,
+            state,
+            published,
+            notified: [None, None],
+            beat_at: None,
+        };
+        if let Some(idling) = &mut daemon.idling {
+            idling.ask(daemon.state.delays())?;
+        }
+        daemon.subscribe(journal)?;
+        say(
+            journal,
+            Priority::Info,
+            format_args!(
+                "serving {} for the session {}: dim, lock, blank, warning and suspend after {}",
+                interface::NAME,
+                daemon.session_path,
+                daemon.state.delays()
+            ),
+        );
+        Ok(daemon)
+    }
+
+    /// Waits for what comes next and answers it; tells `supervisor` the
+    /// daemon is alive where its watchdog's half has passed.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] where a bus or the compositor failed, which ends the
+    /// daemon.
+    pub fn serve_once(
+        &mut self,
+        journal: &mut dyn Write,
+        supervisor: &mut dyn Supervisor,
+    ) -> Result<(), Error> {
+        self.read_again_if_let_go(journal)?;
+        let beat = supervisor.watchdog().map(|watchdog| watchdog / 2);
+        if let Some(beat) = beat {
+            self.beat_at.get_or_insert_with(|| Instant::now() + beat);
+        }
+        let ready = self.wait()?;
+        if ready[0] || self.system.pending() {
+            self.system_messages(journal)?;
+        }
+        // The compositor's word before the session's calls: a step asked
+        // as the person comes back is taken from their level, not the
+        // dimmed one.
+        if ready[3] {
+            let heard = self
+                .idling
+                .as_mut()
+                .map(Idling::heard)
+                .transpose()?
+                .unwrap_or_default();
+            for heard in heard {
+                let effects = match heard {
+                    Heard::Idled(phase) => {
+                        say(
+                            journal,
+                            Priority::Info,
+                            format_args!("idle: {}", phase.word()),
+                        );
+                        // Dimmed from the level the panel has, which keys
+                        // the firmware handles may have moved.
+                        self.read_level(journal)?;
+                        self.state.idled(phase)
+                    }
+                    Heard::Resumed => self.state.resumed(),
+                };
+                self.apply(effects, journal)?;
+            }
+        }
+        if ready[1] || self.session.pending() {
+            self.session_messages(journal)?;
+        }
+        if ready[2]
+            && let Some(connection) = self.power.take()
+        {
+            self.power_messages(connection, journal)?;
+        }
+        if ready[4] {
+            expired(&self.showing);
+            let effects = self.state.shown();
+            self.apply(effects, journal)?;
+        }
+        if ready[5] {
+            expired(&self.retrying);
+            self.subscribe(journal)?;
+        }
+        // The round went round: alive, where the watchdog's time has come.
+        let now = Instant::now();
+        if let (Some(beat), Some(at)) = (beat, self.beat_at)
+            && at <= now
+        {
+            supervisor.tell("WATCHDOG=1");
+            self.beat_at = Some(now + beat);
+        }
+        Ok(())
+    }
+
+    /// logind's state read again where messages were let go on the system
+    /// bus while a call waited: the session's, the inhibitors' and the
+    /// machine's -- what a lost signal of logind's would have changed.
+    fn read_again_if_let_go(&mut self, journal: &mut dyn Write) -> Result<(), Error> {
+        let lost = self.system.let_go();
+        if lost == 0 {
+            return Ok(());
+        }
+        say(
+            journal,
+            Priority::Warning,
+            format_args!(
+                "{lost} messages on the system bus were let go while a call waited: logind's state read again"
+            ),
+        );
+        let now = *self.state.conditions();
+        let read = conditions(&mut self.system, &self.session_path, self.uid, journal)?;
+        let effects = self.state.conditions_changed(Conditions {
+            on_battery: now.on_battery,
+            power_saver: now.power_saver,
+            ..read
+        });
+        self.apply(effects, journal)
+    }
+
+    /// The panel's level read, and taken where another moved it.
+    fn read_level(&mut self, journal: &mut dyn Write) -> Result<(), Error> {
+        let level = self
+            .state
+            .backlight()
+            .and_then(|panel| read_level(&self.backlights, panel));
+        let effects = self.state.level_read(level);
+        self.apply(effects, journal)
+    }
+
+    /// Waits until a connection or a timer is ready: which of the system
+    /// bus, the session bus, the power service, the compositor, the
+    /// showing's timer and the power service's.
+    fn wait(&mut self) -> Result<[bool; 6], Error> {
+        if self.system.pending() || self.session.pending() {
+            return Ok([
+                self.system.pending(),
+                self.session.pending(),
+                false,
+                false,
+                false,
+                false,
+            ]);
+        }
+        let longest = self.beat_at.map(|at| {
+            let wait = at.saturating_duration_since(Instant::now());
+            Timespec {
+                tv_sec: i64::try_from(wait.as_secs()).unwrap_or(i64::MAX),
+                tv_nsec: i64::from(wait.subsec_nanos()),
+            }
+        });
+        let mut watched = vec![
+            PollFd::new(&self.system, PollFlags::IN),
+            PollFd::new(&self.session, PollFlags::IN),
+            PollFd::new(&self.showing, PollFlags::IN),
+            PollFd::new(&self.retrying, PollFlags::IN),
+        ];
+        if let Some(power) = &self.power {
+            watched.push(PollFd::new(power, PollFlags::IN));
+        }
+        if let Some(idling) = &self.idling {
+            watched.push(PollFd::new(idling, PollFlags::IN));
+        }
+        atomos_syscall::io::retry_on_intr(|| {
+            atomos_syscall::event::poll(&mut watched, longest.as_ref())
+        })?;
+        let ready: Vec<bool> = watched
+            .iter()
+            .map(|watched| !watched.revents().is_empty())
+            .collect();
+        let mut rest = ready[4..].iter().copied();
+        let power = self.power.is_some() && rest.next() == Some(true);
+        let idling = self.idling.is_some() && rest.next() == Some(true);
+        Ok([ready[0], ready[1], power, idling, ready[2], ready[3]])
+    }
+
+    /// What came on the system bus: logind's signals.
+    fn system_messages(&mut self, journal: &mut dyn Write) -> Result<(), Error> {
+        while let Some(message) = self.system.receive(Duration::ZERO).map_err(system_bus)? {
+            // Only what logind broadcasts: the bus hands the daemon those
+            // of its signals the match rules name, and a signal sent to the
+            // daemon alone -- which any peer on the bus may send -- is no
+            // word of logind's.
+            if message.kind() != Kind::Signal || message.destination().is_some() {
+                continue;
+            }
+            for told in logind::told(&message, &self.session_path) {
+                let conditions = *self.state.conditions();
+                let effects = match told {
+                    Told::Inhibitors => {
+                        let (idle, sleep) = inhibitors(&mut self.system, self.uid, journal);
+                        say(
+                            journal,
+                            Priority::Info,
+                            format_args!("held back by inhibitors: idle {idle}, sleep {sleep}"),
+                        );
+                        self.state.conditions_changed(Conditions {
+                            idle_inhibited: idle,
+                            sleep_inhibited: sleep,
+                            ..conditions
+                        })
+                    }
+                    Told::Active(active) => self.state.conditions_changed(Conditions {
+                        active,
+                        ..conditions
+                    }),
+                    Told::Locked(locked) => self.state.conditions_changed(Conditions {
+                        locked,
+                        ..conditions
+                    }),
+                    Told::Lid(closed) => {
+                        say(
+                            journal,
+                            Priority::Info,
+                            format_args!("the lid {}", if closed { "closed" } else { "opened" }),
+                        );
+                        let docked = closed && docked(&mut self.system, journal);
+                        self.state.lid(closed, docked)
+                    }
+                    Told::Sleeping(true) => Vec::new(),
+                    Told::Sleeping(false) => {
+                        say(
+                            journal,
+                            Priority::Info,
+                            "the machine woke: the count starts again",
+                        );
+                        let level = self
+                            .state
+                            .backlight()
+                            .and_then(|panel| read_level(&self.backlights, panel));
+                        // The count starts again: a wake with no input --
+                        // an alarm's, the network's -- is an absence too,
+                        // and the compositor's notifications that went idle
+                        // before the sleep would never go idle again.
+                        if let Some(idling) = &mut self.idling {
+                            idling.restart(self.state.delays())?;
+                        }
+                        self.state.woke(level)
+                    }
+                };
+                self.apply(effects, journal)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// What came on the session bus: calls of the object.
+    fn session_messages(&mut self, journal: &mut dyn Write) -> Result<(), Error> {
+        while let Some(call) = self.session.receive(Duration::ZERO).map_err(session_bus)? {
+            // Answered with the level the panel has now.
+            if call.kind() == Kind::MethodCall {
+                self.read_level(journal)?;
+            }
+            let answer = match interface::handled(&call, &self.published)? {
+                Handled::Nothing => continue,
+                Handled::Answer(answer) => answer,
+                Handled::Brightness(asked) => {
+                    let wanted = self.state.backlight().and_then(|panel| {
+                        let level = read_level(&self.backlights, panel)?;
+                        Some((panel.name().to_owned(), self.state.asked(level, asked)?))
+                    });
+                    match wanted {
+                        None => interface::no_backlight(&call)?,
+                        Some((backlight, level)) => {
+                            match self.set_level(&backlight, level, journal)? {
+                                Ok(()) => {
+                                    let effects = self.state.level_set(level);
+                                    self.apply(effects, journal)?;
+                                    let percent = self.state.brightness().unwrap_or_default();
+                                    interface::brightness_answer(&call, Ok(percent))?
+                                }
+                                Err(error) => {
+                                    interface::brightness_answer(&call, Err(&said(&error)))?
+                                }
+                            }
+                        }
+                    }
+                }
+            };
+            self.session.send(&answer, ANSWER).map_err(session_bus)?;
+        }
+        Ok(())
+    }
+
+    /// What came from the power service over `connection`: its state, or
+    /// its end.
+    fn power_messages(
+        &mut self,
+        mut connection: varlink::Connection,
+        journal: &mut dyn Write,
+    ) -> Result<(), Error> {
+        let mut states = Vec::new();
+        let ended = loop {
+            match connection.received() {
+                Ok(Some(received)) => {
+                    // A call from the service is none of the subscriber's.
+                    let VarlinkMessage::Reply(reply) = received.message else {
+                        continue;
+                    };
+                    if let Some(name) = reply.error {
+                        break Some(format!("it answered the error {name}"));
+                    }
+                    states.push(Power::of(&reply.parameters).map_err(|error| said(&error)));
+                    if !reply.continues {
+                        break Some("it ended the subscription".to_owned());
+                    }
+                    continue;
+                }
+                Ok(None) => {}
+                Err(error) => break Some(said(&error)),
+            }
+            match connection.fill() {
+                Ok(Filled::Read) => {}
+                Ok(Filled::Waiting) => break None,
+                Ok(Filled::Ended) => break Some("it ended the connection".to_owned()),
+                Err(error) => break Some(said(&error)),
+            }
+        };
+        for state in states {
+            match state {
+                Ok(power) => {
+                    // A service that says its state is there: the next
+                    // time it is not, the first wait again.
+                    self.retry = self.pace.retry_first;
+                    let effects = self.state.power_changed(power);
+                    self.apply(effects, journal)?;
+                }
+                Err(why) => say(
+                    journal,
+                    Priority::Warning,
+                    format_args!("the power service's state is passed over: {why}"),
+                ),
+            }
+        }
+        if let Some(why) = ended {
+            say(
+                journal,
+                Priority::Warning,
+                format_args!(
+                    "the power service is gone ({why}): the battery is not known, asked again in {}",
+                    seconds(self.retry)
+                ),
+            );
+            let effects = self.state.power_lost();
+            self.apply(effects, journal)?;
+            self.retry_later()?;
+        } else {
+            self.power = Some(connection);
+        }
+        Ok(())
+    }
+
+    /// Subscribes to the power service; where it is not there, asks again
+    /// later.
+    fn subscribe(&mut self, journal: &mut dyn Write) -> Result<(), Error> {
+        let stream = match UnixStream::connect(&self.power_place) {
+            Ok(stream) => stream,
+            Err(error) => {
+                say(
+                    journal,
+                    Priority::Notice,
+                    format_args!(
+                        "the power service at {} is not there ({}): the battery is not known, asked again in {}",
+                        self.power_place.display(),
+                        said(&error),
+                        seconds(self.retry)
+                    ),
+                );
+                return self.retry_later();
+            }
+        };
+        let mut connection = varlink::Connection::new(stream, POWER_LIMIT, Descriptors::Refused);
+        let mut call = Call::new(power::SUBSCRIBE, serde_json::Map::new());
+        call.more = true;
+        connection.send(&call.json(), Vec::new());
+        // A call of a few dozen bytes fits a socket's buffer at once.
+        let _ = connection.flush();
+        // The wait is not set back here: a service that accepts and goes
+        // again is asked at doubling intervals all the same, until it says
+        // its state.
+        self.power = Some(connection);
+        Ok(())
+    }
+
+    /// Asks the power service again after the wait due, and doubles the
+    /// next, up to the longest.
+    fn retry_later(&mut self) -> Result<(), Error> {
+        arm(&self.retrying, self.retry)?;
+        self.retry = (self.retry * 2).min(self.pace.retry_longest);
+        Ok(())
+    }
+
+    /// Does what `effects` name.
+    fn apply(&mut self, effects: Vec<Effect>, journal: &mut dyn Write) -> Result<(), Error> {
+        for effect in effects {
+            match effect {
+                Effect::Level { backlight, level } => {
+                    // A refusal is said where it is met; the policy goes on.
+                    let _refused = self.set_level(&backlight, level, journal)?;
+                }
+                Effect::Lock => {
+                    say(journal, Priority::Info, "locking the session");
+                    let call = logind::lock(&self.session_path)?;
+                    self.called(Bus::System, &call, journal);
+                }
+                Effect::IdleHint(idle) => {
+                    let call = logind::set_idle_hint(&self.session_path, idle)?;
+                    self.called(Bus::System, &call, journal);
+                }
+                Effect::Suspend => {
+                    say(
+                        journal,
+                        Priority::Notice,
+                        "suspending the machine: nobody used it",
+                    );
+                    let call = logind::suspend()?;
+                    self.called(Bus::System, &call, journal);
+                }
+                Effect::Notify(notice) => {
+                    let slot = notice.slot() as usize;
+                    let call = notices::notify(notice, self.notified[slot].unwrap_or_default())?;
+                    self.notified[slot] = self
+                        .called(Bus::Session, &call, journal)
+                        .as_ref()
+                        .and_then(notices::id);
+                }
+                Effect::Withdraw(slot) => {
+                    if let Some(id) = self.notified[slot as usize].take() {
+                        let call = notices::close(id)?;
+                        self.called(Bus::Session, &call, journal);
+                    }
+                }
+                // Published below, with the battery's.
+                Effect::Display(_) | Effect::Brightness(_) => {}
+                Effect::Delays(delays) => {
+                    say(
+                        journal,
+                        Priority::Info,
+                        format_args!(
+                            "dim, lock, blank, warning and suspend after {}",
+                            self.state.delays()
+                        ),
+                    );
+                    if let Some(idling) = &mut self.idling {
+                        idling.ask(&delays)?;
+                    }
+                }
+                Effect::Showing => arm(&self.showing, self.pace.shown)?,
+            }
+        }
+        self.publish()
+    }
+
+    /// Publishes what changed, announcing it.
+    fn publish(&mut self) -> Result<(), Error> {
+        let now = published(&self.state);
+        if let Some(signal) = interface::changed(&self.published, &now)? {
+            self.session.send(&signal, ANSWER).map_err(session_bus)?;
+        }
+        self.published = now;
+        Ok(())
+    }
+
+    /// Sets the backlight `backlight` to `level` through logind: why not,
+    /// where logind refused, which is said.
+    fn set_level(
+        &mut self,
+        backlight: &str,
+        level: u32,
+        journal: &mut dyn Write,
+    ) -> Result<Result<(), atomos_dbus::connection::Error>, Error> {
+        let call = logind::set_brightness(&self.session_path, backlight, level)?;
+        Ok(self
+            .system
+            .call(&call, ANSWER)
+            .map(drop)
+            .inspect_err(|error| {
+                say(
+                    journal,
+                    Priority::Warning,
+                    format_args!(
+                        "logind did not set the panel's level to {level}: {}",
+                        said(error)
+                    ),
+                );
+            }))
+    }
+
+    /// `call` made over `bus`: its answer, or nothing where it was refused,
+    /// which is said.
+    fn called(&mut self, bus: Bus, call: &Message, journal: &mut dyn Write) -> Option<Message> {
+        let connection = match bus {
+            Bus::System => &mut self.system,
+            Bus::Session => &mut self.session,
+        };
+        match connection.call(call, ANSWER) {
+            Ok(answer) => Some(answer),
+            Err(error) => {
+                let member = call.member().map_or_default(|member| -> &str { member });
+                say(
+                    journal,
+                    Priority::Warning,
+                    format_args!("{member} was refused: {}", said(&error)),
+                );
+                None
+            }
+        }
+    }
+}
+
+/// What the interface publishes of `state`.
+fn published(state: &State) -> Published {
+    let power = state.power();
+    Published {
+        brightness: state.brightness(),
+        display: state.display(),
+        battery: power.and_then(|power| power.percent),
+        charging: power.is_some_and(|power| power.charging),
+        on_battery: power.is_some_and(Power::on_battery),
+        warning: state.warning(),
+    }
+}
+
+/// Arms `timer` to expire `after` from now.
+fn arm(timer: &OwnedFd, after: Duration) -> Result<(), Error> {
+    let setting = Itimerspec {
+        it_interval: Timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        it_value: Timespec {
+            tv_sec: i64::try_from(after.as_secs()).unwrap_or(i64::MAX),
+            tv_nsec: i64::from(after.subsec_nanos()),
+        },
+    };
+    atomos_syscall::time::timerfd_settime(timer, TimerfdTimerFlags::empty(), &setting)?;
+    Ok(())
+}
+
+/// Reads `timer`'s count of expiries, so that it is no longer ready.
+fn expired(timer: &OwnedFd) {
+    let mut count = [0_u8; 8];
+    let _ = atomos_syscall::io::read(timer, &mut count);
+}
+
+/// The system bus's failure, `source`.
+const fn system_bus(source: atomos_dbus::connection::Error) -> Error {
+    Error::Bus {
+        bus: "system",
+        source,
+    }
+}
+
+/// The session bus's failure, `source`.
+const fn session_bus(source: atomos_dbus::connection::Error) -> Error {
+    Error::Bus {
+        bus: "session",
+        source,
+    }
+}
+
+/// The conditions logind and systemd report at the start: the person's
+/// session's, its inhibitors, and whether the machine is virtual -- taken
+/// as not where systemd does not say, which is said.
+fn conditions(
+    system: &mut Connection,
+    session_path: &str,
+    uid: u32,
+    journal: &mut dyn Write,
+) -> Result<Conditions, Error> {
+    let (idle_inhibited, sleep_inhibited) = inhibitors(system, uid, journal);
+    let session_property = |system: &mut Connection, name: &str| {
+        system
+            .property(logind::LOGIND, session_path, logind::SESSION, name, ANSWER)
+            .map(|value| value.boolean().unwrap_or_default())
+    };
+    let active = session_property(system, "Active").map_err(system_bus)?;
+    let locked = session_property(system, "LockedHint").map_err(system_bus)?;
+    let virtual_machine = system
+        .property(
+            logind::SYSTEMD,
+            logind::SYSTEMD_PATH,
+            logind::SYSTEMD_MANAGER,
+            "Virtualization",
+            ANSWER,
+        )
+        .map_or_else(
+            |error| {
+                say(
+                    journal,
+                    Priority::Warning,
+                    format_args!(
+                        "systemd did not say whether the machine is virtual, taken as not: {}",
+                        said(&error)
+                    ),
+                );
+                false
+            },
+            |value| value.string().is_some_and(logind::virtual_machine),
+        );
+    Ok(Conditions {
+        active,
+        locked,
+        idle_inhibited,
+        sleep_inhibited,
+        virtual_machine,
+        ..Conditions::default()
+    })
+}
+
+/// What logind's block inhibitors hold back for the person `uid`: `idle`,
+/// by one of theirs, and `sleep`, by anyone's ([`logind::held`]) -- none
+/// where logind does not list them, which is said.
+fn inhibitors(system: &mut Connection, uid: u32, journal: &mut dyn Write) -> (bool, bool) {
+    listed_inhibitors(system, uid).unwrap_or_else(|error| {
+        say(
+            journal,
+            Priority::Warning,
+            format_args!(
+                "logind did not list its inhibitors, none taken as held: {}",
+                said(&error)
+            ),
+        );
+        (false, false)
+    })
+}
+
+/// What logind's block inhibitors hold back for the person `uid`, as it
+/// lists them.
+fn listed_inhibitors(system: &mut Connection, uid: u32) -> Result<(bool, bool), Error> {
+    let answer = system
+        .call(&logind::list_inhibitors()?, ANSWER)
+        .map_err(system_bus)?;
+    let held = answer
+        .body()?
+        .first()
+        .map_or((false, false), |listed| logind::held(listed, uid));
+    Ok(held)
+}
+
+/// Whether logind says the machine is docked -- an external display in
+/// use -- taken as not where it does not say, which is said.
+fn docked(system: &mut Connection, journal: &mut dyn Write) -> bool {
+    system
+        .property(
+            logind::LOGIND,
+            logind::MANAGER_PATH,
+            logind::MANAGER,
+            "Docked",
+            ANSWER,
+        )
+        .map_or_else(
+            |error| {
+                say(
+                    journal,
+                    Priority::Warning,
+                    format_args!(
+                        "logind did not say whether the machine is docked, taken as not: {}",
+                        said(&error)
+                    ),
+                );
+                false
+            },
+            |value| value.boolean().unwrap_or_default(),
+        )
+}
+
+/// The panel's backlight and its level, chosen among those under
+/// `backlights` as Mutter chooses -- each passed over said, and the one
+/// chosen.
+fn panel(backlights: &Path, journal: &mut dyn Write) -> Option<(Backlight, u32)> {
+    let found = backlight::found(backlights);
+    for unread in found.iter().filter_map(|found| {
+        found
+            .attributes
+            .as_ref()
+            .err()
+            .map(|error| (&found.name, error))
+    }) {
+        say(
+            journal,
+            Priority::Warning,
+            format_args!(
+                "the backlight {} is passed over: {}",
+                unread.0,
+                said(unread.1)
+            ),
+        );
+    }
+    let panel = backlight::chosen(&found).and_then(|panel| {
+        let level = read_level(backlights, &panel)?;
+        Some((panel, level))
+    });
+    match &panel {
+        Some((panel, level)) => say(
+            journal,
+            Priority::Info,
+            format_args!(
+                "the panel's backlight is {} ({}, {} levels above a floor of {}, scale {}), at level {level}",
+                panel.name(),
+                panel.kind().word(),
+                panel.max() - panel.floor(),
+                panel.floor(),
+                panel.scale().word()
+            ),
+        ),
+        None => say(
+            journal,
+            Priority::Info,
+            "the machine has no backlight it can set",
+        ),
+    }
+    panel
+}
+
+/// The compositor's count, over the connection it handed the daemon; none
+/// where it handed none or offers no idle notifier, which is said.
+fn idling(
+    compositor: Option<UnixStream>,
+    journal: &mut dyn Write,
+) -> Result<Option<Idling>, Error> {
+    let Some(compositor) = compositor else {
+        say(
+            journal,
+            Priority::Notice,
+            "the compositor handed the daemon no connection (WAYLAND_SOCKET), and the idle notifier is served on none other: nothing dims, locks or suspends by idleness (roadmap M22.71)",
+        );
+        return Ok(None);
+    };
+    match Idling::over(compositor) {
+        Ok(idling) => Ok(Some(idling)),
+        Err(idling::Error::Missing(what)) => {
+            say(
+                journal,
+                Priority::Notice,
+                format_args!(
+                    "the compositor offers no {what}: nothing dims, locks or suspends by idleness until it does (roadmap M22.71)"
+                ),
+            );
+            Ok(None)
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// The person's graphical session, as logind names it: their user's
+/// `Display`.
+fn session_of(system: &mut Connection, uid: u32) -> Result<String, Error> {
+    let answer = system
+        .call(&logind::user(uid)?, ANSWER)
+        .map_err(system_bus)?;
+    let user = answer
+        .body()?
+        .first()
+        .and_then(|value| value.object_path().map(ToString::to_string))
+        .ok_or(Error::NoSession)?;
+    let display = system
+        .property(logind::LOGIND, &user, logind::USER, "Display", ANSWER)
+        .map_err(system_bus)?;
+    logind::display(&display).ok_or(Error::NoSession)
+}
+
+/// The panel's level now, as its file says it; `None` where it cannot be
+/// read.
+fn read_level(root: &Path, panel: &Backlight) -> Option<u32> {
+    std::fs::read_to_string(backlight::level_file(root, panel))
+        .ok()
+        .and_then(|text| backlight::read(&text).ok())
+}
+
+/// `duration` in seconds, as a person reads it: `60 s`, `0.05 s`.
+fn seconds(duration: Duration) -> String {
+    format!("{} s", duration.as_secs_f64())
+}
+
+/// Says `text` to the journal at `priority`, as the daemon's line.
+pub fn say(journal: &mut dyn Write, priority: Priority, text: impl std::fmt::Display) {
+    let _ = writeln!(journal, "{priority}atomos-settingsd: {text}");
+}

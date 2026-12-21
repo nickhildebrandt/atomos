@@ -1,0 +1,218 @@
+# 0215 -- The settings daemon: a person's session's power, without GLib
+
+**Date:** 2026-12-21 · **Status:** accepted (the block's design under
+roadmap M22.19's brief: the settings daemon's first slice, power,
+brightness, idle and suspend, one Rust user daemon on `atomos-dbus`) ·
+**Paragraphs:** §5, §7, §11 · rulebook R14.2, R21.2, R21.4, R22.4, R22.5,
+R22.34, R22.35, R22.39 · Q-629 · roadmap M22.19, M22.71, M22.72, M22.73,
+M12.69
+
+## Context
+
+GNOME's session is kept by gnome-settings-daemon: one process per plugin on
+GLib, its power plugin dimming the panel after half the idle delay,
+blanking it, locking, warning of a suspend and suspending, honouring
+logind's inhibitors, and warning of a low battery. It asks Mutter's private
+`org.gnome.Mutter.IdleMonitor` for the person's absence, UPower for the
+battery, and gnome-shell's brightness manager sets the panel through
+logind.
+
+The atomos Desktop has its own compositor, no Mutter interface, no GLib
+outside the apps (R14.2: `atomos-dbus` for every process that links no
+GLib), and a power service of its own (`org.atomos.Power`, the power
+lane's Varlink service) in place of UPower and power-profiles-daemon. A
+port must therefore keep GNOME's policy and its numbers, and take each of
+its inputs from where atomos has it.
+
+## Decision
+
+**One crate, `atomos-settingsd`, GPL-3.0-or-later (decision 0103), one
+user process per graphical session, synchronous, waiting in `poll(2)` on
+everything it listens to.**
+
+1. **The policy is GNOME's, its numbers kept.** The idle delay of five
+   minutes; the dim at half of it in whole seconds, never under ten
+   seconds, a minute without a lock, thirty seconds under the power saver;
+   the lock at the idle delay; the blank thirty seconds after the lock, or
+   thirty seconds after the session was locked otherwise; the suspend after
+   fifteen minutes on mains and on battery, never in a virtual machine
+   (systemd's `Virtualization`, a container's word too, as GNOME reads
+   it); its warning at half its delay, thirty seconds from the dim where
+   they would meet, withdrawn when the suspend is held back; the dimmed
+   panel at 30 %, never brighter than it was; the panel shown fifteen
+   seconds when mains is plugged in while the person is away. The battery
+   warns at 20 % and is critical at 5 %, as UPower's levels are; the
+   notifications are GNOME's, in icons, urgency and timeouts, and in words
+   but two. Where it departs: the low battery's notice is the one at 20 %
+   and says "Power Saver is on" where the power service placed it for the
+   battery (`lowBattery`) -- the power service shows nothing of its own
+   (M12.69), so that the person reads one notification, not two; and the
+   empty battery's at 2 % says "Connect power. The battery is almost
+   empty." rather than GNOME's "This device is about to shutdown", which
+   UPower's action makes true and nothing makes true here until the power
+   service powers the machine off (M22.73). The lid closed, the machine not docked (logind's
+   `Docked`), locks at once -- GNOME locks only where the suspend is held
+   back, but whether logind suspends is its configuration's
+   (`LidSwitchIgnoreInhibited`, `handle-lid-switch`), which the daemon
+   cannot see whole, and a lock before a suspend is no harm.
+2. **The absence is counted by the compositor, over the standard.**
+   `ext-idle-notify-v1` (wayland-protocols' staging, its code generated
+   once and checked in with the desktop's other protocols in
+   `atomos-wayland-protocols`, roadmap M22.74): one notification per
+   phase, each asked with its delay; a phase whose delay did not change
+   keeps counting, a new or moved one counts from the change. The
+   protocol says `resumed` only to a notification that went idle, so one
+   let go of while idle is kept until it resumes -- else the return after
+   a lock, which moves the phases, would be heard by none; after a sleep
+   every notification is asked anew, as Mutter resets the idle time on
+   resume, so that a wake no one touched is an absence too. The
+   compositor serves the protocol to the settings daemon alone (roadmap
+   M22.71, R22.34); a window's `zwp_idle_inhibitor_v1` is the compositor's
+   to honour, logind's inhibitors are the daemon's. The client is
+   `wayland-client` on its pure-Rust backend, no libwayland. **The
+   notifier is served on no public socket.** It tells whether the person
+   is at the machine, which no application may watch; R22.34 gives a shell
+   client a privileged global only on a connection the compositor made for
+   it. The compositor starts the daemon as a role and hands it that
+   connection (`WAYLAND_SOCKET`, as a Wayland compositor hands a client it
+   starts one); the daemon takes the descriptor by its number through
+   `atomos_syscall::io::take_inherited_number` -- open, not close-on-exec,
+   marked close-on-exec under one lock before it is owned, so that nothing
+   else owns it twice -- and never connects to `WAYLAND_DISPLAY` for it.
+   Without one it serves the brightness and the battery and says why
+   nothing dims; a number that names nothing handed ends its start.
+3. **logind is the only privileged party.** The panel is set by the
+   session's `SetBrightness` (logind lets only the session's owner set a
+   device of the session's seat); the lock is the session's `Lock`,
+   which the compositor answers (R22.36); the idle hint is
+   `SetIdleHint`; the suspend is the manager's `Suspend(false)`.
+   `BlockInhibited`, `LidClosed`, the session's `Active` and `LockedHint`
+   and `PrepareForSleep` are followed as logind announces them; nothing is
+   polled (R22.4). Only what logind broadcasts is believed: a signal sent
+   to the daemon alone, which any peer on the system bus may send, is
+   dropped. A call to logind waits for its answer while the bus delivers
+   the rest, and `atomos-dbus` lets go what comes past its sixteen
+   mebibytes: a flood of such signals during `SetBrightness` or
+   `ListInhibitors` would cost the daemon one of logind's -- the release
+   of an idle inhibitor, after which it would never dim or lock again. So
+   wherever messages were let go, logind's state (`Active`, `LockedHint`,
+   the inhibitors) is read again whole at the next round. The inhibitors
+   are read by `ListInhibitors` whenever
+   `BlockInhibited` changes: `idle` held back only by an inhibitor of the
+   person's own -- logind lets anyone take one (polkit's
+   `inhibit-block-idle` is `allow_any`), and another login or a service
+   must not keep this session from locking; GNOME too honours only its
+   session's -- and `sleep` by anyone's, as the machine's suspend is not
+   the person's to override. The daemon holds no capability and no
+   privileged method.
+4. **The battery is the power service's.** `org.atomos.Power.Subscribe`
+   over its Varlink socket, the state read by the daemon's own client of
+   the interface, no link to the power service's crate. Where the service
+   is not there, ends, answers an error or ends the subscription, the
+   daemon says so and asks again after a minute, then at doubling
+   intervals up to a quarter of an hour, set back only once the service
+   said its state; meanwhile the battery is not known, a warning shown is
+   withdrawn, and the policy is a machine's on mains, as GNOME's is
+   without UPower. **The contract is the service's own code** (the
+   coordinator's decision 4 of the fix round): the product links no crate
+   of the service's, but its tests do -- every state the daemon's reader
+   is tested on is written by `atomos_power::interface` from the service's
+   own policy (a battery's charge, none, mains, charging, power-saver
+   chosen, held, placed for the battery, declined, not offered; an error),
+   the played service of the daemon's tests sends those replies, and one
+   test runs the service itself on a test's sysfs with the daemon
+   subscribed. A field the service renames or retypes fails the daemon's
+   tests; no copy of its schema is kept.
+5. **The panel is chosen as Mutter chooses it**: firmware before platform
+   before raw, then by name; its floor a hundredth of its range and at
+   least one level, nought for a raw one of fewer than 99; twenty steps,
+   or its levels where it has fewer. Where the kernel says its `scale` is
+   linear, a percent is CIE 1976 lightness rather than luminance, so that
+   each step looks the same -- GNOME maps linearly whatever the panel. On
+   such a panel the dim's 30 % is 30 % as seen, about 6 % of the light,
+   darker than GNOME's dim of the same panel; a panel whose scale is not
+   linear, as most firmware panels are not, dims as GNOME dims it. **The
+   level is read before it is used**: before a phase is acted on and
+   before a call is answered, so that a level the firmware's own keys
+   (`acpi_video`'s `brightness_switch_enabled`) or another of logind's
+   clients moved is the person's -- the dim never brightens it, the return
+   never restores a stale one, and `Brightness` says what the panel
+   shows.
+6. **Its interface** is `de.ts13.atomos.SettingsDaemon` on the session
+   bus, object `/de/ts13/atomos/SettingsDaemon/Power`, interface
+   `de.ts13.atomos.SettingsDaemon.Power`: `Brightness` (int32 percent, -1
+   without a backlight, read and write), `Display` (`on`, `dimmed`, `off`,
+   read only, which the compositor follows to blank the outputs), and
+   `StepUp` and `StepDown` answering the percent reached; and the
+   battery's four, read only -- `Battery` (int32 percent, -1 where none is
+   known), `Charging`, `OnBattery` and `Warning` (`none`, `low`,
+   `critical`, `action`) -- which the shell's battery indicator reads, over
+   the session bus as desktop components speak to each other (Q-629): the
+   daemon is the session's one reader of the power service, and the
+   indicator shows what the notices are made of. Every change is announced
+   by `PropertiesChanged`. None of it is privileged (R22.35): it does what
+   the person may do through logind anyway, and says what anyone may read
+   of the power service.
+7. **Idle means silent** (R22.5), **and watched** (R22.39): no timer runs
+   while nothing changes but the fifteen seconds of a showing and the next
+   attempt at an absent power service, and the one wake with nothing
+   changing is the watchdog's. The unit is `Type=notify` with
+   `WatchdogSec=120s` (the coordinator's decision of the fix round): the
+   daemon's wait in `poll(2)` ends at half of `WATCHDOG_USEC`, a minute,
+   and the round that comes of it tells systemd `WATCHDOG=1` -- a ping
+   gated on progress, as R22.39 asks, since only a loop that goes round
+   sends it -- within R22.5's one wake a minute. R22.39's twenty seconds
+   are the compositor's and the shell's, whose hang a person sees at once;
+   a settings daemon hung for two minutes delays a dim.
+
+## Alternatives
+
+- **A UPower interface served by the daemon, or the kernel's
+  `power_supply` read directly.** The first duplicates the power service;
+  the second reads what the power service already reads and debounces,
+  with a second policy beside it. One source of the battery is the power
+  service.
+- **Mutter's `IdleMonitor` reimplemented in the compositor.** A private
+  D-Bus interface where a Wayland standard exists, and a bus in the
+  compositor's path; `ext-idle-notify-v1` is what every other compositor
+  serves.
+- **The daemon writes `/sys/class/backlight` itself.** Needs a udev rule
+  giving the session's person the file, or a capability; logind's
+  `SetBrightness` already checks the session and the seat.
+- **GLib and GDBus, as gnome-settings-daemon is.** A GLib main loop for a
+  process that waits on five descriptors; R14.2 names `atomos-dbus` for a
+  process without GLib.
+- **A lock timer of its own in the compositor.** Two idle policies; the
+  compositor locks on logind's `Lock`, the daemon decides when.
+- **The notifier on a role socket, its peer checked by pidfd (R22.35's
+  way), or declared unprivileged.** The first needs a socket and a check
+  where a handed connection needs neither; the second lets any
+  application watch whether the person is at the machine.
+- **The shell reads `org.atomos.Power` over Varlink for its indicator, or
+  the daemon serves a UPower subset.** The first gives the session two
+  readers of the power service and the indicator a second protocol beside
+  the session bus; the second serves an interface whose callers atomos
+  does not have.
+- **No watchdog for an idle daemon.** R22.39 holds for every service; a
+  two-minute watchdog keeps the wake budget.
+
+## Consequences
+
+- The daemon cannot dim, lock or suspend by idleness until the compositor
+  serves `ext-idle-notify-v1` on the connection it hands the daemon it
+  starts (M22.71); until then it says so once and serves the brightness
+  and the battery.
+- It is not yet laid into an image: the desktop bundle and the person's
+  units come with the desktop machine's block (M22.72), with a QEMU case
+  of the idle phases and the lid; its texts are English until its
+  catalogue does too.
+- The critical battery's action is not the daemon's: the power service
+  powers the machine off at 2 % without a session (M22.73), which must
+  land before the laptop image ships; until then the notice at 2 % asks
+  for power and promises no shutdown.
+- The session bus is found at `DBUS_SESSION_BUS_ADDRESS`, else at `bus`
+  in `XDG_RUNTIME_DIR` -- the convention of systemd's user manager and
+  sd-bus, as the D-Bus Specification defines no default for it --, and
+  nowhere else: the daemon guesses no path.
+- Reversing it is one crate: the policy (`idle`, `state`) is pure and its
+  inputs are each one module.

@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The daemon on the power service itself (decision 0215, the
+//! coordinator's decision 4 of settingsd1's fix round): `atomos-power`'s
+//! own program served on a test's machine -- its supplies a sysfs tree in
+//! the machine's directory -- and the daemon subscribed to it, as on the
+//! target. What the service says reaches the daemon's notices and its
+//! interface: the low battery, and mains plugged in. The test's machine
+//! has supplies and no processor's knobs -- those are the service's alone
+//! to name (decision 0202) -- so the service offers no profile and places
+//! no power-saver for the battery, though it says the battery is low: the
+//! notice must then not say power-saver is on. Power-saver chosen, held and
+//! placed is read from the service's own code in `tests/power.rs`.
+
+mod common;
+
+use std::os::fd::OwnedFd;
+use std::os::unix::fs::MetadataExt as _;
+use std::os::unix::net::UnixStream;
+use std::path::Path;
+use std::sync::mpsc;
+use std::time::Duration;
+
+use atomos_dbus::value::Value;
+use atomos_journal::notify::Supervisor;
+use atomos_power::program::{Kernel, Pace, Places, serve};
+use atomos_testkit::timeout::Timeout;
+
+use common::awaited;
+use common::machine::{Machine, Setup};
+
+/// systemd, as the service tells it it is ready.
+struct Told(mpsc::Sender<String>);
+
+impl Supervisor for Told {
+    fn tell(&mut self, state: &str) {
+        let _ = self.0.send(state.to_owned());
+    }
+
+    fn watchdog(&self) -> Option<Duration> {
+        None
+    }
+}
+
+/// `text` written at `place` under `root`, whole at once, as the kernel's
+/// attributes are read.
+fn write(root: &Path, place: &str, text: &str) {
+    let file = root.join(place);
+    let parent = file.parent().expect("a directory");
+    std::fs::create_dir_all(parent).expect("its directory");
+    let beside = parent.join(".written");
+    std::fs::write(&beside, text).expect("written");
+    std::fs::rename(&beside, &file).expect("in place");
+}
+
+/// The laptop's supplies under `sysfs`: its adapter on line or not, and its
+/// battery of 50 Wh holding `energy` µWh, charging or discharging.
+fn supplies(sysfs: &Path, online: bool, energy: u64) {
+    write(
+        sysfs,
+        "class/power_supply/AC/uevent",
+        &format!(
+            "POWER_SUPPLY_NAME=AC\nPOWER_SUPPLY_TYPE=Mains\nPOWER_SUPPLY_ONLINE={}\n",
+            u8::from(online)
+        ),
+    );
+    let status = if online { "Charging" } else { "Discharging" };
+    write(
+        sysfs,
+        "class/power_supply/BAT0/uevent",
+        &format!(
+            "POWER_SUPPLY_NAME=BAT0\nPOWER_SUPPLY_TYPE=Battery\nPOWER_SUPPLY_STATUS={status}\n\
+             POWER_SUPPLY_PRESENT=1\nPOWER_SUPPLY_ENERGY_FULL=50000000\n\
+             POWER_SUPPLY_ENERGY_NOW={energy}\n"
+        ),
+    );
+}
+
+#[test]
+fn the_power_service_s_own_states_reach_the_notices_and_the_interface() {
+    let mut machine = Machine::serving(Setup {
+        power: false,
+        ..Setup::laptop()
+    });
+    machine.journal.awaited("the power service at ");
+    // The service on the machine: at 15 % on battery, the seat the test's.
+    let root = machine.directory.path().to_owned();
+    let sysfs = root.join("sys");
+    supplies(&sysfs, false, 7_500_000);
+    let user = std::fs::metadata(&root).expect("the directory").uid();
+    write(&root, "seat0", &format!("IS_SEAT0=1\nACTIVE_UID={user}\n"));
+    std::fs::create_dir_all(root.join("state")).expect("its state's directory");
+    let places = Places {
+        sysfs: sysfs.clone(),
+        socket: root.join("power"),
+        seat: root.join("seat0"),
+        remembered: root.join("state/profile"),
+    };
+    let (announcing, heard) = UnixStream::pair().expect("the kernel's announcements");
+    let (sender, told) = mpsc::channel();
+    // Looked at again every twentieth of a second on battery, not every
+    // minute, so that the test sees the adapter plugged in.
+    let pace = Pace {
+        look: Duration::from_millis(50),
+        retry: Timeout::Answer.duration(),
+        patience: Timeout::Answer.duration(),
+    };
+    let service = std::thread::spawn(move || {
+        let mut journal = Vec::new();
+        let kernel = Kernel::over(OwnedFd::from(heard));
+        let code = serve(&places, &mut Told(sender), Ok(kernel), &mut journal, pace);
+        (code, String::from_utf8_lossy(&journal).into_owned())
+    });
+    assert_eq!(
+        told.recv_timeout(Timeout::Start.duration()).as_deref(),
+        Ok("READY=1")
+    );
+    // The low battery: no power-saver to place, and none said.
+    awaited("the low battery", || {
+        machine
+            .notified("Notify")
+            .first()
+            .is_some_and(|notice| notice[4] == Value::from("15% battery remaining"))
+    });
+    let read = |machine: &mut Machine| {
+        ["Battery", "Charging", "OnBattery", "Warning"].map(|name| machine.property(name))
+    };
+    assert_eq!(
+        read(&mut machine),
+        [Value::Int32(15), false.into(), true.into(), "low".into()]
+    );
+    // No power-saver in force: on battery, the dim at half the idle delay.
+    awaited("the battery's dim", || {
+        machine.compositor.asked().first() == Some(&150_000)
+    });
+    // Plugged in: the warning withdrawn, the battery charging.
+    supplies(&sysfs, true, 7_500_000);
+    awaited("the warning withdrawn", || {
+        machine.notified("CloseNotification") == [vec![Value::from(1_u32)]]
+    });
+    assert_eq!(
+        read(&mut machine),
+        [Value::Int32(15), true.into(), false.into(), "none".into()]
+    );
+    // The kernel's announcements ended, the service ends, failed, as it
+    // does without them.
+    drop(announcing);
+    let (code, said) = service.join().expect("the service's thread");
+    assert_eq!(code, 1, "{said}");
+}

@@ -1,0 +1,263 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! What `atomos-settingsd` does run as a program: says its version, as
+//! every atomos program does (decision 0068); finds its buses where the
+//! environment names them, as every D-Bus client does, and the compositor
+//! on the connection it was handed (`WAYLAND_SOCKET`) -- never on the
+//! public display (R22.34); tells systemd it is ready; ends, said at error
+//! priority, when it cannot start or a bus it serves on is gone, for
+//! systemd to start it again.
+
+mod common;
+
+use std::ffi::OsString;
+use std::io::{BufRead as _, BufReader};
+use std::os::fd::AsRawFd as _;
+use std::os::unix::net::{UnixDatagram, UnixListener, UnixStream};
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::mpsc;
+
+use atomos_syscall::io::FdFlags;
+use atomos_testkit::run::Run;
+use atomos_testkit::timeout::Timeout;
+
+use common::bus::Bus;
+use common::compositor::{Compositor, Offered};
+use common::logind::{self, Said};
+
+/// The program as built.
+const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-settingsd");
+
+#[test]
+fn the_program_says_its_version_and_the_commit_it_was_built_from() {
+    let out = Run::new(PROGRAM)
+        .args(["--version"])
+        .output()
+        .expect("the program runs");
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        format!("{}\n", atomos_version::Identity::of("atomos-settingsd"))
+    );
+    assert_eq!(String::from_utf8_lossy(&out.stderr), "");
+}
+
+#[test]
+fn the_program_without_its_system_bus_says_so_and_ends() {
+    let out = Run::new(PROGRAM)
+        .env(
+            "DBUS_SYSTEM_BUS_ADDRESS",
+            "unix:path=/nonexistent/atomos-settingsd/bus",
+        )
+        .env("XDG_RUNTIME_DIR", "/nonexistent/atomos-settingsd")
+        .env_remove("WAYLAND_SOCKET")
+        .output()
+        .expect("the program runs");
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        said.starts_with("<3>atomos-settingsd: the daemon could not start: the system bus failed"),
+        "{said}"
+    );
+}
+
+/// The program started for the test to drive while it runs: its end waited
+/// for within a bound, however the test ends -- killed where it has not
+/// ended by then -- and reaped.
+struct Driven(Option<Child>);
+
+impl Driven {
+    /// Its status, where it ended within `within`; none where it did not,
+    /// and it is killed.
+    fn ended(&mut self, within: Timeout) -> Option<ExitStatus> {
+        let mut child = self.0.take()?;
+        let ended = atomos_testkit::run::ended(&child, within).unwrap_or(false);
+        let status = child.wait().ok();
+        status.filter(|_| ended)
+    }
+}
+
+impl Drop for Driven {
+    fn drop(&mut self) {
+        let _ = self.ended(Timeout::Answer);
+    }
+}
+
+/// The program started on `buses`, the system's and the session's, with
+/// `named` in its environment and nothing else of Wayland's or systemd's:
+/// driven, and its journal line by line.
+fn driven(buses: (&Bus, &Bus), named: &[(&str, OsString)]) -> (Driven, mpsc::Receiver<String>) {
+    let mut command = Command::new(PROGRAM);
+    command
+        .env("DBUS_SYSTEM_BUS_ADDRESS", &buses.0.address)
+        .env("DBUS_SESSION_BUS_ADDRESS", &buses.1.address);
+    for name in [
+        "WAYLAND_SOCKET",
+        "WAYLAND_DISPLAY",
+        "NOTIFY_SOCKET",
+        "WATCHDOG_USEC",
+    ] {
+        command.env_remove(name);
+    }
+    command.envs(named.iter().map(|(name, value)| (*name, value)));
+    let mut child = command.stderr(Stdio::piped()).spawn().expect("started");
+    let said = lines(&mut child);
+    (Driven(Some(child)), said)
+}
+
+/// The program's journal, line by line as it says them.
+fn lines(child: &mut Child) -> mpsc::Receiver<String> {
+    let journal = BufReader::new(child.stderr.take().expect("its journal"));
+    let (lines, said) = mpsc::channel();
+    std::thread::spawn(move || {
+        for line in journal.lines().map_while(Result::ok) {
+            if lines.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    said
+}
+
+/// Waits for the first line of `said` that starts with `prefix`, within
+/// [`Timeout::Answer`].
+fn seen(said: &mpsc::Receiver<String>, prefix: &str) -> String {
+    loop {
+        let line = said
+            .recv_timeout(Timeout::Answer.duration())
+            .unwrap_or_else(|_| panic!("{prefix} said in time"));
+        if line.starts_with(prefix) {
+            return line;
+        }
+    }
+}
+
+#[test]
+fn the_program_serves_on_the_buses_named_and_the_compositor_s_connection_handed() {
+    let mut system = Bus::start();
+    let session = Bus::start();
+    let directory = tempfile::Builder::new()
+        .prefix("atomos-settingsd-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let _logind = logind::start(
+        &system,
+        Said {
+            backlights: directory.path().to_owned(),
+            ..Said::laptop()
+        },
+    );
+    // The connection the compositor made for the daemon, handed across
+    // its start as a compositor hands a client it starts one.
+    let (compositor_side, handed) = UnixStream::pair().expect("a connection");
+    atomos_syscall::io::fcntl_setfd(&handed, FdFlags::empty()).expect("inherited");
+    let notify = directory.path().join("notify");
+    let systemd = UnixDatagram::bind(&notify).expect("systemd's socket");
+    let (mut child, said) = driven(
+        (&system, &session),
+        &[
+            ("WAYLAND_SOCKET", handed.as_raw_fd().to_string().into()),
+            ("NOTIFY_SOCKET", notify.into()),
+        ],
+    );
+    drop(handed);
+    let _compositor = Compositor::over(
+        Offered {
+            seat: true,
+            notifier: true,
+        },
+        compositor_side,
+    );
+    seen(
+        &said,
+        "<6>atomos-settingsd: serving de.ts13.atomos.SettingsDaemon for the session /org/freedesktop/login1/session/c1: dim, lock, blank, warning and suspend after 150 s",
+    );
+    systemd.set_nonblocking(true).expect("not waiting");
+    let mut heard = [0_u8; 16];
+    let mut length = 0;
+    common::awaited("systemd told it is ready", || {
+        systemd.recv(&mut heard).is_ok_and(|read| {
+            length = read;
+            true
+        })
+    });
+    assert_eq!(&heard[..length], b"READY=1");
+    system.stop();
+    seen(
+        &said,
+        "<3>atomos-settingsd: the daemon ends: the system bus failed",
+    );
+    assert_eq!(
+        child
+            .ended(Timeout::Answer)
+            .and_then(|status| status.code()),
+        Some(1)
+    );
+}
+
+#[test]
+fn the_public_display_is_never_asked_for_the_idle_notifier() {
+    let mut system = Bus::start();
+    let session = Bus::start();
+    let directory = tempfile::Builder::new()
+        .prefix("atomos-settingsd-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let _logind = logind::start(
+        &system,
+        Said {
+            backlights: directory.path().to_owned(),
+            ..Said::laptop()
+        },
+    );
+    // The public display, which every application reaches: listened on,
+    // and never connected to.
+    let display = directory.path().join("wayland-1");
+    let listener = UnixListener::bind(&display).expect("the public display");
+    listener.set_nonblocking(true).expect("not waiting");
+    let (mut child, said) = driven(
+        (&system, &session),
+        &[("WAYLAND_DISPLAY", display.clone().into())],
+    );
+    seen(
+        &said,
+        "<5>atomos-settingsd: the compositor handed the daemon no connection (WAYLAND_SOCKET)",
+    );
+    seen(
+        &said,
+        "<6>atomos-settingsd: serving de.ts13.atomos.SettingsDaemon",
+    );
+    assert!(listener.accept().is_err(), "the public display asked");
+    system.stop();
+    seen(
+        &said,
+        "<3>atomos-settingsd: the daemon ends: the system bus failed",
+    );
+    assert_eq!(
+        child
+            .ended(Timeout::Answer)
+            .and_then(|status| status.code()),
+        Some(1)
+    );
+}
+
+#[test]
+fn the_program_with_a_socket_named_but_not_handed_says_so_and_ends() {
+    let out = Run::new(PROGRAM)
+        .env(
+            "DBUS_SYSTEM_BUS_ADDRESS",
+            "unix:path=/nonexistent/atomos-settingsd/bus",
+        )
+        .env("XDG_RUNTIME_DIR", "/nonexistent/atomos-settingsd")
+        .env("WAYLAND_SOCKET", "wayland-0")
+        .output()
+        .expect("the program runs");
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        said.starts_with(
+            "<3>atomos-settingsd: the daemon could not start: WAYLAND_SOCKET=wayland-0 names no socket"
+        ),
+        "{said}"
+    );
+}

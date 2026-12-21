@@ -160,6 +160,10 @@ atomos-replication = { path = "../crates/atomos-replication" }
 atomos-revision = { path = "../crates/atomos-revision" }
 atomos-scan = { path = "../crates/atomos-scan" }
 atomos-settings = { path = "../crates/atomos-settings" }
+# The settings daemon's readers: a backlight's files, the power service's
+# reply, logind's inhibitor words and a call on the session bus
+# (`read_settings_daemon_inputs`, decision 0215).
+atomos-settingsd = { path = "../crates/atomos-settingsd" }
 # A directory's entries as getdents64(2) writes them, a socket's address as
 # the kernel writes it, the events a read of a DRM device returns, and
 # fanotify(7)'s events (`read_directory_entries`, `read_socket_address`,
@@ -1106,3 +1110,7 @@ path = "targets/read_polkit_helper.rs"
 [[bin]]
 name = "check_polkit_request"
 path = "targets/check_polkit_request.rs"
+
+[[bin]]
+name = "read_settings_daemon_inputs"
+path = "targets/read_settings_daemon_inputs.rs"

@@ -706,6 +706,11 @@ power-profiles-daemon; and the
 Files port, roadmap M22.23, an app's two crates and the helper that
 decodes the images its thumbnails are made of -- a program of its own, as
 decision 0139 asks of every reader of untrusted input;
+and [decision
+0215](docs/decisions/0215-the-settings-daemon-without-glib.md), which made
+the settings daemon of a person's session -- GNOME's power policy, on
+logind, the power service and the compositor's count, without GLib -- a
+program of its own;
 and [decision 0200](docs/decisions/0200-the-ci-in-rust.md), which made the
 CI a program of the workspace's own, `cargo xtask`: a thin entry, the
 driver in a library of its own and the repository's rules in another, read
@@ -854,6 +859,7 @@ can test.
 | `atomos-shell-model` | The atomos Desktop shell's engine, without a screen: gnome-shell's top bar, overview, dock and window switcher state ported |
 | `atomos-shell` | The atomos Desktop's shell: gnome-shell's top bar, activities overview, dock and window switcher, each a GTK 4 process the compositor starts |
 | `atomos-notifications` | The atomos Desktop's notification daemon: both notification interfaces served without GTK, Do Not Disturb and the unread count kept on disk |
+| `atomos-settingsd` | The settings daemon of the atomos Desktop: a person's session's power -- the panel's brightness, the dim, lock, dark display and suspend of an absence with logind's inhibitors honoured, the lid and the battery's warnings -- ported from gnome-settings-daemon |
 | `atomos-cyclonedx` | A bill of materials held to CycloneDX's own JSON Schema: the schema as CycloneDX published it, pinned by its hashes, and the part of JSON Schema draft 7 it uses, every other keyword refused |
 | `atomos-textdomain` | The C library's message domains: a domain bound to the directory its catalogues are under and its messages to UTF-8, by bindtextdomain(3) and bind_textdomain_codeset(3) behind a safe interface |
 | `atomos-text-editor-model` | The Text Editor's model, without a screen: the settings a document discovers from its modelines, its EditorConfig files and its language, and the session, drafts and recent documents kept between runs, every input bounded |
@@ -891,6 +897,7 @@ inherited from the workspace, each by the crate it is:
 - `atomos-modules` depends on `atomos-modulekit`, never the other way round.
 - `atomos-init`, `atomos-pools`, `atomos-update`, `atomos-feeds`, `atomos-ingress`,
   `atomos-wake`, `atomos-peer`, `atomos-location`, `atomos-portal`,
+  `atomos-settingsd`,
   `atomos-scand`, `atomos-escl`, `atomos-mdns`, `atomos-testd`,
   `atomos-vault`, `atomos-keyring`, `atomos-dyndns`, `atomos-login`,
   `atomos-node` and `atomos-forecasts` depend on nothing from the build
@@ -1384,6 +1391,16 @@ inherited from the workspace, each by the crate it is:
   `atomos-clocks-interface`, on the model and `atomos-gettext` alone,
   which both programs depend on, as neither may depend on the other's
   library (§5d rule 4).
+  The settings daemon of a person's session, `atomos-settingsd`, a program
+  without GLib (decision 0215), depends on `atomos-dbus`, the buses it
+  serves and calls over, on `atomos-varlink`, the power service's socket,
+  on `atomos-syscall`, whose `poll(2)` and timer it waits on, on
+  `atomos-syscall-process` and `atomos-error`, the error numbers and the
+  failures it says, on `atomos-wayland-protocols`, ext-idle-notify-v1's
+  client side, and on `atomos-journal` and `atomos-version`; it speaks
+  the power service's interface by its own client, depending on no crate
+  of the power service's -- its tests do, to hold that client to the
+  service's own replies --, and nothing depends on it.
   `atomos-textdomain` depends on nothing of this project: it is the C
   library's two calls that bind a domain, behind a safe interface, and
   nothing else (§3).

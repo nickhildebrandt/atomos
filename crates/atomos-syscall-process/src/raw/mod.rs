@@ -186,8 +186,11 @@ mod tests {
             // the wall clock set (decision 0132);
             "clock_settime",
             // `eventfd(2)`, the event loop's ping (decision 0149, its
-            // amendment of 2026-12-21).
+            // amendment of 2026-12-21);
             "eventfd",
+            // the descriptor a compositor hands the settings daemon by its
+            // number, marked close-on-exec once taken (decision 0215).
+            "fcntl_setfd",
         ];
         assert_eq!(unsafe_sites(), 211 + added.len() + since.len());
     }

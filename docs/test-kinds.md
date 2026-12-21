@@ -119,6 +119,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-polkit-agent | no -- every part needs GTK, a bus and polkitd's peers, so each is held where they are: by the window tests of `tests/` on a private bus with a fake polkitd and helper | yes | no -- what it decides on input is the model's, held by the model's property tests | yes |
 | atomos-polkit-agent-model | yes | no -- the model is held module by module in `src/`, and through its public interface by the agent's window tests | yes | yes |
 | atomos-dhcp | no -- every module held through its public interface, by the tests of `tests/`, as the engine, the test daemon and the probe use it | yes | yes | yes |
+| atomos-settingsd | yes | yes | yes | yes |
 | atomos-varlink | yes | yes | yes | yes |
 | atomos-power | yes | yes | yes | yes |
 | atomos-network-pppoe | yes | yes | yes | yes |

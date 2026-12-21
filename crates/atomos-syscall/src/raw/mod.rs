@@ -81,7 +81,10 @@
 //!   close-on-exec -- a descriptor this crate or the standard library made
 //!   is close-on-exec from its first moment, so one that is not was
 //!   inherited across an `execve` -- and only once a process: a static
-//!   guard refuses a second taking.
+//!   guard refuses a second taking. So is one handed by its number (a
+//!   compositor's `WAYLAND_SOCKET`), once `io::take_inherited_number` has
+//!   checked it the same way and marked it close-on-exec under the lock
+//!   both take under: a second taking finds the flag and is refused.
 //! - **SC-12** A seccomp filter is made of the instructions
 //!   `seccomp::Instruction` makes, and of no other: loads of the call's
 //!   number and architecture, jumps on constants, and returns of the

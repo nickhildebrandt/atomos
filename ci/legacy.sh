@@ -1481,6 +1481,7 @@ GPL_CRATES+=(atomos-image-viewer-model)
 GPL_CRATES+=(atomos-camera atomos-camera-model)
 GPL_CRATES+=(atomos-polkit-agent atomos-polkit-agent-model)
 GPL_CRATES+=(atomos-shell atomos-shell-model atomos-notifications)
+GPL_CRATES+=(atomos-settingsd)
 
 # The crates of the atomos Desktop that run on GLib's main loop (§14,
 # decision 0103): the apps, their kit and their harness, which alone may be
@@ -1488,13 +1489,14 @@ GPL_CRATES+=(atomos-shell atomos-shell-model atomos-notifications)
 # event loop, synchronous (decisions 0112 and 0149), and the numbers the
 # Calculator counts with, which run on no loop at all (decision 0131), and
 # Giac's binding, which runs in a helper process of its own (decision 0204),
-# and the Console's host service, a synchronous D-Bus service on atomos-dbus
-# (decision 0150), and so are not exempt -- so that an app added to
+# the Console's host service, a synchronous D-Bus service on atomos-dbus
+# (decision 0150), and the settings daemon, which waits in poll(2) without
+# GLib (decision 0215), and so are not exempt -- so that an app added to
 # GPL_CRATES is one here as well.
 DESKTOP_CRATES=(atomos-desktop-kit atomos-desktop-testkit)
 for crate in "${GPL_CRATES[@]}"; do
     case "$crate" in
-        atomos-compositor | atomos-multiprecision | atomos-giac | atomos-console-host) ;;
+        atomos-compositor | atomos-multiprecision | atomos-giac | atomos-console-host | atomos-settingsd) ;;
         *) DESKTOP_CRATES+=("$crate") ;;
     esac
 done
@@ -2006,6 +2008,11 @@ check_dependency_direction() {
         # A peer's identity by its pidfd (rulebook R22.35, decision 0216):
         # the kernel's interface alone, and the files it reads.
         "atomos-peer: atomos-syscall atomos-syscall-process"
+        # The settings daemon of a person's session (decision 0215): the
+        # buses it serves and calls over, the power service's Varlink, what
+        # it says, its version, the poll(2) and timer it waits on, and
+        # ext-idle-notify-v1's generated client; nothing from the build side.
+        "atomos-settingsd: atomos-dbus atomos-journal atomos-syscall atomos-varlink atomos-version atomos-error atomos-syscall-process atomos-wayland-protocols"
         # One HTTPS client (Q-237): both sides ask over it, so it depends on
         # nothing of this project but the policy's TLS client.
         "atomos-https: atomos-cryptography"
@@ -6757,7 +6764,7 @@ check_one_way_of_speaking() {
     # and a helper's one line, that it could not confine itself and ends
     # (decision 0139), in the one file that lays its layers -- a helper
     # links no GTK, so not the kit's.
-    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|login|pools|update|feeds|ingress|network-manager|node|wake|clocks-alarms|location|power|scand|console-host|search-feed|portal|forecasts)/|^crates/atomos-desktop-kit/src/journal\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
+    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|login|pools|update|feeds|ingress|network-manager|node|wake|clocks-alarms|location|power|scand|console-host|search-feed|portal|forecasts|settingsd)/|^crates/atomos-desktop-kit/src/journal\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
     # The compositor is a program inside an image too, which the unit that
     # runs it reads; its journal lines are written in one file, as the kit's.
     exempt="$exempt|^crates/atomos-compositor/src/journal\\.rs\$"

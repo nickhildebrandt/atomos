@@ -12,5 +12,8 @@ pub mod wayland;
 /// The protocol `xdg_shell`.
 pub mod xdg_shell;
 
+/// The protocol `ext_idle_notify_v1`.
+pub mod ext_idle_notify;
+
 /// The protocol `atomos_shell_v1`.
 pub mod atomos_shell;
