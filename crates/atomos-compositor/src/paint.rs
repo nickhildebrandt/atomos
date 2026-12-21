@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! One frame of the desktop drawn: the background, then every window's
-//! surfaces bottom to top, the popups, and the pointer's image last --
-//! what Mutter's stage paint does, with its cursor drawn by the GPU, before its
-//! effects, shadows and damage tracking, which come with the shell
-//! (`docs/desktop/ports/compositor.md`).
+//! surfaces bottom to top, the popups, the overview's colours and the place
+//! a dragged window would go, and the pointer's image last -- what Mutter's
+//! stage paint does, with its cursor drawn by the GPU, before its effects,
+//! shadows and damage tracking (`docs/desktop/ports/compositor.md`).
 
 use atomos_graphics::{Colour, Frame, Rect, Size};
 use atomos_wayland::geometry::{Logical, Rectangle};
 
-use crate::desktop::Desktop;
+use crate::desktop::{Desktop, Drawn};
 
 /// What shows where no window is, until the shell draws a background:
 /// `#241f31`, the darkest colour of GNOME's default background.
@@ -24,14 +24,19 @@ pub const BACKGROUND: Colour = Colour {
 pub fn paint(desktop: &Desktop, frame: &mut Frame<'_>, size: Size) {
     let whole = [Rect::of(size)];
     frame.clear(BACKGROUND, &whole);
-    for (texture, place, shown) in desktop.visible() {
-        frame.draw(
-            texture,
-            Rect::of(texture.size()),
-            rect(place),
-            1.0,
-            &[rect(shown)],
-        );
+    for drawn in desktop.visible() {
+        match drawn {
+            Drawn::Texture {
+                texture,
+                source,
+                place,
+                shown,
+            } => frame.draw(texture, source, rect(place), 1.0, &[rect(shown)]),
+            Drawn::Fill {
+                rect: place,
+                colour,
+            } => frame.fill(rect(place), colour, &whole),
+        }
     }
     if let Some((texture, place)) = desktop.cursor() {
         frame.draw(texture, Rect::of(texture.size()), rect(place), 1.0, &whole);

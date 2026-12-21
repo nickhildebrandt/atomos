@@ -86,6 +86,8 @@ pub(crate) struct Told {
     pub(crate) activated: Vec<(u32, bool)>,
     /// The last popup configure: where and how large.
     pub(crate) placed: Option<(i32, i32, i32, i32)>,
+    /// How often a toplevel was asked to close.
+    pub(crate) closed: usize,
 }
 
 impl Told {
@@ -254,6 +256,20 @@ impl<S: Screen> World<S> {
                     .min(Duration::from_millis(2))
                 });
             thread::sleep(wait);
+        }
+    }
+
+    /// Pumps until `done` holds of the session, as [`World::until`] does
+    /// of what the client was told.
+    pub(crate) fn until_session(&mut self, done: impl Fn(&Session<S>) -> bool, what: &str) {
+        let start = Instant::now();
+        loop {
+            self.pump();
+            if done(&self.session) {
+                return;
+            }
+            assert!(start.elapsed() < PATIENCE, "waited in vain for {what}");
+            thread::sleep(Duration::from_millis(2));
         }
     }
 
@@ -632,6 +648,7 @@ impl Dispatch<xdg_toplevel::XdgToplevel, ()> for Told {
             xdg_toplevel::Event::ConfigureBounds { width, height } => {
                 told.bounds = Some((width, height));
             }
+            xdg_toplevel::Event::Close => told.closed += 1,
             _ => {}
         }
     }

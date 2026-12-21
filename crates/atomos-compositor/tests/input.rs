@@ -26,9 +26,9 @@ use wayland_client::protocol::wl_compositor;
 use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_protocols::xdg::shell::client::{xdg_popup, xdg_positioner, xdg_surface, xdg_wm_base};
 use wayland_server::Resource as _;
-use wayland_server::backend::ObjectId;
 use wayland_server::protocol::wl_pointer::AxisSource;
 
+use common::desktop::active;
 use common::devices::{FakeDevices, Queued};
 use common::keyboard::{de, us};
 use common::logind::{
@@ -114,11 +114,6 @@ fn is_keyboard(line: &str) -> bool {
     ["keyboard ", "key ", "modifiers "]
         .iter()
         .any(|start| line.starts_with(start))
-}
-
-/// The protocol id of the window with the focus.
-fn active(world: &World) -> Option<u32> {
-    world.session.desktop().active().map(ObjectId::protocol_id)
 }
 
 /// Waits for a frame drawn after everything so far, by `surface`'s frame

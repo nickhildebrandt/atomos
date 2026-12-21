@@ -15,7 +15,15 @@
 //! popups and reaches no one. A window moves with the pointer while its
 //! client asks for it (`xdg_toplevel.move`) for a button still held, or
 //! while Super is held with the left button (Mutter's
-//! `mouse-button-modifier`).
+//! `mouse-button-modifier`). Dragged to the left or right edge of the work
+//! area it is tiled to that half when let go, and to the top it is
+//! maximised, the place it would take shown beneath it meanwhile (Mutter's
+//! `edge-tiling`, which gnome-shell turns on); a maximised or tiled window
+//! dragged further than the shake threshold floats again under the pointer
+//! (`meta-window-drag.c`). A window is resized from the edges its client
+//! asks for (`xdg_toplevel.resize`), the opposite edges standing still.
+//! While the overview shows, a press that reaches no shell surface is the
+//! overview's.
 
 use atomos_graphics::{Format, Renderer, Texture};
 use atomos_journal::Priority;
@@ -23,15 +31,23 @@ use atomos_wayland::compositor::{Role, parent, role, surface_tree, with_state};
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland::seat::{AxisFrame, CursorImage};
 use atomos_wayland::serial::Serial;
+use wayland_protocols::xdg::shell::server::xdg_toplevel;
 use wayland_server::Resource;
 use wayland_server::backend::{ClientId, ObjectId};
 use wayland_server::protocol::wl_surface::WlSurface;
 
-use super::{Desktop, Press};
+use super::window::{Mode, Side, Snap};
+use super::{Desktop, Placed, Press};
 use crate::cursor;
 
 /// The kernel's number of the left button (`BTN_LEFT`).
 pub(super) const BUTTON_LEFT: u32 = 0x110;
+
+/// How far a maximised or tiled window is dragged before it floats again,
+/// and how near an edge of the work area a dragged window is tiled to it:
+/// GNOME's drag threshold, 8 pixels, six times
+/// (`DRAG_THRESHOLD_TO_SHAKE_THRESHOLD_FACTOR`).
+pub(super) const SHAKE_THRESHOLD: f64 = 48.0;
 
 /// What the pointer shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -56,6 +72,81 @@ struct Moving {
     location: Point<Logical>,
 }
 
+impl Resizing {
+    /// Where the window goes at `size`: the edges opposite those dragged
+    /// where they were when the resize started.
+    fn anchored(&self, size: Size<Logical>) -> Point<Logical> {
+        let start = self.start;
+        let x = if self.edges.across == Some(Side::Left) {
+            start
+                .location
+                .x
+                .saturating_add(start.size.width)
+                .saturating_sub(size.width)
+        } else {
+            start.location.x
+        };
+        let y = if self.edges.down == Some(End::Top) {
+            start
+                .location
+                .y
+                .saturating_add(start.size.height)
+                .saturating_sub(size.height)
+        } else {
+            start.location.y
+        };
+        Point::new(x, y)
+    }
+}
+
+/// The edges a resize moves: on each axis one, or neither.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Edges {
+    /// The left or the right edge.
+    across: Option<Side>,
+    /// The top or the bottom edge.
+    down: Option<End>,
+}
+
+/// The top or the bottom edge of a window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum End {
+    /// Its top edge.
+    Top,
+    /// Its bottom edge.
+    Bottom,
+}
+
+/// The edges `edge` names; none for `none`, and for any edge a later
+/// version of the protocol may name, which this one does not resize from.
+fn edges_of(edge: xdg_toplevel::ResizeEdge) -> Option<Edges> {
+    use xdg_toplevel::ResizeEdge;
+    let (across, down) = match edge {
+        ResizeEdge::Top => (None, Some(End::Top)),
+        ResizeEdge::Bottom => (None, Some(End::Bottom)),
+        ResizeEdge::Left => (Some(Side::Left), None),
+        ResizeEdge::TopLeft => (Some(Side::Left), Some(End::Top)),
+        ResizeEdge::BottomLeft => (Some(Side::Left), Some(End::Bottom)),
+        ResizeEdge::Right => (Some(Side::Right), None),
+        ResizeEdge::TopRight => (Some(Side::Right), Some(End::Top)),
+        ResizeEdge::BottomRight => (Some(Side::Right), Some(End::Bottom)),
+        _ => return None,
+    };
+    Some(Edges { across, down })
+}
+
+/// A window resized by the pointer: from which edges, where the pointer
+/// was when it started, the window's rectangle then, and the size last
+/// asked of its client.
+#[derive(Debug, Clone, PartialEq)]
+struct Resizing {
+    window: ObjectId,
+    edges: Edges,
+    pointer: (f64, f64),
+    start: Rectangle<Logical>,
+    asked: Size<Logical>,
+}
+
 /// The pointer's state.
 #[derive(Debug)]
 pub(super) struct Pointer {
@@ -70,6 +161,7 @@ pub(super) struct Pointer {
     /// The surface with the focus, and where on it the pointer is.
     focus: Option<(WlSurface, f64, f64)>,
     moving: Option<Moving>,
+    resizing: Option<Resizing>,
     shown: Shown,
     image: Option<cursor::Image>,
     texture: Option<Texture>,
@@ -92,6 +184,7 @@ impl Pointer {
             implicit: None,
             focus: None,
             moving: None,
+            resizing: None,
             shown: Shown::Theme,
             image,
             texture: None,
@@ -218,25 +311,279 @@ impl Desktop {
         if self.pointer.shown != Shown::Hidden {
             self.damaged = true;
         }
-        if let Some(moving) = self.pointer.moving.clone() {
-            if let Some(index) = self.index_of(&moving.window) {
-                #[expect(
-                    clippy::cast_possible_truncation,
-                    reason = "a distance on the output, rounded, is a whole pixel within i32"
-                )]
-                let (dx, dy) = (
-                    (x - moving.pointer.0).round() as i32,
-                    (y - moving.pointer.1).round() as i32,
-                );
-                self.windows[index].location = Some(Point::new(
-                    moving.location.x.saturating_add(dx),
-                    moving.location.y.saturating_add(dy),
-                ));
-                self.damaged = true;
-            }
+        // A grab ends with its window: one held names a window shown.
+        if let Some(moving) = self.pointer.moving.clone()
+            && let Some(index) = self.index_of(&moving.window)
+        {
+            self.drag(index, moving, x, y);
+            return;
+        }
+        if let Some(resizing) = self.pointer.resizing.clone()
+            && let Some(index) = self.index_of(&resizing.window)
+        {
+            self.resize_to(index, &resizing, x, y);
             return;
         }
         self.repick(time);
+    }
+
+    /// The window being moved, by its surface.
+    pub(super) fn moving_window(&self) -> Option<ObjectId> {
+        self.pointer
+            .moving
+            .as_ref()
+            .map(|moving| moving.window.clone())
+    }
+
+    /// The pointer at `x`, `y` drags the window at `index`, which it
+    /// moves as `moving` says: a maximised or tiled window shaken loose
+    /// floats again under the pointer, keeping the pointer at the same
+    /// share of its width; the window follows; and where it would go if
+    /// let go at an edge is shown.
+    fn drag(&mut self, index: usize, moving: Moving, x: f64, y: f64) {
+        let (dx, dy) = (x - moving.pointer.0, y - moving.pointer.1);
+        let window = &self.windows[index];
+        let shaken = match window.mode {
+            Mode::Maximised => dy.abs() >= SHAKE_THRESHOLD,
+            Mode::Tiled(_) => dx.abs().max(dy.abs()) >= SHAKE_THRESHOLD,
+            Mode::Floating => false,
+        };
+        if window.fullscreen {
+            return;
+        }
+        if shaken {
+            let width = f64::from(
+                self.geometry(window.toplevel.wl_surface())
+                    .size
+                    .width
+                    .max(1),
+            );
+            let share = (moving.pointer.0 - f64::from(moving.location.x)) / width;
+            let floating = window
+                .floating
+                .map_or(width, |floating| f64::from(floating.size.width));
+            let _laid_out = self.set_mode(&moving.window, Mode::Floating);
+            // The floating window, under the pointer at the same share of
+            // its width, its top where it was.
+            let left = whole(x - floating * share);
+            let location = Point::new(left, moving.location.y);
+            // Laying a window out never moves it in the stack.
+            self.put(index, location);
+            self.pointer.moving = Some(Moving {
+                window: moving.window,
+                pointer: (x, y),
+                location,
+            });
+            self.damaged = true;
+            return;
+        }
+        if window.mode != Mode::Floating {
+            // Held in its layout until it is shaken loose.
+            return;
+        }
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a distance on the output, rounded, is a whole pixel within i32"
+        )]
+        let (dx, dy) = (dx.round() as i32, dy.round() as i32);
+        let location = Point::new(
+            moving.location.x.saturating_add(dx),
+            moving.location.y.saturating_add(dy),
+        );
+        self.put(index, location);
+        let snap = self.snap_at(index, x, y);
+        if self.management.snap != snap {
+            self.management.snap = snap;
+        }
+        self.damaged = true;
+    }
+
+    /// The window at `index` put at `location`: a window shaken loose
+    /// takes the place it is dragged to, not the one it was given, once its
+    /// client answers.
+    fn put(&mut self, index: usize, location: Point<Logical>) {
+        let window = &mut self.windows[index];
+        window.location = Some(location);
+        if let Some((_, at)) = &mut window.pending {
+            *at = location;
+        }
+    }
+
+    /// Where the window at `index` would go if let go with the pointer at
+    /// `x`, `y`: tiled to a side within the shake threshold of the work
+    /// area's left or right edge, maximised above the work area's top
+    /// (`update_move_maybe_tile`).
+    fn snap_at(&self, index: usize, x: f64, y: f64) -> Option<Snap> {
+        let work = self.work_area();
+        let output = self.output_rect();
+        let left = f64::from(work.location.x);
+        let right = f64::from(work.location.x.saturating_add(work.size.width));
+        if self.can_tile(index) && x < left + SHAKE_THRESHOLD {
+            Some(Snap::Tile(Side::Left))
+        } else if self.can_tile(index) && x >= right - SHAKE_THRESHOLD {
+            Some(Snap::Tile(Side::Right))
+        } else if self.can_maximise(index)
+            && y >= f64::from(output.location.y)
+            && y <= f64::from(work.location.y)
+        {
+            Some(Snap::Maximise)
+        } else {
+            None
+        }
+    }
+
+    /// The client of the window of `toplevel` asks for it to be resized
+    /// from `edges`, for its press of `serial`: granted as a move is, for a
+    /// floating window.
+    pub(super) fn start_resize(
+        &mut self,
+        toplevel: &WlSurface,
+        serial: Serial,
+        edges: xdg_toplevel::ResizeEdge,
+    ) {
+        if !self.grants(toplevel, serial) {
+            return;
+        }
+        let Some(edges) = edges_of(edges) else {
+            return;
+        };
+        // A client's press is on a window shown; the window may have been
+        // hidden since.
+        let Some((window, at)) = self
+            .index_of(&toplevel.id())
+            .map(|index| &self.windows[index])
+            .and_then(|window| Some((window, window.location?)))
+        else {
+            return;
+        };
+        if window.mode != Mode::Floating || window.fullscreen {
+            return;
+        }
+        let size = self.geometry(toplevel).size;
+        self.pointer.resizing = Some(Resizing {
+            window: toplevel.id(),
+            edges,
+            pointer: (self.pointer.x, self.pointer.y),
+            start: Rectangle::new(at, size),
+            asked: size,
+        });
+        self.pointer.implicit = None;
+        self.pointer.focus = None;
+        self.seat.set_pointer_focus(None, 0);
+    }
+
+    /// The pointer at `x`, `y` resizes the window at `index`, as
+    /// `resizing` says: the size its edges reach, held to its smallest and
+    /// largest, asked of its client, told it is being resized.
+    fn resize_to(&mut self, index: usize, resizing: &Resizing, x: f64, y: f64) {
+        let (dx, dy) = (whole(x - resizing.pointer.0), whole(y - resizing.pointer.1));
+        let start = resizing.start.size;
+        let width = match resizing.edges.across {
+            Some(Side::Left) => start.width.saturating_sub(dx),
+            Some(Side::Right) => start.width.saturating_add(dx),
+            None => start.width,
+        };
+        let height = match resizing.edges.down {
+            Some(End::Top) => start.height.saturating_sub(dy),
+            Some(End::Bottom) => start.height.saturating_add(dy),
+            None => start.height,
+        };
+        let (smallest, largest) = with_state(self.windows[index].toplevel.wl_surface(), |state| {
+            (state.min_size, state.max_size)
+        })
+        .unwrap_or_default();
+        let hold = |value: i32, smallest: i32, largest: i32| {
+            let value = value.max(smallest.max(1));
+            if largest > 0 {
+                value.min(largest)
+            } else {
+                value
+            }
+        };
+        let size = Size::new(
+            hold(width, smallest.width, largest.width),
+            hold(height, smallest.height, largest.height),
+        );
+        if size == resizing.asked {
+            return;
+        }
+        self.pointer.resizing = Some(Resizing {
+            asked: size,
+            ..resizing.clone()
+        });
+        let toplevel = self.windows[index].toplevel.clone();
+        toplevel.with_pending(|pending| {
+            pending.size = Some(size);
+            if !pending.states.contains(&xdg_toplevel::State::Resizing) {
+                pending.states.push(xdg_toplevel::State::Resizing);
+            }
+        });
+        let _serial = toplevel.send_configure();
+    }
+
+    /// The window at `index` committed while it may be resized: the edges
+    /// opposite those dragged stand still.
+    pub(super) fn resized(&mut self, index: usize) {
+        let Some(resizing) = &self.pointer.resizing else {
+            return;
+        };
+        let window = &self.windows[index];
+        if window.toplevel.wl_surface().id() != resizing.window {
+            return;
+        }
+        let at = resizing.anchored(self.geometry(window.toplevel.wl_surface()).size);
+        if window.location != Some(at) {
+            self.windows[index].location = Some(at);
+            self.damaged = true;
+        }
+    }
+
+    /// A move or resize of the window of `window`, which stopped being
+    /// shown, ends; the window is told nothing more.
+    pub(super) fn end_grabs_of(&mut self, window: &ObjectId) {
+        if self
+            .pointer
+            .moving
+            .as_ref()
+            .is_some_and(|moving| &moving.window == window)
+        {
+            self.pointer.moving = None;
+            self.management.snap = None;
+        }
+        if self
+            .pointer
+            .resizing
+            .as_ref()
+            .is_some_and(|resizing| &resizing.window == window)
+        {
+            self.pointer.resizing = None;
+        }
+    }
+
+    /// A resize ends: its window is told it is no longer being resized.
+    /// The size last asked of it may come after: it takes the place that
+    /// keeps the edges opposite those dragged standing, once its client
+    /// answers.
+    fn end_resize(&mut self) {
+        let Some((index, resizing)) = self
+            .pointer
+            .resizing
+            .take()
+            .and_then(|resizing| Some((self.index_of(&resizing.window)?, resizing)))
+        else {
+            return;
+        };
+        let toplevel = self.windows[index].toplevel.clone();
+        let mut sent = None;
+        toplevel.with_pending(|pending| {
+            pending
+                .states
+                .retain(|state| *state != xdg_toplevel::State::Resizing);
+            sent = Some(pending.clone());
+        });
+        let _serial = toplevel.send_configure();
+        self.windows[index].pending =
+            sent.map(|configure| (configure, resizing.anchored(resizing.asked)));
     }
 
     /// Gives the pointer's focus to the surface under it, as it is now:
@@ -244,7 +591,7 @@ impl Desktop {
     /// pointer that stood still.
     pub fn repick(&mut self, time: u32) {
         self.pointer.stale = false;
-        if self.pointer.moving.is_some() {
+        if self.pointer.moving.is_some() || self.pointer.resizing.is_some() {
             return;
         }
         let target = self.target();
@@ -325,7 +672,7 @@ impl Desktop {
     /// A frame of scrolling at `time`, told to the surface under the
     /// pointer.
     pub fn scroll(&self, time: u32, axes: &AxisFrame) {
-        if self.pointer.moving.is_none() {
+        if self.pointer.moving.is_none() && self.pointer.resizing.is_none() {
             self.seat.pointer_axis(time, axes);
         }
     }
@@ -335,16 +682,24 @@ impl Desktop {
     /// last button's press its client was told of, and a button is still
     /// held.
     pub(super) fn start_move(&mut self, toplevel: &WlSurface, serial: Serial) {
-        let granted = self.pressed.as_ref().is_some_and(|press| {
+        if self.grants(toplevel, serial) {
+            self.follow(&toplevel.id());
+        }
+    }
+
+    /// Whether the client of `toplevel` may move or resize it for its press
+    /// of `serial`: the last button's press its client was told of, a
+    /// button still held, and no move or resize going on.
+    fn grants(&self, toplevel: &WlSurface, serial: Serial) -> bool {
+        self.pressed.as_ref().is_some_and(|press| {
             press.button
                 && press.serial == serial
                 && toplevel
                     .client()
                     .is_some_and(|its| its.id() == press.client)
-        }) && !self.pointer.buttons.is_empty();
-        if granted {
-            self.follow(&toplevel.id());
-        }
+        }) && !self.pointer.buttons.is_empty()
+            && self.pointer.moving.is_none()
+            && self.pointer.resizing.is_none()
     }
 
     /// The window of the surface `window` follows the pointer from now
@@ -353,6 +708,7 @@ impl Desktop {
     fn follow(&mut self, window: &ObjectId) {
         let Some(location) = self
             .index_of(window)
+            .filter(|index| self.windows[*index].part.is_none())
             .and_then(|index| self.windows[index].location)
         else {
             return;
@@ -382,11 +738,20 @@ impl Desktop {
             self.dismiss_popups();
             return true;
         }
+        if picked.is_none() && self.management.overview.shown {
+            // Nothing of the shell's under it: the overview's own.
+            self.overview_press(self.pointer.x, self.pointer.y);
+            return true;
+        }
         let window = picked
             .as_ref()
             .map(|(surface, ..)| root_of(surface))
             .filter(|root| role(root) == Some(Role::XdgToplevel))
-            .map(|root| root.id());
+            .map(|root| root.id())
+            .filter(|id| {
+                self.index_of(id)
+                    .is_some_and(|index| self.windows[index].part.is_none())
+            });
         if let Some(window) = &window {
             self.activate(window);
             if logo && button == BUTTON_LEFT {
@@ -407,7 +772,19 @@ impl Desktop {
     fn released_all(&mut self, time: u32) {
         if self.pointer.buttons.is_empty() {
             self.pointer.implicit = None;
-            self.pointer.moving = None;
+            if let Some(moving) = self.pointer.moving.take()
+                && let Some(snap) = self.management.snap.take()
+            {
+                self.damaged = true;
+                let _laid_out = self.set_mode(
+                    &moving.window,
+                    match snap {
+                        Snap::Maximise => Mode::Maximised,
+                        Snap::Tile(side) => Mode::Tiled(side),
+                    },
+                );
+            }
+            self.end_resize();
             self.repick(time);
         }
     }
@@ -419,6 +796,10 @@ impl Desktop {
         self.pointer.swallowed.clear();
         self.pointer.implicit = None;
         self.pointer.moving = None;
+        self.end_resize();
+        if self.management.snap.take().is_some() {
+            self.damaged = true;
+        }
     }
 
     /// What the pointer's focus should be: the surface under it, held by
@@ -475,6 +856,15 @@ impl Desktop {
         self.placed()
             .into_iter()
             .rev()
+            .filter_map(|placed| match placed {
+                Placed::Surface {
+                    root,
+                    at,
+                    clip,
+                    into: None,
+                } => Some((root, at, clip)),
+                Placed::Surface { .. } | Placed::Fill { .. } => None,
+            })
             .find_map(|(root, at, clip)| {
                 let held = clip.is_none_or(|clip| {
                     (f64::from(clip.location.x)
@@ -512,7 +902,16 @@ impl Desktop {
 
     /// Where `surface`, shown, has its top left corner on the output.
     fn origin_of(&self, surface: &WlSurface) -> Option<Point<Logical>> {
-        self.placed().into_iter().find_map(|(root, at, _)| {
+        self.placed().into_iter().find_map(|placed| {
+            let Placed::Surface {
+                root,
+                at,
+                into: None,
+                ..
+            } = placed
+            else {
+                return None;
+            };
             let origin = self.surface_origin(&root, at);
             surface_tree(&root)
                 .into_iter()
@@ -606,9 +1005,37 @@ pub(super) fn root_of(surface: &WlSurface) -> WlSurface {
 mod tests {
     use atomos_graphics::{Display, Renderer};
     use atomos_journal::Priority;
+    use wayland_protocols::xdg::shell::server::xdg_toplevel::ResizeEdge;
 
-    use super::Pointer;
+    use super::{Edges, End, Pointer, edges_of};
     use crate::cursor::Image;
+    use crate::desktop::Side;
+
+    #[test]
+    fn each_resize_edge_names_its_sides_and_none_names_nothing() {
+        let edges = |across, down| Some(Edges { across, down });
+        assert_eq!(edges_of(ResizeEdge::None), None);
+        assert_eq!(edges_of(ResizeEdge::Top), edges(None, Some(End::Top)));
+        assert_eq!(edges_of(ResizeEdge::Bottom), edges(None, Some(End::Bottom)));
+        assert_eq!(edges_of(ResizeEdge::Left), edges(Some(Side::Left), None));
+        assert_eq!(
+            edges_of(ResizeEdge::TopLeft),
+            edges(Some(Side::Left), Some(End::Top))
+        );
+        assert_eq!(
+            edges_of(ResizeEdge::BottomLeft),
+            edges(Some(Side::Left), Some(End::Bottom))
+        );
+        assert_eq!(edges_of(ResizeEdge::Right), edges(Some(Side::Right), None));
+        assert_eq!(
+            edges_of(ResizeEdge::TopRight),
+            edges(Some(Side::Right), Some(End::Top))
+        );
+        assert_eq!(
+            edges_of(ResizeEdge::BottomRight),
+            edges(Some(Side::Right), Some(End::Bottom))
+        );
+    }
 
     #[test]
     fn an_image_the_renderer_refuses_is_said_once_and_never_drawn() {

@@ -1,0 +1,1393 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Window management in a headless session, driven by test clients as an
+//! application and a person drive it: where windows are placed, maximising,
+//! tiling and full screen asked by the client, by GNOME's keys and by a drag
+//! to an edge, resizing from an edge, minimising and closing, GNOME's
+//! dynamic workspaces, the activities overview, and what the shell's
+//! components are told -- each read back as the client is configured, as the
+//! desktop holds it, and as the screen shows it, against golden pictures.
+
+mod common;
+
+use std::path::PathBuf;
+
+use atomos_compositor::desktop::{
+    MINIMUM_WORKSPACES, Mode, OutOfRange, ShellChange, Side, Snap, WindowNumber,
+};
+use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
+use gtk::{gdk, glib, prelude::*};
+use proptest::prelude::*;
+use wayland_client::protocol::wl_seat::WlSeat;
+use wayland_protocols::xdg::shell::client::xdg_toplevel::ResizeEdge;
+
+use common::desktop::{active, held};
+use common::world::{HEIGHT, WIDTH, Window, World};
+
+/// The kernel's key numbers the tests press.
+const KEY_ESC: u32 = 1;
+const KEY_H: u32 = 35;
+const KEY_LEFTSHIFT: u32 = 42;
+const KEY_LEFTALT: u32 = 56;
+const KEY_F4: u32 = 62;
+const KEY_F10: u32 = 68;
+const KEY_TAB: u32 = 15;
+const KEY_HOME: u32 = 102;
+const KEY_END: u32 = 107;
+const KEY_UP: u32 = 103;
+const KEY_PAGEUP: u32 = 104;
+const KEY_LEFT: u32 = 105;
+const KEY_RIGHT: u32 = 106;
+const KEY_DOWN: u32 = 108;
+const KEY_PAGEDOWN: u32 = 109;
+const KEY_LEFTMETA: u32 = 125;
+const BTN_LEFT: u32 = 0x110;
+
+/// `xdg_toplevel.state`'s values.
+const MAXIMIZED: u32 = 1;
+const FULLSCREEN: u32 = 2;
+const RESIZING: u32 = 3;
+const TILED_LEFT: u32 = 5;
+const TILED_RIGHT: u32 = 6;
+const TILED_TOP: u32 = 7;
+const TILED_BOTTOM: u32 = 8;
+
+/// The windows' colours, ARGB, and as the screen reads them back, RGBA.
+const RED: u32 = 0xffff_0000;
+const GREEN: u32 = 0xff00_ff00;
+const BLUE: u32 = 0xff00_00ff;
+const RED_READ: [u8; 4] = [0xff, 0, 0, 0xff];
+const GREEN_READ: [u8; 4] = [0, 0xff, 0, 0xff];
+
+/// The background as the screen holds it, RGBA: `#241f31`.
+const BACKGROUND_READ: [u8; 4] = [0x24, 0x1f, 0x31, 0xff];
+
+/// A world with its seat bound, so that keys and the pointer reach it.
+fn with_seat() -> (World, WlSeat) {
+    let mut world = World::new(60_000);
+    let (seat, _keyboard, _pointer) = world.seat();
+    world.told.take_heard();
+    (world, seat)
+}
+
+/// The states of the last toplevel configure.
+fn states(world: &World) -> Vec<u32> {
+    let (_, _, states) = world.told.toplevel.last().expect("a configure");
+    states
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|state| u32::from_ne_bytes(*state))
+        .filter(|state| *state != 4)
+        .collect()
+}
+
+/// The size of the last toplevel configure.
+fn size(world: &World) -> (i32, i32) {
+    let (width, height, _) = world.told.toplevel.last().expect("a configure");
+    (*width, *height)
+}
+
+/// The client answers the last configure of `window`: acknowledges it and
+/// draws a buffer of the size it asks, every pixel `pixel`.
+fn answer(world: &mut World, window: &Window, pixel: u32) {
+    let serial = world.told.configure.take().expect("a configure to answer");
+    window.xdg_surface.ack_configure(serial);
+    let (width, height) = size(world);
+    world.show(&window.surface, width, height, pixel);
+}
+
+/// Waits for a configure after those counted by `before`.
+fn configured(world: &mut World, before: usize) {
+    world.until(|told| told.toplevel.len() > before, "a configure");
+}
+
+/// Where the desktop has the window of `window`.
+fn placed_at(world: &World, window: &Window) -> Option<Point<Logical>> {
+    use wayland_client::Proxy as _;
+    let id = window.surface.id().protocol_id();
+    world
+        .session
+        .desktop()
+        .windows()
+        .iter()
+        .find(|held| {
+            use wayland_server::Resource as _;
+            held.toplevel.wl_surface().id().protocol_id() == id
+        })
+        .and_then(|held| held.location)
+}
+
+/// Presses `keys` in order, then lets them go in the reverse order.
+fn chord(world: &mut World, keys: &[u32]) {
+    for key in keys {
+        world.key(*key, true);
+    }
+    for key in keys.iter().rev() {
+        world.key(*key, false);
+    }
+}
+
+/// Waits until the overview is wholly open, or wholly left.
+fn overview_settled(world: &mut World, open: bool) {
+    world.until_session(
+        |session| {
+            let progress = session.desktop().overview_progress();
+            if open {
+                progress >= 1.0
+            } else {
+                progress <= 0.0
+            }
+        },
+        "the overview's passage",
+    );
+    settled(world);
+}
+
+/// Waits until a frame shows every change made so far.
+fn settled(world: &mut World) {
+    world.until_session(|session| !session.desktop().is_damaged(), "the frame drawn");
+}
+
+/// Holds the screen to the golden picture `name` of this target.
+fn golden(world: &mut World, name: &str) {
+    settled(world);
+    let pixels = world.session.screen().read().expect("the screen read back");
+    let texture = gdk::MemoryTexture::new(
+        i32::try_from(WIDTH).expect("a width"),
+        i32::try_from(HEIGHT).expect("a height"),
+        gdk::MemoryFormat::R8g8b8a8,
+        &glib::Bytes::from_owned(pixels),
+        usize::try_from(WIDTH * 4).expect("a stride"),
+    );
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/golden/windows")
+        .join(format!("{name}.png"));
+    atomos_desktop_testkit::picture::compare(texture.upcast_ref(), &path)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+}
+
+#[test]
+fn a_new_window_is_centred_and_the_next_cascaded_past_it() {
+    let mut world = World::new(60_000);
+    let first = world.shown(100, 80, RED);
+    assert_eq!(placed_at(&world, &first), Some(Point::new(110, 80)));
+    let second = world.shown(100, 80, GREEN);
+    assert_eq!(placed_at(&world, &second), Some(Point::new(160, 130)));
+    // The third is held to the output: its cascade place runs off it.
+    let third = world.shown(100, 80, BLUE);
+    assert_eq!(placed_at(&world, &third), Some(Point::new(160, 80)));
+    golden(&mut world, "cascade");
+}
+
+#[test]
+fn a_window_with_a_parent_is_centred_over_it_a_third_down() {
+    let mut world = World::new(60_000);
+    let parent = world.shown(200, 150, RED);
+    assert_eq!(placed_at(&world, &parent), Some(Point::new(60, 45)));
+    let child = world.window();
+    child.toplevel.set_parent(Some(&parent.toplevel));
+    world.show(&child.surface, 100, 60, GREEN);
+    assert_eq!(placed_at(&world, &child), Some(Point::new(110, 75)));
+}
+
+#[test]
+fn a_window_that_covers_most_of_the_output_is_maximised_as_it_shows() {
+    let mut world = World::new(60_000);
+    let before = world.told.toplevel.len();
+    let window = world.shown(300, 220, RED);
+    configured(&mut world, before + 1);
+    assert_eq!(size(&world), (320, 240));
+    assert_eq!(states(&world), [MAXIMIZED]);
+    answer(&mut world, &window, RED);
+    assert_eq!(placed_at(&world, &window), Some(Point::new(0, 0)));
+    // Floating again, it is given four fifths of the output at the most.
+    let before = world.told.toplevel.len();
+    window.toplevel.unset_maximized();
+    configured(&mut world, before);
+    assert_eq!(size(&world), (286, 209));
+    assert_eq!(states(&world), []);
+}
+
+#[test]
+fn a_client_maximises_and_floats_its_window_again() {
+    let mut world = World::new(60_000);
+    let window = world.shown(100, 80, RED);
+    let before = world.told.toplevel.len();
+    window.toplevel.set_maximized();
+    configured(&mut world, before);
+    assert_eq!(size(&world), (320, 240));
+    assert_eq!(states(&world), [MAXIMIZED]);
+    // Not moved before its client answers.
+    assert_eq!(placed_at(&world, &window), Some(Point::new(110, 80)));
+    answer(&mut world, &window, RED);
+    assert_eq!(placed_at(&world, &window), Some(Point::new(0, 0)));
+    assert_eq!(held(&world, &window).mode, Mode::Maximised);
+    assert_eq!(world.pixel(5, 5), RED_READ);
+    let before = world.told.toplevel.len();
+    window.toplevel.unset_maximized();
+    configured(&mut world, before);
+    assert_eq!(size(&world), (100, 80));
+    answer(&mut world, &window, RED);
+    assert_eq!(placed_at(&world, &window), Some(Point::new(110, 80)));
+    assert_eq!(world.pixel(5, 5), BACKGROUND_READ);
+}
+
+#[test]
+fn a_client_makes_its_window_full_screen_and_leaves_it() {
+    let mut world = World::new(60_000);
+    let window = world.shown(100, 80, RED);
+    let before = world.told.toplevel.len();
+    window.toplevel.set_fullscreen(None);
+    configured(&mut world, before);
+    assert_eq!(size(&world), (320, 240));
+    assert_eq!(states(&world), [FULLSCREEN]);
+    answer(&mut world, &window, RED);
+    assert_eq!(placed_at(&world, &window), Some(Point::new(0, 0)));
+    assert!(held(&world, &window).fullscreen);
+    let before = world.told.toplevel.len();
+    window.toplevel.unset_fullscreen();
+    configured(&mut world, before);
+    assert_eq!(size(&world), (100, 80));
+    answer(&mut world, &window, RED);
+    assert_eq!(placed_at(&world, &window), Some(Point::new(110, 80)));
+}
+
+#[test]
+fn super_and_the_arrows_tile_maximise_and_float_the_focused_window() {
+    let (mut world, _seat) = with_seat();
+    let left = world.shown(100, 80, RED);
+    let right = world.shown(100, 80, GREEN);
+    let before = world.told.toplevel.len();
+    chord(&mut world, &[KEY_LEFTMETA, KEY_RIGHT]);
+    configured(&mut world, before);
+    assert_eq!(size(&world), (160, 240));
+    assert_eq!(states(&world), [TILED_RIGHT, TILED_TOP, TILED_BOTTOM]);
+    answer(&mut world, &right, GREEN);
+    assert_eq!(placed_at(&world, &right), Some(Point::new(160, 0)));
+    // The Super key let go after another key opens no overview.
+    assert!(!world.session.desktop().is_overview_shown());
+    // Alt+Escape focuses the window used before, the first; no pointer is
+    // used, so none is drawn in the picture.
+    chord(&mut world, &[KEY_LEFTALT, KEY_ESC]);
+    let before = world.told.toplevel.len();
+    chord(&mut world, &[KEY_LEFTMETA, KEY_LEFT]);
+    world.until(
+        |told| told.toplevel.len() > before && told.configure.is_some(),
+        "the tiling configure",
+    );
+    assert_eq!(size(&world), (160, 240));
+    assert_eq!(states(&world), [TILED_LEFT, TILED_TOP, TILED_BOTTOM]);
+    answer(&mut world, &left, RED);
+    assert_eq!(placed_at(&world, &left), Some(Point::new(0, 0)));
+    golden(&mut world, "halves");
+    // Super+Left again floats it; Super+Up maximises, Super+Down floats.
+    let before = world.told.toplevel.len();
+    chord(&mut world, &[KEY_LEFTMETA, KEY_LEFT]);
+    configured(&mut world, before);
+    assert_eq!(size(&world), (100, 80));
+    answer(&mut world, &left, RED);
+    let before = world.told.toplevel.len();
+    chord(&mut world, &[KEY_LEFTMETA, KEY_UP]);
+    configured(&mut world, before);
+    assert_eq!(states(&world), [MAXIMIZED]);
+    answer(&mut world, &left, RED);
+    let before = world.told.toplevel.len();
+    chord(&mut world, &[KEY_LEFTMETA, KEY_DOWN]);
+    configured(&mut world, before);
+    assert_eq!(states(&world), []);
+    assert_eq!(size(&world), (100, 80));
+}
+
+#[test]
+fn a_window_dragged_to_an_edge_is_tiled_and_dragged_away_floats_again() {
+    let (mut world, _seat) = with_seat();
+    let window = world.shown(100, 80, RED);
+    world.point(150.0, 100.0);
+    world.key(KEY_LEFTMETA, true);
+    world.button(BTN_LEFT, true);
+    world.point(2.0, 100.0);
+    assert_eq!(world.session.desktop().snap(), Some(Snap::Tile(Side::Left)));
+    // The place it would take is shown, the accent half seen through, over
+    // the background where the window is not.
+    settled(&mut world);
+    let shown = world.pixel(100, 220);
+    let expected = [0x2c, 0x51, 0x8a, 0xff];
+    assert!(
+        shown.iter().zip(expected).all(|(a, b)| a.abs_diff(b) <= 1),
+        "{shown:?}"
+    );
+    world.point(300.0, 100.0);
+    assert_eq!(
+        world.session.desktop().snap(),
+        Some(Snap::Tile(Side::Right))
+    );
+    world.point(150.0, 0.0);
+    assert_eq!(world.session.desktop().snap(), Some(Snap::Maximise));
+    world.point(2.0, 100.0);
+    let before = world.told.toplevel.len();
+    world.button(BTN_LEFT, false);
+    world.key(KEY_LEFTMETA, false);
+    configured(&mut world, before);
+    assert_eq!(world.session.desktop().snap(), None);
+    assert_eq!(size(&world), (160, 240));
+    assert_eq!(states(&world), [TILED_LEFT, TILED_TOP, TILED_BOTTOM]);
+    answer(&mut world, &window, RED);
+    assert_eq!(placed_at(&world, &window), Some(Point::new(0, 0)));
+    // Dragged down by less than the shake threshold it stays tiled; by more
+    // it floats again under the pointer, at the same share of its width.
+    world.point(50.0, 100.0);
+    world.key(KEY_LEFTMETA, true);
+    world.button(BTN_LEFT, true);
+    world.point(50.0, 140.0);
+    assert_eq!(placed_at(&world, &window), Some(Point::new(0, 0)));
+    let before = world.told.toplevel.len();
+    world.point(50.0, 170.0);
+    configured(&mut world, before);
+    assert_eq!(size(&world), (100, 80));
+    assert_eq!(held(&world, &window).mode, Mode::Floating);
+    assert_eq!(placed_at(&world, &window), Some(Point::new(18, 0)));
+    world.point(60.0, 180.0);
+    world.button(BTN_LEFT, false);
+    world.key(KEY_LEFTMETA, false);
+    answer(&mut world, &window, RED);
+    assert_eq!(placed_at(&world, &window), Some(Point::new(28, 10)));
+}
+
+#[test]
+fn a_window_is_resized_from_the_edge_its_client_asks_the_other_standing() {
+    let (mut world, seat) = with_seat();
+    let window = world.shown(100, 80, RED);
+    world.point(111.0, 100.0);
+    world.button(BTN_LEFT, true);
+    let serial = world.told.pressed.expect("the press told");
+    window.toplevel.resize(&seat, serial, ResizeEdge::TopLeft);
+    world.pump();
+    let before = world.told.toplevel.len();
+    world.point(91.0, 90.0);
+    configured(&mut world, before);
+    assert_eq!(size(&world), (120, 90));
+    assert_eq!(states(&world), [RESIZING]);
+    answer(&mut world, &window, RED);
+    // The right and bottom edges stand where they were.
+    assert_eq!(placed_at(&world, &window), Some(Point::new(90, 70)));
+    let before = world.told.toplevel.len();
+    world.button(BTN_LEFT, false);
+    configured(&mut world, before);
+    assert_eq!(states(&world), []);
+}
+
+#[test]
+fn super_h_minimises_alt_f4_closes_and_the_switcher_brings_a_minimised_window_back() {
+    let (mut world, _seat) = with_seat();
+    let first = world.shown(100, 80, RED);
+    let second = world.shown(100, 80, GREEN);
+    chord(&mut world, &[KEY_LEFTMETA, KEY_H]);
+    assert!(held(&world, &second).minimised);
+    settled(&mut world);
+    // The first, beneath it, shows where the second stood alone.
+    assert_eq!(world.pixel(250, 200), BACKGROUND_READ);
+    assert_eq!(world.pixel(120, 90), RED_READ);
+    let first_id = {
+        use wayland_client::Proxy as _;
+        first.surface.id().protocol_id()
+    };
+    let active = active(&world);
+    assert_eq!(active, Some(first_id));
+    chord(&mut world, &[KEY_LEFTALT, KEY_TAB]);
+    assert!(!held(&world, &second).minimised);
+    settled(&mut world);
+    assert_eq!(world.pixel(250, 200), GREEN_READ);
+    // A window minimised without the focus leaves the focus where it is.
+    let (first_server, second_server) = (server_id(&world, &first), server_id(&world, &second));
+    world.session.desktop_mut().minimise(&first_server);
+    assert!(held(&world, &first).minimised);
+    assert_eq!(world.session.desktop().active(), Some(&second_server));
+    let closed = world.told.closed;
+    chord(&mut world, &[KEY_LEFTALT, KEY_F4]);
+    world.until(|told| told.closed > closed, "the close");
+}
+
+#[test]
+fn workspaces_are_made_and_dropped_as_gnome_makes_them() {
+    let (mut world, _seat) = with_seat();
+    world.session.desktop_mut().record_shell_changes(true);
+    let first = world.shown(100, 80, RED);
+    let second = world.shown(100, 80, GREEN);
+    assert_eq!(
+        world.session.desktop().workspaces().count(),
+        MINIMUM_WORKSPACES
+    );
+    // Super+Shift+Page Down carries the focused window to the next
+    // workspace and shows it there; a new empty one is made after it.
+    chord(&mut world, &[KEY_LEFTMETA, KEY_LEFTSHIFT, KEY_PAGEDOWN]);
+    let workspaces = world.session.desktop().workspaces();
+    assert_eq!((workspaces.count(), workspaces.active()), (3, 1));
+    assert_eq!(held(&world, &second).workspace, 1);
+    settled(&mut world);
+    assert_eq!(world.pixel(250, 200), GREEN_READ);
+    assert_eq!(world.pixel(120, 90), BACKGROUND_READ);
+    // Super+Page Up shows the first: its window is drawn and focused.
+    chord(&mut world, &[KEY_LEFTMETA, KEY_PAGEUP]);
+    assert_eq!(world.session.desktop().workspaces().active(), 0);
+    settled(&mut world);
+    assert_eq!(world.pixel(120, 90), RED_READ);
+    assert_eq!(world.pixel(250, 200), BACKGROUND_READ);
+    let first_id = {
+        use wayland_client::Proxy as _;
+        first.surface.id().protocol_id()
+    };
+    assert_eq!(active(&world), Some(first_id));
+    // Super+End shows the last, the empty one, and no window has the focus;
+    // Super+Home the first again. Nothing is dropped: every workspace but
+    // the last holds a window.
+    chord(&mut world, &[KEY_LEFTMETA, KEY_END]);
+    let workspaces = world.session.desktop().workspaces();
+    assert_eq!((workspaces.count(), workspaces.active()), (3, 2));
+    assert_eq!(world.session.desktop().active(), None);
+    chord(&mut world, &[KEY_LEFTMETA, KEY_HOME]);
+    assert_eq!(world.session.desktop().workspaces().active(), 0);
+    // The window of the second workspace goes: the workspace, empty and not
+    // shown, is dropped.
+    second.toplevel.destroy();
+    second.xdg_surface.destroy();
+    second.surface.destroy();
+    world.until_session(
+        |session| session.desktop().windows().len() == 1,
+        "the window gone",
+    );
+    let workspaces = world.session.desktop().workspaces();
+    assert_eq!((workspaces.count(), workspaces.active()), (2, 0));
+    // Carried alone to the next workspace, the window leaves the first
+    // empty: it is dropped, and the window's workspace is the first again.
+    chord(&mut world, &[KEY_LEFTMETA, KEY_LEFTSHIFT, KEY_PAGEDOWN]);
+    let workspaces = world.session.desktop().workspaces();
+    assert_eq!((workspaces.count(), workspaces.active()), (2, 0));
+    assert_eq!(held(&world, &first).workspace, 0);
+    // The shell, taking the changes only now, is told where the
+    // workspaces ended, once.
+    let changes = world.session.desktop_mut().take_shell_changes();
+    let told: Vec<_> = changes
+        .iter()
+        .filter(|change| matches!(change, ShellChange::Workspaces { .. }))
+        .collect();
+    assert_eq!(
+        told,
+        [&ShellChange::Workspaces {
+            count: 2,
+            active: 0
+        }],
+        "{changes:?}"
+    );
+}
+
+#[test]
+fn the_super_key_alone_opens_the_overview_and_a_click_on_a_window_activates_it() {
+    let (mut world, _seat) = with_seat();
+    world.session.desktop_mut().record_shell_changes(true);
+    let first = world.shown(100, 80, RED);
+    let _second = world.shown(120, 90, GREEN);
+    world.session.desktop_mut().take_shell_changes();
+    chord(&mut world, &[KEY_LEFTMETA]);
+    assert!(world.session.desktop().is_overview_shown());
+    overview_settled(&mut world, true);
+    let changes = world.session.desktop_mut().take_shell_changes();
+    assert!(
+        changes.contains(&ShellChange::Overview(true)),
+        "{changes:?}"
+    );
+    let slots: Vec<(WindowNumber, Rectangle<Logical>)> = changes
+        .iter()
+        .filter_map(|change| match change {
+            ShellChange::Slot { window, rect } => Some((*window, *rect)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(slots.len(), 2, "{changes:?}");
+    golden(&mut world, "overview");
+    // A click on the first window's slot activates it and leaves.
+    let first_number = held(&world, &first).number;
+    let (_, slot) = slots
+        .iter()
+        .find(|(window, _)| *window == first_number)
+        .copied()
+        .expect("the first window's slot");
+    world.point(
+        f64::from(slot.location.x + slot.size.width / 2),
+        f64::from(slot.location.y + slot.size.height / 2),
+    );
+    world.button(BTN_LEFT, true);
+    world.button(BTN_LEFT, false);
+    assert!(!world.session.desktop().is_overview_shown());
+    let active = active(&world);
+    let first_id = {
+        use wayland_client::Proxy as _;
+        first.surface.id().protocol_id()
+    };
+    assert_eq!(active, Some(first_id));
+    overview_settled(&mut world, false);
+    // Opened again, a click where no window is leaves it; so does Escape.
+    chord(&mut world, &[KEY_LEFTMETA]);
+    overview_settled(&mut world, true);
+    world.point(1.0, 1.0);
+    world.button(BTN_LEFT, true);
+    world.button(BTN_LEFT, false);
+    assert!(!world.session.desktop().is_overview_shown());
+    chord(&mut world, &[KEY_LEFTMETA]);
+    assert!(world.session.desktop().is_overview_shown());
+    chord(&mut world, &[KEY_ESC]);
+    assert!(!world.session.desktop().is_overview_shown());
+}
+
+#[test]
+fn the_shell_is_told_the_windows_the_focus_and_the_workspaces_and_is_obeyed() {
+    let mut world = World::new(60_000);
+    world.session.desktop_mut().record_shell_changes(true);
+    let first = world.shown(100, 80, RED);
+    first.toplevel.set_title("First".to_owned());
+    first.toplevel.set_app_id("org.example.First".to_owned());
+    world.show(&first.surface, 100, 80, RED);
+    let second = world.shown(100, 80, GREEN);
+    let changes = world.session.desktop_mut().take_shell_changes();
+    assert!(
+        changes.contains(&ShellChange::Window {
+            window: WindowNumber(1),
+            app_id: Some("org.example.First".to_owned()),
+            title: Some("First".to_owned()),
+            workspace: 0,
+        }),
+        "{changes:?}"
+    );
+    assert_eq!(
+        changes
+            .iter()
+            .rev()
+            .find(|change| matches!(change, ShellChange::Focus(_))),
+        Some(&ShellChange::Focus(Some(WindowNumber(2))))
+    );
+    let state = world.session.desktop().shell_state();
+    assert!(state.contains(&ShellChange::Workspaces {
+        count: 2,
+        active: 0
+    }));
+    assert!(state.contains(&ShellChange::Overview(false)));
+    assert!(state.contains(&ShellChange::Switcher {
+        windows: Vec::new(),
+        chosen: 0
+    }));
+    // The requests a component may make.
+    let desktop = world.session.desktop_mut();
+    desktop.activate_window(WindowNumber(1));
+    desktop.activate_application("org.example.First");
+    assert_eq!(
+        desktop.switch_workspace(5),
+        Err(OutOfRange { value: 5, last: 1 })
+    );
+    assert_eq!(
+        desktop.move_window_to_workspace(WindowNumber(9), 7),
+        Err(OutOfRange { value: 7, last: 1 })
+    );
+    desktop
+        .move_window_to_workspace(WindowNumber(2), 1)
+        .expect("a workspace there is");
+    assert_eq!(desktop.workspaces().count(), 3);
+    desktop.switch_workspace(1).expect("a workspace there is");
+    assert_eq!(desktop.workspaces().active(), 1);
+    desktop.set_overview(true);
+    desktop.set_overview_areas(
+        Rectangle::new(Point::new(0, 40), Size::new(320, 160)),
+        Rectangle::new(Point::new(0, 0), Size::new(320, 36)),
+    );
+    let thumbnails = desktop.thumbnails();
+    assert_eq!(thumbnails.len(), 3);
+    assert_eq!(thumbnails[0].size, Size::new(48, 36));
+    let changes = desktop.take_shell_changes();
+    assert!(
+        changes.contains(&ShellChange::Workspaces {
+            count: 3,
+            active: 1
+        }),
+        "{changes:?}"
+    );
+    assert!(changes.iter().any(|change| matches!(
+        change,
+        ShellChange::Slot { window: WindowNumber(2), rect } if rect.size.width > 0
+    )));
+    // The workspace shown, the second, with its window laid out, and the
+    // strip of the three, the second marked.
+    overview_settled(&mut world, true);
+    golden(&mut world, "strip");
+    let desktop = world.session.desktop_mut();
+    desktop.set_overview(false);
+    desktop.close_window(WindowNumber(2));
+    world.until(|told| told.closed > 0, "the close");
+    second.toplevel.destroy();
+    second.xdg_surface.destroy();
+    second.surface.destroy();
+    world.until_session(
+        |session| session.desktop().windows().len() == 1,
+        "the window gone",
+    );
+    let changes = world.session.desktop_mut().take_shell_changes();
+    assert!(
+        changes.contains(&ShellChange::WindowClosed(WindowNumber(2))),
+        "{changes:?}"
+    );
+}
+
+/// The server's id of the surface of the window of `window`.
+fn server_id(world: &World, window: &Window) -> wayland_server::backend::ObjectId {
+    use wayland_server::Resource as _;
+    held(world, window).toplevel.wl_surface().id()
+}
+
+/// The client destroys the window of `window`; waits until it is gone.
+fn destroy(world: &mut World, window: &Window) {
+    let count = world.session.desktop().windows().len();
+    window.toplevel.destroy();
+    window.xdg_surface.destroy();
+    window.surface.destroy();
+    world.until_session(
+        |session| session.desktop().windows().len() < count,
+        "the window gone",
+    );
+}
+
+/// The accent's tile preview over the background, as the screen reads it
+/// back, within a step of rounding.
+fn previewed(world: &mut World, x: u32, y: u32) -> bool {
+    let shown = world.pixel(x, y);
+    shown
+        .iter()
+        .zip([0x2c, 0x51, 0x8a, 0xff])
+        .all(|(a, b)| a.abs_diff(b) <= 1)
+}
+
+#[test]
+fn requests_for_a_window_gone_or_unknown_and_for_what_is_change_nothing() {
+    let mut world = World::new(60_000);
+    world.session.desktop_mut().record_shell_changes(true);
+    let kept = world.shown(100, 80, RED);
+    let gone = world.shown(100, 80, GREEN);
+    let (id, number) = (server_id(&world, &gone), held(&world, &gone).number);
+    destroy(&mut world, &gone);
+    let kept_id = server_id(&world, &kept);
+    let desktop = world.session.desktop_mut();
+    desktop.take_shell_changes();
+    assert!(!desktop.set_mode(&id, Mode::Maximised));
+    assert!(!desktop.set_fullscreen(&id, true));
+    desktop.minimise(&id);
+    desktop.close(&id);
+    desktop.carry_to_workspace(&id, 1);
+    desktop.activate_window(number);
+    desktop.close_window(number);
+    desktop.activate_application("org.example.None");
+    desktop
+        .move_window_to_workspace(number, 1)
+        .expect("a workspace there is");
+    let kept_number = desktop.windows()[0].number;
+    desktop
+        .move_window_to_workspace(kept_number, 0)
+        .expect("a workspace there is");
+    // The areas the overview has already are no change.
+    let none = Rectangle::new(Point::new(0, 0), Size::new(0, 0));
+    desktop.set_overview_areas(none, none);
+    assert_eq!(desktop.take_shell_changes(), []);
+    assert_eq!(desktop.workspaces().count(), MINIMUM_WORKSPACES);
+    assert_eq!(desktop.active(), Some(&kept_id));
+    // Asked to be what it is, the window is not laid out anew.
+    assert!(!desktop.set_mode(&kept_id, Mode::Floating));
+    assert!(!desktop.set_fullscreen(&kept_id, false));
+    desktop.minimise(&kept_id);
+    desktop.minimise(&kept_id);
+    assert!(
+        desktop
+            .take_shell_changes()
+            .contains(&ShellChange::Focus(None))
+    );
+    world.pump();
+    assert_eq!(world.told.closed, 0);
+    assert!(held(&world, &kept).minimised);
+}
+
+#[test]
+fn with_no_window_focused_the_window_keys_do_nothing_and_workspaces_still_switch() {
+    let (mut world, _seat) = with_seat();
+    world.session.desktop_mut().record_shell_changes(true);
+    let window = world.shown(100, 80, RED);
+    // The only window minimised: no window has the focus.
+    chord(&mut world, &[KEY_LEFTMETA, KEY_H]);
+    assert!(held(&world, &window).minimised);
+    assert_eq!(world.session.desktop().active(), None);
+    let before = world.told.toplevel.len();
+    chord(&mut world, &[KEY_LEFTMETA, KEY_UP]);
+    chord(&mut world, &[KEY_LEFTALT, KEY_F4]);
+    world.pump();
+    assert_eq!(world.told.toplevel.len(), before);
+    assert_eq!(world.told.closed, 0);
+    // Super+Shift+Page Down, nothing to carry, shows the next workspace;
+    // Page Up the first again, its only window still minimised.
+    chord(&mut world, &[KEY_LEFTMETA, KEY_LEFTSHIFT, KEY_PAGEDOWN]);
+    let workspaces = world.session.desktop().workspaces();
+    assert_eq!((workspaces.count(), workspaces.active()), (2, 1));
+    chord(&mut world, &[KEY_LEFTMETA, KEY_PAGEUP]);
+    assert_eq!(world.session.desktop().workspaces().active(), 0);
+    assert_eq!(world.session.desktop().active(), None);
+    assert!(held(&world, &window).minimised);
+    // Left of the first there is none: the first stays shown.
+    world.session.desktop_mut().take_shell_changes();
+    chord(&mut world, &[KEY_LEFTMETA, KEY_PAGEUP]);
+    assert_eq!(world.session.desktop().workspaces().active(), 0);
+    assert_eq!(world.session.desktop_mut().take_shell_changes(), []);
+}
+
+#[test]
+fn alt_f10_toggles_maximised_and_a_client_asking_for_what_it_is_is_answered() {
+    let (mut world, seat) = with_seat();
+    let window = world.shown(100, 80, RED);
+    let before = world.told.toplevel.len();
+    chord(&mut world, &[KEY_LEFTALT, KEY_F10]);
+    configured(&mut world, before);
+    assert_eq!(states(&world), [MAXIMIZED]);
+    answer(&mut world, &window, RED);
+    // Asked again for what it is, the client is told it.
+    let before = world.told.toplevel.len();
+    window.toplevel.set_maximized();
+    configured(&mut world, before);
+    assert_eq!(states(&world), [MAXIMIZED]);
+    assert_eq!(size(&world), (320, 240));
+    answer(&mut world, &window, RED);
+    let before = world.told.toplevel.len();
+    chord(&mut world, &[KEY_LEFTALT, KEY_F10]);
+    configured(&mut world, before);
+    assert_eq!(states(&world), []);
+    answer(&mut world, &window, RED);
+    let before = world.told.toplevel.len();
+    window.toplevel.unset_fullscreen();
+    configured(&mut world, before);
+    assert_eq!(states(&world), []);
+    assert_eq!(size(&world), (100, 80));
+    // A window menu is not offered yet: the request changes nothing.
+    let before = world.told.toplevel.len();
+    window.toplevel.show_window_menu(&seat, 0, 10, 10);
+    world.pump();
+    assert_eq!(world.told.toplevel.len(), before);
+}
+
+#[test]
+fn a_window_dragged_to_the_top_is_maximised_and_shaken_down_floats_again() {
+    let (mut world, _seat) = with_seat();
+    let window = world.shown(100, 80, RED);
+    world.point(150.0, 100.0);
+    world.key(KEY_LEFTMETA, true);
+    world.button(BTN_LEFT, true);
+    world.point(300.0, 100.0);
+    assert_eq!(
+        world.session.desktop().snap(),
+        Some(Snap::Tile(Side::Right))
+    );
+    settled(&mut world);
+    assert!(previewed(&mut world, 250, 220));
+    assert!(!previewed(&mut world, 100, 220));
+    world.point(150.0, 0.0);
+    assert_eq!(world.session.desktop().snap(), Some(Snap::Maximise));
+    settled(&mut world);
+    assert!(previewed(&mut world, 20, 220));
+    let before = world.told.toplevel.len();
+    world.button(BTN_LEFT, false);
+    world.key(KEY_LEFTMETA, false);
+    configured(&mut world, before);
+    assert_eq!(states(&world), [MAXIMIZED]);
+    answer(&mut world, &window, RED);
+    assert_eq!(placed_at(&world, &window), Some(Point::new(0, 0)));
+    // Maximised, it holds against a sideways drag, and floats again once
+    // dragged down by the shake threshold.
+    world.point(150.0, 100.0);
+    world.key(KEY_LEFTMETA, true);
+    world.button(BTN_LEFT, true);
+    world.point(250.0, 120.0);
+    assert_eq!(placed_at(&world, &window), Some(Point::new(0, 0)));
+    let before = world.told.toplevel.len();
+    world.point(250.0, 150.0);
+    configured(&mut world, before);
+    assert_eq!(held(&world, &window).mode, Mode::Floating);
+    world.button(BTN_LEFT, false);
+    world.key(KEY_LEFTMETA, false);
+    answer(&mut world, &window, RED);
+    // Full screen, it is not dragged at all.
+    let before = world.told.toplevel.len();
+    window.toplevel.set_fullscreen(None);
+    configured(&mut world, before);
+    answer(&mut world, &window, RED);
+    world.point(100.0, 100.0);
+    world.key(KEY_LEFTMETA, true);
+    world.button(BTN_LEFT, true);
+    world.point(200.0, 200.0);
+    assert_eq!(placed_at(&world, &window), Some(Point::new(0, 0)));
+    assert_eq!(world.session.desktop().snap(), None);
+    world.button(BTN_LEFT, false);
+    world.key(KEY_LEFTMETA, false);
+}
+
+#[test]
+fn a_move_or_resize_ends_with_its_window() {
+    let (mut world, seat) = with_seat();
+    let kept = world.shown(100, 80, GREEN);
+    let window = world.shown(100, 80, RED);
+    world.point(200.0, 170.0);
+    world.key(KEY_LEFTMETA, true);
+    world.button(BTN_LEFT, true);
+    world.point(2.0, 170.0);
+    assert_eq!(world.session.desktop().snap(), Some(Snap::Tile(Side::Left)));
+    destroy(&mut world, &window);
+    assert_eq!(world.session.desktop().snap(), None);
+    world.point(50.0, 50.0);
+    world.button(BTN_LEFT, false);
+    world.key(KEY_LEFTMETA, false);
+    assert_eq!(world.session.desktop().snap(), None);
+    // A resize, likewise.
+    world.point(150.0, 100.0);
+    world.button(BTN_LEFT, true);
+    let serial = world.told.pressed.expect("the press told");
+    kept.toplevel.resize(&seat, serial, ResizeEdge::Right);
+    world.pump();
+    destroy(&mut world, &kept);
+    let before = world.told.toplevel.len();
+    world.point(200.0, 100.0);
+    world.button(BTN_LEFT, false);
+    world.pump();
+    assert_eq!(world.told.toplevel.len(), before);
+    // Nothing of either grab is left: a new window is moved at once.
+    let next = world.shown(100, 80, BLUE);
+    let at = placed_at(&world, &next).expect("the window placed");
+    world.point(f64::from(at.x + 50), f64::from(at.y + 40));
+    world.key(KEY_LEFTMETA, true);
+    world.button(BTN_LEFT, true);
+    world.point(f64::from(at.x + 70), f64::from(at.y + 60));
+    world.button(BTN_LEFT, false);
+    world.key(KEY_LEFTMETA, false);
+    assert_eq!(
+        placed_at(&world, &next),
+        Some(Point::new(at.x + 20, at.y + 20))
+    );
+}
+
+#[test]
+fn a_resize_is_held_to_the_window_s_largest_and_refused_where_it_may_not_be() {
+    let (mut world, seat) = with_seat();
+    let other = world.shown(100, 80, GREEN);
+    let window = world.window();
+    window.toplevel.set_max_size(130, 100);
+    world.show(&window.surface, 100, 80, RED);
+    assert_eq!(placed_at(&world, &window), Some(Point::new(160, 130)));
+    world.point(200.0, 170.0);
+    world.button(BTN_LEFT, true);
+    let serial = world.told.pressed.expect("the press told");
+    // No edge, or a press not the window's, starts nothing.
+    window
+        .toplevel
+        .resize(&seat, serial.wrapping_add(1), ResizeEdge::Right);
+    window.toplevel.resize(&seat, serial, ResizeEdge::None);
+    world.pump();
+    let before = world.told.toplevel.len();
+    world.point(205.0, 175.0);
+    world.pump();
+    assert_eq!(world.told.toplevel.len(), before);
+    // From the right edge: followed, then held at its largest width, the
+    // height kept.
+    window.toplevel.resize(&seat, serial, ResizeEdge::Right);
+    world.pump();
+    world.point(225.0, 200.0);
+    configured(&mut world, before);
+    assert_eq!(size(&world), (120, 80));
+    assert_eq!(states(&world), [RESIZING]);
+    let before = world.told.toplevel.len();
+    world.point(245.0, 200.0);
+    configured(&mut world, before);
+    assert_eq!(size(&world), (130, 80));
+    assert_eq!(states(&world), [RESIZING]);
+    // Further out, it is asked nothing more.
+    let before = world.told.toplevel.len();
+    world.point(300.0, 230.0);
+    world.pump();
+    assert_eq!(world.told.toplevel.len(), before);
+    // Another window drawn meanwhile is not moved by the resize.
+    world.show(&other.surface, 100, 80, GREEN);
+    assert_eq!(placed_at(&world, &other), Some(Point::new(110, 80)));
+    answer(&mut world, &window, RED);
+    assert_eq!(placed_at(&world, &window), Some(Point::new(160, 130)));
+    let before = world.told.toplevel.len();
+    world.button(BTN_LEFT, false);
+    configured(&mut world, before);
+    // From the bottom edge: held at its largest height, the width kept.
+    world.point(200.0, 170.0);
+    world.button(BTN_LEFT, true);
+    let serial = world.told.pressed.expect("the press told");
+    window.toplevel.resize(&seat, serial, ResizeEdge::Bottom);
+    world.pump();
+    let before = world.told.toplevel.len();
+    world.point(200.0, 239.0);
+    configured(&mut world, before);
+    assert_eq!(size(&world), (130, 100));
+    world.button(BTN_LEFT, false);
+    answer(&mut world, &window, RED);
+    // Smaller at its largest than the work area, it is not maximised: the
+    // client is told it floats.
+    let before = world.told.toplevel.len();
+    window.toplevel.set_maximized();
+    configured(&mut world, before);
+    assert_eq!(states(&world), []);
+    // Maximised, or no longer shown, a window is not resized.
+    let before = world.told.toplevel.len();
+    other.toplevel.set_maximized();
+    configured(&mut world, before);
+    answer(&mut world, &other, GREEN);
+    world.point(100.0, 100.0);
+    world.button(BTN_LEFT, true);
+    let serial = world.told.pressed.expect("the press told");
+    other.toplevel.resize(&seat, serial, ResizeEdge::Right);
+    window.surface.attach(None, 0, 0);
+    window.surface.commit();
+    window.toplevel.resize(&seat, serial, ResizeEdge::Right);
+    world.pump();
+    let before = world.told.toplevel.len();
+    world.point(150.0, 150.0);
+    world.pump();
+    assert_eq!(world.told.toplevel.len(), before);
+    world.button(BTN_LEFT, false);
+}
+
+#[test]
+fn the_strip_shows_a_workspace_clicked_and_a_window_moved_away_leaves_its_slot() {
+    let (mut world, _seat) = with_seat();
+    world.session.desktop_mut().record_shell_changes(true);
+    let _first = world.shown(100, 80, RED);
+    let second = world.shown(100, 80, GREEN);
+    let number = held(&world, &second).number;
+    let desktop = world.session.desktop_mut();
+    desktop
+        .move_window_to_workspace(number, 1)
+        .expect("a workspace there is");
+    desktop.set_overview(true);
+    // A strip below the output is none, and one too narrow for three
+    // workspaces shows none of them.
+    let windows = Rectangle::new(Point::new(0, 40), Size::new(320, 160));
+    desktop.set_overview_areas(
+        windows,
+        Rectangle::new(Point::new(0, 300), Size::new(320, 36)),
+    );
+    assert_eq!(desktop.thumbnails(), []);
+    desktop.set_overview_areas(windows, Rectangle::new(Point::new(0, 0), Size::new(4, 36)));
+    assert_eq!(desktop.thumbnails(), []);
+    overview_settled(&mut world, true);
+    let desktop = world.session.desktop_mut();
+    desktop.set_overview_areas(
+        windows,
+        Rectangle::new(Point::new(0, 0), Size::new(320, 36)),
+    );
+    let thumbnails = desktop.thumbnails();
+    assert_eq!(thumbnails.len(), 3);
+    let second_workspace = thumbnails[1];
+    world.point(
+        f64::from(second_workspace.location.x + second_workspace.size.width / 2),
+        f64::from(second_workspace.location.y + second_workspace.size.height / 2),
+    );
+    world.button(BTN_LEFT, true);
+    world.button(BTN_LEFT, false);
+    assert!(world.session.desktop().is_overview_shown());
+    assert_eq!(world.session.desktop().workspaces().active(), 1);
+    // Its window moved to the first workspace, its slot is emptied.
+    let desktop = world.session.desktop_mut();
+    desktop.take_shell_changes();
+    desktop
+        .move_window_to_workspace(number, 0)
+        .expect("a workspace there is");
+    let changes = desktop.take_shell_changes();
+    assert!(
+        changes.contains(&ShellChange::Slot {
+            window: number,
+            rect: Rectangle::new(Point::new(0, 0), Size::new(0, 0)),
+        }),
+        "{changes:?}"
+    );
+    // Shown there and gone, it is told closed, and no slot is told of.
+    world.session.desktop_mut().show_workspace(0);
+    world.session.desktop_mut().take_shell_changes();
+    destroy(&mut world, &second);
+    let changes = world.session.desktop_mut().take_shell_changes();
+    assert!(
+        changes.contains(&ShellChange::WindowClosed(number)),
+        "{changes:?}"
+    );
+    assert!(
+        !changes
+            .iter()
+            .any(|change| matches!(change, ShellChange::Slot { window, .. } if *window == number)),
+        "{changes:?}"
+    );
+}
+
+#[test]
+fn a_window_held_by_a_button_as_the_overview_opens_loses_the_pointer() {
+    let (mut world, _seat) = with_seat();
+    let _window = world.shown(100, 80, RED);
+    world.point(150.0, 100.0);
+    world.button(BTN_LEFT, true);
+    world.told.take_heard();
+    // Scaled into its slot, the window takes no pointer, held or not.
+    world.session.desktop_mut().set_overview(true);
+    overview_settled(&mut world, true);
+    world.point(10.0, 10.0);
+    world.until(
+        |told| {
+            told.heard
+                .iter()
+                .any(|line| line.starts_with("pointer leave"))
+        },
+        "the pointer leaving the window",
+    );
+    world.button(BTN_LEFT, false);
+    assert!(world.session.desktop().is_overview_shown());
+}
+
+#[test]
+fn a_drag_ends_untiled_when_the_session_leaves_the_front() {
+    let (mut world, _seat) = with_seat();
+    let window = world.shown(100, 80, RED);
+    world.point(150.0, 100.0);
+    world.key(KEY_LEFTMETA, true);
+    world.button(BTN_LEFT, true);
+    world.point(2.0, 100.0);
+    assert_eq!(world.session.desktop().snap(), Some(Snap::Tile(Side::Left)));
+    let before = world.told.toplevel.len();
+    world.session.desktop_mut().set_in_front(false, 0);
+    assert_eq!(world.session.desktop().snap(), None);
+    assert!(world.session.desktop().is_damaged());
+    world.session.desktop_mut().set_in_front(true, 0);
+    world.pump();
+    // Let go where it was dragged, floating: no tiling was asked.
+    assert_eq!(held(&world, &window).mode, Mode::Floating);
+    assert!(
+        world
+            .told
+            .toplevel
+            .iter()
+            .skip(before)
+            .all(|(width, height, _)| (*width, *height) != (160, 240))
+    );
+}
+
+#[test]
+fn a_window_retitled_again_and_again_holds_one_change_and_none_while_unbound() {
+    let mut world = World::new(60_000);
+    let window = world.shown(100, 80, RED);
+    // No component bound: nothing is held, however often it changes.
+    for index in 0..20 {
+        window.toplevel.set_title(format!("Unbound {index}"));
+        world.show(&window.surface, 100, 80, RED);
+    }
+    assert_eq!(world.session.desktop_mut().take_shell_changes(), []);
+    // Bound: the changes of one thing replace each other until taken.
+    world.session.desktop_mut().record_shell_changes(true);
+    for index in 0..20 {
+        window.toplevel.set_title(format!("Title {index}"));
+        world.show(&window.surface, 100, 80, RED);
+    }
+    let changes = world.session.desktop_mut().take_shell_changes();
+    let titles: Vec<_> = changes
+        .iter()
+        .filter_map(|change| match change {
+            ShellChange::Window { title, .. } => Some(title.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(titles, [Some("Title 19".to_owned())], "{changes:?}");
+    // A window that closes leaves its closing alone: its untaken change
+    // and its slot go with it.
+    let number = held(&world, &window).number;
+    world.session.desktop_mut().set_overview(true);
+    window.toplevel.set_title("Last".to_owned());
+    world.show(&window.surface, 100, 80, RED);
+    destroy(&mut world, &window);
+    let changes = world.session.desktop_mut().take_shell_changes();
+    assert!(
+        changes.contains(&ShellChange::WindowClosed(number)),
+        "{changes:?}"
+    );
+    assert!(
+        !changes.iter().any(|change| matches!(
+            change,
+            ShellChange::Window { window, .. } | ShellChange::Slot { window, .. }
+                if *window == number
+        )),
+        "{changes:?}"
+    );
+    // The overview opened and left again and again: its last state alone.
+    let desktop = world.session.desktop_mut();
+    for shown in [false, true, false] {
+        desktop.set_overview(shown);
+    }
+    let overview: Vec<_> = desktop
+        .take_shell_changes()
+        .into_iter()
+        .filter(|change| matches!(change, ShellChange::Overview(_)))
+        .collect();
+    assert_eq!(overview, [ShellChange::Overview(false)]);
+    // The last component gone: nothing held, nothing recorded.
+    desktop.set_overview(true);
+    desktop.record_shell_changes(false);
+    assert_eq!(desktop.take_shell_changes(), []);
+    desktop.set_overview(false);
+    assert_eq!(desktop.take_shell_changes(), []);
+}
+
+/// Asks the overview's areas `windows` and `strip` of a desktop with a
+/// window and its overview open, then draws it and presses at `x`, `y`:
+/// every place it reckons stays on the output, and nothing ends it.
+fn ask_areas(windows: Rectangle<Logical>, strip: Rectangle<Logical>, x: f64, y: f64) {
+    let mut world = World::new(60_000);
+    let _window = world.shown(100, 80, RED);
+    let desktop = world.session.desktop_mut();
+    desktop.set_overview(true);
+    desktop.set_overview_areas(windows, strip);
+    let output = Rectangle::new(Point::new(0, 0), Size::new(320, 240));
+    for thumbnail in desktop.thumbnails() {
+        assert_eq!(thumbnail.intersection(output), Some(thumbnail));
+    }
+    // The window's slot too, laid out in what was asked or in the work
+    // area: on the output.
+    for change in desktop.shell_state() {
+        if let ShellChange::Slot { rect, .. } = change {
+            assert_eq!(rect.intersection(output), Some(rect));
+        }
+    }
+    world.pump();
+    world.point(x, y);
+    world.button(BTN_LEFT, true);
+    world.button(BTN_LEFT, false);
+    world.pump();
+}
+
+#[test]
+fn areas_at_the_ends_of_i32_asked_by_a_component_are_held_to_the_output() {
+    let rect = |x, y, width, height| Rectangle::new(Point::new(x, y), Size::new(width, height));
+    ask_areas(
+        rect(i32::MAX - 10, 0, 100, 100),
+        rect(i32::MAX - 10, 0, 100, 100),
+        10.0,
+        10.0,
+    );
+    ask_areas(
+        rect(i32::MIN, i32::MIN, i32::MAX, i32::MAX),
+        rect(i32::MIN, 0, i32::MAX, 36),
+        160.0,
+        20.0,
+    );
+    ask_areas(
+        rect(10, 10, -50, -50),
+        rect(0, 0, i32::MAX, i32::MAX),
+        160.0,
+        120.0,
+    );
+}
+
+/// A rectangle anywhere in `i32`, of any size.
+fn any_rect() -> impl Strategy<Value = Rectangle<Logical>> {
+    (any::<i32>(), any::<i32>(), any::<i32>(), any::<i32>()).prop_map(|(x, y, width, height)| {
+        Rectangle::new(Point::new(x, y), Size::new(width, height))
+    })
+}
+
+proptest! {
+    #[test]
+    fn whatever_areas_a_component_asks_are_held_to_the_output(
+        windows in any_rect(),
+        strip in any_rect(),
+        x in 0.0_f64..320.0,
+        y in 0.0_f64..240.0,
+    ) {
+        ask_areas(windows, strip, x, y);
+    }
+}
+
+/// The client shows `window` again after it hid it: the first commit
+/// without a buffer, the configure answered, then a buffer of `width` x
+/// `height`, every pixel `pixel`.
+fn shown_again(world: &mut World, window: &Window, width: i32, height: i32, pixel: u32) {
+    world.told.configure = None;
+    window.surface.commit();
+    world.until(
+        |told| told.configure.is_some(),
+        "the configure of the window shown again",
+    );
+    let serial = world.told.configure.take().expect("a configure");
+    window.xdg_surface.ack_configure(serial);
+    world.show(&window.surface, width, height, pixel);
+}
+
+/// The client hides `window`: no buffer.
+fn hidden(world: &mut World, window: &Window) {
+    window.surface.attach(None, 0, 0);
+    window.surface.commit();
+    world.pump();
+}
+
+#[test]
+fn a_window_geometry_reaching_past_its_surfaces_is_held_to_them() {
+    let mut world = World::new(60_000);
+    // Far larger than its buffer: no larger than the buffer, so neither
+    // maximised nor reckoned past i32.
+    let huge = world.window();
+    huge.xdg_surface
+        .set_window_geometry(0, 0, 100_000_000, 100_000_000);
+    world.show(&huge.surface, 100, 80, RED);
+    assert_eq!(placed_at(&world, &huge), Some(Point::new(110, 80)));
+    assert_eq!(held(&world, &huge).mode, Mode::Floating);
+    // Off its buffer altogether: the whole buffer.
+    let off = world.window();
+    off.xdg_surface.set_window_geometry(500, 500, 10, 10);
+    world.show(&off.surface, 100, 80, GREEN);
+    assert_eq!(placed_at(&world, &off), Some(Point::new(160, 130)));
+}
+
+#[test]
+fn a_window_shown_and_hidden_again_and_again_keeps_its_number_and_one_change() {
+    let mut world = World::new(60_000);
+    world.session.desktop_mut().record_shell_changes(true);
+    let window = world.shown(100, 80, RED);
+    let number = held(&world, &window).number;
+    world.session.desktop_mut().take_shell_changes();
+    for _ in 0..10 {
+        hidden(&mut world, &window);
+        shown_again(&mut world, &window, 100, 80, RED);
+    }
+    assert_eq!(held(&world, &window).number, number);
+    let changes = world.session.desktop_mut().take_shell_changes();
+    let its: Vec<_> = changes
+        .iter()
+        .filter(|change| {
+            matches!(
+                change,
+                ShellChange::Window { window, .. } | ShellChange::WindowClosed(window)
+                    if *window == number
+            )
+        })
+        .collect();
+    assert_eq!(its.len(), 1, "{changes:?}");
+    assert!(matches!(its[0], ShellChange::Window { .. }), "{changes:?}");
+}
+
+#[test]
+fn a_window_shown_or_resized_while_the_overview_is_open_is_given_a_slot() {
+    let mut world = World::new(60_000);
+    world.session.desktop_mut().record_shell_changes(true);
+    let _first = world.shown(100, 80, RED);
+    world.session.desktop_mut().set_overview(true);
+    world.session.desktop_mut().take_shell_changes();
+    let second = world.shown(100, 80, GREEN);
+    let number = held(&world, &second).number;
+    let slot = |changes: &[ShellChange]| {
+        changes.iter().find_map(|change| match change {
+            ShellChange::Slot { window, rect } if *window == number => Some(*rect),
+            _ => None,
+        })
+    };
+    let changes = world.session.desktop_mut().take_shell_changes();
+    let first_slot = slot(&changes).expect("a slot for the window shown");
+    assert!(first_slot.size.width > 0, "{changes:?}");
+    // Drawn larger, it is laid out again.
+    world.show(&second.surface, 200, 160, GREEN);
+    let changes = world.session.desktop_mut().take_shell_changes();
+    let second_slot = slot(&changes).expect("a slot for the window resized");
+    assert_ne!(first_slot, second_slot);
+    // Left and opened again, every slot is told anew, though unchanged.
+    let desktop = world.session.desktop_mut();
+    desktop.set_overview(false);
+    // Left, it has no slots to tell a component that binds.
+    assert!(
+        !desktop
+            .shell_state()
+            .iter()
+            .any(|change| matches!(change, ShellChange::Slot { .. }))
+    );
+    desktop.set_overview(true);
+    let changes = desktop.take_shell_changes();
+    assert_eq!(slot(&changes), Some(second_slot), "{changes:?}");
+}
+
+#[test]
+fn a_resize_let_go_before_its_last_size_is_drawn_keeps_the_far_edges() {
+    let (mut world, seat) = with_seat();
+    let window = world.shown(100, 80, RED);
+    world.point(111.0, 100.0);
+    world.button(BTN_LEFT, true);
+    let serial = world.told.pressed.expect("the press told");
+    window.toplevel.resize(&seat, serial, ResizeEdge::TopLeft);
+    world.pump();
+    let before = world.told.toplevel.len();
+    world.point(91.0, 90.0);
+    configured(&mut world, before);
+    assert_eq!(size(&world), (120, 90));
+    // Let go before the client drew the size asked.
+    let before = world.told.toplevel.len();
+    world.button(BTN_LEFT, false);
+    configured(&mut world, before);
+    answer(&mut world, &window, RED);
+    // Its right and bottom edges stand where they were: 110 + 100, 80 + 80.
+    assert_eq!(placed_at(&world, &window), Some(Point::new(90, 70)));
+}
+
+#[test]
+fn the_switcher_is_told_its_entries_again_when_a_window_goes() {
+    let (mut world, _seat) = with_seat();
+    world.session.desktop_mut().record_shell_changes(true);
+    let first = world.shown(100, 80, RED);
+    let second = world.shown(100, 80, GREEN);
+    let third = world.shown(100, 80, BLUE);
+    let numbers = [&first, &second, &third].map(|window| held(&world, window).number);
+    world.key(KEY_LEFTALT, true);
+    world.key(KEY_TAB, true);
+    world.key(KEY_TAB, false);
+    world.key(KEY_TAB, true);
+    world.key(KEY_TAB, false);
+    // Most recent first: third, second, first; the first chosen.
+    world.session.desktop_mut().take_shell_changes();
+    destroy(&mut world, &second);
+    let changes = world.session.desktop_mut().take_shell_changes();
+    assert!(
+        changes.contains(&ShellChange::Switcher {
+            windows: vec![numbers[2], numbers[0]],
+            chosen: 1
+        }),
+        "{changes:?}"
+    );
+    world.key(KEY_LEFTALT, false);
+}
+
+#[test]
+fn a_window_minimised_while_it_is_dragged_is_let_go_untiled() {
+    let (mut world, _seat) = with_seat();
+    let window = world.shown(100, 80, RED);
+    world.point(150.0, 100.0);
+    world.key(KEY_LEFTMETA, true);
+    world.button(BTN_LEFT, true);
+    world.point(2.0, 100.0);
+    assert_eq!(world.session.desktop().snap(), Some(Snap::Tile(Side::Left)));
+    world.key(KEY_H, true);
+    world.key(KEY_H, false);
+    assert!(held(&world, &window).minimised);
+    assert_eq!(world.session.desktop().snap(), None);
+    let before = world.told.toplevel.len();
+    world.button(BTN_LEFT, false);
+    world.key(KEY_LEFTMETA, false);
+    world.pump();
+    assert_eq!(held(&world, &window).mode, Mode::Floating);
+    assert!(
+        world
+            .told
+            .toplevel
+            .iter()
+            .skip(before)
+            .all(|(width, height, _)| (*width, *height) != (160, 240))
+    );
+}

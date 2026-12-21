@@ -11,7 +11,11 @@
 //! binding of the compositor's may take it ([`bindings`]); and what none
 //! of them took goes to the client with the keyboard's focus. A key whose
 //! press the compositor took never reaches a client, nor does its release:
-//! the client never saw it go down.
+//! the client never saw it go down. The Super key pressed and let go with
+//! no other key or button between opens or leaves the activities overview,
+//! as Mutter's `overlay-key` does; it reaches the client too, as a
+//! modifier. While the overview shows with no component of the shell's to
+//! take the keyboard, Escape leaves it.
 
 pub mod bindings;
 pub mod keyboard;
@@ -25,11 +29,12 @@ use std::os::fd::OwnedFd;
 
 use atomos_journal::Priority;
 use atomos_wayland::seat::AxisFrame;
+use wayland_server::Resource as _;
 use wayland_server::backend::ObjectId;
 use xkbcommon::xkb;
 
-use crate::desktop::Desktop;
-use bindings::{ABOVE_TAB, Action, binding};
+use crate::desktop::{Desktop, Mode, Workspaces};
+use bindings::{ABOVE_TAB, Action, WindowAction, WorkspaceTarget, binding};
 use keyboard::{Keyboard, Leds};
 use switcher::{Switcher, applications, group};
 
@@ -162,13 +167,19 @@ struct Switching {
     switcher: Switcher<ObjectId>,
 }
 
+/// The kernel's numbers of the Super keys (`KEY_LEFTMETA`,
+/// `KEY_RIGHTMETA`): GNOME's `overlay-key`.
+pub const SUPER_KEYS: [u32; 2] = [125, 126];
+
 /// The state of input: the keyboard as XKB reads it, the switch going on,
-/// and the keys whose presses the compositor took.
+/// the keys whose presses the compositor took, and whether a Super key is
+/// held with nothing pressed since.
 #[derive(Debug)]
 pub struct Input {
     keyboard: Keyboard,
     switching: Option<Switching>,
     taken: Vec<u32>,
+    overlay: bool,
 }
 
 /// Milliseconds of `time_us`, as `wl_keyboard` and `wl_pointer` count
@@ -186,6 +197,7 @@ impl Input {
             keyboard,
             switching: None,
             taken: Vec::new(),
+            overlay: false,
         }
     }
 
@@ -221,6 +233,7 @@ impl Input {
                 button,
                 pressed,
             } => {
+                self.overlay = false;
                 let logo = self.keyboard.held().logo;
                 desktop.press(milliseconds(time_us), button, pressed, logo);
             }
@@ -241,12 +254,14 @@ impl Input {
     pub fn lose_keys(&mut self, desktop: &mut Desktop) {
         self.keyboard.reset();
         self.taken.clear();
+        self.overlay = false;
         // Forgotten before the switch lets the keyboard go: the client it
         // comes back to is told no key is held.
         desktop.forget_keys();
         desktop.set_modifiers(self.keyboard.modifiers());
         if self.switching.take().is_some() {
             desktop.set_preview(None);
+            desktop.set_switcher(None);
             desktop.hold_keyboard(false);
         }
     }
@@ -261,11 +276,33 @@ impl Input {
         let symbol = self.keyboard.base_symbol(code);
         let held = self.keyboard.held();
         let mut request = None;
+        let overlay = SUPER_KEYS.contains(&code);
+        // Super let go alone opens or leaves the overview, once its client
+        // has heard it let go.
+        let mut toggle = false;
+        if pressed {
+            // Super pressed with no modifier held, and no key the
+            // compositor took; any other press makes it a chord.
+            self.overlay = overlay
+                && !held.logo
+                && !held.alt
+                && !held.control
+                && !held.shift
+                && self.taken.is_empty();
+        } else if overlay && std::mem::take(&mut self.overlay) && self.switching.is_none() {
+            toggle = true;
+        }
         let taken = if pressed {
             if let Some(switching) = &mut self.switching {
                 if Self::choose(switching, symbol, code, held.shift, desktop) {
                     self.switching = None;
                 }
+                true
+            } else if symbol.raw() == xkb::keysyms::KEY_Escape
+                && desktop.is_overview_shown()
+                && !desktop.has_overview_component()
+            {
+                desktop.set_overview(false);
                 true
             } else if let Some(action) = binding(code, symbol, held) {
                 request = self.act(action, desktop);
@@ -285,6 +322,9 @@ impl Input {
             desktop.key(time, code, pressed);
         }
         desktop.set_modifiers(self.keyboard.modifiers());
+        if toggle {
+            desktop.toggle_overview();
+        }
         let let_go = !pressed && {
             let now = self.keyboard.held();
             !now.alt && !now.logo
@@ -292,7 +332,9 @@ impl Input {
         if let_go && let Some(switching) = self.switching.take() {
             // The modifier let go: the choice is made.
             desktop.set_preview(None);
+            desktop.set_switcher(None);
             desktop.activate(switching.switcher.chosen());
+            desktop.set_overview(false);
             desktop.hold_keyboard(false);
         }
         request
@@ -316,6 +358,7 @@ impl Input {
             let backward = shift || raw == xkb::keysyms::KEY_Left;
             switching.switcher.step(backward);
             desktop.set_preview(Some(switching.switcher.chosen().clone()));
+            Self::tell_switcher(&switching.switcher, desktop);
             return false;
         }
         let commit = raw == xkb::keysyms::KEY_Return || raw == xkb::keysyms::KEY_space;
@@ -323,11 +366,19 @@ impl Input {
             return false;
         }
         desktop.set_preview(None);
+        desktop.set_switcher(None);
         if commit {
             desktop.activate(switching.switcher.chosen());
+            desktop.set_overview(false);
         }
         desktop.hold_keyboard(false);
         true
+    }
+
+    /// Tells the shell's switcher the entries and the choice.
+    fn tell_switcher(switcher: &Switcher<ObjectId>, desktop: &mut Desktop) {
+        let (entries, chosen) = switcher.entries();
+        desktop.set_switcher(Some((entries.to_vec(), chosen)));
     }
 
     /// Does what the binding `action` says.
@@ -349,8 +400,58 @@ impl Input {
                 }
             }
             Action::SwitchToTerminal(terminal) => return Some(Request::SwitchToTerminal(terminal)),
+            Action::Workspace { to, carry } => {
+                let workspaces = desktop.workspaces();
+                let target = workspace_target(workspaces, to);
+                if carry && let Some(window) = desktop.active().cloned() {
+                    desktop.carry_to_workspace(&window, target);
+                } else {
+                    desktop.show_workspace(target);
+                }
+            }
+            Action::Window(action) => {
+                if let Some(held) = desktop.active_window() {
+                    let (window, mode) = (held.toplevel.wl_surface().id(), held.mode);
+                    Self::on_window(action, &window, mode, desktop);
+                }
+            }
         }
         None
+    }
+
+    /// Does what `action` says to the focused window `window`, laid out as
+    /// `mode`.
+    fn on_window(action: WindowAction, window: &ObjectId, mode: Mode, desktop: &mut Desktop) {
+        match action {
+            WindowAction::Maximise => {
+                desktop.set_mode(window, Mode::Maximised);
+            }
+            WindowAction::Unmaximise => {
+                desktop.set_mode(window, Mode::Floating);
+            }
+            WindowAction::ToggleMaximised => {
+                desktop.set_mode(
+                    window,
+                    if mode == Mode::Maximised {
+                        Mode::Floating
+                    } else {
+                        Mode::Maximised
+                    },
+                );
+            }
+            WindowAction::ToggleTiled(side) => {
+                desktop.set_mode(
+                    window,
+                    if mode == Mode::Tiled(side) {
+                        Mode::Floating
+                    } else {
+                        Mode::Tiled(side)
+                    },
+                );
+            }
+            WindowAction::Minimise => desktop.minimise(window),
+            WindowAction::Close => desktop.close(window),
+        }
     }
 
     /// Starts the switcher over `over`; the keyboard is the compositor's
@@ -363,9 +464,22 @@ impl Input {
         };
         if let Some(switcher) = Switcher::start(entries, backward) {
             desktop.set_preview(Some(switcher.chosen().clone()));
+            Self::tell_switcher(&switcher, desktop);
             desktop.hold_keyboard(true);
             self.switching = Some(Switching { over, switcher });
         }
+    }
+}
+
+/// The number of the workspace `to` names, the workspaces being as they
+/// are: left and right stop at the ends.
+#[must_use]
+pub fn workspace_target(workspaces: Workspaces, to: WorkspaceTarget) -> usize {
+    match to {
+        WorkspaceTarget::Left => workspaces.active().saturating_sub(1),
+        WorkspaceTarget::Right => (workspaces.active() + 1).min(workspaces.last()),
+        WorkspaceTarget::First => 0,
+        WorkspaceTarget::Last => workspaces.last(),
     }
 }
 

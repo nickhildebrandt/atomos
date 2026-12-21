@@ -211,11 +211,17 @@ fn a_frame_reads_only_the_surfaces_that_committed_a_buffer() {
     let _frame = right.surface.frame(&handle, ());
     right.surface.commit();
     world.until(|told| told.done.len() == 2, "the right redrawn");
-    // Both are centred, the newer above: the right window covers the left.
+    // The first is centred at (140, 100); the second, cascaded past it, at
+    // (190, 150), shows its new pixels, and the first its old ones.
     assert!(
-        near(world.pixel(160, 120), [0x77, 0x88, 0x99, 0xff]),
+        near(world.pixel(200, 160), [0x77, 0x88, 0x99, 0xff]),
         "{:?}",
-        world.pixel(160, 120)
+        world.pixel(200, 160)
+    );
+    assert!(
+        near(world.pixel(150, 110), [0x11, 0x22, 0x33, 0xff]),
+        "{:?}",
+        world.pixel(150, 110)
     );
     assert_eq!(world.told.released, 3);
     // A report of flips from a screen that has none changes nothing.
@@ -404,10 +410,10 @@ fn asking_to_be_maximised_before_the_first_commit_is_answered_by_the_first_confi
     world.until(|told| told.configure.is_some(), "the first configure");
     assert_eq!(world.told.toplevel.len(), 1);
     assert_eq!(world.told.bounds, Some((320, 240)));
-    let (_, _, states) = world.told.toplevel[0].clone();
-    // Neither maximised, which is not done, nor activated before it is
-    // shown.
-    assert_eq!(states, []);
+    let (width, height, states) = world.told.toplevel[0].clone();
+    // Maximised, to the work area, and not activated before it is shown.
+    assert_eq!((width, height), (320, 240));
+    assert_eq!(states, 1_u32.to_ne_bytes());
 }
 
 #[test]

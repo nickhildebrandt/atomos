@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The desktop's view of a test's windows: which has the focus, and the
+//! window management's record of one.
+
+use wayland_client::Proxy as _;
+use wayland_server::Resource as _;
+use wayland_server::backend::ObjectId;
+
+use super::world::{Window, World};
+
+/// The protocol id of the surface of the window with the focus.
+pub(crate) fn active(world: &World) -> Option<u32> {
+    world.session.desktop().active().map(ObjectId::protocol_id)
+}
+
+/// The window management's record of the application's `window`:
+/// protocol ids are each client's own, so the shell's windows are left out.
+pub(crate) fn held<'a>(
+    world: &'a World,
+    window: &Window,
+) -> &'a atomos_compositor::desktop::Window {
+    let id = window.surface.id().protocol_id();
+    world
+        .session
+        .desktop()
+        .windows()
+        .iter()
+        .find(|held| held.part.is_none() && held.toplevel.wl_surface().id().protocol_id() == id)
+        .expect("the window held")
+}

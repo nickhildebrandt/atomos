@@ -1,0 +1,671 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! A window and what the window manager does with it: Mutter's
+//! `MetaWindow` state cut to what the desktop uses -- its place, whether it
+//! is maximised, tiled to a half, full screen or minimised, its workspace
+//! -- and the operations on it (`window.c`'s `meta_window_maximize`,
+//! `meta_window_tile`, `meta_window_make_fullscreen`, `meta_window_minimize`,
+//! `meta_window_change_workspace`, and the shell's `WorkspaceTracker`).
+//!
+//! A change of size is asked of the client by a configure; the window moves
+//! to its new place when the client acknowledges that configure and commits
+//! its new size, so that it never shows its old size at its new place, as
+//! Mutter moves a Wayland window with the commit that answers it. A window
+//! maximised, tiled or made full screen keeps the place and size it had
+//! floating, and is given them back when it floats again.
+//!
+//! A maximised window fills the work area; a tiled one its left or right
+//! half, told as tiled on that side and at the top and bottom (xdg-shell
+//! version 2); a full-screen one the output, above the top bar. The work
+//! area is the output less the top bar.
+
+use atomos_wayland::compositor::with_state;
+use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
+use atomos_wayland::xdg::{ToplevelConfigure, ToplevelSurface};
+use wayland_protocols::xdg::shell::server::xdg_toplevel;
+use wayland_server::Resource;
+use wayland_server::backend::ObjectId;
+
+use super::Desktop;
+use super::overview::Overview;
+use super::place;
+use super::shell::{Classify, ShellChange, ShellSurface, WindowNumber, next_number};
+use super::workspace::Workspaces;
+
+/// A side of the work area a window is tiled to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Side {
+    /// The left half.
+    Left,
+    /// The right half.
+    Right,
+}
+
+/// How a window is laid out, full screen aside.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Mode {
+    /// Its own size, where it was put.
+    #[default]
+    Floating,
+    /// The work area.
+    Maximised,
+    /// A half of the work area.
+    Tiled(Side),
+}
+
+/// One window: its toplevel, where its window geometry's corner is on the
+/// output once it is mapped, and what the window manager holds of it.
+#[derive(Debug)]
+pub struct Window {
+    /// The toplevel.
+    pub toplevel: ToplevelSurface,
+    /// Its place, once mapped.
+    pub location: Option<Point<Logical>>,
+    /// Its number for the shell, from its first showing; 0 before.
+    pub number: WindowNumber,
+    /// The number of its workspace.
+    pub workspace: usize,
+    /// How it is laid out.
+    pub mode: Mode,
+    /// Whether it fills the output.
+    pub fullscreen: bool,
+    /// Whether it is hidden until activated.
+    pub minimised: bool,
+    /// Its place and size while it floated, kept while it does not.
+    pub floating: Option<Rectangle<Logical>>,
+    /// The part of the shell it plays, if it is one of the shell's own.
+    pub part: Option<ShellSurface>,
+    /// A configure sent, and the place the window takes once its client
+    /// acknowledges it and commits.
+    pub pending: Option<(ToplevelConfigure, Point<Logical>)>,
+    /// What the shell was last told of it.
+    pub told: Option<ShellChange>,
+}
+
+impl Window {
+    /// A window of `toplevel`, not yet shown, playing `part`.
+    pub(super) const fn new(toplevel: ToplevelSurface, part: Option<ShellSurface>) -> Self {
+        Self {
+            toplevel,
+            location: None,
+            number: WindowNumber(0),
+            workspace: 0,
+            mode: Mode::Floating,
+            fullscreen: false,
+            minimised: false,
+            floating: None,
+            part,
+            pending: None,
+            told: None,
+        }
+    }
+
+    /// Whether it is an application's window shown on its workspace:
+    /// mapped, not minimised, not one of the shell's.
+    pub(super) const fn is_shown_on(&self, workspace: usize) -> bool {
+        self.location.is_some()
+            && !self.minimised
+            && self.part.is_none()
+            && self.workspace == workspace
+    }
+}
+
+/// What the window manager holds beyond the windows: the workspaces, the
+/// overview, what the shell is told, and how it is told apart.
+#[derive(Debug, Default)]
+pub(super) struct Management {
+    pub(super) workspaces: Workspaces,
+    pub(super) overview: Overview,
+    /// The changes the shell has not taken yet.
+    pub(super) changes: Vec<ShellChange>,
+    /// The workspaces the shell was last told.
+    pub(super) told_workspaces: Option<ShellChange>,
+    /// The focus the shell was last told.
+    pub(super) told_focus: Option<ShellChange>,
+    /// The last window number given.
+    pub(super) numbered: u32,
+    /// How the shell's components' clients are told apart.
+    pub(super) classify: Option<Classify>,
+    /// The switcher's entries and the index chosen, while it chooses.
+    pub(super) switcher: Option<(Vec<ObjectId>, usize)>,
+    /// The predicted presentation time of the frame being drawn, in
+    /// microseconds of `CLOCK_MONOTONIC`: what animations are drawn at.
+    pub(super) frame_us: i64,
+    /// Where a window dragged to an edge would go, shown while it is.
+    pub(super) snap: Option<Snap>,
+    /// Whether changes are recorded for the shell: while a component is
+    /// bound to take them.
+    pub(super) recording: bool,
+    /// The work area the windows were last laid out for; the output's
+    /// before any bar was shown.
+    pub(super) work: Option<Rectangle<Logical>>,
+}
+
+/// What dropping a dragged window would make of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Snap {
+    /// Maximised: dropped at the top edge.
+    Maximise,
+    /// Tiled to a side: dropped at that edge.
+    Tile(Side),
+}
+
+impl Desktop {
+    /// The output's rectangle.
+    pub(super) fn output_rect(&self) -> Rectangle<Logical> {
+        let state = self.output.state();
+        // At scale 1, the mode's pixels are logical pixels.
+        let size = state.mode.size;
+        Rectangle::new(state.location, Size::new(size.width, size.height))
+    }
+
+    /// The work area: the output less the top bar's height where one is
+    /// shown.
+    #[must_use]
+    pub fn work_area(&self) -> Rectangle<Logical> {
+        let output = self.output_rect();
+        let panel = self
+            .windows
+            .iter()
+            .filter(|window| window.part == Some(ShellSurface::Panel) && window.location.is_some())
+            .map(|window| self.geometry(window.toplevel.wl_surface()).size.height)
+            .max()
+            .unwrap_or(0)
+            .clamp(0, output.size.height);
+        Rectangle::new(
+            Point::new(output.location.x, output.location.y.saturating_add(panel)),
+            Size::new(output.size.width, output.size.height - panel),
+        )
+    }
+
+    /// The workspaces.
+    #[must_use]
+    pub const fn workspaces(&self) -> Workspaces {
+        self.management.workspaces
+    }
+
+    /// Where a dragged window would go if dropped now.
+    #[must_use]
+    pub const fn snap(&self) -> Option<Snap> {
+        self.management.snap
+    }
+
+    /// The part of the shell `toplevel`'s client plays.
+    pub(super) fn part_of(&self, toplevel: &ToplevelSurface) -> Option<ShellSurface> {
+        let classify = self.management.classify?;
+        toplevel
+            .wl_surface()
+            .client()
+            .and_then(|client| classify(&client))
+    }
+
+    /// The first configure of a window: the output's size as its bounds, and
+    /// for a part of the shell the size its part gives it. It is told it is
+    /// activated once it is shown and focused, as Mutter tells a window
+    /// that has the focus, not one that will.
+    pub(super) fn configure_first(&self, index: usize) {
+        let output = self.output_rect().size;
+        let part = self.windows[index].part;
+        let toplevel = &self.windows[index].toplevel;
+        toplevel.with_pending(|pending| {
+            pending.bounds = Some(output);
+            pending.size = match part {
+                Some(ShellSurface::Panel) => Some(Size::new(output.width, 0)),
+                Some(ShellSurface::Overview) => Some(output),
+                _ => pending.size,
+            };
+        });
+        let _serial = toplevel.send_configure();
+    }
+
+    /// The window at `index`, whose surface is `id`, was first shown: it is
+    /// numbered, put on the workspace shown, placed, and, an application's,
+    /// focused; one that covers most of the work area is maximised.
+    pub(super) fn window_mapped(&mut self, index: usize, id: &ObjectId) {
+        // Shown again, a window keeps its number: what the shell was told
+        // of it closed, and is told again; its untaken changes replace each
+        // other however often its client shows and hides it.
+        if self.windows[index].number.0 == 0 {
+            let number = next_number(self.management.numbered, |number| {
+                self.windows.iter().any(|window| window.number == number)
+            });
+            self.management.numbered = number.0;
+            self.windows[index].number = number;
+        }
+        let surface = self.windows[index].toplevel.wl_surface().clone();
+        let size = self.geometry(&surface).size;
+        if let Some(part) = self.windows[index].part {
+            self.windows[index].location = Some(self.part_place(part, size));
+            self.damaged = true;
+            self.follow_work_area();
+            return;
+        }
+        let workspace = self.management.workspaces.active();
+        self.windows[index].workspace = workspace;
+        let work = self.work_area();
+        let parent = self.windows[index].toplevel.parent().and_then(|parent| {
+            let at = self.windows[self.index_of(&parent.id())?].location?;
+            Some(Rectangle::new(at, self.geometry(&parent).size))
+        });
+        let others: Vec<Rectangle<Logical>> = self
+            .windows
+            .iter()
+            .enumerate()
+            .filter(|(other, window)| *other != index && window.is_shown_on(workspace))
+            .filter_map(|(_, window)| {
+                Some(Rectangle::new(
+                    window.location?,
+                    self.geometry(window.toplevel.wl_surface()).size,
+                ))
+            })
+            .collect();
+        let at = place::place(size, work, parent, &others);
+        self.windows[index].location = Some(at);
+        if let Some(rect) = self.laid_out_rect(index) {
+            // Asked to be maximised, tiled or full screen before it showed:
+            // it shows so, and floats where it was placed.
+            self.windows[index].floating = Some(Rectangle::new(at, size));
+            self.windows[index].location = Some(rect.location);
+        }
+        self.damaged = true;
+        if parent.is_none() && place::maximised_at_first(size, work) && self.can_maximise(index) {
+            // Floating again, it is given back no more than four fifths of
+            // the work area ([`place::floating_size`]).
+            self.windows[index].floating = Some(Rectangle::new(at, size));
+            self.windows[index].mode = Mode::Maximised;
+            self.lay_out(index);
+        }
+        self.tell_window(index);
+        // Mutter's `smart` focus gives a new window the focus.
+        self.activate(id);
+        self.settle_workspaces();
+        self.lay_out_overview();
+    }
+
+    /// Where a part of the shell `size` large goes.
+    fn part_place(&self, part: ShellSurface, size: Size<Logical>) -> Point<Logical> {
+        let output = self.output_rect();
+        let centred_x = output
+            .location
+            .x
+            .saturating_add((output.size.width - size.width) / 2);
+        match part {
+            ShellSurface::Panel | ShellSurface::Overview => output.location,
+            ShellSurface::Switcher => Point::new(
+                centred_x,
+                output
+                    .location
+                    .y
+                    .saturating_add((output.size.height - size.height) / 2),
+            ),
+            ShellSurface::Notifications => Point::new(centred_x, self.work_area().location.y),
+        }
+    }
+
+    /// The window at `index` committed: a part of the shell is placed
+    /// again for its size; a window whose client acknowledged the configure
+    /// that moves it takes its new place.
+    pub(super) fn window_committed(&mut self, index: usize) {
+        let surface = self.windows[index].toplevel.wl_surface().clone();
+        if let Some(part) = self.windows[index].part {
+            let place = self.part_place(part, self.geometry(&surface).size);
+            if self.windows[index].location != Some(place) {
+                self.windows[index].location = Some(place);
+                self.damaged = true;
+            }
+            self.follow_work_area();
+            return;
+        }
+        if let Some((configure, at)) = &self.windows[index].pending
+            && self.windows[index]
+                .toplevel
+                .acknowledged()
+                .is_some_and(|acknowledged| same_layout(&acknowledged, configure))
+        {
+            let at = *at;
+            self.windows[index].location = Some(at);
+            self.windows[index].pending = None;
+            self.damaged = true;
+        }
+        self.resized(index);
+        self.tell_window(index);
+        // Its size may have changed, and its slot with it.
+        self.lay_out_overview();
+    }
+
+    /// Whether the window at `index` may be maximised: no largest size of
+    /// its own smaller than the work area (`meta_window_can_maximize`).
+    pub(super) fn can_maximise(&self, index: usize) -> bool {
+        let largest = with_state(self.windows[index].toplevel.wl_surface(), |state| {
+            state.max_size
+        })
+        .unwrap_or_default();
+        let work = self.work_area().size;
+        (largest.width == 0 || largest.width >= work.width)
+            && (largest.height == 0 || largest.height >= work.height)
+    }
+
+    /// Whether the window at `index` may be tiled to a half: no smallest
+    /// width of its own wider than the half (`meta_window_can_tile_side_by_side`).
+    pub(super) fn can_tile(&self, index: usize) -> bool {
+        let smallest = with_state(self.windows[index].toplevel.wl_surface(), |state| {
+            state.min_size
+        })
+        .unwrap_or_default();
+        smallest.width <= self.work_area().size.width / 2 && self.can_maximise(index)
+    }
+
+    /// The window of `window` laid out as `mode`, kept full screen if it
+    /// is; a window that cannot be so is left. Whether it was laid out anew.
+    pub fn set_mode(&mut self, window: &ObjectId, mode: Mode) -> bool {
+        let Some(index) = self.index_of(window) else {
+            return false;
+        };
+        let allowed = match mode {
+            Mode::Floating => true,
+            Mode::Maximised => self.can_maximise(index),
+            Mode::Tiled(_) => self.can_tile(index),
+        };
+        if !allowed || self.windows[index].part.is_some() || self.windows[index].mode == mode {
+            return false;
+        }
+        self.keep_floating(index);
+        self.windows[index].mode = mode;
+        self.lay_out(index);
+        true
+    }
+
+    /// The window of `window` made full screen, or not. Whether it was laid
+    /// out anew.
+    pub fn set_fullscreen(&mut self, window: &ObjectId, fullscreen: bool) -> bool {
+        let Some(index) = self.index_of(window) else {
+            return false;
+        };
+        if self.windows[index].part.is_some() || self.windows[index].fullscreen == fullscreen {
+            return false;
+        }
+        self.keep_floating(index);
+        self.windows[index].fullscreen = fullscreen;
+        self.lay_out(index);
+        true
+    }
+
+    /// The window of `window` minimised: hidden until it is activated, the
+    /// focus going to the window used before it.
+    pub fn minimise(&mut self, window: &ObjectId) {
+        let Some(index) = self.index_of(window) else {
+            return;
+        };
+        if self.windows[index].part.is_some()
+            || self.windows[index].minimised
+            || self.windows[index].location.is_none()
+        {
+            return;
+        }
+        self.windows[index].minimised = true;
+        self.end_grabs_of(window);
+        self.damaged = true;
+        self.pointer.stale = true;
+        if self.active.as_ref() == Some(window) {
+            self.focus_next_on_workspace(window);
+        }
+    }
+
+    /// Keeps the floating place and size of the window at `index`, where
+    /// it floats now.
+    fn keep_floating(&mut self, index: usize) {
+        let window = &self.windows[index];
+        if window.mode == Mode::Floating
+            && !window.fullscreen
+            && let Some(at) = window.location
+        {
+            let size = self.geometry(window.toplevel.wl_surface()).size;
+            self.windows[index].floating = Some(Rectangle::new(at, size));
+        }
+    }
+
+    /// The rectangle the window at `index` is laid out in, where it is not
+    /// floating.
+    pub(super) fn laid_out_rect(&self, index: usize) -> Option<Rectangle<Logical>> {
+        let window = &self.windows[index];
+        if window.fullscreen {
+            return Some(self.output_rect());
+        }
+        let work = self.work_area();
+        let half = work.size.width / 2;
+        match window.mode {
+            Mode::Floating => None,
+            Mode::Maximised => Some(work),
+            Mode::Tiled(Side::Left) => Some(Rectangle::new(
+                work.location,
+                Size::new(half, work.size.height),
+            )),
+            Mode::Tiled(Side::Right) => Some(Rectangle::new(
+                Point::new(work.location.x.saturating_add(half), work.location.y),
+                Size::new(work.size.width - half, work.size.height),
+            )),
+        }
+    }
+
+    /// Tells the window at `index` the size and states of its layout, and
+    /// where it goes once it takes them.
+    pub(super) fn lay_out(&mut self, index: usize) {
+        let target = self.laid_out_rect(index).or_else(|| {
+            let window = &self.windows[index];
+            let floating = window.floating?;
+            // Back to floating: its old place and size, the size no larger
+            // than four fifths of the work area, held to it.
+            let work = self.work_area();
+            let smallest = with_state(window.toplevel.wl_surface(), |state| state.min_size)
+                .unwrap_or_default();
+            let size = place::floating_size(floating.size, work, smallest);
+            let at = place::hold(Rectangle::new(floating.location, size), work);
+            Some(Rectangle::new(at, size))
+        });
+        let window = &mut self.windows[index];
+        let mut states: Vec<xdg_toplevel::State> = Vec::new();
+        if window.fullscreen {
+            states.push(xdg_toplevel::State::Fullscreen);
+        }
+        match window.mode {
+            Mode::Floating => {}
+            Mode::Maximised => states.push(xdg_toplevel::State::Maximized),
+            Mode::Tiled(side) => states.extend([
+                match side {
+                    Side::Left => xdg_toplevel::State::TiledLeft,
+                    Side::Right => xdg_toplevel::State::TiledRight,
+                },
+                xdg_toplevel::State::TiledTop,
+                xdg_toplevel::State::TiledBottom,
+            ]),
+        }
+        let toplevel = window.toplevel.clone();
+        toplevel.with_pending(|pending| {
+            // The states the window manager decides; activated and resizing
+            // are kept as they are.
+            pending.states.retain(|state| {
+                matches!(
+                    state,
+                    xdg_toplevel::State::Activated | xdg_toplevel::State::Resizing
+                )
+            });
+            pending.states.extend(states);
+            pending.size = target.map(|target| target.size);
+        });
+        if !toplevel.is_configure_sent() {
+            return;
+        }
+        let _serial = toplevel.send_configure();
+        let configure = toplevel.acknowledged();
+        let mut sent = None;
+        toplevel.with_pending(|pending| sent = Some(pending.clone()));
+        if let (Some(target), Some(sent)) = (target, sent) {
+            if configure
+                .as_ref()
+                .is_some_and(|configure| same_layout(configure, &sent))
+            {
+                // Already acknowledged as it is: nothing will be committed.
+                window.location = Some(target.location);
+            } else {
+                window.pending = Some((sent, target.location));
+            }
+        }
+        if target.is_none() {
+            window.pending = None;
+        }
+        self.damaged = true;
+        self.pointer.stale = true;
+    }
+
+    /// The windows laid out again where the work area changed since they
+    /// were last laid out: a bar shown, drawn at another height, or gone.
+    pub(super) fn follow_work_area(&mut self) {
+        let work = self.work_area();
+        let before = self.management.work.unwrap_or_else(|| self.output_rect());
+        self.management.work = Some(work);
+        if work != before {
+            self.lay_out_all();
+        }
+    }
+
+    /// The layouts of every window again, for a work area that changed.
+    pub(super) fn lay_out_all(&mut self) {
+        for index in 0..self.windows.len() {
+            if self.windows[index].location.is_some()
+                && self.windows[index].part.is_none()
+                && self.laid_out_rect(index).is_some()
+            {
+                self.lay_out(index);
+            }
+        }
+    }
+
+    /// Shows the workspace numbered `index`, the last where there is no
+    /// such workspace: the window used most recently on it is focused, or
+    /// none; the workspaces are settled.
+    pub fn show_workspace(&mut self, index: usize) {
+        let index = index.min(self.management.workspaces.last());
+        if self.management.workspaces.active() == index {
+            return;
+        }
+        self.management.workspaces.show(index);
+        self.damaged = true;
+        self.pointer.stale = true;
+        let next = self.recent.iter().find(|id| {
+            self.index_of(id)
+                .is_some_and(|at| self.windows[at].is_shown_on(index))
+        });
+        match next.cloned() {
+            Some(next) => self.activate(&next),
+            None => self.unfocus(),
+        }
+        self.settle_workspaces();
+        self.lay_out_overview();
+    }
+
+    /// Moves the window of `window` to the workspace numbered `index` and
+    /// shows it there, focused (`move-to-workspace-*`).
+    pub fn carry_to_workspace(&mut self, window: &ObjectId, index: usize) {
+        self.move_to_workspace(window, index, true);
+    }
+
+    /// Asks the client of the window of `window` to close it.
+    pub fn close(&self, window: &ObjectId) {
+        if let Some(index) = self.index_of(window) {
+            self.windows[index].toplevel.send_close();
+        }
+    }
+
+    /// The window with the focus.
+    #[must_use]
+    pub fn active_window(&self) -> Option<&Window> {
+        self.index_of(self.active.as_ref()?)
+            .map(|index| &self.windows[index])
+    }
+
+    /// Whether the overview's component of the shell has a window shown to
+    /// take the keyboard.
+    #[must_use]
+    pub fn has_overview_component(&self) -> bool {
+        self.overview_surface().is_some()
+    }
+
+    /// Moves the window of `window` to the workspace numbered `index`, the
+    /// last where there is no such workspace, showing that workspace where
+    /// `follow` says so; the focus stays on the workspace shown otherwise.
+    pub(super) fn move_to_workspace(&mut self, window: &ObjectId, index: usize, follow: bool) {
+        let Some(at) = self.index_of(window) else {
+            return;
+        };
+        let index = index.min(self.management.workspaces.last());
+        if self.windows[at].part.is_some() || self.windows[at].workspace == index {
+            return;
+        }
+        self.windows[at].workspace = index;
+        self.end_grabs_of(window);
+        self.damaged = true;
+        self.pointer.stale = true;
+        if follow {
+            self.activate(window);
+        } else if self.active.as_ref() == Some(window) {
+            self.focus_next_on_workspace(window);
+        }
+        self.tell_window(at);
+        self.settle_workspaces();
+        self.lay_out_overview();
+    }
+
+    /// The workspaces settled as gnome-shell's tracker settles them, the
+    /// windows renumbered with them; the shell is told what changed.
+    pub(super) fn settle_workspaces(&mut self) {
+        let occupied: Vec<usize> = self
+            .windows
+            .iter()
+            .filter(|window| window.location.is_some() && window.part.is_none())
+            .map(|window| window.workspace)
+            .collect();
+        let renumbering = self.management.workspaces.settle(occupied);
+        if !renumbering.is_identity() {
+            // A window not shown takes the workspace shown when it is shown
+            // again, and the shell's own stand on none.
+            for index in 0..self.windows.len() {
+                let window = &self.windows[index];
+                if window.location.is_none() || window.part.is_some() {
+                    continue;
+                }
+                let after = renumbering.of(window.workspace);
+                if after != window.workspace {
+                    self.windows[index].workspace = after;
+                    self.tell_window(index);
+                }
+            }
+        }
+        let change = self.told_workspaces();
+        if self.management.told_workspaces.as_ref() != Some(&change) {
+            self.management.told_workspaces = Some(change.clone());
+            self.record(change);
+            self.damaged = true;
+        }
+    }
+}
+
+/// Whether `acknowledged` lays a window out as `sent` does: the same size
+/// and the same states, whether it is activated or being resized aside.
+/// A window takes its new place once its client acknowledged a configure
+/// that lays it out so, whichever of them it was.
+fn same_layout(acknowledged: &ToplevelConfigure, sent: &ToplevelConfigure) -> bool {
+    let layout = |configure: &ToplevelConfigure| -> Vec<xdg_toplevel::State> {
+        configure
+            .states
+            .iter()
+            .copied()
+            .filter(|state| {
+                !matches!(
+                    state,
+                    xdg_toplevel::State::Activated | xdg_toplevel::State::Resizing
+                )
+            })
+            .collect()
+    };
+    acknowledged.size == sent.size && layout(acknowledged) == layout(sent)
+}
