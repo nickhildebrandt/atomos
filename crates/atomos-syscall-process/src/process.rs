@@ -64,6 +64,8 @@ impl Signal {
     /// `SIGXFSZ`: a file written beyond the process's limit of a file's
     /// size, which ends the process.
     pub const XFSZ: Self = Self(libc::SIGXFSZ);
+    /// `SIGUSR1`: the first signal left to the program to give a meaning.
+    pub const USR1: Self = Self(libc::SIGUSR1);
 
     /// The signal of a number the kernel said.
     #[must_use]
@@ -91,6 +93,7 @@ impl std::fmt::Display for Signal {
             Self::CONT => "SIGCONT",
             Self::SYS => "SIGSYS",
             Self::XFSZ => "SIGXFSZ",
+            Self::USR1 => "SIGUSR1",
             Self(number) => return write!(formatter, "signal {number}"),
         };
         formatter.write_str(name)
@@ -293,7 +296,8 @@ mod tests {
             Signal::CONT,
             Signal::SYS,
             Signal::XFSZ,
-            Signal::from_raw(libc::SIGUSR1),
+            Signal::USR1,
+            Signal::from_raw(libc::SIGUSR2),
         ]
         .map(|signal| signal.to_string());
         assert_eq!(
@@ -307,7 +311,8 @@ mod tests {
                 "SIGCONT",
                 "SIGSYS",
                 "SIGXFSZ",
-                "signal 10"
+                "SIGUSR1",
+                "signal 12"
             ]
         );
     }
@@ -322,6 +327,7 @@ mod tests {
             (Signal::CONT, kernel::SIGCONT),
             (Signal::INT, kernel::SIGINT),
             (Signal::HUP, kernel::SIGHUP),
+            (Signal::USR1, kernel::SIGUSR1),
         ] {
             assert_eq!(ours.as_raw().cast_unsigned(), theirs);
         }
