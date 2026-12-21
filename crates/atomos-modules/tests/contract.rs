@@ -355,8 +355,14 @@ const ROWS: &[Row] = &[
         id: "ssh",
         claims: Claimed::Ids(&["ssh:"]),
         oracle: Tests(&["sshd_reads_the_file_this_build_writes_for_it"]),
-        scenario: Tests(&["a_machine_keeps_the_host_key_its_first_boot_made"]),
-        faults: Tests(&["a_machine_keeps_the_host_key_its_first_boot_made"]),
+        scenario: Tests(&[
+            "a_machine_keeps_the_host_key_its_first_boot_made",
+            "a_machine_whose_vault_keeps_no_key_keeps_it_sealed_to_its_tpm_across_reboots",
+        ]),
+        faults: Tests(&[
+            "a_machine_keeps_the_host_key_its_first_boot_made",
+            "a_machine_whose_vault_keeps_no_key_keeps_it_sealed_to_its_tpm_across_reboots",
+        ]),
     },
     Row {
         id: "wireguard",

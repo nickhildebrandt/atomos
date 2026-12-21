@@ -16,8 +16,6 @@ acknowledge:
     because: the office example has no hub; the studio's shows a site whose hub pulls its machines
   - warning: unbuilt-vault-at-boot
     because: written for the TPM sealing the installer gains in M8.4, and its secrets are read once it does
-  - warning: unbuilt-ssh-host-key
-    because: written for the TPM sealing of M8.4, which keeps its host key from one boot to the next
   - warning: unbuilt-journal-sealing
     because: the journal is sealed once the keyring escrows its key, and is kept unsealed until then
 

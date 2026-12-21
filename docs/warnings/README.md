@@ -212,7 +212,6 @@ rather than left to answer nothing:
 | [`unbuilt-network-sockets`](unbuilt-network-sockets.md) | not built yet | A network without a socket does not come up | operational | -- |
 | [`unbuilt-vault-at-boot`](unbuilt-vault-at-boot.md) | not built yet | The vault is not opened at boot | held until acknowledged | -- |
 | [`unbuilt-backup`](unbuilt-backup.md) | not built yet | The machine is not backed up yet | held until acknowledged | -- |
-| [`unbuilt-ssh-host-key`](unbuilt-ssh-host-key.md) | not built yet | The SSH host key is not kept from one boot to the next | held until acknowledged | -- |
 | [`unbuilt-receiver`](unbuilt-receiver.md) | not built yet | Versions an administrator pushes do not reach the machine yet | held until acknowledged | -- |
 | [`unbuilt-journal-sealing`](unbuilt-journal-sealing.md) | not built yet | The journal is kept unsealed | held until acknowledged | -- |
 | [`unbuilt-telemetry`](unbuilt-telemetry.md) | not built yet | The machine does not ship its journal to the project's receiver | held until acknowledged | -- |

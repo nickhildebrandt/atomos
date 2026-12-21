@@ -70,34 +70,47 @@ intended:
   no identity to answer with, and inventing one for the occasion is the thing
   this avoids.
 - Debian's own unit is the one that makes the key, on a first boot, and does
-  nothing on any other. It is not removed: it is the fallback below.
+  nothing on any other. It is not removed: it makes the key the TPM keeps
+  too, below.
 - A person on the console can still get in. The vault's passphrase prompt is on
   the console, so the machine is never unreachable in the way that matters.
 
-## The fallback: a machine with no runtime vault
+## A machine with no runtime vault: the key sealed to its TPM
 
-A machine with no pool — a network-booted one, a stateless virtual machine —
-has no runtime half, so step 5 cannot store anything. Neither can one whose
-vault nothing opens at boot yet: a TPM's waits for the installer, and the
-summary says so under "Not built yet" (`ssh: host key`). The defined behaviour
-is:
+A machine with no pool has no runtime half, so step 5 cannot store anything
+there. Neither can one whose vault nothing opens at boot yet: a TPM's waits
+for the installer (M8.4). Each still has a disk with an ESP and a TPM -- every
+atomos machine does ([decision 0063](../decisions/0063-one-machine-type.md))
+-- and so somewhere that outlasts a boot:
 
-**The host key is ephemeral, made by the distribution's own unit at each boot,
-and the machine says so every time.** Not a failure: network boot is the
-recovery path, and a recovery image that refuses SSH is a recovery image nobody
-can reach. What it must not be is *silent*, so systemd says at every boot, on
-the console and in the journal, `Finished sshd-keygen.service - Make this
-machine's SSH host key, which lasts until it stops`, and the expectation set
-says which key `sshd` answers with where a test can read it
-(`ssh:host_key_ed25519`).
+**The host key is sealed to the TPM and kept on the ESP, beside the machine
+ID.** The first boot makes it, as above, and seals it with `systemd-creds` to
+the image's signed PCR policy for PCR 11 and to PCR 7 and PCR 12 by their
+values ([decision 0065](../decisions/0065-the-signed-pcr-policy.md)); every
+boot after opens it before `sysinit.target`, the moment that policy opens what
+is sealed to it, and makes none. The third of the three truths above holds
+here too: the ESP is FAT, which anybody holding the disk reads, and what lies
+there is sealed to a TPM that is not on the disk. How, unit by unit, is
+[the host key's lifecycle](../modules/ssh.md#the-host-keys-lifecycle).
 
-The alternative — refusing to start `sshd` without a stable key — was rejected
-for exactly that reason. A diskless machine with no way in is worse than a
-diskless machine whose key an operator was told changes.
+**Until 2026-12-21 this machine made a new key at every boot** -- the fallback
+Q-049 confirmed for a network-booted machine, reachability before consistency.
+Q-404 took network boot away (decision 0063), and with it the only machine
+that had nowhere to keep a key; the fallback stayed on every machine without a
+pool all the same, and a test laptop offered a new key after a reboot
+(2026-12-21). A key that changes at every boot spends the one warning a
+person would otherwise act on, which is the second truth above.
 
-**Confirmed** (Q-049): reachability before consistency, and for the reason that
-decides it — a host key baked in at build time would be shared by every machine
-built from that configuration, which is worse than one that changes.
+**Where nothing opens it**, the machine stays reachable, as Q-049 asked: a TPM
+that is another's, a Secure Boot state that changed, or a machine with no TPM
+at all opens nothing, and the machine makes a key for the boot, says so on its
+console -- the opening or the sealing unit failed, with its reason -- and the
+claim `ssh:host_key_sealed` fails. A machine whose TPM is another's seals the
+new key in place of the old, which it sets aside on the ESP as
+`EFI/atomos/ssh/host.old` for a key that did not open for a passing reason --
+the first one replaced, never written over; one without a TPM leaves the
+sealed key as it was, for the TPM's return. A change of db or dbx changes
+PCR 7 and so the key, until M8.20 seals it again before the update's reboot.
 
 ## The other things that want the vault at runtime
 

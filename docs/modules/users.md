@@ -222,8 +222,6 @@ vault:
 acknowledge:
   - warning: data-without-backup
     because: its people keep their work in the office's own file service as well
-  - warning: unbuilt-ssh-host-key
-    because: written for the TPM sealing of M8.4, which keeps its host key from one boot to the next
   - warning: unbuilt-journal-sealing
     because: the journal is sealed once the keyring escrows its key, and is kept unsealed until then
 ```

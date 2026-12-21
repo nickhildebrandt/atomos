@@ -499,9 +499,17 @@ const KEEPING: &str = "target: vm\npools:\n  - name: data\n    disks: 1\n    \
                        path: /srv/home\nvault:\n  unlock: hypervisor\n";
 
 #[test]
+fn a_machine_with_ssh_and_a_pool_needs_a_vault_for_its_host_key_and_one_without_none() {
+    // Q-128: the pool's runtime vault keeps the key; a machine without a pool
+    // seals it to its TPM and needs no vault for it (decision 0065).
+    assert!(letting_ada_in(KEEPING).needs_a_vault_for_its_host_key());
+    assert!(!letting_ada_in("").needs_a_vault_for_its_host_key());
+}
+
+#[test]
 fn sshd_answers_with_one_ed25519_host_key_held_by_its_agent() {
     // Q-128: Ed25519 alone, named to sshd with the agent that holds it, on
-    // every machine -- kept or made at every boot. Decided on what `sshd -T`
+    // every machine -- kept in the vault or sealed to the TPM. Decided on what `sshd -T`
     // prints, every `hostkey` line of it and its `hostkeyagent`.
     let key = "/run/atomos-ssh-host-key-agent/ssh_host_ed25519_key";
     let agent = "hostkeyagent /run/atomos-ssh-host-key-agent/socket";
@@ -544,6 +552,336 @@ fn a_kept_key_is_the_agent_s_credential_and_nothing_is_left_in_etc_ssh() {
             .iter()
             .any(|claim| claim.id == "ssh:host_key_kept")
     );
+}
+
+#[test]
+fn a_sealed_key_is_on_the_esp_and_this_boot_s_key_is_the_tpm_s() {
+    // Where no vault keeps the key it is sealed to the TPM and kept on the
+    // ESP; where the vault keeps it, there is nothing sealed to claim.
+    let claims = derive(&letting_ada_in(""));
+    let claim = claims
+        .iter()
+        .find(|claim| claim.id == "ssh:host_key_sealed")
+        .expect("claimed");
+    assert_eq!(claim.level, Level::Three);
+    let Breaker::Commands { breaks, mends } = &claim.breaker else {
+        panic!("a breaker of commands: {:?}", claim.breaker);
+    };
+    assert_eq!(
+        (breaks.as_str(), mends.as_str()),
+        (
+            "mv /efi/EFI/atomos/ssh/host.tpm /efi/EFI/atomos/ssh/host.tpm.aside",
+            "mv /efi/EFI/atomos/ssh/host.tpm.aside /efi/EFI/atomos/ssh/host.tpm"
+        )
+    );
+    assert!(
+        !derive(&letting_ada_in(KEEPING))
+            .iter()
+            .any(|claim| claim.id == "ssh:host_key_sealed")
+    );
+
+    // Decided on an ESP of the test's own, by stand-ins for whether it is
+    // mounted and how each unit ended.
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-ssh-sealed-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let at = temporary.path();
+    let decided = |esp: (bool, bool), opening: (bool, bool), sealed: bool| {
+        let (mounted, kept) = esp;
+        // Whether a sealed key was there as the machine booted -- the
+        // opening unit's condition -- and whether it opened.
+        let (there, opened) = opening;
+        let directory = at.join("esp");
+        std::fs::create_dir_all(directory.join("ssh")).expect("made");
+        let file = directory.join("ssh/host.tpm");
+        if kept {
+            std::fs::write(&file, b"a sealed key").expect("written");
+        } else if file.exists() {
+            std::fs::remove_file(&file).expect("removed");
+        }
+        let systemctl = format!(
+            "case \"$1 $2 $3\" in\n\
+             'is-active -q atomos-ssh-host-key-open.service') exit {};;\n\
+             'is-active -q atomos-ssh-host-key-seal.service') exit {};;\n\
+             'show -P ConditionResult') echo {};;\n\
+             'show -P Result') echo \"failed-$4\";;\n\
+             esac",
+            u8::from(!opened),
+            u8::from(!sealed),
+            if there { "yes" } else { "no" }
+        );
+        let mountpoint = format!("exit {}", u8::from(!mounted));
+        decided_by_the_esp(
+            &check_of(&claims, "ssh:host_key_sealed"),
+            &directory,
+            at,
+            &[("systemctl", &systemctl), ("mountpoint", &mountpoint)],
+        )
+    };
+    // Opened at this boot; or the first boot, nothing there to open, its
+    // key made and sealed.
+    assert_eq!(
+        decided((true, true), (true, true), false),
+        (true, String::new())
+    );
+    assert_eq!(
+        decided((true, true), (false, false), true),
+        (true, String::new())
+    );
+    // A sealed key there that did not open: another key, sealed in its
+    // place -- the machine's identity changed, and the claim says so.
+    let (holds, said) = decided((true, true), (true, false), true);
+    assert!(!holds);
+    assert_eq!(
+        said.trim(),
+        "the host key is not the one the TPM keeps: the key sealed before did not open \
+         (failed-atomos-ssh-host-key-open.service), so this boot answers with another;"
+    );
+    // The first boot's key not sealed: a TPM that refused it, or none.
+    let (holds, said) = decided((true, false), (false, false), false);
+    assert!(!holds);
+    assert!(
+        said.ends_with(
+            "the first key this machine made was not sealed \
+             (failed-atomos-ssh-host-key-seal.service);\n"
+        ),
+        "{said}"
+    );
+    let (holds, said) = decided((false, false), (true, true), false);
+    assert!(!holds);
+    assert_eq!(
+        said.trim(),
+        format!(
+            "the host key is not the one the TPM keeps: no ESP is mounted at /efi; no host key \
+             is sealed at {}/ssh/host.tpm;",
+            at.join("esp").display()
+        )
+    );
+}
+
+#[test]
+fn the_moment_that_opens_a_sealed_key_is_over_by_the_time_the_claims_are_asked() {
+    // Decision 0065's barrier, with the first unit that opens a sealed
+    // secret: systemd's manager took it -- the halt and the order before the
+    // network, as it says of the unit -- systemd measured `sysinit` into
+    // PCR 11, past the value the policy signed, and PCR 12 is noughts. Only
+    // where the TPM keeps the key.
+    let claims = derive(&letting_ada_in(""));
+    let claim = claims
+        .iter()
+        .find(|claim| claim.id == "ssh:sealed_moment_closed")
+        .expect("claimed");
+    assert_eq!(claim.level, Level::Three);
+    let Breaker::Commands { breaks, mends } = &claim.breaker else {
+        panic!("a breaker of commands: {:?}", claim.breaker);
+    };
+    assert_eq!(
+        (breaks.as_str(), mends.as_str()),
+        (
+            "mkdir -p /run/systemd/system/systemd-pcrphase-sysinit.service.d && printf \
+             '[Unit]\\nFailureAction=none\\n' > \
+             /run/systemd/system/systemd-pcrphase-sysinit.service.d/99-atomos-breaker.conf && \
+             systemctl daemon-reload",
+            "rm /run/systemd/system/systemd-pcrphase-sysinit.service.d/99-atomos-breaker.conf && \
+             rmdir --ignore-fail-on-non-empty \
+             /run/systemd/system/systemd-pcrphase-sysinit.service.d && systemctl daemon-reload"
+        )
+    );
+    assert!(
+        !derive(&letting_ada_in(KEEPING))
+            .iter()
+            .any(|claim| claim.id == "ssh:sealed_moment_closed")
+    );
+
+    // Decided on a record and a PCR of the test's own.
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-ssh-barrier-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let check = check_of(&claims, "ssh:sealed_moment_closed");
+    let held = ("halt", "basic.target network-pre.target shutdown.target");
+    let decided = |record: Option<&str>, value: Option<&str>| {
+        decided_by_the_record(&check, temporary.path(), held, (record, value))
+    };
+    let sysinit = "\u{1e}{\"pcr\":11,\"content_type\":\"systemd\",\"content\":{\"eventType\":\"phase\",\"string\":\"sysinit\"}}\n";
+    let noughts = format!("{}\n", "0".repeat(64));
+    assert_eq!(
+        decided(Some(sysinit), Some(&noughts)),
+        (true, String::new())
+    );
+    assert_eq!(
+        decided(
+            Some("\u{1e}{\"string\":\"enter-initrd\"}\n"),
+            Some(&noughts)
+        ),
+        (
+            false,
+            "the moment that opens sealed secrets is not over: PCR 11 was not measured on past \
+             the signed policy (systemd-pcrphase-sysinit.service: \
+             failed-systemd-pcrphase-sysinit.service), so what is sealed to it still opens;"
+                .to_owned()
+        )
+    );
+    let measured_twelve = format!("{}1\n", "0".repeat(63));
+    assert_eq!(
+        decided(Some(sysinit), Some(&measured_twelve)),
+        (
+            false,
+            format!(
+                "the moment that opens sealed secrets is not over: PCR 12 holds {}, not \
+                 noughts;",
+                measured_twelve.trim()
+            )
+        )
+    );
+    // Each reason said, none in place of another.
+    let (holds, said) = decided(None, None);
+    assert!(!holds);
+    assert!(said.contains("PCR 11 was not measured"), "{said}");
+    assert!(
+        said.ends_with("PCR 12 holds nothing readable, not noughts;"),
+        "{said}"
+    );
+}
+
+#[test]
+fn a_barrier_systemd_did_not_take_as_written_fails_the_claim_and_says_each_reason() {
+    // What the image wrote, as systemd's manager says it took it: a later
+    // drop-in that takes the halt back, or nothing ordering the barrier
+    // before the network, fails the claim -- and beside another reason, both
+    // are said.
+    let claims = derive(&letting_ada_in(""));
+    let check = check_of(&claims, "ssh:sealed_moment_closed");
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-ssh-barrier-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let held = ("halt", "basic.target network-pre.target shutdown.target");
+    let sysinit = "\u{1e}{\"pcr\":11,\"content_type\":\"systemd\",\"content\":{\"eventType\":\"phase\",\"string\":\"sysinit\"}}\n";
+    let noughts = format!("{}\n", "0".repeat(64));
+    let (holds, said) = decided_by_the_record(
+        &check,
+        temporary.path(),
+        ("none", held.1),
+        (None, Some(&noughts)),
+    );
+    assert!(!holds);
+    assert!(
+        said.contains("(FailureAction=none);") && said.contains("PCR 11 was not measured"),
+        "{said}"
+    );
+    // A barrier systemd did not take as the image wrote it: a later drop-in
+    // took the halt back, or nothing orders it before the network.
+    for (manager, reason) in [
+        (
+            ("none", held.1),
+            "systemd-pcrphase-sysinit.service does not stop the machine where it fails \
+             (FailureAction=none);",
+        ),
+        (
+            ("halt", "basic.target shutdown.target"),
+            "systemd-pcrphase-sysinit.service is not ordered before network-pre.target;",
+        ),
+    ] {
+        assert_eq!(
+            decided_by_the_record(
+                &check,
+                temporary.path(),
+                manager,
+                (Some(sysinit), Some(&noughts))
+            ),
+            (
+                false,
+                format!("the moment that opens sealed secrets is not over: {reason}")
+            )
+        );
+    }
+}
+
+/// What the claim that the sealed moment is over decides, and says, under
+/// `at`: systemd's manager saying of the barrier the `FailureAction` and the
+/// units after it of `manager`, systemd's record of its measurements holding
+/// `record` and PCR 12 `value` -- each of the two absent where none -- and
+/// `systemctl` a stand-in saying it, and how a unit ended.
+fn decided_by_the_record(
+    check: &Check,
+    at: &std::path::Path,
+    manager: (&str, &str),
+    (record, value): (Option<&str>, Option<&str>),
+) -> (bool, String) {
+    let Check::CommandSucceeds { argv } = check else {
+        panic!("a yes or no: {check:?}");
+    };
+    let measured = at.join("tpm2-measure.log");
+    let pcr = at.join("12");
+    let bin = at.join("bin");
+    std::fs::create_dir_all(&bin).expect("made");
+    atomos_testkit::executable::write(
+        bin.join("systemctl"),
+        "#!/bin/sh\ncase \"$3\" in\nFailureAction) echo \"$ACTION\";;\n\
+         Before) echo \"$BEFORE\";;\n*) echo \"failed-$4\";;\nesac\n",
+        0o755,
+    );
+    for (file, content) in [(&measured, record), (&pcr, value)] {
+        match content {
+            Some(content) => std::fs::write(file, content).expect("written"),
+            None => {
+                let _ = std::fs::remove_file(file);
+            }
+        }
+    }
+    let script = argv[2]
+        .replace(
+            "/run/log/systemd/tpm2-measure.log",
+            &measured.display().to_string(),
+        )
+        .replace(
+            "/sys/class/tpm/tpm0/pcr-sha256/12",
+            &pcr.display().to_string(),
+        );
+    let ran = std::process::Command::new(&argv[0])
+        .arg(&argv[1])
+        .arg(script)
+        .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+        .env("ACTION", manager.0)
+        .env("BEFORE", manager.1)
+        .output()
+        .expect("sh runs");
+    (
+        ran.status.success(),
+        String::from_utf8_lossy(&ran.stdout).trim().to_owned(),
+    )
+}
+
+/// What the claim of a sealed host key decides, and says, with its ESP's
+/// directory at `directory` and each of `tools` a stand-in under `at`
+/// running its shell body.
+fn decided_by_the_esp(
+    check: &Check,
+    directory: &std::path::Path,
+    at: &std::path::Path,
+    tools: &[(&str, &str)],
+) -> (bool, String) {
+    let Check::CommandSucceeds { argv } = check else {
+        panic!("a yes or no: {check:?}");
+    };
+    let bin = at.join("bin");
+    std::fs::create_dir_all(&bin).expect("made");
+    for (tool, body) in tools {
+        atomos_testkit::executable::write(bin.join(tool), format!("#!/bin/sh\n{body}\n"), 0o755);
+    }
+    let script = argv[2].replace("/efi/EFI/atomos", &directory.display().to_string());
+    let ran = std::process::Command::new(&argv[0])
+        .arg(&argv[1])
+        .arg(script)
+        .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+        .output()
+        .expect("sh runs");
+    (
+        ran.status.success(),
+        String::from_utf8_lossy(&ran.stdout).into_owned(),
+    )
 }
 
 /// What a claim about the host key decides, and says, on a machine laid

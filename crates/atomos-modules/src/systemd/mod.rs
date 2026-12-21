@@ -35,6 +35,7 @@
 
 mod mounts;
 pub mod person;
+mod sealing;
 
 mod escaping;
 mod sayable;
@@ -57,6 +58,7 @@ use sayable::{is_condition, left_behind, sayable_value, unsayable};
 
 pub(crate) use mounts::written_at_boot;
 pub use mounts::{Dataset, Held, Mount, bpf, dataset, held, in_memory, mount};
+pub use sealing::{TPM_GROUP, TPM_STACK, hold_the_pcr_barrier};
 
 /// The name the configuration and the build log use.
 pub const ID: &str = "systemd-unit";
@@ -408,6 +410,10 @@ pub enum Root {
     /// the next service, which could then seal again whatever an intruder
     /// changed in the journal.
     JournalSealing,
+    /// What keeps a machine's SSH host key sealed to its TPM on the ESP --
+    /// its directory made, the key opened and sealed (decision 0065): the key
+    /// and its sealed copy are root's; `systemd-creds` works as root alone.
+    HostKey,
 }
 
 impl Root {
@@ -422,6 +428,11 @@ impl Root {
             Self::JournalSealing => {
                 "makes the journal's sealing key, which journald reads and nobody else may: \
                  root's, never a user's of the moment, whose uid the next service is given"
+            }
+            Self::HostKey => {
+                "keeps the machine's SSH host key sealed to its TPM, on the ESP: the key and its \
+                 sealed copy are root's, never a user's of the moment, whose uid the next service \
+                 is given"
             }
         }
     }

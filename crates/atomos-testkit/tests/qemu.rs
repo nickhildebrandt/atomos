@@ -2813,7 +2813,9 @@ proptest::proptest! {
                 log: at.join("serial.log"),
                 listens,
             },
-            tpm: atomos_qemu::tpm::Tpm::named(&at, &format!("{longest}.tpm")).expect("a name"),
+            tpm: Some(
+                atomos_qemu::tpm::Tpm::named(&at, &format!("{longest}.tpm")).expect("a name"),
+            ),
             monitor: at.join(format!("{longest}.qmp.sock")),
             disks: disks_in(&at, &disks),
             cards: cards_in(&at, &bound, &unbound),

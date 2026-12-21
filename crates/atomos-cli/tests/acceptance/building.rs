@@ -315,7 +315,7 @@ fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &
     }
     let fitted = signed_as_built(
         at,
-        atomos_engine::deliver::tested(
+        &atomos_engine::deliver::tested(
             &bytes,
             &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
             atomos_engine::deliver::TestParts::default(),
@@ -426,11 +426,21 @@ pub(crate) fn installer_written(
     said
 }
 
-/// The test image `fitted`, signed with the db key the build in `at` signed
-/// with -- [`signing_keys`]'s, which [`enrolled_firmware`] trusts: the image made
-/// for a test is another UKI than the one the build signed, and Secure Boot
-/// starts neither unsigned.
-pub(crate) fn signed_as_built(at: &Path, fitted: Vec<u8>) -> Vec<u8> {
+/// The test image `fitted`, given the signed PCR policy of the PCR policy
+/// key the build in `at` was given -- [`signing_keys`]'s, the test's own --
+/// and signed with the db key the build signed with, which
+/// [`enrolled_firmware`] trusts: the image made for a test is another UKI
+/// than the one the build signed, and Secure Boot starts neither unsigned.
+/// With the policy, the machine seals to its TPM and opens again what a
+/// machine does (decision 0065): the same key at every start from the
+/// workspace, as a machine's own is at every update.
+pub(crate) fn signed_as_built(at: &Path, fitted: &[u8]) -> Vec<u8> {
+    let policy = atomos_engine::pcr_policy::PolicyKey::new(
+        &std::fs::read_to_string(at.join("keys/pcr-policy.key")).expect("the PCR policy key"),
+    )
+    .unwrap_or_else(|why| panic!("the test's PCR policy key: {why}"));
+    let fitted = atomos_engine::deliver::with_policy(fitted, &policy)
+        .unwrap_or_else(|why| panic!("the test image, given its policy: {why}"));
     let key = at.join("keys/secure-boot-db.key");
     let signer = atomos_engine::secure_boot::Signer::new(
         &std::fs::read_to_string(&key).expect("the db key"),

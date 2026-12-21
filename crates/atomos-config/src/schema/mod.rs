@@ -655,11 +655,13 @@ impl Config {
                 .is_some_and(|vault| vault.value.unlock.value.opens_at_boot())
     }
 
-    /// Whether this machine's SSH host key outlives a boot (Q-128): SSH is on
-    /// and the machine has a pool, so the key is made once and kept in the
-    /// vault's runtime half -- which needs a vault, opened at boot.
+    /// Whether this machine needs a vault for its SSH host key (Q-128): SSH
+    /// is on and the machine has a pool, whose runtime vault is where it
+    /// keeps the key -- a vault opened at boot. Every machine's key outlives a
+    /// boot: one without a pool, and one whose vault nothing opens at boot
+    /// yet, seals it to its TPM instead (decision 0065).
     #[must_use]
-    pub fn keeps_its_host_key(&self) -> bool {
+    pub fn needs_a_vault_for_its_host_key(&self) -> bool {
         self.ssh.is_some() && self.is_persistent()
     }
 

@@ -103,14 +103,14 @@ pub(super) fn prober(
     shared_with(root, &made.record, &made.cached)?;
     let (shipped, system) = crate::slot::read(&made.uki)?;
     let fitted = fitted_for_a_test(root, (&made.uki, &shipped), testd)?;
-    under_its_own(system, fitted, &keys)
+    under_its_own(system, &fitted, &keys)
 }
 
 /// The prober whose system is `system`, started from its test image
 /// `fitted` signed by a key of the run's own, on firmware that enrolls that
 /// key's certificate beside the db certificate of its own `keys` -- as any
 /// machine whose keys are named is tested (`super::enrolling`).
-fn under_its_own(system: crate::slot::Slot, fitted: Vec<u8>, keys: &Path) -> Result<Prober> {
+fn under_its_own(system: crate::slot::Slot, fitted: &[u8], keys: &Path) -> Result<Prober> {
     let enrolled = super::enrolling::enrolled(Some(keys), "the prober")?;
     Ok(Prober {
         system,
@@ -1170,7 +1170,7 @@ mod tests {
             .expect("its system")
         };
         let image = crate::testing::enrolling::tests::an_image();
-        let prober = super::under_its_own(system(), image.clone(), &keys).expect("enrolled");
+        let prober = super::under_its_own(system(), &image, &keys).expect("enrolled");
         assert_eq!(prober.system.loader(), b"MZ, systemd-boot");
         assert!(prober.uki.len() > image.len(), "a signature hangs from it");
         let (_, certificate) = crate::material::secure_boot(&keys).expect("a db key");
@@ -1195,12 +1195,12 @@ mod tests {
         // What is no image is refused as the run's key refuses it.
         let said = format!(
             "{:#}",
-            super::under_its_own(system(), b"MZ".to_vec(), &keys)
+            super::under_its_own(system(), b"MZ", &keys)
                 .err()
                 .expect("no image")
         );
         assert!(
-            said.starts_with("signing the image the test made"),
+            said.starts_with("giving the image the test made the run's own PCR policy"),
             "{said}"
         );
     }

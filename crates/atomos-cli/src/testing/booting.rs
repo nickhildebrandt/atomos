@@ -327,7 +327,7 @@ impl Boot<'_> {
             )?),
             (false, shadow, breaking) => Some(self.made(shadow, breaking)?),
         }
-        .map(|uki| self.enrolled.signed(uki))
+        .map(|uki| self.enrolled.signed(&uki))
         .transpose()?;
         // The disk it starts from, the one it has: the test image's UKI
         // with its system in slot A, or its own disk with the test image's
@@ -461,7 +461,7 @@ impl Boot<'_> {
             let fitted = if carried.fitted {
                 carried.image.uki.clone()
             } else {
-                neighbour.enrolled.signed(fitted_for_a_test(
+                neighbour.enrolled.signed(&fitted_for_a_test(
                     self.root,
                     (&neighbour.path, &carried.image.uki),
                     self.testd,

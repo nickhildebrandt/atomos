@@ -156,7 +156,7 @@ pub fn described(workspace: &Path) -> machine::Machine {
         clock: None,
         directory: workspace.to_owned(),
         variables: workspace.join("vars.fd"),
-        tpm: Tpm::named(workspace, "tpm").expect("a name of the TPM's own"),
+        tpm: Some(Tpm::named(workspace, "tpm").expect("a name of the TPM's own")),
         serial: Serial::Socket {
             socket: workspace.join("serial.sock"),
             log: workspace.join("serial.log"),
@@ -371,7 +371,7 @@ pub struct Machine {
     /// Where a picture of its screen is written.
     picture: PathBuf,
     /// The emulator its TPM is: stopped with it.
-    tpm: Child,
+    tpm: Option<Child>,
     /// The directory QEMU was started in, held open: its sockets are
     /// reached through it, and their addresses are its while it is held.
     _directory: Directory,
@@ -409,7 +409,7 @@ impl Machine {
         // somebody. The line itself is a socket a test can type on; with
         // nobody connected, QEMU takes what the machine says as written, and
         // the file has it all either way.
-        let tpm = emulated(&described.tpm);
+        let tpm = described.tpm.as_ref().map(emulated);
         let mut guest = Command::new(QEMU)
             .args(&prepared.arguments)
             .current_dir(&described.directory)
@@ -605,7 +605,7 @@ impl Machine {
             if ended {
                 // Its TPM with it, so that the next machine of the same
                 // workspace finds the TPM's state unlocked.
-                stopped(&mut self.tpm);
+                self.tpm.iter_mut().for_each(stopped);
             }
             if ended || Instant::now() > deadline {
                 return self.said();
@@ -704,7 +704,7 @@ impl Drop for Machine {
         // Including through a panic in an assertion: a guest left running
         // holds a gigabyte of somebody's memory until they notice.
         stopped(&mut self.guest);
-        stopped(&mut self.tpm);
+        self.tpm.iter_mut().for_each(stopped);
     }
 }
 
@@ -1367,7 +1367,7 @@ mod tests {
             qmp: workspace.join("qmp.sock"),
             asked: None,
             picture: workspace.join("screen.ppm"),
-            tpm: ended_at_once(),
+            tpm: Some(ended_at_once()),
         }
     }
 
@@ -1510,7 +1510,7 @@ mod tests {
         assert!(said.contains("Successfully authored TPM state."), "{said}");
         let seeds = std::fs::read(at.join("tpm/tpm2-00.permall")).expect("manufactured");
         // The machine's own, as a machine of the workspace is described.
-        assert_eq!(described(at).tpm, tpm);
+        assert_eq!(described(at).tpm.as_ref(), Some(&tpm));
         stopped(&mut emulator);
         assert!(
             emulator.try_wait().expect("asked").is_some(),

@@ -263,8 +263,6 @@ acknowledge:
     because: the page shows the machine alone, without the hub its site would have
   - warning: unbuilt-vault-at-boot
     because: written for the TPM sealing the installer gains in M8.4
-  - warning: unbuilt-ssh-host-key
-    because: written for the TPM sealing of M8.4, which keeps its host key from one boot to the next
   - warning: unbuilt-journal-sealing
     because: the journal is sealed once the keyring escrows its key, and is kept unsealed until then
 ```

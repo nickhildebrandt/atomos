@@ -390,9 +390,6 @@ entries! {
     /// (Q-454).
     UNBUILT_BACKUP = "unbuilt-backup", Unbuilt, Held, Configuration, None,
         "The machine is not backed up yet";
-    /// The SSH host key kept in the vault, which is not opened at boot.
-    UNBUILT_SSH_HOST_KEY = "unbuilt-ssh-host-key", Unbuilt, Held, Configuration, None,
-        "The SSH host key is not kept from one boot to the next";
     /// A machine an administrator pushes versions to with no vault to give
     /// its receiver the key its project made for it, or a class, whose
     /// devices would share that key (decision 0098).

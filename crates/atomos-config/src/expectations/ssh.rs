@@ -71,6 +71,27 @@ pub fn authorised_keys(account: &str) -> String {
     SSH_AUTHORISED_KEYS.replace("%u", account)
 }
 
+/// The directory of the ESP a machine whose vault keeps no host key keeps it
+/// in, beside its machine ID and below it: one of its own, the one place on
+/// the ESP the unit that seals the key may write -- never the machine ID
+/// beside it.
+pub const SSH_HOST_KEY_DIRECTORY: &str = "/efi/EFI/atomos/ssh";
+
+/// Where a machine whose vault keeps no host key keeps it instead: in
+/// [`SSH_HOST_KEY_DIRECTORY`], sealed to its TPM as a systemd credential
+/// (decision 0065: the image's signed PCR policy for PCR 11, and PCR 7 and
+/// PCR 12 by their values) -- an eight-and-three name, as the files beside
+/// its directory have. One name for the module that seals and opens it and
+/// the claim that asks for it.
+pub const SSH_HOST_KEY_SEALED: &str = "/efi/EFI/atomos/ssh/host.tpm";
+
+/// The unit that opens the sealed host key before `sysinit.target`, where
+/// the signed PCR policy still opens what is sealed to it.
+pub const SSH_HOST_KEY_OPEN: &str = "atomos-ssh-host-key-open";
+
+/// The unit that seals a host key made at this boot to the TPM.
+pub const SSH_HOST_KEY_SEAL: &str = "atomos-ssh-host-key-seal";
+
 /// The diagnostics principal's one program, and its account's shell: says
 /// the machine's state and changes nothing.
 pub const SSH_DIAGNOSTICS_PROGRAM: &str = "/usr/lib/atomos/diagnose";
@@ -260,8 +281,8 @@ fn agent_unit() -> String {
 /// makes is as strong as it can be (Q-128) -- held by the host key agent,
 /// which `sshd` asks to sign and never holds it itself; given to the agent by
 /// the keyring from the vault's runtime half where the machine keeps one,
-/// with no host key left in `/etc/ssh`, and made at every boot where it does
-/// not.
+/// with no host key left in `/etc/ssh`, and sealed to the TPM, on the ESP,
+/// where no vault keeps it.
 fn host_key(config: &Config) -> Vec<Expectation> {
     let agent = agent_unit();
     let mut out = vec![
@@ -344,8 +365,121 @@ fn host_key(config: &Config) -> Vec<Expectation> {
                 ],
             },
         });
+    } else {
+        out.extend(sealed_to_its_tpm());
     }
     out
+}
+
+/// What a machine whose vault keeps no host key claims of the key its TPM
+/// keeps (decision 0065): that this boot's key is the sealed one, and that
+/// the moment the image's signed PCR policy opens it in is over.
+fn sealed_to_its_tpm() -> [Expectation; 2] {
+    [
+        Expectation {
+            // The sealed key set aside: the ESP no longer keeps it.
+            breaker: Breaker::Commands {
+                breaks: format!("mv {SSH_HOST_KEY_SEALED} {SSH_HOST_KEY_SEALED}.aside"),
+                mends: format!("mv {SSH_HOST_KEY_SEALED}.aside {SSH_HOST_KEY_SEALED}"),
+            },
+            id: "ssh:host_key_sealed".to_owned(),
+            level: Level::Three,
+            origin: Origin::defaulted("ssh"),
+            check: Check::CommandSucceeds {
+                argv: vec!["sh".to_owned(), "-c".to_owned(), sealed_to_the_tpm()],
+            },
+        },
+        Expectation {
+            // The barrier's halt taken back by a drop-in under `/run`, which
+            // systemd reads after the image's: the machine would run on where
+            // the moment stayed open.
+            breaker: Breaker::Commands {
+                breaks: format!(
+                    "mkdir -p {BARRIER_BREAKER_DROP_INS} && \
+                     printf '[Unit]\\nFailureAction=none\\n' \
+                     > {BARRIER_BREAKER_DROP_INS}/99-atomos-breaker.conf && \
+                     systemctl daemon-reload"
+                ),
+                mends: format!(
+                    "rm {BARRIER_BREAKER_DROP_INS}/99-atomos-breaker.conf && \
+                     rmdir --ignore-fail-on-non-empty {BARRIER_BREAKER_DROP_INS} && \
+                     systemctl daemon-reload"
+                ),
+            },
+            id: "ssh:sealed_moment_closed".to_owned(),
+            level: Level::Three,
+            origin: Origin::defaulted("ssh"),
+            check: Check::CommandSucceeds {
+                argv: vec!["sh".to_owned(), "-c".to_owned(), moment_closed()],
+            },
+        },
+    ]
+}
+
+/// What systemd records of every measurement it makes into a PCR, one JSON
+/// record each: among them the phase `sysinit`, by
+/// `systemd-pcrphase-sysinit.service`, into PCR 11.
+const MEASURED: &str = "/run/log/systemd/tpm2-measure.log";
+
+/// The unit that ends the moment the image's signed PCR policy opens what
+/// is sealed to it, by measuring `sysinit` into PCR 11 (decision 0065).
+pub const PCR_BARRIER: &str = "systemd-pcrphase-sysinit.service";
+
+/// Where a breaker lays a drop-in over [`PCR_BARRIER`]: under `/run`, so
+/// that one it left would go with the boot.
+const BARRIER_BREAKER_DROP_INS: &str = "/run/systemd/system/systemd-pcrphase-sysinit.service.d";
+
+/// Whether the moment that opens what is sealed to the image's signed PCR
+/// policy has ended by the time the claims are asked, and is held to
+/// (decision 0065): systemd's manager took the barrier -- `FailureAction`
+/// `halt` and `network-pre.target` after it, as it says of the unit, drop-ins
+/// and all -- PCR 11 measured on past the value the policy signed -- `sysinit`
+/// among systemd's measurements -- and PCR 12 noughts, as an atomos boot
+/// leaves it and as the host key was sealed to it. Each reason said where it
+/// has not.
+fn moment_closed() -> String {
+    format!(
+        "said=; action=$(systemctl show -P FailureAction {PCR_BARRIER}); \
+         test \"$action\" = halt || said=\" {PCR_BARRIER} does not stop the machine where it \
+         fails (FailureAction=$action);\"; \
+         case \" $(systemctl show -P Before {PCR_BARRIER}) \" in *' network-pre.target '*) ;; \
+         *) said=\"$said {PCR_BARRIER} is not ordered before network-pre.target;\";; esac; \
+         grep -qs '\"string\":\"sysinit\"' {MEASURED} || said=\"$said PCR 11 was not \
+         measured on past the signed policy ({PCR_BARRIER}: $(systemctl show -P Result \
+         {PCR_BARRIER})), so what is sealed to it still opens;\"; \
+         pcr=$(cat /sys/class/tpm/tpm0/pcr-sha256/12 2>/dev/null); \
+         case \"$pcr\" in ''|*[!0]*) said=\"$said PCR 12 holds ${{pcr:-nothing readable}}, \
+         not noughts;\";; esac; \
+         test -z \"$said\" || {{ echo \"the moment that opens sealed secrets is not over:$said\"; \
+         exit 1; }}"
+    )
+}
+
+/// Whether the host key this boot answers with is the one the TPM keeps: its
+/// sealed copy on the ESP, and this boot's key opened from it before
+/// `sysinit.target` -- or, on the first boot, where nothing was sealed yet
+/// and the opening unit's condition was unmet, made and sealed at this boot.
+/// A sealed key that did not open is a machine answering with another key
+/// than the one it had, which is what this claim is for: said, with how the
+/// opening unit ended, until a boot opens the key sealed in its place. Each
+/// reason said.
+fn sealed_to_the_tpm() -> String {
+    let open = format!("{SSH_HOST_KEY_OPEN}.service");
+    let seal = format!("{SSH_HOST_KEY_SEAL}.service");
+    format!(
+        "said=; mountpoint -q /efi || said=\" no ESP is mounted at /efi;\"; \
+         test -s {SSH_HOST_KEY_SEALED} || said=\"$said no host key is sealed at \
+         {SSH_HOST_KEY_SEALED};\"; \
+         if systemctl is-active -q {open}; then :; \
+         elif test \"$(systemctl show -P ConditionResult {open})\" = yes; then \
+         said=\"$said the key sealed before did not open ($(systemctl show -P Result \
+         {open})), so this boot answers with another;\"; \
+         elif ! systemctl is-active -q {seal}; then \
+         said=\"$said the first key this machine made was not sealed ($(systemctl show -P \
+         Result {seal}));\"; fi; \
+         test -z \"$said\" || {{ echo \"the host key is not the one the TPM keeps:$said\"; \
+         exit 1; }}"
+    )
 }
 
 /// Where a breaker lays a drop-in over `ssh.service`: under `/run`, so that

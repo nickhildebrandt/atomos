@@ -470,7 +470,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      2                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  303                                                                                │
+│ Expectations  305                                                                                │
 │ Build steps   33                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed by the installer to this machine's boot measurements     │
@@ -483,7 +483,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ dnssec        every answer checked against    because it serves private, and its clients ask it  │
 │               the root's keys                                                                    │
 │ upstream      asked over TLS on port 853, as  because every resolver `dns.upstream` names, from  │
-│               dns.quad9.net                   line 58, is one atomos knows, and all prove that   │
+│               dns.quad9.net                   line 56, is one atomos knows, and all prove that   │
 │                                               name                                               │
 │ threats       refused as the feeds list       because this machine resolves upstream, and the    │
 │               them: abuse.ch Feodo Tracker    project takes them (`threats`, line 43 of its      │
@@ -524,7 +524,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ journal       kept on the pool system, a      because it is the pool that holds the machine's    │
 │               tenth of it at most, 90 days    state, and the journal has a dataset of its own    │
 │                                               there, which atomos's standard bounds;             │
-│                                               `journal.keep` says 90 days, line 94               │
+│                                               `journal.keep` says 90 days, line 92               │
 │ proprietary   both vendors' processor         because the project's `proprietary: true`, line 30 │
 │               microcode, loaded early; the    of its file                                        │
 │               general firmware                                                                   │
@@ -558,7 +558,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │                                               Kea's packet socket sees a frame before the        │
 │                                               ruleset, and broadcast and multicast where this    │
 │                                               machine provides the network (decision 0086)       │
-│ built         uki                             because `target: installation`, line 93: an        │
+│ built         uki                             because `target: installation`, line 91: an        │
 │                                               installation boots its UKI, which the installer    │
 │                                               lays onto the machine's disks                      │
 ├─ Risk ───────────────────────────────────────────────────────────────────────────────────────────┤
@@ -571,7 +571,6 @@ note: the secrets' names would be checked against a vault without a passphrase; 
 warning[data-without-backup] acknowledged: the office example has no hub; the studio's shows a site whose hub pulls its machines
 warning[unbuilt-network-sockets]: networks is not built yet: a network without `socket:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
 warning[unbuilt-vault-at-boot] acknowledged: written for the TPM sealing the installer gains in M8.4, and its secrets are read once it does
-warning[unbuilt-ssh-host-key] acknowledged: written for the TPM sealing of M8.4, which keeps its host key from one boot to the next
 warning[unbuilt-journal-sealing] acknowledged: the journal is sealed once the keyring escrows its key, and is kept unsealed until then
 ...
 ```
@@ -1059,7 +1058,6 @@ note: the secrets' names would be checked against a vault without a passphrase; 
 warning[data-without-backup] acknowledged: the office example has no hub; the studio's shows a site whose hub pulls its machines
 warning[unbuilt-network-sockets]: networks is not built yet: a network without `socket:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
 warning[unbuilt-vault-at-boot] acknowledged: written for the TPM sealing the installer gains in M8.4, and its secrets are read once it does
-warning[unbuilt-ssh-host-key] acknowledged: written for the TPM sealing of M8.4, which keeps its host key from one boot to the next
 warning[unbuilt-journal-sealing] acknowledged: the journal is sealed once the keyring escrows its key, and is kept unsealed until then
 ```
 

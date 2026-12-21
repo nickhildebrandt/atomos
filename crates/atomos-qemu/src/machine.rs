@@ -343,8 +343,10 @@ pub struct Machine {
     /// Its firmware's variable store, the second flash: written by the
     /// firmware, so a file of the machine's own.
     pub variables: PathBuf,
-    /// Its TPM.
-    pub tpm: Tpm,
+    /// Its TPM: every atomos machine has one (decision 0063). None only for
+    /// a machine started to show what one does where its TPM is gone --
+    /// that it keeps no secret sealed to one, and says so.
+    pub tpm: Option<Tpm>,
     /// Its serial line.
     pub serial: Serial,
     /// The socket QMP is spoken on, which its buttons and cables are worked
@@ -919,6 +921,26 @@ impl Machine {
         self.ports.iter().find(|port| port.name == name)
     }
 
+    /// What QEMU is told of its TPM (decision 0063): the socket its
+    /// emulator listens on, and a TPM on the CRB interface behind it, as a
+    /// PC's firmware TPM is -- nothing for a machine started without one.
+    fn tpm_told(&self) -> Result<Vec<String>, Error> {
+        let Some(tpm) = &self.tpm else {
+            return Ok(Vec::new());
+        };
+        Ok(vec![
+            "-chardev".to_owned(),
+            format!(
+                "socket,id=tpm,path={}",
+                socket(&self.directory, &tpm.socket())?
+            ),
+            "-tpmdev".to_owned(),
+            "emulator,id=tpm0,chardev=tpm".to_owned(),
+            "-device".to_owned(),
+            "tpm-crb,tpmdev=tpm0".to_owned(),
+        ])
+    }
+
     /// Everything QEMU is told of it, in one order: its processors and
     /// memory, its firmware and variables, nothing of QEMU's own defaults
     /// or of the host's configuration, where its clock starts, its
@@ -974,19 +996,8 @@ impl Machine {
             ),
             "-mon".to_owned(),
             "chardev=monitor,mode=control".to_owned(),
-            // Its TPM (decision 0063): the socket its emulator listens on,
-            // and a TPM on the CRB interface behind it, as a PC's firmware
-            // TPM is.
-            "-chardev".to_owned(),
-            format!(
-                "socket,id=tpm,path={}",
-                socket(&self.directory, &self.tpm.socket())?
-            ),
-            "-tpmdev".to_owned(),
-            "emulator,id=tpm0,chardev=tpm".to_owned(),
-            "-device".to_owned(),
-            "tpm-crb,tpmdev=tpm0".to_owned(),
         ]);
+        told.extend(self.tpm_told()?);
         for (index, (disk, place)) in self.disks.iter().zip(&slots.disks).enumerate() {
             told.extend(disk.told(index, *place)?);
         }
@@ -1417,7 +1428,7 @@ mod tests {
             clock: None,
             directory: PathBuf::from("/run/m"),
             variables: PathBuf::from("/run/m/vars.fd"),
-            tpm: Tpm::named(Path::new("/run/m"), "tpm").expect("a name"),
+            tpm: Some(Tpm::named(Path::new("/run/m"), "tpm").expect("a name")),
             serial: Serial::Logged {
                 log: PathBuf::from("/run/m/serial.log"),
             },
@@ -1573,6 +1584,25 @@ mod tests {
             })
         );
         assert_eq!(Device::Measurement.to_string(), "its measurement's share");
+    }
+
+    #[test]
+    fn a_machine_without_a_tpm_is_told_of_none() {
+        // What a machine does where its TPM is gone: QEMU is told of no
+        // emulator and no TPM device, and of everything else as it was.
+        let with = told(&bare());
+        let without = told(&Machine {
+            tpm: None,
+            ..bare()
+        });
+        assert_eq!(
+            format!(
+                "{without} -chardev socket,id=tpm,path=tpm.sock -tpmdev \
+                 emulator,id=tpm0,chardev=tpm -device tpm-crb,tpmdev=tpm0"
+            ),
+            with
+        );
+        assert!(!without.contains("tpm"), "{without}");
     }
 
     #[test]
@@ -2367,7 +2397,7 @@ mod tests {
                 ..bare()
             },
             Machine {
-                tpm: Tpm::named(&odd, "tpm").expect("a name"),
+                tpm: Some(Tpm::named(&odd, "tpm").expect("a name")),
                 ..bare()
             },
             Machine {
@@ -2565,7 +2595,7 @@ mod tests {
             );
         }
         let tpm_elsewhere = Machine {
-            tpm: Tpm::named(Path::new("/run/other"), "tpm").expect("a name"),
+            tpm: Some(Tpm::named(Path::new("/run/other"), "tpm").expect("a name")),
             ..bare()
         };
         assert_eq!(
@@ -2711,7 +2741,7 @@ mod tests {
                 Identity::Virtual
             },
             variables: at.join("vars.fd"),
-            tpm: Tpm::named(&at, "tpm").expect("a name"),
+            tpm: Some(Tpm::named(&at, "tpm").expect("a name")),
             serial: Serial::Socket {
                 socket: named.join("serial.sock"),
                 log: at.join("serial.log"),
@@ -2848,7 +2878,7 @@ mod tests {
             for path in [
                 machine.variables.clone(),
                 name(&machine.monitor),
-                name(&machine.tpm.socket()),
+                name(&machine.tpm.as_ref().expect("a TPM").socket()),
                 machine.disks[0].file.clone(),
                 machine.handed[0].file.clone(),
             ] {

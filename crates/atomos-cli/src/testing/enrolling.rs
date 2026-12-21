@@ -21,6 +21,13 @@
 //! anywhere does. The prober, atomos's own, is signed with it too and starts
 //! in the same firmware.
 //!
+//! **And it carries a signed PCR policy of a key of the run's own**
+//! ([decision 0065](../../../../docs/decisions/0065-the-signed-pcr-policy.md)),
+//! never the machine's: so a machine the test boots seals to its TPM, and
+//! opens again, what a machine does -- its SSH host key where no vault
+//! keeps it -- across every start of the run, while nothing the test makes
+//! opens what the machine sealed to its own key.
+//!
 //! **A disk installed beside another system starts by a boot entry**
 //! (decision 0061): where its ESP's fallback path is another system's,
 //! `atomos install --beside` writes an entry naming atomos's systemd-boot
@@ -32,6 +39,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, anyhow};
+use atomos_engine::pcr_policy::PolicyKey;
 use atomos_engine::secure_boot::{Signer, Vouching};
 use atomos_image::load_option::LoadOption;
 use atomos_output::Output;
@@ -44,6 +52,9 @@ use super::qemu::Firmware;
 pub(crate) struct Enrolled {
     /// The run's own key, which signs what the test makes of an image.
     signer: Signer,
+    /// The run's own PCR policy key, whose policy what the test makes of an
+    /// image carries.
+    policy: PolicyKey,
     firmware: Firmware,
     /// The keys directory the key is in, which what is said names.
     keys: PathBuf,
@@ -66,14 +77,16 @@ impl Enrolled {
         Ok(self)
     }
 
-    /// `uki`, an image the test made, signed with the run's own key: the
-    /// firmware starts nothing unsigned.
+    /// `uki`, an image the test made, given the run's own PCR policy and
+    /// signed with the run's own key: the firmware starts nothing unsigned.
     ///
     /// # Errors
     ///
-    /// An image the signature cannot be put in.
-    pub(crate) fn signed(&self, uki: Vec<u8>) -> Result<Vec<u8>> {
-        (self.signer.sign(uki)).context("signing the image the test made with the run's own key")
+    /// An image the policy or the signature cannot be put in.
+    pub(crate) fn signed(&self, uki: &[u8]) -> Result<Vec<u8>> {
+        let given = atomos_engine::deliver::with_policy(uki, &self.policy)
+            .context("giving the image the test made the run's own PCR policy")?;
+        (self.signer.sign(given)).context("signing the image the test made with the run's own key")
     }
 }
 
@@ -147,6 +160,7 @@ pub(crate) fn enrolled(keys: Option<&Path>, display: &str) -> Result<Enrolled> {
     let project = Vouching::new(&certificate)
         .with_context(|| format!("the db certificate in {}", keys.display()))?;
     let signer = Signer::of_a_test_run().context("a key of the run's own")?;
+    let policy = PolicyKey::generate().context("a PCR policy key of the run's own")?;
     let blank = std::fs::read(atomos_qemu::VARIABLES)
         .context("reading OVMF's empty variables, which Debian's ovmf installs")?;
     let variables =
@@ -154,6 +168,7 @@ pub(crate) fn enrolled(keys: Option<&Path>, display: &str) -> Result<Enrolled> {
             .context("enrolling the db certificate in OVMF's variables")?;
     Ok(Enrolled {
         signer,
+        policy,
         firmware: Firmware { variables },
         keys: keys.to_owned(),
         project,
@@ -267,21 +282,63 @@ pub(crate) mod tests {
         an_image_saying(&format!("quiet {}", held.verity.cmdline()))
     }
 
-    /// [`an_image`], its command line `cmdline`.
+    /// The least of a stub of systemd's: a PE32+ file with room for the
+    /// section headers, the certificate table a signature hangs from, and
+    /// one section, `.sdmagic`, naming systemd 257's stub as Debian's does --
+    /// the one release whose measurements a PCR policy is signed for
+    /// (decision 0065).
+    fn a_stub() -> Vec<u8> {
+        const MAGIC: &[u8] = b"#### LoaderInfo: systemd-stub 257.13-1~deb13u1 ####";
+        let mut pe = vec![0u8; 0x600];
+        pe[..2].copy_from_slice(b"MZ");
+        pe[0x3c..0x40].copy_from_slice(&0x80u32.to_le_bytes());
+        pe[0x80..0x84].copy_from_slice(b"PE\0\0");
+        // x86-64, one section, the optional header's size, an executable.
+        pe[0x84..0x86].copy_from_slice(&0x8664u16.to_le_bytes());
+        pe[0x86..0x88].copy_from_slice(&1u16.to_le_bytes());
+        pe[0x94..0x96].copy_from_slice(&240u16.to_le_bytes());
+        pe[0x96..0x98].copy_from_slice(&0x0002u16.to_le_bytes());
+        // PE32+, then the alignments and sizes a layout reads.
+        pe[0x98..0x9a].copy_from_slice(&0x20bu16.to_le_bytes());
+        pe[0x98 + 8..0x98 + 12].copy_from_slice(&0x200u32.to_le_bytes());
+        pe[0x98 + 32..0x98 + 36].copy_from_slice(&0x1000u32.to_le_bytes());
+        pe[0x98 + 36..0x98 + 40].copy_from_slice(&0x200u32.to_le_bytes());
+        pe[0x98 + 56..0x98 + 60].copy_from_slice(&0x2000u32.to_le_bytes());
+        pe[0x98 + 60..0x98 + 64].copy_from_slice(&0x400u32.to_le_bytes());
+        // Every data directory, the certificate table among them.
+        pe[0x98 + 108..0x98 + 112].copy_from_slice(&16u32.to_le_bytes());
+        let entry = 0x98 + 240;
+        pe[entry..entry + 8].copy_from_slice(b".sdmagic");
+        let loaded = u32::try_from(MAGIC.len()).expect("short");
+        pe[entry + 8..entry + 12].copy_from_slice(&loaded.to_le_bytes());
+        pe[entry + 12..entry + 16].copy_from_slice(&0x1000u32.to_le_bytes());
+        pe[entry + 16..entry + 20].copy_from_slice(&0x200u32.to_le_bytes());
+        pe[entry + 20..entry + 24].copy_from_slice(&0x400u32.to_le_bytes());
+        pe[0x400..0x400 + MAGIC.len()].copy_from_slice(MAGIC);
+        pe
+    }
+
+    /// [`an_image`], its command line `cmdline`: every section an image of
+    /// this atomos carries, each a few bytes, and no signed PCR policy, as a
+    /// test image has none until the run gives it its own.
     pub(crate) fn an_image_saying(cmdline: &str) -> Vec<u8> {
-        use atomos_image::uki::{Section, open};
-        let mut stub = vec![0u8; 1024];
-        stub[0..2].copy_from_slice(b"MZ");
-        stub[0x3C..0x40].copy_from_slice(&128u32.to_le_bytes());
-        stub[128..132].copy_from_slice(b"PE\0\0");
-        stub[148..150].copy_from_slice(&240u16.to_le_bytes());
-        stub[152..154].copy_from_slice(&0x20Bu16.to_le_bytes());
-        stub[184..188].copy_from_slice(&4096u32.to_le_bytes());
-        stub[188..192].copy_from_slice(&512u32.to_le_bytes());
-        stub[212..216].copy_from_slice(&1024u32.to_le_bytes());
-        stub[260..264].copy_from_slice(&16u32.to_le_bytes());
-        let (mut uki, last) = open(&stub, &[], Section::Cmdline).expect("opened");
-        uki.extend_from_slice(cmdline.as_bytes());
+        use atomos_image::uki::{Payload, Section, open};
+        let stub = a_stub();
+        let payloads: Vec<Payload<'_>> = [
+            (Section::OsRelease, &b"ID=atomos\n"[..]),
+            (Section::Cmdline, cmdline.as_bytes()),
+            (Section::Uname, b"6.12.0"),
+            (Section::Claims, b"the claims\n"),
+            (Section::Networks, b"the networks\n"),
+            (Section::World, b"the world\n"),
+            (Section::Breakers, b"the breakers\n"),
+            (Section::Linux, b"a kernel"),
+        ]
+        .into_iter()
+        .map(|(section, data)| Payload { section, data })
+        .collect();
+        let (mut uki, last) = open(&stub, &payloads, Section::Initrd).expect("opened");
+        uki.extend_from_slice(b"an initramfs");
         last.close(uki).expect("closed")
     }
 
@@ -325,18 +382,32 @@ pub(crate) mod tests {
         // What the test makes for it, signed: a certificate table where
         // there was none; and what is no image, refused saying so.
         let image = an_image();
-        let signed_image = enrolled.signed(image.clone()).expect("signed");
+        let signed_image = enrolled.signed(&image).expect("signed");
         assert!(
             signed_image.len() > image.len(),
             "a signature hangs from it"
         );
-        let said = format!(
-            "{:#}",
-            enrolled.signed(b"MZ".to_vec()).expect_err("no image")
-        );
+        let said = format!("{:#}", enrolled.signed(b"MZ").expect_err("no image"));
         assert!(
-            said.starts_with("signing the image the test made with the run's own key"),
+            said.starts_with("giving the image the test made the run's own PCR policy"),
             "{said}"
+        );
+        // Given the run's own policy, never the machine's: its key's public
+        // half, and PCR 11 as the image measures signed with it.
+        let policy =
+            atomos_image::uki::carried(&signed_image, atomos_image::uki::Section::PcrPublicKey)
+                .expect("a policy key");
+        assert_eq!(policy, enrolled.policy.public_pem().expect("public"));
+        assert_eq!(
+            atomos_image::uki::carried(&signed_image, atomos_image::uki::Section::PcrSignature)
+                .expect("signed"),
+            enrolled
+                .policy
+                .signed(
+                    &atomos_engine::deliver::with_policy(&image, &enrolled.policy).expect("given")
+                )
+                .expect("signed")
+                .as_slice()
         );
     }
 

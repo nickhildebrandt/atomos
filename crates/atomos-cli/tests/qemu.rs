@@ -38,6 +38,10 @@ mod shipping;
 // and beside another system (decisions 0061, 0133).
 #[path = "qemu/installed.rs"]
 mod installed;
+// The SSH host key of a machine whose vault keeps none, sealed to its TPM
+// across reboots, another TPM and none (decision 0065).
+#[path = "qemu/sealed.rs"]
+mod sealed;
 
 use std::path::Path;
 use std::process::Command;
@@ -1596,7 +1600,6 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
     let at = workspace("built-signed");
     let keys = at.join("keys");
     signing_keys(&keys);
-    let key = keys.join("secure-boot-db.key");
     let configuration = changed_in_its_project(&at, SIGNED_CONFIGURATION, |fixture| fixture);
     built(&at, &configuration.display().to_string(), false, None);
 
@@ -1638,14 +1641,9 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
         atomos_engine::deliver::TestParts::default(),
     )
     .unwrap_or_else(|why| panic!("the image made from it for a test: {why}"));
-    let signer = atomos_engine::secure_boot::Signer::new(
-        &std::fs::read_to_string(&key).expect("the key"),
-        &std::fs::read_to_string(keys.join("secure-boot-db.crt")).expect("the certificate"),
-    )
-    .unwrap_or_else(|why| panic!("the test's db key: {why}"));
     around(
         &started_from(&at),
-        &signer.sign(fitted).expect("the test image, signed"),
+        &signed_as_built(&at, &fitted),
         &listed_on(&output(&at, "qcow2")),
         Starting::Disk(&output(&at, "qcow2")),
     );
@@ -2422,7 +2420,7 @@ fn every_claim_the_flagship_makes_fails_when_broken() {
     build_the_image(&at);
     let fitted = signed_as_built(
         &at,
-        atomos_engine::deliver::tested(
+        &atomos_engine::deliver::tested(
             &std::fs::read(output(&at, "efi")).expect("the UKI"),
             &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
             atomos_engine::deliver::TestParts {

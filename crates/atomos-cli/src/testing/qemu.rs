@@ -410,7 +410,7 @@ impl Machine<'_> {
             clock: None,
             directory: directory.to_owned(),
             variables: variables.to_owned(),
-            tpm: tpm.clone(),
+            tpm: Some(tpm.clone()),
             serial: match self.vault {
                 Some(Opened::Typed(_)) => Serial::Socket {
                     socket: file("serial.sock"),
@@ -990,7 +990,7 @@ mod tests {
                 directory: PathBuf::from("/run"),
                 variables: PathBuf::from("/run/gw.vars.fd"),
                 // With its TPM (decision 0063), as the harness's.
-                tpm,
+                tpm: Some(tpm),
                 serial: Serial::Logged {
                     log: PathBuf::from("/run/gw.serial.log")
                 },

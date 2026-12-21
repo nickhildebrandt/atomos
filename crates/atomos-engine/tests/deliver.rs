@@ -260,6 +260,73 @@ fn a_test_image_is_the_shipped_image_with_a_serial_line() {
 }
 
 #[test]
+fn a_test_image_is_given_a_policy_of_a_key_of_the_run_s_own() {
+    // Decision 0065: a test image carries no policy of the machine's key, and
+    // one that boots the TPM path is given one of a key of the run's own --
+    // every section but the policy's the test image's, byte for byte, the
+    // key's public half in `.pcrpkey` and PCR 11 as the stub will measure the
+    // image, signed with it, in `.pcrsig`.
+    let image = bootable(CAPABLE);
+    let shipped = uki(&image, b"the root filesystem", true).expect("an image");
+    let tested = deliver::tested(&shipped, b"a daemon", deliver::TestParts::default())
+        .expect("a test image");
+    let run = atomos_engine::pcr_policy::PolicyKey::generate().expect("a key of the run's own");
+    let given = deliver::with_policy(&tested, &run).expect("given a policy");
+    for section in Section::ALL {
+        match section {
+            Section::PcrPublicKey => assert_eq!(
+                carried(&given, section).expect("carried"),
+                run.public_pem().expect("its public half").as_slice()
+            ),
+            Section::PcrSignature => assert_eq!(
+                carried(&given, section).expect("carried"),
+                run.signed(&given).expect("signed").as_slice(),
+                "the signature of the image as it is laid out with it"
+            ),
+            _ => assert_eq!(
+                carried(&given, section).expect("carried"),
+                carried(&tested, section).expect("carried"),
+                "{}",
+                section.word()
+            ),
+        }
+    }
+    // Not the machine's key: what the build signed opens nothing a test
+    // seals, and the other way round.
+    assert_ne!(
+        carried(&given, Section::PcrPublicKey).expect("carried"),
+        carried(&shipped, Section::PcrPublicKey).expect("carried")
+    );
+    // Given again, the same bytes (§13); and given to an image that has one
+    // already, the same image.
+    assert_eq!(deliver::with_policy(&tested, &run).expect("again"), given);
+    assert_eq!(deliver::with_policy(&given, &run).expect("again"), given);
+    // What is no UKI is refused; and so is one without a section every image
+    // of this atomos carries.
+    assert!(matches!(
+        deliver::with_policy(b"#!/bin/sh", &run),
+        Err(deliver::Error::Uki(_))
+    ));
+    // An image without its claims: a UKI, but none a test made.
+    let stub = atomos_image::uki::stub_of(&tested).expect("its stub");
+    let kept: Vec<atomos_image::uki::Payload<'_>> = [Section::OsRelease, Section::Linux]
+        .into_iter()
+        .map(|section| atomos_image::uki::Payload {
+            section,
+            data: carried(&tested, section).expect("carried"),
+        })
+        .collect();
+    let (mut partial, open) =
+        atomos_image::uki::open(&stub, &kept, Section::Initrd).expect("laid out");
+    partial.extend_from_slice(carried(&tested, Section::Initrd).expect("carried"));
+    let partial = open.close(partial).expect("closed");
+    assert!(matches!(
+        deliver::with_policy(&partial, &run),
+        Err(deliver::Error::Unbuilt(_))
+    ));
+}
+
+#[test]
 fn a_test_image_carries_what_the_shipped_one_does_and_its_root_unchanged() {
     // What is tested is what ships (Q-184): every section of the image a test
     // boots is the shipped image's, byte for byte, but the command line and

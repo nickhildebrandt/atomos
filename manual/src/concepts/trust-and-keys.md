@@ -6,10 +6,11 @@ area: secrets
 # Trust and keys
 
 A machine needs secrets: a password for its uplink, a key for a tunnel, the
-host key its SSH server answers with. atomos keeps them in one sealed file per
-project, the vault, and lets each machine open only what it uses, only on the
-hardware it was installed on, and only while it runs the image that was signed
-for it. This page explains the chain that makes this so: who opens the vault,
+host key its SSH server answers with. atomos keeps what a project gives in one
+sealed file per project, the vault, and lets each machine open only what it
+uses, only on the hardware it was installed on, and only while it runs the
+image that was signed for it; what a machine makes for itself, such as its
+SSH host key, it keeps in its runtime vault or seals to its TPM. This page explains the chain that makes this so: who opens the vault,
 how a secret reaches a machine, and what the firmware and the TPM add.
 
 ## The chain at a glance
@@ -85,10 +86,51 @@ holds it. It has no capabilities and talks to nothing but local sockets. It
 hands each service the secrets that service names, one credential each, as
 systemd's `LoadCredential=` passes them, and nothing else.
 
-What a machine makes for itself, such as its SSH host key, it keeps in a
-runtime vault on its pool, sealed under a key derived from the machine's
-vault with HKDF. A vault that does not open stops the machine and says why: a
+What a machine with a pool makes for itself, such as its SSH host key, it
+keeps in a runtime vault on that pool, sealed under a key derived from the
+machine's vault with HKDF; a machine whose vault keeps no such key seals it to
+its TPM instead ([The SSH host key](#the-ssh-host-key)). A vault that does not open stops the machine and says why: a
 machine that starts without its secrets would serve without them.
+
+## The SSH host key
+
+An SSH server proves who it is by signing each connection with its host key
+(RFC 4253). A client remembers the key the first time and warns when it
+changes, which is the one defence SSH has against a server that only claims
+to be the machine. A key that changed at every start would teach people to
+accept a changed key, so every atomos machine keeps one host key for its life:
+
+1. **Made on the machine, never in the image.** A key in the image would be
+   the same on every machine built from one configuration. On its first start
+   the machine makes one Ed25519 key.
+2. **Kept.** A machine whose runtime vault opens at boot, on its pool, keeps
+   it there. Every other machine -- one without a pool, or one whose vault
+   nothing opens at boot yet -- seals it to its TPM and keeps the sealed copy
+   on its EFI System Partition, beside its machine ID: the signed policy of
+   [Secure Boot and measured boot](#secure-boot-and-measured-boot), with
+   PCR 7 and PCR 12, so the copy opens only on this TPM, under the Secure Boot
+   state it was sealed in, and only while the machine runs an image signed
+   for it. When the system has started its services, systemd
+   measures past the policy's moment, and the machine stops rather than run
+   on where that measurement fails.
+3. **Opened at every start.** Before the system starts its services, while
+   the policy still opens it, the machine opens the key. A start that finds
+   one makes none.
+4. **Held by an agent, never by the server.** The key goes to an `ssh-agent`
+   of its own, and `sshd` asks it to sign; a flaw that reads the server's
+   memory finds no key there.
+
+When the key does not open (another TPM after the mainboard is replaced, the
+TPM cleared, Secure Boot switched on or off, or an update of the Secure Boot
+databases, which today changes the key too), the machine says so on its
+console, makes a new key and seals that in place of the old one, which it
+keeps aside on the EFI System Partition -- the first one it replaced, never
+written over -- and its claims report that the key changed. Clients then warn
+once, and rightly where the machine's identity did change; where the old key
+failed for a passing reason, an administrator puts it back, and where the
+change was real, deletes it. A machine without a TPM, which atomos does not
+support, makes a key of the start's own and says at every start that it keeps
+none.
 
 ## What this protects, and what it does not
 

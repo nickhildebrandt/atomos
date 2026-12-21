@@ -1090,12 +1090,9 @@ pub fn bootable(
 
     let mut initrd = Vec::new();
     archive.write(&mut initrd)?;
-    let public = policy.public_pem()?;
-    // Laid out twice, the second time with the signature: `.pcrsig` is the
-    // one section the stub does not measure, so what was signed is what the
-    // image with it measures.
-    let laid = |signature: Option<&[u8]>| -> Result<Vec<u8>, Error> {
-        let mut payloads = vec![
+    signed_for(
+        &parts.stub,
+        &[
             Payload {
                 section: Section::OsRelease,
                 data: &parts.os_release,
@@ -1124,11 +1121,39 @@ pub fn bootable(
                 section: Section::Breakers,
                 data: testable.breakers.as_bytes(),
             },
-            Payload {
-                section: Section::PcrPublicKey,
-                data: &public,
-            },
-        ];
+        ],
+        (&kernel.image, &initrd),
+        policy,
+    )
+}
+
+/// A UKI laid out from `stub`: the sections `measured`, in order, the public
+/// half of `policy` in `.pcrpkey`, PCR 11 as the stub will measure the image
+/// signed in `.pcrsig`, and the kernel and initramfs of `booted`. Laid out
+/// twice, the second time with the signature: `.pcrsig` is the one section
+/// the stub does not measure, so what was signed is what the image with it
+/// measures (decision 0065). One way for the image a build makes and the
+/// test image given a run's own policy ([`with_policy`]).
+fn signed_for(
+    stub: &[u8],
+    measured: &[Payload<'_>],
+    booted: (&[u8], &[u8]),
+    policy: &crate::pcr_policy::PolicyKey,
+) -> Result<Vec<u8>, Error> {
+    let (linux, initrd) = booted;
+    let public = policy.public_pem()?;
+    let laid = |signature: Option<&[u8]>| -> Result<Vec<u8>, Error> {
+        let mut payloads: Vec<Payload<'_>> = measured
+            .iter()
+            .map(|payload| Payload {
+                section: payload.section,
+                data: payload.data,
+            })
+            .collect();
+        payloads.push(Payload {
+            section: Section::PcrPublicKey,
+            data: &public,
+        });
         if let Some(signature) = signature {
             payloads.push(Payload {
                 section: Section::PcrSignature,
@@ -1137,10 +1162,10 @@ pub fn bootable(
         }
         payloads.push(Payload {
             section: Section::Linux,
-            data: &kernel.image,
+            data: linux,
         });
-        let (mut image, uki) = uki::open(&parts.stub, &payloads, Section::Initrd)?;
-        image.extend_from_slice(&initrd);
+        let (mut image, uki) = uki::open(stub, &payloads, Section::Initrd)?;
+        image.extend_from_slice(initrd);
         Ok(uki.close(image)?)
     };
     let signature = policy.signed(&laid(None)?)?;
@@ -1587,6 +1612,15 @@ fn test_layer(
     Ok(layer)
 }
 
+/// What `image` carries in `section`. Every section is one each image this
+/// atomos builds carries: one without it is no image of this atomos.
+fn section_of(image: &[u8], section: Section) -> Result<&[u8], Error> {
+    uki::carried(image, section).map_err(|error| match error {
+        uki::Error::Missing(word) => Error::Unbuilt(word),
+        other => Error::Uki(other),
+    })
+}
+
 /// The image a test boots, made from the image that ships (Q-184): its stub,
 /// its kernel, its root filesystem and everything else it carries, as they
 /// are -- but for the command line, the test fitting's, and the test's parts
@@ -1634,14 +1668,7 @@ fn fitted(
     update: bool,
 ) -> Result<Vec<u8>, Error> {
     let stub = uki::stub_of(shipped)?;
-    // Every section is one each image this atomos builds carries: one
-    // without it is no image of this atomos.
-    let carried = |section: Section| {
-        uki::carried(shipped, section).map_err(|error| match error {
-            uki::Error::Missing(word) => Error::Unbuilt(word),
-            other => Error::Uki(other),
-        })
-    };
+    let carried = |section: Section| section_of(shipped, section);
     let text = |section: Section| {
         carried(section).and_then(|bytes| {
             std::str::from_utf8(bytes).map_err(|_| {
@@ -1705,6 +1732,50 @@ fn fitted(
     image.extend_from_slice(carried(Section::Initrd)?);
     layer.write(&mut image)?;
     Ok(open.close(image)?)
+}
+
+/// A test image (decision 0065) -- what [`tested`] made, which carries no
+/// signed PCR policy -- laid out again with one: the public half of
+/// `policy`, a key of the run's own, in `.pcrpkey`, and PCR 11 as the stub
+/// will measure the image with it signed, in `.pcrsig`. So the machine a
+/// test boots seals to the TPM, and opens again, what a machine seals and
+/// opens -- its SSH host key where no vault keeps it -- while nothing a
+/// test makes opens what a machine sealed to its own key. Every other
+/// section is the image's, byte for byte, in the order a build lays them
+/// out in; the same image and key, the same bytes (§13).
+///
+/// # Errors
+///
+/// [`Error::Uki`] for a file that is not a UKI this project made,
+/// [`Error::Unbuilt`] for one without a section every such image carries,
+/// and [`Error::Policy`] where the policy cannot be signed.
+pub fn with_policy(image: &[u8], policy: &crate::pcr_policy::PolicyKey) -> Result<Vec<u8>, Error> {
+    let measured = [
+        Section::OsRelease,
+        Section::Cmdline,
+        Section::Uname,
+        Section::Claims,
+        Section::Networks,
+        Section::World,
+        Section::Breakers,
+    ]
+    .into_iter()
+    .map(|section| {
+        Ok(Payload {
+            section,
+            data: section_of(image, section)?,
+        })
+    })
+    .collect::<Result<Vec<_>, Error>>()?;
+    signed_for(
+        &uki::stub_of(image)?,
+        &measured,
+        (
+            section_of(image, Section::Linux)?,
+            section_of(image, Section::Initrd)?,
+        ),
+        policy,
+    )
 }
 
 /// Every vendor's microcode, concatenated the way the early loader wants it:
