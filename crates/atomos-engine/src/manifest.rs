@@ -135,13 +135,15 @@ pub struct Archive {
     /// When a state that was not this build's answer was the answer.
     pub as_of: Option<String>,
     /// The moment the build stamped for now, in seconds since the epoch: the
-    /// newest date of the archive's release files, every program's
-    /// `SOURCE_DATE_EPOCH` (Q-277); absent when no state is known.
+    /// date of the release's own suite's release file, trixie's `InRelease`,
+    /// every program's `SOURCE_DATE_EPOCH` (Q-277); absent when no state is
+    /// known.
     pub epoch: Option<u64>,
     /// Each release file the state is made of, as it was verified: its
     /// address, its date, each index it names by hash and size, and -- for
-    /// a build from a record -- where it was taken from (Q-328). Empty when
-    /// no state is known.
+    /// a build from a record -- where it was taken from (Q-328). As the lock
+    /// list names them, where the build installs the state it names. Empty
+    /// when no state is known.
     #[serde(default)]
     pub releases: Vec<ReleaseFile>,
 }

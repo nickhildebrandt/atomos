@@ -100,6 +100,9 @@ pub struct Service {
     /// leaves that must not outlive it is taken away here, where nothing
     /// the run did can keep it from happening.
     pub stop_after: Vec<Vec<String>>,
+    /// What a reload runs (`ExecReload=`), word by word, as the service
+    /// does; empty where it has none.
+    pub reload: Vec<String>,
     /// How systemd decides the service is up.
     pub kind: Kind,
     /// Who it runs as.
@@ -199,6 +202,9 @@ pub struct Service {
     /// is stopped, started again when one is -- and nothing else of theirs,
     /// neither their start nor their failure.
     pub part_of: Vec<String>,
+    /// Units whose reload it follows (`ReloadPropagatedFrom=`): reloaded,
+    /// by [`Service::reload`], each time one of them is, while it runs.
+    pub reloaded_with: Vec<String>,
     /// Paths whose filesystems it cannot run without: it starts once what is
     /// mounted there is, and not on the layer underneath. A state directory
     /// kept on a dataset is the case (Q-093).
@@ -942,6 +948,7 @@ impl Service {
             start_before: Vec::new(),
             start_after: Vec::new(),
             stop_after: Vec::new(),
+            reload: Vec::new(),
             kind: Kind::Simple,
             user: User::Dynamic,
             leaves_nothing: None,
@@ -970,6 +977,7 @@ impl Service {
             requires: Vec::new(),
             bound_to: Vec::new(),
             part_of: Vec::new(),
+            reloaded_with: Vec::new(),
             mounts: Vec::new(),
             conditions: Vec::new(),
             standard_error: Output::Journal,
@@ -1191,6 +1199,7 @@ fn what_it_is(out: &mut String, service: &Service) {
         ("Requires", &service.requires),
         ("BindsTo", &service.bound_to),
         ("PartOf", &service.part_of),
+        ("ReloadPropagatedFrom", &service.reloaded_with),
         ("Wants", &service.wants),
         ("After", &service.after),
         ("Before", &service.before),
@@ -1272,14 +1281,10 @@ fn streams(out: &mut String, service: &Service) {
     }
 }
 
-/// The part of `[Service]` the caller described.
-fn what_it_does(out: &mut String, service: &Service) {
-    let _ = writeln!(out, "\n[Service]");
-    let _ = writeln!(out, "Type={}", service.kind.directive());
-    streams(out, service);
-    if matches!(service.kind, Kind::Standing | Kind::Held) {
-        let _ = writeln!(out, "RemainAfterExit=yes");
-    }
+/// The commands of `[Service]`, in the order systemd runs them: before
+/// the start, the start, after it, after the stop -- and the one a reload
+/// runs.
+fn commands(out: &mut String, service: &Service) {
     for before in &service.start_before {
         let _ = writeln!(out, "ExecStartPre={}", command_line(before));
     }
@@ -1292,6 +1297,20 @@ fn what_it_does(out: &mut String, service: &Service) {
     for after in &service.stop_after {
         let _ = writeln!(out, "ExecStopPost={}", command_line(after));
     }
+    if !service.reload.is_empty() {
+        let _ = writeln!(out, "ExecReload={}", command_line(&service.reload));
+    }
+}
+
+/// The part of `[Service]` the caller described.
+fn what_it_does(out: &mut String, service: &Service) {
+    let _ = writeln!(out, "\n[Service]");
+    let _ = writeln!(out, "Type={}", service.kind.directive());
+    streams(out, service);
+    if matches!(service.kind, Kind::Standing | Kind::Held) {
+        let _ = writeln!(out, "RemainAfterExit=yes");
+    }
+    commands(out, service);
     let _ = writeln!(out, "Restart={}", service.restart.directive());
     let waits = match service.restart {
         Restart::Backing(backoff) => {

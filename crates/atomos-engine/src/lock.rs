@@ -902,7 +902,8 @@ pub fn admitted(locking: Option<&Locking>) -> Option<Admitted> {
 /// neither names one, as the archive is now.
 ///
 /// The lock list's state is taken from the archive as it is now where that
-/// is still the same state -- asked, as any build asks -- and otherwise from
+/// is still the same state -- asked, as any build asks, its release files
+/// recorded as the lock list names them -- and otherwise from
 /// snapshot.debian.org at it, each index and package from the archive first
 /// while it still has the file ([`Origin::Pinned`]); and that it has moved on
 /// is said, loudly where its security suite has ([`behind`], Q-372). A
@@ -954,7 +955,7 @@ pub fn heard(
     };
     let asked = upstream::ask(registry, cache, true, fetch, now);
     if asked.asked.state() == Some(state) {
-        return Ok((asked, Origin::Archive, None));
+        return Ok((as_locked(asked, &locking.lock), Origin::Archive, None));
     }
     let said = behind(&locking.lock, &asked.asked);
     let (heard, snapshot) =
@@ -967,6 +968,20 @@ pub fn heard(
             },
         )?;
     Ok((heard, Origin::Pinned(snapshot), said))
+}
+
+/// `heard`, of the archive in the state `lock` names, with its release files
+/// as `lock` names them. Debian signs the updates and security suites again
+/// to keep them valid, naming every index as before: no change of state, as
+/// [`Lock::settled`] keeps it, and no input of the build -- but a build that
+/// recorded the date it fetched would record another archive than one built
+/// a minute before, as stage 3 found twice. One state, one record.
+fn as_locked(mut heard: Heard, lock: &Lock) -> Heard {
+    if let Asked::Answered { releases, .. } | Asked::Remembered { releases, .. } = &mut heard.asked
+    {
+        releases.clone_from(&lock.releases);
+    }
+    heard
 }
 
 /// What a build of a lock list the archive has moved on from has to say
@@ -1091,8 +1106,45 @@ pub fn held(
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::{Error, Lock, Pinned, plain, read, sha256, suite, under};
-    use crate::upstream::{Named, ReleaseFile};
+    use super::{Error, Lock, Pinned, as_locked, plain, read, sha256, suite, under};
+    use crate::upstream::{Asked, Heard, Named, ReleaseFile};
+
+    #[test]
+    fn an_answer_is_recorded_with_the_lock_list_s_release_files_and_nothing_else_is_touched() {
+        let release = |date| ReleaseFile {
+            url: "http://deb.debian.org/debian-security/dists/trixie-security/InRelease".to_owned(),
+            date,
+            indexes: Vec::new(),
+            snapshot: None,
+        };
+        let lock = Lock::of(vec![release(1)], Vec::new());
+        let heard = |asked| Heard {
+            asked,
+            unkept: None,
+            indexes: Vec::new(),
+        };
+        // The archive asked now, or remembered where it did not answer: as
+        // the lock list names it, signed a day earlier.
+        let remembered = as_locked(
+            heard(Asked::Remembered {
+                source: "Debian's archive".to_owned(),
+                state: [7; 32],
+                releases: vec![release(86_401)],
+                since: std::time::SystemTime::UNIX_EPOCH,
+                why: "offline".to_owned(),
+            }),
+            &lock,
+        );
+        let Asked::Remembered { releases, .. } = remembered.asked else {
+            panic!("{:?}", remembered.asked);
+        };
+        assert_eq!(releases, [release(1)]);
+        // What names no release files is left as it was.
+        assert_eq!(
+            as_locked(heard(Asked::Nothing), &lock).asked,
+            Asked::Nothing
+        );
+    }
 
     #[test]
     fn a_field_is_one_word_of_printable_characters() {

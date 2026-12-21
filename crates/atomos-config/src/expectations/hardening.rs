@@ -142,8 +142,13 @@ pub const KERNEL_COMMAND_LINE: &[&str] = &[
     // protection of its code.
     "proc_mem.force_override=never",
     // A sample of allocations watched for a write past their end and a use
-    // after they were freed, cheaply enough for a machine in use.
+    // after they were freed, cheaply enough for a machine in use -- and
+    // taken when the processor is awake anyway: the kernel's own timer for
+    // it, every tenth of a second, woke an idle one ten times a second, the
+    // most of anything on an idle router (the long run at ea0d39c0). Idle,
+    // the kernel allocates little, and little goes unwatched.
     "kfence.sample_interval=100",
+    "kfence.deferrable=1",
     // No 32-bit program runs, nor any 32-bit system call (Q-267): a second
     // way into the kernel nothing an atomos image ships uses.
     "ia32_emulation=0",
@@ -1279,21 +1284,6 @@ fn module_tree() -> Vec<Expectation> {
 /// `/proc/cmdline`, that each word is the last of its name there
 /// ([`LAST_ON_THE_LINE`], decision 0102).
 fn command_line() -> Vec<Expectation> {
-    let claim = |facet: &str, level, check| Expectation {
-        breaker: Breaker::Unbreakable(
-            Why::SetAtStart,
-            "a word of the kernel's command line, read once as it boots: only another boot \
-             changes it",
-        ),
-        id: format!("hardening:kernel/{facet}"),
-        level,
-        origin: Origin::defaulted("hardening"),
-        check,
-    };
-    let reports = |path: &str, content: &str| Check::FileEquals {
-        path: path.to_owned(),
-        content: content.to_owned(),
-    };
     let said = |start: &str, needle: &str| Check::CommandOutputContains {
         argv: vec![
             "journalctl".to_owned(),
@@ -1305,19 +1295,19 @@ fn command_line() -> Vec<Expectation> {
         needle: needle.to_owned(),
     };
     let mut out = vec![
-        claim(
+        kernel_claim(
             "init_on_alloc",
             Level::Two,
             said("mem auto-init: ", "heap alloc:on"),
         ),
-        claim(
+        kernel_claim(
             "init_on_free",
             Level::Two,
             said("mem auto-init: ", "heap free:on"),
         ),
         // A cache merged into another is a link in the slab directory to the
         // one it was merged into: 124 of them on Debian's kernel as it boots.
-        claim(
+        kernel_claim(
             "slab_nomerge",
             Level::Three,
             Check::CommandOutputExcludes {
@@ -1332,12 +1322,12 @@ fn command_line() -> Vec<Expectation> {
                 needle: "/sys/kernel/slab/".to_owned(),
             },
         ),
-        claim(
+        kernel_claim(
             "page_alloc_shuffle",
             Level::Two,
             reports("/sys/module/page_alloc/parameters/shuffle", "Y"),
         ),
-        claim(
+        kernel_claim(
             "vsyscall",
             Level::Three,
             Check::CommandOutputExcludes {
@@ -1345,12 +1335,12 @@ fn command_line() -> Vec<Expectation> {
                 needle: "[vsyscall]".to_owned(),
             },
         ),
-        claim(
+        kernel_claim(
             "iommu_translated",
             Level::Two,
             said("iommu: Default domain type: ", "Translated"),
         ),
-        claim(
+        kernel_claim(
             "iommu_strict",
             Level::Two,
             said("iommu: DMA domain TLB invalidation policy: ", "strict mode"),
@@ -1359,7 +1349,7 @@ fn command_line() -> Vec<Expectation> {
         // page the shell mapped read-only -- its program's header -- which
         // only a forced write reaches. The kernel refuses it as an I/O error;
         // Debian's own kernel lets it through.
-        claim(
+        kernel_claim(
             "proc_mem",
             Level::Three,
             Check::CommandOutputContains {
@@ -1376,17 +1366,54 @@ fn command_line() -> Vec<Expectation> {
     ];
     out.push(ia32());
     out.push(the_line_as_a_whole());
-    // The one a running machine can change: sampling stopped, and started
-    // again.
-    let interval = "/sys/module/kfence/parameters/sample_interval";
-    out.push(Expectation {
-        breaker: Breaker::Commands {
-            breaks: format!("echo 0 > {interval}"),
-            mends: format!("echo {KFENCE_INTERVAL} > {interval}"),
-        },
-        ..claim("kfence", Level::Two, reports(interval, KFENCE_INTERVAL))
-    });
+    out.extend(kfence());
     out
+}
+
+/// The claim `hardening:kernel/<facet>` that the running kernel took a word
+/// of its command line, asked by `check` at `level`: unbreakable, as only
+/// another boot changes what it read as it booted.
+fn kernel_claim(facet: &str, level: Level, check: Check) -> Expectation {
+    Expectation {
+        breaker: Breaker::Unbreakable(
+            Why::SetAtStart,
+            "a word of the kernel's command line, read once as it boots: only another boot \
+             changes it",
+        ),
+        id: format!("hardening:kernel/{facet}"),
+        level,
+        origin: Origin::defaulted("hardening"),
+        check,
+    }
+}
+
+/// That the file `path` the kernel reports holds `content`.
+fn reports(path: &str, content: &str) -> Check {
+    Check::FileEquals {
+        path: path.to_owned(),
+        content: content.to_owned(),
+    }
+}
+
+/// KFENCE's two words: its sample taken while the processor is awake
+/// anyway, which only another boot changes; and its interval, the one word
+/// a running machine can change -- sampling stopped, and started again.
+fn kfence() -> [Expectation; 2] {
+    let interval = "/sys/module/kfence/parameters/sample_interval";
+    [
+        kernel_claim(
+            "kfence_deferrable",
+            Level::Two,
+            reports("/sys/module/kfence/parameters/deferrable", "Y"),
+        ),
+        Expectation {
+            breaker: Breaker::Commands {
+                breaks: format!("echo 0 > {interval}"),
+                mends: format!("echo {KFENCE_INTERVAL} > {interval}"),
+            },
+            ..kernel_claim("kfence", Level::Two, reports(interval, KFENCE_INTERVAL))
+        },
+    ]
 }
 
 /// That each word of [`KERNEL_COMMAND_LINE`] is the last of its name on

@@ -596,6 +596,36 @@ fn a_lock_list_of_the_archive_as_it_is_takes_it_from_the_archive() {
 }
 
 #[test]
+fn a_suite_signed_again_since_the_lock_list_is_recorded_as_the_lock_list_names_it() {
+    // Resolved the day before: the security suite's release file then was
+    // signed a day earlier than the archive's now, naming every index as it
+    // does -- one state, which stage 3 saw Debian sign again between two
+    // builds a minute apart.
+    let mut locking = locked("trixie.InRelease", Mode::Kept);
+    let mut releases = locking.lock.releases().to_vec();
+    assert!(releases[1].url.ends_with("/trixie-security/InRelease"));
+    releases[1].date -= 86_400;
+    locking.lock = Lock::of(releases, Vec::new());
+    let (heard, origin, behind) = heard_by_lock(
+        &locking,
+        &mirror_and_snapshot("trixie.InRelease", "trixie.InRelease"),
+    )
+    .expect("heard");
+    assert_eq!((origin, behind), (Origin::Archive, None), "the same state");
+    let Asked::Answered { releases, .. } = &heard.asked else {
+        panic!("{:?}", heard.asked);
+    };
+    assert_eq!(
+        releases,
+        locking.lock.releases(),
+        "as the lock list names them"
+    );
+    let recorded = Archive::of(&heard.asked).expect("an archive");
+    assert_eq!(recorded.releases, locking.lock.releases());
+    assert_eq!(heard.asked.state(), locking.lock.state());
+}
+
+#[test]
 fn a_lock_list_the_archive_moved_on_from_is_taken_from_snapshot_debian_org_and_said() {
     atomos_testkit::heard::listen();
     // Locked as trixie was; the archive's trixie is another now.
@@ -609,6 +639,26 @@ fn a_lock_list_the_archive_moved_on_from_is_taken_from_snapshot_debian_org_and_s
     );
     assert_eq!(heard.asked.state(), locking.lock.state(), "the lock list's");
     assert!(matches!(origin, Origin::Pinned(_)), "{origin:?}");
+    // One state, recorded as taken from elsewhere: a build of the lock
+    // list's state from the archive, a minute earlier, records it apart --
+    // what tells two builds Debian published between from two builds of
+    // one world (the reproducibility test).
+    let recorded = Archive::of(&heard.asked).expect("an archive");
+    let (earlier, ..) = heard_by_lock(
+        &locking,
+        &mirror_and_snapshot("trixie.InRelease", "trixie.InRelease"),
+    )
+    .expect("heard");
+    let earlier = Archive::of(&earlier.asked).expect("an archive");
+    assert_eq!(recorded.state, earlier.state);
+    assert_ne!(recorded, earlier);
+    assert!(
+        recorded
+            .releases
+            .iter()
+            .all(|release| release.snapshot.is_some()),
+        "{recorded:?}"
+    );
     let behind = behind.expect("said");
     assert_eq!(behind.id(), "lock-behind-archive");
     assert!(

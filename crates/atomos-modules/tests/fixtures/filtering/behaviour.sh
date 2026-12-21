@@ -32,7 +32,10 @@
 #              NetworkManager writes them of its profile, and a connection
 #              to the public port from afar (5.3.0.9, beyond the provider's
 #              router) by the second while the first is up -- and by the
-#              first, from beyond the world's router (5.1.255.66)
+#              first, from beyond the world's router (5.1.255.66); and,
+#              where the test hands them, the scripts of the file ASKED
+#              names, each said to hold or fail, after the default route of
+#              the table UNROUTED names is taken away
 #   settings   the per-interface settings each side's wire is under that
 #              decide what it takes and answers: `router <setting>: <n>`
 #              of `uplink`, and `world <setting>: <n>` of its wire
@@ -274,9 +277,9 @@ ways)
     $P/ip link set second up
     $P/ip route flush dev uplink
     $P/ip route add 5.1.0.0/24 dev uplink src "$ROUTER" table 1001
-    $P/ip route add default via "${GATEWAY:-5.1.0.1}" dev uplink table 1001
+    $P/ip route add default via "${GATEWAY:-5.1.0.1}" dev uplink metric 100 table 1001
     $P/ip route add 5.2.0.0/24 dev second src 5.2.0.20 table 1002
-    $P/ip route add default via 5.2.0.1 dev second table 1002
+    $P/ip route add default via 5.2.0.1 dev second metric 200 table 1002
     for place in 1 2; do
         $P/ip rule add priority "3300$place" table "100$place" suppress_prefixlength 0
         $P/ip rule add priority "3400$place" fwmark "100$place" table "100$place"
@@ -289,6 +292,23 @@ ways)
     A="nsenter --net=/proc/$afar/ns/net"
     $V sh -c "$P/ip link set lo up; $P/ip link add beyond type veth peer name wire3; $P/ip link set wire3 netns $afar; echo 1 > /proc/sys/net/ipv4/ip_forward; $P/ip addr add 5.2.0.1/24 dev wire2; $P/ip addr add 5.3.0.1/24 dev beyond; $P/ip link set wire2 up; $P/ip link set beyond up; $P/ip route add default via 5.2.0.20"
     $A sh -c "$P/ip link set lo up; $P/ip addr add 5.3.0.9/24 dev wire3; $P/ip link set wire3 up; $P/ip route add default via 5.3.0.1"
+    # Where the test hands them, what claims ask of the routes, every wire
+    # up -- a route over a wire without carrier leads nowhere: each line of
+    # the file $ASKED a script, said to hold or to fail -- after the default
+    # route of the table $UNROUTED names is taken away, as NetworkManager
+    # takes it from a way out it is told leads nowhere by default.
+    if [ -n "${UNROUTED:-}" ]; then
+        $P/ip route del default table "$UNROUTED"
+    fi
+    if [ -n "${ASKED:-}" ]; then
+        while IFS= read -r asked; do
+            if sh -c "$asked" >/dev/null 2>&1; then
+                echo "asked held: $asked"
+            else
+                echo "asked failed: $asked"
+            fi
+        done < "$ASKED"
+    fi
     serve python3 "$H/listen.py" tcp 0.0.0.0 8080 10
     sleep 0.3
     echo "first $($W python3 "$H/packets.py" connect-from "${GATEWAY:-5.1.0.1}" "$ROUTER" 8080)"

@@ -104,7 +104,9 @@ package <name> <version> <architecture> <sha256> <size> <address> <image>...
   by hash and size, and the date of the image's own suite. A release file's
   date is kept but is no part of the state for the other suites -- the
   security suite is signed again every day, naming the same indexes -- so a
-  lock list whose suites only were signed again is unchanged.
+  lock list whose suites only were signed again is unchanged, and a build
+  of its state records the release files as it names them, whatever date
+  the archive's carries when it is asked.
 - **Each package** the union of the machines installs, with the images
   that install it: its address in the archive, not only its pool path, says
   whether it came from the security archive. The root's packages are

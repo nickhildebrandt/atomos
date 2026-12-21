@@ -10241,6 +10241,10 @@ oracle_groups() {
         # And what that program tells the resolver of a file of leases
         # anybody wrote, Unbound's control program stood in for (M5.4).
         "atomos-modules:pinned awk sort comm tail unshare:the_names_of_leases_written_by_anybody"
+        # And when it tells them: at its start, at a reload of Unbound's and
+        # once more a while after, and never while nothing changes (decision
+        # 0076 as amended, measurement 0166).
+        "atomos-modules:pinned awk sort comm tail unshare:the_names_are_told_again_at_a_reload"
         # And the breakers of a lease's name: a name moved out of its
         # subdomain in Kea's subnet and the program's file both, and Kea
         # started again, is the name the resolver gives; mended, it is gone

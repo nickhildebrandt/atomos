@@ -32,7 +32,8 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
         .iter()
         .chain([&service.start])
         .chain(&service.start_after)
-        .chain(&service.stop_after);
+        .chain(&service.stop_after)
+        .chain([&service.reload]);
     if let Some(word) = commands.flatten().find(|word| word.contains('\0')) {
         return Some(format!(
             "the command word {word:?} holds a NUL byte, where a program's argument ends"
@@ -333,7 +334,8 @@ pub(super) fn left_behind(rootfs: &Rootfs, service: &Service) -> Option<String> 
         .iter()
         .chain([&service.start])
         .chain(&service.start_after)
-        .chain(&service.stop_after);
+        .chain(&service.stop_after)
+        .chain([&service.reload]);
     for command in commands {
         // A script this step wrote is read back as its own work, which is
         // no read of what it was given.

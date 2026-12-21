@@ -43,6 +43,10 @@ mod installed;
 #[path = "qemu/sealed.rs"]
 mod sealed;
 
+// The flagship built twice, one file byte for byte (§13).
+#[path = "qemu/reproduced.rs"]
+mod reproduced;
+
 use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
@@ -69,9 +73,8 @@ use acceptance::booted::{
 };
 use acceptance::building::{
     SIGNED_CONFIGURATION, Starting, around, atomos_build, build_for, build_from, build_the_image,
-    built, built_answering, created_on_its_member, enrolled_firmware, flagship_in, listed_on,
-    output, shipped, signed_as_built, signing_keys, started_from, the_flagship_is_as_checked_out,
-    the_keys_of, wire,
+    built, built_answering, created_on_its_member, enrolled_firmware, listed_on, output, shipped,
+    signed_as_built, signing_keys, started_from, wire,
 };
 use acceptance::desktop::{
     SERVED_WITHIN, a_desktop_machine, an_alarm_opens_the_clocks, every_app_draws, its_hardware,
@@ -101,10 +104,6 @@ use acceptance::projects::{
     with_its_vault, with_its_vault_one_named_again,
 };
 use acceptance::record::every_file_is_the_one_the_record_names;
-use acceptance::reproducible::{
-    archive_state, every_account_was_made_on_the_archive_s_day, record_of,
-    the_same_build_again_is_its_cache_s, what_was_built, what_was_listed,
-};
 use acceptance::rights::{DIAGNOSTICS, PRINCIPAL_CLAIMS, admitted_to_diagnose, refused_by_key};
 use acceptance::router::{
     CLIENT_CARDS, CLIENT_SLOTS, IN_THE_REAL_WORLD, PRIVATE_CARDS, ROUTER_NOT_BUILT_YET,
@@ -730,62 +729,6 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     );
     every_claim_it_makes_about_itself(&client_said, &[], 20);
     cables_pulled_and_reset(&mut router);
-}
-
-// --- the same bytes twice ---------------------------------------------------
-
-#[test]
-fn the_same_configuration_built_twice_is_the_same_image() {
-    // §13 as a standing check rather than a measurement: the flagship example,
-    // built twice as it ships, each time in a cache of its own so that every
-    // step runs again, is one file byte for byte -- and two records that say
-    // the same thing but when. Here rather than in a test of its own because it
-    // needs what the acceptance tests need: the archive, and a merge run's time.
-    // One configuration is one machine of one project, signed with its keys:
-    // the second build takes the first's, since what a build signs -- the UKI,
-    // the loader and the OpenZFS modules it builds -- is part of its bytes.
-    // Each its own version (Q-325): no version is in the image's bytes.
-    // Both from one copy of the project, outside the source tree: the lock
-    // list the first build writes beside it is the one the second takes.
-    let first = workspace("reproducible-first");
-    let second = workspace("reproducible-second");
-    let flagship = flagship_in(&first).display().to_string();
-    let mut one = built(&first, &flagship, false, None);
-    the_keys_of(&first, &second);
-    let other = built(&second, &flagship, false, None);
-    if archive_state(&record_of(&first)) != archive_state(&record_of(&second)) {
-        // Debian published between the two builds (Q-079): two archives, not
-        // one configuration built twice. The first is built once more, now in
-        // the state the second was built in.
-        one = built(&first, &flagship, false, None);
-        let (again, other_state) = (record_of(&first), record_of(&second));
-        assert_eq!(
-            archive_state(&again),
-            archive_state(&other_state),
-            "Debian's archive was published to twice while the two builds ran: in the state \
-             the first was built again in, and in the second's"
-        );
-    }
-
-    // When each was built is the one thing the two may say differently.
-    assert_eq!(what_was_built(&first), what_was_built(&second));
-    assert_eq!(what_was_listed(&first), what_was_listed(&second));
-    // Compared after the records, which say what went into each -- a package
-    // the archive moved past between the two builds is named there, where a
-    // byte of the UKI says nothing: its first difference is the checksum in
-    // its header, whatever changed below it.
-    assert!(
-        one == other,
-        "two builds of one configuration, recorded alike, differ: {} and {} bytes, first at \
-         byte {:?}, last at byte {:?}",
-        one.len(),
-        other.len(),
-        one.iter().zip(&other).position(|(a, b)| a != b),
-        one.iter().zip(&other).rposition(|(a, b)| a != b)
-    );
-    every_account_was_made_on_the_archive_s_day(&first);
-    the_same_build_again_is_its_cache_s(&second, &flagship, &other);
-    the_flagship_is_as_checked_out();
 }
 
 #[test]

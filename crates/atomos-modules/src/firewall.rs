@@ -427,8 +427,7 @@ fn ceiling_sets(config: &Config) -> String {
         let _ = writeln!(out, "\t\ttype ipv4_addr");
         let _ = writeln!(out, "\t\tsize 65535");
         if timeout {
-            let _ = writeln!(out, "\t\tflags dynamic,timeout");
-            let _ = writeln!(out, "\t\ttimeout 1m");
+            out.push_str(&NEW_KEPT.lines());
         } else {
             let _ = writeln!(out, "\t\tflags dynamic");
         }
@@ -847,7 +846,44 @@ const OWN: &str = "own";
 /// How long an address of this machine's on a way out is remembered once
 /// nothing asks for it: as long as the tracker remembers an idle connection
 /// to it, the kernel's five days -- whatever is still answered from it.
-const OWN_KEPT: &str = "5d";
+const OWN_KEPT: Expiry = Expiry(5 * 24 * 60 * 60);
+
+/// How long an element of a set is kept after it was last added or
+/// updated, in seconds: a set of the kind `dynamic,timeout`, whose
+/// expired elements match nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Expiry(u32);
+
+impl Expiry {
+    /// The set's lines that say so: its flags, its timeout, and how often
+    /// the kernel collects what expired -- a tenth of the timeout. The
+    /// kernel's own interval is a second for every set, whatever its
+    /// timeout: a router with two dozen of them woke for them two dozen
+    /// times a second, idle, and an emulated one aged at a fifth of its
+    /// pace (the long run at ea0d39c0). Collected less often, an expired
+    /// element holds its place a tenth of the timeout longer at most,
+    /// which a set filled by live senders -- the flood it is there for --
+    /// does not notice: it refuses as it did.
+    fn lines(self) -> String {
+        format!(
+            "\t\tflags dynamic,timeout\n\t\ttimeout {}\n\t\tgc-interval {}\n",
+            nft_time(self.0),
+            nft_time((self.0 / 10).max(1))
+        )
+    }
+}
+
+/// `seconds` in the largest unit nftables reads that holds it whole: `5d`,
+/// `12h`, `10m`, `6s`.
+fn nft_time(seconds: u32) -> String {
+    [(86_400, 'd'), (3_600, 'h'), (60, 'm')]
+        .into_iter()
+        .find(|(unit, _)| seconds >= *unit && seconds.is_multiple_of(*unit))
+        .map_or_else(
+            || format!("{seconds}s"),
+            |(unit, name)| format!("{}{name}", seconds / unit),
+        )
+}
 
 /// Each way out of several, by its name, with its routing table: the mark
 /// the firewall gives what is its own (Q-272).
@@ -1311,8 +1347,8 @@ fn objects(config: &Config) -> String {
             out,
             "\t# This machine's addresses on {name}, one of its ways out, as what\n\
              \t# arrives asks for them: one handed out may change.\n\
-             \tset {OWN}.{name} {{\n\t\ttype ipv4_addr\n\t\tsize 16\n\t\tflags dynamic,timeout\n\
-             \t\ttimeout {OWN_KEPT}\n\t}}\n"
+             \tset {OWN}.{name} {{\n\t\ttype ipv4_addr\n\t\tsize 16\n{}\t}}\n",
+            OWN_KEPT.lines()
         );
     }
     if !filtering::translated(config).is_empty() {
@@ -1864,9 +1900,9 @@ fn sets(config: &Config, openings: &[Opening]) -> String {
         let _ = writeln!(
             out,
             "\t# On {network}: echoes from one client, counted per packet at {ECHO_RATE}.\n\
-             \tset {} {{\n\t\ttype ipv4_addr\n\t\tsize 65535\n\t\tflags dynamic,timeout\n\
-             \t\ttimeout {IDLE}\n\t}}\n",
-            echo_set(network)
+             \tset {} {{\n\t\ttype ipv4_addr\n\t\tsize 65535\n{}\t}}\n",
+            echo_set(network),
+            IDLE.lines()
         );
         let _ = writeln!(out, "{}", seen_set(&echo_set(network), "ipv4_addr"));
     }
@@ -1942,21 +1978,20 @@ fn sender_sets(config: &Config, opening: &Opening) -> String {
     // them turns up: a smaller ceiling would be a set that fills up under
     // exactly the attack it is there for, and a full set matches nothing.
     let _ = writeln!(out, "\t\tsize 65535");
-    let _ = writeln!(out, "\t\tflags dynamic,timeout");
     // Longer than the longest window a limit uses, because the entry *is*
     // the count: one that expired mid-window would hand the client a fresh
     // allowance.
-    let _ = writeln!(out, "\t\ttimeout {IDLE}");
+    out.push_str(&IDLE.lines());
     let _ = writeln!(out, "\t}}\n");
     // The same over IPv6, in a set of its own: see `ipv6_sender`.
     if opening.flood.by == Who::Address {
         let _ = writeln!(
             out,
             "\t# The same over IPv6, counted per {}.\n\
-             \tset {}{SIXTY_FOUR} {{\n\t\ttype ipv6_addr\n\t\tsize 65535\n\
-             \t\tflags dynamic,timeout\n\t\ttimeout {IDLE}\n\t}}\n",
+             \tset {}{SIXTY_FOUR} {{\n\t\ttype ipv6_addr\n\t\tsize 65535\n{}\t}}\n",
             ipv6_sender(config, opening).1,
-            opening.flood.set
+            opening.flood.set,
+            IDLE.lines()
         );
     }
     // Where a full set refuses, the senders accepted: a plain set beside
@@ -1987,13 +2022,16 @@ const SEEN: &str = ".seen";
 fn seen_set(of: &str, kind: &str) -> String {
     format!(
         "\t# The senders accepted beside {of}: full, it refuses.\n\
-         \tset {of}{SEEN} {{\n\t\ttype {kind}\n\t\tsize 65535\n\t\tflags dynamic,timeout\n\
-         \t\ttimeout {IDLE}\n\t}}\n"
+         \tset {of}{SEEN} {{\n\t\ttype {kind}\n\t\tsize 65535\n{}\t}}\n",
+        IDLE.lines()
     )
 }
 
 /// How long a client is remembered after it stops asking.
-const IDLE: &str = "10m";
+const IDLE: Expiry = Expiry(10 * 60);
+
+/// How long the count of a client's new connections of a second is kept.
+const NEW_KEPT: Expiry = Expiry(60);
 
 /// The rules that count what arrives, above the state check.
 ///
@@ -2473,7 +2511,46 @@ mod tests {
     //! What an integration test cannot reach: what happens when the ruleset
     //! template and the context disagree.
 
-    use super::{BASELINE, SLOTS, once, ruleset};
+    use super::{BASELINE, Expiry, IDLE, NEW_KEPT, OWN_KEPT, SLOTS, nft_time, once, ruleset};
+
+    #[test]
+    fn a_set_s_expired_elements_are_collected_every_tenth_of_its_timeout() {
+        assert_eq!(
+            IDLE.lines(),
+            "\t\tflags dynamic,timeout\n\t\ttimeout 10m\n\t\tgc-interval 1m\n"
+        );
+        assert!(
+            NEW_KEPT
+                .lines()
+                .ends_with("\t\ttimeout 1m\n\t\tgc-interval 6s\n")
+        );
+        assert!(
+            OWN_KEPT
+                .lines()
+                .ends_with("\t\ttimeout 5d\n\t\tgc-interval 12h\n")
+        );
+        // A tenth of a timeout under ten seconds is less than a second:
+        // collected every second, the kernel's own interval, never at none.
+        assert!(
+            Expiry(5)
+                .lines()
+                .ends_with("\t\ttimeout 5s\n\t\tgc-interval 1s\n")
+        );
+    }
+
+    #[test]
+    fn a_time_is_written_in_the_largest_unit_that_holds_it_whole() {
+        for (seconds, written) in [
+            (432_000, "5d"),
+            (43_200, "12h"),
+            (600, "10m"),
+            (90, "90s"),
+            (6, "6s"),
+            (0, "0s"),
+        ] {
+            assert_eq!(nft_time(seconds), written);
+        }
+    }
 
     #[test]
     fn a_name_or_a_port_is_listed_once_in_the_order_it_was_first_named() {

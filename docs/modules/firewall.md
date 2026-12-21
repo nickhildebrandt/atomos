@@ -240,6 +240,14 @@ Each ceiling counts into a set keyed by the client — up to 65535 clients, an
 entry forgotten after ten idle minutes — so a client that shouts takes the
 service away from nobody else
 ([§12](../../CONTRIBUTING.md#everything-has-a-rate-limit-and-nobody-has-to-switch-it-on)).
+An expired entry matches nothing at once; the kernel collects it every tenth
+of the set's timeout (`gc-interval`), a minute here. Its own interval is a
+second for every set whatever its timeout, which on a router of two dozen
+such sets was two dozen collections a second, idle: power spent, and an
+emulated machine slowed to a fifth of its pace (the long run at ea0d39c0).
+Collected a tenth later at most, an expired entry holds its place that much
+longer, which a set already filled by live senders, the flood it is there
+for, does not notice: it refuses as it did.
 The ceilings sit **above** the state check: below it, the second query of a
 client that reused its source port is already "established", and the limit would
 count first packets while calling itself a limit on requests.

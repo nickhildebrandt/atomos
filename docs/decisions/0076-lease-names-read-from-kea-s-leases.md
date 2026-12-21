@@ -3,7 +3,9 @@
 **Date:** 2026-12-14 · **Status:** accepted 2026-12-14, by the builder, as
 the answer to the review of roadmap M5.4; amended the same day by the
 coordinator, secure by default: names nobody can take, and every lease's
-name in its network's own subdomain · **Amended by:**
+name in its network's own subdomain; amended 2026-12-17 by the builder
+(stage 3's long run): told again at a reload of Unbound's, never on a
+clock · **Amended by:**
 [0128](0128-a-router-pair-shares-its-leases-through-kea.md) (2026-12-20): on
 a member of a router pair, each network's Kea loads ISC's High Availability
 hook and its lease commands, and speaks to its partner's alone ·
@@ -126,13 +128,20 @@ itself.**
   project machine on DHCP, each formatted by the service from validated
   fields, over `unbound-control local_datas` and `local_datas_remove` --
   never a byte of the file. Unbound includes nothing any service writes.
-- **State, not events**: the whole file is read every time Kea adds a line
-  and every ten seconds besides, and what was told before is compared with
-  what holds now. No ordering of events can take a name away wrongly; a
-  name whose lease ended while the service was not running is taken back at
-  its next start; what Unbound forgets at a reload is told again within ten
-  seconds; and what it forgets when it stops is told again as the service,
-  bound to it, starts with it.
+- **State, not events**: the whole file is read every time Kea adds a line,
+  at the reader's start and at a reload of Unbound's, and what was told
+  before is compared with what holds now. No ordering of events can take a
+  name away wrongly; a name whose lease ended while the service was not
+  running is taken back at its next start; what Unbound forgets at a reload
+  is told again at once -- the reader is reloaded with Unbound
+  (`ReloadPropagatedFrom=`) -- and once more ten seconds later, by when
+  Unbound has read its configuration again, which its reload does after it
+  returned; and what it forgets when it stops is told again as the service,
+  bound to it, starts with it. A telling that fails is tried again every ten
+  seconds until it is told. **Amended 2026-12-17**: it was read every ten
+  seconds besides, whether or not anything had changed -- eight programs
+  started each time, which held an emulated router at a fifth of its pace
+  in the long run and wakes a real one for nothing.
 - **The reader is confined**: a user systemd makes up for it, Kea's group to
   read the file and Unbound's to reach the control socket, `AF_UNIX` and
   `AF_NETLINK` (over which `unbound-control` lists the machine's addresses
@@ -178,8 +187,8 @@ itself.**
 ## Consequences
 
 - A name appears in the time the reader takes to see Kea's line -- within
-  a second in the oracle -- and a reload leaves names
-  unanswered for ten seconds at most.
+  a second in the oracle -- and a reload leaves names unanswered for ten
+  seconds at most, usually not at all. An idle reader runs nothing.
 - The reader holds the control socket, which is more than records: it is
   trusted code of atomos's own, reading a file whose every field it
   validates, confined as above. A flaw in it is a flaw of atomos's, tested by

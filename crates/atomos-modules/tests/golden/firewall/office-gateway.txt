@@ -20,6 +20,7 @@ table inet atomos {
 		size 65535
 		flags dynamic,timeout
 		timeout 10m
+		gc-interval 1m
 	}
 
 	# The same over IPv6, counted per address, the network's clients sharing one /64.
@@ -28,6 +29,7 @@ table inet atomos {
 		size 65535
 		flags dynamic,timeout
 		timeout 10m
+		gc-interval 1m
 	}
 
 	# The senders accepted beside ssh.private: full, it refuses.
@@ -36,6 +38,7 @@ table inet atomos {
 		size 65535
 		flags dynamic,timeout
 		timeout 10m
+		gc-interval 1m
 	}
 
 	# The senders accepted beside ssh.private.6: full, it refuses.
@@ -44,6 +47,7 @@ table inet atomos {
 		size 65535
 		flags dynamic,timeout
 		timeout 10m
+		gc-interval 1m
 	}
 
 	# On private: the same, over TCP, counted per new connection at 200/second burst 100 packets.
@@ -52,6 +56,7 @@ table inet atomos {
 		size 65535
 		flags dynamic,timeout
 		timeout 10m
+		gc-interval 1m
 	}
 
 	# The same over IPv6, counted per address, the network's clients sharing one /64.
@@ -60,6 +65,7 @@ table inet atomos {
 		size 65535
 		flags dynamic,timeout
 		timeout 10m
+		gc-interval 1m
 	}
 
 	# The senders accepted beside served.dns_tcp.private: full, it refuses.
@@ -68,6 +74,7 @@ table inet atomos {
 		size 65535
 		flags dynamic,timeout
 		timeout 10m
+		gc-interval 1m
 	}
 
 	# The senders accepted beside served.dns_tcp.private.6: full, it refuses.
@@ -76,6 +83,7 @@ table inet atomos {
 		size 65535
 		flags dynamic,timeout
 		timeout 10m
+		gc-interval 1m
 	}
 
 	# On private: queries from one client, counted per packet at 200/second burst 100 packets.
@@ -84,6 +92,7 @@ table inet atomos {
 		size 65535
 		flags dynamic,timeout
 		timeout 10m
+		gc-interval 1m
 	}
 
 	# The same over IPv6, counted per address, the network's clients sharing one /64.
@@ -92,6 +101,7 @@ table inet atomos {
 		size 65535
 		flags dynamic,timeout
 		timeout 10m
+		gc-interval 1m
 	}
 
 	# The senders accepted beside served.dns.private: full, it refuses.
@@ -100,6 +110,7 @@ table inet atomos {
 		size 65535
 		flags dynamic,timeout
 		timeout 10m
+		gc-interval 1m
 	}
 
 	# The senders accepted beside served.dns.private.6: full, it refuses.
@@ -108,6 +119,7 @@ table inet atomos {
 		size 65535
 		flags dynamic,timeout
 		timeout 10m
+		gc-interval 1m
 	}
 
 	# On private: requests from one piece of hardware, which is what a client has before it has an address, counted per packet at 60/minute.
@@ -116,6 +128,7 @@ table inet atomos {
 		size 65535
 		flags dynamic,timeout
 		timeout 10m
+		gc-interval 1m
 	}
 
 	# The senders accepted beside served.dhcp.private: full, it refuses.
@@ -124,6 +137,7 @@ table inet atomos {
 		size 65535
 		flags dynamic,timeout
 		timeout 10m
+		gc-interval 1m
 	}
 
 	# On private: questions about the time from one client, counted per packet at 60/minute burst 8 packets.
@@ -132,6 +146,7 @@ table inet atomos {
 		size 65535
 		flags dynamic,timeout
 		timeout 10m
+		gc-interval 1m
 	}
 
 	# The same over IPv6, counted per address, the network's clients sharing one /64.
@@ -140,6 +155,7 @@ table inet atomos {
 		size 65535
 		flags dynamic,timeout
 		timeout 10m
+		gc-interval 1m
 	}
 
 	# The senders accepted beside served.ntp.private: full, it refuses.
@@ -148,6 +164,7 @@ table inet atomos {
 		size 65535
 		flags dynamic,timeout
 		timeout 10m
+		gc-interval 1m
 	}
 
 	# The senders accepted beside served.ntp.private.6: full, it refuses.
@@ -156,6 +173,7 @@ table inet atomos {
 		size 65535
 		flags dynamic,timeout
 		timeout 10m
+		gc-interval 1m
 	}
 
 	# On private: echoes from one client, counted per packet at 10/second burst 20 packets.
@@ -164,6 +182,7 @@ table inet atomos {
 		size 65535
 		flags dynamic,timeout
 		timeout 10m
+		gc-interval 1m
 	}
 
 	# The senders accepted beside echo.private: full, it refuses.
@@ -172,6 +191,7 @@ table inet atomos {
 		size 65535
 		flags dynamic,timeout
 		timeout 10m
+		gc-interval 1m
 	}
 
 	# What no sender on the internet has: the IANA special-purpose
@@ -232,6 +252,7 @@ table inet atomos {
 		size 65535
 		flags dynamic,timeout
 		timeout 1m
+		gc-interval 6s
 	}
 
 	chain fragments {
