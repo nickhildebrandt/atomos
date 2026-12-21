@@ -8,7 +8,7 @@
 
 use std::io::{Read as _, Write as _};
 use std::num::NonZeroU32;
-use std::os::fd::{AsRawFd as _, OwnedFd};
+use std::os::fd::OwnedFd;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::mpsc;
 use std::time::Duration;
@@ -113,17 +113,12 @@ impl Fake {
     /// A fake bus, listening once this returns, that hands the one
     /// connection it accepts to `script`, on a thread of its own.
     pub(crate) fn serve(script: impl FnOnce(&mut Peer) + Send + 'static) -> Self {
-        // Under the system's temporary directory: the client connects to
-        // the socket by its path, which deep in a checkout is longer than a
-        // socket's address holds (108 bytes). It is bound through the
-        // directory's descriptor (§5d rule 31).
-        let directory = tempfile::Builder::new()
-            .prefix("atomos-dbus-fake-")
-            .tempdir()
-            .expect("a directory of the test's own");
-        let held = std::fs::File::open(directory.path()).expect("the directory");
-        let listener = UnixListener::bind(format!("/proc/self/fd/{}/bus", held.as_raw_fd()))
-            .expect("listening");
+        // A shallow directory (§5d rule 31): the client connects
+        // to the socket by its path, which deep in a checkout is longer than
+        // a socket's address holds (108 bytes).
+        let directory =
+            atomos_testkit::shallow::directory("dbus-fake").expect("a directory of the test's own");
+        let listener = UnixListener::bind(directory.path().join("bus")).expect("listening");
         let (sender, ended) = mpsc::channel();
         std::thread::spawn(move || {
             let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -135,7 +130,6 @@ impl Fake {
                 };
                 script(&mut peer);
             }));
-            drop(held);
             let _ = sender.send(outcome);
         });
         Self {

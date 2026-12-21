@@ -13,7 +13,7 @@ mod common;
 
 use std::io::{ErrorKind, Write as _};
 use std::num::NonZeroU32;
-use std::os::fd::{AsFd as _, AsRawFd as _};
+use std::os::fd::AsFd as _;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -578,17 +578,13 @@ fn a_peer_that_resets_the_connection_is_said_as_the_socket_failed() {
 #[test]
 fn a_full_queue_of_connections_is_tried_again_until_the_time_is_up() {
     // A socket with room in its queue for one connection, that accepts
-    // nobody. Under the system's temporary directory, for the length of
-    // the path a connection is given; bound through the directory's
-    // descriptor (§5d rule 31).
-    let directory = tempfile::Builder::new()
-        .prefix("atomos-dbus-queue-")
-        .tempdir()
-        .expect("a directory of the test's own");
-    let held = std::fs::File::open(directory.path()).expect("the directory");
+    // nobody. In a shallow directory, for the length of the path
+    // a connection is given (§5d rule 31).
+    let directory =
+        atomos_testkit::shallow::directory("dbus-queue").expect("a directory of the test's own");
     let listening = atomos_syscall::net::socket(AddressFamily::UNIX, SocketType::STREAM, None)
         .expect("a socket");
-    let place = format!("/proc/self/fd/{}/bus", held.as_raw_fd());
+    let place = directory.path().join("bus");
     atomos_syscall::net::bind(&listening, &SocketAddrUnix::new(place).expect("short"))
         .expect("bound");
     atomos_syscall::net::listen(&listening, 0).expect("listening");

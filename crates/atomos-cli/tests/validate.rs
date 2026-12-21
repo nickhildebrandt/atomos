@@ -567,13 +567,11 @@ fn a_configuration_named_without_a_directory_runs_its_commands_where_it_is() {
     // `atomos validate gw.yaml`, as the pages show it: the configuration's
     // directory was the empty path, and a command asked to run there did not
     // run at all.
-    // Under the system's temporary directory, not CARGO_TARGET_TMPDIR, which
-    // lies deep in the checkout: the summary's frame cuts a value at its
-    // width, and what `pwd` says has to be read whole.
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-bare-name-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    // A shallow directory, not CARGO_TARGET_TMPDIR, which lies
+    // deep in the checkout (§5d rule 31): the summary's frame cuts a value at
+    // its width, and what `pwd` says has to be read whole.
+    let temporary =
+        atomos_testkit::shallow::directory("bare-name").expect("a directory of the test's own");
     let at = temporary.path();
     one(
         at,

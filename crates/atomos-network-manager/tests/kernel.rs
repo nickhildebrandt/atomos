@@ -684,7 +684,8 @@ fn a_service_out_of_descriptors_cannot_reach_the_kernel() {
 fn the_service_makes_the_plan_and_says_it_is_ready() {
     namespaced("the_service_makes_the_plan_and_says_it_is_ready", || {
         cabled();
-        let directory = tempfile::tempdir().expect("a directory");
+        // Shallow (§5d rule 31): the service binds its socket by its path.
+        let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
         let path = directory.path().join("network-plan.json");
         std::fs::write(&path, gateway().json()).expect("the plan");
         // The machine runs in a container, as systemd says it.
@@ -798,7 +799,9 @@ fn a_restarted_service_takes_up_the_model_it_kept_and_its_lease() {
         "a_restarted_service_takes_up_the_model_it_kept_and_its_lease",
         || {
             cabled();
-            let directory = tempfile::tempdir().expect("a directory");
+            // Shallow (§5d rule 31): the service binds its socket by its path.
+            let directory =
+                atomos_testkit::shallow::directory("network-manager").expect("a directory");
             let path = directory.path().join("network-plan.json");
             std::fs::write(&path, gateway().json()).expect("the plan");
             let container = directory.path().join("container");

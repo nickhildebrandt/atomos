@@ -71,8 +71,9 @@ fn ran(context: &Context, arguments: &[&str]) -> u8 {
 fn fetcher_behind_the_socket(context: Context) -> std::thread::JoinHandle<()> {
     let socket = context.root.join(atomos_update::source::SOCKET);
     std::fs::create_dir_all(socket.parent().expect("its directory")).expect("made");
-    // Bound by its path, as systemd binds it: the test's directory is under
-    // the target's, whose path a socket's address holds.
+    // Bound by its path, as systemd binds it: the machine's root is a
+    // shallow directory (`Machine::on`), whose path an address
+    // holds wherever the checkout lies.
     let listener = UnixListener::bind(&socket).expect("bound");
     std::thread::spawn(move || {
         for stream in listener.incoming() {

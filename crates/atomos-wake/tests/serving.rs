@@ -33,10 +33,10 @@ use atomos_wake::wakes::{CONNECTIONS_A_MINUTE, REQUESTS_A_MINUTE};
 /// socket it names and ends at once: a process that connected and is gone.
 const CHILD: &str = "ATOMOS_WAKE_SERVING_CHILD";
 
-/// A test's socket and files. The directory is under the system's
-/// temporary one, not `CARGO_TARGET_TMPDIR`: a child connects to the socket
-/// by its path, which a deeper directory could make longer than an address
-/// holds (`sun_path`, 108 bytes).
+/// A test's socket and files. The directory is a shallow directory under
+/// `/tmp`, not under `CARGO_TARGET_TMPDIR` (§5d rule 31): a child connects
+/// to the socket by its path, which a deeper directory could make longer
+/// than an address holds (`sun_path`, 108 bytes).
 struct Place {
     /// The directory.
     directory: tempfile::TempDir,
@@ -46,7 +46,7 @@ impl Place {
     /// A new place.
     fn new() -> Self {
         Self {
-            directory: tempfile::tempdir().expect("a directory"),
+            directory: atomos_testkit::shallow::directory("wake").expect("a directory"),
         }
     }
 

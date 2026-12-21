@@ -514,12 +514,11 @@ fn nothing_left() {
         ("fails", 101, "the test fails as asked"),
         ("exits", 3, RUNTIME),
     ] {
-        // Under the system's temporary directory, not CARGO_TARGET_TMPDIR
-        // (§5d rule 31): the display's sockets are bound by path under it,
-        // and a socket's path is cut at 108 bytes.
-        let temporary = tempfile::Builder::new()
-            .prefix("display-")
-            .tempdir()
+        // A shallow directory, not CARGO_TARGET_TMPDIR (§5d rule
+        // 31): the display's sockets are bound by path under it, and a
+        // socket's path is cut at 108 bytes.
+        // Its topic short, as the display's own is made in it.
+        let temporary = atomos_testkit::shallow::directory("runs")
             .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
         // The environment written whole: this process is a child of the
         // harness, and the run it starts is a harness's own -- under

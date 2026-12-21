@@ -65,7 +65,8 @@ struct Around {
 impl Around {
     /// Everything at its start, the test's account holding `scope`.
     fn of(scope: Scope) -> Self {
-        let directory = tempfile::tempdir().expect("a directory");
+        // Shallow (§5d rule 31): the service binds its socket by its path.
+        let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
         let (server, socket) = server(directory.path(), scope);
         Self {
             heard: Heard::default(),
@@ -761,7 +762,8 @@ fn an_enforcement_call_waits_for_the_firewall_s_writer() {
 
 #[test]
 fn a_plan_that_cannot_be_read_ends_the_service() {
-    let directory = tempfile::tempdir().expect("a directory");
+    // Shallow (§5d rule 31): the service binds its socket by its path.
+    let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
     let path = directory.path().join("network-plan.json");
     let places = Places {
         plan: &path,
@@ -814,7 +816,8 @@ fn a_plan_that_cannot_be_read_ends_the_service() {
 
 #[test]
 fn a_socket_that_cannot_be_bound_ends_the_service() {
-    let directory = tempfile::tempdir().expect("a directory");
+    // Shallow (§5d rule 31): the service binds its socket by its path.
+    let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
     let path = directory.path().join("network-plan.json");
     std::fs::write(&path, gateway().json()).expect("the plan");
     let socket = directory.path().join("absent").join("socket");
@@ -857,7 +860,8 @@ fn a_socket_that_cannot_be_bound_ends_the_service() {
 
 #[test]
 fn a_start_that_can_draw_no_lineage_does_not_serve() {
-    let directory = tempfile::tempdir().expect("a directory");
+    // Shallow (§5d rule 31): the service binds its socket by its path.
+    let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
     let path = directory.path().join("network-plan.json");
     std::fs::write(&path, gateway().json()).expect("the plan");
     let places = Places {
@@ -891,7 +895,8 @@ fn a_start_that_can_draw_no_lineage_does_not_serve() {
 
 #[test]
 fn systemd_s_store_is_where_the_service_keeps_its_model() {
-    let directory = tempfile::tempdir().expect("a directory");
+    // Shallow (§5d rule 31): the store sends to systemd's socket by its path.
+    let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
     let path = directory.path().join("notify");
     let systemd = std::os::unix::net::UnixDatagram::bind(&path).expect("systemd's socket");
     // It handed in model-a, which was taken up: the next is model-b.

@@ -1580,10 +1580,23 @@ groups, both by `ci/source-order.py`, whose `derives --fix` and `imports
     `atomos-testkit`, unless the testkit depends on the crate.
 31. **A test's directory is a `tempfile::TempDir`**, made under
     `CARGO_TARGET_TMPDIR` in an integration test. No test writes its own drop
-    guard. A socket the test binds is bound through the directory's
-    descriptor, `/proc/self/fd/N`; where another program binds it by its
-    path, or a path the test reads back whole would be cut, the directory is
-    under the system's temporary one, and a comment says why ([decision 0052](docs/decisions/0052-tempfile.md)).
+    guard. A socket the test binds there is bound through the directory's
+    descriptor, `/proc/self/fd/N`. Where another program binds a socket by
+    its path, the code under test binds or connects to one at a path it is
+    given, or a path the test reads back whole would be cut, the directory
+    is `atomos_testkit::shallow::directory` instead -- in the system's
+    temporary directory, with room for a socket's name, which every party
+    reaches by its path -- and a comment says why ([decision
+    0052](docs/decisions/0052-tempfile.md)). Where the code reaches a socket
+    in a directory deeper than an address holds, rule 40's way, the test
+    makes it deep on purpose (`atomos_testkit::qemu::deeper_than_an_address`).
+    No socket's address depends on where the checkout lies: the coverage
+    stage builds its tests -- all of them but the property tests, the
+    oracles and the QEMU tests -- in a directory deeper than an address
+    holds, so that a socket below `CARGO_TARGET_TMPDIR` fails its test in
+    every checkout; and the mutation stage's temporary directory, which
+    holds its copies of the workspace, is a short one of its own under
+    `/var/tmp`, never in the build directory.
 32. **A test's inputs are in `tests/fixtures/<topic>/`; its goldens in
     `tests/golden/<id>/`**, blessed only by `ATOMOS_BLESS=1`. A fixture's
     generator sits beside it as `make-fixtures.*`. A file atomos writes for

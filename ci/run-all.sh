@@ -508,6 +508,7 @@ BREAKERS=(
     "check_one_colour_policy|breaker_colour_nothing_shipped|-|could not be read (ci/release-flags.sh): FileNotFoundError"
     "check_manual_in_a_browser|breaker_manual_browser_unbuilt|-|target/manual/check/first is not there"
     "check_manual_in_a_browser|breaker_manual_browser_stale|-|was built before this run's check, which built nothing"
+    "check_sockets_out_of_reach|breaker_sockets_within_reach|LC_ALL=C|a socket's address holds a path below it"
 )
 
 ask_breakers() {
@@ -8836,6 +8837,9 @@ coverage_run_failed() {
         # header; one of a harness = false target says `FAILED: <check>`.
         grep -E -- '---- .* stdout ----|^error: test failed|^FAILED: ' "$output" >&2
         fail "a test failed while coverage was measured (§7)"
+        if grep -q 'path must be shorter than SUN_LEN' "$output"; then
+            action "a socket's path was longer than an address holds: one bound under CARGO_TARGET_TMPDIR, which the coverage build lies too deep for in every checkout, lies in atomos_testkit::shallow::directory instead (§5d rule 31)"
+        fi
         action "the test named above, the whole run in $(rel "$kept"): run it alone; one that fails only under instrumentation is timing on something"
     else
         fail "$otherwise"
@@ -9021,6 +9025,47 @@ EOF
     rm -rf -- "$fixture"
 }
 
+# The coverage stage's build directory, below the workspace at $1. Its last
+# name alone is longer than a socket's address holds once the rest of a path
+# is added, so that CARGO_TARGET_TMPDIR -- the build directory's tmp/ -- is
+# no place for a socket in any checkout (CONTRIBUTING.md §5d rule 31). A
+# test that binds a socket there, or hands a program a path there to bind,
+# fails here in every checkout, where the checkout's own length decided it
+# before: four of atomos-update's tests failed in a worktree whose name was
+# 17 characters long, seven in one 86 bytes deep, and passed in shorter ones
+# (2026-12-21). The tests the coverage stage runs are all but the property
+# tests, the oracles and the QEMU tests. Named for its counters too: a
+# flag of the measurement changed is a directory of its own, built whole
+# once (stage_coverage).
+COVERAGE_BEYOND_AN_ADDRESS="deeper-than-a-socket-s-address-holds-deeper-than-a-socket-s-address-holds"
+coverage_build_directory() {
+    printf '%s/target/llvm-cov-continuous/%s' "$1" "$COVERAGE_BEYOND_AN_ADDRESS"
+}
+
+# What makes the coverage stage the guard of rule 31: a socket of a name of
+# one byte directly under the coverage build's CARGO_TARGET_TMPDIR is longer
+# than the 107 bytes of an address (`sun_path`, its last byte the zero that
+# ends it), counted in bytes.
+check_sockets_out_of_reach() {
+    ask_breakers check_sockets_out_of_reach || return
+    local LC_ALL=C
+    local nearest
+    nearest="$(coverage_build_directory "$REPO_ROOT")/tmp/s"
+    if [ "${#nearest}" -le 107 ]; then
+        fail "the coverage build's tmp/ is $(( ${#nearest} - 2 )) bytes long, and a socket's address holds a path below it: a test binding a socket under CARGO_TARGET_TMPDIR passes there in a checkout this short (§5d rule 31)"
+        action "name coverage_build_directory's last directory so that its tmp/ alone is longer than an address holds"
+        return 1
+    fi
+    note "a socket of a name of one byte under the coverage build's tmp/ is ${#nearest} bytes long, beyond the 107 an address holds: a test binding one there fails"
+}
+
+# Its breaker: a build directory as shallow as the one before 2026-12-21,
+# whose tmp/ a socket's address held in a checkout with a short name.
+breaker_sockets_within_reach() {
+    coverage_build_directory() { printf '%s/target/llvm-cov-continuous' "$1"; }
+    check_sockets_out_of_reach
+}
+
 # The breaker's crate: a function its test calls and, with an argument, one
 # that only its first build holds and no test calls.
 coverage_breaker_source() {
@@ -9074,6 +9119,7 @@ stage_coverage() {
     # breaker goes first, and a measurement that could read such a program
     # is not taken.
     coverage_breaker || return
+    check_sockets_out_of_reach || return
     local measured lcov
     measured="$(mktemp)"
     lcov="$(mktemp)"
@@ -9083,7 +9129,10 @@ stage_coverage() {
     # be kept, its counters out of reach of the runtime's bias, and every
     # line of its crate read as uncovered (stage 2, 2026-12-20). A flag of
     # the measurement changed is a directory of its own, built whole once.
-    local build="$REPO_ROOT/target/llvm-cov-continuous"
+    # And it lies deeper than a socket's address holds
+    # (coverage_build_directory).
+    local build
+    build="$(coverage_build_directory "$REPO_ROOT")"
     local run="$build/measured"
     if ! coverage_measure "coverage's tests" "$REPO_ROOT" "$build" "$run" "${without_properties[@]}" >"$measured" 2>&1 \
         || ! coverage_report "$REPO_ROOT" "$run" "$lcov" "$build" >>"$measured" 2>&1; then
@@ -9092,6 +9141,17 @@ stage_coverage() {
         return
     fi
     rm -f "$measured"
+    # The depth guards only where the tests' CARGO_TARGET_TMPDIR was the
+    # build directory's tmp/: where cargo built every test program there.
+    local program
+    while IFS= read -r program; do
+        if [[ "$program" != "$build"/* ]]; then
+            fail "the coverage build's test program $program lies outside $(rel "$build"): its CARGO_TARGET_TMPDIR was not held to the build's depth (§5d rule 31)"
+            action "cargo took its build directory from somewhere other than CARGO_TARGET_DIR in coverage_measure"
+            rm -f "$lcov"
+            return
+        fi
+    done <"$run/programs"
 
     # One rule (the owner's decision of 2026-12-05): every line of every
     # crate's own source covered, an item marked #[cfg(test)] aside. Two lists
@@ -9977,7 +10037,25 @@ stage_mutation() {
     esac
     local shard="${ATOMOS_MUTATION_SHARD:-$(( $(date +%u) % MUTATION_SHARDS ))}"
     local out="$REPO_ROOT/target/mutants" home="$REPO_ROOT/target/mutants-home"
-    local work="$REPO_ROOT/target/mutants-tmp"
+    # The mutants' temporary directory: on a disk, as the acceptance tests'
+    # workspaces are (§10), since the copies of the workspace go there and
+    # /tmp is memory; and at a path as short wherever the checkout lies,
+    # one of its own a run: made by mktemp, exclusively, of mode 0700 and
+    # under a name nobody can foresee, as /var/tmp is every user's to write
+    # in and a name fixed there is one another user can make first. Left
+    # behind by a run that was stopped, it goes with systemd-tmpfiles' age
+    # for /var/tmp. The tests make the directories of the
+    # sockets they reach by path in it (atomos_testkit::shallow, §5d rule
+    # 31), which a socket's address holds only where its path is short --
+    # nested twice, a display's harness in a test's, with 32 bytes left for
+    # a socket's name -- and read paths in it back whole. In the build
+    # directory, as it was, a checkout 86 bytes deep failed those tests
+    # before any mutant was made; a short link to it under /tmp made the
+    # paths short as given, but not as resolved -- `pwd`, `canonicalize`
+    # and `..` -- and a test of the manual's build then copied a tree into
+    # itself; /var/tmp/atomos-mutants-<12 digits> left too little room for
+    # the nested display (2026-12-21).
+    local work
     # Again: only what the last run did not catch, for whoever wrote the tests
     # for what survived it -- the last run's answers kept for that.
     local again=()
@@ -9988,14 +10066,17 @@ stage_mutation() {
     fi
     # What a test a mutant stopped left: directories it had closed to show a
     # refusal among them, which its end would have opened again.
-    chmod -R u+rwx -- "$home" "$work" 2>/dev/null
-    rm -rf -- "$home" "$work"
-    mkdir -p "$out" "$home" "$work"
+    chmod -R u+rwx -- "$home" 2>/dev/null
+    rm -rf -- "$home"
+    mkdir -p "$out" "$home"
+    if ! work="$(mktemp -d /var/tmp/mutants-XXXXXXXX)"; then
+        fail "mutation: no temporary directory of the run's own could be made under /var/tmp (§10)"
+        return
+    fi
 
     # Each mutant is code nobody wrote, run with the tests' rights: its own
-    # home and its own temporary directory, under the build directory, so
-    # that a path a mutant got wrong is a path in there. The copies of the
-    # workspace go there too rather than into /tmp, which is memory.
+    # home under the build directory and its own temporary directory, so
+    # that a path a mutant got wrong is a path in there.
     # In a scope of its own, which is stopped when the run is done: a test a
     # mutant hung is killed, and what it started in the sandbox's namespaces,
     # waiting on a pipe nobody writes, is left behind -- and goes with the
@@ -10012,6 +10093,10 @@ stage_mutation() {
         "${again[@]}" -j "$MUTATION_JOBS" --output "$out" </dev/null >"$out/run.log" 2>&1 \
         || status=$?
     systemctl --user stop "$scope.scope" 2>/dev/null || true
+    # The copies of the workspace and what the tests left: gone with the
+    # run, as /var/tmp is no build directory a sweep empties.
+    chmod -R u+rwx -- "$work" 2>/dev/null
+    rm -rf -- "$work"
     local results="$out/mutants.out"
 
     # cargo-mutants: 0 every mutant caught, 2 one survived, 3 one ran into the

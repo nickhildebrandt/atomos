@@ -22,6 +22,9 @@
 //! And `systemd-analyze verify` asked of atomos's own units, looked up where
 //! an image has them, never in the machine's own configuration:
 //! [`systemd`].
+//! And a directory in the system's temporary directory whose path does not
+//! depend on where the checkout lies, for a test's sockets reached by their
+//! paths and the paths a test reads back whole: [`shallow`].
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -45,6 +48,7 @@ pub mod run;
 pub mod screen;
 pub mod sealed;
 pub mod served;
+pub mod shallow;
 pub mod sockets;
 pub mod systemd;
 pub mod timeout;

@@ -33,6 +33,12 @@ atomos-syscall = { workspace = true }
 # A screen's reference picture, kept as a gzip-compressed binary PPM:
 # QEMU's own format, a twentieth of its size.
 flate2 = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052); and the shallow directory for a test's sockets reached by their
+# paths (the shallow module). The testkit is a development dependency of
+# every crate that uses it, and the fuzz targets', so this is in no program
+# an image ships either.
+tempfile = { workspace = true }
 thiserror = { workspace = true }
 # The log of a test's process, listened to: what its code says, kept for its
 # tests to ask -- one listener, as every crate's tests listen.
@@ -64,9 +70,6 @@ liblzma = { workspace = true }
 proptest = { workspace = true }
 # QEMU's answer to `query-pci`, the devices it put in each slot, read.
 serde_json = { workspace = true }
-# A test's directory, removed when the test ends (§5d rule 31, decision
-# 0052).
-tempfile = { workspace = true }
 
 [features]
 # The parts the acceptance tests boot come from Debian's archive the first

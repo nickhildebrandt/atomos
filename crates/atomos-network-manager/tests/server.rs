@@ -133,7 +133,8 @@ struct Socket {
 impl Socket {
     /// The socket, the test's account holding `scope`.
     fn of(scope: Scope) -> Self {
-        let directory = tempfile::tempdir().expect("a directory");
+        // Shallow (§5d rule 31): the server binds its socket by its path.
+        let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
         let (server, path) = server(directory.path(), scope);
         Self {
             server,
@@ -146,7 +147,8 @@ impl Socket {
 
     /// The socket, its callers held to `scopes`.
     fn with(scopes: Scopes) -> Self {
-        let directory = tempfile::tempdir().expect("a directory");
+        // Shallow (§5d rule 31): the server binds its socket by its path.
+        let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
         let path = directory.path().join("socket");
         let server = Server::bind(&path, scopes).expect("the socket");
         Self {
@@ -1225,7 +1227,8 @@ fn an_object_on_the_wire_is_its_kind_key_generation_and_fields() {
 
 #[test]
 fn the_socket_is_bound_in_place_of_what_a_stop_left_behind() {
-    let directory = tempfile::tempdir().expect("a directory");
+    // Shallow (§5d rule 31): the server binds its socket by its path.
+    let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
     let path = directory.path().join("socket");
     std::fs::write(&path, "left behind").expect("a file");
     let server = Server::bind(&path, Scopes::default()).expect("bound");
@@ -1251,7 +1254,8 @@ fn the_socket_is_bound_in_place_of_what_a_stop_left_behind() {
     );
     assert_eq!(reply.error, None);
     // A directory in its place is not taken away.
-    let directory = tempfile::tempdir().expect("a directory");
+    // Shallow (§5d rule 31): the server binds its socket by its path.
+    let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
     let error = Server::bind(directory.path(), Scopes::default()).expect_err("a directory");
     assert_eq!(
         error.raw_os_error(),

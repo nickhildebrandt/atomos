@@ -27,13 +27,11 @@ impl Bus {
     /// A bus, listening once this returns: `dbus-daemon` says its address
     /// only after it bound its socket (`--print-address`).
     pub(crate) fn start() -> Self {
-        // Under the system's temporary directory, not CARGO_TARGET_TMPDIR:
-        // dbus-daemon binds the socket by its path, which deep in a checkout
-        // is longer than a socket's address holds (108 bytes).
-        let directory = tempfile::Builder::new()
-            .prefix("atomos-dbus-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        // A shallow directory, not CARGO_TARGET_TMPDIR (§5d rule
+        // 31): dbus-daemon binds the socket by its path, which deep in a
+        // checkout is longer than a socket's address holds (108 bytes).
+        let directory =
+            atomos_testkit::shallow::directory("dbus").expect("a directory of the test's own");
         let configuration = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/bus/bus.conf");
         let mut daemon = Command::new("dbus-daemon")
             .arg(format!("--config-file={configuration}"))

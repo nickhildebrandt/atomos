@@ -40,7 +40,6 @@ use std::ffi::OsString;
 use std::fmt::Write as _;
 use std::fs::File;
 use std::io;
-use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::thread;
@@ -203,16 +202,12 @@ impl Display {
     /// When the directory cannot be made, a program cannot be started, or
     /// it ends or stays silent before it listens.
     pub fn start() -> Result<Self, Error> {
-        // Under the system's temporary directory, not CARGO_TARGET_TMPDIR
-        // (§5d rule 31): Weston and the bus daemon bind their sockets by
-        // path, and a socket's path is cut at 108 bytes. Its owner's alone,
-        // as the XDG Base Directory Specification requires of a runtime
-        // directory, which Weston warns of otherwise.
-        let runtime = tempfile::Builder::new()
-            .prefix("atomos-display-")
-            .permissions(std::fs::Permissions::from_mode(0o700))
-            .tempdir()
-            .map_err(Error::Directory)?;
+        // A shallow directory, not CARGO_TARGET_TMPDIR (§5d rule
+        // 31): Weston and the bus daemon bind their sockets by path, and a
+        // socket's path is cut at 108 bytes. Its owner's alone, as the XDG
+        // Base Directory Specification requires of a runtime directory,
+        // which Weston warns of otherwise.
+        let runtime = atomos_testkit::shallow::directory("display").map_err(Error::Directory)?;
         for directory in ["home", "config", "data", "cache", "state", "fontconfig"] {
             std::fs::create_dir(runtime.path().join(directory)).map_err(Error::Directory)?;
         }

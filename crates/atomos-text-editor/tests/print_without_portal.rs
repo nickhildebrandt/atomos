@@ -26,13 +26,11 @@ use atomos_text_editor::print::{self, Error};
 use atomos_text_editor::settings;
 
 fn main() -> ExitCode {
-    // A socket in a directory nobody makes: the bus is not there.
-    let mut bus = OsString::from("unix:path=");
-    bus.push(
-        Path::new(env!("CARGO_TARGET_TMPDIR"))
-            .join("print-without-portal")
-            .join("no-bus"),
-    );
+    // A socket in a directory nobody makes: the bus is not there. At a
+    // short path of its own, not under CARGO_TARGET_TMPDIR, which a
+    // socket's address does not hold wherever the checkout lies (§5d rule
+    // 31).
+    let bus = OsString::from("unix:path=/nonexistent/atomos-text-editor/no-bus");
     Harness::new(vec![Test::new(
         "a_print_whose_portal_cannot_be_reached_says_so_and_ends",
         portal_unreachable,

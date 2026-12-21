@@ -444,17 +444,14 @@ impl Machine {
     /// As [`Machine::new`], on a disk of `sector`-byte sectors, laid out in
     /// them as the installer lays such a disk out (decision 0133).
     pub(crate) fn on(b: Option<&str>, sector: sector::Size) -> Self {
-        // Under the system's temporary directory, not CARGO_TARGET_TMPDIR
-        // (rule 31): the program under test reaches the fetcher's and the
-        // writer's sockets by their paths under the machine's root, and
-        // under a checkout's target those are longer than a socket's address
-        // holds (108 bytes) -- from a gate's coverage build of a tree named
-        // atomos-desktopmachine, 109. The machine is about 1.5 MB: its
-        // slots are small and its disk sparse.
-        let directory = tempfile::Builder::new()
-            .prefix("atomos-update-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        // A shallow directory, not CARGO_TARGET_TMPDIR (§5d rule 31): the
+        // program under test reaches the fetcher's and the writer's sockets
+        // by their paths below the machine's root, which under a checkout's
+        // build directory are longer than a socket's address holds wherever
+        // the checkout lies deep. The machine is about 1.5 MB: its slots are
+        // small and its disk sparse.
+        let directory =
+            atomos_testkit::shallow::directory("update").expect("a directory of the test's own");
         let key = PrivateKey::generate().expect("a key");
         let machine = Self {
             directory,

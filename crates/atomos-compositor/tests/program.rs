@@ -134,7 +134,9 @@ fn started() -> Started {
 
 /// The program started headless, its environment's `variables` set.
 fn started_with(variables: &[(&str, &std::path::Path)]) -> Started {
-    let runtime = tempfile::tempdir().expect("a runtime directory");
+    // Shallow (§5d rule 31): the program binds its display's socket by its
+    // path in the runtime directory.
+    let runtime = atomos_testkit::shallow::directory("compositor").expect("a runtime directory");
     let mut child = Command::new(PROGRAM)
         .arg("--headless")
         .env("XDG_RUNTIME_DIR", runtime.path())

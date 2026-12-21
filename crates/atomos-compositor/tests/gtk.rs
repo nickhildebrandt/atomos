@@ -66,7 +66,9 @@ fn client() {
 
 /// A runtime directory with the display's socket listening in it.
 fn listening() -> (tempfile::TempDir, UnixListener) {
-    let runtime = tempfile::tempdir().expect("a runtime directory");
+    // Shallow (§5d rule 31): GTK connects to the display's socket by its
+    // path.
+    let runtime = atomos_testkit::shallow::directory("compositor").expect("a runtime directory");
     let listener = UnixListener::bind(runtime.path().join("wayland-0")).expect("the socket bound");
     listener
         .set_nonblocking(true)

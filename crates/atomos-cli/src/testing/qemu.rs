@@ -1297,11 +1297,11 @@ mod tests {
     #[test]
     fn every_machine_starts_on_a_fresh_tpm_of_its_own_gone_with_it() {
         // swtpm, which the mechanism and coverage stages require
-        // (ci/host-setup.sh installs it), as every machine's TPM.
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-tpm-")
-            .tempdir()
-            .expect("a directory of the test's own");
+        // (ci/host-setup.sh installs it), as every machine's TPM. A shallow
+        // directory (§5d rule 31): the test connects to its socket by its
+        // path.
+        let temporary =
+            atomos_testkit::shallow::directory("tpm").expect("a directory of the test's own");
         let at = temporary.path();
         let firmware = super::Firmware {
             variables: b"the store".to_vec(),

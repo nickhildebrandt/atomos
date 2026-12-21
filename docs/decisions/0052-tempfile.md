@@ -38,6 +38,23 @@ make a directory or a file, named once in the root's
   back whole from a summary that cuts a line at its width keep their
   directory under the system's temporary directory, `tempdir()`, with a
   comment saying why.
+  *Amended 2026-12-21:* `CARGO_TARGET_TMPDIR` is as long as the checkout's
+  path, and seven of `atomos-update`'s tests bound their socket there (four
+  failed in a worktree whose name was 17 characters long, all seven in one
+  86 bytes deep). A socket reached by its path, and a path read back whole,
+  lie in `atomos_testkit::shallow::directory`: `atomos-<topic>-XXXXXX` in
+  the system's temporary directory, mode 0700, a `TempDir` with 32 bytes
+  left for a socket's name, refused with its length said where `TMPDIR`
+  lies too deep for them. The testkit takes `tempfile` as a dependency of
+  its own for it; every crate but the fuzz targets and the desktop's
+  harness, itself test code, has the testkit as a development dependency,
+  so `tempfile` is still in no program an image ships. The coverage stage
+  builds in a directory whose `tmp/` alone is longer than an address, so
+  that a socket bound under `CARGO_TARGET_TMPDIR` fails in every checkout;
+  the mutation stage's temporary directory, once in the build directory, is
+  a short one of its own under `/var/tmp`. `tempfile::env::temp_dir` is
+  refused by `disallowed-methods` beside `std::env::temp_dir` (CONTRIBUTING.md
+  §5d rule 31).
 - **What is not a test's own directory stays where it is**: the acceptance
   tests' workspaces under `/var/tmp` (§10), kept where a test fails, and the
   prober and the downloads every acceptance test of a run shares, under

@@ -640,11 +640,10 @@ mod tests {
         early_unlocked, hand_over, place, tables,
     };
 
+    /// A directory of the test's own, shallow (§5d rule 31): the program's
+    /// sockets are reached by their paths in it.
     fn directory() -> tempfile::TempDir {
-        tempfile::Builder::new()
-            .prefix("atomos-keyring-main-")
-            .tempdir()
-            .expect("a directory of the test's own")
+        atomos_testkit::shallow::directory("keyring-main").expect("a directory of the test's own")
     }
 
     /// A keyring at `socket` that answers one hand-over with `answer`, and

@@ -974,7 +974,11 @@ fn members() {
 /// skips, is said as no file; a regular one, of another archive, still
 /// opens.
 fn unopened_members() {
-    let root = scratch("unopened-");
+    // Shallow (§5d rule 31): the secret's path is the members' link, which a
+    // tar header holds to 100 bytes, and under CARGO_TARGET_TMPDIR it is as
+    // long as the checkout's.
+    let root = atomos_testkit::shallow::directory("unopened")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
     let secret = root.path().join("id_ed25519");
     std::fs::write(&secret, b"secret").unwrap_or_else(|error| panic!("{}", said(&error)));
     let path = root.path().join("links.tar");
@@ -1434,6 +1438,10 @@ fn read_only() {
 fn tar_with(path: &Path, members: &[(&str, u8, &str)]) {
     let mut bytes = Vec::new();
     for (name, kind, link) in members {
+        assert!(
+            name.len() <= 100 && link.len() <= 100,
+            "a tar header holds a name and a link of 100 bytes each: {name:?}, {link:?}"
+        );
         let mut header = [0_u8; 512];
         header[..name.len()].copy_from_slice(name.as_bytes());
         header[100..108].copy_from_slice(b"0000644\0");

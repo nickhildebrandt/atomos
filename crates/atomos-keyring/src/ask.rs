@@ -115,15 +115,14 @@ pub(crate) mod tests {
 
     use super::{Answer, ask, one_line};
 
-    /// A directory of a test's own, removed after it.
+    /// A directory of a test's own, removed after it; shallow (§5d rule
+    /// 31), as the question's socket is reached by its path in it.
     struct Scratch(tempfile::TempDir);
 
     impl Scratch {
         fn new(name: &str) -> Self {
             Self(
-                tempfile::Builder::new()
-                    .prefix(&format!("atomos-keyring-{name}-"))
-                    .tempdir()
+                atomos_testkit::shallow::directory(&format!("keyring-{name}"))
                     .expect("a directory of the test's own"),
             )
         }

@@ -1419,13 +1419,11 @@ fn printed(output: Option<&std::process::Output>) -> String {
 #[test]
 #[ignore = "an oracle: needs sshd, ssh-agent, ssh-add, ssh-keygen and ssh-keyscan, and the mechanism stage runs it"]
 fn sshd_signs_through_the_agent_and_a_client_sees_the_key_sshd_never_holds() {
-    // Under the system's temporary directory: ssh-agent binds its socket by
-    // its path, which one under the target's could make longer than a
-    // socket's path may be.
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-ssh-agent-")
-        .tempdir()
-        .expect("a directory of the test's own");
+    // A shallow directory (§5d rule 31): ssh-agent binds its
+    // socket by its path, which one under the target's could make longer
+    // than a socket's path may be.
+    let temporary =
+        atomos_testkit::shallow::directory("ssh-agent").expect("a directory of the test's own");
     let at = temporary.path();
     let (runtime, credentials) = (at.join("run"), at.join("credentials"));
     for directory in [&runtime, &credentials] {

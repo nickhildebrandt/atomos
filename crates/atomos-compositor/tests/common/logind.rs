@@ -47,12 +47,10 @@ pub(crate) struct Bus {
 
 impl Bus {
     pub(crate) fn start() -> Self {
-        // Under the system's temporary directory: dbus-daemon binds the
+        // A shallow directory (§5d rule 31): dbus-daemon binds the
         // socket by its path, which deep in a checkout is longer than a
         // socket's address holds (108 bytes).
-        let directory = tempfile::Builder::new()
-            .prefix("atomos-compositor-logind-")
-            .tempdir()
+        let directory = atomos_testkit::shallow::directory("compositor-logind")
             .expect("a directory of the test's own");
         let socket = directory.path().join("bus");
         let daemon = Command::new("dbus-daemon")

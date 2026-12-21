@@ -106,7 +106,8 @@ mod tests {
 
     #[test]
     fn what_cannot_be_read_or_no_release_makes_is_refused() {
-        let directory = tempfile::tempdir().expect("a directory");
+        // Shallow (§5d rule 31): a socket is bound in it by its path.
+        let directory = atomos_testkit::shallow::directory("tree").expect("a directory");
         let at = directory.path();
         let missing = read(&at.join("nowhere")).expect_err("missing");
         assert!(matches!(missing, Unread::Io { .. }), "{missing:?}");

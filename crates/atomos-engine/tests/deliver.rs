@@ -2050,13 +2050,10 @@ fn a_tpm_opens_what_is_sealed_to_the_policy_key_as_the_stub_leaves_it_and_never_
     // `sysinit`, before anything with default dependencies starts; nor
     // where something configured the kernel from outside the image, an
     // add-on's command line measured into PCR 12; nor under another PCR 7.
-    // Under the system's temporary directory, not CARGO_TARGET_TMPDIR:
-    // swtpm binds its socket by its path, which deep in a checkout is
+    // A shallow directory, not CARGO_TARGET_TMPDIR (§5d rule
+    // 31): swtpm binds its socket by its path, which deep in a checkout is
     // longer than a socket's address holds.
-    let directory = tempfile::Builder::new()
-        .prefix("atomos-pcr-")
-        .tempdir()
-        .expect("a directory");
+    let directory = atomos_testkit::shallow::directory("pcr").expect("a directory");
     let shipped = shipped_on_debian_s_stub();
     let path = |name: &str| directory.path().join(name);
     std::fs::write(

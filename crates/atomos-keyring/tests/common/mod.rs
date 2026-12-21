@@ -22,13 +22,11 @@ pub(crate) struct Bus {
 impl Bus {
     /// A bus, on a socket in a directory named after the test.
     pub(crate) fn start(name: &str) -> Self {
-        // Under the system's temporary directory, not CARGO_TARGET_TMPDIR:
-        // dbus-daemon binds the socket by its path, which deep in a checkout
-        // is longer than a socket's address holds (108 bytes), and another
-        // process cannot be handed this one's /proc/self/fd.
-        let directory = tempfile::Builder::new()
-            .prefix(&format!("atomos-keyring-{name}-"))
-            .tempdir()
+        // A shallow directory, not CARGO_TARGET_TMPDIR (§5d rule
+        // 31): dbus-daemon binds the socket by its path, which deep in a
+        // checkout is longer than a socket's address holds (108 bytes), and
+        // another process cannot be handed this one's /proc/self/fd.
+        let directory = atomos_testkit::shallow::directory(&format!("keyring-{name}"))
             .expect("a directory of the test's own");
         let socket = directory.path().join("bus");
         let daemon = Command::new("dbus-daemon")

@@ -70,7 +70,9 @@ fn limited(pid: u32, current: u64) {
 
 #[test]
 fn the_program_serves_its_socket_until_it_cannot_wait_on_it() {
-    let directory = tempfile::tempdir().expect("a directory");
+    // Shallow (§5d rule 31): the socket is bound and connected to by its
+    // path.
+    let directory = atomos_testkit::shallow::directory("wake").expect("a directory");
     let path = directory.path().join("socket");
     let listener = atomos_syscall::net::socket(AddressFamily::UNIX, SocketType::SEQPACKET, None)
         .expect("a socket");

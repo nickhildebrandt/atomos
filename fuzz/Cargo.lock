@@ -622,6 +622,7 @@ dependencies = [
  "atomos-qemu",
  "atomos-syscall",
  "flate2",
+ "tempfile",
  "thiserror",
  "tracing",
 ]

@@ -563,7 +563,8 @@ const IN_TURN: [&str; 6] = [
 
 #[test]
 fn a_model_is_stored_under_the_two_names_in_turn_the_older_removed_after() {
-    let directory = tempfile::tempdir().expect("a directory");
+    // Shallow (§5d rule 31): the store sends to systemd's socket by its path.
+    let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
     let path = directory.path().join("notify");
     let socket = UnixDatagram::bind(&path).expect("systemd's socket");
     let mut store = Store::at(Some(path.to_str().expect("a path").to_owned()), Some(&[]));
@@ -612,7 +613,8 @@ fn kept_under(name: &str, bytes: &[u8]) -> (String, Vec<u8>) {
 
 #[test]
 fn a_start_handed_both_names_keeps_the_one_taken_up_until_a_newer_is_stored() {
-    let directory = tempfile::tempdir().expect("a directory");
+    // Shallow (§5d rule 31): the store sends to systemd's socket by its path.
+    let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
     let path = directory.path().join("notify");
     let socket = UnixDatagram::bind(&path).expect("systemd's socket");
     let at = Some(path.to_str().expect("a path").to_owned());
@@ -717,7 +719,8 @@ fn an_abstract_notification_socket_is_reached_by_its_name() {
 
 #[test]
 fn a_notification_socket_that_cannot_be_reached_keeps_nothing() {
-    let directory = tempfile::tempdir().expect("a directory");
+    // Shallow (§5d rule 31): the store sends to systemd's socket by its path.
+    let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
     let absent = directory.path().join("absent");
     let mut store = Store::at(Some(absent.to_str().expect("a path").to_owned()), Some(&[]));
     let error = store.store(b"one").expect_err("nobody listens");
