@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Converted from GNOME Console 51.0's
+     src/preferences/kgx-preferences-window.ui. The custom font is chosen
+     with GTK's font dialog, restricted to monospaced families, rather than
+     upstream's own font picker page (src/preferences/kgx-font-picker.ui),
+     which GTK's dialog does in full. -->
+<interface domain="atomos-console">
+  <requires lib="gtk" version="4.18"/>
+  <requires lib="libadwaita" version="1.7"/>
+  <template class="AtomosConsolePreferences" parent="AdwPreferencesDialog">
+    <child>
+      <object class="AdwPreferencesPage">
+        <property name="title" translatable="yes">General</property>
+        <child>
+          <object class="AdwPreferencesGroup">
+            <property name="title" translatable="yes">Font</property>
+            <child>
+              <object class="AdwSwitchRow" id="system_font">
+                <property name="title" translatable="yes">Use _System Default</property>
+                <property name="use-underline">true</property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwActionRow" id="custom_font">
+                <property name="title" translatable="yes">Custom _Font</property>
+                <property name="use-underline">true</property>
+                <property name="activatable">true</property>
+                <property name="action-name">prefs.select-font</property>
+                <child type="suffix">
+                  <object class="GtkLabel" id="font_label">
+                    <property name="ellipsize">end</property>
+                    <style>
+                      <class name="dim-label"/>
+                    </style>
+                  </object>
+                </child>
+                <child type="suffix">
+                  <object class="GtkImage">
+                    <property name="icon-name">go-next-symbolic</property>
+                    <property name="accessible-role">presentation</property>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="AdwPreferencesGroup">
+            <property name="title" translatable="yes">Behavior</property>
+            <child>
+              <object class="AdwSwitchRow" id="unlimited_scrollback">
+                <property name="title" translatable="yes">_Unlimited Scrollback</property>
+                <property name="use-underline">true</property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwSpinRow" id="scrollback_lines">
+                <property name="title" translatable="yes">_Scrollback Lines</property>
+                <property name="use-underline">true</property>
+                <property name="numeric">true</property>
+                <property name="adjustment">
+                  <object class="GtkAdjustment">
+                    <property name="lower">0</property>
+                    <property name="upper">800000</property>
+                    <property name="step-increment">1000</property>
+                    <property name="page-increment">1000</property>
+                  </object>
+                </property>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="AdwPreferencesGroup">
+            <property name="title" translatable="yes">Terminal Bell</property>
+            <property name="description" translatable="yes">Control how alerts are indicated</property>
+            <child>
+              <object class="AdwSwitchRow" id="audible_bell">
+                <property name="title" translatable="yes">Play _Sound</property>
+                <property name="use-underline">true</property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwSwitchRow" id="visual_bell">
+                <property name="title" translatable="yes">_Visual Effects</property>
+                <property name="use-underline">true</property>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
+  </template>
+</interface>

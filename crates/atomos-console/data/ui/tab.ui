@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Converted from GNOME Console 51.0's src/kgx-tab.ui and
+     src/kgx-terminal.ui. The terminal is VTE's widget itself, configured in
+     code (src/terminal.rs), rather than upstream's KgxTerminal subclass; the
+     message of an ended command is libadwaita's banner rather than
+     upstream's revealer of a label. Return and Shift+Return move between
+     the matches, as upstream's capture-phase shortcuts do; Ctrl+G and
+     Shift+Ctrl+G are the search entry's own. -->
+<interface domain="atomos-console">
+  <requires lib="gtk" version="4.18"/>
+  <requires lib="libadwaita" version="1.7"/>
+  <template class="AtomosConsoleTab" parent="AdwBin">
+    <property name="child">
+      <object class="AdwToastOverlay" id="toasts">
+        <property name="child">
+          <object class="AdwToolbarView">
+            <child type="top">
+              <object class="GtkSearchBar" id="search_bar">
+                <property name="show-close-button">true</property>
+                <child>
+                  <object class="AdwClamp">
+                    <property name="hexpand">true</property>
+                    <property name="maximum-size">500</property>
+                    <property name="child">
+                      <object class="GtkBox">
+                        <property name="spacing">6</property>
+                        <child>
+                          <object class="GtkSearchEntry" id="search_entry">
+                            <property name="placeholder-text" translatable="yes">Find text</property>
+                            <property name="hexpand">true</property>
+                            <child>
+                              <object class="GtkShortcutController">
+                                <property name="propagation-phase">capture</property>
+                                <child>
+                                  <object class="GtkShortcut">
+                                    <property name="trigger">Return</property>
+                                    <property name="action">signal(next-match)</property>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkShortcut">
+                                    <property name="trigger">&lt;Shift&gt;Return</property>
+                                    <property name="action">signal(previous-match)</property>
+                                  </object>
+                                </child>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkButton" id="previous_button">
+                            <accessibility>
+                              <property name="label" translatable="yes">Previous Match</property>
+                            </accessibility>
+                            <property name="icon-name">go-up-symbolic</property>
+                            <property name="tooltip-text" translatable="yes">Previous Match</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkButton" id="next_button">
+                            <accessibility>
+                              <property name="label" translatable="yes">Next Match</property>
+                            </accessibility>
+                            <property name="icon-name">go-down-symbolic</property>
+                            <property name="tooltip-text" translatable="yes">Next Match</property>
+                          </object>
+                        </child>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+                <style>
+                  <class name="view"/>
+                </style>
+              </object>
+            </child>
+            <property name="content">
+              <object class="GtkScrolledWindow" id="scrolled">
+                <property name="hscrollbar-policy">never</property>
+                <property name="vexpand">true</property>
+                <property name="child">
+                  <object class="VteTerminal" id="terminal">
+                    <property name="hexpand">true</property>
+                    <property name="vexpand">true</property>
+                    <property name="allow-hyperlink">true</property>
+                    <property name="enable-fallback-scrolling">false</property>
+                    <property name="scroll-unit-is-pixels">true</property>
+                    <property name="pointer-autohide">true</property>
+                    <property name="has-tooltip">true</property>
+                    <property name="context-menu-model">context_menu</property>
+                  </object>
+                </property>
+              </object>
+            </property>
+            <child type="bottom">
+              <object class="AdwBanner" id="banner"/>
+            </child>
+          </object>
+        </property>
+      </object>
+    </property>
+  </template>
+  <menu id="context_menu">
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">_Open Link</attribute>
+        <attribute name="action">term.open-link</attribute>
+        <attribute name="hidden-when">action-disabled</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">Copy _Link Address</attribute>
+        <attribute name="action">term.copy-link</attribute>
+        <attribute name="hidden-when">action-disabled</attribute>
+      </item>
+    </section>
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">_Copy</attribute>
+        <attribute name="action">term.copy</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">_Paste</attribute>
+        <attribute name="action">term.paste</attribute>
+      </item>
+    </section>
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">_Select All</attribute>
+        <attribute name="action">term.select-all</attribute>
+      </item>
+    </section>
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">Show in _Files</attribute>
+        <attribute name="action">term.show-in-files</attribute>
+      </item>
+    </section>
+  </menu>
+</interface>

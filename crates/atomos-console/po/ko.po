@@ -1,0 +1,482 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-console\n"
+"PO-Revision-Date: 2026-09-01 00:36+0900\n"
+"Last-Translator: DaeHyun Sung\n"
+"Language-Team: Korean\n"
+"Language: ko\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "General"
+msgstr "일반"
+
+msgid "Font"
+msgstr "글꼴"
+
+msgid "Use _System Default"
+msgstr "시스템 기본 사용(_S)"
+
+msgid "Custom _Font"
+msgstr "사용자 지정 글꼴(_F)"
+
+msgid "Behavior"
+msgstr "동작"
+
+msgid "_Unlimited Scrollback"
+msgstr "무제한 스크롤(_U)"
+
+msgid "_Scrollback Lines"
+msgstr "스크롤백 줄(_S)"
+
+msgid "Terminal Bell"
+msgstr "터미널 삑소리"
+
+msgid "Control how alerts are indicated"
+msgstr "알람을 표시하는 방법을 설정합니다"
+
+msgid "Play _Sound"
+msgstr "소리내기(_S)"
+
+msgid "_Visual Effects"
+msgstr "시각 효과(_V)"
+
+msgid "Find text"
+msgstr "텍스트 찾기"
+
+msgid "Previous Match"
+msgstr "이전 일치"
+
+msgid "Next Match"
+msgstr "다음 일치"
+
+msgid "_Open Link"
+msgstr "링크 열기(_O)"
+
+msgid "Copy _Link Address"
+msgstr "링크 주소 복사(_L)"
+
+msgid "_Copy"
+msgstr "복사(_C)"
+
+msgid "_Paste"
+msgstr "붙여넣기(_P)"
+
+msgid "_Select All"
+msgstr "전체 선택(_S)"
+
+msgid "Show in _Files"
+msgstr "파일에서 보이기(_F)"
+
+msgid "_New Window"
+msgstr "새 창(_N)"
+
+msgid "_Show All Tabs"
+msgstr "모든 탭 보이기(_S)"
+
+msgid "_Fullscreen"
+msgstr "전체 화면(_F)"
+
+msgid "Leave _Fullscreen"
+msgstr "전체 화면 나가기(_F)"
+
+msgid "Shrink Text"
+msgstr "텍스트 축소"
+
+msgid "Reset Size"
+msgstr "크기 초기화"
+
+msgid "Enlarge Text"
+msgstr "텍스트 확대"
+
+msgid "Find in Terminal"
+msgstr "터미널에서 찾기"
+
+msgid "Main Menu"
+msgstr "주 메뉴"
+
+msgid "New Tab"
+msgstr "새 탭"
+
+msgid "_Move to New Window"
+msgstr ""
+
+msgid "_Close"
+msgstr "닫기(_C)"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "성대현"
+
+msgid "_Preferences"
+msgstr "기본 설정(_P)"
+
+msgid "_Keyboard Shortcuts"
+msgstr "키보드 바로 가기(_K)"
+
+msgid "_Help"
+msgstr ""
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "Location"
+msgstr ""
+
+msgid "View Options"
+msgstr ""
+
+msgid "Console"
+msgstr "콘솔"
+
+msgid "Terminal Emulator"
+msgstr "터미널 에뮬레이터"
+
+msgid "_About Console"
+msgstr "콘솔 정보(_A)"
+
+#. Translators: %i is the number of the tab, as in "Tab 3".
+msgid "Tab %i"
+msgstr "탭 %i"
+
+#. Translators: <b> </b> marks the text as bold, ensure they are matched please!
+msgid "<b>Read Only</b> — Command exited"
+msgstr "<b>읽기 전용</b> — 명령을 끝냈습니다"
+
+#. Translators: <b> </b> marks the text as bold, ensure they are matched please! %i is the exit status the shell would give, as in "code 1".
+msgid "<b>Read Only</b> — Command exited with code %i"
+msgstr "<b>읽기 전용</b> — %i 상태코드로 명령을 끝냈습니다"
+
+#. Translators: <b> </b> marks the text as bold, ensure they are matched please! %s is why the command could not be started.
+msgid "<b>Failed to start</b> — %s"
+msgstr "<b>실행 실패</b> — %s"
+
+#. Translators: %s is the address of the link under the pointer.
+msgid ""
+"Ctrl-click to open:\n"
+"%s"
+msgstr ""
+"Ctrl-클릭으로 열기:\n"
+"%s"
+
+msgctxt "toast-message"
+msgid "Couldn't Open Link"
+msgstr "링크를 열 수 없습니다"
+
+msgctxt "toast-message"
+msgid "Couldn't Paste Text"
+msgstr "텍스트를 붙여넣을 수 없습니다"
+
+msgctxt "toast-message"
+msgid "Couldn't Open Folder"
+msgstr "폴더를 열 수 없습니다"
+
+msgid "You are pasting a command that runs as an administrator"
+msgstr "관리자로 실행되는 명령어를 붙여넣고 있습니다"
+
+#. Translators: %s is the text being pasted.
+msgid ""
+"Make sure you know what the command does:\n"
+"%s"
+msgstr ""
+"명령이 실행되는 작업을 알고 있어야 합니다:\n"
+"%s"
+
+msgid "_Cancel"
+msgstr "취소(_C)"
+
+msgid "Close Window?"
+msgstr "이 창을 닫겠습니까?"
+
+msgid "A command is still running, closing this window will kill it and may lead to unexpected outcomes"
+msgid_plural "Some commands are still running, closing this window will kill them and may lead to unexpected outcomes"
+msgstr[0] "명령을 아직 실행중입니다. 이 창을 닫으면 실행 중인 명령을 강제로 끝내어 예기치 않은 결과가 발생할 수 있습니다"
+
+msgid "Close Tab?"
+msgstr "이 탭을 닫겠습니까?"
+
+msgid "A command is still running, closing this tab will kill it and may lead to unexpected outcomes"
+msgid_plural "Some commands are still running, closing this tab will kill them and may lead to unexpected outcomes"
+msgstr[0] "명령을 아직 실행중입니다. 이 탭을 닫으면 실행 중인 명령을 강제로 끝내어 예기치 않은 결과가 발생할 수 있습니다"
+
+msgid "Process list"
+msgstr "프로세스 목록"
+
+msgid "C_lose"
+msgstr "닫기(_L)"
+
+msgid "No Font Set"
+msgstr "글꼴 집합 없음"
+
+#. Translators: %s is the text's size as a percentage, as in "120%".
+msgid "%s%%"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgid "Set the working directory"
+msgstr "작업 디렉터리 설정"
+
+msgid "DIRNAME"
+msgstr "<디렉터리-이름>"
+
+msgid "Set the initial window title"
+msgstr "초기 윈도우 제목 설정"
+
+msgid "TITLE"
+msgstr "<제목>"
+
+msgid "Open a tab in the window last used"
+msgstr ""
+
+msgid "Execute the argument to this option inside the terminal"
+msgstr "터미널 내에서 이 선택사항에 대한 인수 실행"
+
+msgid "COMMAND"
+msgstr "<명령>"
+
+msgid "Missing argument for --command"
+msgstr "--command 인자가 없습니다"
+
+msgid "Cannot use both --command and positional parameters"
+msgstr "--command와 위치 매개변수를 동시에 사용할 수 없습니다"
+
+msgctxt "shortcut window"
+msgid "Application"
+msgstr "응용 프로그램"
+
+msgctxt "shortcut window"
+msgid "New Window"
+msgstr "새 창"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Terminal"
+msgstr "터미널"
+
+msgctxt "shortcut window"
+msgid "Find"
+msgstr "찾기"
+
+msgctxt "shortcut window"
+msgid "Copy"
+msgstr "복사"
+
+msgctxt "shortcut window"
+msgid "Paste"
+msgstr "붙여넣기"
+
+msgctxt "shortcut window"
+msgid "Enlarge Text"
+msgstr "텍스트 확대"
+
+msgctxt "shortcut window"
+msgid "Shrink Text"
+msgstr "텍스트 축소"
+
+msgctxt "shortcut window"
+msgid "Reset Size"
+msgstr "크기 초기화"
+
+msgctxt "shortcut window"
+msgid "Tabs"
+msgstr "탭"
+
+msgctxt "shortcut window"
+msgid "New Tab"
+msgstr "새 탭"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "탭 닫기"
+
+msgctxt "shortcut window"
+msgid "Show All Tabs"
+msgstr "모든 탭 보이기"
+
+msgctxt "shortcut window"
+msgid "Next Tab"
+msgstr "다음 탭"
+
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr "이전 탭"
+
+msgctxt "shortcut window"
+msgid "Move Tab Left"
+msgstr "탭 왼쪽 이동"
+
+msgctxt "shortcut window"
+msgid "Move Tab Right"
+msgstr "탭 오른쪽 이동"
+
+msgctxt "shortcut window"
+msgid "Switch to Tab 1–9"
+msgstr "탭 1-9 전환"
+
+msgctxt "shortcut window"
+msgid "Switch to Tab 10"
+msgstr "탭 10 전환"
+
+msgctxt "shortcut window"
+msgid "Window"
+msgstr "창"
+
+msgctxt "shortcut window"
+msgid "Fullscreen"
+msgstr "전체 화면"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "command;prompt;cmd;commandline;run;shell;terminal;kgx;kings cross;"
+msgstr "command;명령;커맨드;prompt;프롬프트;cmd;commandline;커맨드라인;run;실행;shell;쉘;terminal;터미널;kgx;kings cross;킹스;크로스;킹스크로스;"
+
+msgid "New Window"
+msgstr "새 창"
+
+msgid "A simple user-friendly terminal emulator for the GNOME desktop."
+msgstr "그놈 데스크톱용 간단한 사용자 친화적인 터미널 에뮬레이터."
+
+msgid "Text size"
+msgstr ""
+
+msgid "The size of the terminal's text, as a factor of the font's, in steps of a tenth; every window and tab shares it."
+msgstr ""
+
+msgid "Custom font"
+msgstr ""
+
+msgid "A Pango font description, family and size, used where use-system-font is off."
+msgstr ""
+
+msgid "Use the system's monospace font"
+msgstr ""
+
+msgid "Whether the terminal uses the desktop's monospace font rather than custom-font."
+msgstr ""
+
+msgid "Unlimited scrollback"
+msgstr ""
+
+msgid "Whether the terminal keeps every line written, rather than scrollback-lines."
+msgstr ""
+
+msgid "Scrollback lines"
+msgstr ""
+
+msgid "How many lines the terminal keeps above its screen."
+msgstr ""
+
+msgid "Audible bell"
+msgstr ""
+
+msgid "Whether the terminal's bell plays the desktop's alert sound."
+msgstr ""
+
+msgid "Visual bell"
+msgstr ""
+
+msgid "Whether the terminal's bell flashes the header bar."
+msgstr ""
+
+msgid "Software flow control"
+msgstr ""
+
+msgid "Whether Ctrl+S and Ctrl+Q stop and resume a terminal's output (XON/XOFF), rather than reaching the programs in it."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the last window when it was closed, not maximised; -1 where none was closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the last window when it was closed, not maximised; -1 where none was closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the last window was maximised when it was closed."
+msgstr ""

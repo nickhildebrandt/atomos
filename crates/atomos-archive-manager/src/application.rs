@@ -18,7 +18,7 @@ use std::rc::Rc;
 use adw::prelude::*;
 use atomos_archive_manager_model::format::TYPES;
 use atomos_archive_manager_model::ledger::Ledger;
-use atomos_desktop_kit::program::{self, Library, Licence, Origin, Program};
+use atomos_desktop_kit::program::{self, Keyboard, Library, Licence, Origin, Program};
 use atomos_desktop_kit::{journal, settings, translation};
 use atomos_gettext::Message;
 use atomos_journal::Priority;
@@ -73,6 +73,7 @@ pub static PROGRAM: Program = Program {
     preferences: None,
     close: program::CLOSE_WINDOW,
     keys: &keys::TABLE,
+    keyboard: Keyboard::Application,
 };
 
 /// What the command line asked, and the settings opened for it before the

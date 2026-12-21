@@ -478,6 +478,7 @@ BREAKERS=(
     "check_no_external_commands|breaker_commands_in_a_body|-|crates/atomos-alpha/src/lib.rs:2 invokes an external command"
     "check_no_external_commands|breaker_commands_libc_renamed|-|crates/atomos-alpha/src/lib.rs:1 invokes an external command"
     "check_no_external_commands|breaker_commands_attribute_in_a_string|-|crates/atomos-alpha/src/lib.rs:3 invokes an external command"
+    "check_no_external_commands|breaker_commands_transient_unit|-|crates/atomos-alpha/src/lib.rs:2 asks the service manager to start a program"
     "check_test_levels|breaker_test_levels_moved|-|crates/atomos-modules/src is not there"
     "check_schema_words|breaker_schema_words_moved|-|crates/atomos-config/src/schema is not there"
     "check_field_kinds|breaker_field_kinds_moved|-|crates/atomos-config/src/schema is not there"
@@ -1062,18 +1063,20 @@ GPL_CRATES+=(atomos-sound-recorder atomos-sound-recorder-model)
 GPL_CRATES+=(atomos-archive-manager atomos-archive-manager-model)
 GPL_CRATES+=(atomos-compositor atomos-multiprecision)
 GPL_CRATES+=(atomos-text-editor atomos-text-editor-model)
+GPL_CRATES+=(atomos-console atomos-console-model atomos-console-host)
 
 # The crates of the atomos Desktop that run on GLib's main loop (§14,
 # decision 0103): the apps, their kit and their harness, which alone may be
 # async on it: every GPL crate but the compositor, which runs its own
-# calloop event loop, synchronous by decision 0112, and the numbers the
+# calloop event loop, synchronous by decision 0112, the numbers the
 # Calculator counts with, which run on no loop at all (decision 0131), and
-# so are not exempt -- so that an app added to GPL_CRATES is one here as
-# well.
+# the Console's host service, a synchronous D-Bus service on atomos-dbus
+# (decision 0150), and so are not exempt -- so that an app added to
+# GPL_CRATES is one here as well.
 DESKTOP_CRATES=(atomos-desktop-kit atomos-desktop-testkit)
 for crate in "${GPL_CRATES[@]}"; do
     case "$crate" in
-        atomos-compositor | atomos-multiprecision) ;;
+        atomos-compositor | atomos-multiprecision | atomos-console-host) ;;
         *) DESKTOP_CRATES+=("$crate") ;;
     esac
 done
@@ -1612,6 +1615,16 @@ check_dependency_direction() {
         # kernel's interface, which opens an .editorconfig file without waiting.
         "atomos-text-editor-model:"
         "atomos-text-editor: atomos-text-editor-model atomos-desktop-kit atomos-gettext atomos-journal atomos-syscall atomos-version"
+        # The Console (roadmap M22.24): the model on nothing of this
+        # project; the host's service, which starts the person's shell
+        # outside the app's sandbox, on the model, the D-Bus client of the
+        # programs without GLib (decision 0150), the journal and the
+        # kernel's interface, which opens the pseudo-terminal; and the
+        # program on the model and the kit -- never on the service, which
+        # it reaches over the session bus.
+        "atomos-console-model:"
+        "atomos-console-host: atomos-console-model atomos-dbus atomos-journal atomos-syscall"
+        "atomos-console: atomos-console-model atomos-desktop-kit atomos-gettext atomos-journal atomos-syscall atomos-version"
     )
     # The edges as Cargo reads them (D6): a dependency renamed with
     # `package =`, one under [target.'cfg(...)'.dependencies], one inherited
@@ -2528,6 +2541,17 @@ check_no_external_commands() {
     local testing_path="crates/atomos-cli/src/testing/qemu.rs"
     local testing_programs='Command::new\((QEMU|SWTPM|SWTPM_SETUP)\)'
 
+    # The Console's host-spawn service (§3's clause for it, the rulebook's
+    # R22.34): the person's service manager starts a shell -- the person's
+    # login shell, or the command the Console was asked to run -- as a
+    # transient unit of the person's own, for a caller R22.35 admits. No
+    # program starts it: the service asks the manager over the bus, in one
+    # file, by the method's one constant there. Any other source of a
+    # build that names the method -- the call, or its name to call it by --
+    # is refused, as a way to start a program that §3's pattern cannot see.
+    local host_spawn_path="crates/atomos-console-host/src/shell.rs"
+    local host_spawn_pattern='StartTransientUnit|start_transient_unit'
+
     ask_breakers check_no_external_commands || return
     local build_paths=0
     while IFS= read -r file; do
@@ -2551,6 +2575,14 @@ check_no_external_commands() {
         if ! code="$(production_code "$file")"; then
             fail "$relpath could not be read as the build compiles it (§3)"
             continue
+        fi
+        if [ "$relpath" != "$host_spawn_path" ]; then
+            while IFS=: read -r line text; do
+                [ -z "$line" ] && continue
+                fail "$relpath:$line asks the service manager to start a program (§3)"
+                note "  $(printf '%s' "$text" | sed 's/^[[:space:]]*//' | cut -c1-70)"
+                action "a transient unit is started in $host_spawn_path alone, for a caller R22.35 admits"
+            done < <(grep -nE "$host_spawn_pattern" <<<"$code")
         fi
         # What a use declaration brings in that starts a program, under its
         # name or another, and the C library under another name, whose
@@ -2684,6 +2716,14 @@ rust_imports() {
 # raw string holds a brace, which once held the module open to the end; and
 # the review's three of 2026-12-21: a use in a function's body, the C library
 # under another name, and a string saying #[cfg(test)] before a module.
+# The host-spawn service's method named outside its one file: a program
+# started by the service manager, which no pattern of a command sees.
+breaker_commands_transient_unit() {
+    mkdir -p "$1/crates/atomos-alpha/src"
+    printf '/// The manager starts it.\npub const START: &str = "StartTransientUnit";\n' \
+        >"$1/crates/atomos-alpha/src/lib.rs"
+    check_no_external_commands
+}
 breaker_commands_alias() {
     mkdir -p "$1/crates/atomos-alpha/src"
     printf 'use std::process::{Command as Run, Stdio};\npub fn f() {\n    let _ = Run::new("sh").stdin(Stdio::null());\n}\n' \
@@ -5533,7 +5573,7 @@ check_one_way_of_speaking() {
     # and a helper's one line, that it could not confine itself and ends
     # (decision 0139), in the one file that lays its layers -- a helper
     # links no GTK, so not the kit's.
-    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|pools|update|feeds|ingress|network-manager|node|wake|clocks-alarms)/|^crates/atomos-desktop-kit/src/journal\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
+    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|pools|update|feeds|ingress|network-manager|node|wake|clocks-alarms|console-host)/|^crates/atomos-desktop-kit/src/journal\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
     # The compositor is a program inside an image too, which the unit that
     # runs it reads; its journal lines are written in one file, as the kit's.
     exempt="$exempt|^crates/atomos-compositor/src/journal\\.rs\$"
@@ -7853,6 +7893,12 @@ oracle_groups() {
         # The Text Editor's settings schema, compiled by GLib's compiler, held
         # to the committed fixture its window tests open settings from.
         "atomos-text-editor:/usr/bin/glib-compile-schemas"
+        # The Console's settings schema and its bundle of status icons,
+        # likewise (decision 0109).
+        "atomos-console:/usr/bin/glib-compile-schemas /usr/bin/glib-compile-resources /usr/bin/xmllint"
+        # The Console's host service's unit, held under its exposure
+        # ceiling by systemd's own score of it.
+        "atomos-console-host:systemd-analyze:systemd_analyze_scores"
         # Debian's GLib, Pango and GtkSourceView 5, called through python3's
         # ctypes: every character folded, upper-cased and placed in a word
         # as they do it, and random texts and paths answered by them as by

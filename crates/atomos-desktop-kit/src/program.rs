@@ -174,6 +174,35 @@ pub struct Program {
     /// Its keys: one table the accelerators are set from and the shortcuts
     /// dialog is built from (R7.3).
     pub keys: &'static [Shortcut],
+    /// How its common keys are written: as every app's, or as a
+    /// terminal's.
+    pub keyboard: Keyboard,
+}
+
+/// How an app's common keys are written ([`Program::common_keys`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Keyboard {
+    /// The GNOME HIG's keys: `Ctrl+Q`, `Ctrl+W`, `Ctrl+?`, `F1`, `Ctrl+,`.
+    Application,
+    /// A terminal's. Every key a program in the terminal can read is the
+    /// program's -- `Ctrl` with a letter is a control character, `Ctrl+W`
+    /// the shell's word erase, `Ctrl+Q` its flow control, `F1` a program's
+    /// help (`mc`, `htop`) -- so the app's keys take `Shift` as well
+    /// (`Shift+Ctrl+Q`, `Shift+Ctrl+W`), as GNOME Console's and GNOME
+    /// Terminal's do, and Help has no key: the primary menu's item opens
+    /// the manual (the desktop's rulebook, R7.1 and R18.4). `Ctrl+?` and
+    /// `Ctrl+,` are no control character, and keep their keys.
+    Terminal,
+}
+
+impl Keyboard {
+    /// The keys of quitting, closing and the manual, in this writing.
+    const fn keys(self) -> (&'static str, &'static str, Option<&'static str>) {
+        match self {
+            Self::Application => ("<Control>q", "<Control>w", Some("F1")),
+            Self::Terminal => ("<Shift><Control>q", "<Shift><Control>w", None),
+        }
+    }
 }
 
 /// The program of the app `widget` is shown in: its window's
@@ -192,31 +221,25 @@ pub const LOCALE_DIRECTORY: &str = "/usr/share/locale";
 /// Ctrl+W activates in an app without tabs ([`Program::close`]).
 pub const CLOSE_WINDOW: &str = "window.close";
 
-/// The keys every app gives its common actions (the GNOME HIG, "Keyboard";
-/// the desktop's rulebook, R7.1 and R23.9) -- quit, show the shortcuts, open
-/// the manual -- and closing, preferences: [`Program::common_keys`].
-const COMMON_KEYS: [(&str, &str); 3] = [
-    ("app.quit", "<Control>q"),
-    ("app.shortcuts", "<Control>question"),
-    ("app.help", "F1"),
-];
-
-/// The key of [`Program::close`].
-const CLOSE_KEY: &str = "<Control>w";
+/// The key of `app.shortcuts`, in every app (the GNOME HIG, "Keyboard").
+const SHORTCUTS_KEY: (&str, &str) = ("app.shortcuts", "<Control>question");
 
 /// The key of `app.preferences`, where the app has preferences.
 const PREFERENCES_KEY: (&str, &str) = ("app.preferences", "<Control>comma");
 
 impl Program {
-    /// The actions every app of this kind has, each with its key: quit,
-    /// close the window or tab, show the shortcuts, open the manual, and
-    /// show the preferences where the app has any. The application sets
-    /// them after its table ([`application`]); its table lists them, which
-    /// the test kit's key check holds it to.
+    /// The actions every app of this kind has, each with its key, as its
+    /// [`Keyboard`] writes them (the GNOME HIG, "Keyboard"; the desktop's
+    /// rulebook, R7.1 and R23.9): quit, close the window or tab, show the
+    /// shortcuts, open the manual where it has a key, and show the
+    /// preferences where the app has any. The application sets them after
+    /// its table ([`application`]); its table lists them, which the test
+    /// kit's key check holds it to.
     #[must_use]
     pub fn common_keys(&self) -> Vec<(&'static str, &'static str)> {
-        let mut keys = COMMON_KEYS.to_vec();
-        keys.insert(1, (self.close, CLOSE_KEY));
+        let (quit, close, help) = self.keyboard.keys();
+        let mut keys = vec![("app.quit", quit), (self.close, close), SHORTCUTS_KEY];
+        keys.extend(help.map(|key| ("app.help", key)));
         keys.extend(self.preferences.map(|_| PREFERENCES_KEY));
         keys
     }

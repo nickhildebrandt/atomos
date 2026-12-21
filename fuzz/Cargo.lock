@@ -129,6 +129,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-console-host"
+version = "0.1.0"
+dependencies = [
+ "atomos-console-model",
+ "atomos-dbus",
+ "atomos-journal",
+ "atomos-syscall",
+ "hex",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-console-model"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-cryptography"
 version = "0.1.0"
 dependencies = [
@@ -244,6 +264,8 @@ dependencies = [
  "atomos-compositor",
  "atomos-config",
  "atomos-confinement",
+ "atomos-console-host",
+ "atomos-console-model",
  "atomos-cryptography",
  "atomos-cyclonedx",
  "atomos-dbus",

@@ -175,6 +175,12 @@ crates/atomos-archive-manager-model/tests/failures.rs	Duration::from_hours(24 * 
 crates/atomos-compositor/tests/common/logind.rs	Duration::from_millis(5)	how long the test's logind waits on its bus for a call before it looks at what the test asks it to say; a poll interval, ended by the test hanging up
 crates/atomos-compositor/tests/common/world.rs	Duration::from_millis(2)	the longest one sleep between the harness's exchanges lasts, so that a frame due sooner is not overslept; a poll interval, bounded by PATIENCE
 crates/atomos-compositor/tests/screen.rs	Duration::from_millis(10)	the pause a refused accept carries, which the session is handed and passes over
+crates/atomos-console-host/tests/common/systemd.rs	Duration::from_millis(20)	how often the test's service manager looks at its stop flag between calls, a pause in its loop
+crates/atomos-console-host/tests/service.rs	Duration::from_millis(300)	a value handed to the code: how long the test's manager waits before it announces a job's end, and how long the service waits for a call before it ends; and a window: the terminal a left job holds is not to end within it
+crates/atomos-console-host/tests/service.rs	Duration::from_millis(900)	a window three times the service's idle time: no end is to be said within it while the shell runs, nor is the service to end; nor once the shell's unit is gone, whose end nobody can tell
+crates/atomos-console/tests/window.rs	Duration::from_millis(200)	a window: nothing is to arrive within it -- a cancelled paste's line, a bell the settings silenced, a paste of no text
+crates/atomos-console/tests/window.rs	Duration::from_millis(800)	a window past the 500 ms the tab waits before it asks the service: the status is not to change within it
+crates/atomos-console/tests/window/host.rs	Duration::from_millis(50)	how often the tests' host service looks for shells that ended between calls, a pause in its loop
 crates/atomos-dbus/tests/bus.rs	Duration::from_millis(200)	the deadline a call is given, which the client is to end the call at, and the error to name
 crates/atomos-dbus/tests/refusals.rs	Duration::from_millis(200)	the deadline an opening or a send is given, which the client is to end it at, and the error to name
 crates/atomos-dbus/tests/refusals.rs	Duration::from_secs(2)	a deadline the error says, which its text is held to

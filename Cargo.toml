@@ -77,6 +77,9 @@ members = [
     "crates/atomos-dbus",
     "crates/atomos-wake",
     "crates/atomos-graph",
+    "crates/atomos-console-model",
+    "crates/atomos-console-host",
+    "crates/atomos-console",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built by the fuzz stage.
@@ -194,6 +197,10 @@ tempfile = "3.27.0"
 thiserror = "2.0.21"
 tracing = { version = "0.1.44", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3.23", default-features = false }
+# VTE, the terminal widget the Console is built on: Debian 13's 0.80,
+# linked dynamically through pkg-config (decision 0039); the terminal
+# emulation, its escape sequences and its PTY reading are VTE's.
+vte4 = { version = "0.10.0", features = ["v0_80"] }
 # Unicode's canonical decomposition, which the Clocks' search folds a
 # place's name with (decision 0108).
 unicode-normalization = { version = "0.1.26", default-features = false, features = ["std"] }
@@ -236,6 +243,8 @@ atomos-clocks-interface = { path = "crates/atomos-clocks-interface", version = "
 atomos-clocks-alarms = { path = "crates/atomos-clocks-alarms", version = "0.1.0" }
 atomos-sound-recorder-model = { path = "crates/atomos-sound-recorder-model", version = "0.1.0" }
 atomos-archive-manager-model = { path = "crates/atomos-archive-manager-model", version = "0.1.0" }
+atomos-console-host = { path = "crates/atomos-console-host", version = "0.1.0" }
+atomos-console-model = { path = "crates/atomos-console-model", version = "0.1.0" }
 atomos-dbus = { path = "crates/atomos-dbus", version = "0.1.0" }
 atomos-desktop-kit = { path = "crates/atomos-desktop-kit", version = "0.1.0" }
 atomos-desktop-testkit = { path = "crates/atomos-desktop-testkit", version = "0.1.0" }

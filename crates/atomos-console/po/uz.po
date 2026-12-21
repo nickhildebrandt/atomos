@@ -1,0 +1,485 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-console\n"
+"PO-Revision-Date: 2025-03-27 10:23+0500\n"
+"Last-Translator: Baxrom Raxmatov\n"
+"Language-Team: Uzbek (Latin)\n"
+"Language: uz\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "General"
+msgstr "Asosiy"
+
+msgid "Font"
+msgstr "Font"
+
+msgid "Use _System Default"
+msgstr "_Tizim Standartini Ishlatish"
+
+msgid "Custom _Font"
+msgstr "Maxsus _shrift"
+
+msgid "Behavior"
+msgstr ""
+
+msgid "_Unlimited Scrollback"
+msgstr "_Cheksiz orqaga qaytish"
+
+msgid "_Scrollback Lines"
+msgstr "_Orqaga aylantiruvchi chiziqlar"
+
+msgid "Terminal Bell"
+msgstr "Terminal Qo'ng'irog'i"
+
+msgid "Control how alerts are indicated"
+msgstr ""
+
+msgid "Play _Sound"
+msgstr "_Ovozni Kuylash"
+
+msgid "_Visual Effects"
+msgstr "_Vizual Effektlar"
+
+msgid "Find text"
+msgstr "Matnni qidirish"
+
+msgid "Previous Match"
+msgstr "Oldingi moslik"
+
+msgid "Next Match"
+msgstr "Keyingi moslik"
+
+msgid "_Open Link"
+msgstr "_Havolani ochish"
+
+msgid "Copy _Link Address"
+msgstr ""
+
+msgid "_Copy"
+msgstr "_Nusxalash"
+
+msgid "_Paste"
+msgstr "_Qo'yish"
+
+msgid "_Select All"
+msgstr "_Barchasini belgilash"
+
+msgid "Show in _Files"
+msgstr "_Fayllarda ochish"
+
+msgid "_New Window"
+msgstr "_Yangi Oyna"
+
+msgid "_Show All Tabs"
+msgstr "_Barcha Tablarni Ko'rsatish"
+
+msgid "_Fullscreen"
+msgstr ""
+
+msgid "Leave _Fullscreen"
+msgstr ""
+
+msgid "Shrink Text"
+msgstr "Matnni kichraytirish"
+
+msgid "Reset Size"
+msgstr "Oʻlchamni tiklash"
+
+msgid "Enlarge Text"
+msgstr "Mattni Kattalashtirish"
+
+msgid "Find in Terminal"
+msgstr "Terminalda Qidirish"
+
+msgid "Main Menu"
+msgstr "Asosiy Menyu"
+
+msgid "New Tab"
+msgstr "Yangi Tab"
+
+msgid "_Move to New Window"
+msgstr ""
+
+msgid "_Close"
+msgstr "_Yopish"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "tarjimonlarga-minnatdorchilik"
+
+msgid "_Preferences"
+msgstr "Sozlamalar"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Klaviatura yorliqlari"
+
+msgid "_Help"
+msgstr ""
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "Location"
+msgstr ""
+
+msgid "View Options"
+msgstr ""
+
+msgid "Console"
+msgstr "Konsol"
+
+msgid "Terminal Emulator"
+msgstr "Terminal Emulyatori"
+
+msgid "_About Console"
+msgstr "_Konsol Haqida"
+
+#. Translators: %i is the number of the tab, as in "Tab 3".
+msgid "Tab %i"
+msgstr "Tab %i"
+
+#. Translators: <b> </b> marks the text as bold, ensure they are matched please!
+msgid "<b>Read Only</b> — Command exited"
+msgstr "<b>Faqat o'qish uchun</b> — Buyruq tugadi"
+
+#. Translators: <b> </b> marks the text as bold, ensure they are matched please! %i is the exit status the shell would give, as in "code 1".
+msgid "<b>Read Only</b> — Command exited with code %i"
+msgstr "<b>Faqat o'qish uchun</b> — Buyruq %i kodi bilan tugadi"
+
+#. Translators: <b> </b> marks the text as bold, ensure they are matched please! %s is why the command could not be started.
+msgid "<b>Failed to start</b> — %s"
+msgstr "<b>Ishga tushirib bo‘lmadi</b> — %s"
+
+#. Translators: %s is the address of the link under the pointer.
+msgid ""
+"Ctrl-click to open:\n"
+"%s"
+msgstr ""
+"Ochish uchun Ctrl bilan bosing: \n"
+"%s"
+
+msgctxt "toast-message"
+msgid "Couldn't Open Link"
+msgstr ""
+
+msgctxt "toast-message"
+msgid "Couldn't Paste Text"
+msgstr ""
+
+msgctxt "toast-message"
+msgid "Couldn't Open Folder"
+msgstr ""
+
+msgid "You are pasting a command that runs as an administrator"
+msgstr "Siz administrator huquqlarida ishlovchi buyruqni qo'yayapsiz"
+
+#. Translators: %s is the text being pasted.
+msgid ""
+"Make sure you know what the command does:\n"
+"%s"
+msgstr ""
+"Buyruq nima qilishini aniq bilishingizga ishonch hosil qiling: \n"
+"%s"
+
+msgid "_Cancel"
+msgstr "_Bekor qilish"
+
+msgid "Close Window?"
+msgstr "Oynani Yopish?"
+
+msgid "A command is still running, closing this window will kill it and may lead to unexpected outcomes"
+msgid_plural "Some commands are still running, closing this window will kill them and may lead to unexpected outcomes"
+msgstr[0] "Buyruq hali ham bajarilmoqda, ushbu oynani yopish uni to'xtatadi va kutilmagan natijalarga olib kelishi mumkin"
+msgstr[1] "Ayrim buyruqlar hali ham bajarilmoqda, ushbu oynani yopish ularni to'xtatadi va kutilmagan natijalarga olib kelishi mumkin"
+
+msgid "Close Tab?"
+msgstr "Tabni Yopish?"
+
+msgid "A command is still running, closing this tab will kill it and may lead to unexpected outcomes"
+msgid_plural "Some commands are still running, closing this tab will kill them and may lead to unexpected outcomes"
+msgstr[0] "Buyruq hali ham bajarilmoqda, ushbu tabni yopish uni to'xtatadi va kutilmagan natijalarga olib kelishi mumkin"
+msgstr[1] "Ayrim buyruqlar hali ham bajarilmoqda, ushbu tabni yopish ularni to'xtatadi va kutilmagan natijalarga olib kelishi mumkin"
+
+msgid "Process list"
+msgstr "Jarayonlar ro'yxati"
+
+msgid "C_lose"
+msgstr ""
+
+msgid "No Font Set"
+msgstr "Shrift O'rnatilmagan"
+
+#. Translators: %s is the text's size as a percentage, as in "120%".
+msgid "%s%%"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgid "Set the working directory"
+msgstr "Ishchi jildni belgilash"
+
+msgid "DIRNAME"
+msgstr "JILDNOMI"
+
+msgid "Set the initial window title"
+msgstr "Dastlabki oyna sarlavhasini o'rnatish"
+
+msgid "TITLE"
+msgstr "SARLAVHA"
+
+msgid "Open a tab in the window last used"
+msgstr ""
+
+msgid "Execute the argument to this option inside the terminal"
+msgstr "Terminal ichida ushbu parametrga argumentni bajaring"
+
+msgid "COMMAND"
+msgstr "BUYRUQ"
+
+msgid "Missing argument for --command"
+msgstr "--command uchun argument yetishmayabdi"
+
+msgid "Cannot use both --command and positional parameters"
+msgstr "Bir vaqtda --command va joylashuv parameterlarini ishlatib bo'lmaydi"
+
+msgctxt "shortcut window"
+msgid "Application"
+msgstr "Ilova"
+
+msgctxt "shortcut window"
+msgid "New Window"
+msgstr "Yangi Oyna"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Terminal"
+msgstr "Terminal"
+
+msgctxt "shortcut window"
+msgid "Find"
+msgstr "Qidirish"
+
+msgctxt "shortcut window"
+msgid "Copy"
+msgstr "Nusxalash"
+
+msgctxt "shortcut window"
+msgid "Paste"
+msgstr "Qo'yish"
+
+msgctxt "shortcut window"
+msgid "Enlarge Text"
+msgstr "Mattni Kattalashtirish"
+
+msgctxt "shortcut window"
+msgid "Shrink Text"
+msgstr "Matnni kichraytirish"
+
+msgctxt "shortcut window"
+msgid "Reset Size"
+msgstr "Oʻlchamni tiklash"
+
+msgctxt "shortcut window"
+msgid "Tabs"
+msgstr "Tablar"
+
+msgctxt "shortcut window"
+msgid "New Tab"
+msgstr "Yangi Tab"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tabni yopish"
+
+msgctxt "shortcut window"
+msgid "Show All Tabs"
+msgstr "Barcha Tablarni Ko'rsatish"
+
+msgctxt "shortcut window"
+msgid "Next Tab"
+msgstr "Keyingi Tab"
+
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr "Oldingi Tab"
+
+msgctxt "shortcut window"
+msgid "Move Tab Left"
+msgstr "Tabni Chapga Surish"
+
+msgctxt "shortcut window"
+msgid "Move Tab Right"
+msgstr "Tabni O'nga Surish"
+
+msgctxt "shortcut window"
+msgid "Switch to Tab 1–9"
+msgstr "1-9 Tabga O'tish"
+
+msgctxt "shortcut window"
+msgid "Switch to Tab 10"
+msgstr "Tab 10 ga o'tish"
+
+msgctxt "shortcut window"
+msgid "Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Fullscreen"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "command;prompt;cmd;commandline;run;shell;terminal;kgx;kings cross;"
+msgstr "buyruq;prompt;cmd;buyruqlar qatori;run;shell;terminal;kgx;kings cross;"
+
+msgid "New Window"
+msgstr "Yangi Oyna"
+
+msgid "A simple user-friendly terminal emulator for the GNOME desktop."
+msgstr "GNOME ish stoli uchun oddiy foydalanuvchiga qulay terminal emulyatori."
+
+msgid "Text size"
+msgstr ""
+
+msgid "The size of the terminal's text, as a factor of the font's, in steps of a tenth; every window and tab shares it."
+msgstr ""
+
+msgid "Custom font"
+msgstr ""
+
+msgid "A Pango font description, family and size, used where use-system-font is off."
+msgstr ""
+
+msgid "Use the system's monospace font"
+msgstr ""
+
+msgid "Whether the terminal uses the desktop's monospace font rather than custom-font."
+msgstr ""
+
+msgid "Unlimited scrollback"
+msgstr ""
+
+msgid "Whether the terminal keeps every line written, rather than scrollback-lines."
+msgstr ""
+
+msgid "Scrollback lines"
+msgstr ""
+
+msgid "How many lines the terminal keeps above its screen."
+msgstr ""
+
+msgid "Audible bell"
+msgstr ""
+
+msgid "Whether the terminal's bell plays the desktop's alert sound."
+msgstr ""
+
+msgid "Visual bell"
+msgstr ""
+
+msgid "Whether the terminal's bell flashes the header bar."
+msgstr ""
+
+msgid "Software flow control"
+msgstr ""
+
+msgid "Whether Ctrl+S and Ctrl+Q stop and resume a terminal's output (XON/XOFF), rather than reaching the programs in it."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the last window when it was closed, not maximised; -1 where none was closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the last window when it was closed, not maximised; -1 where none was closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the last window was maximised when it was closed."
+msgstr ""

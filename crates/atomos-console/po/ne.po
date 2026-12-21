@@ -1,0 +1,493 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-console\n"
+"PO-Revision-Date: 2026-11-12 14:01+0545\n"
+"Last-Translator: Sailesh Singh\n"
+"Language-Team: Nepali Team\n"
+"Language: ne\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "General"
+msgstr "सामान्य"
+
+msgid "Font"
+msgstr "फन्ट"
+
+msgid "Use _System Default"
+msgstr "पूर्वनिर्धारित प्रणाली प्रयोग गर्नुहोस्"
+
+msgid "Custom _Font"
+msgstr "अनुकूल फन्ट"
+
+msgid "Behavior"
+msgstr "व्यवहार"
+
+msgid "_Unlimited Scrollback"
+msgstr "असीमित स्क्रोलब्याक"
+
+msgid "_Scrollback Lines"
+msgstr "स्क्रोलब्याक रेखाहरू"
+
+msgid "Terminal Bell"
+msgstr "टर्मिनल घण्टी"
+
+msgid "Control how alerts are indicated"
+msgstr "अलर्टहरू कसरी संकेत गरिन्छन् नियन्त्रण गर्नुहोस्"
+
+msgid "Play _Sound"
+msgstr "ध्वनी बजाउनुहोस्"
+
+msgid "_Visual Effects"
+msgstr "दृश्य प्रभावहरू"
+
+msgid "Find text"
+msgstr "पाठ खोज्नुहोस्"
+
+msgid "Previous Match"
+msgstr "अघिल्लो फेला पार्नुहोस्"
+
+msgid "Next Match"
+msgstr "पछिल्लो फेला पार्नुहोस्"
+
+msgid "_Open Link"
+msgstr "लिङ्क खोल्नुहोस्"
+
+msgid "Copy _Link Address"
+msgstr "लिङ्क ठेगाना प्रतिलिपि बनाउनुहोस्"
+
+msgid "_Copy"
+msgstr "प्रतिलिपि बनाउनुहोस्"
+
+msgid "_Paste"
+msgstr "_टाँस्नुहोस्"
+
+msgid "_Select All"
+msgstr "सबै चयन गर्नुहोस्"
+
+msgid "Show in _Files"
+msgstr "फाइलहरूमा देखाउनुहोस्"
+
+msgid "_New Window"
+msgstr "नयाँ सञ्झ्याल"
+
+msgid "_Show All Tabs"
+msgstr "सबै ट्याब देखाउनुहोस्"
+
+msgid "_Fullscreen"
+msgstr "पूरा पर्दा॒"
+
+msgid "Leave _Fullscreen"
+msgstr "पूरा पर्दा छोड्नुहोस्"
+
+msgid "Shrink Text"
+msgstr "संकुचित पाठ"
+
+msgid "Reset Size"
+msgstr "साइज रिसेट गर्नुहोस्"
+
+msgid "Enlarge Text"
+msgstr "पाठ ठूलो पार्नुहोस्"
+
+msgid "Find in Terminal"
+msgstr "टर्मिनलमा फेला पार्नुहोस्"
+
+msgid "Main Menu"
+msgstr "मुख्य मेनु"
+
+msgid "New Tab"
+msgstr "नयाँ ट्याब"
+
+msgid "_Move to New Window"
+msgstr ""
+
+msgid "_Close"
+msgstr "_बन्द"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Sailesh Singh\n"
+"Pawan Chitrakar\n"
+"Jyotsna Shrestha\n"
+"Ganesh Ghimire\n"
+"Shiva Pokharel\n"
+"Jaydeep Bhusal\n"
+"Mahesh Subedi\n"
+"Shyam Krishna Bal"
+
+msgid "_Preferences"
+msgstr "_प्राथमिकताहरू"
+
+msgid "_Keyboard Shortcuts"
+msgstr "कुञ्जीपाटी सर्टकट"
+
+msgid "_Help"
+msgstr ""
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "Location"
+msgstr ""
+
+msgid "View Options"
+msgstr ""
+
+msgid "Console"
+msgstr "कन्सोल"
+
+msgid "Terminal Emulator"
+msgstr "टर्मिनल इमुलेटर"
+
+msgid "_About Console"
+msgstr "कन्सोलका बारेमा"
+
+#. Translators: %i is the number of the tab, as in "Tab 3".
+msgid "Tab %i"
+msgstr "ट्याब %i"
+
+#. Translators: <b> </b> marks the text as bold, ensure they are matched please!
+msgid "<b>Read Only</b> — Command exited"
+msgstr "<b>पढ्ने मात्र</b> – आदेश बाहिरियो"
+
+#. Translators: <b> </b> marks the text as bold, ensure they are matched please! %i is the exit status the shell would give, as in "code 1".
+msgid "<b>Read Only</b> — Command exited with code %i"
+msgstr "<b>पढ्ने मात्र</b> — सङ्केत %i आदेश सँग बाहिरियो"
+
+#. Translators: <b> </b> marks the text as bold, ensure they are matched please! %s is why the command could not be started.
+msgid "<b>Failed to start</b> — %s"
+msgstr "<b>सुरु गर्न असफल</b> भयो - %s"
+
+#. Translators: %s is the address of the link under the pointer.
+msgid ""
+"Ctrl-click to open:\n"
+"%s"
+msgstr ""
+"खोल्नका लागि Ctrl-क्लिक गर्नुहोस्:\n"
+"%s"
+
+msgctxt "toast-message"
+msgid "Couldn't Open Link"
+msgstr "लिङ्क खोल्न सकिएन"
+
+msgctxt "toast-message"
+msgid "Couldn't Paste Text"
+msgstr "पाठ टाँस्न सकिएन"
+
+msgctxt "toast-message"
+msgid "Couldn't Open Folder"
+msgstr "फोल्डर खोल्न सकिएन"
+
+msgid "You are pasting a command that runs as an administrator"
+msgstr "तपाईँले प्रशासकको रूपमा चल्ने आदेश टाँस्नु भएको छ"
+
+#. Translators: %s is the text being pasted.
+msgid ""
+"Make sure you know what the command does:\n"
+"%s"
+msgstr ""
+"तपाईँलाई आदेशले के गर्छ भन्ने निश्चित गर्नुहोस्:\n"
+"%s"
+
+msgid "_Cancel"
+msgstr "रद्द गर्नुहोस्"
+
+msgid "Close Window?"
+msgstr "सञ्झ्याल बन्द गर्नुहुन्छ?"
+
+msgid "A command is still running, closing this window will kill it and may lead to unexpected outcomes"
+msgid_plural "Some commands are still running, closing this window will kill them and may lead to unexpected outcomes"
+msgstr[0] "आदेश अझै चलिरहेका छ, यो सञ्झ्याल बन्द गर्नाले ति नष्ट हुनेछ र अनपेक्षित नतिजा ल्याउन सक्छ"
+msgstr[1] "केही आदेश अझै चलिरहेका छन्, यो सञ्झ्याल बन्द गर्नाले तिनीहरूलाई नष्ट गर्नेछ र अनपेक्षित नतिजाहरू ल्याउन सक्छ"
+
+msgid "Close Tab?"
+msgstr "ट्याब बन्द गर्नुहुन्छ?"
+
+msgid "A command is still running, closing this tab will kill it and may lead to unexpected outcomes"
+msgid_plural "Some commands are still running, closing this tab will kill them and may lead to unexpected outcomes"
+msgstr[0] "एउटा आदेश अझै चलिरहेको छ, यो ट्याब बन्द गर्दा यसले मार्नेछ र अनपेक्षित परिणामहरू निम्त्याउन सक्छ"
+msgstr[1] "केही आदेशहरू अझै चलिरहेको छ, यो ट्याब बन्द गर्दा तिनीहरूलाई मार्नेछ र अनपेक्षित परिणामहरू निम्त्याउन सक्छ"
+
+msgid "Process list"
+msgstr "प्रक्रिया सूची दृश्य"
+
+msgid "C_lose"
+msgstr "बन्द गर्नुहोस्"
+
+msgid "No Font Set"
+msgstr "फन्ट सेट गरिएको छैन"
+
+#. Translators: %s is the text's size as a percentage, as in "120%".
+msgid "%s%%"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgid "Set the working directory"
+msgstr "कार्य डाइरेक्टरी सेट गर्नुहोस्"
+
+msgid "DIRNAME"
+msgstr "DIRNAME"
+
+msgid "Set the initial window title"
+msgstr "सुरुआत सञ्झ्याल शीर्षक सेट गर्नुहोस्"
+
+msgid "TITLE"
+msgstr "शीर्षक"
+
+msgid "Open a tab in the window last used"
+msgstr ""
+
+msgid "Execute the argument to this option inside the terminal"
+msgstr "टर्मिनलको भित्रको यस विकल्पमा चरलाई कार्यान्वयन गर्नुहोस्"
+
+msgid "COMMAND"
+msgstr "आदेश"
+
+msgid "Missing argument for --command"
+msgstr "--command लागि तर्क हराइरहेको छ"
+
+msgid "Cannot use both --command and positional parameters"
+msgstr "दुवै प्रयोग गर्न सकिँदैन -- आदेश र स्थितिगत परिमितिहरू"
+
+msgctxt "shortcut window"
+msgid "Application"
+msgstr "अनुप्रयोग"
+
+msgctxt "shortcut window"
+msgid "New Window"
+msgstr "नयाँ सञ्झ्याल"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Terminal"
+msgstr "टर्मिनल"
+
+msgctxt "shortcut window"
+msgid "Find"
+msgstr "खोज्नुस्"
+
+msgctxt "shortcut window"
+msgid "Copy"
+msgstr "प्रतिलपि गर्नुहोस्"
+
+msgctxt "shortcut window"
+msgid "Paste"
+msgstr "टाँस्नुहोस्"
+
+msgctxt "shortcut window"
+msgid "Enlarge Text"
+msgstr "पाठ ठूलो पार्नुहोस्"
+
+msgctxt "shortcut window"
+msgid "Shrink Text"
+msgstr "संकुचित पाठ"
+
+msgctxt "shortcut window"
+msgid "Reset Size"
+msgstr "साइज रिसेट गर्नुहोस्"
+
+msgctxt "shortcut window"
+msgid "Tabs"
+msgstr "ट्याबहरु"
+
+msgctxt "shortcut window"
+msgid "New Tab"
+msgstr "नयाँ ट्याब"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "ट्याब बन्द गर्नुहोस्"
+
+msgctxt "shortcut window"
+msgid "Show All Tabs"
+msgstr "सबै ट्याब देखाउनुहोस्"
+
+msgctxt "shortcut window"
+msgid "Next Tab"
+msgstr "अर्को ट्याब"
+
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr "अघिल्लो ट्याब"
+
+msgctxt "shortcut window"
+msgid "Move Tab Left"
+msgstr "ट्याब बायाँतिर सार्नुहोस्"
+
+msgctxt "shortcut window"
+msgid "Move Tab Right"
+msgstr "ट्याब दायाँतिर सार्नुहोस्"
+
+msgctxt "shortcut window"
+msgid "Switch to Tab 1–9"
+msgstr "ट्याब १–९ मा स्विच गर्नुहोस्"
+
+msgctxt "shortcut window"
+msgid "Switch to Tab 10"
+msgstr "ट्याब १० मा स्विच गर्नुहोस्"
+
+msgctxt "shortcut window"
+msgid "Window"
+msgstr "सन्झ्याल"
+
+msgctxt "shortcut window"
+msgid "Fullscreen"
+msgstr "पूरा पर्दा"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "command;prompt;cmd;commandline;run;shell;terminal;kgx;kings cross;"
+msgstr "command;prompt;cmd;commandline;run;shell;terminal;kgx;kings cross;"
+
+msgid "New Window"
+msgstr "नयाँ सञ्झ्याल"
+
+msgid "A simple user-friendly terminal emulator for the GNOME desktop."
+msgstr "जिनोम डेस्कटपका लागि एउटा साधारण प्रयोगकर्ता-अनुकूल टर्मिनल इमुलेटर ।."
+
+msgid "Text size"
+msgstr ""
+
+msgid "The size of the terminal's text, as a factor of the font's, in steps of a tenth; every window and tab shares it."
+msgstr ""
+
+msgid "Custom font"
+msgstr ""
+
+msgid "A Pango font description, family and size, used where use-system-font is off."
+msgstr ""
+
+msgid "Use the system's monospace font"
+msgstr ""
+
+msgid "Whether the terminal uses the desktop's monospace font rather than custom-font."
+msgstr ""
+
+msgid "Unlimited scrollback"
+msgstr ""
+
+msgid "Whether the terminal keeps every line written, rather than scrollback-lines."
+msgstr ""
+
+msgid "Scrollback lines"
+msgstr ""
+
+msgid "How many lines the terminal keeps above its screen."
+msgstr ""
+
+msgid "Audible bell"
+msgstr ""
+
+msgid "Whether the terminal's bell plays the desktop's alert sound."
+msgstr ""
+
+msgid "Visual bell"
+msgstr ""
+
+msgid "Whether the terminal's bell flashes the header bar."
+msgstr ""
+
+msgid "Software flow control"
+msgstr ""
+
+msgid "Whether Ctrl+S and Ctrl+Q stop and resume a terminal's output (XON/XOFF), rather than reaching the programs in it."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the last window when it was closed, not maximised; -1 where none was closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the last window when it was closed, not maximised; -1 where none was closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the last window was maximised when it was closed."
+msgstr ""

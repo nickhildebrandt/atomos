@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Ported from GNOME Console 51.0's settings schema
+     (data/org.gnome.Console.gschema.xml.in). Not ported: theme, livery,
+     custom-liveries and transparency, a colour scheme of one app's own that
+     the rulebook leaves to the desktop (R23.10); shell, which the host's
+     service reads from the person's login shell; always-stop-train, a
+     hidden key that skipped the close dialogs; last-window-size,
+     last-window-maximised, last-window-fullscreen and restore-window-size,
+     for the keys every app of the atomos Desktop keeps its window in
+     (atomos_desktop_kit::window_state; the rulebook, R23.13). Upstream's
+     keys had no summaries; these are the port's. -->
+<schemalist>
+  <schema id="de.ts13.atomos.Console" path="/de/ts13/atomos/Console/" gettext-domain="atomos-console">
+    <key name="font-scale" type="d">
+      <range min="0.5" max="4.0"/>
+      <default>1.0</default>
+      <summary>Text size</summary>
+      <description>The size of the terminal's text, as a factor of the font's, in steps of a tenth; every window and tab shares it.</description>
+    </key>
+    <key name="custom-font" type="s">
+      <default>''</default>
+      <summary>Custom font</summary>
+      <description>A Pango font description, family and size, used where use-system-font is off.</description>
+    </key>
+    <key name="use-system-font" type="b">
+      <default>true</default>
+      <summary>Use the system's monospace font</summary>
+      <description>Whether the terminal uses the desktop's monospace font rather than custom-font.</description>
+    </key>
+    <key name="ignore-scrollback-limit" type="b">
+      <default>false</default>
+      <summary>Unlimited scrollback</summary>
+      <description>Whether the terminal keeps every line written, rather than scrollback-lines.</description>
+    </key>
+    <key name="scrollback-lines" type="x">
+      <range min="0" max="800000"/>
+      <default>10000</default>
+      <summary>Scrollback lines</summary>
+      <description>How many lines the terminal keeps above its screen.</description>
+    </key>
+    <key name="audible-bell" type="b">
+      <default>true</default>
+      <summary>Audible bell</summary>
+      <description>Whether the terminal's bell plays the desktop's alert sound.</description>
+    </key>
+    <key name="visual-bell" type="b">
+      <default>true</default>
+      <summary>Visual bell</summary>
+      <description>Whether the terminal's bell flashes the header bar.</description>
+    </key>
+    <key name="software-flow-control" type="b">
+      <default>false</default>
+      <summary>Software flow control</summary>
+      <description>Whether Ctrl+S and Ctrl+Q stop and resume a terminal's output (XON/XOFF), rather than reaching the programs in it.</description>
+    </key>
+    <key name="window-width" type="i">
+      <default>-1</default>
+      <summary>Window width</summary>
+      <description>The width of the last window when it was closed, not maximised; -1 where none was closed.</description>
+    </key>
+    <key name="window-height" type="i">
+      <default>-1</default>
+      <summary>Window height</summary>
+      <description>The height of the last window when it was closed, not maximised; -1 where none was closed.</description>
+    </key>
+    <key name="window-maximized" type="b">
+      <default>false</default>
+      <summary>Window maximized</summary>
+      <description>Whether the last window was maximised when it was closed.</description>
+    </key>
+  </schema>
+</schemalist>

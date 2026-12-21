@@ -135,6 +135,14 @@ atomos-multiprecision = { path = "../crates/atomos-multiprecision" }
 atomos-clocks-model = { path = "../crates/atomos-clocks-model" }
 # The Sound Recorder's waveform cache (`read_waveform`).
 atomos-sound-recorder-model = { path = "../crates/atomos-sound-recorder-model" }
+# What a program in the Console's terminal sets and the kernel says of its
+# processes: a title, a directory, a link and a process
+# (`read_console_title`, `read_console_location`, `read_console_link`,
+# `read_console_process`).
+atomos-console-model = { path = "../crates/atomos-console-model" }
+# The options of a Console shell's `Open`, as the host's service reads
+# them (`read_console_request`).
+atomos-console-host = { path = "../crates/atomos-console-host" }
 # An archive the Archive Manager opens, tests and extracts
 # (`extract_archive`).
 atomos-archive-manager-model = { path = "../crates/atomos-archive-manager-model" }
@@ -570,6 +578,26 @@ path = "targets/read_clocks_records.rs"
 [[bin]]
 name = "read_waveform"
 path = "targets/read_waveform.rs"
+
+[[bin]]
+name = "read_console_title"
+path = "targets/read_console_title.rs"
+
+[[bin]]
+name = "read_console_location"
+path = "targets/read_console_location.rs"
+
+[[bin]]
+name = "read_console_link"
+path = "targets/read_console_link.rs"
+
+[[bin]]
+name = "read_console_process"
+path = "targets/read_console_process.rs"
+
+[[bin]]
+name = "read_console_request"
+path = "targets/read_console_request.rs"
 
 [[bin]]
 name = "extract_archive"

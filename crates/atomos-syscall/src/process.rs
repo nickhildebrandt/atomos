@@ -270,6 +270,27 @@ pub fn pidfd_open(pid: Pid, flags: PidfdFlags) -> Result<OwnedFd, Errno> {
     raw::process::pidfd_open(pid.0.get(), flags.bits())
 }
 
+/// Whether the process a descriptor names has ended, reaped or not: a
+/// pidfd is ready to read once it has (`pidfd_open(2)`), asked without
+/// waiting. A process a check found in its place is only still there where
+/// it has not: R22.35 asks it after the check.
+///
+/// # Errors
+///
+/// What the kernel answered to `ppoll(2)`, which it answers for no
+/// descriptor of a pidfd.
+pub fn pidfd_ended(process: impl AsFd) -> Result<bool, Errno> {
+    let now = crate::time::Timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    let mut asked = [crate::event::PollFd::new(
+        &process,
+        crate::event::PollFlags::IN,
+    )];
+    crate::event::poll(&mut asked, Some(&now)).map(|ready| ready > 0)
+}
+
 /// `getpid(2)`: this process's ID.
 ///
 /// # Errors
@@ -490,7 +511,8 @@ mod tests {
     use std::process::Command;
 
     use super::{
-        ChildStatus, Pid, PidfdFlags, Resource, Rlimit, Signal, WaitId, WaitIdOptions, waitid_pidfd,
+        ChildStatus, Pid, PidfdFlags, Resource, Rlimit, Signal, WaitId, WaitIdOptions, pidfd_ended,
+        waitid_pidfd,
     };
     use crate::Errno;
     use crate::fs::Mode;
@@ -568,6 +590,27 @@ mod tests {
         assert_eq!(state_once(child.id(), 'S'), 'S');
         super::kill_process(pid, Signal::KILL).expect("killed");
         assert_eq!(child.wait().expect("waited").signal(), Some(libc::SIGKILL));
+    }
+
+    #[test]
+    fn a_process_s_end_is_seen_through_its_pidfd_before_it_is_reaped() {
+        let mut child = Command::new("sleep").arg("30").spawn().expect("a child");
+        let pid = Pid::from_child(child.id()).expect("a child's ID");
+        let process = super::pidfd_open(pid, PidfdFlags::empty()).expect("a pidfd");
+        assert_eq!(pidfd_ended(&process), Ok(false), "a running process");
+        child.kill().expect("killed");
+        // Ended, and not yet reaped: the kernel still has it, as a zombie;
+        // a minute at most.
+        let ended = (0..6000).any(|_| {
+            let ended = pidfd_ended(&process) == Ok(true);
+            if !ended {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            ended
+        });
+        assert!(ended, "the end is seen");
+        child.wait().expect("reaped");
+        assert_eq!(pidfd_ended(&process), Ok(true), "a reaped process");
     }
 
     #[test]

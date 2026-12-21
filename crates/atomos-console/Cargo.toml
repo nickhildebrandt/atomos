@@ -1,0 +1,61 @@
+[package]
+name = "atomos-console"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The Console of the atomos Desktop: GNOME Console ported to Rust on GTK 4, libadwaita and VTE"
+
+# The window, its tabs and dialogs on a headless display: GTK on one
+# thread, the harness's (decision 0104).
+[[test]]
+name = "window"
+harness = false
+
+[dependencies]
+adw = { workspace = true }
+# The model: titles, working directories, links, the zoom's steps, pastes,
+# drops and the indicators, each read as the untrusted text it is.
+atomos-console-model = { workspace = true }
+# The application's skeleton, translations, settings, about and shortcuts
+# dialogs every app of the atomos Desktop is built on.
+atomos-desktop-kit = { workspace = true }
+# The desktop's one way of filling a translated message's placeholders,
+# upstream's printf style, so that every translation taken over from GNOME
+# Console fills as it was written.
+atomos-gettext = { workspace = true }
+# A failure said whole, with every cause under it (§5d rule 39).
+atomos-journal = { workspace = true }
+# Whether the process that owns the host's service's name is still there
+# after it was checked (R22.35); and the tests' pseudo-terminals, opened as
+# the service opens them.
+atomos-syscall = { workspace = true }
+# The version and commit `--version` prints (decision 0068).
+atomos-version = { workspace = true }
+gio = { workspace = true }
+glib = { workspace = true }
+gtk = { workspace = true }
+thiserror = { workspace = true }
+# The terminal: VTE's widget, its emulation, its search and its reading of
+# the pseudo-terminal the host-spawn service hands over.
+vte4 = { workspace = true }
+
+[dev-dependencies]
+# The service's own reading of `Open`'s options, which the tests' host
+# service on the harness's bus answers with: what the app sends is read as
+# the real service reads it.
+atomos-console-host = { workspace = true }
+# That service's bus connection, the real one's.
+atomos-dbus = { workspace = true }
+# The headless display, the harness, the reference pictures and the
+# accessibility trees of the UI tests (decision 0104).
+atomos-desktop-testkit = { workspace = true }
+# The bounds of the tests' waits (§5d rule 35).
+atomos-testkit = { workspace = true }
+# The directories the tests write into (§5d rule 31).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

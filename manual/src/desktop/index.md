@@ -21,6 +21,7 @@ This part has a page for each app:
 | [Sound Recorder](sound-recorder.md) | Records from the microphone and plays the recordings back |
 | [Archive Manager](archive-manager.md) | Opens, makes and extracts archives such as ZIP and tar files |
 | [Text Editor](text-editor.md) | Edits plain text files, with highlighting for code |
+| [Console](console.md) | Runs your shell in tabs, outside the app's confinement |
 
 ## Starting the desktop
 

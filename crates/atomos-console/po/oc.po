@@ -1,0 +1,485 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-console\n"
+"PO-Revision-Date: 2026-08-12 16:05+0200\n"
+"Last-Translator: Quentin PAGÈS\n"
+"Language-Team: Occitan\n"
+"Language: oc\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "General"
+msgstr "General"
+
+msgid "Font"
+msgstr "Polissa"
+
+msgid "Use _System Default"
+msgstr "Utilizar los paramètres del _sistèma per defaut"
+
+msgid "Custom _Font"
+msgstr "Polissa _personalizada"
+
+msgid "Behavior"
+msgstr "Compòrtament"
+
+msgid "_Unlimited Scrollback"
+msgstr "_Defilament sens limit"
+
+msgid "_Scrollback Lines"
+msgstr "_Linhas de defilament enrèire"
+
+msgid "Terminal Bell"
+msgstr "Son del terminal"
+
+msgid "Control how alerts are indicated"
+msgstr "contrarotlar cossí las alèrtas son indicadas"
+
+msgid "Play _Sound"
+msgstr "_Legir son"
+
+msgid "_Visual Effects"
+msgstr "Efièches _visuals"
+
+msgid "Find text"
+msgstr "Trobar lo tèxte"
+
+msgid "Previous Match"
+msgstr "Ocurréncia precedenta"
+
+msgid "Next Match"
+msgstr "Ocurréncia seguenta"
+
+msgid "_Open Link"
+msgstr "_Dobrir lo ligam"
+
+msgid "Copy _Link Address"
+msgstr "Copiar l’adreça del _ligam"
+
+msgid "_Copy"
+msgstr "_Copiar"
+
+msgid "_Paste"
+msgstr "_Pegar"
+
+msgid "_Select All"
+msgstr "_Tot seleccionar"
+
+msgid "Show in _Files"
+msgstr "Afichar dins Fichièrs"
+
+msgid "_New Window"
+msgstr "Fenèstra _novèla"
+
+msgid "_Show All Tabs"
+msgstr "_Afichar totes los onglets"
+
+msgid "_Fullscreen"
+msgstr "_Ecran complèt"
+
+msgid "Leave _Fullscreen"
+msgstr "Quitar l'_ecran complèt"
+
+msgid "Shrink Text"
+msgstr "Reduire lo tèxt"
+
+msgid "Reset Size"
+msgstr "Reïnicializar la talha"
+
+msgid "Enlarge Text"
+msgstr "Agrandir lo tèxt"
+
+msgid "Find in Terminal"
+msgstr "Trobar dins un terminal"
+
+msgid "Main Menu"
+msgstr "Menú principal"
+
+msgid "New Tab"
+msgstr "Onglet novèl"
+
+msgid "_Move to New Window"
+msgstr ""
+
+msgid "_Close"
+msgstr "_Tampar"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "Quentin PAGÈS"
+
+msgid "_Preferences"
+msgstr "_Preferéncias"
+
+msgid "_Keyboard Shortcuts"
+msgstr "Acorchis de _clavièr"
+
+msgid "_Help"
+msgstr ""
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "Location"
+msgstr ""
+
+msgid "View Options"
+msgstr ""
+
+msgid "Console"
+msgstr "Consòla"
+
+msgid "Terminal Emulator"
+msgstr "Emulator de Terminal"
+
+msgid "_About Console"
+msgstr "_A prepaus de Consòla"
+
+#. Translators: %i is the number of the tab, as in "Tab 3".
+msgid "Tab %i"
+msgstr "Onglet %i"
+
+#. Translators: <b> </b> marks the text as bold, ensure they are matched please!
+msgid "<b>Read Only</b> — Command exited"
+msgstr "<b>Lectura sola</b> — La comanda a terminat"
+
+#. Translators: <b> </b> marks the text as bold, ensure they are matched please! %i is the exit status the shell would give, as in "code 1".
+msgid "<b>Read Only</b> — Command exited with code %i"
+msgstr "<b>Lectura sòla</b> — La comanda a terminat amb lo còdi %i"
+
+#. Translators: <b> </b> marks the text as bold, ensure they are matched please! %s is why the command could not be started.
+msgid "<b>Failed to start</b> — %s"
+msgstr "<b>Lançament pas reüssit</b> — %s"
+
+#. Translators: %s is the address of the link under the pointer.
+msgid ""
+"Ctrl-click to open:\n"
+"%s"
+msgstr ""
+"Doble clic per dobir :\n"
+"%s"
+
+msgctxt "toast-message"
+msgid "Couldn't Open Link"
+msgstr "Dobertura del ligam impossibla"
+
+msgctxt "toast-message"
+msgid "Couldn't Paste Text"
+msgstr "Impossible de pegar lo tèxt"
+
+msgctxt "toast-message"
+msgid "Couldn't Open Folder"
+msgstr "Impossible de dobrir lo dossièr"
+
+msgid "You are pasting a command that runs as an administrator"
+msgstr "Sètz a pegar una comanda que s'executa coma administrator"
+
+#. Translators: %s is the text being pasted.
+msgid ""
+"Make sure you know what the command does:\n"
+"%s"
+msgstr ""
+"Asseguratz-vos de saber çò que la comanda fa :\n"
+"%s"
+
+msgid "_Cancel"
+msgstr "_Anullar"
+
+msgid "Close Window?"
+msgstr "Tampar la fenèstra ?"
+
+msgid "A command is still running, closing this window will kill it and may lead to unexpected outcomes"
+msgid_plural "Some commands are still running, closing this window will kill them and may lead to unexpected outcomes"
+msgstr[0] "Una comanda es encara en execucion, tampar aquesta fenèstra la tuarà e pòt menar a de sortidas inesperadas"
+msgstr[1] "D’unas comandas son encara en execucion, tampar aquesta fenèstra las tuarà e pòt menar a de sortidas inesperadas"
+
+msgid "Close Tab?"
+msgstr "Tampar l'onglet ?"
+
+msgid "A command is still running, closing this tab will kill it and may lead to unexpected outcomes"
+msgid_plural "Some commands are still running, closing this tab will kill them and may lead to unexpected outcomes"
+msgstr[0] "Una comanda es encara en execucion, tampar aqueste onglet la tuarà e pòt menar a de sortidas inesperadas"
+msgstr[1] "D’unas comanda son encara en execucion, tampar aqueste onglet las tuarà e pòt menar a de sortidas inesperadas"
+
+msgid "Process list"
+msgstr "Lista dels processús"
+
+msgid "C_lose"
+msgstr "T_ampar"
+
+msgid "No Font Set"
+msgstr "Cap de polissa pas definida"
+
+#. Translators: %s is the text's size as a percentage, as in "120%".
+msgid "%s%%"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgid "Set the working directory"
+msgstr "Definís lo repertòri de trabalh"
+
+msgid "DIRNAME"
+msgstr "REPTRABALH"
+
+msgid "Set the initial window title"
+msgstr "Definir lo títol de la fenèstra iniciala"
+
+msgid "TITLE"
+msgstr "TÍTOL"
+
+msgid "Open a tab in the window last used"
+msgstr ""
+
+msgid "Execute the argument to this option inside the terminal"
+msgstr "Executa lo paramètre d'aquesta opcion dins lo terminal"
+
+msgid "COMMAND"
+msgstr "COMANDA"
+
+msgid "Missing argument for --command"
+msgstr "Paramètre absent per --command"
+
+msgid "Cannot use both --command and positional parameters"
+msgstr "Utilizacion impossibla de --command e de paramètres de posicion a l'encòp"
+
+msgctxt "shortcut window"
+msgid "Application"
+msgstr "Aplicacion"
+
+msgctxt "shortcut window"
+msgid "New Window"
+msgstr "Novèla fenèstra"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Terminal"
+msgstr "Terminal"
+
+msgctxt "shortcut window"
+msgid "Find"
+msgstr "Trobar"
+
+msgctxt "shortcut window"
+msgid "Copy"
+msgstr "Copiar"
+
+msgctxt "shortcut window"
+msgid "Paste"
+msgstr "Pegar"
+
+msgctxt "shortcut window"
+msgid "Enlarge Text"
+msgstr "Agrandir lo tèxt"
+
+msgctxt "shortcut window"
+msgid "Shrink Text"
+msgstr "Reduire lo tèxt"
+
+msgctxt "shortcut window"
+msgid "Reset Size"
+msgstr "Reïnicializar la talha"
+
+msgctxt "shortcut window"
+msgid "Tabs"
+msgstr "Onglets"
+
+msgctxt "shortcut window"
+msgid "New Tab"
+msgstr "Novèl onglet"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tampar onglet"
+
+msgctxt "shortcut window"
+msgid "Show All Tabs"
+msgstr "Afichar totes los onglets"
+
+msgctxt "shortcut window"
+msgid "Next Tab"
+msgstr "Onglet seguent"
+
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr "Onglet precedent"
+
+msgctxt "shortcut window"
+msgid "Move Tab Left"
+msgstr "Desplaçar l'onglet cap a esquèrra"
+
+msgctxt "shortcut window"
+msgid "Move Tab Right"
+msgstr "Desplaçar l'onglet cap a drecha"
+
+msgctxt "shortcut window"
+msgid "Switch to Tab 1–9"
+msgstr "Passar a l’onglet 1–9"
+
+msgctxt "shortcut window"
+msgid "Switch to Tab 10"
+msgstr "Passar a l’onglet 10"
+
+msgctxt "shortcut window"
+msgid "Window"
+msgstr "Fenèstra"
+
+msgctxt "shortcut window"
+msgid "Fullscreen"
+msgstr "Ecran complèt"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "command;prompt;cmd;commandline;run;shell;terminal;kgx;kings cross;"
+msgstr "comanda;prompt;convit;cmd;linha;executar;shell;run;terminal;kgx;kings cross;linha de comanda;consòla;"
+
+msgid "New Window"
+msgstr "Fenèstra novèla"
+
+msgid "A simple user-friendly terminal emulator for the GNOME desktop."
+msgstr "Un emulator de terminal simple e de bon utilizar pel burèu GNOME."
+
+msgid "Text size"
+msgstr ""
+
+msgid "The size of the terminal's text, as a factor of the font's, in steps of a tenth; every window and tab shares it."
+msgstr ""
+
+msgid "Custom font"
+msgstr ""
+
+msgid "A Pango font description, family and size, used where use-system-font is off."
+msgstr ""
+
+msgid "Use the system's monospace font"
+msgstr ""
+
+msgid "Whether the terminal uses the desktop's monospace font rather than custom-font."
+msgstr ""
+
+msgid "Unlimited scrollback"
+msgstr ""
+
+msgid "Whether the terminal keeps every line written, rather than scrollback-lines."
+msgstr ""
+
+msgid "Scrollback lines"
+msgstr ""
+
+msgid "How many lines the terminal keeps above its screen."
+msgstr ""
+
+msgid "Audible bell"
+msgstr ""
+
+msgid "Whether the terminal's bell plays the desktop's alert sound."
+msgstr ""
+
+msgid "Visual bell"
+msgstr ""
+
+msgid "Whether the terminal's bell flashes the header bar."
+msgstr ""
+
+msgid "Software flow control"
+msgstr ""
+
+msgid "Whether Ctrl+S and Ctrl+Q stop and resume a terminal's output (XON/XOFF), rather than reaching the programs in it."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the last window when it was closed, not maximised; -1 where none was closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the last window when it was closed, not maximised; -1 where none was closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the last window was maximised when it was closed."
+msgstr ""

@@ -8,6 +8,9 @@
 //! already written in the reader's numbers, so `%s`, `%d`, `%i` and `%u`
 //! all take one. `%N$s` (and `d`, `i`, `u`) takes the `N`th, counted from
 //! one, which a translation uses to put the values in its language's order.
+//! The flag `I` before `d`, `i` or `u` -- glibc's request for the locale's
+//! own digits, which a Persian translation writes (`%Id`) -- is read and
+//! the value taken as it is: it is written in the reader's numbers already.
 //! `%%` is a percent sign. A placeholder with no value, or one this does not
 //! read (a width, a precision, `%f`), is left as written, so that a test sees
 //! it rather than a message that silently lost a word.
@@ -49,7 +52,11 @@ fn placeholder<'a, S: AsRef<str>>(
     let position = (digits > 0 && after[digits..].starts_with('$'))
         .then(|| after[..digits].parse::<usize>().ok())
         .flatten();
-    let conversion = position.map_or(0, |_| digits + 1);
+    let flagged = position.map_or(0, |_| digits + 1);
+    let conversion = match &after.as_bytes()[flagged..] {
+        [b'I', b'd' | b'i' | b'u', ..] => flagged + 1,
+        _ => flagged,
+    };
     if !matches!(
         after[conversion..].bytes().next(),
         Some(b's' | b'd' | b'i' | b'u')
@@ -74,7 +81,7 @@ mod tests {
 
     #[test]
     fn each_placeholder_takes_its_value() {
-        let rows: [(&str, &[&str], &str); 14] = [
+        let rows: [(&str, &[&str], &str); 19] = [
             (
                 "Function \u{201c}%s\u{201d} takes %d arguments",
                 &["f", "3"],
@@ -93,6 +100,14 @@ mod tests {
             ("a lone %", &["x"], "a lone %"),
             ("%99999999999999999999$s", &["x"], "%99999999999999999999$s"),
             ("\u{e9}%s\u{e9}", &["\u{fc}"], "\u{e9}\u{fc}\u{e9}"),
+            // glibc's flag of the locale's digits, as a Persian catalogue
+            // writes it; the value is written in the reader's numbers.
+            ("code %Ii", &["3"], "code 3"),
+            ("%Id of %Iu", &["1", "2"], "1 of 2"),
+            ("%2$Id, %1$s", &["a", "7"], "7, a"),
+            // The flag is glibc's for integers only.
+            ("%Is", &["x"], "%Is"),
+            ("%I", &["x"], "%I"),
         ];
         for (template, values, expected) in rows {
             assert_eq!(filled(template, values), expected, "{template}");

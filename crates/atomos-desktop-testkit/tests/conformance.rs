@@ -12,7 +12,7 @@ use std::time::Duration;
 use adw::prelude::*;
 use atomos_desktop_kit::location::PathBar;
 use atomos_desktop_kit::operations::{Indicator, Placement};
-use atomos_desktop_kit::program::{self, Licence, Origin, Program};
+use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_desktop_kit::shortcuts::Shortcut;
 use atomos_desktop_kit::sidebar::{Sidebar, SidebarMode};
 use atomos_desktop_testkit::harness::{Harness, Test};
@@ -132,6 +132,7 @@ static CONFORMING: Program = Program {
     preferences: None,
     close: program::CLOSE_WINDOW,
     keys: &KEYS,
+    keyboard: Keyboard::Application,
 };
 
 /// The conforming app without its key table and with a page the manual

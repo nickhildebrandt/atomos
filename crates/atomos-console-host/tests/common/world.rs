@@ -1,0 +1,222 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! A bus of the test's own with a service manager and the service on it,
+//! and a client: the test itself, whose process the manager places in the
+//! unit the test chooses -- the Console's, as the image installs it, where
+//! it chooses none other.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::thread::JoinHandle;
+use std::time::Duration;
+
+use atomos_console_host::inspect::Kernel;
+use atomos_console_host::service::{self, Settings};
+use atomos_console_model::interface;
+use atomos_dbus::connection::{self, Connection};
+use atomos_dbus::matching::MatchRule;
+use atomos_dbus::message::{Kind, Message};
+use atomos_dbus::signature::Type;
+use atomos_dbus::value::{Array, Value};
+use atomos_testkit::timeout::Timeout;
+
+use super::bus::Bus;
+use super::systemd::{State, Systemd, Unit};
+
+/// How long an answer is waited for.
+pub(crate) const PATIENCE: Duration = Timeout::Answer.duration();
+
+/// An instance of the Console's app unit.
+pub(crate) const CONSOLE: &str = "app-atomos-de.ts13.atomos.Console@1.service";
+
+/// The Console's app unit as the image installs it.
+pub(crate) fn console() -> Unit {
+    Unit {
+        fragment: "/usr/lib/systemd/user/app-atomos-de.ts13.atomos.Console@.service".to_owned(),
+        ..Unit::default()
+    }
+}
+
+/// A world: the bus, the manager, the service and the client.
+pub(crate) struct World {
+    /// The service manager.
+    pub(crate) systemd: Systemd,
+    /// The service's thread, and what it returned.
+    pub(crate) service: Option<JoinHandle<Result<(), service::Error>>>,
+    /// The test's connection.
+    pub(crate) client: Connection,
+    /// Where the service reads the kernel's files.
+    pub(crate) kernel: tempfile::TempDir,
+    /// The bus, last to go.
+    pub(crate) bus: Bus,
+}
+
+/// How the world is made.
+pub(crate) struct Making {
+    /// The unit the manager places the test's process in, by its name, as
+    /// the manager has it: none where it knows no unit of the process.
+    pub(crate) caller: Option<(String, Unit)>,
+    /// The manager's behaviour.
+    pub(crate) state: State,
+    /// The service's idle time.
+    pub(crate) idle: Duration,
+}
+
+impl Default for Making {
+    fn default() -> Self {
+        Self {
+            caller: Some((CONSOLE.to_owned(), console())),
+            state: State::default(),
+            idle: Timeout::Start.duration(),
+        }
+    }
+}
+
+impl World {
+    /// The world `making` says.
+    pub(crate) fn new(name: &str, mut making: Making) -> Self {
+        let bus = Bus::start(name);
+        if let Some((name, unit)) = making.caller {
+            making.state.units.insert(name.clone(), unit);
+            making.state.caller = Some(name);
+        }
+        let systemd = Systemd::start(bus.address(), making.state);
+        let kernel = tempfile::TempDir::new().expect("a directory");
+        let settings = Settings {
+            shell: PathBuf::from("/bin/sh"),
+            kernel: Kernel {
+                groups: kernel.path().join("cgroup"),
+                processes: kernel.path().join("proc"),
+            },
+            idle: making.idle,
+        };
+        let address = bus.address().to_owned();
+        let mut client = Connection::open(bus.address(), PATIENCE).expect("the client");
+        let service = std::thread::spawn(move || {
+            let mut connection = Connection::open(&address, PATIENCE)?;
+            service::run(&mut connection, &settings)
+        });
+        // Served once the name has an owner.
+        let started = std::time::Instant::now();
+        while client
+            .name_owner(interface::NAME, PATIENCE)
+            .expect("asked")
+            .is_none()
+        {
+            assert!(
+                started.elapsed() < PATIENCE,
+                "the service did not take its name"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        Self {
+            systemd,
+            service: Some(service),
+            client,
+            kernel,
+            bus,
+        }
+    }
+
+    /// The service's answer to `member` with `body`.
+    pub(crate) fn call(
+        &mut self,
+        member: &str,
+        body: Vec<Value>,
+    ) -> Result<Message, connection::Error> {
+        let call = Message::method_call(interface::PATH, member)
+            .and_then(|call| call.with_interface(interface::INTERFACE))
+            .and_then(|call| call.with_destination(interface::NAME))
+            .and_then(|call| call.with_body(body))
+            .expect("a call");
+        self.client.call(&call, PATIENCE)
+    }
+
+    /// The service's answer to `Open` with `options`.
+    pub(crate) fn open(
+        &mut self,
+        options: Vec<(&str, Value)>,
+    ) -> Result<Message, connection::Error> {
+        self.call(interface::OPEN, vec![dictionary(options)])
+    }
+
+    /// Has the client hear the service's word of a shell's end.
+    pub(crate) fn listen_for_ends(&mut self) {
+        let rule = MatchRule::new()
+            .kind(Kind::Signal)
+            .interface(interface::INTERFACE)
+            .and_then(|rule| rule.member(interface::EXITED_SIGNAL))
+            .expect("a rule");
+        self.client.add_match(&rule, PATIENCE).expect("listened");
+    }
+
+    /// The next shell's end the service says, as it says it: the unit, the
+    /// code and the status; within `within`, or none.
+    pub(crate) fn exited(&mut self, within: Duration) -> Option<(String, i32, i32)> {
+        let deadline = std::time::Instant::now() + within;
+        loop {
+            let left = deadline.saturating_duration_since(std::time::Instant::now());
+            let message = self.client.receive(left).expect("received")?;
+            if message
+                .member()
+                .is_some_and(|member| *member == interface::EXITED_SIGNAL)
+            {
+                let body = message.body().expect("a body");
+                let [unit, code, status] = body else {
+                    panic!("Exited(sii), not {body:?}");
+                };
+                return Some((
+                    unit.string().expect("s").to_owned(),
+                    code.int32().expect("i"),
+                    status.int32().expect("i"),
+                ));
+            }
+        }
+    }
+
+    /// The properties of the units the manager was asked to start.
+    pub(crate) fn started(&self) -> Vec<(String, BTreeMap<String, Value>)> {
+        self.systemd
+            .state
+            .lock()
+            .expect("the state")
+            .started
+            .clone()
+    }
+
+    /// Ends the bus and waits for the service, which ends with it.
+    pub(crate) fn end(mut self) -> Result<(), service::Error> {
+        self.bus.stop();
+        self.service
+            .take()
+            .expect("the service")
+            .join()
+            .expect("the service's thread")
+    }
+}
+
+/// `options` as an `a{sv}`.
+pub(crate) fn dictionary(options: Vec<(&str, Value)>) -> Value {
+    Value::Array(
+        Array::dictionary(
+            Type::String,
+            Type::Variant,
+            options
+                .into_iter()
+                .map(|(key, value)| (key.into(), Value::Variant(Box::new(value))))
+                .collect(),
+        )
+        .expect("a{sv}"),
+    )
+}
+
+/// `strings` as an `as`.
+pub(crate) fn strings(strings: &[&str]) -> Value {
+    Value::Array(
+        Array::new(
+            Type::String,
+            strings.iter().map(|string| (*string).into()).collect(),
+        )
+        .expect("as"),
+    )
+}

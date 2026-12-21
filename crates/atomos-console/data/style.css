@@ -1,0 +1,45 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* From GNOME Console 51.0's src/style.css. Upstream tints the header in
+   OKLCH, relative to the accent colour, under a dark-scheme media query;
+   GTK 4.18 has no media queries in a stylesheet, so the tint is the accent
+   mixed into the window's own background, which is light in the light
+   scheme and dark in the dark one. One class at a time: the window carries
+   the class of the indicator its active tab shows (src/window), so no rule
+   has to win over another. The liveries' and the translucency's rules go
+   with them (docs/desktop/ports/console.md). */
+
+.terminal-window.privileged {
+  --headerbar-bg-color: color-mix(in oklab, var(--accent-red) 28%, var(--window-bg-color));
+  --headerbar-backdrop-color: color-mix(in oklab, var(--accent-red) 20%, var(--window-bg-color));
+}
+
+.terminal-window.remote {
+  --headerbar-bg-color: color-mix(in oklab, var(--accent-purple) 28%, var(--window-bg-color));
+  --headerbar-backdrop-color: color-mix(in oklab, var(--accent-purple) 20%, var(--window-bg-color));
+}
+
+.terminal-window.container {
+  --headerbar-bg-color: color-mix(in oklab, var(--accent-blue) 28%, var(--window-bg-color));
+  --headerbar-backdrop-color: color-mix(in oklab, var(--accent-blue) 20%, var(--window-bg-color));
+}
+
+@keyframes bell {
+  50% {
+    background-color: color-mix(in oklab, var(--accent-orange) 45%, var(--window-bg-color));
+  }
+}
+
+.terminal-window.bell .top-bar.raised {
+  animation: bell 0.5s ease-out;
+}
+
+.terminal-window vte-terminal {
+  padding-left: 6px;
+  padding-right: 6px;
+}
+
+.terminal-window searchbar > revealer > box {
+  background-image: none;
+  background-color: var(--view-bg-color);
+  color: var(--view-fg-color);
+}

@@ -38,6 +38,28 @@ pub(crate) fn tcgetwinsize(terminal: BorrowedFd<'_>) -> Result<libc::winsize, Er
     Ok(size)
 }
 
+/// `ioctl(TIOCSPTLCK)`: a pseudo-terminal's lock set or cleared.
+pub(crate) fn set_pseudo_terminal_lock(
+    controller: BorrowedFd<'_>,
+    locked: bool,
+) -> Result<(), Errno> {
+    let lock = libc::c_int::from(locked);
+    // SAFETY: SC-2; SC-7 -- `TIOCSPTLCK` is defined with an `int` the
+    // kernel reads, which this is, borrowed for the call.
+    checked(unsafe { libc::ioctl(controller.as_raw_fd(), libc::TIOCSPTLCK, &raw const lock) })
+        .map(drop)
+}
+
+/// `ioctl(TIOCGPTN)`: the number of a pseudo-terminal's terminal side.
+pub(crate) fn pseudo_terminal_number(controller: BorrowedFd<'_>) -> Result<u32, Errno> {
+    let mut number: libc::c_uint = 0;
+    // SAFETY: SC-2; SC-4; SC-7 -- `TIOCGPTN` is defined with an `unsigned
+    // int` the kernel writes, which this is, read only after the call
+    // succeeded.
+    checked(unsafe { libc::ioctl(controller.as_raw_fd(), libc::TIOCGPTN, &raw mut number) })?;
+    Ok(number)
+}
+
 /// A test's terminal: `openpty(3)`'s two ends, the controlling side and
 /// the side a program reads as its terminal.
 #[cfg(test)]

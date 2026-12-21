@@ -1,0 +1,492 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-console\n"
+"PO-Revision-Date: 2026-08-17 15:40+0200\n"
+"Last-Translator: Alexander Shopov\n"
+"Language-Team: Bulgarian\n"
+"Language: bg\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "General"
+msgstr "Общи"
+
+msgid "Font"
+msgstr "Шрифт"
+
+msgid "Use _System Default"
+msgstr "Използване на _системните настройки"
+
+msgid "Custom _Font"
+msgstr "Шрифт по _избор"
+
+msgid "Behavior"
+msgstr "Поведение"
+
+msgid "_Unlimited Scrollback"
+msgstr "_Неограничено придвижване назад"
+
+msgid "_Scrollback Lines"
+msgstr "_Редове за придвижване назад"
+
+msgid "Terminal Bell"
+msgstr "Терминален звънец"
+
+msgid "Control how alerts are indicated"
+msgstr "Настройване на извеждането на известията"
+
+msgid "Play _Sound"
+msgstr "Изпълнение на _звук"
+
+msgid "_Visual Effects"
+msgstr "_Визуални ефекти"
+
+msgid "Find text"
+msgstr "Търсене нататък"
+
+msgid "Previous Match"
+msgstr "Предишна поява"
+
+msgid "Next Match"
+msgstr "Следваща поява"
+
+msgid "_Open Link"
+msgstr "_Отваряне на връзка"
+
+msgid "Copy _Link Address"
+msgstr "Копиране на адреса на _връзката"
+
+msgid "_Copy"
+msgstr "_Копиране"
+
+msgid "_Paste"
+msgstr "_Поставяне"
+
+msgid "_Select All"
+msgstr "_Избор на всичко"
+
+msgid "Show in _Files"
+msgstr "Показване във „_Файлове“"
+
+msgid "_New Window"
+msgstr "_Нов прозорец"
+
+msgid "_Show All Tabs"
+msgstr "Показване на _всички подпрозорци"
+
+msgid "_Fullscreen"
+msgstr "_Цял екран"
+
+msgid "Leave _Fullscreen"
+msgstr "Излизане от _цял екран"
+
+msgid "Shrink Text"
+msgstr "Намаляване"
+
+msgid "Reset Size"
+msgstr "Стандартен размер"
+
+msgid "Enlarge Text"
+msgstr "Увеличаване"
+
+msgid "Find in Terminal"
+msgstr "Търсене в терминала"
+
+msgid "Main Menu"
+msgstr "Основно меню"
+
+msgid "New Tab"
+msgstr "Нов подпрозорец"
+
+msgid "_Move to New Window"
+msgstr ""
+
+msgid "_Close"
+msgstr "_Затваряне"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Александър Шопов\n"
+"twlvnn kraftwerk\n"
+"\n"
+"\n"
+"Проектът за превод на GNOME има нужда от подкрепа.\n"
+"Научете повече за нас на уеб сайта ни.\n"
+"Докладвайте за грешки в превода в съответния раздел."
+
+msgid "_Preferences"
+msgstr "_Настройки"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Клавишни комбинации"
+
+msgid "_Help"
+msgstr ""
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "Location"
+msgstr ""
+
+msgid "View Options"
+msgstr ""
+
+msgid "Console"
+msgstr "Конзола"
+
+msgid "Terminal Emulator"
+msgstr "Терминален емулатор"
+
+msgid "_About Console"
+msgstr "_Относно „Конзолата“"
+
+#. Translators: %i is the number of the tab, as in "Tab 3".
+msgid "Tab %i"
+msgstr "Подпрозорец %i"
+
+#. Translators: <b> </b> marks the text as bold, ensure they are matched please!
+msgid "<b>Read Only</b> — Command exited"
+msgstr "<b>Само за четене</b> — командата завърши"
+
+#. Translators: <b> </b> marks the text as bold, ensure they are matched please! %i is the exit status the shell would give, as in "code 1".
+msgid "<b>Read Only</b> — Command exited with code %i"
+msgstr "<b>Само за четене</b> — командата завърши с код %i"
+
+#. Translators: <b> </b> marks the text as bold, ensure they are matched please! %s is why the command could not be started.
+msgid "<b>Failed to start</b> — %s"
+msgstr "<b>Неуспешно стартиране</b>: %s"
+
+#. Translators: %s is the address of the link under the pointer.
+msgid ""
+"Ctrl-click to open:\n"
+"%s"
+msgstr ""
+"Отваряне с Ctrl+натискане на бутон на мишката:\n"
+"%s"
+
+msgctxt "toast-message"
+msgid "Couldn't Open Link"
+msgstr "Връзката не може да се отвори"
+
+msgctxt "toast-message"
+msgid "Couldn't Paste Text"
+msgstr "Текстът не може да се постави"
+
+msgctxt "toast-message"
+msgid "Couldn't Open Folder"
+msgstr "Папката не може да се отвори"
+
+msgid "You are pasting a command that runs as an administrator"
+msgstr "Поставяте команда, която ще се изпълни с права на администратор"
+
+#. Translators: %s is the text being pasted.
+msgid ""
+"Make sure you know what the command does:\n"
+"%s"
+msgstr ""
+"Проверете какво точно прави командата:\n"
+"%s"
+
+msgid "_Cancel"
+msgstr "_Отказ"
+
+msgid "Close Window?"
+msgstr "Затваряне на прозореца?"
+
+msgid "A command is still running, closing this window will kill it and may lead to unexpected outcomes"
+msgid_plural "Some commands are still running, closing this window will kill them and may lead to unexpected outcomes"
+msgstr[0] "Все още има работеща команда. Ако затворите прозореца, ще я прекратите и може да загубите данните от нея"
+msgstr[1] "Все още има работещи команди. Ако затворите прозореца, ще ги прекратите и може да загубите данните от тях"
+
+msgid "Close Tab?"
+msgstr "Затваряне на подпрозореца?"
+
+msgid "A command is still running, closing this tab will kill it and may lead to unexpected outcomes"
+msgid_plural "Some commands are still running, closing this tab will kill them and may lead to unexpected outcomes"
+msgstr[0] "Все още има работеща команда. Ако затворите подпрозореца, ще я прекратите и може да загубите данните от нея"
+msgstr[1] "Все още има работещи команди. Ако затворите подпрозореца, ще ги прекратите и може да загубите данните от тях"
+
+msgid "Process list"
+msgstr "Списък с процесите"
+
+msgid "C_lose"
+msgstr "_Затваряне"
+
+msgid "No Font Set"
+msgstr "Не е зададен шрифт"
+
+#. Translators: %s is the text's size as a percentage, as in "120%".
+msgid "%s%%"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgid "Set the working directory"
+msgstr "Задаване на работната папка на терминала"
+
+msgid "DIRNAME"
+msgstr "ПАПКА"
+
+msgid "Set the initial window title"
+msgstr "Начално заглавие на терминала"
+
+msgid "TITLE"
+msgstr "ЗАГЛАВИЕ"
+
+msgid "Open a tab in the window last used"
+msgstr ""
+
+msgid "Execute the argument to this option inside the terminal"
+msgstr "Изпълняване на аргумента на тази опция в терминала"
+
+msgid "COMMAND"
+msgstr "КОМАНДА"
+
+msgid "Missing argument for --command"
+msgstr "Опцията „--command“ изисква аргумент"
+
+msgid "Cannot use both --command and positional parameters"
+msgstr "Позиционните аргументи и опцията „--command“ са несъвместими"
+
+msgctxt "shortcut window"
+msgid "Application"
+msgstr "Програма"
+
+msgctxt "shortcut window"
+msgid "New Window"
+msgstr "Нов прозорец"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Terminal"
+msgstr "Терминал"
+
+msgctxt "shortcut window"
+msgid "Find"
+msgstr "Търсене"
+
+msgctxt "shortcut window"
+msgid "Copy"
+msgstr "Копиране"
+
+msgctxt "shortcut window"
+msgid "Paste"
+msgstr "Поставяне"
+
+msgctxt "shortcut window"
+msgid "Enlarge Text"
+msgstr "Увеличаване"
+
+msgctxt "shortcut window"
+msgid "Shrink Text"
+msgstr "Намаляване"
+
+msgctxt "shortcut window"
+msgid "Reset Size"
+msgstr "Стандартен размер"
+
+msgctxt "shortcut window"
+msgid "Tabs"
+msgstr "Подпрозорци"
+
+msgctxt "shortcut window"
+msgid "New Tab"
+msgstr "Нов подпрозорец"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Затваряне на подпрозорец"
+
+msgctxt "shortcut window"
+msgid "Show All Tabs"
+msgstr "Показване на всички подпрозорци"
+
+msgctxt "shortcut window"
+msgid "Next Tab"
+msgstr "Следващ подпрозорец"
+
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr "Предишен подпрозорец"
+
+msgctxt "shortcut window"
+msgid "Move Tab Left"
+msgstr "Преместване на подпрозореца наляво"
+
+msgctxt "shortcut window"
+msgid "Move Tab Right"
+msgstr "Преместване на подпрозореца надясно"
+
+msgctxt "shortcut window"
+msgid "Switch to Tab 1–9"
+msgstr "Преход към подпрозорец 1-9"
+
+msgctxt "shortcut window"
+msgid "Switch to Tab 10"
+msgstr "Преход към подпрозорец 10"
+
+msgctxt "shortcut window"
+msgid "Window"
+msgstr "Нов прозорец"
+
+msgctxt "shortcut window"
+msgid "Fullscreen"
+msgstr "Цял екран"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "command;prompt;cmd;commandline;run;shell;terminal;kgx;kings cross;"
+msgstr "command;prompt;cmd;commandline;run;shell;terminal;kgx;kings cross;команда;ред;терминал;обвивка;шел;промпт;"
+
+msgid "New Window"
+msgstr "Нов прозорец"
+
+msgid "A simple user-friendly terminal emulator for the GNOME desktop."
+msgstr "Лесен за ползване емулатор на терминал за GNOME."
+
+msgid "Text size"
+msgstr ""
+
+msgid "The size of the terminal's text, as a factor of the font's, in steps of a tenth; every window and tab shares it."
+msgstr ""
+
+msgid "Custom font"
+msgstr ""
+
+msgid "A Pango font description, family and size, used where use-system-font is off."
+msgstr ""
+
+msgid "Use the system's monospace font"
+msgstr ""
+
+msgid "Whether the terminal uses the desktop's monospace font rather than custom-font."
+msgstr ""
+
+msgid "Unlimited scrollback"
+msgstr ""
+
+msgid "Whether the terminal keeps every line written, rather than scrollback-lines."
+msgstr ""
+
+msgid "Scrollback lines"
+msgstr ""
+
+msgid "How many lines the terminal keeps above its screen."
+msgstr ""
+
+msgid "Audible bell"
+msgstr ""
+
+msgid "Whether the terminal's bell plays the desktop's alert sound."
+msgstr ""
+
+msgid "Visual bell"
+msgstr ""
+
+msgid "Whether the terminal's bell flashes the header bar."
+msgstr ""
+
+msgid "Software flow control"
+msgstr ""
+
+msgid "Whether Ctrl+S and Ctrl+Q stop and resume a terminal's output (XON/XOFF), rather than reaching the programs in it."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the last window when it was closed, not maximised; -1 where none was closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the last window when it was closed, not maximised; -1 where none was closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the last window was maximised when it was closed."
+msgstr ""

@@ -280,6 +280,29 @@ reason -- which no helper's list may name: refused as a list is read, and
 refused again where a filter is installed, however its list was made. A call
 taken out of that set is a change to this paragraph.
 
+**The Console's host-spawn service starts no program either** (the
+rulebook's R22.34 and R22.35; roadmap M22.24, [the port's
+plan](docs/desktop/ports/console.md)). The Console is confined like every
+app of the atomos Desktop, and a shell started inside its confinement would
+be confined with it, so the person's shell is started outside, as a unit of
+the person's own service manager: `atomos-console-host` asks systemd over
+the bus to start a transient unit (`StartTransientUnit`), and systemd starts
+it as it starts every unit. Nothing on the machine is hoped for: the program
+is the person's shell as their session names it (`$SHELL` in their service
+manager's environment, `/bin/sh` where it names none), or the command the
+Console was asked to run, and the service starts neither itself. The clause
+is as narrow as the call: one file asks for it, the service's `shell.rs`,
+by the method's one constant there; the service asks only for a caller the
+person's service manager places in an instance of the Console's app unit,
+which the image installed -- not transient, its unit file and every drop-in
+under `/usr` (R22.35) -- and the Console hands its terminal only to the
+service the manager places in the service's own unit, installed alike. It
+is not a way for any other code to have the manager start a transient
+unit -- a program the image did not install as a unit -- and a second file,
+or a second caller of the service, is a change to this paragraph and to the
+check that holds it. Starting a unit the image installed is the manager's
+ordinary work, and no clause of this section's.
+
 Two things are unaffected. This governs our own code, not the software in the
 image: Unbound, chrony, systemd and the kernel are C and that is
 fine. And it governs build paths, not the test environment — a test may invoke
@@ -291,6 +314,8 @@ relatives anywhere outside test code, which is what makes "inside the binary" a
 rule rather than an aspiration: libc's `system` and `popen` among them;
 `posix_spawn` and `pidfd_spawn` too, but in the two files of `atomos-syscall`
 that make the call and the one launcher of `atomos-confinement` that asks it;
+the service manager's `StartTransientUnit`, but in the host-spawn service's
+`shell.rs`;
 and each under whatever name a `use` declaration brings it in by -- a group
 spanning lines, a glob of its module, a declaration in a function's body,
 the C library itself under another name, an `extern crate` included. Test code is a crate's
@@ -677,6 +702,9 @@ can test.
 | `atomos-clocks` | The Clocks of the atomos Desktop: GNOME Clocks ported to Rust on GTK 4 and libadwaita |
 | `atomos-sound-recorder-model` | The Sound Recorder's model, without a screen: GNOME Sound Recorder's clock, ages, names, profiles, waveforms and the states of recording and playback ported, its waveform cache read and written |
 | `atomos-sound-recorder` | The Sound Recorder of the atomos Desktop: GNOME Sound Recorder ported to Rust on GTK 4, libadwaita and GStreamer |
+| `atomos-console-model` | The Console's model, without a screen: GNOME Console's titles, working directories, links, process status, zoom, paste, search and command line ported, each read as the untrusted text it is, and the host service's interface named |
+| `atomos-console-host` | The Console's host service: the person's shell started outside the app's sandbox as a user service of their own, on a pseudo-terminal whose controlling side it passes to the Console over the session bus |
+| `atomos-console` | The Console of the atomos Desktop: GNOME Console ported to Rust on GTK 4, libadwaita and VTE |
 | `atomos-archive` | The archive formats atomos reads and writes itself: tar -- ustar, pax and GNU's, sparse files among them -- and ZIP with ZIP64, each read under one set of bounds against hostile input and written byte for byte the same from the same entries |
 | `atomos-archive-manager-model` | The Archive Manager's engine, without a screen: archives read, listed, extracted beneath their destination and written in the program's own process, every operation bounded and cancellable |
 | `atomos-archive-manager` | The Archive Manager of the atomos Desktop: GNOME's File Roller ported to Rust on GTK 4 and libadwaita |
