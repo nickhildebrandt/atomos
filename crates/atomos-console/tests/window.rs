@@ -1393,12 +1393,34 @@ fn show_in_files() {
             ),
         );
     }
+    // The terminal says each again, to the tab first, whose handlers were
+    // connected first: the test waits for both, else it would find nothing
+    // notified before the tab heard anything -- under load, the shell's
+    // text is shown before the terminal says what changed.
+    let heard: Vec<std::rc::Rc<std::cell::Cell<bool>>> = ["vte.cwd", "xterm.title"]
+        .into_iter()
+        .map(|property| {
+            let said = std::rc::Rc::new(std::cell::Cell::new(false));
+            tab.terminal().connect_termprop_changed(
+                Some(property),
+                glib::clone!(
+                    #[strong]
+                    said,
+                    move |_, _| said.set(true)
+                ),
+            );
+            said
+        })
+        .collect();
     let host = glib::host_name();
     typed(
         &tab,
         &format!("printf '\\033]7;file://{host}/usr\\007\\033]2;Shell\\007'; echo same\n"),
     );
     showing(&tab, "same");
+    until("the terminal says the place and the title again", || {
+        heard.iter().all(|said| said.get())
+    });
     settled();
     assert_eq!(
         (tab.title().as_str(), tab.subtitle().as_str()),
