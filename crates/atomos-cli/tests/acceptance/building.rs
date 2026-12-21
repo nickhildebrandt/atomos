@@ -29,15 +29,14 @@ const FLAGSHIP: &str = "../../examples/office";
 
 /// One of the programs that run on the target, built the way it ships: a
 /// release build, linked dynamically against Debian's libraries (decision
-/// 0039).
+/// 0039) -- in a measured run, built so for measuring
+/// ([`atomos_testkit::measured::programs`]).
 ///
 /// Built by the `effect` stage before the tests run, not from inside one: a
 /// `cargo build` nested in a `cargo test` waits on the outer run's lock on the
 /// target directory.
 pub(crate) fn shipped(program: &str) -> PathBuf {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../target/release")
-        .join(program);
+    let path = atomos_testkit::measured::programs().join(program);
     assert!(
         path.is_file(),
         "{} is not there. The effect stage builds it; running this test by hand needs\n  \
@@ -195,9 +194,11 @@ pub(crate) fn built_answering(
 /// the atomos Manual and the atomos Desktop as a release lays them beside
 /// `atomos` (M12.16, M12.1): the effect stage builds them into
 /// `target/release/manual` and `target/release/desktop`, beside the
-/// programs it builds there.
+/// programs it builds there -- and a measured run beside the programs it
+/// builds for measuring ([`atomos_testkit::measured::programs`]), the
+/// desktop's among them.
 pub(crate) fn built_with_its_desktop(at: &Path, configuration: &str) -> Vec<u8> {
-    let release = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/release");
+    let release = atomos_testkit::measured::programs();
     let manual = release.join("manual");
     assert!(
         manual.join("index.html").is_file(),

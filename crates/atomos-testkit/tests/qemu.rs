@@ -56,6 +56,11 @@
 // come from (§5d rule 33). The `effect` stage turns both on.
 #![cfg(all(feature = "qemu", feature = "network"))]
 
+// The guests' kernel modules, the disks' and a measured run's share's, a
+// seam of their own.
+#[path = "qemu/drivers.rs"]
+mod drivers;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
@@ -75,6 +80,8 @@ use atomos_testkit::qemu::{
     Firmware, Machine, beside, booted_from, described, esp, plain, workspace,
 };
 use atomos_testkit::timeout::Timeout;
+
+use drivers::{FOR_THE_DISKS, disk_drivers, measured, measured_line};
 
 /// What a machine here boots: Debian's kernel, the modules the guests load, a
 /// static `busybox`, systemd's EFI stub and systemd-boot, and `fsck.fat`, each out of the
@@ -113,7 +120,7 @@ const FSCK_FAT: (&str, &str) = ("dosfstools", "usr/sbin/fsck.fat");
 /// Debian's kernel mounts it with by default, for the guest that writes an
 /// ESP through a mount of its own; and efivarfs, through which that guest
 /// writes and reads the firmware's variables.
-const MODULES: [&str; 15] = [
+const MODULES: [&str; 25] = [
     "drivers/block/virtio_blk.ko.xz",
     "drivers/md/dm-bufio.ko.xz",
     "drivers/md/dm-mod.ko.xz",
@@ -129,20 +136,16 @@ const MODULES: [&str; 15] = [
     "fs/nls/nls_ascii.ko.xz",
     "fs/nls/nls_utf8.ko.xz",
     "fs/efivarfs/efivarfs.ko.xz",
-];
-
-/// Of [`MODULES`], those that find the slot and read it through dm-verity:
-/// what an image's initramfs carries for its disks (decision 0061) -- the
-/// kernel's hash for programs among them, which `atomos-init` tells the slot
-/// by its verity partition's top block with (decision 0067).
-const FOR_THE_DISKS: [&str; 7] = [
-    "drivers/block/virtio_blk.ko.xz",
-    "drivers/md/dm-bufio.ko.xz",
-    "drivers/md/dm-mod.ko.xz",
-    "drivers/md/dm-verity.ko.xz",
-    "lib/reed_solomon/reed_solomon.ko.xz",
-    "crypto/af_alg.ko.xz",
-    "crypto/algif_hash.ko.xz",
+    "crypto/crc32c_generic.ko.xz",
+    "drivers/nvdimm/libnvdimm.ko.xz",
+    "drivers/nvdimm/nd_virtio.ko.xz",
+    "drivers/nvdimm/virtio_pmem.ko.xz",
+    "drivers/nvdimm/nd_btt.ko.xz",
+    "drivers/nvdimm/nd_pmem.ko.xz",
+    "fs/jbd2/jbd2.ko.xz",
+    "fs/mbcache.ko.xz",
+    "lib/crc16.ko.xz",
+    "fs/ext4/ext4.ko.xz",
 ];
 
 /// The most a release file or an index is fetched at: the main suite's index
@@ -851,127 +854,6 @@ fn boot(at: &Path, disk: &Path) -> String {
     said
 }
 
-/// What an image's initramfs carries for its disks ([`FOR_THE_DISKS`]),
-/// each at its place below the kernel's module directory, with the
-/// `modules.dep` and `modules.alias` of just them -- as the build's
-/// `deliver` takes them out of what `depmod` wrote, read here as `depmod`
-/// reads them: out of each module's `.modinfo`, what it depends on and the
-/// devices it is for.
-fn disk_drivers(parts: &Parts) -> Vec<(String, Vec<u8>)> {
-    let named: BTreeMap<String, (String, ModuleInfo)> = FOR_THE_DISKS
-        .iter()
-        .map(|relative| {
-            let file = relative.rsplit('/').next().unwrap_or(relative);
-            let name = file.trim_end_matches(".ko.xz").replace('-', "_");
-            let info = module_info(&parts.module(relative));
-            (name, (format!("kernel/{relative}"), info))
-        })
-        .collect();
-    // Every module a module needs, its needs' needs among them, each after
-    // whatever needs it: the order `modules.dep` lists them in.
-    let needs = |name: &str| -> Vec<String> {
-        let mut order: Vec<String> = Vec::new();
-        let mut pending: Vec<String> = named[name].1.depends.clone();
-        while let Some(next) = pending.pop() {
-            let next = next.replace('-', "_");
-            order.retain(|there| *there != next);
-            pending.extend(named[&next].1.depends.iter().cloned());
-            order.push(next);
-        }
-        order
-    };
-    let mut dependencies = String::new();
-    let mut aliases = String::new();
-    let mut out = Vec::new();
-    for relative in FOR_THE_DISKS {
-        let file = relative.rsplit('/').next().unwrap_or(relative);
-        let name = file.trim_end_matches(".ko.xz").replace('-', "_");
-        let (path, info) = &named[&name];
-        dependencies.push_str(path);
-        dependencies.push(':');
-        for need in needs(&name) {
-            dependencies.push(' ');
-            dependencies.push_str(&named[&need].0);
-        }
-        dependencies.push('\n');
-        for alias in &info.aliases {
-            aliases.push_str("alias ");
-            aliases.push_str(alias);
-            aliases.push(' ');
-            aliases.push_str(&name);
-            aliases.push('\n');
-        }
-        out.push((path.clone(), parts.module(relative)));
-    }
-    out.push(("modules.dep".to_owned(), dependencies.into_bytes()));
-    out.push(("modules.alias".to_owned(), aliases.into_bytes()));
-    out
-}
-
-/// What a module's `.modinfo` says that `depmod` reads: the modules it
-/// depends on, and the devices it is for.
-struct ModuleInfo {
-    depends: Vec<String>,
-    aliases: Vec<String>,
-}
-
-/// The `.modinfo` of a module compressed as Debian ships it: xz, around a
-/// relocatable ELF whose section of that name holds `key=value` strings,
-/// each ended by a NUL.
-fn module_info(compressed: &[u8]) -> ModuleInfo {
-    let mut module = Vec::new();
-    std::io::Read::read_to_end(&mut liblzma::read::XzDecoder::new(compressed), &mut module)
-        .expect("a module xz unpacks");
-    let number = |at: usize, width: usize| -> usize {
-        let mut bytes = [0u8; 8];
-        bytes[..width].copy_from_slice(&module[at..at + width]);
-        usize::try_from(u64::from_le_bytes(bytes)).expect("a size")
-    };
-    assert_eq!(&module[..5], b"\x7fELF\x02", "a module is a 64-bit ELF");
-    let (table, entry, count, strings_at) = (
-        number(0x28, 8),
-        number(0x3a, 2),
-        number(0x3c, 2),
-        number(0x3e, 2),
-    );
-    let section = |index: usize| {
-        let header = table + index * entry;
-        let (offset, length) = (number(header + 0x18, 8), number(header + 0x20, 8));
-        (number(header, 4), &module[offset..offset + length])
-    };
-    let (_, strings) = section(strings_at);
-    let named = |at: usize| {
-        let rest = &strings[at..];
-        &rest[..rest
-            .iter()
-            .position(|byte| *byte == 0)
-            .unwrap_or(rest.len())]
-    };
-    let modinfo = (0..count)
-        .map(section)
-        .find(|(name, _)| named(*name) == b".modinfo")
-        .expect("a module has a .modinfo")
-        .1;
-    let mut info = ModuleInfo {
-        depends: Vec::new(),
-        aliases: Vec::new(),
-    };
-    for entry in modinfo.split(|byte| *byte == 0) {
-        let entry = String::from_utf8_lossy(entry);
-        if let Some(depends) = entry.strip_prefix("depends=") {
-            info.depends.extend(
-                depends
-                    .split(',')
-                    .filter(|one| !one.is_empty())
-                    .map(str::to_owned),
-            );
-        } else if let Some(alias) = entry.strip_prefix("alias=") {
-            info.aliases.push(alias.to_owned());
-        }
-    }
-    info
-}
-
 /// What the guest reported, keyed by the word after `PROBE`.
 fn reported(said: &str) -> std::collections::BTreeMap<&str, &str> {
     said.lines()
@@ -1049,21 +931,25 @@ $B grep ' /dev devtmpfs ' /proc/mounts | $B grep -q 'nosuid' && echo "PROBE dev_
 echo "PROBE upper $($B df -k / | $B tail -n 1 | $B awk '{print $2}') $($B awk '/^MemTotal:/ {print $2}' /proc/meminfo)"
 echo "PROBE cmdline $($B cat /proc/cmdline)"
 echo PROBE done
+# A second for the serial port to send what is still queued: the kernel's
+# own last lines, written straight to the port as it powers off, broke the
+# command line's long line in two -- a measured run's, longer by its
+# parameter (2026-12-21).
+$B sleep 1
 $B poweroff -f
 "#;
 
 /// Where a program of ours is, built the way it ships: a release build,
 /// linked dynamically against Debian's C library (decision 0039) -- the
-/// binary `binary`, of the package `package`.
+/// binary `binary`, of the package `package`; in a measured run, built so
+/// for measuring ([`atomos_testkit::measured::programs`]).
 ///
 /// Built by the `effect` stage before the tests run, not from inside one. A
 /// `cargo build` nested inside a `cargo test` waits on the outer run's lock on
 /// the target directory, which turned this into a test that passed most of the
 /// time — and a test that fails sometimes is worse than none (§7).
 fn built(binary: &str, package: &str) -> PathBuf {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../target/release")
-        .join(binary);
+    let path = atomos_testkit::measured::programs().join(binary);
     assert!(
         path.exists(),
         "{} is not there. The effect stage builds it; running this test by hand needs\n  \
@@ -1215,7 +1101,7 @@ fn the_shipped_init_s_system_named(
         .unwrap();
     }
     let (system, written) = held(&root_named(&parts.busybox, hostname));
-    let line = the_image_s_line(&written);
+    let line = measured(parts, &mut fs, &the_image_s_line(&written));
     add_the_line(&mut fs, &line);
     let image = uki_of(parts, &fs, b"ID=atomos\n", line.as_bytes());
     (image, system, written)
@@ -1469,7 +1355,7 @@ fn the_shipped_init_s_disk(parts: &Parts, at: &Path) -> (PathBuf, String) {
     let (image, system, written) = the_shipped_init_s_system(parts);
     (
         slot_disk(parts, at, &image, (&system, &written)),
-        the_image_s_line(&written),
+        measured_line(&the_image_s_line(&written)),
     )
 }
 
@@ -1595,7 +1481,8 @@ fn build_initless_image(parts: &Parts, at: &Path, cmdline: &str) {
     add_the_init(&mut fs);
     fs.add("bin/busybox", 0o755, Entry::File(parts.busybox.clone()))
         .unwrap();
-    add_the_line(&mut fs, cmdline);
+    let cmdline = measured(parts, &mut fs, cmdline);
+    add_the_line(&mut fs, &cmdline);
     let image = uki_of(parts, &fs, b"ID=atomos\n", cmdline.as_bytes());
     std::fs::write(at.join("esp/EFI/BOOT/BOOTX64.EFI"), image).expect("a writable ESP");
 }
@@ -1845,7 +1732,9 @@ fn medium_guest_image(parts: &Parts) -> Vec<u8> {
     );
     let builds = finished_builds(parts, &two_machines(), &[("laptop", PROBE), ("desk", DESK)]);
     with_finished_builds(&mut fs, builds, &["laptop", "desk"]);
-    uki_of(parts, &fs, b"ID=atomos\n", b"console=ttyS0 panic=1")
+    // Measured in a measured run: the guest runs `atomos`.
+    let line = measured(parts, &mut fs, "console=ttyS0 panic=1");
+    uki_of(parts, &fs, b"ID=atomos\n", line.as_bytes())
 }
 
 /// That the medium on the disk `medium`, of `sector` sectors, is laid out
@@ -2425,7 +2314,9 @@ fn beside_guest_image(parts: &Parts) -> Vec<u8> {
     fs.add("their-entry", 0o644, Entry::File(theirs)).unwrap();
     fs.add("atomos-tail", 0o644, Entry::File(atomos_s_tail()))
         .unwrap();
-    uki_of(parts, &fs, b"ID=atomos\n", b"console=ttyS0 panic=1")
+    // Measured in a measured run: the guest runs `atomos`.
+    let line = measured(parts, &mut fs, "console=ttyS0 panic=1");
+    uki_of(parts, &fs, b"ID=atomos\n", line.as_bytes())
 }
 
 /// The guest that installed beside another system, which said `probe`

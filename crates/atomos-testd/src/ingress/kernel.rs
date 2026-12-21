@@ -13,7 +13,8 @@
 //! call acts on the kernel or the service manager of the booted machine
 //! and needs root, `CAP_BPF` among it, which the daemon has there; so no
 //! test outside a machine reaches it, and the file is on
-//! `ci/coverage-exceptions.tsv`. It decides nothing: the verdicts and their
+//! `ci/coverage-machines.tsv`, measured in the gateway's machine of an
+//! acceptance test (M0.101). It decides nothing: the verdicts and their
 //! judging are `ingress`', the stopped runs' -- what they are told, how
 //! a stop is waited for and where it fell, every deadline, what they say
 //! and come to -- `stopped`'s, this file only the calls of its `Child`,

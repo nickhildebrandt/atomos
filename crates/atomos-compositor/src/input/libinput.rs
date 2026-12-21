@@ -21,9 +21,10 @@
 //! is readable, and after each call that queues events of libinput's own.
 //!
 //! What only a machine with input devices runs -- the context, the devices'
-//! setting, the reading of their events -- is excepted from coverage, as
-//! the KMS screen is (`ci/coverage-exceptions.tsv`); what it computes is in
-//! the pure functions below, tested here.
+//! setting, the reading of their events -- is measured in the desktop
+//! machine of the release tier, as the KMS screen is
+//! (`ci/coverage-machines.tsv`, roadmap M0.101); what it computes is in the
+//! pure functions below, tested here.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};

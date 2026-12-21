@@ -1,0 +1,289 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A measured run of the acceptance tests (roadmap M0.101): stage 3's
+//! coverage boots the machines the tests boot with the programs a release
+//! ships built for measuring, and gives every machine a share of its own
+//! that its programs keep their counters on ([`atomos_qemu::machine::Measurement`]),
+//! which the stage reads afterwards and measures with the host's records.
+//!
+//! The stage says so in [`VARIABLE`], naming a directory it made: the
+//! programs under `programs/` ([`programs`]), and a share for each machine
+//! under `shares/`, made here as a machine starts ([`share`]). A run that
+//! does not name one is no measured run, and takes the programs where the
+//! effect stage builds them.
+
+use std::path::{Path, PathBuf};
+
+use atomos_qemu::machine::{self, Measurement};
+
+use crate::run::Run;
+use crate::timeout::Timeout;
+
+/// What tells the tests that their run is measured, and where.
+pub const VARIABLE: &str = "ATOMOS_MEASUREMENT";
+
+/// Where the programs are under the measurement's directory.
+const PROGRAMS: &str = "programs";
+
+/// Where each machine's share is under it.
+const SHARES: &str = "shares";
+
+/// How large a share is, in mebibytes: as many records as a machine's
+/// programs write in a test, the largest program's some tens of mebibytes,
+/// with room. Sparse on the host, which holds only what is written.
+const SHARE_SIZE: u64 = 256;
+
+/// Where e2fsprogs makes the share's file system.
+const MAKE_EXT4: &str = "/usr/sbin/mkfs.ext4";
+
+/// The directory of the run's measurement, where it is measured.
+#[must_use]
+pub fn measurement() -> Option<PathBuf> {
+    measurement_named(std::env::var_os(VARIABLE))
+}
+
+/// [`measurement`] as [`VARIABLE`] says it, `named`: a directory, where it
+/// names one, and none where it is unset or empty.
+fn measurement_named(named: Option<std::ffi::OsString>) -> Option<PathBuf> {
+    named
+        .filter(|directory| !directory.is_empty())
+        .map(PathBuf::from)
+}
+
+/// Where the programs a release ships are, built the way this run takes
+/// them: for measuring in a measured run, and where the effect stage builds
+/// them, as a release ships them, in any other.
+#[must_use]
+pub fn programs() -> PathBuf {
+    programs_under(measurement().as_deref())
+}
+
+/// [`programs`] of the measurement at `measured`, or of none.
+fn programs_under(measured: Option<&Path>) -> PathBuf {
+    measured.map_or_else(
+        || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/release"),
+        |directory| directory.join(PROGRAMS),
+    )
+}
+
+/// A share of its own for a machine of a measured run, made as the
+/// measurement's [`atomos_qemu::machine::Measurement`] says it: an ext4 file
+/// system without a journal -- so that what the machine writes is where a
+/// reader of the file looks, never in a journal it did not replay -- in a
+/// sparse file of `SHARE_SIZE` mebibytes, under a name no other machine of
+/// the run has. None in a run that is not measured.
+///
+/// # Panics
+///
+/// Where the share cannot be made: the measurement's directory is not
+/// writable, or e2fsprogs, which the effect stage checks for, is missing.
+#[must_use]
+pub fn share() -> Option<Measurement> {
+    measurement().map(|directory| made_in(&directory.join(SHARES)))
+}
+
+/// `described` as a machine of this run starts: given a share of its own
+/// ([`share`]) in a measured run where it is described without one, and as
+/// described in any other.
+#[must_use]
+pub fn shared(described: &machine::Machine) -> machine::Machine {
+    given(described, share)
+}
+
+/// `described`, given the share `share` makes where it is described without
+/// one.
+fn given(
+    described: &machine::Machine,
+    share: impl FnOnce() -> Option<Measurement>,
+) -> machine::Machine {
+    machine::Machine {
+        measurement: described.measurement.clone().or_else(share),
+        ..described.clone()
+    }
+}
+
+/// A share made in `shares`, as [`share`] makes one.
+fn made_in(shares: &Path) -> Measurement {
+    made_by(MAKE_EXT4, shares)
+}
+
+/// A share made in `shares` by the mkfs.ext4 at `maker`.
+fn made_by(maker: &str, shares: &Path) -> Measurement {
+    std::fs::create_dir_all(shares).unwrap_or_else(|error| {
+        panic!(
+            "{}, where the measured machines' shares are made: {}",
+            shares.display(),
+            atomos_journal::said(&error)
+        )
+    });
+    let file = named_anew(shares);
+    // Within a minute (Timeout::Start): mkfs.ext4 writes a few metadata
+    // blocks of a sparse file.
+    let made = Run::new(maker)
+        .args(["-q", "-F", "-b", "4096", "-m", "0", "-O", "^has_journal"])
+        .args([file.as_os_str()])
+        .args([format!("{SHARE_SIZE}M")])
+        .timeout(Timeout::Start)
+        .output()
+        .unwrap_or_else(|error| {
+            panic!(
+                "{maker} did not make a measured machine's share; the coverage stage checks \
+                 for e2fsprogs: {}",
+                atomos_journal::said(&error)
+            )
+        });
+    assert!(
+        made.status.success(),
+        "{maker} made no share at {}: {}",
+        file.display(),
+        String::from_utf8_lossy(&made.stderr)
+    );
+    Measurement {
+        file,
+        size: std::num::NonZeroU64::new(SHARE_SIZE).unwrap_or(std::num::NonZeroU64::MIN),
+    }
+}
+
+/// A file in `shares` of a name no other has, made empty: this process's
+/// number and the next count free, so that a test run after another of the
+/// same number never takes its share.
+fn named_anew(shares: &Path) -> PathBuf {
+    let process = std::process::id();
+    let mut count = 0_u32;
+    loop {
+        let file = shares.join(format!("{process}-{count}.ext4"));
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&file)
+        {
+            Ok(_) => return file,
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => count += 1,
+            Err(error) => panic!(
+                "{}, a measured machine's share, cannot be made: {}",
+                file.display(),
+                atomos_journal::said(&error)
+            ),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::{given, made_by, made_in, measurement_named, named_anew, programs_under};
+
+    #[test]
+    fn a_run_is_measured_where_the_variable_names_a_directory_and_only_there() {
+        assert_eq!(
+            measurement_named(Some("/srv/measured".into())),
+            Some(Path::new("/srv/measured").to_path_buf())
+        );
+        assert_eq!(measurement_named(Some("".into())), None);
+        assert_eq!(measurement_named(None), None);
+    }
+
+    #[test]
+    fn a_measured_run_takes_its_programs_from_the_measurement_and_any_other_from_the_release() {
+        assert_eq!(
+            programs_under(Some(Path::new("/srv/measured"))),
+            Path::new("/srv/measured/programs")
+        );
+        assert!(programs_under(None).ends_with("../../target/release"));
+    }
+
+    #[test]
+    fn a_machine_described_without_a_share_is_given_one_and_one_described_with_keeps_its_own() {
+        let at = Path::new("/run/m");
+        let share = |file: &str| atomos_qemu::machine::Measurement {
+            file: at.join(file),
+            size: std::num::NonZeroU64::MIN,
+        };
+        let without = crate::qemu::described(at);
+        assert_eq!(
+            given(&without, || Some(share("given.ext4"))).measurement,
+            Some(share("given.ext4"))
+        );
+        assert_eq!(given(&without, || None), without);
+        let with = atomos_qemu::machine::Machine {
+            measurement: Some(share("own.ext4")),
+            ..without
+        };
+        assert_eq!(given(&with, || Some(share("given.ext4"))), with);
+        // Outside a measured run, which this test is: as described, and the
+        // programs where the effect stage builds them.
+        assert_eq!(super::shared(&with), with);
+        assert!(super::programs().ends_with("../../target/release"));
+        assert!(super::share().is_none());
+    }
+
+    #[test]
+    fn each_share_has_a_name_of_its_own_and_is_an_ext4_file_system_without_a_journal() {
+        let at = tempfile::tempdir().expect("a directory");
+        let shares = at.path().join("shares");
+        let first = made_in(&shares);
+        let second = made_in(&shares);
+        assert_ne!(first.file, second.file);
+        assert_eq!(first.size.get(), super::SHARE_SIZE);
+        assert_eq!(
+            std::fs::metadata(&first.file).expect("the share").len(),
+            super::SHARE_SIZE << 20
+        );
+        // ext4's superblock at 1 KiB: its magic, and no journal among its
+        // compatible features (`has_journal`, 0x4).
+        let mut superblock = [0_u8; 1024];
+        let mut opened = std::fs::File::open(&first.file).expect("the share is readable");
+        std::io::Seek::seek(&mut opened, std::io::SeekFrom::Start(1024)).expect("sought");
+        std::io::Read::read_exact(&mut opened, &mut superblock).expect("its superblock");
+        assert_eq!(&superblock[0x38..0x3a], &[0x53, 0xef]);
+        let compatible = u32::from_le_bytes([
+            superblock[0x5c],
+            superblock[0x5d],
+            superblock[0x5e],
+            superblock[0x5f],
+        ]);
+        assert_eq!(compatible & 0x4, 0, "a journal");
+        // A name already taken is passed over, never written over.
+        std::fs::write(
+            shares.join(format!("{}-2.ext4", std::process::id())),
+            b"kept",
+        )
+        .expect("written");
+        let third = named_anew(&shares);
+        assert!(third.ends_with(format!("{}-3.ext4", std::process::id())));
+        assert_eq!(
+            std::fs::read(shares.join(format!("{}-2.ext4", std::process::id()))).expect("read"),
+            b"kept"
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "where the measured machines' shares are made: ")]
+    fn shares_under_a_file_are_refused_by_where_they_were_to_be_made() {
+        let at = tempfile::tempdir().expect("a directory");
+        std::fs::write(at.path().join("file"), b"").expect("written");
+        let _ = made_in(&at.path().join("file/shares"));
+    }
+
+    #[test]
+    #[should_panic(expected = "/nonexistent/mkfs.ext4 did not make a measured machine's share")]
+    fn a_mkfs_that_does_not_start_is_said_by_its_path() {
+        let at = tempfile::tempdir().expect("a directory");
+        let _ = made_by("/nonexistent/mkfs.ext4", at.path());
+    }
+
+    #[test]
+    #[should_panic(expected = "/bin/false made no share at ")]
+    fn a_mkfs_that_fails_is_said_by_its_path_and_the_share() {
+        let at = tempfile::tempdir().expect("a directory");
+        let _ = made_by("/bin/false", at.path());
+    }
+
+    #[test]
+    #[should_panic(expected = "a measured machine's share, cannot be made: ")]
+    fn a_share_in_no_directory_is_refused_at_once_rather_than_counted_on() {
+        let at = tempfile::tempdir().expect("a directory");
+        let _ = named_anew(&at.path().join("missing"));
+    }
+}

@@ -11,9 +11,9 @@
 //! What is not here yet: atomic commits, planes, several monitors, hot
 //! plug, and the secondary-GPU copy
 //! (`docs/desktop/ports/compositor.md`). The module only runs on a machine
-//! with a display, which no build machine has: coverage excepts it
-//! (`ci/coverage-exceptions.tsv`), and its mode arithmetic is
-//! [`crate::timing`]'s, tested there.
+//! with a display, which no build machine has: the release tier measures it
+//! in the desktop machine's (`ci/coverage-machines.tsv`, roadmap M0.101),
+//! and its mode arithmetic is [`crate::timing`]'s, tested there.
 
 use std::fs::File;
 use std::io;

@@ -126,8 +126,11 @@ specifications. No code is taken from Smithay.
   - The GBM-only functions of `raw.rs`: `terminate`,
     `create_window_surface`, `destroy_surface` and `swap_and_lock`.
 
-  Both are rows of `ci/coverage-exceptions.tsv`. The GBM path is held by
-  ignored tests, run by hand on a render node and under memcheck.
+  Both are rows of `ci/coverage-machines.tsv` since roadmap M0.101: the
+  release tier measures them in the desktop machine of M12.1 (bochs-drm,
+  Mesa's software rasteriser), which reaches all but the teardown and the
+  refusals. Those are held by ignored tests, run by hand on a render node
+  and under memcheck.
 - **Build hosts** need `libegl-dev`, `libgles-dev`, `libgbm-dev`,
   `libegl-mesa0`, `libgl1-mesa-dri` and `valgrind` (`ci/host-setup.sh`);
   `libdrm-dev` no more, which nothing links; atomos-syscall makes the KMS

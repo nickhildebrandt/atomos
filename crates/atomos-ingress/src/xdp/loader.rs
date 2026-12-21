@@ -18,7 +18,8 @@
 //! Every call here acts on the kernel of the machine it runs on, and the
 //! build machine's kernel loads no program for an unprivileged user; so no
 //! test outside a machine reaches it, and the file is on
-//! `ci/coverage-exceptions.tsv`. It decides nothing: what is written where
+//! `ci/coverage-machines.tsv`, measured in the gateway's machine of an
+//! acceptance test (M0.101). It decides nothing: what is written where
 //! is `program`'s and `clients`', each covered whole with a stand-in; the
 //! acceptance tests hold its effect -- the tag of what the kernel runs, the
 //! frames it drops -- on a booted machine.
