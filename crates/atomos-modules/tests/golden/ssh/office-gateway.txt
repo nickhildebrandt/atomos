@@ -157,13 +157,13 @@ Description=Open this machine's SSH host key, which its TPM keeps
 DefaultDependencies=no
 After=tpm2.target systemd-tpm2-setup-early.service systemd-tpm2-setup.service systemd-pcrmachine.service systemd-pcrfs-root.service
 Before=sysinit.target sshd-keygen.service
-ConditionPathExists=/efi/EFI/atomos/ssh/host.tpm
+ConditionPathExists=/run/atomos-init/ssh-host-key.tpm
 
 [Service]
 Type=oneshot
 StandardError=journal+console
 RemainAfterExit=yes
-ExecStart=/usr/bin/systemd-creds decrypt --name=ssh_host_ed25519_key --tpm2-signature=/run/systemd/tpm2-pcr-signature.json /efi/EFI/atomos/ssh/host.tpm /etc/ssh/ssh_host_ed25519_key.opened
+ExecStart=/usr/bin/systemd-creds decrypt --name=ssh_host_ed25519_key --tpm2-signature=/run/systemd/tpm2-pcr-signature.json /run/atomos-init/ssh-host-key.tpm /etc/ssh/ssh_host_ed25519_key.opened
 ExecStartPost=/usr/bin/mv -T /etc/ssh/ssh_host_ed25519_key.opened /etc/ssh/ssh_host_ed25519_key
 ExecStopPost=/usr/bin/rm -f /etc/ssh/ssh_host_ed25519_key.opened
 Restart=no

@@ -348,6 +348,10 @@ name = "read_cmdline"
 path = "targets/read_cmdline.rs"
 
 [[bin]]
+name = "check_sealed_key"
+path = "targets/check_sealed_key.rs"
+
+[[bin]]
 name = "check_boot_entry"
 path = "targets/check_boot_entry.rs"
 

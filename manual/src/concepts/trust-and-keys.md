@@ -115,7 +115,12 @@ accept a changed key, so every atomos machine keeps one host key for its life:
    on where that measurement fails.
 3. **Opened at every start.** Before the system starts its services, while
    the policy still opens it, the machine opens the key. A start that finds
-   one makes none.
+   one makes none. The EFI System Partition is not signed, so anyone who
+   held the disk could have put a copy there sealed some weaker way, which
+   systemd would open all the same. Before anything opens the copy, the
+   machine's first program checks that it is sealed exactly as atomos seals
+   it: to the TPM, by the image's policy key, to those PCRs. It refuses any
+   other copy, says why on the console, and makes a new key.
 4. **Held by an agent, never by the server.** The key goes to an `ssh-agent`
    of its own, and `sshd` asks it to sign; a flaw that reads the server's
    memory finds no key there.

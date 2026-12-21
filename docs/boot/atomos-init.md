@@ -379,6 +379,49 @@ that it is never nought, in `host.rs`'s unit and property tests; and an
 (`crates/atomos-init/tests/hostid.rs`), has `hostid` read the file in a mount
 namespace of its own.
 
+### The SSH host key sealed on the ESP
+
+A machine whose vault keeps no host key keeps it sealed to its TPM on the
+ESP, as `EFI/atomos/ssh/host.tpm` ([`ssh`](../modules/ssh.md#the-host-keys-lifecycle),
+[decision 0065](../decisions/0065-the-signed-pcr-policy.md)). The ESP is not
+signed, and `systemd-creds decrypt` opens a credential however its own header
+says it is sealed -- a host secret's or systemd's null key's as readily as
+the TPM's -- so a credential planted there would make the machine answer with
+a key its planter knows. Once the ESP is mounted at `/efi` and the image's
+PCR public key handed to systemd, `atomos-init` reads the credential's headers,
+which are not encrypted (`atomos_init::sealed_key`), and copies it to
+`/run/atomos-init/ssh-host-key.tpm`, `0400`, only where it is sealed exactly
+as the ssh module's unit seals it:
+
+- systemd's `tpm2-with-public-key`;
+- PCR 7+12 by their SHA-256 values;
+- the signed policy for PCR 11;
+- the image's public key, byte for byte.
+
+The opening unit opens that copy and nothing else. Anything else is refused
+as a warning. The reason is left, `0444`, in
+`/run/atomos-init/ssh-host-key-refused`, which the claim `ssh:host_key_sealed`
+says, and the machine makes a new key. An ESP with no sealed key -- a first
+boot, a machine without SSH -- is said nothing of on the console, and left
+in `/run/atomos-init/ssh-host-key-none`: the claim takes a key made at this
+boot for the machine's first only where that says so. A copy, a reason or
+that word that cannot be written is said as a warning, and nothing half
+written is left: nothing is opened then either, and the claim fails. Never a
+reason to stop.
+
+```
+atomos-init: the SSH host key sealed on the ESP is sealed as atomos seals it, and handed on to be opened
+atomos-init: the SSH host key sealed on the ESP is refused, as it is sealed with a host secret alone, not to the TPM: this boot makes a new one and seals it in its place
+```
+
+The base64 is read here, not by OpenSSL (Q-205): PID 1 links no
+cryptography library, and base64 is no cryptography. Tested by unit and
+property tests against credentials systemd 257.13 sealed every way it seals
+one (`crates/atomos-init/tests/sealed_key.rs`), by the fuzz target
+`check_sealed_key`, and on a booted machine that has a credential sealed
+with systemd's null key, and one sealed with a host secret, planted on its
+ESP (`crates/atomos-cli/tests/qemu/sealed.rs`).
+
 ## The two parameters
 
 Read from the image's own command line ([above](#the-images-own-command-line));

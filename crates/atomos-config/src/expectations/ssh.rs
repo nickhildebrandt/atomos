@@ -85,6 +85,22 @@ pub const SSH_HOST_KEY_DIRECTORY: &str = "/efi/EFI/atomos/ssh";
 /// the claim that asks for it.
 pub const SSH_HOST_KEY_SEALED: &str = "/efi/EFI/atomos/ssh/host.tpm";
 
+/// Where PID 1 hands [`SSH_HOST_KEY_SEALED`] on to be opened: a copy of
+/// what it read, there only where the key is sealed exactly as atomos seals
+/// it -- the ESP is not signed, and `systemd-creds` opens a credential
+/// however it says it is sealed (`atomos_init::sealed_key`). The one file
+/// the unit that opens the key opens.
+pub const SSH_HOST_KEY_HANDED: &str = "/run/atomos-init/ssh-host-key.tpm";
+
+/// Where PID 1 leaves why it refused [`SSH_HOST_KEY_SEALED`], one line,
+/// for the claim to say.
+pub const SSH_HOST_KEY_REFUSED: &str = "/run/atomos-init/ssh-host-key-refused";
+
+/// Where PID 1 leaves that the ESP kept no sealed host key as the machine
+/// booted: a first boot, the one boot whose key made at this boot the claim
+/// takes for the machine's.
+pub const SSH_HOST_KEY_NONE: &str = "/run/atomos-init/ssh-host-key-none";
+
 /// The unit that opens the sealed host key before `sysinit.target`, where
 /// the signed PCR policy still opens what is sealed to it.
 pub const SSH_HOST_KEY_OPEN: &str = "atomos-ssh-host-key-open";
@@ -457,12 +473,15 @@ fn moment_closed() -> String {
 
 /// Whether the host key this boot answers with is the one the TPM keeps: its
 /// sealed copy on the ESP, and this boot's key opened from it before
-/// `sysinit.target` -- or, on the first boot, where nothing was sealed yet
-/// and the opening unit's condition was unmet, made and sealed at this boot.
-/// A sealed key that did not open is a machine answering with another key
-/// than the one it had, which is what this claim is for: said, with how the
-/// opening unit ended, until a boot opens the key sealed in its place. Each
-/// reason said.
+/// `sysinit.target` -- or, on the first boot, where PID 1 found nothing
+/// sealed on the ESP and said so, made and sealed at this boot. A boot PID
+/// 1 said nothing of the key at -- none handed on, none refused, none
+/// missing -- is no first boot: its new key is said too.
+/// A sealed key that did not open, or that PID 1 refused as not sealed as
+/// atomos seals it, is a machine answering with another key than the one it
+/// had, which is what this claim is for: said, with how the opening unit
+/// ended or why the key was refused, until a boot opens the key sealed in
+/// its place. Each reason said.
 fn sealed_to_the_tpm() -> String {
     let open = format!("{SSH_HOST_KEY_OPEN}.service");
     let seal = format!("{SSH_HOST_KEY_SEAL}.service");
@@ -470,10 +489,16 @@ fn sealed_to_the_tpm() -> String {
         "said=; mountpoint -q /efi || said=\" no ESP is mounted at /efi;\"; \
          test -s {SSH_HOST_KEY_SEALED} || said=\"$said no host key is sealed at \
          {SSH_HOST_KEY_SEALED};\"; \
-         if systemctl is-active -q {open}; then :; \
+         if test -e {SSH_HOST_KEY_REFUSED}; then \
+         said=\"$said the key sealed before was refused before it was opened, as $(cat \
+         {SSH_HOST_KEY_REFUSED}), so this boot answers with another;\"; \
+         elif systemctl is-active -q {open}; then :; \
          elif test \"$(systemctl show -P ConditionResult {open})\" = yes; then \
          said=\"$said the key sealed before did not open ($(systemctl show -P Result \
          {open})), so this boot answers with another;\"; \
+         elif test ! -e {SSH_HOST_KEY_NONE}; then \
+         said=\"$said atomos-init neither handed the sealed key on, nor refused it, nor found \
+         none (its console line says why), so this boot answers with another;\"; \
          elif ! systemctl is-active -q {seal}; then \
          said=\"$said the first key this machine made was not sealed ($(systemctl show -P \
          Result {seal}));\"; fi; \

@@ -111,8 +111,8 @@ use acceptance::router::{
     UPLINK_CARD, cables_pulled_and_reset, router_and_client_built,
 };
 use acceptance::slots::{
-    Laying, Started, Update, fell_back_after_three_tries, pushed_started_and_marked_good,
-    until_said, updated, with_its_system_spoiled,
+    Laying, Started, Update, fell_back_after_three_tries, on_the_esp,
+    pushed_started_and_marked_good, until_said, updated, with_its_system_spoiled,
 };
 use acceptance::threats::{kept_through_a_reboot, refused_and_let_through};
 use acceptance::variants::{VARIANTS_AT_ONCE, booted, to_boot};

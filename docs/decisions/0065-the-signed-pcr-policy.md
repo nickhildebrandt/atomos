@@ -173,7 +173,19 @@ installs: `src/boot/stub.c`, `src/boot/pe.c`, `src/boot/measure.c`,
   read as noughts first; opening, `systemd-creds decrypt` or the service
   manager's `LoadCredentialEncrypted=` in a unit before `sysinit.target`,
   with the signature found where `atomos-init` put it. Which secret is
-  sealed when is M8.4's.
+  sealed when is M8.4's. *(Amended 2026-12-21: neither checks how what it
+  opens was sealed. systemd 257.13's `systemd-creds decrypt`, told
+  `--with-key=tpm2-with-public-key` and another public key, opened a
+  credential sealed with a host secret, and it opens one sealed with its
+  null key everywhere but where a TPM is present and Secure Boot on. A secret kept where anyone may
+  write -- the ESP -- is opened only after its unencrypted headers are held
+  to this sealing: the key type, PCR 7+12 by SHA-256 value, the policy for
+  PCR 11, the image's public key byte for byte. Anything else is refused
+  and said. The SSH host key's is checked by `atomos-init`, which hands on
+  a copy to be opened (`atomos_init::sealed_key`); every later sealed
+  secret takes the same check (M8.4). A secret sealed exactly so by someone
+  who can seal to the machine's TPM is not caught by any header: a seal
+  keeps a secret, it does not prove who sealed it.)*
 
 ## The gap accepted: no rollback binding (Q-383)
 

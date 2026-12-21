@@ -612,6 +612,7 @@ fn a_sealed_key_is_on_the_esp_and_this_boot_s_key_is_the_tpm_s() {
             if there { "yes" } else { "no" }
         );
         let mountpoint = format!("exit {}", u8::from(!mounted));
+        found_none(at, !there);
         decided_by_the_esp(
             &check_of(&claims, "ssh:host_key_sealed"),
             &directory,
@@ -657,6 +658,80 @@ fn a_sealed_key_is_on_the_esp_and_this_boot_s_key_is_the_tpm_s() {
              is sealed at {}/ssh/host.tpm;",
             at.join("esp").display()
         )
+    );
+}
+
+#[test]
+fn a_sealed_key_pid_1_refused_is_said_as_another_key_with_why() {
+    // PID 1 hands the sealed key on only where it is sealed as atomos seals
+    // it (atomos_init::sealed_key), and leaves why it refused one where it
+    // did, and that it found none where it found none: the key was there,
+    // nothing opened it, and a key made at this boot was sealed -- which a
+    // first boot also looks like, but for those lines. The identity
+    // changed, and the claim says why.
+    assert_eq!(
+        atomos_config::expectations::SSH_HOST_KEY_HANDED,
+        "/run/atomos-init/ssh-host-key.tpm"
+    );
+    assert_eq!(
+        atomos_config::expectations::SSH_HOST_KEY_REFUSED,
+        "/run/atomos-init/ssh-host-key-refused"
+    );
+    assert_eq!(
+        atomos_config::expectations::SSH_HOST_KEY_NONE,
+        "/run/atomos-init/ssh-host-key-none"
+    );
+    let claims = derive(&letting_ada_in(""));
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-ssh-refused-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let at = temporary.path();
+    let directory = at.join("esp");
+    std::fs::create_dir_all(directory.join("ssh")).expect("made");
+    std::fs::write(directory.join("ssh/host.tpm"), b"a planted key").expect("written");
+    // The opening unit's condition unmet, as nothing was handed on; the key
+    // made at this boot sealed.
+    let systemctl = "case \"$1 $2 $3\" in\n\
+                     'is-active -q atomos-ssh-host-key-open.service') exit 3;;\n\
+                     'is-active -q atomos-ssh-host-key-seal.service') exit 0;;\n\
+                     'show -P ConditionResult') echo no;;\n\
+                     esac";
+    let decided = || {
+        decided_by_the_esp(
+            &check_of(&claims, "ssh:host_key_sealed"),
+            &directory,
+            at,
+            &[("systemctl", systemctl), ("mountpoint", "exit 0")],
+        )
+    };
+    // Where PID 1 found nothing on the ESP and said so, a first boot.
+    found_none(at, true);
+    assert_eq!(decided(), (true, String::new()));
+    // Where it said nothing of the key -- none handed on, none refused,
+    // none missing -- a new key all the same, and the claim says so.
+    found_none(at, false);
+    let (holds, said) = decided();
+    assert!(!holds);
+    assert_eq!(
+        said.trim(),
+        "the host key is not the one the TPM keeps: atomos-init neither handed the sealed key \
+         on, nor refused it, nor found none (its console line says why), so this boot answers \
+         with another;"
+    );
+    let run = at.join("run");
+    std::fs::write(
+        run.join("ssh-host-key-refused"),
+        "it is sealed with systemd's null key, which anyone may seal with\n",
+    )
+    .expect("written");
+    let (holds, said) = decided();
+    assert!(!holds);
+    assert_eq!(
+        said.trim(),
+        "the host key is not the one the TPM keeps: the key sealed before was refused before it \
+         was opened, as it is sealed with systemd's null key, which anyone may seal with, so this \
+         boot answers with another;"
     );
 }
 
@@ -854,9 +929,23 @@ fn decided_by_the_record(
     )
 }
 
+/// PID 1's word under `at` that the ESP kept no sealed host key as the
+/// machine booted -- a first boot -- left where `found`, and taken away
+/// where not.
+fn found_none(at: &std::path::Path, found: bool) {
+    let run = at.join("run");
+    std::fs::create_dir_all(&run).expect("made");
+    let none = run.join("ssh-host-key-none");
+    if found {
+        std::fs::write(&none, "the ESP keeps no sealed SSH host key\n").expect("written");
+    } else if none.exists() {
+        std::fs::remove_file(&none).expect("removed");
+    }
+}
+
 /// What the claim of a sealed host key decides, and says, with its ESP's
 /// directory at `directory` and each of `tools` a stand-in under `at`
-/// running its shell body.
+/// running its shell body -- PID 1's files under `at/run`.
 fn decided_by_the_esp(
     check: &Check,
     directory: &std::path::Path,
@@ -871,7 +960,9 @@ fn decided_by_the_esp(
     for (tool, body) in tools {
         atomos_testkit::executable::write(bin.join(tool), format!("#!/bin/sh\n{body}\n"), 0o755);
     }
-    let script = argv[2].replace("/efi/EFI/atomos", &directory.display().to_string());
+    let script = argv[2]
+        .replace("/efi/EFI/atomos", &directory.display().to_string())
+        .replace("/run/atomos-init", &at.join("run").display().to_string());
     let ran = std::process::Command::new(&argv[0])
         .arg(&argv[1])
         .arg(script)

@@ -1464,7 +1464,7 @@ fn counted(disk: &Path, version: &str, named: &[(&str, &str)], beside: Beside) {
 /// Each of `steps` -- an mtools program and its arguments -- done inside
 /// `disk`'s ESP, where the partition table says it lies; the qcow2 disk
 /// read out raw for them with `qemu-img` and written back.
-fn on_the_esp(disk: &Path, steps: &[(&str, Vec<String>)]) {
+pub(crate) fn on_the_esp(disk: &Path, steps: &[(&str, Vec<String>)]) {
     use std::io::Read as _;
     let raw = disk.with_extension("raw");
     let converted = |from: &Path, (format, to): (&str, &Path)| {

@@ -835,7 +835,8 @@ fn a_machine_whose_vault_keeps_no_key_seals_it_to_its_tpm() {
     // Opened before sysinit.target, the moment the image's signed PCR policy
     // opens what is sealed to it, and before Debian's unit asks for a key:
     // under a name of its own, then the key's -- and the half-written one
-    // taken away however the unit ended.
+    // taken away however the unit ended. What it opens is PID 1's copy
+    // (the_key_opened_is_the_copy_pid_1_held_to_how_atomos_seals_it).
     let open = text(&image, OPEN);
     for line in [
         "\nDescription=Open this machine's SSH host key, which its TPM keeps\n",
@@ -845,11 +846,11 @@ fn a_machine_whose_vault_keeps_no_key_seals_it_to_its_tpm() {
         "\nAfter=tpm2.target systemd-tpm2-setup-early.service systemd-tpm2-setup.service \
          systemd-pcrmachine.service systemd-pcrfs-root.service\n",
         "\nBefore=sysinit.target sshd-keygen.service\n",
-        "\nConditionPathExists=/efi/EFI/atomos/ssh/host.tpm\n",
+        "\nConditionPathExists=/run/atomos-init/ssh-host-key.tpm\n",
         "\nType=oneshot\n",
         "\nRemainAfterExit=yes\n",
         "\nExecStart=/usr/bin/systemd-creds decrypt --name=ssh_host_ed25519_key \
-         --tpm2-signature=/run/systemd/tpm2-pcr-signature.json /efi/EFI/atomos/ssh/host.tpm \
+         --tpm2-signature=/run/systemd/tpm2-pcr-signature.json /run/atomos-init/ssh-host-key.tpm \
          /etc/ssh/ssh_host_ed25519_key.opened\n",
         "\nExecStartPost=/usr/bin/mv -T /etc/ssh/ssh_host_ed25519_key.opened \
          /etc/ssh/ssh_host_ed25519_key\n",
@@ -884,6 +885,48 @@ fn a_machine_whose_vault_keeps_no_key_seals_it_to_its_tpm() {
             assert!(unit.contains(line), "{line:?}: {unit}");
         }
     }
+}
+
+#[test]
+fn the_key_opened_is_the_copy_pid_1_held_to_how_atomos_seals_it() {
+    // The ESP is not signed, and `systemd-creds` opens a credential however
+    // it says it is sealed: PID 1 reads the ESP's key where the unit that
+    // seals it writes it, and hands a copy on where the unit that opens it
+    // looks -- only where it is sealed as atomos seals it -- and why it
+    // refused one where the claim reads it (atomos_init::sealed_key).
+    assert_eq!(
+        format!(
+            "{}/{}",
+            atomos_init::esp::RUNNING_AT,
+            atomos_init::sealed_key::SEALED
+        ),
+        atomos_config::expectations::SSH_HOST_KEY_SEALED
+    );
+    assert_eq!(
+        format!("/{}", atomos_init::sealed_key::HANDED),
+        atomos_config::expectations::SSH_HOST_KEY_HANDED
+    );
+    assert_eq!(
+        format!("/{}", atomos_init::sealed_key::REFUSED),
+        atomos_config::expectations::SSH_HOST_KEY_REFUSED
+    );
+    assert_eq!(
+        format!("/{}", atomos_init::sealed_key::NONE),
+        atomos_config::expectations::SSH_HOST_KEY_NONE
+    );
+    // The PCRs PID 1 holds it to, those the unit seals it to.
+    let image = common::build_on(PROJECT, GRANTED, &OpensshPackaging::default());
+    let seal = text(&image, SEAL);
+    let bound = atomos_init::sealed_key::Pcrs(atomos_init::sealed_key::BOUND);
+    let policed = atomos_init::sealed_key::Pcrs(atomos_init::sealed_key::POLICED);
+    assert!(
+        seal.contains(&format!(
+            " --with-key=tpm2-with-public-key \
+             --tpm2-public-key=/run/systemd/tpm2-pcr-public-key.pem \
+             --tpm2-public-key-pcrs={policed} --tpm2-pcrs={bound} "
+        )),
+        "{seal}"
+    );
 }
 
 #[test]

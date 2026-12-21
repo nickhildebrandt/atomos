@@ -121,8 +121,8 @@ use std::fmt::Write as _;
 
 use atomos_config::expectations::{
     SSH_AUTHORISED_KEYS, SSH_CIPHERS, SSH_DIAGNOSTICS_PROGRAM, SSH_HOST_KEY, SSH_HOST_KEY_AGENT,
-    SSH_HOST_KEY_AGENT_SOCKET, SSH_HOST_KEY_DIRECTORY, SSH_HOST_KEY_OPEN, SSH_HOST_KEY_SEAL,
-    SSH_HOST_KEY_SEALED, SSH_KEX, SSH_MACS, authorised_keys,
+    SSH_HOST_KEY_AGENT_SOCKET, SSH_HOST_KEY_DIRECTORY, SSH_HOST_KEY_HANDED, SSH_HOST_KEY_OPEN,
+    SSH_HOST_KEY_SEAL, SSH_HOST_KEY_SEALED, SSH_KEX, SSH_MACS, authorised_keys,
 };
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
@@ -852,14 +852,19 @@ fn keep_the_key(image: &mut Rootfs) -> Result<(), Error> {
 /// Two units of atomos's own, each as root ([`Root::HostKey`]) with the TPM
 /// alone of the devices, no socket and no capability:
 ///
-/// - **One opens it**, at every boot that finds it sealed: before
+/// - **One opens it**, at every boot PID 1 handed it on at: before
 ///   `sysinit.target`, the one moment the image's signed PCR policy opens
 ///   what is sealed to it (decision 0065), `systemd-creds` opens it into
 ///   `/etc/ssh`, under a name of its own first and then under the key's, so
-///   that Debian's unit finds a key and makes none. One that does not open
-///   -- another TPM, another Secure Boot state, a command line from outside
-///   the image -- fails, said on the console, and the machine makes a new
-///   key, which the other unit seals in its place.
+///   that Debian's unit finds a key and makes none. It opens PID 1's copy,
+///   [`SSH_HOST_KEY_HANDED`], never the ESP's file: the ESP is not signed,
+///   `systemd-creds` opens a credential however the credential says it is
+///   sealed, and PID 1 hands on only one sealed exactly as the other unit
+///   seals it (`atomos_init::sealed_key`) -- one it refused, said on the
+///   console, is never opened, and the machine makes a new key. One that
+///   does not open -- another TPM, another Secure Boot state, a command
+///   line from outside the image -- fails, said on the console, and the
+///   machine makes a new key, which the other unit seals in its place.
 /// - **The other seals one made at this boot**: once Debian's unit has made
 ///   it, which leaves the public half beside it and an opened key does not,
 ///   `systemd-creds` seals it to the image's policy key for PCR 11 and to
@@ -899,8 +904,10 @@ fn seal_the_key(image: &mut Rootfs, step: &Step) -> Result<(), Error> {
     systemd::hold_the_pcr_barrier(image, step)
 }
 
-/// The unit that opens the sealed host key, named to `systemd-creds` as
-/// `name`, before `sysinit.target` ([`seal_the_key`]).
+/// The unit that opens the sealed host key PID 1 handed on, named to
+/// `systemd-creds` as `name`, before `sysinit.target` ([`seal_the_key`]).
+/// Nothing for it to open where PID 1 handed none on: a first boot, or a
+/// key it refused.
 fn opening(name: &str) -> Service {
     let mut open = Service::new(
         SSH_HOST_KEY_OPEN,
@@ -911,7 +918,7 @@ fn opening(name: &str) -> Service {
         "decrypt",
         name,
         &format!("--tpm2-signature={POLICY_SIGNATURE}"),
-        SSH_HOST_KEY_SEALED,
+        SSH_HOST_KEY_HANDED,
         OPENED,
     ])
     .wanted_by("sysinit.target");
@@ -938,7 +945,7 @@ fn opening(name: &str) -> Service {
     open.before = vec!["sysinit.target".to_owned(), KEYGEN.to_owned()];
     open.conditions = vec![(
         "ConditionPathExists".to_owned(),
-        Checked::Literal(SSH_HOST_KEY_SEALED.to_owned()),
+        Checked::Literal(SSH_HOST_KEY_HANDED.to_owned()),
     )];
     open
 }

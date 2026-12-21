@@ -375,6 +375,12 @@ fn run() -> Result<(), Failure> {
     machine_id::name(Path::new(MERGED));
     // And its host ID, before a pool is imported (decision 0054).
     machine_id::hostid(Path::new(MERGED));
+    // And the SSH host key its TPM keeps, on the ESP just mounted: handed on
+    // to be opened only where it is sealed as atomos seals it, to the policy
+    // just handed (decision 0065).
+    if run.is_ok() {
+        handed_the_sealed_key();
+    }
     // And the most ZFS's cache holds, before anything loads ZFS (decision
     // 0054).
     arc_most(Path::new(MERGED));
@@ -644,6 +650,41 @@ fn handed_the_policy() {
             &format!(
                 "atomos-init: the image's signed PCR policy is not handed to systemd, so nothing \
                  sealed to it opens: {why}\n"
+            ),
+        ),
+    }
+}
+
+/// The SSH host key sealed on the ESP mounted for the machine, held to the
+/// image's signed PCR policy handed before it ([`atomos_init::sealed_key`]):
+/// handed on to be opened where it is sealed as atomos seals it, and
+/// refused, said, where it is not -- the machine then makes a new key, and
+/// seals it in its place. Never a reason to stop the boot.
+fn handed_the_sealed_key() {
+    use atomos_init::sealed_key::{self, Handed};
+    let root = Path::new(MERGED);
+    let esp = root.join(atomos_init::esp::RUNNING_AT.trim_start_matches('/'));
+    match sealed_key::hand(&esp, root) {
+        Ok(Handed::Nothing) => {}
+        Ok(Handed::Handed) => say(
+            Priority::Info,
+            "atomos-init: the SSH host key sealed on the ESP is sealed as atomos seals it, and \
+             handed on to be opened\n",
+        ),
+        Ok(Handed::Refused(refusal)) => say(
+            Priority::Warning,
+            &format!(
+                "atomos-init: the SSH host key sealed on the ESP is refused, as {}: this boot \
+                 makes a new one and seals it in its place\n",
+                atomos_error::said(&refusal)
+            ),
+        ),
+        Err(why) => say(
+            Priority::Warning,
+            &format!(
+                "atomos-init: the SSH host key sealed on the ESP is not handed on, so this boot \
+                 makes a new one: {}\n",
+                atomos_error::said(&why)
             ),
         ),
     }
