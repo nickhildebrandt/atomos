@@ -229,6 +229,12 @@ entries! {
     /// database, a resolver, a clock, DHCP, administration (Q-336).
     REACHED_FROM_THE_INTERNET = "reached-from-the-internet", Security, true, false,
         "The internet reaches something that has no business there";
+    /// A router pair whose members check each other over the networks they
+    /// provide alone, with no link of their own between them (decision
+    /// 0151): VRRP 3 authenticates nothing, and anybody on those networks
+    /// can forge a member's advertisements.
+    PAIR_WITHOUT_A_DEDICATED_LINK = "pair-without-a-dedicated-link", Security, true, true,
+        "A router pair's members check each other where anybody can forge what they say";
     /// `mirrored: false`: a pool's checksum errors found and not
     /// repaired (§12, round 15's rule 3.1).
     POOL_WITHOUT_INTEGRITY = "pool-without-integrity", Security, true, true,

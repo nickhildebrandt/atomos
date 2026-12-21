@@ -144,6 +144,7 @@ reason at every build, as every acknowledged warning is. They are marked
 | [`updates-by-stick-alone`](updates-by-stick-alone.md) | security | Versions reach the machine by an installer stick alone | yes, required |
 | [`external-administrator`](external-administrator.md) | security | An administrator is none of the organisation's staff | yes, required |
 | [`reached-from-the-internet`](reached-from-the-internet.md) | security | The internet reaches something that has no business there | yes |
+| [`pair-without-a-dedicated-link`](pair-without-a-dedicated-link.md) | security | A router pair's members check each other where anybody can forge what they say | yes, required |
 | [`dns-without-dnssec`](dns-without-dnssec.md) | security | Names are passed on without their signatures checked | yes, required |
 | [`dns-in-the-clear`](dns-in-the-clear.md) | security | The resolvers upstream are asked in the clear | yes, required |
 | [`threat-feed-left-out`](threat-feed-left-out.md) | security | A free threat feed is left out of the project's threats | yes, required |

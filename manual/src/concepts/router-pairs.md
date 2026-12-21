@@ -49,15 +49,16 @@ takes between three and four seconds.
 
 {{#diagram a-router-pair}}
 
-In atomos, VRRP is an engine of its own network subsystem, which is planned
-and not built yet. Until it is, and until the DHCP failover below follows
-which member holds the address, atomos does not build a pair: `atomos
-validate` and `atomos build` refuse each member at `machines.instances` and
-name the two roadmap rows, M21.11 for the engine and M5.5 for the DHCP
-failover that follows it. The second is needed because two members that
-start without reaching each other both hand out addresses (below). atomos reads and
-checks the pair all the same, and `atomos validate gw` checks both members
-of the pair `gw`. A router you build now is `instances: one`.
+In atomos, VRRP is part of its own network subsystem: the protocol's state
+machine is built, the engines that run it on a machine's links are not yet.
+Until they are, and until the DHCP failover below follows which member holds
+the address, atomos does not build a pair: `atomos validate` and `atomos
+build` refuse each member at `machines.instances` and name the two roadmap
+rows, M21.11 for the engine and M5.5 for the DHCP failover that follows it.
+The second is needed because two members that start without reaching each
+other both hand out addresses (below). atomos reads and checks the pair all
+the same, and `atomos validate gw` checks both members of the pair `gw`. A
+router you build now is `instances: one`.
 
 What a pair asks of the engine:
 
@@ -65,7 +66,19 @@ What a pair asks of the engine:
   multicast group that every host on the network hears, and VRRP 3 has no
   authentication, so any host could send a forged advertisement and take
   the address. A pair's members accept VRRP from each other and from
-  nobody else.
+  nobody else -- but a host on the network can send from a member's
+  address as well.
+- **A link of their own.** What tells the members apart from a forger is a
+  cable between the two, port to port, that no other host is on. While it
+  has carrier, a member believes only what it hears there: a backup takes
+  over once its partner falls silent on it, whatever the networks carry, and
+  the active member steps down for what it hears there alone. Without it,
+  the networks decide, and a member steps down only for a higher priority it
+  has heard for three advertisement intervals -- a forger who keeps sending
+  can still stop a takeover or move the address. A pair without a link of
+  its own is therefore a finding that stops the build until the pair's file
+  acknowledges it with a reason, `pair-without-a-dedicated-link`; a project
+  declares the link with roadmap M5.5, and until then every pair raises it.
 - **All networks together.** A member holds all of the pair's virtual
   addresses or none. A client is never sent to one member on one network
   and answered by the other on another.

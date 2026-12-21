@@ -844,6 +844,12 @@ check_dependency_direction() {
         # the model's interface, org.atomos.NetworkManager, over atomos's
         # own Varlink (decision 0136).
         "atomos-network-manager: atomos-network-plan atomos-journal atomos-version atomos-syscall atomos-varlink"
+        # VRRP 3 (decision 0151): its advertisement read and written, and a
+        # member's virtual routers as a state machine that decides and does
+        # nothing; it depends on nothing of this project, so that the
+        # engine that hears a link and the reconciler that holds the
+        # decision inherit nothing through it.
+        "atomos-vrrp:"
         # Varlink, synchronous (decision 0136): its messages, a connection
         # that passes descriptors beside them, a client and the service
         # interface. A leaf but for the kernel's interface, which every
@@ -6915,6 +6921,19 @@ oracle_groups() {
         # The Network Manager's interface description and socket, as
         # systemd's own Varlink client reads them.
         "atomos-network-manager:varlinkctl:systemd_s_varlinkctl_"
+        # VRRP's advertisement and the gratuitous ARP as Wireshark's
+        # dissector reads them, the checksum over the pseudo-header held by
+        # it (decision 0151).
+        "atomos-vrrp:tshark:wireshark_reads_"
+        # A pair's two members, and a stranger, in network namespaces of the
+        # test's own on a bridge and a link of the members' own: the
+        # stranger's advertisements, a lost way and a leaving member (the
+        # breakers of roadmap M21.11) -- the last with tshark reading the
+        # advertisements' virtual MAC address off the bridge, and the
+        # bridge's forwarding table learning it.
+        "atomos-vrrp:unshare ip:a_stranger_s_advertisements_on_the_shared_link_move_neither_member"
+        "atomos-vrrp:unshare ip:a_lost_way_splits_no_brain"
+        "atomos-vrrp:unshare ip tshark /usr/sbin/bridge:a_leaving_member_hands_over"
         # The archive's signature, checked here and by the two verifiers that
         # check it elsewhere: sqv, which apt runs, and gpgv (Q-083).
         "atomos-engine:sqv gpgv:every_verdict_is_the_one_sqv_and_gpgv_give"
@@ -7463,6 +7482,13 @@ CORE_PATHS=(
     # A reader of what comes from outside (M0.17): the frames of a PPPoE
     # server on the wire.
     "crates/atomos-pppoe/src/frame.rs"
+    # Readers of what comes from outside (M0.17): what anyone on a link
+    # sends a member of a router pair -- VRRP's advertisement and the IPv4
+    # packet around it -- and the router that decides from it whether the
+    # member holds the pair's addresses (decision 0151).
+    "crates/atomos-vrrp/src/advertisement.rs"
+    "crates/atomos-vrrp/src/packet.rs"
+    "crates/atomos-vrrp/src/router.rs"
     # A reader of what comes from outside (M0.17): the DNS messages a
     # dynamic-DNS provider's server answers with.
     "crates/atomos-dyndns/src/wire.rs"

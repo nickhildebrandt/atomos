@@ -1,4 +1,4 @@
-# The sixty-two crates of CONTRIBUTING.md §5, each added deliberately and
+# The sixty-three crates of CONTRIBUTING.md §5, each added deliberately and
 # with its reason written down. Cutting a grown monolith into crates afterwards
 # does not work: by the time you try, everything depends on everything.
 
@@ -67,6 +67,7 @@ members = [
     "crates/atomos-network-manager",
     "crates/atomos-varlink",
     "crates/atomos-syscall",
+    "crates/atomos-vrrp",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built by the fuzz stage.

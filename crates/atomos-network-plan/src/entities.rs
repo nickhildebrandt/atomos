@@ -305,9 +305,14 @@ pub struct VrrpGroup {
     pub link: InterfaceName,
     /// Its virtual router's id, 1 to 255.
     pub id: u8,
-    /// This member's priority, 1 to 254: the highest is the master.
+    /// This member's priority, 2 to 254: the highest eligible member is
+    /// active, and 1 is what an ineligible one advertises (decision 0151).
     pub priority: u8,
-    /// The addresses its master holds.
+    /// The advertisement intervals this member is eligible for before it
+    /// preempts its partner, one for all its groups, as its priority is:
+    /// ten where the settings say nothing (decision 0151).
+    pub preemption_delay: u16,
+    /// The addresses its active member holds.
     pub addresses: Vec<Prefix>,
 }
 

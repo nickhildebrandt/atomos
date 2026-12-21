@@ -51,6 +51,7 @@ pub fn derive(config: &Config) -> Vec<Warning> {
             .map_or_default(crate::schema::brake::raised),
     );
     out.extend(single_administrator(config));
+    out.extend(pair_without_a_dedicated_link(config));
     // The project's machines trust its own root, and it is not made.
     if let Some(trust) = config.trust.as_ref().filter(|trust| trust.root.is_none()) {
         out.push(Warning::new(
@@ -535,6 +536,30 @@ fn single_administrator(config: &Config) -> Option<Warning> {
             ),
         )
         .at("administrators", administration.at),
+    )
+}
+
+/// A router pair whose members check each other over the networks they
+/// provide alone (decision 0151), said once for the pair at its entry:
+/// nothing in a project declares a link of the members' own yet (roadmap
+/// M5.5), so every pair is one.
+fn pair_without_a_dedicated_link(config: &Config) -> Option<Warning> {
+    let pair = config.pair.as_ref()?;
+    Some(
+        Warning::new(
+            &warnings::PAIR_WITHOUT_A_DEDICATED_LINK,
+            format!(
+                "the router pair {:?} has no link of its own between its members -- a project \
+                 declares none until roadmap M5.5 -- so they check each other over the networks \
+                 they provide alone, and VRRP version 3 authenticates nothing: anybody on one of \
+                 those networks can forge a member's advertisements. Kept up, forged \
+                 advertisements stop the backup from taking over when the active member dies, \
+                 and the networks' clients lose their router, resolver and clock; held for \
+                 three advertisement intervals, they move the virtual addresses to the backup",
+                pair.name
+            ),
+        )
+        .at("machines.instances", pair.entered),
     )
 }
 

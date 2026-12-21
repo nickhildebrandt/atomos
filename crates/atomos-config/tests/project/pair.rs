@@ -346,6 +346,57 @@ fn a_pair_named_by_a_test_or_at_a_link_s_end_is_refused() {
 }
 
 #[test]
+fn a_pair_without_a_link_of_its_own_is_a_finding_that_stops_the_build_until_acknowledged() {
+    let machines = paired(PAIR).expect("the pair assembles");
+    for member in &machines[..2] {
+        let raised: Vec<_> = atomos_config::caveats::derive(member)
+            .into_iter()
+            .filter(|warning| warning.id() == "pair-without-a-dedicated-link")
+            .collect();
+        assert_eq!(raised.len(), 1, "one for the pair: {raised:?}");
+        let finding = &raised[0];
+        assert!(finding.weakens());
+        assert!(
+            finding.text.contains("\"gw\"")
+                && finding.text.contains("authenticates nothing")
+                && finding.text.contains("stop the backup from taking over")
+                && finding.text.contains("move the virtual addresses"),
+            "{}",
+            finding.text
+        );
+        assert_eq!(
+            finding.at.as_ref().map(|(field, _)| field.as_str()),
+            Some("machines.instances")
+        );
+        let refused = atomos_journal::said(
+            &atomos_config::warnings::weakening("gw.atomos.yaml", member)
+                .expect_err("not acknowledged"),
+        );
+        assert!(
+            refused.contains("pair-without-a-dedicated-link"),
+            "{refused}"
+        );
+    }
+    // Acknowledged in the pair's file, with a reason, it lets the build on.
+    let acknowledged = paired(
+        &(PAIR.to_owned()
+            + "acknowledge:\n  - warning: pair-without-a-dedicated-link\n    because: the \
+               members stand in one locked rack, and the networks they provide reach only \
+               its staff\n"),
+    )
+    .expect("the pair assembles");
+    for member in &acknowledged[..2] {
+        assert!(atomos_config::warnings::weakening("gw.atomos.yaml", member).is_ok());
+    }
+    // A single machine raises none.
+    assert!(
+        atomos_config::caveats::derive(&machines[2])
+            .iter()
+            .all(|warning| warning.id() != "pair-without-a-dedicated-link")
+    );
+}
+
+#[test]
 fn a_member_waits_for_what_holds_the_pair_s_addresses() {
     let machines = paired(PAIR).expect("the pair assembles");
     for member in &machines[..2] {

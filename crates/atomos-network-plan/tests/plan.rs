@@ -211,6 +211,7 @@ fn gateway() -> Plan {
             link: name("lan"),
             id: 10,
             priority: 200,
+            preemption_delay: 10,
             addresses: vec!["192.168.10.254/24".parse().expect("a prefix")],
         }],
     }
@@ -631,10 +632,19 @@ fn a_vrrp_group_out_of_its_protocol_s_numbers_is_refused() {
         "the network plan declares the VRRP group 10 on lan twice"
     );
     assert_eq!(
+        refused(|plan| {
+            let mut elsewhere = plan.vrrp[0].clone();
+            elsewhere.link = name("lab");
+            plan.vrrp.push(elsewhere);
+        }),
+        "the VRRP group 10 on lan: a virtual router's id is once among a member's groups, which \
+         the link of the pair's own carries together (decision 0151)"
+    );
+    assert_eq!(
         refused(|plan| plan.vrrp[0].id = 0),
         "the VRRP group 0 on lan: a virtual router's id is 1 to 255"
     );
-    for priority in [0, 255] {
+    for priority in [0, 1, 255] {
         assert!(
             refused(|plan| plan.vrrp[0].priority = priority).contains("RFC 9568, section 5.2.4"),
             "{priority}"
@@ -643,6 +653,55 @@ fn a_vrrp_group_out_of_its_protocol_s_numbers_is_refused() {
     assert_eq!(
         refused(|plan| plan.vrrp[0].addresses.clear()),
         "the VRRP group 10 on lan: a group holds one address at least"
+    );
+    assert_eq!(
+        refused(|plan| {
+            let mut second = plan.vrrp[0].clone();
+            second.id = 11;
+            second.priority = plan.vrrp[0].priority - 1;
+            plan.vrrp.push(second);
+        }),
+        "the VRRP group 11 on lan: a member's groups move together and share its one priority \
+         (decision 0151)"
+    );
+    assert_eq!(
+        refused(|plan| {
+            let mut second = plan.vrrp[0].clone();
+            second.id = 11;
+            second.preemption_delay = 0;
+            second.addresses = vec!["192.168.10.253/24".parse().expect("a prefix")];
+            plan.vrrp.push(second);
+        }),
+        "the VRRP group 11 on lan: a member's groups move together and share its one preemption \
+         delay (decision 0151)"
+    );
+}
+
+#[test]
+fn a_virtual_address_is_held_once_and_is_none_of_the_machine_s_own() {
+    assert_eq!(
+        refused(|plan| plan.vrrp[0]
+            .addresses
+            .push("192.168.10.1/24".parse().expect("a prefix"))),
+        "the virtual address 192.168.10.1/24 of the VRRP group 10 on lan: a virtual address is \
+         none of the machine's own on its link: the active member would hold it twice, and the \
+         backup one its partner holds"
+    );
+    assert_eq!(
+        refused(|plan| plan.vrrp[0]
+            .addresses
+            .push("192.168.10.254/32".parse().expect("a prefix"))),
+        "the virtual address 192.168.10.254/32 of the VRRP group 10 on lan: a virtual address \
+         belongs to one virtual router, once"
+    );
+    assert_eq!(
+        refused(|plan| {
+            let mut second = plan.vrrp[0].clone();
+            second.id = 11;
+            plan.vrrp.push(second);
+        }),
+        "the virtual address 192.168.10.254/24 of the VRRP group 11 on lan: a virtual address \
+         belongs to one virtual router, once"
     );
 }
 
@@ -671,7 +730,8 @@ proptest! {
     fn whatever_a_plan_s_numbers_it_reads_back_as_written(
         metric in any::<u32>(),
         table in 1u32..,
-        priority in 1u8..=254,
+        priority in 2u8..=254,
+        preemption_delay in any::<u16>(),
         id in 1u8..,
         vlan in 1u16..=4094,
         suppress in 0u8..=128,
@@ -681,6 +741,7 @@ proptest! {
             way_out.place = Some(Place { metric, table });
         }
         plan.vrrp[0].priority = priority;
+        plan.vrrp[0].preemption_delay = preemption_delay;
         plan.vrrp[0].id = id;
         plan.links[3].kind = LinkKind::Vlan {
             parent: name("lan"),

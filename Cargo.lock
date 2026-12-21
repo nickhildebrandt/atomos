@@ -1001,6 +1001,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-vrrp"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-journal",
+ "atomos-testkit",
+ "hex",
+ "proptest",
+ "socket2",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-wayland"
 version = "0.1.0"
 dependencies = [
