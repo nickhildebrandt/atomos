@@ -54,6 +54,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-bus"
+version = "0.1.0"
+dependencies = [
+ "atomos-dbus",
+ "atomos-journal",
+ "atomos-syscall",
+ "bitflags",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-cache"
 version = "0.1.0"
 dependencies = [
@@ -239,6 +250,7 @@ dependencies = [
  "atomos-archive",
  "atomos-archive-manager-model",
  "atomos-brake",
+ "atomos-bus",
  "atomos-cache",
  "atomos-calculator-model",
  "atomos-clocks-model",

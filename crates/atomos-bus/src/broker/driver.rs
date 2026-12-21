@@ -1,0 +1,703 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The bus's own object, `/org/freedesktop/DBus` of the connection
+//! `org.freedesktop.DBus`: its interface of the same name ("Message Bus
+//! Messages" of the D-Bus Specification 0.43), `Monitoring`, `Properties`,
+//! `Introspectable` and `Peer`.
+//!
+//! Each method holds its arguments to its signature, and refuses what is
+//! not its with the spec's error: `InvalidArgs` for arguments of another
+//! shape or a name of no grammar, `NameHasNoOwner` for a connection that is
+//! not there, `UnknownMethod` and `UnknownInterface` for what the bus does
+//! not have -- the very error `xdg-desktop-portal` falls back on, where any
+//! other breaks its look-up of an app -- and `AccessDenied` for what the
+//! asker may not do. The answers follow `dbus-daemon` 1.16 and
+//! `dbus-broker` 37 where they agree, and say where they do not:
+//!
+//! - `GetConnectionCredentials` says `ProcessFD` -- a descriptor of the
+//!   process itself, which polkit 124 and later check a caller by instead
+//!   of a number another process may take after it -- to a connection that
+//!   takes descriptors.
+//! - `AddMatch` refuses `eavesdrop='true'`: watching messages to others is
+//!   `BecomeMonitor`'s, and that is whoever the bus lets monitor it
+//!   ([`super::Monitoring`]).
+//! - `StartServiceByName` and `UpdateActivationEnvironment` wait for the
+//!   bus's activation through systemd (M22.39): a name nobody owns is
+//!   `ServiceUnknown`, as a name no service file names is.
+//! - `ReloadConfig` answers, there being no configuration yet to reload:
+//!   the broker's policy comes with its launcher (M22.37).
+
+use std::os::fd::OwnedFd;
+
+use atomos_dbus::matching::MatchRule;
+use atomos_dbus::message::{Kind, Message};
+use atomos_dbus::names::BusName;
+use atomos_dbus::signature::Type;
+use atomos_dbus::value::{Array, Value};
+
+use super::peer::{Peer, State};
+use super::{BUS_NAME, Broker, Monitoring, PeerId};
+use crate::names::Flags;
+
+/// What the bus says of itself when introspected.
+const INTROSPECTION: &str = include_str!("../../data/org.freedesktop.DBus.xml");
+
+/// The bus's interface every peer has.
+const PEER: &str = "org.freedesktop.DBus.Peer";
+
+/// The bus's interface that says what it is.
+const INTROSPECTABLE: &str = "org.freedesktop.DBus.Introspectable";
+
+/// The bus's interface of its properties.
+const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
+
+/// The bus's interface a connection monitors it by.
+const MONITORING: &str = "org.freedesktop.DBus.Monitoring";
+
+/// The interfaces the bus has besides its own, which its `Interfaces`
+/// property lists.
+const INTERFACES: [&str; 1] = [MONITORING];
+
+/// What the bus does that a client may ask of it, which its `Features`
+/// property lists: it writes every header anew, without a field the spec
+/// does not name, and with the sender it knows.
+const FEATURES: [&str; 1] = ["HeaderFiltering"];
+
+/// `StartServiceByName`'s answer for a name that has an owner already.
+const ALREADY_RUNNING: u32 = 2;
+
+/// A method's refusal: the error's name, and what it says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Refusal {
+    name: &'static str,
+    text: String,
+}
+
+impl Refusal {
+    /// The refusal `name`, saying `text`.
+    fn new(name: &'static str, text: impl Into<String>) -> Self {
+        Self {
+            name,
+            text: text.into(),
+        }
+    }
+
+    /// `InvalidArgs`, saying `text`.
+    fn invalid(text: impl Into<String>) -> Self {
+        Self::new("org.freedesktop.DBus.Error.InvalidArgs", text)
+    }
+}
+
+/// What a method answers: its reply's values and the descriptors they
+/// index, or its refusal.
+type Answer = Result<(Vec<Value>, Vec<OwnedFd>), Refusal>;
+
+/// A method's answer of `values` and no descriptor.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "every method answers an Answer, this one of values alone"
+)]
+fn values(values: Vec<Value>) -> Answer {
+    Ok((values, Vec::new()))
+}
+
+/// The connection a name a method is asked about stands for.
+#[derive(Debug, Clone, Copy)]
+enum Owner<'a> {
+    /// The bus itself.
+    Bus,
+    /// A connection, and what the bus holds of it.
+    Peer(PeerId, &'a Peer),
+}
+
+impl Broker {
+    /// The method call `call` of `peer` to the bus, answered.
+    pub(super) fn driver(&mut self, peer: PeerId, call: &Message) {
+        if call.kind() != Kind::MethodCall {
+            // A signal or a reply to the bus: the bus calls nobody and
+            // waits for no signal yet (systemd's `ActivationFailure` comes
+            // with activation).
+            return;
+        }
+        let member = call.member().map_or("", |member| &**member);
+        let interface = call
+            .interface()
+            .map_or_else(|| interface_of(member), |interface| &**interface);
+        if member == "Hello" && interface == BUS_NAME {
+            self.hello(peer, call);
+            return;
+        }
+        if call.unix_fds() > 0 {
+            self.answer(
+                peer,
+                call,
+                Err(Refusal::new(
+                    "org.freedesktop.DBus.Error.Failed",
+                    "the bus takes no descriptors",
+                )),
+            );
+            return;
+        }
+        let answer = match interface {
+            BUS_NAME => self.bus_method(peer, call, member),
+            MONITORING if member == "BecomeMonitor" => {
+                self.become_monitor(peer, call);
+                return;
+            }
+            PROPERTIES => property(call, member),
+            INTROSPECTABLE if member == "Introspect" => {
+                arguments(call, "").and_then(|()| values(vec![INTROSPECTION.into()]))
+            }
+            PEER => self.peer_method(call, member),
+            MONITORING | INTROSPECTABLE => Err(unknown_method(member)),
+            other => Err(Refusal::new(
+                "org.freedesktop.DBus.Error.UnknownInterface",
+                format!("the bus has no interface {other}"),
+            )),
+        };
+        self.answer(peer, call, answer);
+    }
+
+    /// A method call of `peer` without a destination: one of the bus's
+    /// `org.freedesktop.DBus.Peer`, as `dbus-broker` answers it, every
+    /// connection being a peer of the bus.
+    pub(super) fn peer_interface(&mut self, peer: PeerId, call: &Message) {
+        let member = call.member().map_or("", |member| &**member);
+        let answer = match call.interface().map(|interface| &**interface) {
+            None | Some(PEER) => self.peer_method(call, member),
+            Some(_) => Err(unknown_method(member)),
+        };
+        self.answer(peer, call, answer);
+    }
+
+    /// `answer` sent to `peer` for its call `call`, where it waits for one.
+    fn answer(&mut self, peer: PeerId, call: &Message, answer: Answer) {
+        match answer {
+            Ok((body, fds)) => {
+                if super::expects_reply(call) {
+                    let reply = Message::method_return(call)
+                        .and_then(|reply| reply.with_body(body))
+                        .map(|reply| reply.with_fds(fds));
+                    self.send(peer, reply);
+                }
+            }
+            Err(refusal) => self.refuse(peer, call, refusal.name, &refusal.text),
+        }
+    }
+
+    /// `Hello`: the connection's unique name, then the bus's
+    /// `NameOwnerChanged` and its `NameAcquired`, as `dbus-broker` says
+    /// them after the reply -- the order of every change of owner.
+    fn hello(&mut self, peer: PeerId, call: &Message) {
+        let welcoming = self
+            .peers
+            .get_mut(&peer)
+            .filter(|connection| matches!(connection.state, State::Welcoming));
+        let refusal = match (welcoming, arguments(call, "")) {
+            (None, _) => Refusal::new(
+                "org.freedesktop.DBus.Error.Failed",
+                "Hello was said already",
+            ),
+            (Some(_), Err(refusal)) => refusal,
+            (Some(connection), Ok(())) => {
+                connection.state = State::Registered;
+                self.welcome(peer, call);
+                return;
+            }
+        };
+        self.answer(peer, call, Err(refusal));
+    }
+
+    /// `peer`, registered by its `Hello`, told its unique name.
+    fn welcome(&mut self, peer: PeerId, call: &Message) {
+        let unique = peer.unique_name();
+        self.answer(peer, call, values(vec![unique.as_str().into()]));
+        self.owner_changed(&unique, "", &unique);
+        self.signal(Some(peer), "NameAcquired", vec![unique.as_str().into()]);
+    }
+
+    /// A method of the interface `org.freedesktop.DBus`: names and their
+    /// owners here, the rest in [`Broker::connection_method`].
+    fn bus_method(&mut self, peer: PeerId, call: &Message, member: &str) -> Answer {
+        match member {
+            "RequestName" => {
+                arguments(call, "su")?;
+                let name = well_known(text(call, 0))?;
+                let flags = Flags::from_bits_truncate(number(call, 1));
+                let (requested, change) = self.names.request(peer, &name, flags);
+                if let Some(change) = change {
+                    self.announce(&change);
+                }
+                values(vec![Value::Uint32(requested.code())])
+            }
+            "ReleaseName" => {
+                arguments(call, "s")?;
+                let name = well_known(text(call, 0))?;
+                let (released, change) = self.names.release(peer, &name);
+                if let Some(change) = change {
+                    self.announce(&change);
+                }
+                values(vec![Value::Uint32(released.code())])
+            }
+            "StartServiceByName" => {
+                arguments(call, "su")?;
+                let name = text(call, 0);
+                match self.owner(&name)? {
+                    Some(_) => values(vec![Value::Uint32(ALREADY_RUNNING)]),
+                    None => Err(Refusal::new(
+                        "org.freedesktop.DBus.Error.ServiceUnknown",
+                        format!("the name {name} has no owner and is not activatable"),
+                    )),
+                }
+            }
+            "UpdateActivationEnvironment" => {
+                arguments(call, "a{ss}")?;
+                Err(Refusal::new(
+                    "org.freedesktop.DBus.Error.NotSupported",
+                    "the bus activates no service yet",
+                ))
+            }
+            "NameHasOwner" => {
+                arguments(call, "s")?;
+                let owned = self.owner(&text(call, 0))?.is_some();
+                values(vec![Value::Boolean(owned)])
+            }
+            "ListNames" => {
+                arguments(call, "")?;
+                let mut names = vec![BUS_NAME.to_owned()];
+                names.extend(
+                    self.peers
+                        .iter()
+                        .filter(|(_, connection)| connection.is_registered())
+                        .map(|(id, _)| id.unique_name()),
+                );
+                names.extend(self.names.owned().map(str::to_owned));
+                values(vec![strings(names)])
+            }
+            "ListActivatableNames" => {
+                arguments(call, "")?;
+                values(vec![strings(vec![BUS_NAME.to_owned()])])
+            }
+            "GetNameOwner" => {
+                arguments(call, "s")?;
+                let name = text(call, 0);
+                let owner = match self.owner(&name)?.ok_or_else(|| no_owner(&name))? {
+                    Owner::Bus => BUS_NAME.to_owned(),
+                    Owner::Peer(owner, _) => owner.unique_name(),
+                };
+                values(vec![owner.into()])
+            }
+            "ListQueuedOwners" => {
+                arguments(call, "s")?;
+                let name = text(call, 0);
+                let queue: Vec<String> = match self.owner(&name)?.ok_or_else(|| no_owner(&name))? {
+                    Owner::Bus => vec![BUS_NAME.to_owned()],
+                    Owner::Peer(owner, _) if name.starts_with(':') => vec![owner.unique_name()],
+                    Owner::Peer(..) => self.names.queue(&name).map(PeerId::unique_name).collect(),
+                };
+                values(vec![strings(queue)])
+            }
+            other => self.connection_method(peer, call, other),
+        }
+    }
+
+    /// A method of the interface `org.freedesktop.DBus` about a connection
+    /// -- its match rules, who it is -- or the bus itself.
+    fn connection_method(&mut self, peer: PeerId, call: &Message, member: &str) -> Answer {
+        match member {
+            "AddMatch" => {
+                arguments(call, "s")?;
+                let rule = rule(&text(call, 0))?;
+                if rule.asks_to_eavesdrop() {
+                    return Err(Refusal::new(
+                        "org.freedesktop.DBus.Error.AccessDenied",
+                        "the bus lets nobody eavesdrop: monitoring is BecomeMonitor's",
+                    ));
+                }
+                self.rules.add(peer, rule);
+                values(Vec::new())
+            }
+            "RemoveMatch" => {
+                arguments(call, "s")?;
+                let rule = rule(&text(call, 0))?;
+                if !self.rules.remove(peer, &rule) {
+                    return Err(Refusal::new(
+                        "org.freedesktop.DBus.Error.MatchRuleNotFound",
+                        "the connection has no such match rule",
+                    ));
+                }
+                values(Vec::new())
+            }
+            "GetConnectionUnixUser" => {
+                arguments(call, "s")?;
+                let own = self.options.own_uid;
+                let uid =
+                    self.credential(&text(call, 0), own, |credentials| Some(credentials.uid))?;
+                values(vec![Value::Uint32(uid)])
+            }
+            "GetConnectionUnixProcessID" => {
+                arguments(call, "s")?;
+                let own = self.options.own_pid;
+                let pid = self.credential(&text(call, 0), own, |credentials| credentials.pid)?;
+                values(vec![Value::Uint32(pid)])
+            }
+            "GetConnectionCredentials" => {
+                arguments(call, "s")?;
+                self.credentials(peer, &text(call, 0))
+            }
+            "GetAdtAuditSessionData" => {
+                arguments(call, "s")?;
+                let name = text(call, 0);
+                self.owner(&name)?.ok_or_else(|| no_owner(&name))?;
+                Err(Refusal::new(
+                    "org.freedesktop.DBus.Error.AdtAuditDataUnknown",
+                    "the bus knows no Solaris audit data",
+                ))
+            }
+            "GetConnectionSELinuxSecurityContext" => {
+                arguments(call, "s")?;
+                let name = text(call, 0);
+                self.owner(&name)?.ok_or_else(|| no_owner(&name))?;
+                Err(Refusal::new(
+                    "org.freedesktop.DBus.Error.SELinuxSecurityContextUnknown",
+                    "the bus knows no SELinux context",
+                ))
+            }
+            "ReloadConfig" => arguments(call, "").and_then(|()| values(Vec::new())),
+            "GetId" => {
+                arguments(call, "")?;
+                values(vec![self.options.guid.to_string().into()])
+            }
+            other => Err(unknown_method(other)),
+        }
+    }
+
+    /// The connection `name` stands for: the bus, a connection, or none.
+    ///
+    /// # Errors
+    ///
+    /// `InvalidArgs` for a name of no grammar.
+    fn owner(&self, name: &str) -> Result<Option<Owner<'_>>, Refusal> {
+        BusName::read(name).map_err(|_| Refusal::invalid(format!("{name:?} is no bus name")))?;
+        if name == BUS_NAME {
+            return Ok(Some(Owner::Bus));
+        }
+        let peer = if name.starts_with(':') {
+            PeerId::of(name)
+        } else {
+            self.names.owner(name)
+        };
+        Ok(peer.and_then(|peer| {
+            self.peers
+                .get(&peer)
+                .filter(|connection| connection.is_registered())
+                .map(|connection| Owner::Peer(peer, connection))
+        }))
+    }
+
+    /// A credential of the connection `name` stands for: `own` of the bus,
+    /// `of` of a connection.
+    ///
+    /// # Errors
+    ///
+    /// `InvalidArgs` for a name of no grammar, `NameHasNoOwner` for one of
+    /// nobody, and `Failed` for a credential the bus does not know.
+    fn credential(
+        &self,
+        name: &str,
+        own: u32,
+        of: impl Fn(&super::Credentials) -> Option<u32>,
+    ) -> Result<u32, Refusal> {
+        let known = match self.owner(name)?.ok_or_else(|| no_owner(name))? {
+            Owner::Bus => Some(own),
+            Owner::Peer(_, connection) => of(&connection.credentials),
+        };
+        known.ok_or_else(|| {
+            Refusal::new(
+                "org.freedesktop.DBus.Error.UnixProcessIdUnknown",
+                format!("the bus does not know that of {name}"),
+            )
+        })
+    }
+
+    /// `GetConnectionCredentials` of `name`, asked by `asker`.
+    fn credentials(&self, asker: PeerId, name: &str) -> Answer {
+        let mut entries: Vec<(Value, Value)> = Vec::new();
+        let mut fds = Vec::new();
+        let mut entry = |key: &str, value: Value| {
+            entries.push((key.into(), Value::Variant(Box::new(value))));
+        };
+        match self.owner(name)?.ok_or_else(|| no_owner(name))? {
+            Owner::Bus => {
+                entry("UnixUserID", Value::Uint32(self.options.own_uid));
+                entry("ProcessID", Value::Uint32(self.options.own_pid));
+            }
+            Owner::Peer(_, connection) => {
+                let takes_fds = self.peers.get(&asker).is_some_and(|asker| asker.unix_fds);
+                let credentials = &connection.credentials;
+                entry("UnixUserID", Value::Uint32(credentials.uid));
+                let groups = credentials
+                    .gids
+                    .iter()
+                    .copied()
+                    .map(Value::Uint32)
+                    .collect();
+                entry(
+                    "UnixGroupIDs",
+                    Array::new(Type::Uint32, groups).map_or_else(|_| Value::Uint32(0), Value::from),
+                );
+                if let Some(pid) = credentials.pid {
+                    entry("ProcessID", Value::Uint32(pid));
+                }
+                // The descriptor is the bus's to keep: the asker gets a
+                // copy, and where none can be made -- the bus short of
+                // descriptors -- the key is left out, not the answer.
+                let copy = credentials
+                    .pidfd
+                    .as_ref()
+                    .filter(|_| takes_fds)
+                    .and_then(|pidfd| atomos_syscall::io::dup(pidfd).ok());
+                if let Some(copy) = copy {
+                    entry("ProcessFD", Value::UnixFd(0));
+                    fds.push(copy);
+                }
+            }
+        }
+        let dictionary = Array::dictionary(Type::String, Type::Variant, entries)
+            .map_or_else(|_| Value::Uint32(0), Value::from);
+        Ok((vec![dictionary], fds))
+    }
+
+    /// A method of `org.freedesktop.DBus.Peer`.
+    fn peer_method(&self, call: &Message, member: &str) -> Answer {
+        match member {
+            "Ping" => arguments(call, "").and_then(|()| values(Vec::new())),
+            "GetMachineId" => {
+                arguments(call, "")?;
+                let id = self.options.machine_id.clone().ok_or_else(|| {
+                    Refusal::new(
+                        "org.freedesktop.DBus.Error.Failed",
+                        "the bus was not told the machine's ID",
+                    )
+                })?;
+                values(vec![id.into()])
+            }
+            other => Err(unknown_method(other)),
+        }
+    }
+
+    /// `BecomeMonitor`: `peer` watches the bus from now on, where the bus
+    /// lets it -- its reply first, then its names and rules let go, its
+    /// calls answered, and its unique name said to be gone, as `dbus-daemon`
+    /// says a monitor leaves the bus.
+    fn become_monitor(&mut self, peer: PeerId, call: &Message) {
+        let rules = arguments(call, "asu").and_then(|()| self.monitor_rules(peer, call));
+        let rules = match rules {
+            Ok(rules) => rules,
+            Err(refusal) => {
+                self.answer(peer, call, Err(refusal));
+                return;
+            }
+        };
+        self.answer(peer, call, values(Vec::new()));
+        let unique = peer.unique_name();
+        self.rules.remove_all(peer);
+        for (caller, serial) in self.pending.gone(peer) {
+            self.refuse_to(
+                caller,
+                serial,
+                "org.freedesktop.DBus.Error.NoReply",
+                "the connection called became a monitor without replying",
+            );
+        }
+        for change in self.names.release_all(peer) {
+            self.announce(&change);
+        }
+        self.signal(Some(peer), "NameLost", vec![unique.as_str().into()]);
+        self.peers
+            .entry(peer)
+            .and_modify(|connection| connection.state = State::Monitor(rules));
+        self.owner_changed(&unique, &unique, "");
+    }
+
+    /// The rules `BecomeMonitor` asks to watch by, where the bus lets
+    /// `peer` monitor it.
+    fn monitor_rules(&self, peer: PeerId, call: &Message) -> Result<Vec<MatchRule>, Refusal> {
+        let uid = self
+            .peers
+            .get(&peer)
+            .map(|connection| connection.credentials.uid);
+        let allowed = match self.options.monitoring {
+            Monitoring::Refused => false,
+            Monitoring::Superuser => uid == Some(0),
+            Monitoring::Permitted => true,
+        };
+        if !allowed {
+            return Err(Refusal::new(
+                "org.freedesktop.DBus.Error.AccessDenied",
+                "this bus lets this connection not monitor it",
+            ));
+        }
+        if number(call, 1) != 0 {
+            return Err(Refusal::invalid("BecomeMonitor takes no flags"));
+        }
+        let body = call.body().unwrap_or_default();
+        let texts = body
+            .first()
+            .and_then(Value::array)
+            .map_or(&[][..], Array::items);
+        texts
+            .iter()
+            .map(|text| rule(text.string().unwrap_or_default()))
+            .collect()
+    }
+}
+
+/// A method of `org.freedesktop.DBus.Properties` on the bus.
+fn property(call: &Message, member: &str) -> Answer {
+    let (signature, interface) = match member {
+        "Get" => ("ss", text(call, 0)),
+        "GetAll" => ("s", text(call, 0)),
+        "Set" => ("ssv", text(call, 0)),
+        other => return Err(unknown_method(other)),
+    };
+    arguments(call, signature)?;
+    let properties = [
+        ("Features", strings(FEATURES.map(str::to_owned).to_vec())),
+        (
+            "Interfaces",
+            strings(INTERFACES.map(str::to_owned).to_vec()),
+        ),
+    ];
+    if interface != BUS_NAME {
+        return Err(Refusal::new(
+            "org.freedesktop.DBus.Error.UnknownInterface",
+            format!("the bus has no properties of {interface}"),
+        ));
+    }
+    if member == "GetAll" {
+        let entries = properties
+            .into_iter()
+            .map(|(name, value)| (name.into(), Value::Variant(Box::new(value))))
+            .collect();
+        let dictionary = Array::dictionary(Type::String, Type::Variant, entries)
+            .map_or_else(|_| Value::Uint32(0), Value::from);
+        return values(vec![dictionary]);
+    }
+    let wanted = text(call, 1);
+    let Some((_, value)) = properties.into_iter().find(|(name, _)| *name == wanted) else {
+        return Err(Refusal::new(
+            "org.freedesktop.DBus.Error.UnknownProperty",
+            format!("the bus has no property {wanted}"),
+        ));
+    };
+    if member == "Set" {
+        return Err(Refusal::new(
+            "org.freedesktop.DBus.Error.PropertyReadOnly",
+            format!("the property {wanted} is read-only"),
+        ));
+    }
+    values(vec![Value::Variant(Box::new(value))])
+}
+
+/// The bus's interface that has `member`, for a call that names none: the
+/// spec makes a call's interface optional, and both references look for
+/// the member in each of the bus's interfaces. No member is two
+/// interfaces'.
+fn interface_of(member: &str) -> &'static str {
+    match member {
+        "Ping" | "GetMachineId" => PEER,
+        "Introspect" => INTROSPECTABLE,
+        "Get" | "GetAll" | "Set" => PROPERTIES,
+        "BecomeMonitor" => MONITORING,
+        _ => BUS_NAME,
+    }
+}
+
+/// `call`'s arguments held to `signature`.
+///
+/// # Errors
+///
+/// `InvalidArgs` for arguments of another signature.
+fn arguments(call: &Message, signature: &str) -> Result<(), Refusal> {
+    if call.signature().as_ref() == signature {
+        return Ok(());
+    }
+    Err(Refusal::invalid(format!(
+        "the arguments are of the signature {:?}, not {signature:?}",
+        call.signature().as_ref()
+    )))
+}
+
+/// The text argument `index` of `call`, whose signature was held already.
+fn text(call: &Message, index: usize) -> String {
+    call.body()
+        .ok()
+        .and_then(|body| body.get(index).and_then(Value::string).map(str::to_owned))
+        .unwrap_or_default()
+}
+
+/// The number argument `index` of `call`, whose signature was held
+/// already.
+fn number(call: &Message, index: usize) -> u32 {
+    call.body()
+        .ok()
+        .and_then(|body| body.get(index).and_then(Value::uint32))
+        .unwrap_or_default()
+}
+
+/// `name`, held to be a well-known name a connection may own.
+///
+/// # Errors
+///
+/// `InvalidArgs` for a name of no grammar, a unique name, or the bus's
+/// own.
+fn well_known(name: String) -> Result<String, Refusal> {
+    let read =
+        BusName::read(&name).map_err(|_| Refusal::invalid(format!("{name:?} is no bus name")))?;
+    if read.is_unique() {
+        return Err(Refusal::invalid(format!(
+            "{name} is a unique name, the bus's to give"
+        )));
+    }
+    if name == BUS_NAME {
+        return Err(Refusal::invalid(format!("{name} is the bus's own")));
+    }
+    Ok(name)
+}
+
+/// The match rule `text`.
+///
+/// # Errors
+///
+/// `MatchRuleInvalid`, saying why.
+fn rule(text: &str) -> Result<MatchRule, Refusal> {
+    MatchRule::read(text).map_err(|error| {
+        Refusal::new(
+            "org.freedesktop.DBus.Error.MatchRuleInvalid",
+            atomos_journal::said(&error),
+        )
+    })
+}
+
+/// `NameHasNoOwner` for `name`.
+fn no_owner(name: &str) -> Refusal {
+    Refusal::new(
+        "org.freedesktop.DBus.Error.NameHasNoOwner",
+        format!("the name {name} has no owner"),
+    )
+}
+
+/// `UnknownMethod` for `member`.
+fn unknown_method(member: &str) -> Refusal {
+    Refusal::new(
+        "org.freedesktop.DBus.Error.UnknownMethod",
+        format!("the bus has no method {member}"),
+    )
+}
+
+/// An array of `items`, each a text.
+fn strings(items: Vec<String>) -> Value {
+    let items = items.into_iter().map(Value::from).collect();
+    Array::new(Type::String, items).map_or_else(|_| Value::Uint32(0), Value::from)
+}

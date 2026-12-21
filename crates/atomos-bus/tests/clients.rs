@@ -1,0 +1,174 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The broker held to the client libraries the rest of the machine speaks
+//! with: systemd's sd-bus (`busctl`), GLib's GDBus (`gdbus`) and libdbus
+//! (`dbus-send`), each asking the bus itself through a relay that keeps
+//! every byte -- and each conversation, replayed into a broker of no
+//! socket, written back byte for byte. With `ATOMOS_BLESS=1` each is kept
+//! as a transcript under `tests/golden/transcripts/`, which
+//! `tests/transcripts.rs` replays without the programs.
+//!
+//! Oracles (§5d rule 33): they need the programs, and the mechanism stage
+//! runs them (`oracle_groups` in `ci/run-all.sh`).
+
+mod common;
+
+use std::process::Output;
+
+use atomos_testkit::run::Run;
+
+use common::bus::{Bus, GUID};
+use common::transcript::{Relay, Transcript, golden};
+
+/// What `run` of `program` said with `arguments`, having ended well.
+fn said(run: Run, program: &str, arguments: &[&str]) -> String {
+    let Output {
+        status,
+        stdout,
+        stderr,
+    } = run
+        .env("LC_ALL", "C")
+        .args(arguments)
+        .output()
+        .unwrap_or_else(|error| panic!("{program}: {}", atomos_journal::said(&error)));
+    let said = String::from_utf8(stdout).expect("UTF-8");
+    assert!(
+        status.success(),
+        "{program} {arguments:?}: {status}\n{said}{}",
+        String::from_utf8_lossy(&stderr)
+    );
+    said
+}
+
+/// `program` run by `run` with `arguments` against a fresh bus through a
+/// relay, its conversation replayed and, blessed, kept as `name`: what it
+/// said.
+fn conversed(name: &str, shows: &str, program: &str, arguments: &[&str], session: bool) -> String {
+    let bus = Bus::start();
+    let relay = Relay::start(bus.path.clone());
+    let arguments: Vec<String> = arguments
+        .iter()
+        .map(|argument| argument.replace("ADDRESS", &relay.address))
+        .collect();
+    let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
+    let mut run = Run::new(program);
+    if session {
+        run = run.env("DBUS_SESSION_BUS_ADDRESS", &relay.address);
+    }
+    let output = said(run, program, &arguments);
+    let (client, written) = relay.recorded();
+    let transcript = Transcript {
+        shows: shows.to_owned(),
+        uid: atomos_syscall::process::getuid().as_raw(),
+        pid: std::process::id(),
+        client,
+        bus: written,
+    };
+    assert_eq!(
+        hex::encode(transcript.replayed()),
+        hex::encode(&transcript.bus),
+        "{name}: replayed, the bus writes back what it wrote"
+    );
+    if std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1") {
+        std::fs::write(golden(name), transcript.write()).expect("written");
+    }
+    bus.stop().expect("the loop ended well");
+    output
+}
+
+#[test]
+#[ignore = "an oracle: needs busctl, and the mechanism stage runs it"]
+fn sd_bus_lists_the_names_and_owns_one() {
+    let said = conversed(
+        "busctl-list-names",
+        "busctl lists the bus's names",
+        "busctl",
+        &[
+            "--address=ADDRESS",
+            "call",
+            "org.freedesktop.DBus",
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus",
+            "ListNames",
+        ],
+        false,
+    );
+    assert_eq!(said, "as 2 \"org.freedesktop.DBus\" \":1.1\"\n");
+    let said = conversed(
+        "busctl-request-name",
+        "busctl asks for a name and owns it",
+        "busctl",
+        &[
+            "--address=ADDRESS",
+            "call",
+            "org.freedesktop.DBus",
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus",
+            "RequestName",
+            "su",
+            "org.atomos.Test",
+            "0",
+        ],
+        false,
+    );
+    assert_eq!(said, "u 1\n");
+}
+
+#[test]
+#[ignore = "an oracle: needs gdbus, and the mechanism stage runs it"]
+fn gdbus_asks_the_bus_its_id() {
+    let said = conversed(
+        "gdbus-get-id",
+        "gdbus asks the bus its GUID",
+        "gdbus",
+        &[
+            "call",
+            "--session",
+            "--dest",
+            "org.freedesktop.DBus",
+            "--object-path",
+            "/org/freedesktop/DBus",
+            "--method",
+            "org.freedesktop.DBus.GetId",
+        ],
+        true,
+    );
+    assert_eq!(said, format!("('{GUID}',)\n"));
+}
+
+#[test]
+#[ignore = "an oracle: needs dbus-send, and the mechanism stage runs it"]
+fn libdbus_asks_who_owns_the_bus_and_introspects_it() {
+    let said = conversed(
+        "dbus-send-get-name-owner",
+        "dbus-send asks who owns the bus's name",
+        "dbus-send",
+        &[
+            "--bus=ADDRESS",
+            "--print-reply=literal",
+            "--dest=org.freedesktop.DBus",
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus.GetNameOwner",
+            "string:org.freedesktop.DBus",
+        ],
+        false,
+    );
+    assert_eq!(said.trim(), "org.freedesktop.DBus");
+    let said = conversed(
+        "dbus-send-introspect",
+        "dbus-send introspects the bus",
+        "dbus-send",
+        &[
+            "--bus=ADDRESS",
+            "--print-reply=literal",
+            "--dest=org.freedesktop.DBus",
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus.Introspectable.Introspect",
+        ],
+        false,
+    );
+    assert!(
+        said.contains("<interface name=\"org.freedesktop.DBus.Monitoring\">"),
+        "{said}"
+    );
+}

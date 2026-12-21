@@ -31,6 +31,8 @@ impl Errno {
     /// `ECHILD`: no child of this process to wait for -- not one, or one
     /// already waited for.
     pub const CHILD: Self = Self(libc::ECHILD);
+    /// `ECONNABORTED`: a connection ended before it was accepted.
+    pub const CONNABORTED: Self = Self(libc::ECONNABORTED);
     /// `EEXIST`: the name is taken.
     pub const EXIST: Self = Self(libc::EEXIST);
     /// `EINTR`: a signal interrupted the call.
@@ -41,8 +43,12 @@ impl Errno {
     pub const IO: Self = Self(libc::EIO);
     /// `ELOOP`: a symbolic link where none was to be followed, or too many.
     pub const LOOP: Self = Self(libc::ELOOP);
+    /// `EMFILE`: the process has as many descriptors open as it may.
+    pub const MFILE: Self = Self(libc::EMFILE);
     /// `ENAMETOOLONG`: a name longer than the call takes.
     pub const NAMETOOLONG: Self = Self(libc::ENAMETOOLONG);
+    /// `ENFILE`: the system has as many files open as it may.
+    pub const NFILE: Self = Self(libc::ENFILE);
     /// `ENOBUFS`: the kernel's buffer for the socket ran over.
     pub const NOBUFS: Self = Self(libc::ENOBUFS);
     /// `ENODATA`: no such extended attribute.
@@ -51,12 +57,16 @@ impl Errno {
     pub const NODEV: Self = Self(libc::ENODEV);
     /// `ENOENT`: no such file or directory.
     pub const NOENT: Self = Self(libc::ENOENT);
+    /// `ENOMEM`: the kernel has no memory for it.
+    pub const NOMEM: Self = Self(libc::ENOMEM);
     /// `ENOSYS`: the kernel has no such call.
     pub const NOSYS: Self = Self(libc::ENOSYS);
     /// `ENOTDIR`: not a directory.
     pub const NOTDIR: Self = Self(libc::ENOTDIR);
     /// `ENOTEMPTY`: the directory is not empty.
     pub const NOTEMPTY: Self = Self(libc::ENOTEMPTY);
+    /// `ENOTSOCK`: the descriptor is no socket.
+    pub const NOTSOCK: Self = Self(libc::ENOTSOCK);
     /// `ENOTTY`: a request the file is not a device for.
     pub const NOTTY: Self = Self(libc::ENOTTY);
     /// `ENXIO`: no such device or address; past the last data, for a seek.
@@ -65,6 +75,9 @@ impl Errno {
     pub const OPNOTSUPP: Self = Self(libc::EOPNOTSUPP);
     /// `EPERM`: the operation is not permitted.
     pub const PERM: Self = Self(libc::EPERM);
+    /// `EPROTO`: the protocol failed -- a connection broken before it was
+    /// accepted.
+    pub const PROTO: Self = Self(libc::EPROTO);
     /// `ERANGE`: a buffer too small for the answer.
     pub const RANGE: Self = Self(libc::ERANGE);
     /// `ESRCH`: no such process.
@@ -144,23 +157,29 @@ mod tests {
             (Errno::BUSY, kernel::EBUSY),
             (Errno::CANCELED, kernel::ECANCELED),
             (Errno::CHILD, kernel::ECHILD),
+            (Errno::CONNABORTED, kernel::ECONNABORTED),
             (Errno::IO, kernel::EIO),
             (Errno::EXIST, kernel::EEXIST),
             (Errno::INTR, kernel::EINTR),
             (Errno::INVAL, kernel::EINVAL),
             (Errno::LOOP, kernel::ELOOP),
+            (Errno::MFILE, kernel::EMFILE),
             (Errno::NAMETOOLONG, kernel::ENAMETOOLONG),
+            (Errno::NFILE, kernel::ENFILE),
             (Errno::NOBUFS, kernel::ENOBUFS),
             (Errno::NODATA, kernel::ENODATA),
             (Errno::NODEV, kernel::ENODEV),
             (Errno::NOENT, kernel::ENOENT),
+            (Errno::NOMEM, kernel::ENOMEM),
             (Errno::NOSYS, kernel::ENOSYS),
             (Errno::NOTDIR, kernel::ENOTDIR),
             (Errno::NOTEMPTY, kernel::ENOTEMPTY),
+            (Errno::NOTSOCK, kernel::ENOTSOCK),
             (Errno::NOTTY, kernel::ENOTTY),
             (Errno::NXIO, kernel::ENXIO),
             (Errno::OPNOTSUPP, kernel::EOPNOTSUPP),
             (Errno::PERM, kernel::EPERM),
+            (Errno::PROTO, kernel::EPROTO),
             (Errno::RANGE, kernel::ERANGE),
             (Errno::SRCH, kernel::ESRCH),
             (Errno::XDEV, kernel::EXDEV),

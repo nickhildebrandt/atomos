@@ -1503,6 +1503,11 @@ check_dependency_direction() {
         # nothing else, so that every program that links no GLib -- the
         # keyring, a broker -- may reach it.
         "atomos-dbus: atomos-syscall"
+        # atomos's own D-Bus broker, its core (decision 0228): the codec it
+        # reads and writes every message by, the sockets and the wait it
+        # runs on, and the journal's line a refusal is said in -- reached by
+        # no crate but its program (M22.37).
+        "atomos-bus: atomos-dbus atomos-journal atomos-syscall"
         # The confinement of the desktop's helpers (decision 0139): the
         # launcher and the layers a helper lays itself, over the kernel's
         # interface, saying a layer it could not lay as the journal reads
@@ -7757,6 +7762,11 @@ oracle_groups() {
         # Debian's dbus-daemon and against atomos-dbus's own server side
         # (decision 0150).
         "atomos-dbus:dbus-daemon busctl gdbus dbus-send"
+        # The same three clients talking to atomos's own broker through a
+        # relay that records both ways: each held to what it printed, and
+        # its transcript to the broker's answer byte for byte (decision
+        # 0228).
+        "atomos-bus:busctl gdbus dbus-send"
         "atomos-desktop-kit:/usr/bin/glib-compile-schemas"
         # Debian's GNOME Calculator, whose --solve the Calculator's engine is
         # held to on the expressions both releases answer alike (decision
