@@ -1503,6 +1503,12 @@ check_dependency_direction() {
         # nothing else, so that every program that links no GLib -- the
         # keyring, a broker -- may reach it.
         "atomos-dbus: atomos-syscall"
+        # Bluetooth as the desktop asks BlueZ for it (decision 0226): its
+        # objects followed and its pairing agent answered over atomos's own
+        # D-Bus client, served to Settings and the shell over Varlink by the
+        # settings daemon, which waits on its descriptors with poll(2), and
+        # what the journal is to hear said as it reads it.
+        "atomos-bluetooth: atomos-dbus atomos-varlink atomos-syscall atomos-journal"
         # The confinement of the desktop's helpers (decision 0139): the
         # launcher and the layers a helper lays itself, over the kernel's
         # interface, saying a layer it could not lay as the journal reads

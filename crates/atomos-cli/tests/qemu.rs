@@ -357,6 +357,76 @@ fn a_desktop_session_s_timer_wakes_the_suspended_machine_at_its_end() {
 }
 
 #[test]
+fn a_machine_with_bluetooth_drives_its_controllers_confined_and_under_its_pairing_policy() {
+    // M22.20, measurement 0161: BlueZ from Debian, under atomos's drop-in and
+    // policy, given two virtual controllers -- the kernel's vhci and BlueZ's
+    // emulator -- by the test. Each is powered as it appears and neither is
+    // visible to others; the controller runs Secure Connections and LE
+    // privacy and is neither discoverable nor, with nothing paired,
+    // connectable; the daemon runs under its drop-in at a score under its
+    // ceiling, and neither its journal nor the kernel's says it was refused
+    // anything its work needs.
+    use acceptance::bluetooth::{
+        REFUSALS, a_headset_paired_and_kept, a_machine_with_bluetooth, asked_to_pair,
+        asked_with_agents, asked_with_controllers, bondable_while_an_agent_is_registered,
+        invited_over_the_machine_s_bus, nothing_refused, pipewire_s_endpoints_held, says,
+        words_after,
+    };
+
+    let at = workspace("bounded-bluetooth");
+    let (mut machine, port, root, ada) = a_machine_with_bluetooth(&at);
+    let answered = asked_with_controllers(port, &root);
+
+    says(&answered, "active: active");
+    assert!(
+        words_after(&answered, "drop-ins:")
+            .contains(&"/etc/systemd/system/bluetooth.service.d/90-atomos-hardening.conf"),
+        "{answered}"
+    );
+    says(&answered, "under-the-ceiling: 0");
+    for hci in ["hci0", "hci1"] {
+        says(&answered, &format!("{hci} Powered: b true"));
+        says(&answered, &format!("{hci} Discoverable: b false"));
+        says(&answered, &format!("{hci} DiscoverableTimeout: u 120"));
+    }
+    let current = words_after(&answered, "current settings:");
+    for setting in ["powered", "secure-conn", "privacy", "le", "br/edr", "ssp"] {
+        assert!(current.contains(&setting), "{setting} in {current:?}");
+    }
+    for setting in ["discoverable", "connectable"] {
+        assert!(!current.contains(&setting), "{setting} in {current:?}");
+    }
+    let (journal, _) = answered
+        .split_once("journal:")
+        .expect("the journal was read back");
+    for refusal in REFUSALS {
+        assert!(!journal.contains(refusal), "{refusal}:\n{journal}");
+    }
+    // And systemd finds the configuration's directory as the drop-in
+    // says the package lays it.
+    assert!(!journal.contains("the mode is different"), "{journal}");
+
+    // Bondable exactly while an agent is registered; a headset paired by
+    // Just Works over Secure Connections, its keys kept; nothing refused
+    // in either phase.
+    let agents = asked_with_agents(port, &root);
+    bondable_while_an_agent_is_registered(&agents);
+    let paired = asked_to_pair(port, &root);
+    a_headset_paired_and_kept(&paired);
+    for (phase, said) in [("agents", &agents), ("pairing", &paired)] {
+        nothing_refused(phase, said);
+    }
+    // The crate over the machine's own bus: a phone invited, a Just Works
+    // bond undone, the invitation ended at its time; and a session's
+    // PipeWire, its endpoints held by BlueZ.
+    invited_over_the_machine_s_bus(port, &root);
+    pipewire_s_endpoints_held(port, &ada);
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+}
+
+#[test]
 fn a_desktop_session_carries_its_manual_and_opens_it_in_the_browser() {
     // What F1 opens, on the machine it opens on (M12.16): a desktop session's
     // image carries the atomos Manual's HTML at /usr/share/doc/atomos/html,

@@ -37,6 +37,44 @@ fn keystone(driver: Hardware, firmware: bool) -> &'static str {
         }
         (Hardware::Audio, _) => "pipewire",
         (Hardware::Wifi, _) => "wpasupplicant",
+        (Hardware::Bluetooth, _) => "bluez",
+    }
+}
+
+/// The codecs `PipeWire` speaks to a headset in, as its Bluetooth plugin's
+/// modules name them (ME-14): those Debian builds, which DQ-21 accepts.
+const CODECS: [&str; 5] = ["sbc", "aptx", "ldac", "lc3", "opus"];
+
+/// The one codec a headset may offer that the plugin does not speak: AAC,
+/// whose encoder Debian does not build (DQ-21).
+const NOT_BUILT: &str = "aac";
+
+/// The codec the breaker moves aside, and back.
+const MOVED: &str = "ldac";
+
+/// That the plugin's module of every codec of [`CODECS`] is there and that
+/// of [`NOT_BUILT`] is not: a script, as the modules' directory is the
+/// architecture's, `/usr/lib/<multiarch>/spa-0.2/bluez5`, which the image
+/// knows and the configuration does not.
+fn codecs() -> String {
+    format!(
+        "set -- /usr/lib/*/spa-0.2/bluez5\n\
+         for codec in {}; do\n\
+         \x20 test -f \"$1/libspa-codec-bluez5-$codec.so\" || {{ echo \"no $codec in $1\"; exit 1; }}\n\
+         done\n\
+         ! test -e \"$1/libspa-codec-bluez5-{NOT_BUILT}.so\"\n",
+        CODECS.join(" ")
+    )
+}
+
+/// The breaker of [`codecs`]: one codec's module moved aside, and back.
+fn codec_moved() -> Breaker {
+    let module = format!("/usr/lib/*/spa-0.2/bluez5/libspa-codec-bluez5-{MOVED}.so");
+    Breaker::Commands {
+        breaks: format!("for module in {module}; do mv \"$module\" \"$module.broken\"; done"),
+        mends: format!(
+            "for module in {module}.broken; do mv \"$module\" \"${{module%.broken}}\"; done"
+        ),
     }
 }
 
@@ -52,6 +90,9 @@ pub(super) fn derive(
     // values rather than as bare categories, because each claim points at the
     // line it came from (§6). A category twice is refused by the check step, so
     // there is nothing here to deduplicate.
+    let audio = hardware
+        .iter()
+        .any(|driver| driver.value == Hardware::Audio);
     let mut declared: Vec<&Spanned<Hardware>> = hardware.iter().collect();
     declared.sort_by_key(|driver| driver.value);
     let mut out = Vec::with_capacity(declared.len() * 3);
@@ -111,7 +152,21 @@ pub(super) fn derive(
                     needle: format!("country {country}:"),
                 },
             }),
-            Hardware::AmdGraphics | Hardware::IntelGraphics | Hardware::NvidiaGraphics => {}
+            // With a sound server, a headset's codecs: PipeWire's plugin
+            // and what it was built with, asked of its modules (ME-14).
+            Hardware::Bluetooth if audio => out.push(Expectation {
+                breaker: codec_moved(),
+                id: "hardware:bluetooth/codecs".to_owned(),
+                level: Level::Two,
+                origin,
+                check: Check::CommandSucceeds {
+                    argv: vec!["sh".to_owned(), "-c".to_owned(), codecs()],
+                },
+            }),
+            Hardware::AmdGraphics
+            | Hardware::IntelGraphics
+            | Hardware::NvidiaGraphics
+            | Hardware::Bluetooth => {}
         }
     }
 

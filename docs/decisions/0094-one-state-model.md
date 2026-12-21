@@ -12,6 +12,8 @@ kept places in the early key's domain) · **Paragraphs:** §5, §7, §12b, §13
 
 **Amended 2026-12-20 (roadmap M7.5, [decision 0122](0122-the-journal-shipped-by-atomos-node.md)):** a third kept place, the journal shipper's cursor -- how far each of journald's files was shipped -- `/var/lib/atomos-node`, in `<pool>/atomos-node`, owned by the shipper's own account. It is kept only where the journal itself is kept on the pool, and shares the journal's fate otherwise: a cursor lost while the journal it counts in survived would ship the whole journal again at every start, and one kept while its journal was lost would skip what a new one holds.
 
+**Amended 2026-12-21 (roadmap M22.20, [decision 0226](0226-bluetooth-pairs-only-at-the-person-s-word.md)):** a fourth kept place, BlueZ's bonds -- every paired device's keys and the machine's own identity key -- `/var/lib/bluetooth`, in `<pool>/atomos-bluetooth`, root's, `0700`, where the `bluetooth` hardware category is named. A machine whose bonds were lost at every start would forget every headset and keyboard at each reboot, and an identity key made anew changes the machine's resolvable addresses for every peer; without a pool the place is in memory and the required warning `state-in-memory` says so ([measurement 0161](../measurements/0161-bluetoothd-confined.md)).
+
 **Superseded 2026-12-16 (owner, voice), in what it says of PostgreSQL:** the native PostgreSQL module is removed, and with it its dataset `<pool>/atomos-postgresql`; PostgreSQL runs only through CloudNativePG in k3s (Q-362, roadmap M5.9).
 
 **Completed 2026-12-17 (stage 3's finding K at `bfa79853`):** the kiosk's

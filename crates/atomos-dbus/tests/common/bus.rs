@@ -2,11 +2,10 @@
 
 //! A bus of the test's own: Debian's `dbus-daemon`, started on a socket in
 //! a directory of its own with the configuration under
-//! `tests/fixtures/bus/`, and nothing of the machine's read.
+//! `tests/fixtures/bus/`, nothing of the machine's read, and waited for
+//! until it listens by atomos-testkit's one wait.
 
-use std::io::{BufRead as _, BufReader};
 use std::process::{Child, Command, Stdio};
-use std::sync::mpsc;
 use std::time::Duration;
 
 use atomos_dbus::connection::Connection;
@@ -24,8 +23,7 @@ pub(crate) struct Bus {
 }
 
 impl Bus {
-    /// A bus, listening once this returns: `dbus-daemon` says its address
-    /// only after it bound its socket (`--print-address`).
+    /// A bus, listening once this returns.
     pub(crate) fn start() -> Self {
         // Under the system's temporary directory, not CARGO_TARGET_TMPDIR:
         // dbus-daemon binds the socket by its path, which deep in a checkout
@@ -47,20 +45,13 @@ impl Bus {
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
-            .unwrap_or_else(|error| panic!("dbus-daemon: {}", atomos_journal::said(&error)));
+            .expect("dbus-daemon runs; the effect stage checks that it is installed");
         let said = daemon.stdout.take().expect("its standard output");
-        let (sender, received) = mpsc::channel();
-        std::thread::spawn(move || {
-            let mut line = String::new();
-            let _ = BufReader::new(said).read_line(&mut line);
-            let _ = sender.send(line);
-        });
-        let address = received
-            .recv_timeout(Timeout::Start.duration())
-            .expect("dbus-daemon says its address once it listens")
-            .trim()
-            .to_owned();
-        assert!(address.starts_with("unix:path="), "{address}");
+        let Some(address) = atomos_testkit::bus::address(said) else {
+            daemon.kill().ok();
+            daemon.wait().ok();
+            panic!("dbus-daemon did not say its address");
+        };
         Self {
             daemon,
             _directory: directory,
@@ -76,8 +67,9 @@ impl Bus {
 
     /// Stops it: its connections see their socket closed.
     pub(crate) fn stop(&mut self) {
-        let _ = self.daemon.kill();
-        let _ = self.daemon.wait();
+        // Ended already, where a test stopped it before.
+        self.daemon.kill().ok();
+        self.daemon.wait().ok();
     }
 }
 
