@@ -36,6 +36,9 @@ calloop = { workspace = true, features = ["signals"] }
 input = { workspace = true }
 thiserror = { workspace = true }
 wayland-protocols = { workspace = true }
+# wlr-layer-shell's server side, whose objects the layer-shell delegate
+# names (atomos_wayland::layer_shell).
+wayland-protocols-wlr = { workspace = true }
 wayland-server = { workspace = true }
 # The pointer's own image where no client sets one: an X cursor of the
 # Adwaita theme.
@@ -59,6 +62,8 @@ proptest = { workspace = true }
 tempfile = { workspace = true }
 wayland-client = { workspace = true }
 wayland-protocols = { workspace = true, features = ["client"] }
+# wlr-layer-shell's client side, for the tests' shell client.
+wayland-protocols-wlr = { workspace = true, features = ["client"] }
 
 [lints]
 workspace = true

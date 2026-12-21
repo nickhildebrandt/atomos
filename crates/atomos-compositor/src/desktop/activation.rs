@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Activation (`xdg_activation_v1`): which client may hand another window
+//! the focus, as Mutter's `meta-wayland-activation.c` decides it.
+//!
+//! A token is granted for an input event the person made: the serial of the
+//! last press of a key or a button a client was told of, asked by that
+//! client while it still has the focus of what was pressed -- so a program
+//! in the background cannot take the focus from the person's work. A
+//! component of the shell is granted one whenever it asks: the dock and
+//! the search launch apps for the person, and pass the token on as
+//! `XDG_ACTIVATION_TOKEN`. A token handed back, not used before and not
+//! older than its lifetime, raises and focuses the window of the surface
+//! it names, where that window is shown; a window not yet shown takes the
+//! focus when it maps, as every new window does.
+
+use atomos_wayland::access::Access;
+use atomos_wayland::activation::{ActivationHandler, ActivationState, TokenData};
+use wayland_server::Resource;
+use wayland_server::protocol::wl_surface::WlSurface;
+
+use super::Desktop;
+
+impl ActivationHandler for Desktop {
+    fn activation_state(&mut self) -> &mut ActivationState {
+        &mut self.activation
+    }
+
+    fn monotonic_us(&self) -> i64 {
+        self.dispatched_us
+    }
+
+    fn token_requested(&mut self, data: &TokenData) -> bool {
+        if matches!(data.access, Access::Shell(_)) {
+            return true;
+        }
+        let Some((serial, _seat)) = &data.serial else {
+            return false;
+        };
+        self.pressed.as_ref().is_some_and(|press| {
+            press.serial == *serial
+                && data.client.as_ref() == Some(&press.client)
+                && self.has_focus(&press.client, press.button)
+        })
+    }
+
+    fn activation_requested(&mut self, data: TokenData, surface: WlSurface) {
+        let _ = data;
+        if self.lock.is_engaged() {
+            // Nothing is raised over the lock screen.
+            return;
+        }
+        if self.window_of(&surface).is_some() {
+            self.activate(&surface.id());
+        }
+    }
+}

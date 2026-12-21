@@ -108,6 +108,19 @@ pub struct SeatState {
     serials: Arc<SerialCounter>,
 }
 
+impl Drop for SeatState {
+    /// The seat's instances let go: each holds the shared state it is held
+    /// in, a cycle a display dropped with its clients still connected -- no
+    /// instance told it was destroyed -- would never free, the keymap's
+    /// memfd with it.
+    fn drop(&mut self) {
+        let mut inner = locked(&self.inner);
+        inner.seats.clear();
+        inner.keyboards.clear();
+        inner.pointers.clear();
+    }
+}
+
 /// What a `wl_seat` instance carries: the seat it is of.
 #[derive(Debug)]
 pub struct SeatData {
@@ -148,6 +161,13 @@ impl SeatState {
             },
         );
         Self { inner, serials }
+    }
+
+    /// The seat's shared state, held weakly: what shows whether it outlived
+    /// the seat.
+    #[cfg(test)]
+    pub(crate) fn shared(&self) -> std::sync::Weak<Mutex<Inner>> {
+        Arc::downgrade(&self.inner)
     }
 
     /// The surface the keyboard's focus is on.

@@ -55,9 +55,9 @@ pub use surface::XdgSurfaceData;
 pub use toplevel::ToplevelData;
 pub use wm_base::WmBaseData;
 
-/// The version of `xdg_wm_base` served: 6, with window bounds, the window
-/// manager's capabilities and the suspended state.
-pub const XDG_WM_BASE_VERSION: u32 = 6;
+/// The version of `xdg_wm_base` served: 7, with window bounds, the window
+/// manager's capabilities, the suspended state and the constrained edges.
+pub const XDG_WM_BASE_VERSION: u32 = 7;
 
 /// The `xdg_wm_base` global, and the windows and popups alive.
 #[derive(Debug)]
@@ -181,6 +181,10 @@ pub struct ToplevelConfigure {
     /// The largest size it should make itself, where the compositor knows
     /// one (version 4).
     pub bounds: Option<Size<Logical>>,
+    /// What the compositor offers the window: its menu, maximising, full
+    /// screen, minimising (version 5). Told before the first configure and
+    /// again whenever it changes; none by default.
+    pub capabilities: Vec<xdg_toplevel::WmCapabilities>,
 }
 
 /// What a popup is told: where it goes, against its parent.
@@ -216,6 +220,8 @@ pub(crate) struct ToplevelState {
     pub(crate) sent: VecDeque<(Serial, ToplevelConfigure)>,
     /// The configure last acknowledged.
     pub(crate) acknowledged: Option<ToplevelConfigure>,
+    /// The capabilities last told, where any were.
+    pub(crate) capabilities_told: Option<Vec<xdg_toplevel::WmCapabilities>>,
 }
 
 /// A popup's role state.
@@ -227,6 +233,9 @@ pub(crate) struct PopupState {
     pub(crate) pending: PopupConfigure,
     pub(crate) sent: VecDeque<(Serial, PopupConfigure)>,
     pub(crate) acknowledged: Option<PopupConfigure>,
+    /// Whether the popup asked for an explicit grab: what a nested popup
+    /// that grabs needs of its parent.
+    pub(crate) grabbed: bool,
 }
 
 /// A surface's xdg-shell state, held by the surface itself.
@@ -319,25 +328,33 @@ pub(crate) fn pre_commit(surface: &WlSurface) -> bool {
     }
 }
 
-/// The version of `xdg_toplevel` a window's state came with, as
-/// xdg-shell.xml says it: a state is told only to a window bound at that
-/// version or later, which libwayland would otherwise end.
+/// Each state of `xdg_toplevel` and the version it came with, as
+/// xdg-shell.xml says it.
+const STATES_SINCE: [(xdg_toplevel::State, u32); 13] = [
+    (xdg_toplevel::State::Maximized, 1),
+    (xdg_toplevel::State::Fullscreen, 1),
+    (xdg_toplevel::State::Resizing, 1),
+    (xdg_toplevel::State::Activated, 1),
+    (xdg_toplevel::State::TiledLeft, 2),
+    (xdg_toplevel::State::TiledRight, 2),
+    (xdg_toplevel::State::TiledTop, 2),
+    (xdg_toplevel::State::TiledBottom, 2),
+    (xdg_toplevel::State::Suspended, 6),
+    (xdg_toplevel::State::ConstrainedLeft, 7),
+    (xdg_toplevel::State::ConstrainedRight, 7),
+    (xdg_toplevel::State::ConstrainedTop, 7),
+    (xdg_toplevel::State::ConstrainedBottom, 7),
+];
+
+/// The version of `xdg_toplevel` a window's state came with: a state is
+/// told only to a window bound at that version or later, which libwayland
+/// would otherwise end. A state of a newer protocol than the table's comes
+/// with a later version still, and is never told.
 fn state_since(state: xdg_toplevel::State) -> u32 {
-    match state {
-        xdg_toplevel::State::Maximized
-        | xdg_toplevel::State::Fullscreen
-        | xdg_toplevel::State::Resizing
-        | xdg_toplevel::State::Activated => 1,
-        xdg_toplevel::State::TiledLeft
-        | xdg_toplevel::State::TiledRight
-        | xdg_toplevel::State::TiledTop
-        | xdg_toplevel::State::TiledBottom => 2,
-        xdg_toplevel::State::Suspended => 6,
-        // The constrained edges came with version 7, above the one served,
-        // and any state a newer protocol adds with a later one still: never
-        // told.
-        _ => u32::MAX,
-    }
+    STATES_SINCE
+        .iter()
+        .find(|(known, _)| *known == state)
+        .map_or(u32::MAX, |(_, since)| *since)
 }
 
 /// A window, as the compositor holds it: a handle; a clone is the same
@@ -427,10 +444,18 @@ impl ToplevelSurface {
         {
             resource.configure_bounds(bounds.width, bounds.height);
         }
-        if resource.version() >= xdg_toplevel::EVT_WM_CAPABILITIES_SINCE && !*configure_sent {
-            // No capability is offered yet: the window menu, maximising,
-            // full screen and minimising come with the shell.
-            resource.wm_capabilities(Vec::new());
+        if resource.version() >= xdg_toplevel::EVT_WM_CAPABILITIES_SINCE
+            && (!*configure_sent
+                || state.capabilities_told.as_ref() != Some(&configure.capabilities))
+        {
+            resource.wm_capabilities(
+                configure
+                    .capabilities
+                    .iter()
+                    .flat_map(|capability| (*capability as u32).to_ne_bytes())
+                    .collect(),
+            );
+            state.capabilities_told = Some(configure.capabilities.clone());
         }
         let size = configure.size.unwrap_or_default();
         let states = configure
@@ -521,6 +546,12 @@ impl PopupSurface {
     #[must_use]
     pub fn parent(&self) -> Option<WlSurface> {
         self.with_state(|state| state.parent.clone()).flatten()
+    }
+
+    /// Whether it asked for an explicit grab.
+    #[must_use]
+    pub fn is_grabbing(&self) -> bool {
+        self.with_state(|state| state.grabbed).unwrap_or(false)
     }
 
     /// Its positioner, as it was when the popup was made or last placed.
@@ -616,6 +647,32 @@ impl PopupSurface {
     }
 }
 
+/// `popup`, made with no parent and not yet configured, given `parent`:
+/// layer-shell's `get_popup`, which makes a layer surface a popup's parent.
+/// `None` where it is no popup of this crate's, already has a parent or was
+/// configured.
+pub(crate) fn adopt_popup(
+    popup: &XdgPopup,
+    parent: &WlSurface,
+    serials: Arc<SerialCounter>,
+) -> Option<PopupSurface> {
+    let data = popup.data::<PopupData>()?;
+    let mut inner = locked(&data.role.inner);
+    let configure_sent = inner.configure_sent;
+    match &mut inner.kind {
+        Kind::Popup(state) if state.parent.is_none() && !configure_sent => {
+            state.parent = Some(parent.clone());
+        }
+        _ => return None,
+    }
+    drop(inner);
+    Some(PopupSurface {
+        surface: data.surface.clone(),
+        role: data.role.clone(),
+        serials,
+    })
+}
+
 /// The error `xdg_wm_base` names for a protocol fault of the shell itself.
 pub(crate) fn shell_error(wm_base: &XdgWmBase, error: xdg_wm_base::Error, why: &str) {
     wm_base.post_error(error, why.to_owned());
@@ -706,10 +763,13 @@ mod tests {
             xdg_toplevel::State::TiledBottom,
             xdg_toplevel::State::Suspended,
             xdg_toplevel::State::ConstrainedLeft,
+            xdg_toplevel::State::ConstrainedRight,
+            xdg_toplevel::State::ConstrainedTop,
+            xdg_toplevel::State::ConstrainedBottom,
         ]
         .into_iter()
         .map(state_since)
         .collect();
-        assert_eq!(since, [1, 1, 1, 1, 2, 2, 2, 2, 6, u32::MAX]);
+        assert_eq!(since, [1, 1, 1, 1, 2, 2, 2, 2, 6, 7, 7, 7, 7]);
     }
 }

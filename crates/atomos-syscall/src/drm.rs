@@ -234,6 +234,7 @@ pub struct Buffer {
 pub struct Flip {
     crtc: Option<CrtcId>,
     time_us: i64,
+    sequence: u32,
 }
 
 impl Flip {
@@ -249,6 +250,13 @@ impl Flip {
     #[must_use]
     pub fn time_us(&self) -> i64 {
         self.time_us
+    }
+
+    /// The CRTC's count of vertical blanks at the flip, as the kernel
+    /// counted them: what a presentation's feedback says as its sequence.
+    #[must_use]
+    pub fn sequence(&self) -> u32 {
+        self.sequence
     }
 
     /// The page flips among the events in `bytes`, as a read of a DRM
@@ -275,6 +283,7 @@ impl Flip {
                 flips.push(Self {
                     crtc: (crtc != 0).then_some(CrtcId(crtc)),
                     time_us: i64::from(word(flip, 16)) * 1_000_000 + i64::from(word(flip, 20)),
+                    sequence: word(flip, 24),
                 });
             }
             rest = after;
@@ -1406,12 +1415,14 @@ mod tests {
         use super::{CrtcId, Errno, FLIP_COMPLETE, Flip, event};
 
         #[test]
-        fn a_flip_s_event_says_its_crtc_and_its_time() {
-            let bytes = event(FLIP_COMPLETE, 32, 12, 345_678, 61);
+        fn a_flip_s_event_says_its_crtc_its_time_and_its_sequence() {
+            let mut bytes = event(FLIP_COMPLETE, 32, 12, 345_678, 61);
+            bytes[24..28].copy_from_slice(&0x0102_0304_u32.to_ne_bytes());
             let flips = Flip::read(&bytes).expect("a flip");
             assert_eq!(flips.len(), 1);
             assert_eq!(flips[0].crtc(), Some(CrtcId(61)));
             assert_eq!(flips[0].time_us(), 12_345_678);
+            assert_eq!(flips[0].sequence(), 0x0102_0304);
         }
 
         #[test]

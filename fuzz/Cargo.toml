@@ -148,8 +148,10 @@ atomos-archive-manager-model = { path = "../crates/atomos-archive-manager-model"
 # (`check_texture_upload`): the graphics crate's one pure check.
 atomos-graphics = { path = "../crates/atomos-graphics" }
 # A client's shared-memory buffer, checked against its pool before the
-# compositor reads it (`check_shm_buffer`).
-atomos-wayland = { path = "../crates/atomos-wayland" }
+# compositor reads it (`check_shm_buffer`); and each protocol driven from a
+# client's side against the crate's reference compositor (`drive_*`, the
+# `harness` feature).
+atomos-wayland = { path = "../crates/atomos-wayland", features = ["harness"] }
 # The machine's keyboard layout and the theme's pointer image, as the
 # compositor reads them (`read_keyboard_layout`, `read_cursor`).
 atomos-compositor = { path = "../crates/atomos-compositor" }
@@ -589,6 +591,50 @@ path = "targets/check_texture_upload.rs"
 [[bin]]
 name = "check_shm_buffer"
 path = "targets/check_shm_buffer.rs"
+
+[[bin]]
+name = "drive_xdg_shell"
+path = "targets/drive_xdg_shell.rs"
+
+[[bin]]
+name = "drive_layer_shell"
+path = "targets/drive_layer_shell.rs"
+
+[[bin]]
+name = "drive_session_lock"
+path = "targets/drive_session_lock.rs"
+
+[[bin]]
+name = "drive_security_context"
+path = "targets/drive_security_context.rs"
+
+[[bin]]
+name = "arrange_layer_surfaces"
+path = "targets/arrange_layer_surfaces.rs"
+
+[[bin]]
+name = "drive_presentation"
+path = "targets/drive_presentation.rs"
+
+[[bin]]
+name = "drive_viewporter"
+path = "targets/drive_viewporter.rs"
+
+[[bin]]
+name = "drive_fractional_scale"
+path = "targets/drive_fractional_scale.rs"
+
+[[bin]]
+name = "check_viewport"
+path = "targets/check_viewport.rs"
+
+[[bin]]
+name = "drive_xdg_activation"
+path = "targets/drive_xdg_activation.rs"
+
+[[bin]]
+name = "read_activation_token"
+path = "targets/read_activation_token.rs"
 
 [[bin]]
 name = "read_keyboard_layout"

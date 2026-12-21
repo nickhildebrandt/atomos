@@ -33,6 +33,12 @@ pub const REGION_RECTANGLES: usize = 1024;
 /// answers or bounds them itself.
 pub const FRAME_CALLBACKS: usize = 64;
 
+/// Presentation feedback objects one surface may hold not yet applied:
+/// asked for before a commit, together with those its synchronised commits
+/// hold waiting in the cache, as [`FRAME_CALLBACKS`] counts. A video player
+/// asks one a frame.
+pub const PRESENTATION_FEEDBACK: usize = 64;
+
 /// How deep subsurfaces may nest under their root surface.
 pub const SUBSURFACE_DEPTH: usize = 32;
 
@@ -78,6 +84,37 @@ pub const SEAT_OBJECTS: usize = 64;
 /// Bytes of a keymap the compositor hands its clients, its NUL among them.
 /// Every client maps it whole; a full keymap of XKB's is about 60 KiB.
 pub const KEYMAP_BYTES: usize = 1024 * 1024;
+
+/// Activation tokens one client may hold not yet used
+/// (`xdg_activation_token_v1`); past it, its oldest is forgotten. A
+/// launcher asks for one a launch.
+pub const ACTIVATION_TOKENS_PER_CLIENT: usize = 32;
+
+/// Activation tokens the compositor holds not yet used, of every client
+/// and its own; past it, the oldest is forgotten.
+pub const ACTIVATION_TOKENS: usize = 256;
+
+/// Bytes of a layer surface's namespace that are kept; a longer one is cut
+/// at the last character that fits. A namespace names what a surface is
+/// for -- "panel", "wallpaper" -- and nothing grants by it.
+pub const LAYER_NAMESPACE_BYTES: usize = 255;
+
+/// Security contexts accepting at once, over all clients: one is made per
+/// sandboxed app's instance, and each holds two of the compositor's
+/// descriptors -- the listening socket and the close end -- so that 128 hold
+/// a quarter of the 1024 a process may open by default (`RLIMIT_NOFILE`'s
+/// soft limit), the rest left to the clients' connections and the screen.
+pub const SECURITY_CONTEXTS: usize = 128;
+
+/// Security contexts accepting at once that one client made: the launcher
+/// makes one per app instance it starts, and 64 instances running at once
+/// is beyond any desktop's.
+pub const SECURITY_CONTEXTS_PER_CLIENT: usize = 64;
+
+/// Bytes of a security context's sandbox engine, application id or
+/// instance id: a reverse-DNS name or an id is far shorter; a longer one is
+/// the protocol's `invalid_metadata`.
+pub const SANDBOX_METADATA_BYTES: usize = 255;
 
 /// The text `text` cut to at most `bytes`, at a character's boundary.
 pub(crate) fn cut(mut text: String, bytes: usize) -> String {

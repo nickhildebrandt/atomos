@@ -34,13 +34,24 @@
 //! dismissed with a parent no longer shown; a popup that grabs is dismissed
 //! by a click outside its client (`popup`). A window is resized from its
 //! edges when its client asks (`pointer`).
+//!
+//! The shell's privileged roles place layer surfaces on the output's four
+//! layers around the windows, their exclusive zones taken from the work
+//! area (`layers`); while the session is locked, nothing but its lock
+//! screen shows or takes input (`lock`). A token lets one client hand the
+//! focus to another (`activation`), and a sandbox's clients connect through
+//! a socket of their own (`sandbox`).
 
+mod activation;
 mod expose;
 mod focus;
+mod layers;
+mod lock;
 mod overview;
 pub mod place;
 mod pointer;
 mod popup;
+mod sandbox;
 mod shell;
 mod window;
 mod workspace;
@@ -51,23 +62,33 @@ use std::sync::Arc;
 
 use atomos_graphics::{Colour, Format, Rect, Renderer, Texture};
 use atomos_journal::Priority;
+use atomos_wayland::activation::ActivationState;
 use atomos_wayland::compositor::{
     BufferAssignment, CompositorHandler, CompositorState, Damage, Role, layers, role, surface_tree,
     with_state,
 };
 use atomos_wayland::data_device::{DataDeviceHandler, DataDeviceState};
+use atomos_wayland::fractional_scale::{self, FractionalScaleState};
 use atomos_wayland::geometry::{Buffer, Logical, Point, Rectangle, Size};
+use atomos_wayland::layer_shell::{Layer, LayerShellState};
 use atomos_wayland::output::Output;
+use atomos_wayland::presentation::PresentationState;
 use atomos_wayland::seat::{CursorImage, KeymapFile, Repeat, SeatHandler, SeatState};
+use atomos_wayland::security_context::{SecurityContext, SecurityContextState};
 use atomos_wayland::serial::{Serial, SerialCounter};
+use atomos_wayland::session_lock::SessionLockState;
 use atomos_wayland::shm::{self, ShmState};
+use atomos_wayland::viewporter::{self, ViewporterState};
 use atomos_wayland::xdg::{
     PopupSurface, ToplevelSurface, WindowRequest, XdgShellHandler, XdgShellState,
 };
 use atomos_wayland::{
-    delegate_compositor, delegate_data_device, delegate_output, delegate_seat, delegate_shm,
+    delegate_activation, delegate_compositor, delegate_data_device, delegate_fractional_scale,
+    delegate_layer_shell, delegate_output, delegate_presentation, delegate_seat,
+    delegate_security_context, delegate_session_lock, delegate_shm, delegate_viewporter,
     delegate_xdg_shell,
 };
+use wayland_protocols::wp::presentation_time::server::wp_presentation_feedback::WpPresentationFeedback;
 use wayland_server::backend::{ClientId, ObjectId};
 use wayland_server::protocol::wl_buffer::WlBuffer;
 use wayland_server::protocol::wl_callback::WlCallback;
@@ -174,11 +195,16 @@ impl Layout {
 }
 
 impl Content {
-    /// The surface's size in logical pixels: its last committed buffer's,
-    /// divided by its scale.
-    fn logical_size(&self) -> Size<Logical> {
-        let scale = self.scale.max(1);
-        Size::new(self.size.width / scale, self.size.height / scale)
+    /// The size in logical pixels of `surface`, whose content this is: its
+    /// viewport's destination or crop where it has one, else its last
+    /// committed buffer's, at its scale and transform -- as
+    /// [`viewporter::surface_size`] measures every surface.
+    fn logical_size(&self, surface: &WlSurface) -> Size<Logical> {
+        with_state(surface, |state| {
+            viewporter::surface_size(state, Some(self.size))
+        })
+        .flatten()
+        .unwrap_or_default()
     }
 }
 
@@ -202,6 +228,23 @@ struct Press {
 #[derive(Debug)]
 pub struct Desktop {
     xdg: XdgShellState,
+    layer_shell: LayerShellState,
+    layers: layers::Layers,
+    session_lock: SessionLockState,
+    lock: lock::Lock,
+    activation: ActivationState,
+    security_context: SecurityContextState,
+    /// The sandboxes' sockets committed and not yet listened on: the
+    /// session's event loop takes them (`take_security_contexts`).
+    security_contexts: Vec<SecurityContext>,
+    /// The presentation feedback of each surface's latest commit not yet
+    /// in a frame, by the surface: told the frame it is shown in, or that
+    /// its content was never shown. A later commit of the surface, with
+    /// feedback or without, replaces the content, and the earlier feedback
+    /// is told `discarded` there and then (Weston's
+    /// `weston_surface_commit_state`): one entry a surface, however long
+    /// frames wait.
+    feedback: HashMap<ObjectId, (WlSurface, Vec<WpPresentationFeedback>)>,
     seat: SeatState,
     output: Output,
     windows: Vec<Window>,
@@ -296,6 +339,12 @@ impl Desktop {
         // GTK 4 asks for a data device manager before it shows a window; a
         // selection is offered once the clipboard is served (D-10).
         let _data_device = DataDeviceState::new::<Self>(display).global();
+        // A surface's crop and scale, its preferred fractional scale and the
+        // times frames are shown at: public globals GTK 4 uses where they
+        // are served.
+        let _viewporter = ViewporterState::new::<Self>(display).global();
+        let _fractional_scale = FractionalScaleState::new::<Self>(display).global();
+        let _presentation = PresentationState::new::<Self>(display).global();
         let mut said = Vec::new();
         let image = cursor::load()
             .map_err(|error| {
@@ -311,6 +360,14 @@ impl Desktop {
         let size = output.state().mode.size;
         Self {
             xdg: XdgShellState::new::<Self>(display, Arc::clone(&serials)),
+            layer_shell: LayerShellState::new::<Self>(display, Arc::clone(&serials)),
+            layers: layers::Layers::over(Rectangle::from_size(Size::new(size.width, size.height))),
+            session_lock: SessionLockState::new::<Self>(display, Arc::clone(&serials)),
+            lock: lock::Lock::default(),
+            activation: ActivationState::new::<Self>(display),
+            security_context: SecurityContextState::new::<Self>(display),
+            security_contexts: Vec::new(),
+            feedback: HashMap::new(),
             seat: SeatState::new::<Self>(display, SEAT, keymap, REPEAT, serials),
             output,
             windows: Vec::new(),
@@ -369,6 +426,50 @@ impl Desktop {
         mem::take(&mut self.callbacks)
     }
 
+    /// The presentation feedback committed since the last frame, taken:
+    /// that of a surface the next frame shows, to be told when that frame
+    /// is presented; that of a surface it does not show is told now that
+    /// its content was never shown.
+    pub fn take_feedback(&mut self) -> Vec<WpPresentationFeedback> {
+        let shown = self.shown_surfaces();
+        let mut presented = Vec::new();
+        for (_, (surface, feedback)) in mem::take(&mut self.feedback) {
+            if surface.is_alive() && shown.contains(&surface.id()) {
+                presented.extend(feedback);
+            } else {
+                atomos_wayland::presentation::discarded(feedback);
+            }
+        }
+        presented
+    }
+
+    /// Every surface the next frame shows, by its id: each tree placed,
+    /// and the pointer's image where a client set it.
+    fn shown_surfaces(&self) -> Vec<ObjectId> {
+        self.placed()
+            .into_iter()
+            .filter_map(|placed| match placed {
+                Placed::Surface { root, .. } => Some(root),
+                Placed::Fill { .. } => None,
+            })
+            .chain(self.pointer.cursor_surface())
+            .flat_map(|surface| surface_tree(&surface))
+            .map(|(surface, _)| surface.id())
+            .collect()
+    }
+
+    /// The output the frames are shown on.
+    #[must_use]
+    pub const fn output(&self) -> &Output {
+        &self.output
+    }
+
+    /// The sockets sandboxes made since the last call, taken: the session's
+    /// event loop listens on each.
+    pub fn take_security_contexts(&mut self) -> Vec<SecurityContext> {
+        mem::take(&mut self.security_contexts)
+    }
+
     /// The lines said since the last call, taken.
     pub fn take_said(&mut self) -> Vec<(Priority, String)> {
         mem::take(&mut self.said)
@@ -382,17 +483,7 @@ impl Desktop {
         let mut rows = mem::take(&mut self.rows);
         // Only what a frame shows is read: a surface of no window, or of a
         // window not placed, keeps its buffer until it is.
-        let shown: Vec<ObjectId> = self
-            .placed()
-            .into_iter()
-            .filter_map(|placed| match placed {
-                Placed::Surface { root, .. } => Some(root),
-                Placed::Fill { .. } => None,
-            })
-            .chain(self.pointer.cursor_surface())
-            .flat_map(|surface| surface_tree(&surface))
-            .map(|(surface, _)| surface.id())
-            .collect();
+        let shown = self.shown_surfaces();
         self.pointer.upload_image(renderer, &mut self.said);
         let mut held: HashMap<Option<ClientId>, u64> = HashMap::new();
         for content in self.contents.values() {
@@ -431,9 +522,39 @@ impl Desktop {
         self.damaged = self.overview_moving();
     }
 
-    /// Everything a frame shows, bottom to top.
+    /// Everything a frame shows, bottom to top: while the session is
+    /// locked, its lock screen alone; else the layer surfaces of the
+    /// background and bottom layers, the windows ([`Self::placed_windows`]),
+    /// and those of the top and overlay layers -- the top layer beneath a
+    /// window shown full screen, as wlr-layer-shell stacks one above it.
     pub(crate) fn placed(&self) -> Vec<Placed> {
-        self.placed_windows()
+        if self.lock.is_engaged() {
+            return self.placed_lock();
+        }
+        let mut placed = self.placed_layer(Layer::Background);
+        placed.extend(self.placed_layer(Layer::Bottom));
+        let covered = self.fullscreen_shown();
+        if covered {
+            placed.extend(self.placed_layer(Layer::Top));
+        }
+        placed.extend(self.placed_windows());
+        if !covered {
+            placed.extend(self.placed_layer(Layer::Top));
+        }
+        placed.extend(self.placed_layer(Layer::Overlay));
+        placed
+    }
+
+    /// Whether the window with the focus is shown full screen, over the
+    /// desktop and not in the overview: the top bar and the top layer are
+    /// beneath it.
+    fn fullscreen_shown(&self) -> bool {
+        self.overview_progress() == 0.0
+            && self
+                .active
+                .as_ref()
+                .and_then(|id| self.index_of(id))
+                .is_some_and(|index| self.windows[index].fullscreen)
     }
 
     /// The windows shown, bottom to top: the applications' windows of the
@@ -450,11 +571,7 @@ impl Desktop {
         } else {
             self.place_desktop(&mut placed);
         }
-        let fullscreen = self
-            .active
-            .as_ref()
-            .and_then(|id| self.index_of(id))
-            .is_some_and(|index| self.windows[index].fullscreen);
+        let fullscreen = self.fullscreen_shown();
         for part in [
             ShellSurface::Overview,
             ShellSurface::Panel,
@@ -463,7 +580,7 @@ impl Desktop {
         ] {
             let hidden = match part {
                 ShellSurface::Overview => !self.management.overview.shown,
-                ShellSurface::Panel => fullscreen && progress == 0.0,
+                ShellSurface::Panel => fullscreen,
                 ShellSurface::Notifications | ShellSurface::Switcher => false,
             };
             if hidden {
@@ -518,6 +635,12 @@ impl Desktop {
             clip: None,
             into: None,
         });
+        self.place_popups_of(root, placed);
+    }
+
+    /// The popups shown over the window or layer surface `root`, oldest
+    /// first, each with its configured geometry, added to `placed`.
+    fn place_popups_of(&self, root: &WlSurface, placed: &mut Vec<Placed>) {
         placed.extend(self.popups.iter().filter_map(|popup| {
             let at = popup.location?;
             (self.window_under(&popup.popup).as_ref() == Some(root)).then(|| Placed::Surface {
@@ -679,7 +802,7 @@ impl Desktop {
                 let place = into.map_or(natural, |into| scaled(natural, window, into));
                 Some(Drawn::Texture {
                     texture,
-                    source: Rect::of(texture.size()),
+                    source: self.source_of(&surface, texture),
                     place,
                     shown,
                 })
@@ -701,14 +824,52 @@ impl Desktop {
         let content = self.contents.get(&surface.id())?;
         let texture = content.texture.as_ref()?;
         let size = texture.size();
-        let scale = content.scale.max(1);
-        Some((
-            texture,
-            Size::new(
-                i32::try_from(size.width).unwrap_or(i32::MAX) / scale,
-                i32::try_from(size.height).unwrap_or(i32::MAX) / scale,
-            ),
-        ))
+        let pixels = Size::<Buffer>::new(
+            i32::try_from(size.width).unwrap_or(i32::MAX),
+            i32::try_from(size.height).unwrap_or(i32::MAX),
+        );
+        // The viewport's destination, or its crop, where the client set
+        // one; the texture at its scale and transform otherwise -- one rule
+        // for every surface (`viewporter::surface_size`); a surface gone
+        // measures nothing.
+        let logical = with_state(surface, |state| {
+            viewporter::surface_size(state, Some(pixels))
+        })
+        .flatten()
+        .unwrap_or_default();
+        Some((texture, logical))
+    }
+
+    /// The part of `surface`'s texture shown, in its pixels: the viewport's
+    /// source, at the buffer's scale, where the client cropped it; all of
+    /// it otherwise.
+    fn source_of(&self, surface: &WlSurface, texture: &Texture) -> Rect {
+        let whole = Rect::of(texture.size());
+        let scale = self
+            .contents
+            .get(&surface.id())
+            .map_or(1, |content| i64::from(content.scale.max(1)));
+        let Some(source) = with_state(surface, |state| state.viewport.source).flatten() else {
+            return whole;
+        };
+        let one = i64::from(viewporter::FIXED_ONE);
+        let pixels = |value: i32| i64::from(value) * scale;
+        let x = pixels(source.x) / one;
+        let y = pixels(source.y) / one;
+        // A source's numbers are never negative (wp_viewport.bad_value):
+        // its far edges rounded up, its near ones down.
+        let ceiling = |value: i64| (value + one - 1) / one;
+        let right = ceiling(pixels(source.x) + pixels(source.width));
+        let bottom = ceiling(pixels(source.y) + pixels(source.height));
+        let clamp =
+            |value: i64, most: u32| u32::try_from(value.clamp(0, i64::from(most))).unwrap_or(0);
+        let (x, y) = (clamp(x, whole.width), clamp(y, whole.height));
+        Rect {
+            x: i32::try_from(x).unwrap_or(0),
+            y: i32::try_from(y).unwrap_or(0),
+            width: clamp(right, whole.width).saturating_sub(x),
+            height: clamp(bottom, whole.height).saturating_sub(y),
+        }
     }
 
     /// The window geometry of `surface`: what the client set, held to its
@@ -717,7 +878,7 @@ impl Desktop {
         let size_of = |member: &WlSurface| {
             self.contents
                 .get(&member.id())
-                .map_or_else(Size::default, Content::logical_size)
+                .map_or_else(Size::default, |content| content.logical_size(member))
         };
         let Some(set) = with_state(surface, |state| state.window_geometry).flatten() else {
             return Rectangle::from_size(size_of(surface));
@@ -784,6 +945,39 @@ fn grown(rectangle: Rectangle<Logical>, margin: i32) -> Rectangle<Logical> {
             rectangle.size.height.saturating_add(twice),
         ),
     )
+}
+
+impl Desktop {
+    /// What `surface`, of `client`, asked to be told of the next frame:
+    /// its frame callbacks, held up to [`HELD_CALLBACKS`] for its client
+    /// and answered at once past it, and its presentation feedback, which
+    /// replaces the feedback of the surface's earlier commit, told
+    /// `discarded`.
+    fn hold_for_frame(
+        &mut self,
+        surface: &WlSurface,
+        client: Option<ClientId>,
+        mut callbacks: Vec<WlCallback>,
+        feedback: Vec<WpPresentationFeedback>,
+    ) {
+        let earlier = if feedback.is_empty() {
+            self.feedback.remove(&surface.id())
+        } else {
+            self.feedback
+                .insert(surface.id(), (surface.clone(), feedback))
+        };
+        if let Some((_, earlier)) = earlier {
+            atomos_wayland::presentation::discarded(earlier);
+        }
+        let held = self.held.entry(client).or_default();
+        let room = HELD_CALLBACKS.saturating_sub(*held);
+        let now = callback_time(self.dispatched_us);
+        for callback in callbacks.drain(room.min(callbacks.len())..) {
+            callback.done(now);
+        }
+        *held += callbacks.len();
+        self.callbacks.append(&mut callbacks);
+    }
 }
 
 /// The bytes `texture` holds.
@@ -925,26 +1119,20 @@ impl CompositorHandler for Desktop {
     fn commit(&mut self, surface: &WlSurface) {
         // A surface is always the compositor's own here: the module calls
         // this for its own surfaces alone.
-        let (buffer, damage, scale, mut callbacks) = with_state(surface, |state| {
+        let (buffer, damage, scale, callbacks, feedback) = with_state(surface, |state| {
             (
                 state.buffer.take(),
                 mem::take(&mut state.damage),
                 state.buffer_scale,
                 mem::take(&mut state.frame_callbacks),
+                mem::take(&mut state.presentation_feedback),
             )
         })
         .unwrap_or_default();
         // A committing surface's client is alive; the key holds it as the
         // module hands it.
         let client = surface.client().map(|client| client.id());
-        let held = self.held.entry(client.clone()).or_default();
-        let room = HELD_CALLBACKS.saturating_sub(*held);
-        let now = callback_time(self.dispatched_us);
-        for callback in callbacks.drain(room.min(callbacks.len())..) {
-            callback.done(now);
-        }
-        *held += callbacks.len();
-        self.callbacks.append(&mut callbacks);
+        self.hold_for_frame(surface, client.clone(), callbacks, feedback);
         // This commit unmaps a window that showed a buffer: Mutter answers
         // the commit after it, not this one.
         let unmapping = matches!(buffer, Some(BufferAssignment::Removed))
@@ -1021,6 +1209,8 @@ impl CompositorHandler for Desktop {
         }
         match role(surface) {
             Some(Role::XdgPopup) => self.popup_committed(surface),
+            Some(Role::LayerSurface) => self.layer_committed(surface),
+            Some(Role::LockSurface) => self.lock_committed(surface),
             Some(Role::Cursor) => {
                 let delta = with_state(surface, |state| state.buffer_delta.take()).flatten();
                 self.cursor_committed(surface, delta);
@@ -1038,8 +1228,22 @@ impl CompositorHandler for Desktop {
         self.damaged |= self.contents.contains_key(&surface.id());
     }
 
+    fn new_surface(&mut self, surface: &WlSurface) {
+        // The one output's scale, in 120ths: a client that asks draws at it.
+        let scale = u32::try_from(self.output.state().scale).unwrap_or(1);
+        fractional_scale::set_preferred_scale(
+            surface,
+            scale.saturating_mul(fractional_scale::SCALE_ONE),
+        );
+    }
+
     fn destroyed(&mut self, surface: &WlSurface) {
         self.pointer_lost(surface);
+        // The protocol module discards what the surface's state holds;
+        // what the compositor took from it waits here.
+        if let Some((_, feedback)) = self.feedback.remove(&surface.id()) {
+            atomos_wayland::presentation::discarded(feedback);
+        }
         if let Some(content) = self.contents.remove(&surface.id()) {
             if let Some(unread) = content.pending {
                 // Its client may keep the buffer, and reuse it.
@@ -1140,6 +1344,13 @@ delegate_output!(Desktop);
 delegate_xdg_shell!(Desktop);
 delegate_data_device!(Desktop);
 delegate_seat!(Desktop);
+delegate_layer_shell!(Desktop);
+delegate_session_lock!(Desktop);
+delegate_activation!(Desktop);
+delegate_security_context!(Desktop);
+delegate_presentation!(Desktop);
+delegate_viewporter!(Desktop);
+delegate_fractional_scale!(Desktop);
 
 #[cfg(test)]
 mod tests {

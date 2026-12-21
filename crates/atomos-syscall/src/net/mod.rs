@@ -80,6 +80,11 @@ impl SocketType {
     pub const RAW: Self = Self(libc::SOCK_RAW);
     /// `SOCK_SEQPACKET`: a connection's records, each kept whole.
     pub const SEQPACKET: Self = Self(libc::SOCK_SEQPACKET);
+
+    /// The type the kernel wrote.
+    pub(crate) const fn from_raw(kind: i32) -> Self {
+        Self(kind)
+    }
 }
 
 /// A protocol of a family (`IPPROTO_*`, `ETH_P_*`, `NETLINK_*`): never

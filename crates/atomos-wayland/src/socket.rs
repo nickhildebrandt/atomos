@@ -16,7 +16,8 @@
 //! the clients already connected never notice.
 
 use std::io;
-use std::os::unix::net::UnixStream;
+use std::os::fd::AsFd;
+use std::os::unix::net::{UnixListener, UnixStream};
 use std::time::Duration;
 
 use atomos_journal::Priority;
@@ -45,14 +46,192 @@ pub enum Accepted {
     },
 }
 
+/// A listening socket the event loop accepts from: the compositor's own,
+/// or a sandbox's ([`crate::security_context`]).
+pub(crate) trait Listener: AsFd + std::fmt::Debug {
+    /// The next waiting connection; `None` where none waits.
+    ///
+    /// # Errors
+    ///
+    /// What `accept(2)` answered other than that nothing waits.
+    fn accept_stream(&self) -> io::Result<Option<UnixStream>>;
+}
+
+impl Listener for ListeningSocket {
+    fn accept_stream(&self) -> io::Result<Option<UnixStream>> {
+        self.accept()
+    }
+}
+
+impl Listener for UnixListener {
+    // The listener does not wait: its owner made it so (`set_nonblocking`).
+    fn accept_stream(&self) -> io::Result<Option<UnixStream>> {
+        match self.accept() {
+            Ok((stream, _address)) => Ok(Some(stream)),
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+}
+
+/// The accepting of a listening socket, paused and backed off after a
+/// failure: the one path every listening source of the crate accepts by.
+#[derive(Debug)]
+pub(crate) struct Accepting<L: Listener> {
+    /// What the journal calls the socket.
+    name: String,
+    socket: Generic<L>,
+    pause: Option<Timer>,
+    backoff: Backoff,
+    /// Whether the socket's last readiness held nothing to accept.
+    empty: bool,
+}
+
+impl<L: Listener> Accepting<L> {
+    /// `listener`, called `name` in what is said of it.
+    pub(crate) fn new(listener: L, name: &str) -> Self {
+        Self {
+            name: name.to_owned(),
+            socket: Generic::new(listener, Interest::READ, Mode::Level),
+            pause: None,
+            backoff: Backoff::default(),
+            empty: false,
+        }
+    }
+
+    /// Whether the socket's last readiness held nothing to accept: a
+    /// listening socket another holder of it shut for reading is ready for
+    /// ever, and has nothing (`accept(2)` answers `EAGAIN`). Only the
+    /// compositor holds its public socket; a sandbox holds its own.
+    pub(crate) const fn was_empty(&self) -> bool {
+        self.empty
+    }
+
+    /// The listening socket accepted on, for its state to be asked.
+    pub(crate) fn listener(&self) -> &L {
+        self.socket.get_ref()
+    }
+
+    /// The name the socket is said by: for the public socket, what a
+    /// client finds in `WAYLAND_DISPLAY`.
+    pub(crate) fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// The accepting of one readiness: every waiting client, until the
+    /// socket has none or fails.
+    fn accepted(
+        &mut self,
+        result: io::Result<Option<UnixStream>>,
+        callback: &mut impl FnMut(Accepted),
+    ) -> Option<PostAction> {
+        match result {
+            Ok(Some(stream)) => {
+                if let Some(said) = self.backoff.accepted(&self.name) {
+                    callback(Accepted::Resumed(said));
+                }
+                callback(Accepted::Client(stream));
+                None
+            }
+            Ok(None) => Some(PostAction::Continue),
+            Err(error) => {
+                let (pause, said) = self.backoff.failed(&self.name, &error);
+                callback(Accepted::Refused { pause, said });
+                self.pause = Some(Timer::from_duration(pause));
+                // The socket stops asking until the pause has passed.
+                self.socket.interest = Interest::EMPTY;
+                Some(PostAction::Reregister)
+            }
+        }
+    }
+
+    /// One readiness of the event loop: the pause ended, or every waiting
+    /// connection accepted and handed to `callback`.
+    pub(crate) fn process_events(
+        &mut self,
+        readiness: Readiness,
+        token: Token,
+        mut callback: impl FnMut(Accepted),
+    ) -> io::Result<PostAction> {
+        if let Some(pause) = self.pause.as_mut() {
+            let mut elapsed = false;
+            pause.process_events(readiness, token, |_, ()| {
+                elapsed = true;
+                TimeoutAction::Drop
+            })?;
+            if elapsed {
+                self.pause = None;
+                self.socket.interest = Interest::READ;
+                return Ok(PostAction::Reregister);
+            }
+        }
+        // The socket's own source says whether the event is its own.
+        let mut readable = false;
+        self.socket.process_events(readiness, token, |_, _| {
+            readable = true;
+            Ok(PostAction::Continue)
+        })?;
+        if !readable {
+            return Ok(PostAction::Continue);
+        }
+        let mut first = true;
+        loop {
+            let result = self.socket.get_ref().accept_stream();
+            self.empty = first && matches!(result, Ok(None));
+            first = false;
+            if let Some(action) = self.accepted(result, &mut callback) {
+                return Ok(action);
+            }
+        }
+    }
+
+    /// Registers the socket, and the pause where one runs, with the event
+    /// loop: what the event source that holds this socket does when it is
+    /// inserted.
+    pub(crate) fn register(
+        &mut self,
+        poll: &mut Poll,
+        token_factory: &mut TokenFactory,
+    ) -> calloop::Result<()> {
+        self.socket.register(poll, token_factory)?;
+        if let Some(pause) = self.pause.as_mut() {
+            pause.register(poll, token_factory)?;
+        }
+        Ok(())
+    }
+
+    /// Registers the socket again with its interest of now -- none while a
+    /// pause runs -- and the pause anew: what the holding event source does
+    /// when the loop asks it to.
+    pub(crate) fn reregister(
+        &mut self,
+        poll: &mut Poll,
+        token_factory: &mut TokenFactory,
+    ) -> calloop::Result<()> {
+        self.socket.reregister(poll, token_factory)?;
+        if let Some(pause) = self.pause.as_mut() {
+            pause.unregister(poll)?;
+            pause.register(poll, token_factory)?;
+        }
+        Ok(())
+    }
+
+    /// Takes the socket and its pause out of the event loop: what the
+    /// holding event source does when it is removed.
+    pub(crate) fn unregister(&mut self, poll: &mut Poll) -> calloop::Result<()> {
+        self.socket.unregister(poll)?;
+        if let Some(pause) = self.pause.as_mut() {
+            pause.unregister(poll)?;
+        }
+        Ok(())
+    }
+}
+
 /// A listening socket under `$XDG_RUNTIME_DIR`, locked against a second
 /// compositor on the same name, as an event source.
 #[derive(Debug)]
 pub struct ListeningSocketSource {
-    name: String,
-    socket: Generic<ListeningSocket>,
-    pause: Option<Timer>,
-    backoff: Backoff,
+    accepting: Accepting<ListeningSocket>,
 }
 
 impl ListeningSocketSource {
@@ -80,44 +259,14 @@ impl ListeningSocketSource {
 
     fn of(socket: ListeningSocket, name: &str) -> Self {
         Self {
-            name: name.to_owned(),
-            socket: Generic::new(socket, Interest::READ, Mode::Level),
-            pause: None,
-            backoff: Backoff::default(),
+            accepting: Accepting::new(socket, name),
         }
     }
 
     /// The socket's name: what a client finds in `WAYLAND_DISPLAY`.
     #[must_use]
     pub fn name(&self) -> &str {
-        &self.name
-    }
-
-    /// The accepting of one readiness: every waiting client, until the
-    /// socket has none or fails.
-    fn accepted(
-        &mut self,
-        result: io::Result<Option<UnixStream>>,
-        callback: &mut impl FnMut(Accepted, &mut ()),
-    ) -> Option<PostAction> {
-        match result {
-            Ok(Some(stream)) => {
-                if let Some(said) = self.backoff.accepted(&self.name) {
-                    callback(Accepted::Resumed(said), &mut ());
-                }
-                callback(Accepted::Client(stream), &mut ());
-                None
-            }
-            Ok(None) => Some(PostAction::Continue),
-            Err(error) => {
-                let (pause, said) = self.backoff.failed(&self.name, &error);
-                callback(Accepted::Refused { pause, said }, &mut ());
-                self.pause = Some(Timer::from_duration(pause));
-                // The socket stops asking until the pause has passed.
-                self.socket.interest = Interest::EMPTY;
-                Some(PostAction::Reregister)
-            }
-        }
+        self.accepting.name()
     }
 }
 
@@ -136,33 +285,8 @@ impl EventSource for ListeningSocketSource {
     where
         F: FnMut(Self::Event, &mut Self::Metadata) -> Self::Ret,
     {
-        if let Some(pause) = self.pause.as_mut() {
-            let mut elapsed = false;
-            pause.process_events(readiness, token, |_, ()| {
-                elapsed = true;
-                TimeoutAction::Drop
-            })?;
-            if elapsed {
-                self.pause = None;
-                self.socket.interest = Interest::READ;
-                return Ok(PostAction::Reregister);
-            }
-        }
-        // The socket's own source says whether the event is its own.
-        let mut readable = false;
-        self.socket.process_events(readiness, token, |_, _| {
-            readable = true;
-            Ok(PostAction::Continue)
-        })?;
-        if !readable {
-            return Ok(PostAction::Continue);
-        }
-        loop {
-            let result = self.socket.get_ref().accept();
-            if let Some(action) = self.accepted(result, &mut callback) {
-                return Ok(action);
-            }
-        }
+        self.accepting
+            .process_events(readiness, token, |accepted| callback(accepted, &mut ()))
     }
 
     fn register(
@@ -170,11 +294,7 @@ impl EventSource for ListeningSocketSource {
         poll: &mut Poll,
         token_factory: &mut TokenFactory,
     ) -> calloop::Result<()> {
-        self.socket.register(poll, token_factory)?;
-        if let Some(pause) = self.pause.as_mut() {
-            pause.register(poll, token_factory)?;
-        }
-        Ok(())
+        self.accepting.register(poll, token_factory)
     }
 
     fn reregister(
@@ -182,19 +302,10 @@ impl EventSource for ListeningSocketSource {
         poll: &mut Poll,
         token_factory: &mut TokenFactory,
     ) -> calloop::Result<()> {
-        self.socket.reregister(poll, token_factory)?;
-        if let Some(pause) = self.pause.as_mut() {
-            pause.unregister(poll)?;
-            pause.register(poll, token_factory)?;
-        }
-        Ok(())
+        self.accepting.reregister(poll, token_factory)
     }
 
     fn unregister(&mut self, poll: &mut Poll) -> calloop::Result<()> {
-        self.socket.unregister(poll)?;
-        if let Some(pause) = self.pause.as_mut() {
-            pause.unregister(poll)?;
-        }
-        Ok(())
+        self.accepting.unregister(poll)
     }
 }

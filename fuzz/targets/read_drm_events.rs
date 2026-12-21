@@ -4,9 +4,9 @@
 //! `drm::Flip` reads them for the compositor's frame clock (§7: every parser
 //! boundary, decision 0157): `struct drm_event` headers, each
 //! with its type and length, back to back, and a page flip's `struct
-//! drm_event_vblank` read for its CRTC and its time. No event is read past
-//! the bytes, every flip took an event of its own of 32 bytes at the least,
-//! and bytes a whole event does not account for are refused.
+//! drm_event_vblank` read for its CRTC, its time and its sequence. No event
+//! is read past the bytes, every flip took an event of its own of 32 bytes
+//! at the least, and bytes a whole event does not account for are refused.
 
 use atomos_syscall::drm::Flip;
 

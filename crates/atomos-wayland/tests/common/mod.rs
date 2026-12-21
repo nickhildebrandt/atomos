@@ -12,6 +12,7 @@
 )]
 
 pub(crate) mod client;
+pub(crate) mod lock;
 pub(crate) mod server;
 
 use std::fs::File;
@@ -20,6 +21,7 @@ use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 
 use atomos_syscall::fs::MemfdFlags;
+use atomos_wayland::access::{Access, ClientAccess};
 use wayland_client::backend::ObjectId;
 use wayland_client::backend::protocol::{Argument, Message, ProtocolError};
 use wayland_client::protocol::wl_buffer::WlBuffer;
@@ -176,14 +178,30 @@ impl<S: Served> World<S> {
     /// A display with the compositor `S`, and a client with every global
     /// bound at the version the crate serves.
     pub(crate) fn served() -> Self {
+        Self::served_with(None)
+    }
+
+    /// A display with the compositor `S`, and a client of `access` -- a
+    /// shell role's, a sandbox's -- with every public global bound. Why it
+    /// is ended is read from its connection: `kept` stays empty.
+    pub(crate) fn served_as(access: Access) -> Self {
+        Self::served_with(Some(access))
+    }
+
+    /// [`Self::served`] or [`Self::served_as`]: the client inserted with
+    /// its access where it has one, else with `kept`.
+    fn served_with(access: Option<Access>) -> Self {
         let mut display = Display::<S>::new().expect("a display");
         let mut server = S::made(&display.handle());
         let (theirs, ours) = UnixStream::pair().expect("a socket pair");
         let kept = Arc::new(Kept::default());
-        let client = display
-            .handle()
-            .insert_client(theirs, kept.clone())
-            .expect("the client taken by the display");
+        let client = match access {
+            Some(access) => display
+                .handle()
+                .insert_client(theirs, Arc::new(ClientAccess::new(access))),
+            None => display.handle().insert_client(theirs, kept.clone()),
+        }
+        .expect("the client taken by the display");
         let connection = Connection::from_socket(ours).expect("the client connected");
         let mut queue = connection.new_event_queue();
         let handle = queue.handle();

@@ -12,4 +12,5 @@ pub(crate) mod desktop;
 pub(crate) mod devices;
 pub(crate) mod keyboard;
 pub(crate) mod logind;
+pub(crate) mod shell;
 pub(crate) mod world;

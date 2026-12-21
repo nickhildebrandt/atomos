@@ -229,7 +229,7 @@ where
             wl_surface::Request::Offset { x, y } => {
                 locked(&data.inner).pending.buffer_delta = Some(Point::new(x, y));
             }
-            wl_surface::Request::Commit if crate::xdg::pre_commit(surface) => {
+            wl_surface::Request::Commit if crate::compositor::pre_commit(surface) => {
                 commit(surface, |applied| state.commit(applied));
             }
             // Destroy: the resource's destructor does the work.
@@ -239,6 +239,8 @@ where
 
     fn destroyed(state: &mut D, _client: ClientId, surface: &WlSurface, data: &SurfaceData) {
         data.alive.store(false, Ordering::Release);
+        // What the surface would have shown never will be.
+        crate::presentation::surface_destroyed(surface);
         let (parent, children) = {
             let mut inner = locked(&data.inner);
             let mut layers = std::mem::take(&mut inner.pending_stack);

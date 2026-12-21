@@ -1,0 +1,431 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `xdg_activation_v1`: one client hands another the right to be shown
+//! (xdg-activation-v1, staging, version 1).
+//!
+//! The dock launching an app, a chat client opening a link in the browser,
+//! a notification's button raising its app: each time, the client the
+//! person acted in asks the compositor for a token
+//! (`get_activation_token`), says what it knows of the action -- the
+//! serial and seat of the click, the app it launches, its own surface --
+//! and commits; the compositor answers with the token (`done`). The token
+//! travels to the other client, through `XDG_ACTIVATION_TOKEN` in its
+//! environment or over D-Bus, which hands it back with the surface to show
+//! (`activate`). The compositor decides twice:
+//!
+//! - **when a token is asked for** ([`ActivationHandler::token_requested`]):
+//!   whether the action is one it believes -- a serial of a recent input
+//!   event of the focused client, or a client of the shell's. A token
+//!   refused is still answered, with a token that was never held, as the
+//!   protocol says: a client cannot tell a refusal from a token, so it
+//!   cannot probe the compositor's policy;
+//! - **when a token is used** ([`ActivationHandler::activation_requested`]):
+//!   what it does with the surface, told what the token was made for.
+//!
+//! A token is 128 bits from the one place atomos draws randomness (Q-204),
+//! written as 32 lowercase hexadecimal digits ([`Token`]), so that no client
+//! guesses another's. It is used once, and lives [`TOKEN_LIFETIME_US`] at
+//! most. The tokens held are bounded per client
+//! ([`quota::ACTIVATION_TOKENS_PER_CLIENT`]) and in all
+//! ([`quota::ACTIVATION_TOKENS`]); past either bound the oldest is
+//! forgotten, so a client asking without end only ends its own tokens'
+//! lives early. A token outlives the object it was asked for by and its
+//! client, as the protocol says: a launcher may end before its app starts.
+//!
+//! The compositor makes tokens of its own too ([`ActivationState::mint`]),
+//! for what it launches itself. Time is the compositor's: every check of a
+//! token's age reads [`ActivationHandler::monotonic_us`], never a clock of
+//! this module's.
+
+use std::fmt;
+use std::sync::Mutex;
+
+use wayland_protocols::xdg::activation::v1::server::xdg_activation_token_v1::{
+    self, XdgActivationTokenV1,
+};
+use wayland_protocols::xdg::activation::v1::server::xdg_activation_v1::{self, XdgActivationV1};
+use wayland_server::backend::{ClientId, GlobalId};
+use wayland_server::protocol::wl_seat::WlSeat;
+use wayland_server::protocol::wl_surface::WlSurface;
+use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
+
+use crate::access::{Access, access_of};
+use crate::locking::locked;
+use crate::quota;
+use crate::serial::Serial;
+
+/// How long a token may wait for its use, in microseconds: 30 seconds,
+/// enough for an app started cold on a slow machine to show its window.
+pub const TOKEN_LIFETIME_US: i64 = 30_000_000;
+
+/// Bytes of a token's randomness.
+const TOKEN_BYTES: usize = 16;
+
+/// An activation token: 128 random bits.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Token([u8; TOKEN_BYTES]);
+
+impl Token {
+    /// A token drawn from the machine's randomness; `None` where the
+    /// machine produced none.
+    fn drawn() -> Option<Self> {
+        let mut bytes = [0u8; TOKEN_BYTES];
+        atomos_cryptography::random::private(&mut bytes).ok()?;
+        Some(Self(bytes))
+    }
+
+    /// The token `text` is, as a client hands it back: exactly 32
+    /// lowercase hexadecimal digits, as a token is written. Anything else
+    /// -- another length, a capital, a sign, a space -- is no token of this
+    /// compositor's, so that one token has one text.
+    #[must_use]
+    pub fn read(text: &str) -> Option<Self> {
+        if !text
+            .bytes()
+            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+        {
+            return None;
+        }
+        let mut bytes = [0u8; TOKEN_BYTES];
+        hex::decode_to_slice(text, &mut bytes).ok()?;
+        Some(Self(bytes))
+    }
+}
+
+/// A token is written as 32 lowercase hexadecimal digits.
+impl fmt::Display for Token {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&hex::encode(self.0))
+    }
+}
+
+/// Not the token itself: a log line or a panic message never carries one.
+impl fmt::Debug for Token {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("Token(..)")
+    }
+}
+
+/// What a token was made for: everything its client said before it
+/// committed, who that client is, and when.
+#[derive(Debug, Clone)]
+pub struct TokenData {
+    /// The serial of the input event the token was asked for, and its
+    /// seat (`set_serial`).
+    pub serial: Option<(Serial, WlSeat)>,
+    /// The app the token is for (`set_app_id`); an id longer than
+    /// [`quota::APP_ID_BYTES`] names no app, and is not kept.
+    pub app_id: Option<String>,
+    /// The surface the action was taken in (`set_surface`).
+    pub surface: Option<WlSurface>,
+    /// Who asked: the client's access, or the compositor's chosen one for
+    /// a token it made itself.
+    pub access: Access,
+    /// The client that asked; `None` for a token the compositor made.
+    pub client: Option<ClientId>,
+    /// When the token was made, on the compositor's monotonic clock, in
+    /// microseconds.
+    pub created_us: i64,
+}
+
+/// The `xdg_activation_v1` global and the tokens held.
+#[derive(Debug)]
+pub struct ActivationState {
+    global: GlobalId,
+    /// The tokens not yet used, oldest first.
+    tokens: Vec<(Token, TokenData)>,
+}
+
+impl ActivationState {
+    /// The global, made on `display`.
+    #[must_use]
+    pub fn new<D>(display: &DisplayHandle) -> Self
+    where
+        D: GlobalDispatch<XdgActivationV1, ()> + 'static,
+    {
+        Self {
+            global: display.create_global::<D, XdgActivationV1, ()>(1, ()),
+            tokens: Vec::new(),
+        }
+    }
+
+    /// The global.
+    #[must_use]
+    pub fn global(&self) -> GlobalId {
+        self.global.clone()
+    }
+
+    /// How many tokens are held, not yet used, at `now_us`.
+    #[must_use]
+    pub fn held(&self, now_us: i64) -> usize {
+        self.tokens
+            .iter()
+            .filter(|(_, data)| is_fresh(data, now_us))
+            .count()
+    }
+
+    /// A token for `data`, held from now on until it is used or too old,
+    /// written as a client is handed it; `None` where the machine produced
+    /// no randomness. What the compositor launches itself is handed one.
+    pub fn mint(&mut self, data: TokenData) -> Option<String> {
+        let token = Token::drawn()?;
+        let now_us = data.created_us;
+        self.tokens.retain(|(_, held)| is_fresh(held, now_us));
+        if let Some(client) = &data.client {
+            let of_client = self
+                .tokens
+                .iter()
+                .filter(|(_, held)| held.client.as_ref() == Some(client))
+                .count();
+            if of_client >= quota::ACTIVATION_TOKENS_PER_CLIENT
+                && let Some(oldest) = self
+                    .tokens
+                    .iter()
+                    .position(|(_, held)| held.client.as_ref() == Some(client))
+            {
+                self.tokens.remove(oldest);
+            }
+        }
+        if self.tokens.len() >= quota::ACTIVATION_TOKENS {
+            self.tokens.remove(0);
+        }
+        self.tokens.push((token, data));
+        Some(token.to_string())
+    }
+
+    /// What `token` was made for, where it is held and not too old at
+    /// `now_us`; it is used up.
+    pub fn take(&mut self, token: &str, now_us: i64) -> Option<TokenData> {
+        let token = Token::read(token)?;
+        let index = self.tokens.iter().position(|(held, _)| *held == token)?;
+        let (_, data) = self.tokens.remove(index);
+        is_fresh(&data, now_us).then_some(data)
+    }
+}
+
+/// Whether a token made with `data` may still be used at `now_us`.
+const fn is_fresh(data: &TokenData, now_us: i64) -> bool {
+    now_us.saturating_sub(data.created_us) <= TOKEN_LIFETIME_US
+}
+
+/// What the compositor is told by xdg-activation.
+pub trait ActivationHandler {
+    /// The module's state.
+    fn activation_state(&mut self) -> &mut ActivationState;
+
+    /// The compositor's monotonic clock, in microseconds: what a token's
+    /// age is read against.
+    fn monotonic_us(&self) -> i64;
+
+    /// A client committed a token's request: whether the compositor
+    /// believes the action it names. A token refused is answered with one
+    /// that is never held.
+    fn token_requested(&mut self, data: &TokenData) -> bool;
+
+    /// A client handed back a token held and not too old, with the
+    /// surface it asks to be shown; the token is used up.
+    fn activation_requested(&mut self, data: TokenData, surface: WlSurface);
+}
+
+/// What an `xdg_activation_token_v1` carries: what its client said, until
+/// it commits.
+#[derive(Debug, Default)]
+pub struct TokenRequest {
+    inner: Mutex<Requested>,
+}
+
+/// What a token's request was told, and whether it was committed.
+#[derive(Debug, Default)]
+struct Requested {
+    serial: Option<(Serial, WlSeat)>,
+    app_id: Option<String>,
+    surface: Option<WlSurface>,
+    committed: bool,
+}
+
+impl<D> GlobalDispatch<XdgActivationV1, (), D> for ActivationState
+where
+    D: GlobalDispatch<XdgActivationV1, ()> + Dispatch<XdgActivationV1, ()> + 'static,
+{
+    fn bind(
+        _state: &mut D,
+        _handle: &DisplayHandle,
+        _client: &Client,
+        resource: New<XdgActivationV1>,
+        _global_data: &(),
+        data_init: &mut DataInit<'_, D>,
+    ) {
+        data_init.init(resource, ());
+    }
+}
+
+impl<D> Dispatch<XdgActivationV1, (), D> for ActivationState
+where
+    D: Dispatch<XdgActivationV1, ()>
+        + Dispatch<XdgActivationTokenV1, TokenRequest>
+        + ActivationHandler
+        + 'static,
+{
+    fn request(
+        state: &mut D,
+        _client: &Client,
+        _activation: &XdgActivationV1,
+        request: xdg_activation_v1::Request,
+        _data: &(),
+        _handle: &DisplayHandle,
+        data_init: &mut DataInit<'_, D>,
+    ) {
+        match request {
+            xdg_activation_v1::Request::GetActivationToken { id } => {
+                data_init.init(id, TokenRequest::default());
+            }
+            xdg_activation_v1::Request::Activate { token, surface } => {
+                let now_us = state.monotonic_us();
+                // An unknown token is ignored, as the protocol allows.
+                if let Some(data) = state.activation_state().take(&token, now_us) {
+                    state.activation_requested(data, surface);
+                }
+            }
+            // Destroy: the tokens asked for through the object stay, as
+            // the protocol says.
+            _ => {}
+        }
+    }
+}
+
+impl<D> Dispatch<XdgActivationTokenV1, TokenRequest, D> for ActivationState
+where
+    D: Dispatch<XdgActivationTokenV1, TokenRequest> + ActivationHandler + 'static,
+{
+    fn request(
+        state: &mut D,
+        client: &Client,
+        token: &XdgActivationTokenV1,
+        request: xdg_activation_token_v1::Request,
+        data: &TokenRequest,
+        _handle: &DisplayHandle,
+        _data_init: &mut DataInit<'_, D>,
+    ) {
+        let mut requested = locked(&data.inner);
+        let is_destroy = !matches!(
+            request,
+            xdg_activation_token_v1::Request::SetSerial { .. }
+                | xdg_activation_token_v1::Request::SetAppId { .. }
+                | xdg_activation_token_v1::Request::SetSurface { .. }
+                | xdg_activation_token_v1::Request::Commit
+        );
+        if requested.committed && !is_destroy {
+            token.post_error(
+                xdg_activation_token_v1::Error::AlreadyUsed,
+                "a token's request was changed or committed after its commit",
+            );
+            return;
+        }
+        match request {
+            xdg_activation_token_v1::Request::SetSerial { serial, seat } => {
+                requested.serial = Some((Serial::from(serial), seat));
+            }
+            xdg_activation_token_v1::Request::SetAppId { app_id } => {
+                requested.app_id = (app_id.len() <= quota::APP_ID_BYTES).then_some(app_id);
+            }
+            xdg_activation_token_v1::Request::SetSurface { surface } => {
+                requested.surface = Some(surface);
+            }
+            xdg_activation_token_v1::Request::Commit => {
+                requested.committed = true;
+                let asked = TokenData {
+                    serial: requested.serial.take(),
+                    app_id: requested.app_id.take(),
+                    surface: requested.surface.take(),
+                    access: access_of(client),
+                    client: Some(client.id()),
+                    created_us: state.monotonic_us(),
+                };
+                drop(requested);
+                let granted = state.token_requested(&asked);
+                let answer = if granted {
+                    state.activation_state().mint(asked)
+                } else {
+                    // A token never held: indistinguishable from one that
+                    // is, and good for nothing.
+                    Token::drawn().map(|token| token.to_string())
+                };
+                // Where the machine produced no randomness the client is
+                // answered with no token at all, which reads as none.
+                token.done(answer.unwrap_or_default());
+            }
+            // Destroy: a token handed out stays valid, as the protocol
+            // says.
+            _ => {}
+        }
+    }
+}
+
+/// Delegates xdg-activation's interfaces to [`ActivationState`] for the
+/// compositor's state type `$state`.
+#[macro_export]
+macro_rules! delegate_activation {
+    ($state:ty) => {
+        wayland_server::delegate_global_dispatch!($state: [wayland_protocols::xdg::activation::v1::server::xdg_activation_v1::XdgActivationV1: ()] => $crate::activation::ActivationState);
+        wayland_server::delegate_dispatch!($state: [wayland_protocols::xdg::activation::v1::server::xdg_activation_v1::XdgActivationV1: ()] => $crate::activation::ActivationState);
+        wayland_server::delegate_dispatch!($state: [wayland_protocols::xdg::activation::v1::server::xdg_activation_token_v1::XdgActivationTokenV1: $crate::activation::TokenRequest] => $crate::activation::ActivationState);
+    };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Token;
+
+    #[test]
+    fn a_token_is_written_as_32_lowercase_hexadecimal_digits_and_read_back() {
+        let token = Token([
+            0x00, 0x01, 0x7f, 0x80, 0xab, 0xcd, 0xef, 0xff, 9, 10, 11, 12, 13, 14, 15, 16,
+        ]);
+        let written = token.to_string();
+        assert_eq!(written, "00017f80abcdefff090a0b0c0d0e0f10");
+        assert_eq!(Token::read(&written), Some(token));
+        assert_eq!(format!("{token:?}"), "Token(..)");
+        let drawn = Token::drawn().expect("randomness");
+        assert_ne!(Some(drawn), Token::drawn(), "two draws of 128 bits alike");
+    }
+
+    #[test]
+    fn anything_but_32_lowercase_digits_is_no_token() {
+        for text in [
+            "",
+            "00017f80abcdefff090a0b0c0d0e0f1",
+            "00017f80abcdefff090a0b0c0d0e0f100",
+            "00017F80ABCDEFFF090A0B0C0D0E0F10",
+            "00017f80abcdefff090a0b0c0d0e0f1g",
+            "+0017f80abcdefff090a0b0c0d0e0f10",
+            " 0017f80abcdefff090a0b0c0d0e0f10",
+            "\u{e9}017f80abcdefff090a0b0c0d0e0f1",
+        ] {
+            assert_eq!(Token::read(text), None, "{text:?}");
+        }
+    }
+
+    mod properties {
+        //! A token read is written as the very text it was read from, and
+        //! every token written reads back as itself.
+
+        use proptest::prelude::*;
+
+        use super::super::Token;
+
+        proptest! {
+            #[test]
+            fn a_token_reads_back_as_its_text(text in "\\PC{0,40}") {
+                if let Some(token) = Token::read(&text) {
+                    prop_assert_eq!(token.to_string(), text);
+                }
+            }
+
+            #[test]
+            fn every_token_written_reads_as_itself(bytes in any::<[u8; 16]>()) {
+                let token = Token(bytes);
+                prop_assert_eq!(Token::read(&token.to_string()), Some(token));
+            }
+        }
+    }
+}

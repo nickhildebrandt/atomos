@@ -84,6 +84,24 @@ The porting record lists them, F-1 to F-10.
      *Amended by decision 0157:* `drm` is gone, and the skip with it; the
      compositor sets its mode through `atomos-syscall`.
    - **`wayland-client` 0.31.15**: the compositor's protocol tests only.
+   - **`wayland-protocols-wlr` 0.3.12** (`server`; `client` for tests),
+     added by block M22.5 (2026-12-21) for `zwlr_layer_shell_v1` at
+     version 5, the one wlroots protocol served, behind the privileged-role
+     gate (`atomos_wayland::access`); and `wayland-protocols` gains its
+     `staging` feature in the same block, for ext-session-lock,
+     xdg-activation, fractional-scale and security-context. Both generate
+     their code at build time, as every protocol of this decision has so
+     far. **The owner decided on 2026-12-21 that a protocol's code is
+     checked in**: generated from the protocol's XML, kept in the
+     repository, by `cargo xtask wayland regenerate`, and read like any
+     other source. Block M22.74 builds that generator and converts every
+     protocol the compositor serves -- these bindings with the rest --
+     after M22.5 lands; `wayland-protocols-wlr` then leaves the dependency
+     tree. Until then M22.5 adds no protocol that needs more:
+     `wayland-protocols`' `unstable` feature is not enabled, and
+     cursor-shape, whose bindings this crate compiles only with it (its
+     requests name the tablet's tool, `zwp_tablet_tool_v2`), is not served;
+     it comes with M22.74's checked-in code.
 
    Each is MIT. `cargo deny` and `cargo audit` hold them like every
    dependency; calloop, a path source since point 5, by point 5's audit.

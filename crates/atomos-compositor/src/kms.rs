@@ -228,7 +228,7 @@ impl Screen for Kms {
 
     /// The page flips completed since the last call, in microseconds of
     /// `CLOCK_MONOTONIC`, as the kernel stamped them.
-    fn flips(&mut self) -> Result<Vec<i64>, session::Error> {
+    fn flips(&mut self) -> Result<Vec<session::Flip>, session::Error> {
         let events = Flip::read_from(&self.card).map_err(|source| Error::Device {
             what: "say what happened",
             source: source.into(),
@@ -236,7 +236,10 @@ impl Screen for Kms {
         let mut flips = Vec::new();
         for flip in events {
             if flip.crtc() == Some(self.crtc) {
-                flips.push(flip.time_us());
+                flips.push(session::Flip {
+                    time_us: flip.time_us(),
+                    sequence: u64::from(flip.sequence()),
+                });
                 let done = self.flipping.take();
                 self.retire(done);
             }

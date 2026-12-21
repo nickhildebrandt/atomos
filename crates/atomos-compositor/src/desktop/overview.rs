@@ -267,9 +267,12 @@ impl Desktop {
     }
 
     /// Opens the overview, or leaves it; the shell is told, and the keyboard
-    /// goes to the overview's component while it shows.
+    /// goes to the overview's component while it shows. While the session
+    /// is locked it is not opened.
     pub(super) fn show_overview(&mut self, shown: bool) {
-        if self.management.overview.shown == shown {
+        // Locked, the overview stays shut, whoever asks -- the Super key,
+        // the shell: nothing but the lock screen shows (`lock`).
+        if self.management.overview.shown == shown || (shown && self.is_locked()) {
             return;
         }
         self.management.overview.shown = shown;

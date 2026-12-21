@@ -2438,6 +2438,17 @@ Two rules govern them, and the second is the one that gets forgotten:
   lets one target serve `afl.rs`, `proptest`, and `cargo-fuzz` should the
   sanitizer flags ever stabilise. It is also why fuzzing a parser is cheap
   enough to do continuously.
+- **A protocol a server keeps state for is driven, not only read.** Where
+  the parsing is a library's (`wayland-backend` frames every Wayland message)
+  and what is atomos's is the state machine the parsed requests drive, the
+  boundary is that state machine: a `drive_*` target plays a client whose
+  requests are read from the input -- each well framed, on an object the
+  client holds, its arguments of any value -- against the crate's own
+  reference server, and asserts what the server must answer whatever it is
+  sent. The reference server and the driver are the crate's, under a feature
+  named `harness` that no program enables (`atomos-wayland`, M22.5); a
+  pure check inside the state machine still gets its own `read_*` or
+  `check_*` target.
 - **Fuzzing without coverage feedback is not fuzzing.** Running inputs and
   having something inspect coverage between runs does not substitute: the
   feedback loop is per-execution and runs millions of times an hour. Nothing

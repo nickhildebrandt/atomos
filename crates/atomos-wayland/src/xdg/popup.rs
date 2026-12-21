@@ -69,6 +69,23 @@ where
                     );
                     return;
                 }
+                // xdg_popup.grab: a grabbing popup's parent is a window, or
+                // a popup that grabbed itself.
+                let parent_popup = data
+                    .with_state(|held| held.parent.clone())
+                    .flatten()
+                    .and_then(|parent| crate::xdg::role_state(&parent));
+                if let Some(parent) = parent_popup
+                    && let Kind::Popup(PopupState { grabbed: false, .. }) =
+                        &locked(&parent.inner).kind
+                {
+                    popup.post_error(
+                        xdg_popup::Error::InvalidGrab,
+                        "a popup grabs only above a window or a popup that grabbed",
+                    );
+                    return;
+                }
+                data.with_state(|held| held.grabbed = true);
                 let handle = data.handle(state.xdg_shell_state());
                 state.popup_grab(handle, Serial::from(serial));
             }

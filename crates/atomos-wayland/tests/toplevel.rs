@@ -100,6 +100,7 @@ fn a_configure_says_its_size_and_states_and_is_acknowledged() {
         size: Some(Size::new(100, 50)),
         states: vec![State::Activated, State::Maximized],
         bounds: None,
+        capabilities: Vec::new(),
     };
     toplevel.with_pending(|pending| *pending = asked.clone());
     let serial = toplevel.send_configure().expect("a configure sent");
@@ -163,6 +164,15 @@ fn each_version_is_told_only_what_it_knows_of_a_configure() {
             ],
             vec!["bounds 800x600", "configure 0x0 [4, 5, 9]"],
         ),
+        (
+            7,
+            vec![
+                "bounds 800x600",
+                "capabilities []",
+                "configure 0x0 [4, 5, 9, 10]",
+            ],
+            vec!["bounds 800x600", "configure 0x0 [4, 5, 9, 10]"],
+        ),
     ] {
         let mut world = World::new();
         let wm_base: XdgWmBase = world.bind(version);
@@ -186,6 +196,43 @@ fn each_version_is_told_only_what_it_knows_of_a_configure() {
         );
         world.assert_served();
     }
+}
+
+#[test]
+fn the_capabilities_are_told_first_and_again_only_when_they_change() {
+    use wayland_protocols::xdg::shell::server::xdg_toplevel::WmCapabilities;
+    let mut world = World::new();
+    let window = world.window();
+    let toplevel = world.server.toplevels[0].clone();
+    toplevel.with_pending(|pending| {
+        pending.capabilities = vec![WmCapabilities::Maximize, WmCapabilities::Fullscreen];
+    });
+    let _ = toplevel.send_configure();
+    // Maximise is 2, full screen 3, as xdg-shell.xml numbers them.
+    let told = |bytes: [u32; 2]| {
+        let bytes: Vec<u8> = bytes.iter().flat_map(|value| value.to_ne_bytes()).collect();
+        format!("capabilities {bytes:?}")
+    };
+    assert_eq!(
+        window_heard(&world.heard(), &window.toplevel),
+        [told([2, 3]), "configure 0x0 []".to_owned()]
+    );
+    // The same capabilities again are not told again.
+    let _ = toplevel.send_configure();
+    assert_eq!(
+        window_heard(&world.heard(), &window.toplevel),
+        ["configure 0x0 []"]
+    );
+    // Changed, they are.
+    toplevel.with_pending(|pending| {
+        pending.capabilities = vec![WmCapabilities::Fullscreen, WmCapabilities::Maximize];
+    });
+    let _ = toplevel.send_configure();
+    assert_eq!(
+        window_heard(&world.heard(), &window.toplevel),
+        [told([3, 2]), "configure 0x0 []".to_owned()]
+    );
+    world.assert_served();
 }
 
 #[test]

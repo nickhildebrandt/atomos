@@ -2076,11 +2076,13 @@ check_dependency_direction() {
         # The compositor (decision 0112): Mesa behind the graphics exception
         # crate, a leaf (decision 0113); the Wayland protocol as atomos's own
         # fork of Smithay's frontend, which says a refused connection as the
-        # journal's accepting does; and the program on both, GPL as it ports
-        # Mutter, which nothing else depends on, speaking to logind over the
-        # system bus through atomos-dbus (decision 0150).
+        # journal's accepting does, and draws its activation tokens from the
+        # one place atomos draws randomness (Q-204); and the program on
+        # both, GPL as it ports Mutter, which nothing else depends on,
+        # speaking to logind over the system bus through atomos-dbus
+        # (decision 0150).
         "atomos-graphics:"
-        "atomos-wayland: atomos-journal atomos-syscall"
+        "atomos-wayland: atomos-cryptography atomos-journal atomos-syscall"
         "atomos-compositor: atomos-graphics atomos-journal atomos-wayland atomos-syscall atomos-dbus"
         # A bill of materials held to CycloneDX's own JSON Schema (decision
         # 0119): on no line's right-hand side, so that it is only ever a

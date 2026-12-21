@@ -75,6 +75,16 @@ typed state, its `tracing` went, and each limit below was added.
   mime types and their actions; no offer, selection or drag, which need
   the seat).
 
+## What is atomos's own
+
+The modules M22.5 added are written for atomos from the protocols'
+specifications, with no code of Smithay's, and carry no notice of it:
+`access` (the privileged-role gate), `layer_shell`, `session_lock`,
+`activation`, `presentation`, `viewporter`, `fractional_scale`,
+`security_context`, and the `harness` the fuzz targets drive them with. The protocols' bindings are generated at build time by
+`wayland-protocols` and `wayland-protocols-wlr` until block M22.74 checks
+them in (decision 0112).
+
 ## What was left out
 
 Everything else of Smithay: its backends (`backend/`), its renderer, its

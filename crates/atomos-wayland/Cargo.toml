@@ -9,6 +9,10 @@ rust-version.workspace = true
 description = "The Wayland protocol as the atomos compositor serves it: atomos's own trimmed fork of Smithay's protocol frontend"
 
 [dependencies]
+# An activation token's 128 bits, from the one place atomos draws
+# randomness (Q-204, decision 0040): a token is a bearer's right to be
+# shown, which no other client may guess.
+atomos-cryptography = { workspace = true }
 # How a refused connection is waited out and said (atomos_journal::accepting).
 atomos-journal = { workspace = true }
 # A pool's descriptor asked what it is -- its seals, file system and kind --
@@ -18,8 +22,12 @@ atomos-journal = { workspace = true }
 # compositor's descriptors makes it fail.
 atomos-syscall = { workspace = true }
 calloop = { workspace = true }
+# An activation token written and read as hexadecimal digits, through the
+# one place bytes become hexadecimal (decision 0053).
+hex = { workspace = true }
 thiserror = { workspace = true }
 wayland-protocols = { workspace = true }
+wayland-protocols-wlr = { workspace = true }
 wayland-server = { workspace = true }
 
 [dev-dependencies]
@@ -33,6 +41,13 @@ tempfile = { workspace = true }
 wayland-client = { workspace = true }
 # xdg-shell's client side, for the tests' client.
 wayland-protocols = { workspace = true, features = ["client"] }
+# wlr-layer-shell's client side, for the tests' shell client.
+wayland-protocols-wlr = { workspace = true, features = ["client"] }
+
+[features]
+# The reference server and the wire driver the fuzz targets drive the
+# protocols with (`harness`): off in every program.
+harness = []
 
 [lints]
 workspace = true

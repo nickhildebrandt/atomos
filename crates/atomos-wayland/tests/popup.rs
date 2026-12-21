@@ -20,6 +20,7 @@ use common::server::Quiet;
 
 /// `xdg_wm_base.error`'s codes, as xdg-shell.xml numbers them.
 const NOT_THE_TOPMOST_POPUP: u32 = 2;
+const INVALID_POPUP_PARENT: u32 = 3;
 const INVALID_POSITIONER: u32 = 5;
 
 /// `xdg_surface.error.not_constructed` and `xdg_popup.error.invalid_grab`.
@@ -139,6 +140,51 @@ fn a_compositor_that_grants_no_grab_dismisses_the_popup() {
     popup.xdg_popup.grab(&world.seat, 3);
     let heard = world.heard();
     assert_eq!(popup_heard(&heard, &popup.xdg_popup), ["PopupDone"]);
+    world.assert_served();
+}
+
+#[test]
+fn a_popup_whose_parent_has_no_role_is_invalid_popup_parent() {
+    let mut world = World::new();
+    let surface = world.surface();
+    let parent = world.xdg_surface(&world.wm_base.clone(), &surface);
+    let _popup = world.popup(Some(&parent));
+    assert_eq!(
+        world.assert_refused("xdg_wm_base", INVALID_POPUP_PARENT),
+        "a popup's parent is a window or a popup, not an xdg_surface without a role"
+    );
+}
+
+#[test]
+fn a_nested_popup_grabs_only_above_a_popup_that_grabbed() {
+    let mut world = World::new();
+    let window = world.window();
+    let tooltip = world.popup(Some(&window.xdg_surface));
+    let menu = world.popup(Some(&tooltip.xdg_surface));
+    menu.xdg_popup.grab(&world.seat, 3);
+    assert_eq!(
+        world.assert_refused("xdg_popup", INVALID_GRAB),
+        "a popup grabs only above a window or a popup that grabbed"
+    );
+}
+
+#[test]
+fn a_nested_popup_above_a_grabbing_popup_may_grab() {
+    let mut world = World::new();
+    let window = world.window();
+    let menu = world.popup(Some(&window.xdg_surface));
+    menu.xdg_popup.grab(&world.seat, 3);
+    world.pump();
+    let submenu = world.popup(Some(&menu.xdg_surface));
+    submenu.xdg_popup.grab(&world.seat, 3);
+    world.pump();
+    let popups = &world.server.popups;
+    assert!(
+        popups
+            .iter()
+            .all(atomos_wayland::xdg::PopupSurface::is_grabbing)
+    );
+    assert_eq!(world.server.grabs.len(), 2);
     world.assert_served();
 }
 

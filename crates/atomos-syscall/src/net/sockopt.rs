@@ -9,7 +9,7 @@
 use std::os::fd::{AsFd, OwnedFd};
 use std::time::Duration;
 
-use super::AddressFamily;
+use super::{AddressFamily, SocketType};
 use crate::process::{Gid, Pid, Uid};
 use crate::{Errno, raw};
 
@@ -203,6 +203,28 @@ pub fn socket_domain(socket: impl AsFd) -> Result<AddressFamily, Errno> {
         .map_err(|_| Errno::INVAL)
 }
 
+/// `getsockopt(SO_TYPE)`: the socket's type.
+///
+/// # Errors
+///
+/// What the kernel answered: `ENOTSOCK` for a descriptor of no socket.
+pub fn socket_type(socket: impl AsFd) -> Result<SocketType, Errno> {
+    let kind: libc::c_int = raw::net::getsockopt(socket.as_fd(), libc::SOL_SOCKET, libc::SO_TYPE)?;
+    Ok(SocketType::from_raw(kind))
+}
+
+/// `getsockopt(SO_ACCEPTCONN)`: whether the socket listens for
+/// connections -- `listen(2)` was called on it.
+///
+/// # Errors
+///
+/// What the kernel answered: `ENOTSOCK` for a descriptor of no socket.
+pub fn socket_is_listening(socket: impl AsFd) -> Result<bool, Errno> {
+    let listening: libc::c_int =
+        raw::net::getsockopt(socket.as_fd(), libc::SOL_SOCKET, libc::SO_ACCEPTCONN)?;
+    Ok(listening != 0)
+}
+
 /// `getsockopt(SO_PEERCRED)`: the process at the other end of a Unix
 /// socket.
 ///
@@ -246,6 +268,7 @@ pub fn socket_peerpidfd(socket: impl AsFd) -> Result<OwnedFd, Errno> {
 #[cfg(test)]
 mod tests {
     use std::net::{Ipv4Addr, SocketAddrV4, SocketAddrV6};
+    use std::os::linux::net::SocketAddrExt as _;
     use std::os::unix::net::UnixStream;
     use std::time::Duration;
 
@@ -495,5 +518,24 @@ mod tests {
                 .map(|pid| pid.as_raw_nonzero().get()),
             Some(7)
         );
+    }
+
+    #[test]
+    fn a_socket_says_its_type_and_whether_it_listens() {
+        let unbound =
+            super::super::socket(AddressFamily::UNIX, SocketType::STREAM, None).expect("made");
+        assert_eq!(super::socket_type(&unbound), Ok(SocketType::STREAM));
+        assert_eq!(super::socket_is_listening(&unbound), Ok(false));
+        let name = format!("atomos-syscall-listening-{}", std::process::id());
+        let address = std::os::unix::net::SocketAddr::from_abstract_name(name).expect("a name");
+        let listener = std::os::unix::net::UnixListener::bind_addr(&address).expect("bound");
+        assert_eq!(super::socket_is_listening(&listener), Ok(true));
+        let datagrams =
+            super::super::socket(AddressFamily::UNIX, SocketType::DGRAM, None).expect("made");
+        assert_eq!(super::socket_type(&datagrams), Ok(SocketType::DGRAM));
+        let pipe = std::io::pipe().expect("a pipe").0;
+        let not_a_socket = Errno::from_raw_os_error(libc::ENOTSOCK);
+        assert_eq!(super::socket_type(&pipe), Err(not_a_socket));
+        assert_eq!(super::socket_is_listening(&pipe), Err(not_a_socket));
     }
 }

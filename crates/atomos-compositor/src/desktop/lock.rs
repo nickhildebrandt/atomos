@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The session lock (`ext_session_lock_v1`), as the compositor keeps it:
+//! fail closed (rules R22.36, desktop-quality SE-20, SE-21).
+//!
+//! - **Locking.** A lock is accepted where no other holds the session --
+//!   only the lock client's role sees the global (`atomos_wayland::access`)
+//!   -- and from then on nothing but its lock surfaces is drawn or takes
+//!   input: no window, no layer surface, no popup; every grab is ended.
+//!   Where a lock surface is missing, the background's solid colour shows.
+//! - **`locked` only once shown.** The lock is told `locked` only after a
+//!   frame drawn since it was accepted was presented -- a frame that shows
+//!   no window -- so that a lock client which releases a sleep inhibitor on
+//!   `locked` never lets the machine sleep with the session on screen
+//!   (SE-20; cosmic-comp's defect class, CVE-2016-1000002).
+//! - **Unlocking.** Only the lock that holds the session unlocks it, by
+//!   `unlock_and_destroy`, which the protocol module allows only after
+//!   `locked`. A lock whose client dies, or that is destroyed without
+//!   unlocking, leaves the session locked, its surfaces gone and the solid
+//!   colour shown (SE-21); a new lock client's lock is then accepted and may
+//!   unlock it. Starting that client again, with its backoff, is the
+//!   shell's supervisor's.
+
+use atomos_wayland::geometry::Point;
+use atomos_wayland::session_lock::{
+    LockSurface, SessionLockHandler, SessionLockState, SessionLocker,
+};
+use wayland_server::protocol::wl_surface::WlSurface;
+
+use super::{Desktop, Placed};
+
+/// What the compositor holds of the session lock beyond the protocol's
+/// state.
+#[derive(Debug, Default)]
+pub(super) struct Lock {
+    /// Whether the session is locked: from a lock's acceptance until it
+    /// unlocks, through a lock client's death.
+    engaged: bool,
+    /// The lock accepted and not yet told `locked`: told once a frame
+    /// drawn since was presented.
+    awaiting: Option<SessionLocker>,
+}
+
+impl Lock {
+    /// Whether the session is locked.
+    pub(super) const fn is_engaged(&self) -> bool {
+        self.engaged
+    }
+}
+
+impl Desktop {
+    /// Whether the session is locked: nothing but the lock screen shows.
+    #[must_use]
+    pub const fn is_locked(&self) -> bool {
+        self.lock.is_engaged()
+    }
+
+    /// Whether a lock waits for a frame to be shown before it is told
+    /// `locked`: what the frame about to be drawn is for.
+    #[must_use]
+    pub const fn awaits_lock_frame(&self) -> bool {
+        self.lock.awaiting.is_some()
+    }
+
+    /// A frame drawn while a lock waited for one was presented: the lock is
+    /// told `locked`.
+    pub fn lock_frame_presented(&mut self) {
+        if let Some(locker) = self.lock.awaiting.take() {
+            // A lock no longer holding the session, or gone, is told
+            // nothing; the session stays as it is.
+            let _told = locker.send_locked();
+        }
+    }
+
+    /// The lock surfaces shown, each over the whole output.
+    pub(super) fn placed_lock(&self) -> Vec<Placed> {
+        self.session_lock
+            .lock_surfaces()
+            .into_iter()
+            .filter(LockSurface::is_mapped)
+            .map(|surface| Placed::Surface {
+                root: surface.wl_surface().clone(),
+                at: Point::new(0, 0),
+                clip: None,
+                into: None,
+            })
+            .collect()
+    }
+
+    /// The lock surface that has the keyboard: the first shown.
+    pub(super) fn lock_keyboard(&self) -> Option<WlSurface> {
+        self.session_lock
+            .lock_surfaces()
+            .into_iter()
+            .find(LockSurface::is_mapped)
+            .map(|surface| surface.wl_surface().clone())
+    }
+
+    /// A lock surface committed: the screen changes with it.
+    pub(super) fn lock_committed(&mut self, surface: &WlSurface) {
+        let _ = surface;
+        self.damaged = true;
+        self.pointer.stale = true;
+        self.focus_keyboard();
+    }
+
+    /// The session locks: every grab ends -- a popup's, the pointer's
+    /// implicit one, a move, a resize and a snap -- the last press grants
+    /// nothing any more, the switcher's preview and the overview go, and
+    /// only the lock screen shows and takes input from the next frame on.
+    fn engage(&mut self) {
+        self.show_overview(false);
+        self.lock.engaged = true;
+        self.dismiss_popups();
+        self.end_pointer_grabs();
+        self.pressed = None;
+        self.preview = None;
+        self.damaged = true;
+        self.focus_keyboard();
+    }
+}
+
+impl SessionLockHandler for Desktop {
+    fn session_lock_state(&mut self) -> &mut SessionLockState {
+        &mut self.session_lock
+    }
+
+    fn lock_requested(&mut self, locker: SessionLocker) {
+        // The module asks in the request that made the lock, while no lock
+        // holds the session: accepted. Were it not -- its client gone --
+        // the module has told it `finished` itself, and the session locks
+        // all the same, held by no lock, as a lock abandoned leaves it:
+        // fail closed.
+        self.lock.awaiting = locker.accept().then_some(locker);
+        self.engage();
+    }
+
+    fn unlocked(&mut self) {
+        self.lock.engaged = false;
+        self.lock.awaiting = None;
+        self.damaged = true;
+        self.pointer.stale = true;
+        self.focus_keyboard();
+    }
+
+    fn lock_abandoned(&mut self) {
+        // Fail closed: the session stays locked, the solid colour where the
+        // surfaces were.
+        self.lock.awaiting = None;
+        self.damaged = true;
+        self.pointer.stale = true;
+        self.focus_keyboard();
+    }
+}

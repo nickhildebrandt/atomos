@@ -9,6 +9,8 @@
 //! the descriptor limit the process's own, neither of which one test may
 //! change under another running beside it.
 
+mod common;
+
 use std::cell::RefCell;
 use std::fs::File;
 use std::io;
@@ -455,4 +457,68 @@ fn an_event_of_another_source_while_the_socket_waits_is_passed_over() {
             .iter()
             .all(|action| *action == PostAction::Continue)
     );
+}
+
+/// What a sandbox's socket handed the loop, in order.
+type ContextSeen = Vec<Accepted>;
+
+#[test]
+fn a_sandbox_s_socket_waits_out_a_refused_accept_as_the_public_one_does() {
+    use std::os::fd::AsFd as _;
+    use std::os::linux::net::SocketAddrExt as _;
+    use std::os::unix::net::{SocketAddr, UnixListener};
+
+    use atomos_wayland::access::{Access, ShellRole};
+    use atomos_wayland::security_context::ContextListenerSource;
+    use wayland_protocols::wp::security_context::v1::client::wp_security_context_manager_v1::WpSecurityContextManagerV1;
+
+    if !in_its_own_process(
+        "a_sandbox_s_socket_waits_out_a_refused_accept_as_the_public_one_does",
+        false,
+    ) {
+        return;
+    }
+    // A context made by the launcher and committed, its socket in a loop.
+    let mut world =
+        common::World::<common::server::Server>::served_as(Access::Shell(ShellRole::Launcher));
+    let manager = world.bind::<WpSecurityContextManagerV1>(1);
+    let address =
+        SocketAddr::from_abstract_name(format!("atomos-wayland-sandbox-{}", std::process::id()))
+            .expect("an abstract name");
+    let listener = UnixListener::bind_addr(&address).expect("a listener");
+    let (_kept, handed) = UnixStream::pair().expect("a pair");
+    let context = manager.create_listener(listener.as_fd(), handed.as_fd(), &world.queue(), ());
+    context.commit();
+    world.assert_served();
+    let source = ContextListenerSource::new(world.server.contexts.remove(0));
+    let mut event_loop = EventLoop::<ContextSeen>::try_new().expect("an event loop");
+    event_loop
+        .handle()
+        .insert_source(
+            source,
+            |(accepted, _identity), (), seen: &mut ContextSeen| {
+                seen.push(accepted);
+            },
+        )
+        .expect("the source in the loop");
+    let mut seen = ContextSeen::new();
+    // Out of descriptors: the accept is refused, the socket waits and asks
+    // again, registered again each time.
+    let mut exhausted = Exhausted::new();
+    drop(exhausted.taken.pop());
+    let _waiting = UnixStream::connect_addr(&address).expect("a client connected");
+    dispatched(&mut event_loop, &mut seen, |seen| refusals(seen) >= 2);
+    let Accepted::Refused { said, .. } = &seen[0] else {
+        panic!("a refusal expected: {seen:?}");
+    };
+    let (_, line) = said.as_ref().expect("the first failure said");
+    assert!(
+        line.starts_with(
+            "the sandbox's socket of an unnamed app: a connection could not be accepted"
+        ),
+        "{line}"
+    );
+    // Descriptors free again: the waiting client is taken.
+    drop(exhausted);
+    dispatched(&mut event_loop, &mut seen, |seen| clients(seen) == 1);
 }

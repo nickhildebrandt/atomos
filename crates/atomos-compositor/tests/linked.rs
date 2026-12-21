@@ -13,17 +13,21 @@ fn it_links_debian_s_libraries_and_no_others() {
     assert_eq!(linked.loader.as_deref(), Some("ld-linux-x86-64.so.2"));
     // The C library; Mesa's EGL, GLES and GBM (0113; DRM is spoken through
     // atomos-syscall's own ioctls, 0157, never libdrm); libinput and libudev,
-    // to read the seat's devices; and xkbcommon, to compile keymaps (0116).
-    // logind is asked through atomos-dbus (0150), which links nothing.
+    // to read the seat's devices; xkbcommon, to compile keymaps (0116); and
+    // OpenSSL, the one source of randomness (decision 0040), for an
+    // activation token's 128 bits. logind is asked through atomos-dbus
+    // (0150), which links nothing.
     assert_eq!(
         linked.libraries,
         [
             "libEGL.so.1",
             "libGLESv2.so.2",
             "libc.so.6",
+            "libcrypto.so.3",
             "libgbm.so.1",
             "libgcc_s.so.1",
             "libinput.so.10",
+            "libssl.so.3",
             "libudev.so.1",
             "libxkbcommon.so.0"
         ]

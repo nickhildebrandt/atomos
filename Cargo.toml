@@ -205,8 +205,14 @@ unicode-normalization = { version = "0.1.26", default-features = false, features
 ureq = { version = "3.4.2", default-features = false }
 # A Wayland client, for the compositor's tests alone (decision 0112).
 wayland-client = "0.31.15"
-# The protocols beyond the core the compositor serves (decision 0112).
-wayland-protocols = { version = "0.32.13", default-features = false, features = ["server"] }
+# The protocols beyond the core the compositor serves (decision 0112), with
+# `staging` for the session lock, activation, fractional scale and security
+# context; generated at build time until M22.74 checks their code in.
+wayland-protocols = { version = "0.32.13", default-features = false, features = ["server", "staging"] }
+# wlr-layer-shell, the one wlroots protocol served, for the shell's bar,
+# overview and notifications (decision 0112's amendment of 2026-12-21):
+# M22.74 checks its code in and removes this crate.
+wayland-protocols-wlr = { version = "0.3.12", default-features = false, features = ["server"] }
 # The Wayland server on the pure-Rust backend (decision 0112; desktop-quality
 # ST-8: no libwayland).
 wayland-server = "0.31.14"

@@ -122,6 +122,18 @@ impl Output {
         }
     }
 
+    /// The `wl_output` objects of this output that `client` holds: each
+    /// one its presentation feedback names (`sync_output`).
+    #[must_use]
+    pub(crate) fn instances_of(&self, client: &ClientId) -> Vec<WlOutput> {
+        locked(&self.inner)
+            .instances
+            .iter()
+            .filter(|instance| instance.client().is_some_and(|held| held.id() == *client))
+            .cloned()
+            .collect()
+    }
+
     /// Whether `instance` is one of this output's.
     #[must_use]
     pub fn owns(&self, instance: &WlOutput) -> bool {

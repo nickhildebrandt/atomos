@@ -23,11 +23,29 @@ use wayland_client::protocol::wl_subsurface::WlSubsurface;
 use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_client::protocol::wl_touch::WlTouch;
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, WEnum};
+use wayland_protocols::wp::fractional_scale::v1::client::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1;
+use wayland_protocols::wp::fractional_scale::v1::client::wp_fractional_scale_v1::{
+    self, WpFractionalScaleV1,
+};
+use wayland_protocols::wp::presentation_time::client::wp_presentation::{self, WpPresentation};
+use wayland_protocols::wp::presentation_time::client::wp_presentation_feedback::{
+    self, WpPresentationFeedback,
+};
+use wayland_protocols::wp::viewporter::client::wp_viewport::WpViewport;
+use wayland_protocols::wp::viewporter::client::wp_viewporter::WpViewporter;
+use wayland_protocols::xdg::activation::v1::client::xdg_activation_token_v1::{
+    self, XdgActivationTokenV1,
+};
+use wayland_protocols::xdg::activation::v1::client::xdg_activation_v1::XdgActivationV1;
 use wayland_protocols::xdg::shell::client::xdg_popup::{self, XdgPopup};
 use wayland_protocols::xdg::shell::client::xdg_positioner::XdgPositioner;
 use wayland_protocols::xdg::shell::client::xdg_surface::{self, XdgSurface};
 use wayland_protocols::xdg::shell::client::xdg_toplevel::{self, XdgToplevel};
 use wayland_protocols::xdg::shell::client::xdg_wm_base::{self, XdgWmBase};
+use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::ZwlrLayerShellV1;
+use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
+    self, ZwlrLayerSurfaceV1,
+};
 
 /// A global the registry announced.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,6 +58,18 @@ pub(crate) struct Global {
 /// An event the client heard, with the object it came to.
 #[derive(Debug)]
 pub(crate) enum Event {
+    /// Any of `ext_session_lock_v1`'s.
+    Lock(
+        ObjectId,
+        wayland_protocols::ext::session_lock::v1::client::ext_session_lock_v1::Event,
+    ),
+    /// Any of `ext_session_lock_surface_v1`'s.
+    LockSurface(
+        ObjectId,
+        wayland_protocols::ext::session_lock::v1::client::ext_session_lock_surface_v1::Event,
+    ),
+    /// Any of `zwlr_layer_surface_v1`'s.
+    LayerSurface(ObjectId, zwlr_layer_surface_v1::Event),
     /// `wl_shm.format`.
     Format(WEnum<wl_shm::Format>),
     /// `wl_callback.done`, with its data.
@@ -62,6 +92,14 @@ pub(crate) enum Event {
     Keyboard(ObjectId, wl_keyboard::Event),
     /// Any of `wl_pointer`'s.
     Pointer(ObjectId, wl_pointer::Event),
+    /// `wp_presentation.clock_id`.
+    ClockId(u32),
+    /// Any of `wp_presentation_feedback`'s.
+    Feedback(ObjectId, wp_presentation_feedback::Event),
+    /// `wp_fractional_scale_v1.preferred_scale`.
+    PreferredScale(ObjectId, u32),
+    /// `xdg_activation_token_v1.done`, with its token.
+    ActivationToken(ObjectId, String),
 }
 
 /// The client's state: the globals it was told of and the events it heard.
@@ -259,3 +297,82 @@ impl Dispatch<WlPointer, ()> for Heard {
 wayland_client::delegate_noop!(Heard: WlDataDeviceManager);
 wayland_client::delegate_noop!(Heard: ignore WlDataSource);
 wayland_client::delegate_noop!(Heard: ignore WlDataDevice);
+
+impl Dispatch<XdgActivationTokenV1, ()> for Heard {
+    fn event(
+        state: &mut Self,
+        token: &XdgActivationTokenV1,
+        event: xdg_activation_token_v1::Event,
+        _data: &(),
+        _connection: &Connection,
+        _queue: &QueueHandle<Self>,
+    ) {
+        if let xdg_activation_token_v1::Event::Done { token: text } = event {
+            state.events.push(Event::ActivationToken(token.id(), text));
+        }
+    }
+}
+
+wayland_client::delegate_noop!(Heard: ignore XdgActivationV1);
+
+impl Dispatch<WpPresentation, ()> for Heard {
+    fn event(
+        state: &mut Self,
+        _presentation: &WpPresentation,
+        event: wp_presentation::Event,
+        _data: &(),
+        _connection: &Connection,
+        _queue: &QueueHandle<Self>,
+    ) {
+        if let wp_presentation::Event::ClockId { clk_id } = event {
+            state.events.push(Event::ClockId(clk_id));
+        }
+    }
+}
+
+impl Dispatch<WpPresentationFeedback, ()> for Heard {
+    fn event(
+        state: &mut Self,
+        feedback: &WpPresentationFeedback,
+        event: wp_presentation_feedback::Event,
+        _data: &(),
+        _connection: &Connection,
+        _queue: &QueueHandle<Self>,
+    ) {
+        state.events.push(Event::Feedback(feedback.id(), event));
+    }
+}
+
+impl Dispatch<WpFractionalScaleV1, ()> for Heard {
+    fn event(
+        state: &mut Self,
+        object: &WpFractionalScaleV1,
+        event: wp_fractional_scale_v1::Event,
+        _data: &(),
+        _connection: &Connection,
+        _queue: &QueueHandle<Self>,
+    ) {
+        if let wp_fractional_scale_v1::Event::PreferredScale { scale } = event {
+            state.events.push(Event::PreferredScale(object.id(), scale));
+        }
+    }
+}
+
+wayland_client::delegate_noop!(Heard: WpViewporter);
+wayland_client::delegate_noop!(Heard: WpViewport);
+wayland_client::delegate_noop!(Heard: WpFractionalScaleManagerV1);
+
+wayland_client::delegate_noop!(Heard: ZwlrLayerShellV1);
+
+impl Dispatch<ZwlrLayerSurfaceV1, ()> for Heard {
+    fn event(
+        state: &mut Self,
+        surface: &ZwlrLayerSurfaceV1,
+        event: zwlr_layer_surface_v1::Event,
+        _data: &(),
+        _connection: &Connection,
+        _queue: &QueueHandle<Self>,
+    ) {
+        state.events.push(Event::LayerSurface(surface.id(), event));
+    }
+}

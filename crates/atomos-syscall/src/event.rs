@@ -30,6 +30,10 @@ bitflags! {
         /// `POLLNVAL`: the number is no open descriptor; answered, never
         /// asked for.
         const NVAL = libc::POLLNVAL as u16;
+        /// `POLLRDHUP`: a socket shut down for reading -- the peer done
+        /// writing, or a listening socket shut by a holder of it; answered
+        /// only where asked for.
+        const READ_HANG_UP = libc::POLLRDHUP as u16;
 
         // What the kernel answers keeps every bit it set, the ones it says
         // unasked (`POLLERR`, `POLLHUP`) too.
@@ -173,6 +177,7 @@ mod tests {
             (PollFlags::ERROR, kernel::POLLERR),
             (PollFlags::HUP, kernel::POLLHUP),
             (PollFlags::NVAL, kernel::POLLNVAL),
+            (PollFlags::READ_HANG_UP, kernel::POLLRDHUP),
         ] {
             assert_eq!(u32::from(ours.bits()), theirs);
         }
