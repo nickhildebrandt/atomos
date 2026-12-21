@@ -102,8 +102,13 @@ module that cannot do its job without `unsafe`:
 - `atomos-syscall`, its `raw` module (`src/raw/`): every system call atomos
   makes beyond the standard library's -- PID 1's `finit_module`, `mount`,
   `MS_MOVE`, `chroot` and `execv` among them -- each a function that makes
-  one call through the C library and nothing else, each `SAFETY:` comment
-  naming the preconditions (SC-1 to SC-10) it relies on. The crate is
+  one call through the C library and nothing else, but the spawn of
+  `raw/spawn.rs`, which builds the C library's file actions and attributes
+  by the calls that make them before the one that starts the child, each
+  object destroyed on every path (SC-13, [decision
+  0139](docs/decisions/0139-the-desktop-s-helpers-confine-themselves.md)),
+  each `SAFETY:` comment
+  naming the preconditions (SC-1 to SC-13) it relies on. The crate is
   rustix adopted: taken in, restructured, trimmed to what atomos calls, on
   its libc backend alone, and watched upstream (the owner's decision A-2 of
   2026-12-18; [decision 0125](docs/decisions/0125-atomos-syscall.md)). Every
@@ -247,6 +252,33 @@ third is the build facility, which runs foreign build systems from verified
 sources -- built for its first recipe, OpenZFS ([§15.11](#15-exceptions),
 [decision 0056](docs/decisions/0056-the-build-sandbox-a-central-facility.md)).
 
+**A helper of the atomos Desktop's is no external command** (the owner's
+decision of 2026-12-20 on the archive reader, Q8; roadmap M12.24, [decision
+0139](docs/decisions/0139-the-desktop-s-helpers-confine-themselves.md)). It
+is a program of the image's own, shipped with the program that starts it,
+started by its absolute path to do one piece of work on input the program
+must not trust -- an archive read, an image decoded -- in a confinement it
+lays itself before it reads a byte of that work. Nothing on the machine is
+hoped for, which is what the ban is about. The clause is as narrow as the
+mechanism: one primitive starts a helper, `atomos-syscall`'s `pidfd_spawn`
+-- the C library's pidfd_spawn(3), an explicit map of descriptors and no
+other, an environment the caller writes whole, no `PATH` -- and one module
+calls it, `atomos-confinement`'s launcher (`launch.rs`), where `Command` and the
+`exec` family stay refused. It is not a way to run a program of the
+machine's, a shell or another's binary, and a second caller is a change to
+this paragraph and to the check that holds it. Which crates may start a
+helper at all is the direction table's (§5): a crate reaches the launcher
+only by a row that names `atomos-confinement`, and each such row is reviewed as
+the start of programs it allows. A helper confines itself before its work, and
+one that cannot lay a layer ends there (exit 71, `EX_OSERR`) and never works
+unconfined. What it may call is a list read against one refused set,
+project-wide: `atomos-confinement`'s `system_calls::REFUSED` -- the calls that
+run another program, reach another process, mount, load into the kernel or
+change a namespace, `io_uring` and `userfaultfd` among them, each with its
+reason -- which no helper's list may name: refused as a list is read, and
+refused again where a filter is installed, however its list was made. A call
+taken out of that set is a change to this paragraph.
+
 Two things are unaffected. This governs our own code, not the software in the
 image: Unbound, chrony, systemd and the kernel are C and that is
 fine. And it governs build paths, not the test environment — a test may invoke
@@ -255,8 +287,10 @@ a build runs on the operator's.
 
 **Enforcement:** the `contract` stage rejects `std::process::Command` and its
 relatives anywhere outside test code, which is what makes "inside the binary" a
-rule rather than an aspiration: libc's `system` and `popen` among them, and
-each under whatever name a `use` declaration brings it in by -- a group
+rule rather than an aspiration: libc's `system` and `popen` among them;
+`posix_spawn` and `pidfd_spawn` too, but in the two files of `atomos-syscall`
+that make the call and the one launcher of `atomos-confinement` that asks it;
+and each under whatever name a `use` declaration brings it in by -- a group
 spanning lines, a glob of its module, a declaration in a function's body,
 the C library itself under another name, an `extern crate` included. Test code is a crate's
 `tests/` and `benches/` and a `#[cfg(test)]` module, read as the compiler
@@ -456,13 +490,13 @@ named exception of this section (Q-500).
 
 ## §5 Workspace and dependency direction
 
-All seventy-one crates are created on day one, even while empty. Cutting a grown
+All seventy-two crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
 The list grew from twelve to thirteen, then fourteen, then sixteen, then
 seventeen, then nineteen, then twenty, then twenty-one, then twenty-two, then
-twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, then sixty-seven, then seventy, then seventy-one, each time deliberately and with the reason written down
+twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, then sixty-seven, then seventy, then seventy-one, then seventy-two, each time deliberately and with the reason written down
 (`Q-015`, `Q-019`, `Q-054`,
 the owner's order of 2026-10-10 that put showing and asking each in a crate of
 its own, §6b, that of 2026-10-11 that made the template engine atomos's own,
@@ -553,7 +587,12 @@ the test daemon's server and the installer's probe share; and [decision
 0136](docs/decisions/0136-varlink-synchronous-for-the-network-manager-s-model.md),
 which made Varlink -- the protocol the Network Manager serves its model
 over and its engines, the firewall's writer and the agents call it by -- a
-leaf of its own that none of them owns).
+leaf of its own that none of them owns);
+and the owner's decision of 2026-12-20 that the archive reader waits for
+the desktop's mechanism of confined helpers, built early, [decision
+0139](docs/decisions/0139-the-desktop-s-helpers-confine-themselves.md),
+which made the start of a helper and the layers it confines itself by a
+crate of their own, the first slice of every app's confinement).
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -633,6 +672,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-archive-manager` | The Archive Manager of the atomos Desktop: GNOME's File Roller ported to Rust on GTK 4 and libadwaita |
 | `atomos-syscall` | The kernel's interface as atomos calls it: every system call atomos makes beyond the standard library's, safe to call, and the one crate whose unsafe code makes them |
 | `atomos-dbus` | The D-Bus protocol as atomos speaks it: types and signatures, marshalling and validation in both byte orders, messages, names, match rules, SASL EXTERNAL and bus addresses, and a synchronous client for the programs that link no GLib (decision 0150) |
+| `atomos-confinement` | The confinement of the atomos Desktop's helpers: a helper started with an explicit map of descriptors, the layers it confines itself by before its work -- limits, no new privileges, a Landlock domain without paths and a seccomp allow-list -- and the trace its allow-list is made from |
 | `atomos-graphics` | The one place atomos talks to Mesa: EGL displays and contexts, GLES textures, frames and their pixels read back, and GBM surfaces for scanout, behind a safe interface |
 | `atomos-wayland` | The Wayland protocol as the atomos compositor serves it: atomos's own trimmed fork of Smithay's protocol frontend |
 | `atomos-compositor` | The atomos Desktop's compositor: one program for the desktop, the login screen and the kiosk, drawing on the GPU |
@@ -888,6 +928,17 @@ inherited from the workspace, each by the crate it is:
   each under one set of bounds, and a name it hands over becomes a path
   only in the crate that writes it -- the refusal of `..` and of a link
   that leads out stays there.
+- `atomos-confinement` depends on `atomos-syscall`, the kernel's interface
+  it starts a helper and lays each layer through, and on `atomos-journal`,
+  a leaf, to say a layer it could not lay; it has no `unsafe` of its own.
+  `atomos-testd` depends on it for the Landlock ABI a helper needs, which the
+  claim that the kernel speaks it holds the kernel to, and starts no helper.
+  A program of the atomos Desktop that starts a helper
+  depends on it, and so does the helper, which confines itself by it --
+  the archive reader first (roadmap M12.26), every app's confinement after
+  it (M22.3) -- and it reaches into neither: the mechanism cannot inherit
+  what it confines ([decision
+  0139](docs/decisions/0139-the-desktop-s-helpers-confine-themselves.md)).
 - `atomos-epoch` depends on nothing of this project, and is only ever a
   build dependency: what `atomos-engine`'s and `atomos-modules`' build scripts
   share to work out their cache epochs (§5d rule 8).
@@ -1363,9 +1414,9 @@ only shrinks: four files that read another crate's source as source), and a
     crate that owns them. A foreign type in a public signature is re-exported
     once, at the root, with a comment saying why (`atomos_config::Spanned`).
     A crate whose modules are its vocabulary has `pub` modules and at its root
-    only what `lib.rs` defines: archive, config, cryptography, dyndns, engine,
-    hardware, image, init, keyring, modulekit, modules, oci, qemu, scan,
-    testkit. A crate with
+    only what `lib.rs` defines: archive, config, confinement, cryptography,
+    dyndns, engine, hardware, image, init, keyring, modulekit, modules, oci,
+    qemu, scan, testkit. A crate with
     a small surface keeps its modules private behind the root: jinja, output,
     settings, template. A crate may have a module of each kind -- pppoe's
     `frame` and vault's `authority` are `pub` beside a

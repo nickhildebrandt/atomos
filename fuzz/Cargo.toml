@@ -26,6 +26,8 @@ atomos-cache = { path = "../crates/atomos-cache" }
 # file leaves out as recommended, so that `check_machine` reaches past
 # `choice-not-written` from any input (decision 0100).
 atomos-config = { path = "../crates/atomos-config", features = ["recommended"] }
+# A helper's list of the system calls it may make (`read_system_calls`).
+atomos-confinement = { path = "../crates/atomos-confinement" }
 atomos-cryptography = { path = "../crates/atomos-cryptography" }
 # A JSON schema as the checker of a bill of materials reads it, and a
 # document held to CycloneDX's schema (`read_json_schema`, decision 0119).
@@ -661,6 +663,10 @@ path = "targets/read_session.rs"
 [[bin]]
 name = "read_position"
 path = "targets/read_position.rs"
+
+[[bin]]
+name = "read_system_calls"
+path = "targets/read_system_calls.rs"
 
 # The workspace's calloop, forked by one line of its manifest (decision 0112):
 # fuzz/ resolves its own graph, so it names the fork again.

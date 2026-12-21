@@ -250,6 +250,56 @@ fn every_image_claims_no_snakeoil_pair_and_one_placed_breaks_it() {
 }
 
 #[test]
+fn every_image_claims_the_kernel_lays_a_helper_s_layers_and_a_refused_call_breaks_each() {
+    // Decision 0139: Landlock's ABI and a seccomp filter, asked of the
+    // running kernel by a process of a user of its own in a transient
+    // unit; broken by a drop-in over that unit that refuses the call, and
+    // mended by taking it away.
+    let expectations = claims("");
+    for (layer, call) in [
+        ("landlock", "landlock_create_ruleset"),
+        ("seccomp", "seccomp"),
+    ] {
+        let id = format!("hardening:confinement/{layer}");
+        let claim = expectations
+            .iter()
+            .find(|expectation| expectation.id == id)
+            .unwrap_or_else(|| panic!("every image claims {id}"));
+        // A unit of its own for each run, the shell's process ID after the
+        // layer's prefix, which the breaker's drop-in is laid over.
+        let unit = format!("atomos-confinement-{layer}-.service");
+        let Check::CommandSucceeds { argv } = &claim.check else {
+            panic!("a command's answer: {:?}", claim.check);
+        };
+        assert_eq!(
+            argv,
+            &[
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "exec systemd-run --quiet --wait --pipe --collect \
+                     --unit=atomos-confinement-{layer}-$$.service --property=DynamicUser=yes \
+                     /usr/lib/atomos/atomos-testd confinement {layer}"
+                ),
+            ]
+        );
+        let Breaker::Commands { breaks, mends } = &claim.breaker else {
+            panic!("broken by a drop-in: {:?}", claim.breaker);
+        };
+        let file = format!("'/run/systemd/system/{unit}.d'/atomos-broken.conf");
+        assert!(breaks.contains(&file), "{breaks}");
+        assert!(
+            breaks.contains(&format!(
+                "[Service]\nSystemCallFilter=~{call}\nSystemCallErrorNumber=EPERM\n"
+            )),
+            "{breaks}"
+        );
+        assert!(breaks.ends_with("systemctl daemon-reload"), "{breaks}");
+        assert_eq!(mends, &format!("rm {file} && systemctl daemon-reload"));
+    }
+}
+
+#[test]
 fn the_command_line_claim_asks_for_every_word_that_hardens_the_kernel() {
     let expectations = claims("");
     let claim = expectations

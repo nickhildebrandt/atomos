@@ -368,6 +368,59 @@ fn no_snakeoil() -> Expectation {
     }
 }
 
+/// The two layers of a helper's confinement that only the kernel lays
+/// (decision 0139), asked of the running kernel by a process as a helper is
+/// one: of a user of its own that holds no capability, under
+/// `no_new_privs`, in a transient unit of a name of its own for each run --
+/// `atomos-testd confinement`. That
+/// the kernel speaks Landlock ABI 6 or later, which a kernel built or
+/// started without Landlock does not answer at all; and that such a
+/// process installs a seccomp filter. Every image, desktop or not: the
+/// kernel is the same, and per-app confinement (roadmap M22.3) stands on
+/// the same two.
+///
+/// Neither can be taken from a running kernel -- Landlock is started with
+/// it, seccomp built into it -- so the breaker takes the call from the
+/// process the claim runs: a drop-in over the claim's units, by their
+/// prefix, that answers it `EPERM`, as a kernel without the layer would leave a helper without it,
+/// and taken away again.
+fn helper_layers() -> Vec<Expectation> {
+    [
+        ("landlock", "landlock_create_ruleset"),
+        ("seccomp", "seccomp"),
+    ]
+    .into_iter()
+    .map(|(layer, call)| {
+        // A unit of a name of its own for each run, the shell's process
+        // ID after the layer's prefix, so that no run waits on the unit of
+        // the one before; the breaker's drop-in is the prefix's, which
+        // systemd lays over every unit whose name begins with it.
+        let prefix = format!("atomos-confinement-{layer}-");
+        Expectation {
+            breaker: dropped_in(
+                &format!("{prefix}.service"),
+                Section::Service,
+                &format!("SystemCallFilter=~{call}\nSystemCallErrorNumber=EPERM\n"),
+            ),
+            id: format!("hardening:confinement/{layer}"),
+            level: Level::Three,
+            origin: Origin::defaulted("hardening"),
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    format!(
+                        "exec systemd-run --quiet --wait --pipe --collect \
+                         --unit={prefix}$$.service --property=DynamicUser=yes \
+                         /usr/lib/atomos/atomos-testd confinement {layer}"
+                    ),
+                ],
+            },
+        }
+    })
+    .collect()
+}
+
 /// Where ssl-cert's snakeoil certificate would be, which the breaker of
 /// [`no_snakeoil`] puts one at.
 const SNAKEOIL_CERTIFICATE: &str = "/etc/ssl/certs/ssl-cert-snakeoil.pem";
@@ -757,8 +810,9 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 
     out.push(no_snakeoil());
 
-    out.extend(modules());
-    out.extend(command_line());
+    // The kernel's: which modules load, what its command line made of it,
+    // and the layers a helper confines itself with.
+    out.extend([modules(), command_line(), helper_layers()].concat());
 
     out.extend(confinement(config));
     every_daemon(&mut out);

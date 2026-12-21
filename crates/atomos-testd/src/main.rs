@@ -43,6 +43,7 @@ mod answer;
 mod asked;
 mod breaking;
 mod claim;
+mod confinement;
 mod desktop;
 mod dhcp;
 mod dns;
@@ -228,6 +229,9 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
             exited("serve-page", answered)
         }
         Some("ask-time") => asking_the_time(rest),
+        // Whether the kernel lays a helper's layers for a process without
+        // privileges (decision 0139).
+        Some("confinement") => exited("confinement", confinement::asked(rest)),
         // The ingress program run in a process of its own, which the daemon
         // stops and continues as it runs (`xdp-verdicts`).
         Some(ingress::STOPPED_RUNS) => exited(ingress::STOPPED_RUNS, ingress::stopped_runs(rest)),
@@ -717,6 +721,7 @@ mod tests {
             "serve-dns",
             "serve-update",
             "ask-time",
+            "confinement",
             "send-syn",
             "watch-segments",
             "flood-syns",

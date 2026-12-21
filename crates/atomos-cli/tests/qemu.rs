@@ -1634,6 +1634,21 @@ fn a_machine_with_a_pool_seals_its_journal_and_a_changed_file_fails_its_verifica
 
 // --- atomos test ------------------------------------------------------------
 
+/// The gateway's claims whose breaking is named, beside the diagnostics
+/// principal's: the two whose breakers no boot without a world can bite
+/// (stage 3 at 0ee0371e) -- the world's forged answer refused, which must
+/// first come through with checking disabled, and Kea serving nothing on
+/// the network the gateway only joins, while it serves the others -- and
+/// the two layers of a helper's confinement only the kernel lays, each
+/// broken by a drop-in that takes the call from the claim's process
+/// (decision 0139).
+const BITTEN: &[&str] = &[
+    "dns:refuses_forgeries",
+    "networks:serves_nothing/uplink",
+    "hardening:confinement/landlock",
+    "hardening:confinement/seccomp",
+];
+
 #[test]
 fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one() {
     // Q-144 from the command line: the gateway's image as it ships, handed to
@@ -1670,14 +1685,9 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
     the_prober_held_its_own_claims(&said);
     // And booted again to break each, with the prober as its world (Q-239):
     // every claim that held fails while broken and holds once mended --
-    // among them the two whose breakers no boot without a world can bite
-    // (stage 3 at 0ee0371e): the world's forged answer refused, which must
-    // first come through with checking disabled, and Kea serving nothing on
-    // the network the gateway only joins, while it serves the others; and
-    // the diagnostics principal's, its administrator's `full` holding the
-    // right (decision 0096).
-    let bitten = ["dns:refuses_forgeries", "networks:serves_nothing/uplink"];
-    broken_and_mended(&said, &[&bitten[..], PRINCIPAL_CLAIMS].concat());
+    // among them those [`BITTEN`] names, and the diagnostics principal's,
+    // its administrator's `full` holding the right (decision 0096).
+    broken_and_mended(&said, &[BITTEN, PRINCIPAL_CLAIMS].concat());
     assert!(
         said.contains("from inside, by its daemon, and from its 4 networks"),
         "{said}"

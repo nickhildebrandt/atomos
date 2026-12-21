@@ -28,6 +28,9 @@ impl Errno {
     /// `ECANCELED`: what was waited for was called off -- a timer's wall
     /// clock set.
     pub const CANCELED: Self = Self(libc::ECANCELED);
+    /// `ECHILD`: no child of this process to wait for -- not one, or one
+    /// already waited for.
+    pub const CHILD: Self = Self(libc::ECHILD);
     /// `EEXIST`: the name is taken.
     pub const EXIST: Self = Self(libc::EEXIST);
     /// `EINTR`: a signal interrupted the call.
@@ -140,6 +143,7 @@ mod tests {
             (Errno::BADF, kernel::EBADF),
             (Errno::BUSY, kernel::EBUSY),
             (Errno::CANCELED, kernel::ECANCELED),
+            (Errno::CHILD, kernel::ECHILD),
             (Errno::IO, kernel::EIO),
             (Errno::EXIST, kernel::EEXIST),
             (Errno::INTR, kernel::EINTR),

@@ -1,0 +1,40 @@
+[package]
+name = "atomos-confinement"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The confinement of the atomos Desktop's helpers: a helper started with an explicit map of descriptors, the layers it confines itself by before its work -- limits, no new privileges, a Landlock domain without paths and a seccomp allow-list -- and the trace its allow-list is made from"
+
+# The breakers, the trace and the start budget, on the test binary as the
+# helper it starts: its `main` confines itself before anything else when it
+# is started as the probe, which a libtest harness, starting its threads
+# first, could not.
+[[test]]
+name = "confinement"
+harness = false
+
+[dependencies]
+# A helper that cannot confine itself says why as the journal reads it, the
+# error with every cause under it (§5d rules 27 and 39).
+atomos-journal = { workspace = true }
+# The kernel's interface: pidfd_spawn(3), Landlock, seccomp, the limits and
+# the pidfd a helper is waited for by (decision 0139).
+atomos-syscall = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# How long a test waits for a helper: the categories every test of atomos
+# waits by (§5d rule 35).
+atomos-testkit = { workspace = true }
+# The tests a `harness = false` target lists and runs, with libtest's
+# arguments and output (decision 0104).
+libtest-mimic = { workspace = true }
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

@@ -143,6 +143,7 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
             }
             // Some of the standing promises are not settings: that no image
             // carries private key material, that no snakeoil pair is there,
+            // that the kernel lays a helper's Landlock and seccomp layers,
             // that nothing periodic tries to administer the machine, which kernel modules may load, what the
             // kernel's command line says, and that every running service is
             // confined or named. Nothing in a sysctl file could say any of
@@ -161,6 +162,7 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
             if matches!(claim.check, Check::NoPrivateKeyMaterial { .. })
                 || rest == "every_daemon_confined_or_named"
                 || rest == "no_snakeoil"
+                || rest.starts_with("confinement/")
                 || rest.starts_with("not_periodic/")
                 || rest.starts_with("modules/")
                 || rest.starts_with("kernel/")
