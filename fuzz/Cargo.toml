@@ -176,6 +176,10 @@ atomos-console-model = { path = "../crates/atomos-console-model" }
 # The options of a Console shell's `Open`, as the host's service reads
 # them (`read_console_request`).
 atomos-console-host = { path = "../crates/atomos-console-host" }
+# The Image Viewer's draft of an edit, and a photo's metadata read
+# through the allow-list (`read_image_viewer_draft`,
+# `read_picture_metadata`).
+atomos-image-viewer-model = { path = "../crates/atomos-image-viewer-model" }
 # An archive the Archive Manager opens, tests and extracts
 # (`extract_archive`).
 atomos-archive-manager-model = { path = "../crates/atomos-archive-manager-model" }
@@ -654,6 +658,14 @@ path = "targets/read_console_process.rs"
 [[bin]]
 name = "read_console_request"
 path = "targets/read_console_request.rs"
+
+[[bin]]
+name = "read_image_viewer_draft"
+path = "targets/read_image_viewer_draft.rs"
+
+[[bin]]
+name = "read_picture_metadata"
+path = "targets/read_picture_metadata.rs"
 
 [[bin]]
 name = "extract_archive"

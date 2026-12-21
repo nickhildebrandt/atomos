@@ -522,13 +522,13 @@ named exception of this section (Q-500).
 
 ## §5 Workspace and dependency direction
 
-All ninety-two crates are created on day one, even while empty. Cutting a grown
+All ninety-four crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
 The list grew from twelve to thirteen, then fourteen, then sixteen, then
 seventeen, then nineteen, then twenty, then twenty-one, then twenty-two, then
-twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, then sixty-seven, then seventy, then seventy-one, then seventy-two, and back to seventy-one, then seventy-two, then seventy-four, then seventy-five, then seventy-seven, then seventy-eight, then eighty, then eighty-two for the Settings and their model (decision 0217), then eighty-five, then eighty-six, then eighty-nine, then ninety-two, each time deliberately and with the reason written down
+twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, then sixty-seven, then seventy, then seventy-one, then seventy-two, and back to seventy-one, then seventy-two, then seventy-four, then seventy-five, then seventy-seven, then seventy-eight, then eighty, then eighty-two for the Settings and their model (decision 0217), then eighty-five, then eighty-six, then eighty-nine, then ninety-two, then ninety-four, each time deliberately and with the reason written down
 (`Q-015`, `Q-019`, `Q-054`,
 the owner's order of 2026-10-10 that put showing and asking each in a crate of
 its own, §6b, that of 2026-10-11 that made the template engine atomos's own,
@@ -745,6 +745,7 @@ can test.
 | `atomos-console-model` | The Console's model, without a screen: GNOME Console's titles, working directories, links, process status, zoom, paste, search and command line ported, each read as the untrusted text it is, and the host service's interface named |
 | `atomos-console-host` | The Console's host service: the person's shell started outside the app's sandbox as a user service of their own, on a pseudo-terminal whose controlling side it passes to the Console over the session bus |
 | `atomos-console` | The Console of the atomos Desktop: GNOME Console ported to Rust on GTK 4, libadwaita and VTE |
+| `atomos-image-viewer-model` | The Image Viewer's model, without a screen: a photo's edit as parameters in one fixed order, its geometry and its pixels rendered in linear light by region and scale, its histogram, undo, draft and save plan, and the allow-listed metadata written on export |
 | `atomos-archive` | The archive formats atomos reads and writes itself: tar -- ustar, pax and GNU's, sparse files among them -- and ZIP with ZIP64, each read under one set of bounds against hostile input and written byte for byte the same from the same entries |
 | `atomos-archive-manager-model` | The Archive Manager's engine, without a screen: archives read, listed, extracted beneath their destination and written in the program's own process, every operation bounded and cancellable |
 | `atomos-archive-manager` | The Archive Manager of the atomos Desktop: GNOME's File Roller ported to Rust on GTK 4 and libadwaita |
@@ -766,6 +767,7 @@ can test.
 | `atomos-files-model` | Files's model, without a screen: folders listed and sorted, locations read, names checked, a folder searched, files copied, moved, renamed and put in the trash with undo, starred files, an app's command line, and the thumbnailer's protocol, every input bounded |
 | `atomos-files` | Files of the atomos Desktop: GNOME Files ported to Rust on GTK 4 and libadwaita |
 | `atomos-files-thumbnailer` | The helper that makes Files's thumbnails: an image it must not trust decoded and scaled in a confinement it lays before it reads a byte |
+| `atomos-crc` | The one CRC-32 of atomos: the reflected IEEE polynomial a GPT, a PNG and a ZIP check with, and Castagnoli's btrfs does, from tables made at compile time and read eight bytes a step |
 | `atomos-scan` | The vulnerability scan (round 16): the feeds it reads -- Debian's security tracker, OSV, NVD, CISA's KEV and FIRST's EPSS -- fetched over `atomos-https`, held to their digests and kept; what an image's bill of materials names matched against them; and the findings, one model for every kind a scan reports |
 | `atomos-system-monitor-model` | The System Monitor's model, without a screen: GNOME System Monitor's processes, resources and file systems ported, the kernel's files under /proc read by pure parsers and signals sent through a process's pidfd |
 | `atomos-system-monitor` | The System Monitor of the atomos Desktop: GNOME System Monitor ported to Rust on GTK 4 and libadwaita |

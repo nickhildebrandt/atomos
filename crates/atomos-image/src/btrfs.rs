@@ -1222,34 +1222,16 @@ fn superblock(filesystem: &Filesystem<'_>, layout: &Layout, at: u64) -> Vec<u8> 
     out
 }
 
-/// CRC-32C, the Castagnoli polynomial btrfs checksums with: reflected,
-/// 0x82F63B78, the register started at all ones and inverted at the end.
-/// Written here for the reason the GPT's CRC-32 is (§4).
+/// CRC-32C, the Castagnoli polynomial btrfs checksums with: the register
+/// started at all ones and inverted at the end.
 fn crc32c(bytes: &[u8]) -> u32 {
-    !crc32c_register(0xFFFF_FFFF, bytes)
-}
-
-/// The CRC-32C register after `bytes`, from `seed`, with nothing inverted:
-/// what btrfs hashes a name with.
-fn crc32c_register(seed: u32, bytes: &[u8]) -> u32 {
-    let mut crc = seed;
-    for byte in bytes {
-        crc ^= u32::from(*byte);
-        for _ in 0..8 {
-            crc = if crc & 1 == 1 {
-                (crc >> 1) ^ 0x82F6_3B78
-            } else {
-                crc >> 1
-            };
-        }
-    }
-    crc
+    atomos_crc::CASTAGNOLI.checksum(bytes)
 }
 
 /// The hash a directory entry is keyed by: CRC-32C of the name from `!1`,
 /// as btrfs computes it.
 fn name_hash(name: &str) -> u32 {
-    crc32c_register(!1, name.as_bytes())
+    atomos_crc::CASTAGNOLI.update(!1, name.as_bytes())
 }
 
 #[cfg(test)]

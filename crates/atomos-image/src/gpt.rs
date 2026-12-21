@@ -603,28 +603,10 @@ fn protective_mbr(size: sector::Size, sectors: u64) -> Vec<u8> {
     sector
 }
 
-/// CRC-32 as every part of a GPT wants it: the reflected IEEE polynomial, which
-/// is the one `zlib` and Ethernet use.
-///
-/// Written here rather than depended on: it is one table and one loop, the
-/// standard has a published check value that the tests assert, and the
-/// alternative is a dependency in a crate whose whole point is that it writes
-/// bytes and nothing else (§4).
+/// CRC-32 as every part of a GPT wants it: the reflected IEEE polynomial,
+/// the one `zlib` and Ethernet use.
 fn crc32(bytes: &[u8]) -> u32 {
-    let mut crc = 0xFFFF_FFFFu32;
-    for byte in bytes {
-        crc ^= u32::from(*byte);
-        for _ in 0..8 {
-            // The reflected polynomial, 0xEDB88320: shifted down rather than up,
-            // which is what "reflected" means and the thing to get wrong.
-            crc = if crc & 1 == 1 {
-                (crc >> 1) ^ 0xEDB8_8320
-            } else {
-                crc >> 1
-            };
-        }
-    }
-    !crc
+    atomos_crc::IEEE.checksum(bytes)
 }
 
 /// Why a disk's table is not one atomos edits ([`read`]).

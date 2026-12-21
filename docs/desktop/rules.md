@@ -1021,7 +1021,9 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   SP-13).
 - **R22.6** [A] Every parser has an afl.rs `read_*` or `check_*` target the
   day it is written; atomos writes no media parser of its own (ST-21,
-  ME-17).
+  ME-17) -- for pixels: a picture's metadata structure is read by the one
+  reader of decision 0233, the Image Viewer model's, run in the decode
+  helper.
 - **R22.7** [A] Every performance budget is a gate with a stated noise
   model; a change of a budget carries its measurement (SP-23).
 

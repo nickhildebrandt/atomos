@@ -450,6 +450,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-crc"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+]
+
+[[package]]
 name = "atomos-cryptography"
 version = "0.1.0"
 dependencies = [
@@ -741,6 +748,7 @@ dependencies = [
 name = "atomos-image"
 version = "0.1.0"
 dependencies = [
+ "atomos-crc",
  "atomos-cryptography",
  "atomos-init",
  "atomos-journal",
@@ -751,6 +759,17 @@ dependencies = [
  "tempfile",
  "thiserror",
  "zstd",
+]
+
+[[package]]
+name = "atomos-image-viewer-model"
+version = "0.1.0"
+dependencies = [
+ "atomos-crc",
+ "atomos-journal",
+ "flate2",
+ "proptest",
+ "thiserror",
 ]
 
 [[package]]

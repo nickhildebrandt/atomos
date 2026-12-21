@@ -1488,6 +1488,7 @@ GPL_CRATES+=(atomos-system-monitor atomos-system-monitor-model)
 GPL_CRATES+=(atomos-system-settings atomos-system-settings-model)
 GPL_CRATES+=(atomos-files atomos-files-model atomos-files-thumbnailer)
 GPL_CRATES+=(atomos-console atomos-console-model atomos-console-host)
+GPL_CRATES+=(atomos-image-viewer-model)
 
 # The crates of the atomos Desktop that run on GLib's main loop (§14,
 # decision 0103): the apps, their kit and their harness, which alone may be
@@ -1929,8 +1930,9 @@ check_dependency_direction() {
         # The ESP read and written in place, its long names and the disk it
         # goes through: atomos-init's, the lower crate, which PID 1 repairs
         # the ESP with before mounting it, as atomos-pools reads a partition
-        # table by PID 1's reader (§5).
-        "atomos-image: atomos-cryptography atomos-init"
+        # table by PID 1's reader (§5). And a GPT's and btrfs's checksums
+        # by the one CRC-32 (§5d rule 28).
+        "atomos-image: atomos-cryptography atomos-init atomos-crc"
         # The machine the harness boots on, and what a program is linked
         # against, read by atomos-image; and a failure to accept a
         # connection, waited out as atomos-journal decides it, in what it
@@ -2141,6 +2143,10 @@ check_dependency_direction() {
         # registry orders its modules with and the modules' build script
         # closes their reach and their foundation with.
         "atomos-graph:"
+        # The one CRC-32 (§5d rule 28): the IEEE and Castagnoli polynomials
+        # from tables made at compile time. A leaf, so that a GPT's, a PNG's,
+        # a ZIP's and btrfs's checksums are one code below any edge.
+        "atomos-crc:"
         # The decisions of atomos's own replication (decision 0127): the
         # fencing token, the Lease's belief, whom a copy is pulled from, the
         # snapshots' grid. A leaf, which decides and does nothing.
@@ -2204,6 +2210,10 @@ check_dependency_direction() {
         "atomos-clocks: atomos-clocks-interface atomos-clocks-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version atomos-syscall"
         "atomos-sound-recorder-model: atomos-gettext"
         "atomos-sound-recorder: atomos-desktop-kit atomos-gettext atomos-journal atomos-sound-recorder-model atomos-version"
+        # The Image Viewer's model (M22.27 extended by the editor research):
+        # GTK-free, as every model is; a PNG's chunks checked by the one
+        # CRC-32's leaf.
+        "atomos-image-viewer-model: atomos-crc"
         # The tar and ZIP formats, read and written by atomos itself
         # (decision 0135): a leaf, depending on nothing of this project, so
         # that every reader of an archive -- the Archive Manager's model,
