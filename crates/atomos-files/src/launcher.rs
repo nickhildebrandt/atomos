@@ -1,171 +1,115 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A file opened with its default app, the app started as a unit of its
-//! own by the person's user manager (GNOME Files 52.alpha's
-//! `src/nautilus-mime-actions.c`, which launches through GIO; the units are
-//! roadmap M22.3's `app-atomos-<id>@` services in `app.slice`, and the
-//! Desktop Entry Specification's "systemd integration").
+//! A file opened in its type's app by D-Bus activation (the Desktop Entry
+//! Specification, "D-Bus Activation"; GNOME Files 52.alpha's
+//! `src/nautilus-mime-actions.c`, which launches through GIO).
 //!
-//! GIO would start the app as a child of Files. atomos asks systemd's
-//! user manager instead, over the session bus
-//! (`org.freedesktop.systemd1.Manager.StartTransientUnit`): the app is no
-//! process of Files's, outlives it, is accounted, limited and confined as
-//! its own unit, and is what the dock and the session see. The app's
-//! command line is the desktop entry's `Exec` key, expanded by the model
-//! ([`launch::command_line`]); a file is never run, whatever its mode, as
-//! upstream main opens an executable with an app too.
-
-use std::path::Path;
+//! Files asks the app itself, on the session bus, to open the file:
+//! `org.freedesktop.Application.Open` with the file's URI and the
+//! activation token ([`open_in`]), at the name and path its desktop file ID
+//! makes ([`launch::bus_name`], [`launch::object_path`]). Where the app does
+//! not run, the bus starts it through its own installed and confined user
+//! unit, which its D-Bus service file names: the app is no process of
+//! Files's, and Files makes no unit, command line, environment or folder
+//! for it. One way for every launcher of the desktop: the dock and the
+//! shell launch alike.
+//!
+//! So Files offers only an app whose desktop entry says
+//! `DBusActivatable=true`: the type's default where it is, else the first
+//! of the type's other apps that is ([`activatable`]). An app reached by
+//! no other way is not started.
 
 use adw::prelude::*;
-use atomos_files_model::launch::{self, Target};
+use atomos_files_model::launch;
 
 use crate::item::Item;
 use crate::messages::{self, filled};
 use crate::window::Window;
 
-/// The user manager's bus name.
-pub const SYSTEMD: &str = "org.freedesktop.systemd1";
-/// The user manager's object.
-pub const MANAGER_PATH: &str = "/org/freedesktop/systemd1";
-/// The user manager's interface.
-pub const MANAGER: &str = "org.freedesktop.systemd1.Manager";
-/// The slice every app runs in (rules R22.46).
-pub const SLICE: &str = "app.slice";
-/// What of Files's environment an app is given, beside its activation
-/// token: where the display is.
-pub const PASSED: [&str; 2] = ["WAYLAND_DISPLAY", "DISPLAY"];
+/// The desktop entry's key that says an app is reached on the bus.
+pub const ACTIVATABLE: &str = "DBusActivatable";
 
-/// Opens `item` with its type's default app, or says why it could not.
+/// Opens `item` in its type's app, or says why it could not.
 pub fn open(window: &Window, item: &Item) {
     let content_type = item.content_type();
-    let Some(app) = gio::AppInfo::default_for_type(&content_type, false) else {
-        window.toast(&filled(messages::NO_APP, &[&item.kind()]), None);
+    let Some((app, bus_name)) = activatable(&content_type) else {
+        let message = if gio::AppInfo::default_for_type(&content_type, false).is_some() {
+            filled(messages::COULD_NOT_OPEN, &[&item.name()])
+        } else {
+            filled(messages::NO_APP, &[&item.kind()])
+        };
+        window.toast(&message, None);
         return;
     };
-    let path = item.path();
-    let uri = gio::File::for_path(&path).uri();
-    let lines = app
-        .downcast_ref::<gio_unix::DesktopAppInfo>()
-        .and_then(|entry: &gio_unix::DesktopAppInfo| {
-            let exec = entry.string("Exec")?;
-            let file = entry.filename();
-            launch::command_line(
-                &exec,
-                &[Target {
-                    path: &path,
-                    uri: &uri,
-                }],
-                &app.name(),
-                entry.string("Icon").as_deref(),
-                file.as_deref(),
-            )
-            .ok()
-        })
-        .unwrap_or_default();
-    if lines.is_empty() {
-        window.toast(&filled(messages::COULD_NOT_OPEN, &[&item.name()]), None);
-        return;
-    }
-    let identifier = app
-        .id()
-        .map_or_else(String::new, |id| id.trim_end_matches(".desktop").to_owned());
+    let file = gio::File::for_path(item.path());
+    let uri = file.uri();
     let context = WidgetExt::display(window).app_launch_context();
     let token = gio::prelude::AppLaunchContextExt::startup_notify_id(
         &context,
         Some(&app),
-        &[gio::File::for_path(&path)],
+        std::slice::from_ref(&file),
     );
-    let environment = environment(token.as_deref());
     gtk::RecentManager::default().add_item(&uri);
     let name = item.name();
+    let uris = vec![uri.to_string()];
     glib::spawn_future_local(glib::clone!(
         #[weak]
         window,
         async move {
-            for argv in lines {
-                if start(&identifier, &app.name(), argv, &environment)
-                    .await
-                    .is_err()
-                {
-                    window.toast(&filled(messages::COULD_NOT_OPEN, &[&name]), None);
-                    return;
-                }
+            if open_in(&bus_name, &uris, token.as_deref()).await.is_err() {
+                window.toast(&filled(messages::COULD_NOT_OPEN, &[&name]), None);
             }
         }
     ));
 }
 
-/// The environment an app is started with: the activation `token`, and
-/// where the display is.
+/// The app that opens files of `content_type` by D-Bus activation, with
+/// its bus name: the type's default where its entry says
+/// [`ACTIVATABLE`], else the first of the type's apps that does.
 #[must_use]
-pub fn environment(token: Option<&str>) -> Vec<String> {
-    let mut environment: Vec<String> = PASSED
-        .iter()
-        .filter_map(|name| {
-            glib::getenv(name).map(|value| format!("{name}={}", value.to_string_lossy()))
+pub fn activatable(content_type: &str) -> Option<(gio::AppInfo, String)> {
+    gio::AppInfo::default_for_type(content_type, false)
+        .into_iter()
+        .chain(gio::AppInfo::all_for_type(content_type))
+        .find_map(|app| {
+            let entry = app.downcast_ref::<gio_unix::DesktopAppInfo>()?;
+            let name = launch::bus_name(&app.id()?)?.to_owned();
+            entry.boolean(ACTIVATABLE).then_some((app, name))
         })
-        .collect();
-    if let Some(token) = token.filter(|token| !token.is_empty()) {
-        environment.push(format!("XDG_ACTIVATION_TOKEN={token}"));
-    }
-    environment
 }
 
-/// Asks the user manager to start `argv` as a unit of the app
-/// `identifier`, named `name`, with `environment`; answers the unit's
-/// object path.
+/// Asks the app named `bus_name` on the session bus to open `uris`, with
+/// the activation `token` where there is one.
 ///
 /// # Errors
 ///
-/// The session bus could not be reached, or the user manager refused.
-pub async fn start(
-    identifier: &str,
-    name: &str,
-    argv: Vec<String>,
-    environment: &[String],
-) -> Result<String, glib::Error> {
+/// The session bus could not be reached, or the app could not be started
+/// or refused.
+pub async fn open_in(
+    bus_name: &str,
+    uris: &[String],
+    token: Option<&str>,
+) -> Result<(), glib::Error> {
     let connection = gio::bus_get_future(gio::BusType::Session).await?;
-    let instance = (u64::from(glib::random_int()) << 32) | u64::from(glib::random_int());
-    let unit = launch::unit_name(identifier, instance);
-    let program = argv.first().cloned().unwrap_or_default();
-    let directory = glib::home_dir();
-    let properties: Vec<(String, glib::Variant)> = vec![
-        ("Description".into(), name.to_variant()),
-        (
-            "ExecStart".into(),
-            vec![(program, argv, false)].to_variant(),
-        ),
-        ("Slice".into(), SLICE.to_variant()),
-        ("Type".into(), "exec".to_variant()),
-        ("CollectMode".into(), "inactive-or-failed".to_variant()),
-        ("ExitType".into(), "cgroup".to_variant()),
-        (
-            "WorkingDirectory".into(),
-            directory_text(&directory).to_variant(),
-        ),
-        ("Environment".into(), environment.to_vec().to_variant()),
-    ];
-    let auxiliary: Vec<(String, Vec<(String, glib::Variant)>)> = Vec::new();
-    let reply = connection
+    let platform = glib::VariantDict::new(None);
+    if let Some(token) = token.filter(|token| !token.is_empty()) {
+        platform.insert(launch::ACTIVATION_TOKEN, token);
+        platform.insert(launch::STARTUP_ID, token);
+    }
+    // `(as a{sv})`: a dictionary built apart is a variant, which a tuple
+    // made by `to_variant` would box as `v`.
+    let parameters = glib::Variant::tuple_from_iter([uris.to_variant(), platform.end()]);
+    connection
         .call_future(
-            Some(SYSTEMD),
-            MANAGER_PATH,
-            MANAGER,
-            "StartTransientUnit",
-            Some(&(unit, "fail", properties, auxiliary).to_variant()),
-            Some(glib::VariantTy::new("(o)").unwrap_or(glib::VariantTy::ANY)),
+            Some(bus_name),
+            &launch::object_path(bus_name),
+            launch::INTERFACE,
+            launch::OPEN,
+            Some(&parameters),
+            None,
             gio::DBusCallFlags::NONE,
             -1,
         )
-        .await?;
-    Ok(reply
-        .child_value(0)
-        .str()
-        .map_or_else(String::new, ToOwned::to_owned))
-}
-
-/// A folder as the user manager reads a path.
-fn directory_text(directory: &Path) -> String {
-    directory.to_string_lossy().into_owned()
+        .await
+        .map(drop)
 }

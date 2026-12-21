@@ -181,33 +181,21 @@ typed accented `e` does not find a plain one.
 ## Open a file
 
 Double-click a file, or select it and press Enter or Ctrl+O, and Files
-opens it with the app set as the default for its type. Files reads what
-to start from the app's desktop entry, the file that describes an app to
-the desktop, as the freedesktop.org Desktop Entry Specification defines
-it. Its `Exec` key is
-the command line, with field codes where the file goes:
+opens it in the app set as the default for its type. Files does not start
+the app itself. It asks the app, over the session's message bus (D-Bus),
+to open the file, the way the freedesktop.org Desktop Entry Specification
+calls D-Bus activation:
 
-| Field code | Stands for |
-| --- | --- |
-| `%f` | One file |
-| `%F` | Every file, one after the other |
-| `%u`, `%U` | One file, or every file, by its URI; Files, as GNOME does, hands a path where the file is on this computer |
-| `%i` | The app's icon, after `--icon` |
-| `%c` | The app's name |
-| `%k` | Where the desktop entry is |
-| `%%` | A `%` |
-
-Each app starts as a service of its own of your session. Files asks
-systemd's user manager, the part of systemd that runs the services of
-your session, to start the app as a new unit through its
-`StartTransientUnit` method. The unit is named
-`app-atomos-<app>@<number>.service`, for example
-`app-atomos-de.ts13.atomos.TextEditor@3f9c2a7d10b4e8c1.service`: the
-app's identifier, the name of its desktop entry without `.desktop`,
-escaped as `systemd-escape` escapes it, and a random number, so that
-every start is a unit of its own. The name follows the convention
-of the Desktop Entry Specification and systemd for apps, and every unit
-runs in `app.slice`, the slice of the session that holds the apps.
+- The app's desktop entry, the file that describes an app to the desktop,
+  says `DBusActivatable=true`. Its name without `.desktop`, such as
+  `de.ts13.atomos.TextEditor`, is the name the app answers to on the bus.
+- Files calls the app's `Open` method, a part of the standard
+  `org.freedesktop.Application` interface every such app has, with the
+  file's address and a token that lets the app's window come to the
+  front.
+- If the app is not running, the bus starts it first, as the service its
+  own D-Bus service file names: a service installed with the app, under
+  `/usr`, which confines it as every app is confined.
 
 {{#diagram files-opens-a-file}}
 
@@ -215,11 +203,20 @@ This has consequences you can rely on:
 
 - The app is not a part of Files. Closing Files, or Files crashing, leaves
   the app open.
-- The system sees the app as itself: its memory and processor time are
-  counted for the unit, `systemctl --user status` shows it under its own
-  name, and what the session sets for `app.slice` applies to it.
-- The app gets only what it needs from Files: where the display is, and a
-  token that lets its window come to the front.
+- The system sees the app as itself: the same service whoever opens a
+  file in it, the file manager, the dock or a link. Its memory and
+  processor time are counted for that service, and `systemctl --user
+  status` shows it under its own name.
+- Files gives the app only the file and the token. It chooses no command
+  line, no environment and no folder for the app.
+
+Files offers only apps that can be reached this way. When the default app
+of a type cannot, Files takes the first of the type's other apps that
+can; when none can, Files says that it could not open the file.
+
+Caveat: no atomos app can be reached this way yet. Making every app
+reachable is planned (roadmap M22.134), and until then Files opens files
+only in apps from elsewhere that can, such as many GNOME apps.
 
 A file is never run, whatever its permissions: a program or a script is
 opened with the app its type has, such as an editor for a script,
@@ -228,8 +225,8 @@ start it from a terminal.
 
 Each file you open is added to your recent files, which **Recent** lists.
 
-Caveat: several files opened at once start an app for each file, even
-where the app could take all of them in one window.
+Caveat: several files opened at once are asked of their app one by one,
+even where the app could take all of them in one call.
 
 ## Copy, move and rename
 

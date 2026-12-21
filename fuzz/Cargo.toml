@@ -885,10 +885,6 @@ name = "read_starred"
 path = "targets/read_starred.rs"
 
 [[bin]]
-name = "read_desktop_exec"
-path = "targets/read_desktop_exec.rs"
-
-[[bin]]
 name = "scan_hidden_names"
 path = "targets/scan_hidden_names.rs"
 

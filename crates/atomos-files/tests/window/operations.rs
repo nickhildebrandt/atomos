@@ -5,12 +5,12 @@
 //! dialog, starred and unstarred, each undone and redone through the
 //! application's history; what fails said in a toast, what is cancelled
 //! said by nothing; closing the last window asked about what writes and
-//! not about a search; files opened with their apps, started by a user
-//! manager of the test's own on its private bus; and the thumbnails the
-//! thumbnailer makes, a few at a time.
+//! not about a search; files opened in their apps by D-Bus activation, an
+//! app of the test's own on its private bus asked to `Open` them; and the
+//! thumbnails the thumbnailer makes, a few at a time.
 
 use std::cell::RefCell;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::rc::Rc;
 
 use adw::prelude::*;
@@ -81,7 +81,10 @@ pub(crate) fn operation_tests() -> Vec<Test> {
             later_failures,
         ),
         Test::new("operations_cancelled_end_without_a_word", cancelled),
-        Test::new("operations_open_files_with_their_apps_as_units", opened),
+        Test::new(
+            "operations_open_files_in_their_apps_by_d_bus_activation",
+            opened,
+        ),
         Test::new("operations_make_thumbnails_a_few_at_a_time", thumbnails),
         Test::new(
             "operations_make_no_thumbnail_where_none_is_asked",
@@ -1121,25 +1124,34 @@ fn toasts_said(toasts: &gtk::Widget) -> Vec<String> {
         .collect()
 }
 
-/// The user manager of the test's own: `org.freedesktop.systemd1` on the
-/// private bus, which records the units it is asked to start.
-#[derive(Debug, Clone, Default)]
-struct Manager(Rc<RefCell<Vec<glib::Variant>>>);
+/// The app of the test's own: `de.ts13.atomos.Viewer` on the private bus,
+/// which records what it is asked to open.
+const VIEWER: &str = "de.ts13.atomos.Viewer";
 
-/// The manager's interface, as far as the launcher calls it.
-const MANAGER_XML: &str = r#"<node>
-  <interface name="org.freedesktop.systemd1.Manager">
-    <method name="StartTransientUnit">
+/// The interface an activatable app serves (the Desktop Entry
+/// Specification, "D-Bus Activation").
+const APPLICATION_XML: &str = r#"<node>
+  <interface name="org.freedesktop.Application">
+    <method name="Activate">
+      <arg type="a{sv}" direction="in"/>
+    </method>
+    <method name="Open">
+      <arg type="as" direction="in"/>
+      <arg type="a{sv}" direction="in"/>
+    </method>
+    <method name="ActivateAction">
       <arg type="s" direction="in"/>
-      <arg type="s" direction="in"/>
-      <arg type="a(sv)" direction="in"/>
-      <arg type="a(sa(sv))" direction="in"/>
-      <arg type="o" direction="out"/>
+      <arg type="av" direction="in"/>
+      <arg type="a{sv}" direction="in"/>
     </method>
   </interface>
 </node>"#;
 
-/// The manager served on the session bus, until it is dropped.
+/// What the test's app was asked, each call's method and parameters.
+#[derive(Debug, Clone, Default)]
+struct Viewer(Rc<RefCell<Vec<(String, glib::Variant)>>>);
+
+/// The app served on the session bus, until it is dropped.
 struct Served {
     /// The connection it is served on.
     connection: gio::DBusConnection,
@@ -1160,34 +1172,30 @@ impl Drop for Served {
     }
 }
 
-impl Manager {
-    /// The manager, serving on the session bus once its name is its own.
+impl Viewer {
+    /// The app, serving on the session bus once its name is its own.
     fn served() -> (Self, Served) {
         let connection = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
             .unwrap_or_else(|error| panic!("{}", said(&error)));
-        let manager = Self::default();
-        let node = gio::DBusNodeInfo::for_xml(MANAGER_XML)
+        let viewer = Self::default();
+        let node = gio::DBusNodeInfo::for_xml(APPLICATION_XML)
             .unwrap_or_else(|error| panic!("{}", said(&error)));
         let info = node
-            .lookup_interface(launcher::MANAGER)
+            .lookup_interface(launch::INTERFACE)
             .unwrap_or_else(|| panic!("the interface"));
-        let kept = manager.clone();
+        let kept = viewer.clone();
         let registration = connection
-            .register_object(launcher::MANAGER_PATH, &info)
-            .method_call(move |_, _, _, _, _, parameters, invocation| {
-                kept.0.borrow_mut().push(parameters);
-                let path = glib::variant::ObjectPath::try_from(
-                    "/org/freedesktop/systemd1/job/1".to_owned(),
-                )
-                .unwrap_or_else(|error| panic!("{}", said(&error)));
-                invocation.return_value(Some(&(path,).to_variant()));
+            .register_object(&launch::object_path(VIEWER), &info)
+            .method_call(move |_, _, _, _, method, parameters, invocation| {
+                kept.0.borrow_mut().push((method.to_owned(), parameters));
+                invocation.return_value(None);
             })
             .build()
             .unwrap_or_else(|error| panic!("{}", said(&error)));
         let acquired = Rc::new(std::cell::Cell::new(false));
         let owner = gio::bus_own_name_on_connection(
             &connection,
-            launcher::SYSTEMD,
+            VIEWER,
             gio::BusNameOwnerFlags::NONE,
             glib::clone!(
                 #[strong]
@@ -1196,63 +1204,83 @@ impl Manager {
             ),
             |_, _| {},
         );
-        until("the manager's name is its own", || acquired.get());
+        until("the app's name is its own", || acquired.get());
         let served = Served {
             connection,
             registration: Some(registration),
             owner: Some(owner),
         };
-        (manager, served)
+        (viewer, served)
     }
 
-    /// The units asked for so far.
-    fn asked(&self) -> Vec<glib::Variant> {
-        self.0.borrow().clone()
+    /// The files it was asked to open, each call's URIs and platform data.
+    fn opened(&self) -> Vec<(Vec<String>, glib::VariantDict)> {
+        self.0
+            .borrow()
+            .iter()
+            .filter(|(method, _)| method == launch::OPEN)
+            .map(|(_, parameters)| {
+                (
+                    parameters.child_value(0).get().unwrap_or_default(),
+                    glib::VariantDict::new(Some(&parameters.child_value(1))),
+                )
+            })
+            .collect()
     }
 }
 
-/// The apps of the types the test opens: a text viewer, an app that names
-/// no command, and nothing for the rest; each the person's default. GIO
-/// lists no app whose command it cannot find, so the viewer's is one every
-/// machine has; the test's user manager never starts it.
+/// The platform data's activation token under both its keys, where `data`
+/// holds it.
+fn tokens(data: &glib::VariantDict) -> (Option<String>, Option<String>) {
+    let token = |key: &str| data.lookup::<String>(key).ok().flatten();
+    (token(launch::ACTIVATION_TOKEN), token(launch::STARTUP_ID))
+}
+
+/// The apps of the types the test opens, each the person's default: the
+/// test's activatable viewer of text, a player of sound that is reached by
+/// its command alone, and nothing for the rest. GIO lists no app whose
+/// command it cannot find, so the player's is one every machine has;
+/// nothing ever starts it.
 fn apps() {
     let data = glib::user_data_dir().join("applications");
     std::fs::create_dir_all(&data).unwrap_or_else(|error| panic!("{}", said(&error)));
     std::fs::write(
-        data.join("de.ts13.atomos.Viewer.desktop"),
-        "[Desktop Entry]\nType=Application\nName=Viewer\nIcon=viewer\n\
-         Exec=/usr/bin/true --open %f\nMimeType=text/plain;\n",
+        data.join(format!("{VIEWER}.desktop")),
+        "[Desktop Entry]\nType=Application\nName=Viewer\nDBusActivatable=true\n\
+         MimeType=text/plain;\n",
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     std::fs::write(
-        data.join("de.ts13.atomos.Bus-Only.desktop"),
-        "[Desktop Entry]\nType=Application\nName=Bus Only\nDBusActivatable=true\n\
-         MimeType=text/markdown;\n",
+        data.join("de.ts13.atomos.Player.desktop"),
+        "[Desktop Entry]\nType=Application\nName=Player\n\
+         Exec=/usr/bin/true %f\nMimeType=audio/mpeg;\n",
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     let config = glib::user_config_dir();
     std::fs::create_dir_all(&config).unwrap_or_else(|error| panic!("{}", said(&error)));
     std::fs::write(
         config.join("mimeapps.list"),
-        "[Default Applications]\ntext/plain=de.ts13.atomos.Viewer.desktop\n\
-         text/markdown=de.ts13.atomos.Bus-Only.desktop\n",
+        format!(
+            "[Default Applications]\ntext/plain={VIEWER}.desktop\n\
+             audio/mpeg=de.ts13.atomos.Player.desktop\n"
+        ),
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     let found = || {
         (
             gio::AppInfo::default_for_type("text/plain", false).and_then(|app| app.id()),
-            gio::AppInfo::default_for_type("text/markdown", false).and_then(|app| app.id()),
+            gio::AppInfo::default_for_type("audio/mpeg", false).and_then(|app| app.id()),
         )
     };
     let deadline = std::time::Instant::now() + Timeout::Answer.duration();
     loop {
-        let (plain, markdown) = found();
-        if plain.as_deref() == Some("de.ts13.atomos.Viewer.desktop") && markdown.is_some() {
+        let (plain, sound) = found();
+        if plain.is_some_and(|id| id == format!("{VIEWER}.desktop")) && sound.is_some() {
             break;
         }
         assert!(
             std::time::Instant::now() < deadline,
-            "GIO knows the apps: {plain:?} {markdown:?} {:?}",
+            "GIO knows the apps: {:?}",
             gio::AppInfo::all()
                 .iter()
                 .map(AppInfoExt::id)
@@ -1263,14 +1291,15 @@ fn apps() {
     }
 }
 
-/// A folder opened goes there; a file without an app, or whose app names
-/// no command, is said; one whose manager is not there is said; one
-/// opened is started as a unit of its app's in `app.slice`.
+/// A folder opened goes there; a file without an app, or whose app is
+/// reached by its command alone, is said; one whose app is not on the bus
+/// is said; one opened is asked of its app by `Open`, with its URI and the
+/// activation token -- and no unit is made for it.
 fn opened() {
     apps();
     let project = AtHome::project();
     let folder = project.path().to_path_buf();
-    std::fs::write(folder.join("read.md"), "# Read\n")
+    std::fs::write(folder.join("song.mp3"), "ID3")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let window = window_in(&folder);
     chosen(&window, &["docs"]);
@@ -1284,10 +1313,19 @@ fn opened() {
     chosen(&window, &["data.bin"]);
     act(&window, "win.open", None);
     toasted(&window, "There is no app installed for");
-    chosen(&window, &["read.md"]);
+    // An app reached by its command alone is not started.
+    assert_eq!(
+        launcher::activatable("audio/mpeg").map(|(_, name)| name),
+        None
+    );
+    chosen(&window, &["song.mp3"]);
     act(&window, "win.open", None);
-    toasted(&window, "Could Not Display \u{201c}read.md\u{201d}");
-    // No manager on the bus.
+    toasted(&window, "Could Not Display \u{201c}song.mp3\u{201d}");
+    // The app not on the bus, which can start nothing of the test's.
+    assert_eq!(
+        launcher::activatable("text/plain").map(|(_, name)| name),
+        Some(VIEWER.to_owned())
+    );
     chosen(&window, &["Zebra.txt"]);
     act(&window, "win.open", None);
     toasted(&window, "Could Not Display \u{201c}Zebra.txt\u{201d}");
@@ -1300,68 +1338,41 @@ fn opened() {
     if glib::application_name().is_none() {
         glib::set_application_name("Files");
     }
-    // The manager there.
-    let (manager, served) = Manager::served();
+    // The app there.
+    let (viewer, served) = Viewer::served();
     chosen(&window, &["notes.txt"]);
     act(&window, "win.open", None);
-    until("the unit is asked for", || !manager.asked().is_empty());
-    let asked = manager.asked();
-    let call = &asked[0];
-    let unit = call.child_value(0).str().unwrap_or_default().to_owned();
-    let prefix = launch::unit_name("de.ts13.atomos.Viewer", 0);
-    let prefix = &prefix[..=prefix.find('@').unwrap_or(0)];
-    assert!(unit.starts_with(prefix), "{unit}");
-    assert!(unit.ends_with(".service"), "{unit}");
-    assert_eq!(call.child_value(1).str(), Some("fail"));
-    let properties: Vec<(String, glib::Variant)> = call.child_value(2).get().unwrap_or_default();
-    let property = |name: &str| {
-        properties.iter().find(|(key, _)| key == name).map_or_else(
-            || panic!("no {name} in {properties:?}"),
-            |(_, value)| value.clone(),
-        )
-    };
-    assert_eq!(property("Slice").str(), Some(launcher::SLICE));
-    assert_eq!(property("Description").str(), Some("Viewer"));
-    assert_eq!(property("Type").str(), Some("exec"));
-    let path = folder.join("notes.txt").to_string_lossy().into_owned();
-    let exec: Vec<(String, Vec<String>, bool)> = property("ExecStart").get().unwrap_or_default();
-    assert_eq!(
-        exec,
-        [(
-            "/usr/bin/true".to_owned(),
-            vec!["/usr/bin/true".to_owned(), "--open".to_owned(), path],
-            false
-        )]
-    );
-    let environment: Vec<String> = property("Environment").get().unwrap_or_default();
-    assert!(
-        environment
-            .iter()
-            .any(|entry| entry.starts_with("WAYLAND_DISPLAY=")),
-        "{environment:?}"
-    );
-    assert_eq!(
-        property("WorkingDirectory").str().map(PathBuf::from),
-        Some(glib::home_dir())
-    );
-    // The file is recent now.
+    until("the app is asked to open", || !viewer.opened().is_empty());
     let uri = gio::File::for_path(folder.join("notes.txt")).uri();
+    let (uris, data) = viewer.opened().remove(0);
+    assert_eq!(uris, [uri.to_string()]);
+    // The display's token, where it gave one, under both keys.
+    let (activation, startup) = tokens(&data);
+    assert_eq!(activation, startup);
+    assert!(activation.is_none_or(|token| !token.is_empty()));
+    // The file is recent now.
     until("the file is recent", || {
         gtk::RecentManager::default().has_item(&uri)
     });
+    // A token given goes under both keys; none, or an empty one, under none.
+    for (given, expected) in [
+        (Some("token-1"), Some("token-1".to_owned())),
+        (Some(""), None),
+        (None, None),
+    ] {
+        let before = viewer.opened().len();
+        glib::MainContext::default()
+            .block_on(launcher::open_in(VIEWER, &[uri.to_string()], given))
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        let (uris, data) = viewer.opened().remove(before);
+        assert_eq!(uris, [uri.to_string()]);
+        assert_eq!(tokens(&data), (expected.clone(), expected), "{given:?}");
+        assert_eq!(
+            data.end().n_children(),
+            usize::from(given.is_some_and(|token| !token.is_empty())) * 2
+        );
+    }
     drop(served);
-    // The activation token goes with the display's.
-    assert_eq!(
-        launcher::environment(Some("token"))
-            .last()
-            .map(String::as_str),
-        Some("XDG_ACTIVATION_TOKEN=token")
-    );
-    assert!(
-        !launcher::environment(Some(""))
-            .iter()
-            .any(|entry| entry.starts_with("XDG_ACTIVATION_TOKEN"))
-    );
     window.destroy();
 }
 

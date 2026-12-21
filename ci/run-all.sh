@@ -502,6 +502,7 @@ BREAKERS=(
     "check_no_external_commands|breaker_commands_libc_renamed|-|crates/atomos-alpha/src/lib.rs:1 invokes an external command"
     "check_no_external_commands|breaker_commands_attribute_in_a_string|-|crates/atomos-alpha/src/lib.rs:3 invokes an external command"
     "check_no_external_commands|breaker_commands_transient_unit|-|crates/atomos-alpha/src/lib.rs:2 asks the service manager to start a program"
+    "check_no_external_commands|breaker_commands_transient_unit_in_files|-|crates/atomos-files/src/launcher.rs:3 asks the service manager to start a program"
     "check_test_levels|breaker_test_levels_moved|-|crates/atomos-modules/src is not there"
     "check_schema_words|breaker_schema_words_moved|-|crates/atomos-config/src/schema is not there"
     "check_field_kinds|breaker_field_kinds_moved|-|crates/atomos-config/src/schema is not there"
@@ -3449,6 +3450,14 @@ breaker_commands_transient_unit() {
     mkdir -p "$1/crates/atomos-alpha/src"
     printf '/// The manager starts it.\npub const START: &str = "StartTransientUnit";\n' \
         >"$1/crates/atomos-alpha/src/lib.rs"
+    check_no_external_commands
+}
+# Files opens a file in an app by D-Bus activation (decision 0238), never
+# by a unit of its own making: the method named in its launcher is seen.
+breaker_commands_transient_unit_in_files() {
+    mkdir -p "$1/crates/atomos-files/src"
+    printf '//! A launcher.\n/// The manager starts it.\npub const START: &str = "StartTransientUnit";\n' \
+        >"$1/crates/atomos-files/src/launcher.rs"
     check_no_external_commands
 }
 breaker_commands_alias() {

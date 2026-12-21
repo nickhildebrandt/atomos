@@ -1,22 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// How Files opens a file (manual/src/desktop/files.md, "Open a file"):
-// the app's desktop entry read, its command line made, and the app started
-// by the user manager as a transient unit of its own in app.slice.
+// How Files opens a file (manual/src/desktop/files.md, "Open a file"): the
+// app asked over the session bus by D-Bus activation, and started by the
+// bus through its own installed service where it is not running
+// (decision 0238).
 
-digraph "How Files starts an app as a unit of its own" {
+digraph "How Files opens a file in an app by D-Bus activation" {
     file [label="The file opened\nby a double click, Enter or Ctrl+O"];
-    entry [label="The default app's desktop entry\nits Exec key and its field codes"];
-    files [label="Files\nmakes the command line", class="accent"];
-    manager [label="Your systemd user manager"];
+    entry [label="The app's desktop entry\nDBusActivatable=true"];
+    files [label="Files\nasks the app by its name", class="accent"];
+    bus [label="The session bus"];
 
-    subgraph cluster_slice {
-        label="app.slice, the slice of the session's apps";
-        unit [label="app-atomos-<app>@<number>.service\nthe app, with the file", class="accent"];
+    subgraph cluster_app {
+        label="The app's own service, installed under /usr";
+        app [label="The app\nopens the file", class="accent"];
     }
 
     file -> files [label="its type"];
     entry -> files [label="read"];
-    files -> manager [label="StartTransientUnit"];
-    manager -> unit [label="starts"];
+    files -> bus [label="Open(the file, a token)"];
+    bus -> app [label="starts it if needed,\nthen hands on Open"];
 }

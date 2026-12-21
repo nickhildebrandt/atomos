@@ -30,8 +30,8 @@ atomos-journal = { workspace = true }
 # The version and commit `--version` prints (decision 0068).
 atomos-version = { workspace = true }
 gio = { workspace = true }
-# A desktop entry's keys -- its `Exec`, its icon -- which GIO reads for
-# the app a file opens with.
+# A desktop entry's `DBusActivatable` key, which GIO reads for the app a
+# file opens in (decision 0238).
 gio-unix = { workspace = true }
 glib = { workspace = true }
 gtk = { workspace = true }

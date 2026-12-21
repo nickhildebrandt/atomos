@@ -74,7 +74,7 @@ planned.
 | nautilus-search-engine.c (412), -model.c, -localsearch.c | the providers run together | the crawler alone | no indexer (§8) |
 | nautilus-tag-manager.c (871), nautilus-starred-directory.c | starred files | model `starred` (`Starred`, `starrable`) | a file of its own (D3) |
 | GIO's `g_unix_mount_guess_should_display` (`gio/gunixmounts.c`), nautilus-sidebar.c's mounts | the drives the sidebar lists | model `drives` (`shown`, `current`, `SYSTEM_KINDS`) over `atomos-mounts` | mounted file systems only |
-| nautilus-mime-actions.c (2341), nautilus-program-choosing.c (308), GIO's `gio/gdesktopappinfo.c` | a file opened with its default app | model `launch` (`command_line`, `unit_name`); program `launcher.rs` | an app a unit of its own (F4) |
+| nautilus-mime-actions.c (2341), nautilus-program-choosing.c (308), GIO's `gio/gdesktopappinfo.c` | a file opened in its type's app | model `launch` (`bus_name`, `object_path`); program `launcher.rs` (`activatable`, `open_in`) | D-Bus activation, no unit made (F4, decision 0238) |
 | nautilus-thumbnails.c (840), nautilus-image.c (879), nautilus-file.c (`nautilus_file_should_show_thumbnail`) | which files get a thumbnail, at what size; the thumbnail made | model `thumbnail` (policy, protocol, `make`); program `thumbnails.rs` (queue), `icon/`; helper `lib.rs`, `main.rs` | a confined helper of atomos's own (F5) |
 | (none) | every message the model returns | model `messages` | upstream's msgids |
 | nautilus-application.c (1367), nautilus-main.c | the application, its options, its windows | program `application.rs` | D-Bus services dropped (§8) |
@@ -130,9 +130,9 @@ person's file system and four small formats beside it.
   `$XDG_DATA_HOME/atomos-files/starred`, one `file:` URI a line, in the
   order of the paths, bounded in lines and length, written beside itself,
   synced and renamed over the old (D3).
-- **Desktop entries' `Exec` key** (model `launch`): the Desktop Entry
-  Specification's quoting, escaping and field codes, expanded as GLib's
-  `expand_application_parameters` expands them for upstream (§3.5).
+- **Desktop file IDs** (model `launch`): the well-known name an
+  activatable app's ID makes, or none, and the object path made of it, as
+  the Desktop Entry and D-Bus Specifications have them (§3.5).
 - **The thumbnailer's protocol** (model `thumbnail`): a request of a magic
   number and the size asked for, an answer of the magic, a status and, for
   a thumbnail, its width, height, stride and rows of straight-alpha RGBA
@@ -319,38 +319,36 @@ technologies as well as with the `warning` style (F21).
 ### 3.5 Opening a file
 
 Return, Ctrl+O or a double click (activation) on a folder opens it in the
-window; on files, each with its type's default app
-(`gio::AppInfo::default_for_type`, the GIO resolution upstream uses, over
-`mimeapps.list`). The app's desktop entry's `Exec` key is expanded by
-`launch::command_line` as GLib expands it for upstream: each field code's
-value quoted for the shell; `%f` and `%F` by paths, `%u` and `%U` by paths
-as well unless the URI has a fragment, as GLib hands them; `%i` by `--icon`
-and the icon, `%c` by the app's name, `%k` by the desktop file, `%%` by
-`%`, every other code -- the deprecated `%d %D %n %N %v %m` among them --
-by nothing; a line that takes no file is handed one at its end, as GLib
-and KDE do; the text split as `g_shell_parse_argv` splits it; one line for
-`%F` or `%U`, one a file otherwise. Each line is started as a transient
-service of the person's systemd user manager
-(`org.freedesktop.systemd1.Manager.StartTransientUnit` on the session bus):
+window; on files, each in its type's app by D-Bus activation (decision
+0238; the Desktop Entry Specification, "D-Bus Activation"):
 
-- named `app-atomos-<id>@<instance>.service` (`launch::unit_name`): the
-  app's id, its desktop file's name without `.desktop`, escaped as
-  `systemd-escape` escapes a string, and 64 random bits in hexadecimal --
-  the Desktop Entry Specification's systemd integration
-  (`app-<launcher>-<ApplicationID>@<RANDOM>.service`);
-- in `app.slice` (R22.46), `Type=exec`, `ExitType=cgroup`,
-  `CollectMode=inactive-or-failed`, the home folder as its working folder,
-  and an environment of `WAYLAND_DISPLAY`, `DISPLAY` and the
-  `XDG_ACTIVATION_TOKEN` of the window's launch context, so that the app's
-  window may take the focus;
+- the app is the type's default (`gio::AppInfo::default_for_type`, the GIO
+  resolution upstream uses, over `mimeapps.list`) where its desktop entry
+  says `DBusActivatable=true`, else the first of the type's apps that does
+  (`launcher::activatable`); an app reached by its command alone is not
+  started, and Files says it could not open the file;
+- the app is reached at the well-known name its desktop file ID makes,
+  without `.desktop` (`launch::bus_name`, refusing an ID that is no such
+  name), at the object path made of it (`launch::object_path`), and asked
+  `org.freedesktop.Application.Open` with the file's URI and the window's
+  activation token under `activation-token` and `desktop-startup-id`, as
+  GIO writes it (`launcher::open_in`), so that the app's window may take
+  the focus;
+- where the app does not run, the bus starts it through its own user unit,
+  which its D-Bus service file names (`SystemdService=`): Files makes no
+  unit and hands the app no command line, environment or working folder;
 - each file opened is added to the recent files (`GtkRecentManager`), as
   upstream adds it.
 
+No atomos app is activatable yet (M22.134): until each is, Files opens a
+file in no atomos app.
+
 No file is ever run: an executable is opened with the app its type has, or
 said to have none ("There is no app installed for “%s” files"); a
-failure to start says "Could Not Display “%s”". Upstream launches a binary
-directly (`src/nautilus-mime-actions.c:1636-1662`) and groups the files of
-one app into one launch (D5, D13, F3, F4).
+failure to open, or a type whose apps are none activatable, says "Could
+Not Display “%s”". Upstream launches a binary directly
+(`src/nautilus-mime-actions.c:1636-1662`) and groups the files of one app
+into one launch (D5, D13, F3, F4).
 
 ### 3.6 Thumbnails
 
@@ -468,14 +466,15 @@ The port adds:
   as GIO follows them, the three hidden rules, bounds, cancel, every
   error, the same listing in any order of creation), `order` (GLib's
   filename collation key, every sort key, the laws of a total order),
-  `location` and `launch` (each row GLib 2.84 answers for the same input,
-  read through python-gi on Debian 13, the port's departures said),
+  `location` (each row GLib 2.84 answers for the same input, read
+  through python-gi on Debian 13, the port's departures said), `launch`
+  (bus names and object paths as the specifications make them),
   `naming`, `search` (the walk's order, links, hidden entries, file
   systems, every bound, relevance), `starred`, `drives` (mount tables as
   the kernel writes them), `thumbnail` (the policy and the protocol, every
   malformation), `messages` (every message listed once, as upstream
   wrote it); property tests where a law exists;
-- fuzz targets: `read_location`, `read_starred`, `read_desktop_exec`,
+- fuzz targets: `read_location`, `read_starred`,
   `scan_hidden_names` and `read_thumbnail` (`fuzz/targets/`), each with
   its corpus;
 - helper: `tests/thumbnails.rs` (thumbnails made end to end through
@@ -488,7 +487,8 @@ The port adds:
 - program: the window tests (`tests/window.rs`, `harness = false`, on a
   headless display) -- the places walked, the views, the search, every
   operation run and undone, the trash, the starred files, files opened
-  with their apps, the thumbnails, the settings, the translations and the
+  in an app of the test's own on its private bus by `Open`, the
+  thumbnails, the settings, the translations and the
   command line; reference pictures and accessibility trees under
   `tests/golden/<topic>/` -- and the translations test.
 
@@ -576,9 +576,9 @@ brackets are upstream issues.
    or said to have none (D13).
 4. **F** An app is started as a child of Files with Files's environment
    (`g_app_info_launch`, `src/nautilus-program-choosing.c:198-230`): each
-   app runs as a transient unit of the user manager in `app.slice`, no
-   process of Files's, accounted and limited as its own, with an
-   environment of the display and its activation token alone (§3.5).
+   app is asked to open the file by D-Bus activation and started by the
+   bus through its own unit, no process of Files's, handed nothing of
+   Files's environment but the activation token (§3.5, decision 0238).
 5. **F** Thumbnails decode an image in the file manager's reach: upstream
    runs gnome-desktop's thumbnailers under bubblewrap and reads their
    output through glycin, its can-thumbnail check blocking on the main
@@ -706,7 +706,7 @@ decided.
 | D2 | Rename | a popover at the item, its entry 30 to 50 characters wide [#46, #2962] | an `AdwDialog` shared with New Folder: GTK's list views give no item's place to point a popover at | keep the dialog |
 | D3 | Where starred files are kept | TinySPARQL | `$XDG_DATA_HOME/atomos-files/starred`, one URI a line | keep the file; no indexer |
 | D4 | A file on another file system than the home trash | its own file system's `.Trash-$uid`, or "can't be put in the trash. Do you want to delete it immediately?" | refused with a reason of its own | the per-mount trash in a later slice; never an offer to delete at once |
-| D5 | Several files of one app | one launch with all files (`%F`/`%U`), grouped per app (`src/nautilus-mime-actions.c:1514-1626`); more than five asks "Are you sure you want to open all files?" | one launch a file, each its own unit | group per app as upstream, one unit per command line; ask above five |
+| D5 | Several files of one app | one launch with all files (`%F`/`%U`), grouped per app (`src/nautilus-mime-actions.c:1514-1626`); more than five asks "Are you sure you want to open all files?" | one `Open` a file | group per app as upstream, one `Open` with every file of the app; ask above five |
 | D6 | Accents in search | case folded, accents not: a plain "e" finds an "e" with an acute accent, but not the other way round [#2264] | the same | fold both sides (NFKD, combining marks dropped, case folded) |
 | D7 | Search across file systems | in its default mode, enters any folder not on a remote file system | enters no folder on another file system (`st_dev`): a search of the home folder does not walk a disk mounted below it | keep the port's |
 | D8 | A name taken where a file is copied or moved | the conflict dialog: Replace (the default since !2147), Merge, Skip, Rename [#603] | keeps both, the newcomer named `name (2).ext`; nothing replaced | the dialog in a later slice, Keep Both its default |
