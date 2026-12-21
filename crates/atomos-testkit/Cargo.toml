@@ -9,6 +9,10 @@ rust-version.workspace = true
 description = "Test harness, QEMU driver, the level hierarchy and the configuration's pairwise variants"
 
 [dependencies]
+# A package's files told apart by kind, as the build's reader of its data.tar
+# gives them, and the ZIP archives the scan's tests are published, by
+# atomos's own reader and writer (decision 0135).
+atomos-archive = { workspace = true }
 # The TLS of the HTTPS publisher a scan's tests fetch their feeds from: a
 # server as the policy's server profile says one speaks, under a certificate
 # of its own -- chosen there and nowhere else (decision 0074).
@@ -33,8 +37,13 @@ atomos-qemu = { workspace = true }
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
 # A screen's reference picture, kept as a gzip-compressed binary PPM:
-# QEMU's own format, a twentieth of its size.
+# QEMU's own format, a twentieth of its size; and the feeds a scan's tests
+# fetch, published as their publishers publish them: FIRST's scores
+# gzip-compressed.
 flate2 = { workspace = true }
+# The feeds published current at a moment, each dated as its publisher
+# writes a date: RFC 3339, NVD's in its own zone, and HTTP's.
+jiff = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052); and the shallow directory for a test's sockets reached by their
 # paths (the shallow module). The testkit is a development dependency of
@@ -47,9 +56,6 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 
 [dev-dependencies]
-# A package's files told apart by kind, as the build's reader of its data.tar
-# gives them (decision 0135).
-atomos-archive = { workspace = true }
 # The configuration of the machine whose finished build a guest installs,
 # read as the build reads it, for what its record says the image needs.
 atomos-config = { workspace = true }
@@ -70,7 +76,10 @@ atomos-oci = { workspace = true }
 liblzma = { workspace = true }
 # Machines of every kind of device described, each taken by QEMU.
 proptest = { workspace = true }
-# QEMU's answer to `query-pci`, the devices it put in each slot, read.
+# QEMU's answer to `query-pci`, the devices it put in each slot, read. A
+# development dependency alone: as a dependency of the testkit its
+# comparisons of numbers with JSON values would reach every crate's tests,
+# and an empty array compared with bytes would no longer infer its type.
 serde_json = { workspace = true }
 
 [features]

@@ -65,6 +65,14 @@ if [ "$daemon_before" = no ] && [ -e "$session_daemon" ]; then
     systemctl --global mask pipewire.socket pipewire.service
 fi
 
+# The local advisory snapshot the deps stage judges against, refreshed now
+# and by its timer from here on, at least daily (CONTRIBUTING §10, "The
+# advisory snapshot, a portable job"): stages 1 and 2 never fetch it.
+runuser -l "$who" -c \
+    "cd $(printf '%q' "$checkout") \
+     && ci/advisory-snapshot.py refresh \
+     && ci/advisory-snapshot.py install"
+
 # Vale, which Debian does not package, at the version and hash the manual's
 # style check is pinned to (decision 0073).
 if named vale; then

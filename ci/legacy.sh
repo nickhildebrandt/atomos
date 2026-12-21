@@ -1907,8 +1907,10 @@ check_dependency_direction() {
         # serves a guest. §5 lets it depend on atomos-init, the other crate
         # it boots, too; it links it not, and the edge is added here when it
         # does. And the TLS of the publisher a scan's tests fetch from, as
-        # the policy's server profile says it (decision 0074).
-        "atomos-testkit: atomos-qemu atomos-image atomos-journal atomos-cryptography atomos-syscall atomos-error atomos-syscall-process"
+        # the policy's server profile says it (decision 0074), and the ZIP
+        # archive it publishes OSV's records in, by the one writer (decision
+        # 0135; the review of M4.74, 2026-12-21, item 2).
+        "atomos-testkit: atomos-qemu atomos-image atomos-journal atomos-cryptography atomos-syscall atomos-error atomos-syscall-process atomos-archive"
         "atomos-init: atomos-journal atomos-version atomos-syscall atomos-error"
         # The check of a pool's members (Q-370): a table's entries by PID 1's
         # own reader, what carries a disk by the one definition the
@@ -7895,8 +7897,8 @@ check_adopted() {
     local lock
     lock="$(mktemp)"
     if python3 -I "$REPO_ROOT/ci/adopted.py" lock "$REPO_ROOT" >"$lock"; then
-        cargo_step "cargo audit (the versions adopted code follows)" cargo-audit \
-            cargo audit --file "$lock" --deny warnings || true
+        audited "cargo audit (the versions adopted code follows)" --file "$lock" \
+            --deny warnings || true
     else
         fail "ci/adopted.py could not write the versions adopted code follows (decision 0125)"
     fi
@@ -8049,7 +8051,43 @@ breaker_colour_nothing_shipped() {
     check_one_colour_policy
 }
 
+# The local advisory snapshot every audit of a run reads (Q-625, the
+# owner's CI question 3; CONTRIBUTING section 10, "The advisory snapshot, a
+# portable job"): stages 1 and 2 judge against the copy this machine keeps,
+# refreshed by a timer at least daily, and never fetch -- a commit is not
+# failed by the network or by an advisory published since the last refresh;
+# the release tier refreshes first. ADVISORY_DB is the copy, where it is
+# current; none, and the run's audits do not run, the snapshot's finding
+# said once.
+ADVISORY_DB=""
+advisory_snapshot() {
+    ADVISORY_DB=""
+    have_python "the advisory snapshot" || return 1
+    if [ "$TIER" = "release" ] && ! python3 -I "$REPO_ROOT/ci/advisory-snapshot.py" refresh; then
+        fail "the advisory snapshot could not be refreshed before the release tier"
+        return 1
+    fi
+    local said
+    if ! said="$(python3 -I "$REPO_ROOT/ci/advisory-snapshot.py" check)"; then
+        fail "the advisory snapshot is not current: the advisories are not judged"
+        action "ci/advisory-snapshot.py refresh, and ci/advisory-snapshot.py install for its timer"
+        return 1
+    fi
+    ADVISORY_DB="$said"
+}
+
+# `cargo audit` of what its arguments name, against the snapshot alone.
+audited() {
+    local what="$1"; shift
+    if [ -z "$ADVISORY_DB" ]; then
+        note "$what: not run, the advisory snapshot is not current"
+        return 1
+    fi
+    cargo_step "$what" cargo-audit cargo audit --no-fetch --db "$ADVISORY_DB" "$@"
+}
+
 stage_deps() {
+    advisory_snapshot || true
     check_crate_table
     check_manifests
     check_fuzz_lock
@@ -8061,8 +8099,12 @@ stage_deps() {
     check_linked_from_debian
     check_licence_fence
     check_licence_boundary
-    cargo_step "cargo deny"  cargo-deny  cargo deny check || true
-    cargo_step "cargo audit" cargo-audit cargo audit || true
+    # The advisories are judged only against a current snapshot; without
+    # one, the rest of what cargo deny holds is checked all the same.
+    local deny_checks=(advisories bans licenses sources) fuzz_deny_checks=(licenses advisories)
+    if [ -z "$ADVISORY_DB" ]; then deny_checks=(bans licenses sources) fuzz_deny_checks=(licenses); fi
+    cargo_step "cargo deny"  cargo-deny  cargo deny --offline check "${deny_checks[@]}" || true
+    audited "cargo audit" || true
     # cargo-machete rather than cargo-udeps: the latter needs nightly, which §2
     # forbids. --with-metadata resolves crates whose package name differs from
     # the name they are imported under, which is this tool's one sharp edge.
@@ -8076,8 +8118,8 @@ stage_deps() {
     # than a check that costs a tenth of a second.
     if [ -f "$REPO_ROOT/fuzz/Cargo.toml" ]; then
         cargo_step "cargo deny (fuzz)" cargo-deny \
-            cargo deny --manifest-path "$REPO_ROOT/fuzz/Cargo.toml" --config "$REPO_ROOT/deny.toml" \
-            check licenses advisories || true
+            cargo deny --offline --manifest-path "$REPO_ROOT/fuzz/Cargo.toml" \
+            --config "$REPO_ROOT/deny.toml" check "${fuzz_deny_checks[@]}" || true
     fi
 }
 

@@ -105,9 +105,26 @@ crates/atomos-vault/src/administrator/day.rs	Duration::from_hours(20_799 * 24 + 
 crates/atomos-vault/src/administrator/day.rs	Duration::from_secs(1)	a moment the day of which is the claim: the last second of 1969
 crates/atomos-vault/src/sealing/mod.rs	Duration::from_mins(15)	a value the code under test answers: the epoch the printed key says
 crates/atomos-vault/tests/vault.rs	Duration::from_secs(5)	the claim: a vault too costly to open is refused within it
+crates/atomos-scan/src/feeds/epss.rs	Duration::from_secs(1_797_163_220)	the moment a score_date names, 2026-12-12T00:00:00Z, which the reader is to read
+crates/atomos-scan/src/feeds/mod.rs	Duration::from_hours(24)	the freshness lifetimes asserted, in days, and a moment a day before another
+crates/atomos-scan/src/feeds/mod.rs	Duration::from_nanos(62_642_614)	the fraction of a second OSV's moment names, read to the nanosecond
+crates/atomos-scan/src/feeds/mod.rs	Duration::from_secs(1)	a moment a second past the skew allowed, which is no credible one
+crates/atomos-scan/src/feeds/mod.rs	Duration::from_secs(1_797_789_607)	the moment the dates read name, 2026-12-20T18:00:07Z
+crates/atomos-scan/src/feeds/nvd/meta.rs	Duration::from_secs(1_796_889_852)	the moment a .meta's lastModifiedDate names, which the reader is to read
+crates/atomos-scan/src/feeds/osv/archive.rs	Duration::from_secs(1_797_791_407)	the moment the archive is read at, against which a record's moment is credible or not
+crates/atomos-scan/src/verdict.rs	Duration::from_hours(1)	an age of one hour, which the warning says in the singular
 crates/atomos-scan/src/verdict.rs	Duration::from_hours(24)	a day, the age a feed is given, which the warning says in days
-crates/atomos-scan/src/verdict.rs	Duration::from_secs(60)	a feed's age past a whole day, which the warning still says as one
+crates/atomos-scan/src/verdict.rs	Duration::from_hours(3)	a content's age within its lifetime, as OSV's is when current
+crates/atomos-scan/src/verdict.rs	Duration::from_hours(47 + 24 * 3)	an age of days and hours, which the warning says in whole days
+crates/atomos-scan/src/verdict.rs	Duration::from_hours(71)	the longest age the warning still says in hours
+crates/atomos-scan/src/verdict.rs	Duration::from_hours(72)	the first age the warning says in days
+crates/atomos-scan/src/verdict.rs	Duration::from_secs(1_728_057_204)	the moment OSV's frozen archive is of, 2024-10-04T15:53:24Z
+crates/atomos-scan/src/verdict.rs	Duration::from_secs(1_797_789_607)	the moment the verdict is judged at, 2026-12-20T18:00:07Z
+crates/atomos-scan/src/verdict.rs	Duration::from_secs(3_599)	an age under an hour, which the warning says as none
+crates/atomos-scan/src/verdict.rs	Duration::from_secs(60)	a feed's age past a whole day, which the warning says in hours
+crates/atomos-scan/tests/fetch.rs	Duration::from_mins(1)	the publisher's moment is of this run: within a minute before the assertion
 crates/atomos-scan/tests/fetch.rs	Duration::from_secs(1)	the second a moment is recorded to: a feed fetched now is confirmed no earlier
+crates/atomos-scan/tests/scan.rs	Duration::from_secs(1_728_057_204)	the moment the publisher is frozen at, 2024-10-04T15:53:24Z, as OSV's archive of Debian 13 was
 crates/atomos-testd/src/settling.rs	Duration::from_secs(37)	the claim's time on a virtual clock: a router's clock synchronising took 36.6 s (measurement 0084)
 crates/atomos-testd/src/settling.rs	Duration::from_millis(5)	a pause handed to the code under test, and the claim: the clock moves by it
 crates/atomos-manual-build/src/oracles.rs	Duration::from_hours(497_625)	a moment, 2026-10-08T09:00:00Z, after the test archive's release file was signed

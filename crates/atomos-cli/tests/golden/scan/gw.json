@@ -8,31 +8,36 @@
         "sha256": "c97d43ab35f9744f5df8ef07d8dc397b2a594e3c136306fcea7628c474de785a",
         "size": 2380,
         "fetched": "<when it was fetched>",
-        "entity_tag": "\"tracker-1\""
+        "modified": "<its publisher's date>",
+        "entity_tag": "\"tracker-1\"",
+        "dated": "<when its content is of>"
       },
       {
         "feed": "osv-debian-13",
-        "url": "https://localhost:<port>/osv/Debian:13/all.zip",
-        "sha256": "82ebbc46837808c7c2d7996c911c447e96a3b741b170ae0fe57f386f1be20dae",
-        "size": 2645,
+        "url": "https://localhost:<port>/osv/Debian/all.zip",
+        "sha256": "<as published then>",
+        "size": "<as published then>",
         "fetched": "<when it was fetched>",
-        "entity_tag": "\"osv-1\""
+        "entity_tag": "\"osv-1\"",
+        "dated": "<when its content is of>"
       },
       {
         "feed": "cisa-kev",
         "url": "https://localhost:<port>/kev.json",
-        "sha256": "22c0736884ddf868a01646efd6311425d47fb3f9e4b0907dce5c7f9710b7e52c",
-        "size": 750,
+        "sha256": "<as published then>",
+        "size": "<as published then>",
         "fetched": "<when it was fetched>",
-        "modified": "Fri, 11 Dec 2026 20:18:40 GMT"
+        "modified": "<its publisher's date>",
+        "dated": "<when its content is of>"
       },
       {
         "feed": "first-epss",
         "url": "https://localhost:<port>/epss/current.csv.gz",
-        "sha256": "0c27f9b78666aef1ca41ad1181941e249a8597adb490cbb0e1024468fae64f27",
-        "size": 145,
+        "sha256": "<as published then>",
+        "size": "<as published then>",
         "fetched": "<when it was fetched>",
-        "entity_tag": "\"epss-1\""
+        "entity_tag": "\"epss-1\"",
+        "dated": "<when its content is of>"
       },
       {
         "feed": "nvd-2008",
@@ -40,7 +45,8 @@
         "sha256": "30f592146e4881ca0e8d0e1be57a4754cc61ad3269d576a66c08b5abf200a7e9",
         "size": 329,
         "fetched": "<when it was fetched>",
-        "entity_tag": "\"nvd-2008\""
+        "entity_tag": "\"nvd-2008\"",
+        "dated": "<when its content is of>"
       },
       {
         "feed": "nvd-2024",
@@ -48,7 +54,8 @@
         "sha256": "c4d25ae2a3fc6c6a9d083b8cd5179e2516a848970a08a9a2f71de0bfc92bf133",
         "size": 349,
         "fetched": "<when it was fetched>",
-        "entity_tag": "\"nvd-2024\""
+        "entity_tag": "\"nvd-2024\"",
+        "dated": "<when its content is of>"
       },
       {
         "feed": "nvd-2026",
@@ -56,7 +63,8 @@
         "sha256": "d01deb4b5489121694ff5dea0d766f5b3025b434d77ea8cd48a9cf54abaad872",
         "size": 410,
         "fetched": "<when it was fetched>",
-        "entity_tag": "\"nvd-2026\""
+        "entity_tag": "\"nvd-2026\"",
+        "dated": "<when its content is of>"
       }
     ],
     "images": [

@@ -1559,9 +1559,9 @@ it runs where images are built, never on a device.
 The feeds are fetched live, where they changed since the last scan kept
 them, in the cache under `scan/`, each held to its SHA-256; the report names
 each by it. The first scan fetches some hundreds of megabytes -- the one
-below, of the test fixture's bill on 2026-12-14, took 73 seconds from an
-empty cache; with the feeds kept and asked only whether they changed, 27;
-and the same bill with `--feeds` of that report 5.1 (a debug build, on a
+below, of the test fixture's bill on 2026-12-20, took 65 seconds from an
+empty cache; with the feeds kept and asked only whether they changed, 15;
+and the same bill with `--feeds` of that report 10 (a debug build, on a
 machine under load): the feeds are read as they are kept, and only the
 packages the image holds are kept of them.
 
@@ -1569,7 +1569,10 @@ packages the image holds are kept of them.
 no finding holds one back; with 4 where one does** -- a critical finding, or
 one CISA knows exploited in the wild (round 16, Q-338); **with 3 where it
 holds no verdict** -- any package of an image not assessed, nothing of an
-image assessed, a feed older than a day or never fetched here. 1 is a scan
+image assessed, a feed older than a day or never fetched here, or one
+frozen at its source: its content older than its publisher ever leaves it,
+however recently it was fetched ([decision
+0147](decisions/0147-a-feed-is-current-by-its-content.md)). 1 is a scan
 that could not be made -- a bill that does not read, a feed that could not
 be fetched or is not as it was kept -- and 2 a usage error, as everywhere.
 
@@ -1579,40 +1582,43 @@ atomos scan --bill-of-materials gw.cdx.json
 
 ```text
  ✓ [1] Read the bill of materials                                                              0.0 s
- ✓ [2] Fetch Debian's tracker, OSV, CISA's KEV and FIRST's EPSS                                6.2 s
- ✓ [3] Match the packages                                                                      0.2 s
- ✓ [4] Fetch NVD's assessments, 21 years                                                  1 min 06 s
+ ✓ [2] Fetch Debian's tracker, OSV, CISA's KEV and FIRST's EPSS                                8.6 s
+ ✓ [3] Match the packages                                                                      1.7 s
+ ✓ [4] Fetch NVD's assessments, 21 years                                                      54.4 s
 ┌─ Scan of gw ─────────────────────────────────────────────────────────────────────────────────────┐
 │ Bill of materials  gw.cdx.json                                                                   │
 │ Debian             trixie                                                                        │
 │ Assessed           9 source packages                                                             │
-│ Found              509 critical, 3044 high, 1600 medium, 33 low, 77 negligible, 4152 unknown     │
+│ Found              514 critical, 3097 high, 1596 medium, 33 low, 77 negligible, 4331 unknown     │
 ├─ Vulnerabilities ────────────────────────────────────────────────────────────────────────────────┤
 │ SEVERITY                                                                                         │
 │ VULNERABILITY                                                                                    │
 │                PACKAGE      EXPLOITED   EPSS    FIXED IN                                         │
 │ critical                                                                                         │
 │ CVE-2026-98432                                                                                   │
-│                linux        no          81.6%   6.12.113-1                                       │
+│                linux        no          85.1%   6.12.113-1                                       │
 │ critical                                                                                         │
 ...
 ├─ Packages ───────────────────────────────────────────────────────────────────────────────────────┤
-│ linux        6.12.57-1                 9149 findings, held by linux-image-6.12.57+deb13-amd64    │
-│ openssh      1:9.2p1-2                 49 findings, held by openssh-client, openssh-server       │
+│ linux        6.12.57-1                 9391 findings, held by linux-image-6.12.57+deb13-amd64    │
+│ openssh      1:9.2p1-2                 48 findings, held by openssh-client, openssh-server       │
 │ openssl      3.5.1-1                   75 findings, held by libssl3t64                           │
 │ busybox      1:1.37.0-6                42 findings, held by busybox-static                       │
-│ golang-1.24  1.24.4-1                  86 findings, held by caddy                                │
-│ caddy        2.6.2-12                  12 findings, held by caddy                                │
+│ golang-1.24  1.24.4-1                  86 findings, held by containerd                           │
+│ containerd   1.7.24-1                  4 findings, held by containerd                            │
 │ zlib         1:1.3.dfsg+really1.3.1-1  2 findings, held by zlib1g                                │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
-┌─ Feeds, as fetched, by their SHA-256 ────────────────────────────────────────────────────────────┐
-│ debian-security-tracker  2026-12-14T05:54:13Z                                                    │
-│ 8d8b8b96d5f712ae23f47e010eee3a8bfcf6bc6892e6bd37052b49a19c91df3c                                 │
-│ osv-debian-13            2026-12-14T05:54:14Z                                                    │
-│ 5dcb47e9fd435ab0c9dca95d97c54f9a10659f4cd4b489f9703009b310c7de96                                 │
+┌─ Feeds: fetched, of, and their SHA-256 ──────────────────────────────────────────────────────────┐
+│ debian-security-tracker                                                                          │
+│                2026-12-20T18:46:10Z  2026-12-20T17:44:58Z                                        │
+│ 7b52a7b48430b3a04ee0a93a8cb2d2ca18d609d0e9d109b02f1417db0ffff917                                 │
+│ osv-debian-13  2026-12-20T18:46:13Z  2026-12-20T18:00:07Z                                        │
+│ ebfa9437e5f39e63849a43251ad3eca8112224525f0c09a0183c67ae09c96f59                                 │
+│ cisa-kev       2026-12-20T18:46:10Z  2026-12-18T19:46:51Z                                        │
+│ 995789d1d2691cf7b98643f2a1bf927ad3aeb4bc507d8ffbdd6b7907c1268bd1                                 │
 ...
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
-note: 514 findings hold the scan to failing: critical, or exploited in the wild
+note: 519 findings hold the scan to failing: critical, or exploited in the wild
 ```
 
 (A bill of old versions, the scan's test fixture: trixie's own are some
@@ -1622,13 +1628,15 @@ assessed as the OpenZFS 2.4.5 it was built from against Debian's
 set a cell to a line, as every summary is.) Each finding says whether CISA knows it
 exploited, since when; its EPSS probability; and the version that fixes it,
 `not yet` where none does, `undetermined` where Debian has not looked. The
-last frame names every feed by its digest and when it was fetched.
+last frame names every feed by its digest, when it was fetched and the
+moment its content is of: OSV's newest record of trixie, CISA's release,
+the tracker's `Last-Modified`.
 
 | Option | Meaning |
 | --- | --- |
 | `--bill-of-materials <file>` | An image's bill of materials; given again for each image |
 | `--json` | The report on standard output in the versioned envelope of roadmap M3.19: `{"version": 1, "result": {"feeds": [...], "images": [...]}, "warnings": [{"id": ..., "text": ...}]}` |
-| `--feeds <report>` | Fetch nothing: exactly the feeds an earlier `--json` report names, by their digests, as they are kept here -- a reproduction of that report, said as one; feeds older than a day exit 3 |
+| `--feeds <report>` | Fetch nothing: exactly the feeds an earlier `--json` report names, by their digests, as they are kept here -- a reproduction of that report, said as one; feeds older than a day, or of content older than its publisher ever leaves it, exit 3 |
 | `--cache`, `--cache-size <size>` | Where the feeds are kept, as `build`'s |
 
 ## `atomos test [file]`

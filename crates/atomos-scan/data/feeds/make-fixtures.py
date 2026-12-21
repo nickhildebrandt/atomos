@@ -3,8 +3,9 @@
 """The feeds and the bill of materials the scan's tests read, made again.
 
 Each feed is an excerpt of its publisher's own, in its publisher's form --
-Debian's security tracker's export, OSV's ZIP archive of Debian 13's records
-(written by Python's zipfile, a writer that is not the reader under test),
+Debian's security tracker's export, the records of OSV's archive of Debian
+(every release's; the test publisher writes the archive, dated as it
+publishes it),
 NVD's gzip feeds of version 2.0 with their `.meta` files, CISA's catalogue,
 FIRST's gzip CSV -- and a bill of materials as `atomos build` writes one, of
 an image `gw` whose packages the feeds say things of:
@@ -25,7 +26,10 @@ an image `gw` whose packages the feeds say things of:
 
 OSV's archive holds Debian's advisory DSA-5724-1 and its own record of the
 tracker's DEBIAN-CVE-2024-6387 too, each naming CVE-2024-6387 as its
-`upstream`: the same finding as the tracker's, not two more.
+`upstream`: the same finding as the tracker's, not two more. And other
+releases' records, as OSV's one archive of Debian holds them: CVE-2026-8,
+which Debian 12's openssh is affected by and Debian 13's is not, and
+Debian 12's advisory DLA-4000-1 of openssl -- neither a finding of trixie's.
 
 The tracker's export is there gzip-compressed too, as its server sends it.
 
@@ -35,7 +39,7 @@ Run from this directory: python3 make-fixtures.py
 import gzip
 import hashlib
 import json
-import zipfile
+import os
 
 def write(name, data):
     with open(name, "wb") as out:
@@ -128,11 +132,35 @@ records = {
         "affected": [{"package": {"name": "glibc", "ecosystem": "Alpine:v3.17"},
                       "versions": ["2.0"]}]},
 }
-with zipfile.ZipFile("osv-debian-13.zip", "w") as archive:
-    for index, (name, record) in enumerate(sorted(records.items())):
-        info = zipfile.ZipInfo(name, date_time=(2026, 12, 13, 0, 0, 0))
-        info.compress_type = zipfile.ZIP_DEFLATED if index % 2 == 0 else zipfile.ZIP_STORED
-        archive.writestr(info, json.dumps(record, indent=1, sort_keys=True).encode())
+# The archive of every Debian release's records holds other releases' too:
+# a record of the tracker's that names each release with its own fix -- the
+# version trixie holds is past Debian 13's and before Debian 12's -- and an
+# advisory of Debian 12's alone. Neither is a finding of an image of trixie.
+records["DEBIAN-CVE-2026-8.json"] = {
+    "id": "DEBIAN-CVE-2026-8", "schema_version": "1.6.0", "modified": "2026-12-12T09:00:00Z",
+    "details": "A fault in scp, fixed in each release apart.",
+    "upstream": ["CVE-2026-8"],
+    "affected": [
+        {"package": {"name": "openssh", "ecosystem": "Debian:12"},
+         "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "1:9.2p1-2+deb12u8"}]}]},
+        {"package": {"name": "openssh", "ecosystem": "Debian:13"},
+         "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "1:9.0p1-1"}]}]},
+        {"package": {"name": "openssh", "ecosystem": "Debian:14"},
+         "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "1:10.2p1-1"}]}]}]}
+records["DLA-4000-1.json"] = {
+    "id": "DLA-4000-1", "schema_version": "1.6.0", "modified": "2026-12-12T10:00:00Z",
+    "summary": "openssl - security update",
+    "upstream": ["CVE-2026-9"],
+    "affected": [
+        {"package": {"name": "openssl", "ecosystem": "Debian:12"},
+         "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "3.0.18-1~deb12u1"}]}]}]}
+# The records alone, each a file as OSV's archive holds it: the test
+# publisher writes them into OSV's archive of Debian, `Debian/all.zip`, as of
+# the moment it publishes it, beside the record OSV made last
+# (atomos_testkit::published).
+os.makedirs("osv-debian", exist_ok=True)
+for name, record in sorted(records.items()):
+    write(os.path.join("osv-debian", name), json.dumps(record, sort_keys=True).encode() + b"\n")
 
 def metric(source, kind, version, vector, score):
     return {"source": source, "type": kind,

@@ -1,0 +1,1 @@
+{"affected": [{"package": {"ecosystem": "Debian:13", "name": "openssh"}, "ranges": [{"events": [{"introduced": "0"}, {"fixed": "1:9.7p1-7"}], "type": "ECOSYSTEM"}]}], "id": "DSA-5724-1", "modified": "2024-07-01T13:00:00Z", "schema_version": "1.6.0", "summary": "openssh - security update", "upstream": ["CVE-2024-6387", "DEBIAN-CVE-2024-6387"]}
