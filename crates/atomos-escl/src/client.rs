@@ -1,0 +1,452 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A scanner asked over the one HTTPS client: its capabilities and status
+//! read, a job started, its pages streamed into what the caller writes
+//! them to, and the job cancelled.
+//!
+//! Each request follows no redirect and takes every status as an answer
+//! to read, never as a failure of the request, and bounds every step:
+//! the connection -- a TLS handshake among it -- and the request sent are
+//! waited for 30 seconds at most, so that a device that takes a connection
+//! and never says a word cannot hold a caller for ever. A document --
+//! capabilities, status -- is waited for 30 seconds at most, for its head
+//! and again for its body, and read up to a megabyte; more is refused. A
+//! page is waited for ten minutes at most, its head and its body each: a
+//! flatbed scanning at its highest resolution answers only once its
+//! carriage is through, and a page is copied through a buffer of 64 KiB as
+//! it arrives, never held whole.
+//!
+//! What a device says it cannot do yet is asked again (SC-22, as
+//! sane-airscan asks): a 503 -- and, for a job, a 409 -- after a second,
+//! ten times at most for a document or a job, thirty for a page, a 404 or
+//! 410 for a job's first page too where the scanner's [`Quirks`] say so.
+//! Each pause is the caller's [`Patience`], which ends the wait where the
+//! caller cancels. A job refused every time is said as the condition the
+//! scanner's status shows, busy where it shows none.
+//!
+//! A known limit, said plainly: a page's body is bounded by its ten
+//! minutes in all, not by a bound on the silence between two of its
+//! bytes, so a network lost in the middle of a page is noticed when the
+//! ten minutes end, not within the ten seconds SC-7 asks for. `ureq` names
+//! no such idle bound; it needs a transport of atomos-https's own, which
+//! is roadmap M22.96's.
+
+use std::io::{Read as _, Write};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
+
+use crate::Malformed;
+use crate::capabilities::{self, Capabilities, Input};
+use crate::condition::{self, Condition};
+use crate::location;
+use crate::quirks::Quirks;
+use crate::settings::Settings;
+use crate::status::{self, Status};
+
+/// How long a connection, a request sent, and a document's head and its
+/// body are each waited for.
+const DOCUMENT: Duration = Duration::from_secs(30);
+
+/// How long a page's head, and its body, are waited for.
+const PAGE: Duration = Duration::from_mins(10);
+
+/// The longest document read.
+const LONGEST_DOCUMENT: u64 = 1024 * 1024;
+
+/// The buffer a page is copied through.
+const COPIED: usize = 64 * 1024;
+
+/// How long is waited before a request is made again.
+const PAUSE: Duration = Duration::from_secs(1);
+
+/// How many times a document or a job is asked for again.
+const RETRIES: u32 = 10;
+
+/// How many times a page is asked for again.
+const PAGE_RETRIES: u32 = 30;
+
+/// How a job waits between retries, and how a caller stops it.
+pub trait Patience {
+    /// Waits `pause`: true after it, false where the caller cancelled --
+    /// the scan service's cancel. A test's waits for nothing.
+    fn wait(&self, pause: Duration) -> bool;
+}
+
+/// A scanner at one base address, asked through one agent.
+#[derive(Debug)]
+pub struct Scanner {
+    agent: ureq::Agent,
+    base: String,
+    quirks: Quirks,
+    document: Duration,
+    page: Duration,
+}
+
+/// A job a scanner took.
+#[derive(Debug)]
+pub struct Job {
+    location: String,
+    input: Input,
+    delivered: AtomicU32,
+}
+
+impl Job {
+    /// Its address.
+    #[must_use]
+    pub fn location(&self) -> &str {
+        &self.location
+    }
+}
+
+/// A page, as it was written to its sink.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Page {
+    /// Its format, the media type the scanner said, in lower case and
+    /// without parameters; `application/octet-stream` where it said none.
+    pub format: String,
+    /// How many bytes it has.
+    pub bytes: u64,
+}
+
+/// Why a scanner could not be asked, or its answer used.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// No answer: the scanner could not be connected to, or the
+    /// connection failed.
+    #[error("the scanner could not be reached")]
+    Unreachable(#[source] ureq::Error),
+    /// An answer of a status the request has no use for.
+    #[error("the scanner answered with status {status}")]
+    Answered {
+        /// The status.
+        status: u16,
+    },
+    /// A document that could not be read, or a job's address.
+    #[error("the scanner's answer could not be read")]
+    Malformed(#[from] Malformed),
+    /// A document longer than a document may be.
+    #[error("the scanner's document is longer than 1 MiB")]
+    Oversized,
+    /// A condition of the scanner's that stops the job.
+    #[error("{0}")]
+    Condition(Condition),
+    /// The caller cancelled while a request waited to be made again.
+    #[error("the scan was cancelled")]
+    Cancelled,
+    /// The page could not be written where it goes.
+    #[error("the page could not be written")]
+    Sink(#[source] std::io::Error),
+    /// An answer whose body ended before the length it said, or whose
+    /// chunks were cut off.
+    #[error("the scanner's answer ended early")]
+    Truncated,
+}
+
+/// What one request came to: done, or to be made again.
+enum Attempt<T> {
+    Done(T),
+    Again,
+}
+
+impl Scanner {
+    /// The scanner whose eSCL is at `base` -- `<scheme>://<host>:<port>/<rs>`,
+    /// `rs` from its DNS-SD record (`eSCL` by default) -- asked through
+    /// `agent`, which `atomos_https` made.
+    #[must_use]
+    pub fn new(agent: ureq::Agent, base: &str) -> Self {
+        Self {
+            agent,
+            base: base.trim_end_matches('/').to_owned(),
+            quirks: Quirks::default(),
+            document: DOCUMENT,
+            page: PAGE,
+        }
+    }
+
+    /// The scanner, its connections, requests and documents bounded by
+    /// `document` and its pages by `page`, in place of 30 seconds and ten
+    /// minutes: a test's, which waits less.
+    #[must_use]
+    pub fn with_bounds(self, document: Duration, page: Duration) -> Self {
+        Self {
+            document,
+            page,
+            ..self
+        }
+    }
+
+    /// The scanner, with what it needs beyond the protocol.
+    #[must_use]
+    pub fn with_quirks(self, quirks: Quirks) -> Self {
+        Self { quirks, ..self }
+    }
+
+    /// Its capabilities: asked again after a second where the scanner
+    /// answers 503, ten times at most.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] where it could not be reached, answered 503 every time or
+    /// another status than 200, a document longer than a megabyte, cut
+    /// short, or one that could not be read; [`Error::Cancelled`] where
+    /// `patience` was cancelled.
+    pub fn capabilities(&self, patience: &dyn Patience) -> Result<Capabilities, Error> {
+        Ok(capabilities::read(
+            &self.document("ScannerCapabilities", patience)?,
+        )?)
+    }
+
+    /// Its status, asked again as its capabilities are.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] as [`Scanner::capabilities`].
+    pub fn status(&self, patience: &dyn Patience) -> Result<Status, Error> {
+        Ok(status::read(&self.document("ScannerStatus", patience)?)?)
+    }
+
+    /// The job of `settings`, started: asked again after a second where
+    /// the scanner answers 503 or 409, ten times at most.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Condition`] where the scanner refused every time -- the
+    /// condition its status then shows, busy where none --
+    /// [`Error::Cancelled`] where `patience` was cancelled,
+    /// [`Error::Malformed`] where it answered 201 with no `Location` a job
+    /// can be found at, and [`Error`] as [`Scanner::capabilities`] where it
+    /// could not be reached or answered another status.
+    pub fn start(&self, settings: &Settings, patience: &dyn Patience) -> Result<Job, Error> {
+        let body = settings.xml();
+        let url = format!("{}/ScanJobs", self.base);
+        let started = retried(RETRIES, patience, || {
+            let response = self
+                .bounded(self.agent.post(&url), self.document)
+                .header("Content-Type", "text/xml")
+                .send(&body[..])
+                .map_err(Error::Unreachable)?;
+            match response.status().as_u16() {
+                201 => {
+                    let header = response
+                        .headers()
+                        .get("location")
+                        .and_then(|value| value.to_str().ok())
+                        .unwrap_or_default();
+                    Ok(Attempt::Done(location::read(&self.base, header)?))
+                }
+                409 | 503 => Ok(Attempt::Again),
+                status => Err(Error::Answered { status }),
+            }
+        })?;
+        match started {
+            Some(location) => Ok(Job {
+                location,
+                input: settings.input,
+                delivered: AtomicU32::new(0),
+            }),
+            None => Err(self.refused(settings.input, patience)),
+        }
+    }
+
+    /// The next page of `job`, copied into `sink`; none where the job has
+    /// no more. Asked again after a second where the scanner answers 503,
+    /// thirty times at most, and where it answers 404 or 410 for the first
+    /// page of a scanner whose quirks say so; the scanner's status read
+    /// before each request where they say that.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Condition`] where the scanner was not ready every time --
+    /// the condition its status then shows, busy where none --
+    /// [`Error::Cancelled`] where `patience` was cancelled,
+    /// [`Error::Sink`] where `sink` would not take the page,
+    /// [`Error::Truncated`] where the page ended early, and [`Error`] as
+    /// [`Scanner::capabilities`] where the scanner could not be reached or
+    /// answered another status.
+    pub fn next(
+        &self,
+        job: &Job,
+        sink: &mut dyn Write,
+        patience: &dyn Patience,
+    ) -> Result<Option<Page>, Error> {
+        let url = location::below(&job.location, "NextDocument");
+        let first = job.delivered.load(Ordering::SeqCst) == 0;
+        let fetched = retried(PAGE_RETRIES, patience, || {
+            if self.quirks.status_before_load {
+                self.status(patience)?;
+            }
+            let mut response = self
+                .bounded(self.agent.get(&url), self.page)
+                .call()
+                .map_err(Error::Unreachable)?;
+            match response.status().as_u16() {
+                200 => Ok(Attempt::Done(Some(copied(&mut response, sink)?))),
+                503 => Ok(Attempt::Again),
+                404 | 410 if first && self.quirks.retry_on_missing_first_page => Ok(Attempt::Again),
+                404 | 410 => Ok(Attempt::Done(None)),
+                status => Err(Error::Answered { status }),
+            }
+        })?;
+        let page = fetched.ok_or_else(|| self.refused(job.input, patience))?;
+        if page.is_some() {
+            job.delivered.fetch_add(1, Ordering::SeqCst);
+        }
+        Ok(page)
+    }
+
+    /// `job` cancelled; a job the scanner no longer knows of -- 404, 410 --
+    /// is gone already.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] where the scanner could not be reached, or answered
+    /// another status than one of success or of a job gone.
+    pub fn cancel(&self, job: &Job) -> Result<(), Error> {
+        let response = self
+            .bounded(self.agent.delete(&job.location), self.document)
+            .call()
+            .map_err(Error::Unreachable)?;
+        match response.status().as_u16() {
+            200..=299 | 404 | 410 => Ok(()),
+            status => Err(Error::Answered { status }),
+        }
+    }
+
+    /// The document `name` below the base, up to a megabyte of it: asked
+    /// again after each pause of `patience` where the scanner answers 503,
+    /// [`RETRIES`] times at most.
+    fn document(&self, name: &str, patience: &dyn Patience) -> Result<Vec<u8>, Error> {
+        let url = format!("{}/{name}", self.base);
+        let read = retried(RETRIES, patience, || {
+            let mut response = self
+                .bounded(self.agent.get(&url), self.document)
+                .call()
+                .map_err(Error::Unreachable)?;
+            match response.status().as_u16() {
+                200 => response
+                    .body_mut()
+                    .with_config()
+                    .limit(LONGEST_DOCUMENT)
+                    .read_to_vec()
+                    .map(Attempt::Done)
+                    .map_err(received),
+                503 => Ok(Attempt::Again),
+                status => Err(Error::Answered { status }),
+            }
+        })?;
+        read.ok_or(Error::Answered { status: 503 })
+    }
+
+    /// `request` answered whatever its status, following no redirect, and
+    /// bounded at every step: its connection and the request sent by the
+    /// scanner's document bound, its answer's head and body each by
+    /// `receive`.
+    fn bounded<B>(
+        &self,
+        request: ureq::RequestBuilder<B>,
+        receive: Duration,
+    ) -> ureq::RequestBuilder<B> {
+        request
+            .config()
+            .http_status_as_error(false)
+            .max_redirects(0)
+            .max_redirects_will_error(false)
+            .timeout_connect(Some(self.document))
+            .timeout_send_request(Some(self.document))
+            .timeout_send_body(Some(self.document))
+            .timeout_recv_response(Some(receive))
+            .timeout_recv_body(Some(receive))
+            .build()
+    }
+
+    /// What a scanner that refused every time is said to be: the condition
+    /// its status shows for `input`, busy where it shows none or cannot be
+    /// read -- read with `patience`.
+    fn refused(&self, input: Input, patience: &dyn Patience) -> Error {
+        let shown = self
+            .status(patience)
+            .ok()
+            .and_then(|status| condition::of(&status, input));
+        Error::Condition(shown.unwrap_or(Condition::Busy))
+    }
+}
+
+/// `attempt` made, and again after each pause of `patience` while it
+/// asks to be, `retries` times at most: what it came to, or none where
+/// it asked to be made again every time.
+fn retried<T>(
+    retries: u32,
+    patience: &dyn Patience,
+    mut attempt: impl FnMut() -> Result<Attempt<T>, Error>,
+) -> Result<Option<T>, Error> {
+    for retry in 0..=retries {
+        if retry > 0 && !patience.wait(PAUSE) {
+            return Err(Error::Cancelled);
+        }
+        if let Attempt::Done(done) = attempt()? {
+            return Ok(Some(done));
+        }
+    }
+    Ok(None)
+}
+
+/// The page `response` holds, copied into `sink` through a buffer of
+/// [`COPIED`] bytes.
+fn copied(
+    response: &mut ureq::http::Response<ureq::Body>,
+    sink: &mut dyn Write,
+) -> Result<Page, Error> {
+    let format = response
+        .headers()
+        .get("content-type")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split(';').next())
+        .map(|media| media.trim().to_ascii_lowercase())
+        .filter(|media| !media.is_empty())
+        .unwrap_or_else(|| "application/octet-stream".to_owned());
+    let mut reader = response.body_mut().as_reader();
+    let mut buffer = vec![0; COPIED];
+    let mut bytes = 0;
+    loop {
+        let read = reader
+            .read(&mut buffer)
+            .map_err(|error| received(error.into()))?;
+        if read == 0 {
+            return Ok(Page { format, bytes });
+        }
+        sink.write_all(&buffer[..read]).map_err(Error::Sink)?;
+        bytes += read as u64;
+    }
+}
+
+/// What a failure to read an answer's body is: one longer than its limit,
+/// one cut short, or a connection that failed.
+fn received(error: ureq::Error) -> Error {
+    match error {
+        ureq::Error::BodyExceedsLimit(_) => Error::Oversized,
+        ureq::Error::Io(error) if error.kind() == std::io::ErrorKind::UnexpectedEof => {
+            Error::Truncated
+        }
+        error => Error::Unreachable(error),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Error, received};
+
+    #[test]
+    fn a_body_that_could_not_be_read_is_said_by_why() {
+        assert!(matches!(
+            received(ureq::Error::BodyExceedsLimit(1)),
+            Error::Oversized
+        ));
+        let cut = std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "Peer disconnected");
+        assert!(matches!(received(ureq::Error::Io(cut)), Error::Truncated));
+        let reset = std::io::Error::new(std::io::ErrorKind::ConnectionReset, "reset");
+        assert!(matches!(
+            received(ureq::Error::Io(reset)),
+            Error::Unreachable(_)
+        ));
+    }
+}

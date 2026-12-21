@@ -11,6 +11,10 @@ description = "The one place atomos's own code chooses cryptography (decision 00
 [dependencies]
 # An error made text, said with every cause under it (§5d rule 39).
 atomos-journal = { workspace = true }
+# A device's key and certificate written in hex as browsers and devices
+# write their digests (decision 0224); and the tests' known answers, written
+# as their documents write them (decision 0053).
+hex = { workspace = true }
 # Every algorithm the policy names, Debian's libcrypto and libssl (Q-204,
 # decision 0040): the only crate of the product's that depends on it, but
 # for those `ci/cryptography-dependents.tsv` names with the row of the
@@ -25,8 +29,6 @@ zeroize = { workspace = true }
 # How long a test waits, and the TLS fixtures several crates' tests share:
 # a root, a server certificate, `openssl s_server` (§5d rule 30).
 atomos-testkit = { workspace = true }
-# The known answers, written as their documents write them (decision 0053).
-hex = { workspace = true }
 # Property tests over the server's hello and an HTTP head (§7: every parser
 # boundary); the afl targets are fuzz/targets/read_server_hello.rs and
 # read_https_head.rs.

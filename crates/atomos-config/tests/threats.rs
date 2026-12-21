@@ -877,6 +877,12 @@ fn reached_by_nobody(host: &str) -> bool {
             // names that nothing fetches (CONTRIBUTING §8b).
             "www.w3.org",
             "www.sitemaps.org",
+            // eSCL's two XML namespaces, `http://schemas.hp.com/imaging/escl/
+            // 2011/05/03` and `http://www.pwg.org/schemas/2010/12/sm`: names
+            // a scanner's documents are read by and written in, compared as
+            // text, never fetched (decision 0224).
+            "schemas.hp.com",
+            "www.pwg.org",
         ]
         .contains(&host)
         || Feed::ALL.iter().any(|feed| feed.host() == host)

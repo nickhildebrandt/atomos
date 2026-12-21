@@ -1,4 +1,4 @@
-# The eighty-two crates of CONTRIBUTING.md §5, each added deliberately and
+# The eighty-five crates of CONTRIBUTING.md §5, each added deliberately and
 # with its reason written down. Cutting a grown monolith into crates afterwards
 # does not work: by the time you try, everything depends on everything.
 
@@ -87,6 +87,9 @@ members = [
     "crates/atomos-power",
     "crates/atomos-system-settings-model",
     "crates/atomos-system-settings",
+    "crates/atomos-mdns",
+    "crates/atomos-escl",
+    "crates/atomos-scand",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built by the fuzz stage.
@@ -189,6 +192,9 @@ mdbook-preprocessor = "0.5.4"
 openssl = "0.10.81"
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 pulldown-cmark = { version = "0.13.6", default-features = false }
+# An eSCL scanner's documents, read by atomos-escl (roadmap M22.22): the
+# namespaces resolved, no DTD and no entity of its own.
+quick-xml = "0.41.0"
 roff = "1.1.1"
 # rustix is no member's dependency (decision 0125): Wayland, calloop,
 # tempfile and xattr pull it in. Its floor, 1.1.6, whose fix of an unsound
@@ -241,6 +247,7 @@ atomos-confinement = { path = "crates/atomos-confinement", version = "0.1.0" }
 atomos-cryptography = { path = "crates/atomos-cryptography", version = "0.1.0" }
 atomos-cyclonedx = { path = "crates/atomos-cyclonedx", version = "0.1.0" }
 atomos-dyndns = { path = "crates/atomos-dyndns", version = "0.1.0" }
+atomos-escl = { path = "crates/atomos-escl", version = "0.1.0" }
 atomos-engine = { path = "crates/atomos-engine", version = "0.1.0" }
 atomos-epoch = { path = "crates/atomos-epoch", version = "0.1.0" }
 atomos-calculator-model = { path = "crates/atomos-calculator-model", version = "0.1.0" }
@@ -267,6 +274,7 @@ atomos-pools = { path = "crates/atomos-pools", version = "0.1.0" }
 atomos-jinja = { path = "crates/atomos-jinja", version = "0.1.0" }
 atomos-journal = { path = "crates/atomos-journal", version = "0.1.0" }
 atomos-keyring = { path = "crates/atomos-keyring", version = "0.1.0" }
+atomos-mdns = { path = "crates/atomos-mdns", version = "0.1.0" }
 atomos-modulekit = { path = "crates/atomos-modulekit", version = "0.1.0" }
 atomos-modules = { path = "crates/atomos-modules", version = "0.1.0" }
 atomos-multiprecision = { path = "crates/atomos-multiprecision", version = "0.1.0" }

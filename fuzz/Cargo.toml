@@ -188,6 +188,15 @@ atomos-vault = { path = "../crates/atomos-vault" }
 # A record on the wake broker's socket (`read_wake_request`, decision
 # 0138).
 atomos-wake = { path = "../crates/atomos-wake" }
+# A scanner's documents as the scan service reads them -- its capabilities,
+# its status and a job's place -- (`read_escl_capabilities`,
+# `read_escl_status`, `read_escl_location`, decision 0224).
+atomos-escl = { path = "../crates/atomos-escl" }
+# A multicast DNS answer as the scan service's browse reads it
+# (`read_mdns_message`, decision 0224).
+atomos-mdns = { path = "../crates/atomos-mdns" }
+# A call on the scan service's socket (`read_scanner_call`, decision 0224).
+atomos-scand = { path = "../crates/atomos-scand" }
 # atomos's own YAML reader: its events, its typed reading and its places
 # (`read_yaml`), and the judge the editor's target holds the editor to
 # (`edit`), independent of the editor's model of the text.
@@ -769,6 +778,26 @@ path = "targets/read_proc.rs"
 [[bin]]
 name = "read_settings_answers"
 path = "targets/read_settings_answers.rs"
+
+[[bin]]
+name = "read_escl_capabilities"
+path = "targets/read_escl_capabilities.rs"
+
+[[bin]]
+name = "read_escl_status"
+path = "targets/read_escl_status.rs"
+
+[[bin]]
+name = "read_escl_location"
+path = "targets/read_escl_location.rs"
+
+[[bin]]
+name = "read_mdns_message"
+path = "targets/read_mdns_message.rs"
+
+[[bin]]
+name = "read_scanner_call"
+path = "targets/read_scanner_call.rs"
 
 # The workspace's calloop, forked by one line of its manifest (decision 0112):
 # fuzz/ resolves its own graph, so it names the fork again.

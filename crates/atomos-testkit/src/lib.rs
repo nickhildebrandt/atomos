@@ -22,7 +22,8 @@
 //! timeout of its own time that ends its whole process group.
 //! And `systemd-analyze verify` asked of atomos's own units, looked up where
 //! an image has them, never in the machine's own configuration:
-//! [`systemd`].
+//! [`systemd`]. And an eSCL scanner a test stands up, scripted to fail
+//! as real devices fail, over HTTP and over TLS: [`escl`].
 //! And a directory in the system's temporary directory whose path does not
 //! depend on where the checkout lies, for a test's sockets reached by their
 //! paths and the paths a test reads back whole: [`shallow`].
@@ -33,6 +34,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod escl;
 pub mod executable;
 pub mod heard;
 pub mod held;

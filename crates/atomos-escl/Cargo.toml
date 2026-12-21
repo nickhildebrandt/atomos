@@ -1,0 +1,32 @@
+[package]
+name = "atomos-escl"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "eSCL, the scan protocol of AirScan and Mopria, as a client speaks it (decision 0224): a scanner's capabilities and status read, a job's settings chosen and written, its pages fetched as a stream, retried, and cancelled as devices need, over the one HTTPS client"
+
+[dependencies]
+# A scanner's documents: XML with namespaces, no DTD, no entity of its own.
+quick-xml = { workspace = true }
+thiserror = { workspace = true }
+# The agent's requests, as atomos-https makes the agent.
+ureq = { workspace = true }
+
+[dev-dependencies]
+# The one HTTPS client (Q-237), whose agents the client is handed: every
+# agent is its (§5d rule 38), the tests' as the scan service's.
+atomos-https = { workspace = true }
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-journal = { workspace = true }
+# How long a test waits before it fails (§5d rule 35); and the eSCL
+# scanner a test stands up, over HTTP and over TLS.
+atomos-testkit = { workspace = true }
+# The readers of a scanner's documents held to any input (§7); the afl
+# targets are fuzz/targets/read_escl_*.rs.
+proptest = { workspace = true }
+
+[lints]
+workspace = true

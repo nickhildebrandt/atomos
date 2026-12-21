@@ -144,6 +144,7 @@ name = "atomos-cryptography"
 version = "0.1.0"
 dependencies = [
  "atomos-journal",
+ "hex",
  "openssl",
  "thiserror",
  "zeroize",
@@ -227,6 +228,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-escl"
+version = "0.1.0"
+dependencies = [
+ "quick-xml",
+ "thiserror",
+ "ureq",
+]
+
+[[package]]
 name = "atomos-feeds"
 version = "0.1.0"
 dependencies = [
@@ -262,6 +272,7 @@ dependencies = [
  "atomos-dyndns",
  "atomos-engine",
  "atomos-epoch",
+ "atomos-escl",
  "atomos-feeds",
  "atomos-gettext",
  "atomos-graph",
@@ -274,6 +285,7 @@ dependencies = [
  "atomos-jinja",
  "atomos-journal",
  "atomos-location",
+ "atomos-mdns",
  "atomos-modulekit",
  "atomos-modules",
  "atomos-mounts",
@@ -292,6 +304,7 @@ dependencies = [
  "atomos-replication",
  "atomos-revision",
  "atomos-scan",
+ "atomos-scand",
  "atomos-settings",
  "atomos-sound-recorder-model",
  "atomos-syscall",
@@ -413,6 +426,15 @@ dependencies = [
  "serde_json",
  "thiserror",
  "ureq",
+]
+
+[[package]]
+name = "atomos-mdns"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-syscall",
+ "thiserror",
 ]
 
 [[package]]
@@ -618,6 +640,24 @@ dependencies = [
  "flate2",
  "hex",
  "serde",
+ "serde_json",
+ "thiserror",
+ "ureq",
+]
+
+[[package]]
+name = "atomos-scand"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-escl",
+ "atomos-https",
+ "atomos-journal",
+ "atomos-mdns",
+ "atomos-syscall",
+ "atomos-varlink",
+ "atomos-version",
+ "hex",
  "serde_json",
  "thiserror",
  "ureq",

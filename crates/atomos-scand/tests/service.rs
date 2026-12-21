@@ -1,0 +1,1348 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The service end to end (decision 0224): an app's calls over
+//! `org.atomos.Scanner` on a connection the service answers, against the
+//! eSCL scanners of `atomos_testkit::escl` -- over TLS, its key confirmed
+//! or not, and over plain HTTP -- found by a discovery that hands their
+//! instances over as a browse would.
+
+use std::io::{Read as _, Write as _};
+use std::net::{IpAddr, Ipv4Addr};
+use std::os::fd::AsRawFd as _;
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::sync::{Arc, Mutex};
+
+use atomos_cryptography::tls::Uninterrupted;
+use atomos_mdns::browse::{Instance, Unasked};
+use atomos_mdns::message::Name;
+use atomos_scand::keys;
+use atomos_scand::service::{Discovery, Network, Service};
+use atomos_scand::serving::{self, Ended};
+use atomos_testkit::escl::{Device, Faults, Scanner};
+use atomos_testkit::timeout::Timeout;
+use atomos_varlink::client::{Answer, Client};
+use atomos_varlink::message::Call;
+use serde_json::{Value, json};
+
+/// The scanners a test stands up, as a browse would find them: each
+/// instance of the service its scheme names, at loopback, with `UUID`.
+struct Standing(Mutex<Vec<Instance>>);
+
+impl Discovery for Standing {
+    fn found(&self) -> Result<Vec<Instance>, Unasked> {
+        Ok(self.0.lock().expect("the instances").clone())
+    }
+
+    // The test's scanners are this machine's own.
+    fn admits(&self, address: IpAddr) -> bool {
+        address.is_loopback()
+    }
+}
+
+/// The instance `scanner` is found as, its device's UUID `uuid`.
+fn instance(scanner: &Scanner, uuid: &str) -> Instance {
+    let base = scanner.base();
+    let secure = base.starts_with("https");
+    let port: u16 = base
+        .rsplit_once(':')
+        .and_then(|(_, rest)| rest.split('/').next())
+        .and_then(|port| port.parse().ok())
+        .expect("a port");
+    let service = Name::new(if secure {
+        "_uscans._tcp.local"
+    } else {
+        "_uscan._tcp.local"
+    })
+    .expect("a service");
+    Instance {
+        name: Name::with_instance("Canon LiDE 400", &service).expect("a name"),
+        instance: "Canon LiDE 400".to_owned(),
+        service,
+        host: Name::new("scanner.local").expect("a host"),
+        port,
+        addresses: vec![IpAddr::V4(Ipv4Addr::LOCALHOST)],
+        text: atomos_mdns::text::read(&[
+            format!("UUID={uuid}").into_bytes(),
+            b"ty=Canon LiDE 400".to_vec(),
+            b"rs=eSCL".to_vec(),
+        ])
+        .expect("a TXT record"),
+    }
+}
+
+const SECURE: &str = "00000000-0000-1000-8000-001912000001";
+const PLAIN: &str = "00000000-0000-1000-8000-001912000002";
+
+/// A service, its keys in a directory of the test's, finding scanners by
+/// its discovery, its journal kept; and the directory.
+struct Served<D = Standing> {
+    service: Arc<Service<D>>,
+    journal: Arc<Mutex<Vec<u8>>>,
+    _directory: tempfile::TempDir,
+}
+
+/// What a test's journal is written to.
+struct Journal(Arc<Mutex<Vec<u8>>>);
+
+impl std::io::Write for Journal {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().expect("the journal").extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+fn service_of(instances: Vec<Instance>) -> Served {
+    service_with(Standing(Mutex::new(instances)), "keys", |service| service)
+}
+
+/// A service finding scanners by `discovery`, its keys at `keys` in a
+/// directory of the test's, made so by `made`.
+fn service_with<D: Discovery>(
+    discovery: D,
+    keys: &str,
+    made: impl FnOnce(Service<D>) -> Service<D>,
+) -> Served<D> {
+    let directory = tempfile::Builder::new()
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory");
+    let journal = Arc::new(Mutex::new(Vec::new()));
+    let service = Arc::new(made(Service::new(
+        discovery,
+        keys::Store::at(&directory.path().join(keys)),
+        Box::new(Journal(Arc::clone(&journal))),
+    )));
+    Served {
+        service,
+        journal,
+        _directory: directory,
+    }
+}
+
+impl<D: Discovery + 'static> Served<D> {
+    /// A connection to the service, answered on a thread of its own.
+    fn connect(&self) -> Client {
+        let (ours, theirs) = UnixStream::pair().expect("a pair");
+        let service = Arc::clone(&self.service);
+        std::thread::spawn(move || {
+            let _ = serving::converse(&service, theirs);
+        });
+        Client::over(ours, 1024 * 1024)
+    }
+
+    /// What the service said.
+    fn said(&self) -> String {
+        String::from_utf8_lossy(&self.journal.lock().expect("the journal")).into_owned()
+    }
+}
+
+/// The reply to `method` with `parameters`, asking for more where `more`.
+fn ask(client: &mut Client, method: &str, parameters: &Value, more: bool) -> Answer {
+    let mut call = Call::new(
+        &format!("org.atomos.Scanner.{method}"),
+        parameters.as_object().expect("an object").clone(),
+    );
+    call.more = more;
+    client
+        .send(&call, Vec::new(), Timeout::Answer.duration())
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    next(client)
+}
+
+/// The next reply.
+fn next(client: &mut Client) -> Answer {
+    client
+        .receive(Timeout::Answer.duration())
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+}
+
+/// The error a reply names, and its parameters.
+fn failed(answer: &Answer) -> (Option<&str>, Value) {
+    (
+        answer.reply.error.as_deref(),
+        Value::Object(answer.reply.parameters.clone()),
+    )
+}
+
+fn id(uuid: &str) -> String {
+    format!("uuid:{uuid}")
+}
+
+/// The error parameters that name the key `scanner` shows, beside
+/// `others`: its fingerprint, the key's SHA-256 and the whole
+/// certificate's SHA-256 in colon-separated hex -- the last worked out here
+/// from the certificate's PEM, as a browser hashes the DER it was sent.
+fn shown_by(scanner: &Scanner, others: &Value) -> Value {
+    let fingerprint = scanner.fingerprint().expect("a key");
+    let body: String = scanner
+        .certificate()
+        .lines()
+        .filter(|line| !line.starts_with("-----"))
+        .collect();
+    let der = atomos_cryptography::base64::decode(&body).expect("the certificate's DER");
+    let digits: Vec<String> = atomos_cryptography::digest::sha256(&der)
+        .iter()
+        .map(|byte| hex::encode_upper([*byte]))
+        .collect();
+    let mut shown = others.clone();
+    shown["fingerprint"] = json!(fingerprint.to_string());
+    shown["keySha256"] = json!(fingerprint.hex());
+    shown["certificateSha256"] = json!(digits.join(":"));
+    shown
+}
+
+/// The service's scanner over TLS, its key confirmed.
+fn confirmed<D: Discovery + 'static>(served: &Served<D>, client: &mut Client, scanner: &Scanner) {
+    let fingerprint = scanner.fingerprint().expect("a key");
+    let answer = ask(
+        client,
+        "ConfirmKey",
+        &json!({ "scanner": id(SECURE), "fingerprint": fingerprint.to_string() }),
+        false,
+    );
+    assert_eq!(answer.reply.error, None, "{}", served.said());
+}
+
+#[test]
+fn the_scanners_found_are_listed_tls_first_with_their_keys_unconfirmed() {
+    let tls = Scanner::start_tls(Device::lide_400(), Faults::default(), "localhost");
+    let plain = Scanner::start(Device::lide_400(), Faults::default());
+    let served = service_of(vec![instance(&tls, SECURE), instance(&plain, PLAIN)]);
+    let mut client = served.connect();
+    let answer = ask(&mut client, "ListScanners", &json!({}), false);
+    assert_eq!(
+        Value::Object(answer.reply.parameters),
+        json!({ "scanners": [
+            { "id": id(SECURE), "name": "Canon LiDE 400", "address": "127.0.0.1",
+              "secure": true, "keyConfirmed": false },
+            { "id": id(PLAIN), "name": "Canon LiDE 400", "address": "127.0.0.1",
+              "secure": false, "keyConfirmed": false },
+        ] })
+    );
+    confirmed(&served, &mut client, &tls);
+    let answer = ask(&mut client, "ListScanners", &json!({}), false);
+    assert_eq!(
+        answer.reply.parameters["scanners"][0]["keyConfirmed"],
+        json!(true)
+    );
+}
+
+#[test]
+fn a_scanner_whose_key_nobody_confirmed_is_not_spoken_to_until_a_person_does() {
+    let tls = Scanner::start_tls(Device::lide_400(), Faults::default(), "localhost");
+    let served = service_of(vec![instance(&tls, SECURE)]);
+    let mut client = served.connect();
+    let answer = ask(
+        &mut client,
+        "GetCapabilities",
+        &json!({ "scanner": id(SECURE) }),
+        false,
+    );
+    assert_eq!(
+        failed(&answer),
+        (
+            Some("org.atomos.Scanner.KeyUnconfirmed"),
+            shown_by(&tls, &json!({ "scanner": id(SECURE) }))
+        )
+    );
+    assert_eq!(
+        tls.requests(),
+        Vec::<String>::new(),
+        "nothing was asked of it"
+    );
+    confirmed(&served, &mut client, &tls);
+    let answer = ask(
+        &mut client,
+        "GetCapabilities",
+        &json!({ "scanner": id(SECURE) }),
+        false,
+    );
+    assert_eq!(answer.reply.error, None, "{}", served.said());
+    let parameters = Value::Object(answer.reply.parameters);
+    assert_eq!(parameters["makeAndModel"], json!("Canon LiDE 400"));
+    let platen = &parameters["sources"][0];
+    assert_eq!(platen["input"], json!("platen"));
+    assert_eq!(platen["duplex"], json!(false));
+    assert_eq!(platen["modes"], json!(["greyscale8", "rgb24"]));
+    assert_eq!(
+        platen["lossless"],
+        json!(false),
+        "the LiDE 400 offers JPEG and PDF alone"
+    );
+    assert_eq!(platen["maxWidth"], json!(2550));
+}
+
+#[test]
+fn a_key_the_scanner_does_not_show_is_not_confirmed() {
+    let tls = Scanner::start_tls(Device::lide_400(), Faults::default(), "localhost");
+    let served = service_of(vec![instance(&tls, SECURE)]);
+    let mut client = served.connect();
+    let shown = tls.fingerprint().expect("a key").to_string();
+    let other = atomos_cryptography::tls::Fingerprint::of(b"another key").to_string();
+    let expected = shown_by(&tls, &json!({ "scanner": id(SECURE), "confirmed": other }));
+    let answer = ask(
+        &mut client,
+        "ConfirmKey",
+        &json!({ "scanner": id(SECURE), "fingerprint": other }),
+        false,
+    );
+    assert_eq!(
+        failed(&answer),
+        (Some("org.atomos.Scanner.KeyChanged"), expected)
+    );
+    assert_eq!(tls.requests(), Vec::<String>::new(), "nothing was asked");
+    let answer = ask(&mut client, "ListScanners", &json!({}), false);
+    assert_eq!(
+        answer.reply.parameters["scanners"][0]["keyConfirmed"],
+        json!(false),
+        "nothing was kept"
+    );
+    // The key it shows is, and the person who confirmed it is said.
+    confirmed(&served, &mut client, &tls);
+    assert!(
+        served.said().contains(&format!(
+            "<5>atomos-scand: the key {shown} is confirmed for the scanner {} by the user {}",
+            id(SECURE),
+            user()
+        )),
+        "{}",
+        served.said()
+    );
+}
+
+#[test]
+fn a_scanner_that_shows_another_key_than_the_one_confirmed_is_refused() {
+    let mut tls = Scanner::start_tls(Device::lide_400(), Faults::default(), "localhost");
+    let served = service_of(vec![instance(&tls, SECURE)]);
+    let mut client = served.connect();
+    confirmed(&served, &mut client, &tls);
+    let was = tls.fingerprint().expect("a key").to_string();
+    tls.presenting_another();
+    let answer = ask(
+        &mut client,
+        "Scan",
+        &json!({ "scanner": id(SECURE), "input": "platen" }),
+        true,
+    );
+    assert_eq!(
+        failed(&answer),
+        (
+            Some("org.atomos.Scanner.KeyChanged"),
+            shown_by(&tls, &json!({ "scanner": id(SECURE), "confirmed": was }))
+        )
+    );
+}
+
+#[test]
+fn a_scan_hands_over_each_page_as_a_descriptor_read_to_its_end() {
+    let page: Vec<u8> = (0..200_000_u32).map(|index| (index % 251) as u8).collect();
+    let tls = Scanner::start_tls(
+        Device::lide_400().with_pages(2, &page, "image/jpeg"),
+        Faults::default(),
+        "localhost",
+    );
+    let served = service_of(vec![instance(&tls, SECURE)]);
+    let mut client = served.connect();
+    confirmed(&served, &mut client, &tls);
+    let mut answer = ask(
+        &mut client,
+        "Scan",
+        &json!({ "scanner": id(SECURE), "input": "platen", "resolution": 300 }),
+        true,
+    );
+    for number in 1..=2 {
+        assert_eq!(answer.reply.error, None, "{}", served.said());
+        assert!(answer.reply.continues);
+        assert_eq!(
+            Value::Object(answer.reply.parameters.clone()),
+            json!({ "page": number, "descriptor": 0 })
+        );
+        let mut read = Vec::new();
+        std::fs::File::from(answer.descriptors.remove(0))
+            .read_to_end(&mut read)
+            .expect("the page");
+        assert_eq!(read, page, "page {number}");
+        answer = next(&mut client);
+        assert!(answer.reply.continues);
+        assert_eq!(
+            Value::Object(answer.reply.parameters.clone()),
+            json!({ "page": number, "format": "image/jpeg", "bytes": page.len() })
+        );
+        answer = next(&mut client);
+    }
+    assert!(!answer.reply.continues);
+    assert_eq!(
+        Value::Object(answer.reply.parameters),
+        json!({ "pages": 2, "lossy": true })
+    );
+    let posted = tls.settings_posted();
+    assert_eq!(posted.len(), 1);
+    let settings = String::from_utf8_lossy(&posted[0]);
+    assert!(
+        settings.contains("RGB24") && settings.contains(">300<"),
+        "{settings}"
+    );
+    assert_eq!(tls.deleted(), 0, "a scan that ended is no cancelled one");
+}
+
+#[test]
+fn a_page_of_no_bytes_is_an_empty_descriptor_and_a_page_all_the_same() {
+    let tls = Scanner::start_tls(
+        Device::lide_400().with_pages(1, b"", "image/jpeg"),
+        Faults::default(),
+        "localhost",
+    );
+    let served = service_of(vec![instance(&tls, SECURE)]);
+    let mut client = served.connect();
+    confirmed(&served, &mut client, &tls);
+    let mut answer = ask(
+        &mut client,
+        "Scan",
+        &json!({ "scanner": id(SECURE), "input": "platen" }),
+        true,
+    );
+    let mut read = Vec::new();
+    std::fs::File::from(answer.descriptors.remove(0))
+        .read_to_end(&mut read)
+        .expect("the page");
+    assert_eq!(read, b"");
+    assert_eq!(next(&mut client).reply.parameters["bytes"], json!(0));
+    assert_eq!(next(&mut client).reply.parameters["pages"], json!(1));
+}
+
+#[test]
+fn a_second_app_is_told_the_scanner_is_busy_and_the_first_cancels_by_going() {
+    let tls = Scanner::start_tls(
+        Device::lide_400().with_pages(1, &vec![1_u8; 100_000], "image/jpeg"),
+        Faults {
+            page_pause: Some(10_000),
+            ..Faults::default()
+        },
+        "localhost",
+    );
+    let served = service_of(vec![instance(&tls, SECURE)]);
+    let mut first = served.connect();
+    confirmed(&served, &mut first, &tls);
+    let begun = ask(
+        &mut first,
+        "Scan",
+        &json!({ "scanner": id(SECURE), "input": "platen" }),
+        true,
+    );
+    assert_eq!(
+        begun.reply.parameters["page"],
+        json!(1),
+        "{}",
+        served.said()
+    );
+    let mut second = served.connect();
+    let busy = ask(
+        &mut second,
+        "Scan",
+        &json!({ "scanner": id(SECURE), "input": "platen" }),
+        true,
+    );
+    assert_eq!(
+        failed(&busy),
+        (
+            Some("org.atomos.Scanner.Busy"),
+            json!({ "scanner": id(SECURE), "user": user() })
+        )
+    );
+    drop(begun);
+    drop(first);
+    // The scanner is told to stop, and is free again once the first app's
+    // scan has ended.
+    assert!(tls.wait_deleted(1, Timeout::Answer), "no job cancelled");
+    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
+    loop {
+        let answer = ask(
+            &mut second,
+            "Scan",
+            &json!({ "scanner": id(SECURE), "input": "platen", "mode": "rgb48" }),
+            true,
+        );
+        // Free, the scan goes as far as the setting the scanner lacks.
+        if failed(&answer).0 == Some("org.atomos.Scanner.Unsupported") {
+            break;
+        }
+        assert_eq!(failed(&answer).0, Some("org.atomos.Scanner.Busy"));
+        assert!(std::time::Instant::now() < deadline, "still busy");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn an_app_that_stops_reading_a_page_ends_the_scan_once_the_service_s_patience_is_out() {
+    let tls = Scanner::start_tls(
+        Device::lide_400().with_pages(1, &vec![3_u8; 300_000], "image/jpeg"),
+        Faults::default(),
+        "localhost",
+    );
+    let served = service_with(
+        Standing(Mutex::new(vec![instance(&tls, SECURE)])),
+        "keys",
+        |service| service.with_patience(std::time::Duration::from_millis(200)),
+    );
+    let mut client = served.connect();
+    confirmed(&served, &mut client, &tls);
+    let begun = ask(
+        &mut client,
+        "Scan",
+        &json!({ "scanner": id(SECURE), "input": "platen" }),
+        true,
+    );
+    assert_eq!(
+        begun.reply.parameters["page"],
+        json!(1),
+        "{}",
+        served.said()
+    );
+    // The page is kept open and never read.
+    let stalled = next(&mut client);
+    assert_eq!(
+        failed(&stalled),
+        (Some("org.atomos.Scanner.ReaderStalled"), json!({}))
+    );
+    assert!(tls.wait_deleted(1, Timeout::Answer), "the job was stopped");
+    drop(begun);
+}
+
+#[test]
+fn a_page_the_scanner_cuts_off_is_no_page_and_the_job_is_stopped() {
+    let tls = Scanner::start_tls(
+        Device::lide_400().with_pages(1, &vec![4_u8; 100_000], "image/jpeg"),
+        Faults {
+            cut_page_after: Some(1000),
+            refuse_delete: true,
+            ..Faults::default()
+        },
+        "localhost",
+    );
+    let served = service_of(vec![instance(&tls, SECURE)]);
+    let mut client = served.connect();
+    confirmed(&served, &mut client, &tls);
+    let mut answer = ask(
+        &mut client,
+        "Scan",
+        &json!({ "scanner": id(SECURE), "input": "platen" }),
+        true,
+    );
+    // Its first bytes came: the page was handed over, and ends short.
+    if answer.reply.error.is_none() {
+        assert_eq!(answer.reply.parameters["page"], json!(1));
+        let mut read = Vec::new();
+        std::fs::File::from(answer.descriptors.remove(0))
+            .read_to_end(&mut read)
+            .expect("the page");
+        assert!(read.len() < 100_000, "{}", read.len());
+        answer = next(&mut client);
+    }
+    assert_eq!(
+        failed(&answer),
+        (
+            Some("org.atomos.Scanner.Unreachable"),
+            json!({ "scanner": id(SECURE) })
+        ),
+        "{}",
+        served.said()
+    );
+    // The scanner refused to stop: said, and nothing more to do.
+    assert!(tls.wait_deleted(1, Timeout::Answer));
+    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
+    while !served.said().contains("could not be told to stop its job") {
+        assert!(std::time::Instant::now() < deadline, "{}", served.said());
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn keys_that_cannot_be_read_or_kept_are_said_and_nothing_is_confirmed() {
+    let tls = Scanner::start_tls(Device::lide_400(), Faults::default(), "localhost");
+    // The keys' file is a directory: it reads as nothing, and takes nothing.
+    let served = service_with(
+        Standing(Mutex::new(vec![instance(&tls, SECURE)])),
+        "",
+        |service| service,
+    );
+    let mut client = served.connect();
+    let answer = ask(&mut client, "ListScanners", &json!({}), false);
+    assert_eq!(
+        answer.reply.parameters["scanners"][0]["keyConfirmed"],
+        json!(false)
+    );
+    assert!(
+        served
+            .said()
+            .contains("<3>atomos-scand: the keys confirmed could not be read: "),
+        "{}",
+        served.said()
+    );
+    // A scanner is not asked without them.
+    let answer = ask(
+        &mut client,
+        "GetCapabilities",
+        &json!({ "scanner": id(SECURE) }),
+        false,
+    );
+    assert_eq!(
+        failed(&answer),
+        (
+            Some("org.atomos.Scanner.KeysUnavailable"),
+            json!({ "scanner": id(SECURE) })
+        )
+    );
+    assert_eq!(tls.requests(), Vec::<String>::new());
+    let fingerprint = tls.fingerprint().expect("a key");
+    let answer = ask(
+        &mut client,
+        "ConfirmKey",
+        &json!({ "scanner": id(SECURE), "fingerprint": fingerprint.to_string() }),
+        false,
+    );
+    assert_eq!(
+        failed(&answer),
+        (
+            Some("org.atomos.Scanner.KeysUnavailable"),
+            json!({ "scanner": id(SECURE) })
+        )
+    );
+    assert!(
+        served.said().contains(&format!(
+            "the keys could not be read or kept for the scanner {}",
+            id(SECURE)
+        )),
+        "{}",
+        served.said()
+    );
+}
+
+#[test]
+fn the_network_is_asked_and_what_could_not_be_asked_is_said() {
+    // A responder that never answers: nothing found, nothing wrong.
+    let quiet = std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("a socket");
+    let served = service_with(
+        Network::at(
+            quiet.local_addr().expect("its address"),
+            std::time::Duration::from_millis(100),
+        ),
+        "keys",
+        |service| service,
+    );
+    let mut client = served.connect();
+    let answer = ask(&mut client, "ListScanners", &json!({}), false);
+    assert_eq!(answer.reply.parameters["scanners"], json!([]));
+    assert_eq!(served.said(), "");
+    // A broadcast, which no socket of a browse may send to: the browse
+    // cannot ask, which is said, and nothing is found.
+    let served = service_with(
+        Network::at(
+            (Ipv4Addr::BROADCAST, 5353).into(),
+            std::time::Duration::from_millis(100),
+        ),
+        "keys",
+        |service| service,
+    );
+    let mut client = served.connect();
+    let answer = ask(&mut client, "ListScanners", &json!({}), false);
+    assert_eq!(answer.reply.parameters["scanners"], json!([]));
+    assert!(
+        served
+            .said()
+            .starts_with("<4>atomos-scand: the local network could not be asked for scanners: "),
+        "{}",
+        served.said()
+    );
+}
+
+#[test]
+fn a_reply_sent_where_calls_are_answered_ends_the_connection() {
+    let served = service_of(Vec::new());
+    let (mut ours, theirs) = UnixStream::pair().expect("a pair");
+    let service = Arc::clone(&served.service);
+    let conversing = std::thread::spawn(move || serving::converse(&service, theirs));
+    ours.write_all(b"{\"parameters\":{}}\0").expect("sent");
+    let mut rest = Vec::new();
+    Uninterrupted::new(ours, Timeout::Answer.duration())
+        .read_to_end(&mut rest)
+        .expect("the end");
+    assert_eq!(rest, b"", "no reply");
+    let ended = conversing.join().expect("ended");
+    assert!(
+        matches!(ended, Err(serving::Unanswered::Connection(_))),
+        "{ended:?}"
+    );
+}
+
+#[test]
+fn one_user_s_apps_hold_a_bounded_number_of_connections() {
+    let served = service_of(Vec::new());
+    let directory = tempfile::Builder::new()
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory");
+    let held = std::fs::File::open(directory.path()).expect("the directory");
+    let path = std::path::PathBuf::from(format!("/proc/self/fd/{}/s", held.as_raw_fd()));
+    let listener = UnixListener::bind(&path).expect("a socket");
+    let service = Arc::clone(&served.service);
+    let serving = std::thread::spawn(move || {
+        serving::serve(&listener, &service, std::time::Duration::from_millis(300))
+    });
+    let mut clients: Vec<Client> = (0..serving::MOST_PER_USER)
+        .map(|_| {
+            let mut client = Client::connect(&path, 1024 * 1024).expect("connected");
+            let answer = ask(&mut client, "ListScanners", &json!({}), false);
+            assert_eq!(answer.reply.error, None);
+            client
+        })
+        .collect();
+    // One more of the same user's is closed as it is accepted.
+    let crowded = UnixStream::connect(&path).expect("connected");
+    let mut rest = Vec::new();
+    Uninterrupted::new(crowded, Timeout::Answer.duration())
+        .read_to_end(&mut rest)
+        .expect("closed");
+    assert_eq!(rest, b"");
+    assert!(
+        served.said().contains(&format!(
+            "a connection is closed: the user {}'s apps hold {} connections already",
+            user(),
+            serving::MOST_PER_USER
+        )),
+        "{}",
+        served.said()
+    );
+    // One that goes makes room for the next.
+    clients.pop();
+    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
+    let mut again = loop {
+        let mut client = Client::connect(&path, 1024 * 1024).expect("connected");
+        let call = Call::new("org.atomos.Scanner.ListScanners", serde_json::Map::new());
+        if let Ok(answer) = client.call(&call, Vec::new(), Timeout::Answer.duration()) {
+            assert_eq!(answer.reply.error, None);
+            break client;
+        }
+        assert!(std::time::Instant::now() < deadline, "no room");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    };
+    let answer = ask(&mut again, "ListScanners", &json!({}), false);
+    assert_eq!(answer.reply.error, None);
+    drop(again);
+    drop(clients);
+    assert_eq!(serving.join().expect("ended"), Ok(Ended::Idle));
+}
+
+/// The user the test runs as: who owns its process.
+fn user() -> u32 {
+    use std::os::unix::fs::MetadataExt as _;
+    std::fs::metadata("/proc/self").expect("our process").uid()
+}
+
+#[test]
+fn an_app_that_closes_a_page_ends_the_scan_and_the_job() {
+    let tls = Scanner::start_tls(
+        Device::lide_400().with_pages(1, &vec![2_u8; 300_000], "image/jpeg"),
+        Faults::default(),
+        "localhost",
+    );
+    let served = service_of(vec![instance(&tls, SECURE)]);
+    let mut client = served.connect();
+    confirmed(&served, &mut client, &tls);
+    let mut begun = ask(
+        &mut client,
+        "Scan",
+        &json!({ "scanner": id(SECURE), "input": "platen" }),
+        true,
+    );
+    drop(begun.descriptors.remove(0));
+    let ended = next(&mut client);
+    assert_eq!(
+        failed(&ended),
+        (Some("org.atomos.Scanner.Cancelled"), json!({}))
+    );
+    assert_eq!(tls.deleted(), 1);
+}
+
+#[test]
+fn a_scanner_without_tls_is_listed_and_refused() {
+    let plain = Scanner::start(Device::lide_400(), Faults::default());
+    let served = service_of(vec![instance(&plain, PLAIN)]);
+    let mut client = served.connect();
+    let answer = ask(
+        &mut client,
+        "Scan",
+        &json!({ "scanner": id(PLAIN), "input": "platen" }),
+        true,
+    );
+    assert_eq!(
+        failed(&answer),
+        (
+            Some("org.atomos.Scanner.Unencrypted"),
+            json!({ "scanner": id(PLAIN) })
+        )
+    );
+    // No key is confirmed for it: it has none.
+    let answer = ask(
+        &mut client,
+        "ConfirmKey",
+        &json!({ "scanner": id(PLAIN), "fingerprint": atomos_cryptography::tls::Fingerprint::of(b"k").to_string() }),
+        false,
+    );
+    assert_eq!(
+        answer.reply.error.as_deref(),
+        Some("org.atomos.Scanner.Unencrypted")
+    );
+    assert_eq!(plain.requests(), Vec::<String>::new());
+}
+
+#[test]
+fn a_scanner_not_found_or_gone_is_said_so() {
+    let served = service_of(Vec::new());
+    let mut client = served.connect();
+    let answer = ask(
+        &mut client,
+        "GetCapabilities",
+        &json!({ "scanner": id(SECURE) }),
+        false,
+    );
+    assert_eq!(
+        failed(&answer),
+        (
+            Some("org.atomos.Scanner.NoSuchScanner"),
+            json!({ "scanner": id(SECURE) })
+        )
+    );
+    let answer = ask(
+        &mut client,
+        "ConfirmKey",
+        &json!({ "scanner": id(SECURE), "fingerprint": atomos_cryptography::tls::Fingerprint::of(b"k").to_string() }),
+        false,
+    );
+    assert_eq!(
+        answer.reply.error.as_deref(),
+        Some("org.atomos.Scanner.NoSuchScanner")
+    );
+    // Found, then gone: nobody answers at its address.
+    let gone = {
+        let tls = Scanner::start_tls(Device::lide_400(), Faults::default(), "localhost");
+        instance(&tls, SECURE)
+    };
+    let served = service_of(vec![gone]);
+    let mut client = served.connect();
+    let answer = ask(
+        &mut client,
+        "GetCapabilities",
+        &json!({ "scanner": id(SECURE) }),
+        false,
+    );
+    assert_eq!(
+        failed(&answer),
+        (
+            Some("org.atomos.Scanner.Unreachable"),
+            json!({ "scanner": id(SECURE) })
+        )
+    );
+}
+
+#[test]
+fn a_device_s_state_or_a_setting_it_lacks_stops_a_scan_before_its_job() {
+    let feeder = Scanner::start_tls(
+        Device::lide_400().with_state("Processing"),
+        Faults::default(),
+        "localhost",
+    );
+    let served = service_of(vec![instance(&feeder, SECURE)]);
+    let mut client = served.connect();
+    confirmed(&served, &mut client, &feeder);
+    for (parameters, error) in [
+        (
+            json!({ "scanner": id(SECURE), "input": "platen" }),
+            json!({ "scanner": id(SECURE), "condition": "busy" }),
+        ),
+        (
+            json!({ "scanner": id(SECURE), "input": "feeder" }),
+            json!({ "setting": "input" }),
+        ),
+        (
+            json!({ "scanner": id(SECURE), "input": "platen", "duplex": true }),
+            json!({ "setting": "duplex" }),
+        ),
+        (
+            json!({ "scanner": id(SECURE), "input": "platen", "mode": "rgb48" }),
+            json!({ "setting": "mode" }),
+        ),
+    ] {
+        let answer = ask(&mut client, "Scan", &parameters, true);
+        assert_eq!(failed(&answer).1, error, "{parameters}");
+    }
+    assert_eq!(
+        feeder.settings_posted(),
+        Vec::<Vec<u8>>::new(),
+        "no job was posted"
+    );
+}
+
+#[test]
+fn a_device_that_answers_as_no_escl_scanner_does_is_said_to_have_failed() {
+    let broken = Scanner::start_tls(
+        Device::lide_400().with_capabilities(b"<nonsense"),
+        Faults::default(),
+        "localhost",
+    );
+    let served = service_of(vec![instance(&broken, SECURE)]);
+    let mut client = served.connect();
+    // Its key is shown, but nothing it says reads: it is not confirmed.
+    let fingerprint = broken.fingerprint().expect("a key");
+    let answer = ask(
+        &mut client,
+        "ConfirmKey",
+        &json!({ "scanner": id(SECURE), "fingerprint": fingerprint.to_string() }),
+        false,
+    );
+    assert_eq!(
+        failed(&answer),
+        (
+            Some("org.atomos.Scanner.DeviceFailed"),
+            json!({ "scanner": id(SECURE) })
+        )
+    );
+    assert!(
+        served.said().contains("answered as no eSCL scanner does"),
+        "{}",
+        served.said()
+    );
+    let answer = ask(
+        &mut client,
+        "GetCapabilities",
+        &json!({ "scanner": id(SECURE) }),
+        false,
+    );
+    assert_eq!(
+        failed(&answer).0,
+        Some("org.atomos.Scanner.KeyUnconfirmed"),
+        "nothing was kept"
+    );
+}
+
+#[test]
+fn the_service_says_what_it_is_and_refuses_what_is_no_call() {
+    let served = service_of(Vec::new());
+    let mut client = served.connect();
+    let call = Call::new("org.varlink.service.GetInfo", serde_json::Map::new());
+    client
+        .send(&call, Vec::new(), Timeout::Answer.duration())
+        .expect("sent");
+    let info = next(&mut client);
+    assert_eq!(
+        info.reply.parameters["interfaces"],
+        json!(["org.varlink.service", "org.atomos.Scanner"])
+    );
+    let answer = ask(&mut client, "Print", &json!({}), false);
+    assert_eq!(
+        answer.reply.error.as_deref(),
+        Some("org.varlink.service.MethodNotFound")
+    );
+    // A call that wants no reply gets none; the next one is answered.
+    let mut oneway = Call::new("org.atomos.Scanner.ListScanners", serde_json::Map::new());
+    oneway.oneway = true;
+    client
+        .send(&oneway, Vec::new(), Timeout::Answer.duration())
+        .expect("sent");
+    let answer = ask(&mut client, "ListScanners", &json!({}), false);
+    assert_eq!(answer.reply.parameters["scanners"], json!([]));
+}
+
+#[test]
+fn the_service_ends_once_nobody_asked_for_its_idle_time() {
+    let served = service_of(Vec::new());
+    let directory = tempfile::Builder::new()
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory");
+    // Bound through the directory's descriptor (§5d rule 31).
+    let held = std::fs::File::open(directory.path()).expect("the directory");
+    let path = std::path::PathBuf::from(format!("/proc/self/fd/{}/s", held.as_raw_fd()));
+    let listener = UnixListener::bind(&path).expect("a socket");
+    let service = Arc::clone(&served.service);
+    let serving = std::thread::spawn(move || {
+        serving::serve(&listener, &service, std::time::Duration::from_millis(300))
+    });
+    // A connection keeps it while it is open.
+    let mut client = Client::connect(&path, 1024 * 1024).expect("connected");
+    let answer = ask(&mut client, "ListScanners", &json!({}), false);
+    assert_eq!(answer.reply.error, None);
+    drop(client);
+    assert_eq!(serving.join().expect("ended"), Ok(Ended::Idle));
+}
+
+/// The capabilities of a scanner with a feeder alone, of both sides where
+/// `duplex`.
+fn feeder(duplex: bool) -> Vec<u8> {
+    let options = if duplex {
+        "<scan:AdfOptions><scan:AdfOption>Duplex</scan:AdfOption></scan:AdfOptions>"
+    } else {
+        ""
+    };
+    format!(
+        concat!(
+            r#"<?xml version="1.0"?><scan:ScannerCapabilities xmlns:scan="http://schemas.hp.com/imaging/escl/2011/05/03" xmlns:pwg="http://www.pwg.org/schemas/2010/12/sm">"#,
+            "<pwg:Version>2.6</pwg:Version><pwg:MakeAndModel>Feeder</pwg:MakeAndModel>",
+            "<scan:Adf><scan:AdfSimplexInputCaps><scan:MinWidth>16</scan:MinWidth>",
+            "<scan:MaxWidth>2550</scan:MaxWidth><scan:MinHeight>16</scan:MinHeight>",
+            "<scan:MaxHeight>4200</scan:MaxHeight><scan:SettingProfiles><scan:SettingProfile>",
+            "<scan:ColorModes><scan:ColorMode>Grayscale8</scan:ColorMode></scan:ColorModes>",
+            "<scan:DocumentFormats><scan:DocumentFormatExt>image/png</scan:DocumentFormatExt>",
+            "</scan:DocumentFormats><scan:SupportedResolutions><scan:DiscreteResolutions>",
+            "<scan:DiscreteResolution><scan:XResolution>300</scan:XResolution>",
+            "<scan:YResolution>300</scan:YResolution></scan:DiscreteResolution>",
+            "</scan:DiscreteResolutions></scan:SupportedResolutions></scan:SettingProfile>",
+            "</scan:SettingProfiles></scan:AdfSimplexInputCaps>{options}</scan:Adf>",
+            "</scan:ScannerCapabilities>"
+        ),
+        options = options
+    )
+    .into_bytes()
+}
+
+#[test]
+fn a_feeder_scans_both_sides_where_it_can_and_says_where_it_cannot() {
+    for duplex in [true, false] {
+        let tls = Scanner::start_tls(
+            Device::lide_400()
+                .with_capabilities(&feeder(duplex))
+                .with_feeder("ScannerAdfLoaded")
+                .with_pages(1, b"a page", "image/png"),
+            Faults::default(),
+            "localhost",
+        );
+        let served = service_of(vec![instance(&tls, SECURE)]);
+        let mut client = served.connect();
+        confirmed(&served, &mut client, &tls);
+        let described = ask(
+            &mut client,
+            "GetCapabilities",
+            &json!({ "scanner": id(SECURE) }),
+            false,
+        );
+        let sources: Vec<(Value, Value, Value)> = described.reply.parameters["sources"]
+            .as_array()
+            .expect("sources")
+            .iter()
+            .map(|source| {
+                (
+                    source["input"].clone(),
+                    source["duplex"].clone(),
+                    source["modes"].clone(),
+                )
+            })
+            .collect();
+        let mut expected = vec![(json!("feeder"), json!(false), json!(["greyscale8"]))];
+        if duplex {
+            expected.push((json!("feeder"), json!(true), json!(["greyscale8"])));
+        }
+        assert_eq!(sources, expected, "{}", served.said());
+        let mut answer = ask(
+            &mut client,
+            "Scan",
+            &json!({ "scanner": id(SECURE), "input": "feeder", "duplex": true }),
+            true,
+        );
+        if !duplex {
+            assert_eq!(
+                failed(&answer),
+                (
+                    Some("org.atomos.Scanner.Unsupported"),
+                    json!({ "setting": "duplex" })
+                )
+            );
+            continue;
+        }
+        assert_eq!(answer.reply.error, None, "{}", served.said());
+        let mut read = Vec::new();
+        std::fs::File::from(answer.descriptors.remove(0))
+            .read_to_end(&mut read)
+            .expect("the page");
+        assert_eq!(read, b"a page");
+        assert_eq!(
+            next(&mut client).reply.parameters["format"],
+            json!("image/png")
+        );
+        let last = next(&mut client);
+        assert_eq!(
+            Value::Object(last.reply.parameters),
+            json!({ "pages": 1, "lossy": false })
+        );
+        let settings = String::from_utf8_lossy(&tls.settings_posted()[0]).into_owned();
+        assert!(
+            settings.contains(">Feeder<") && settings.contains("<scan:Duplex>true</scan:Duplex>"),
+            "{settings}"
+        );
+    }
+}
+
+#[test]
+fn a_connection_that_fails_is_said_and_one_that_reads_late_is_answered_in_full() {
+    let served = service_of(Vec::new());
+    let directory = tempfile::Builder::new()
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory");
+    let held = std::fs::File::open(directory.path()).expect("the directory");
+    let path = std::path::PathBuf::from(format!("/proc/self/fd/{}/s", held.as_raw_fd()));
+    let listener = UnixListener::bind(&path).expect("a socket");
+    let service = Arc::clone(&served.service);
+    let serving = std::thread::spawn(move || {
+        serving::serve(&listener, &service, std::time::Duration::from_millis(300))
+    });
+    // A reply where calls are answered: the connection ends, said.
+    let mut failing = UnixStream::connect(&path).expect("connected");
+    failing.write_all(b"{\"parameters\":{}}\0").expect("sent");
+    let mut rest = Vec::new();
+    Uninterrupted::new(failing, Timeout::Answer.duration())
+        .read_to_end(&mut rest)
+        .expect("the end");
+    assert_eq!(rest, b"");
+    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
+    while !served
+        .said()
+        .contains("<6>atomos-scand: a connection ended: the connection failed")
+    {
+        assert!(std::time::Instant::now() < deadline, "{}", served.said());
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    // More replies than the socket holds, asked before any is read: the
+    // service waits for the app to take what it sent, and all come.
+    let stream = UnixStream::connect(&path).expect("connected");
+    let peeked = stream.try_clone().expect("a copy");
+    let mut client = Client::over(stream, 1024 * 1024);
+    let asked = 100;
+    for _ in 0..asked {
+        let call = Call::new(
+            "org.varlink.service.GetInterfaceDescription",
+            json!({ "interface": "org.atomos.Scanner" })
+                .as_object()
+                .expect("an object")
+                .clone(),
+        );
+        client
+            .send(&call, Vec::new(), Timeout::Answer.duration())
+            .expect("sent");
+    }
+    // Nothing is read until what came stops growing, far short of all
+    // the replies: the service waits on its full socket.
+    let mut buffer = vec![0_u8; 1024 * 1024];
+    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
+    let mut before = 0;
+    loop {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        let came = atomos_syscall::net::recv(
+            &peeked,
+            &mut buffer,
+            atomos_syscall::net::RecvFlags::PEEK | atomos_syscall::net::RecvFlags::DONTWAIT,
+        )
+        .map_or(0, |(put, _)| put);
+        if came > 0 && came == before {
+            assert!(came < asked * 4000, "{came} bytes came: all of them");
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "{came} bytes came");
+        before = came;
+    }
+    drop(peeked);
+    for _ in 0..asked {
+        let answer = next(&mut client);
+        assert!(
+            answer.reply.parameters["description"]
+                .as_str()
+                .is_some_and(|text| text.contains("method Scan(")),
+            "{:?}",
+            answer.reply
+        );
+    }
+    drop(client);
+    assert_eq!(serving.join().expect("ended"), Ok(Ended::Idle));
+}
+
+#[test]
+fn a_device_whose_status_does_not_read_is_said_to_have_failed_before_its_job() {
+    let tls = Scanner::start_tls(
+        Device::lide_400().with_state("<"),
+        Faults::default(),
+        "localhost",
+    );
+    let served = service_of(vec![instance(&tls, SECURE)]);
+    let mut client = served.connect();
+    confirmed(&served, &mut client, &tls);
+    let answer = ask(
+        &mut client,
+        "Scan",
+        &json!({ "scanner": id(SECURE), "input": "platen" }),
+        true,
+    );
+    assert_eq!(
+        failed(&answer),
+        (
+            Some("org.atomos.Scanner.DeviceFailed"),
+            json!({ "scanner": id(SECURE) })
+        )
+    );
+    assert_eq!(tls.settings_posted(), Vec::<Vec<u8>>::new());
+}
+
+#[test]
+fn an_app_that_goes_while_the_scanner_is_not_ready_for_its_job_ends_the_waiting() {
+    let tls = Scanner::start_tls(
+        Device::lide_400(),
+        Faults {
+            unavailable_before_job: 30,
+            ..Faults::default()
+        },
+        "localhost",
+    );
+    let served = service_of(vec![instance(&tls, SECURE)]);
+    let mut first = served.connect();
+    confirmed(&served, &mut first, &tls);
+    let call = {
+        let mut call = Call::new(
+            "org.atomos.Scanner.Scan",
+            json!({ "scanner": id(SECURE), "input": "platen" })
+                .as_object()
+                .expect("an object")
+                .clone(),
+        );
+        call.more = true;
+        call
+    };
+    first
+        .send(&call, Vec::new(), Timeout::Answer.duration())
+        .expect("sent");
+    // The job asked for, and refused: the service waits to ask again.
+    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
+    while tls.settings_posted().is_empty() {
+        assert!(std::time::Instant::now() < deadline, "no job asked for");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let gone = std::time::Instant::now();
+    drop(first);
+    // The waiting ends at once: the scanner is free well before its
+    // thirty retries would have ended.
+    let mut second = served.connect();
+    loop {
+        let answer = ask(
+            &mut second,
+            "Scan",
+            &json!({ "scanner": id(SECURE), "input": "platen", "mode": "rgb48" }),
+            true,
+        );
+        if failed(&answer).0 == Some("org.atomos.Scanner.Unsupported") {
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "still busy");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(
+        gone.elapsed() < Timeout::Answer.duration() / 3,
+        "{:?}",
+        gone.elapsed()
+    );
+}
+
+/// An app that takes the first reply of a scan and then goes.
+struct Going {
+    ours: UnixStream,
+    _theirs: UnixStream,
+    sent: usize,
+    pages: Vec<std::os::fd::OwnedFd>,
+}
+
+impl atomos_scand::service::Answering for Going {
+    fn send(
+        &mut self,
+        _reply: &atomos_varlink::message::Reply,
+        descriptors: Vec<std::os::fd::OwnedFd>,
+    ) -> std::io::Result<()> {
+        self.sent += 1;
+        if self.sent > 1 {
+            return Err(std::io::ErrorKind::BrokenPipe.into());
+        }
+        self.pages.extend(descriptors);
+        Ok(())
+    }
+
+    fn watched(&self) -> std::os::fd::BorrowedFd<'_> {
+        use std::os::fd::AsFd as _;
+        self.ours.as_fd()
+    }
+}
+
+#[test]
+fn an_app_gone_before_a_page_s_last_reply_ends_the_scan() {
+    let tls = Scanner::start_tls(
+        Device::lide_400().with_pages(2, b"a page", "image/jpeg"),
+        Faults::default(),
+        "localhost",
+    );
+    let served = service_of(vec![instance(&tls, SECURE)]);
+    let mut client = served.connect();
+    confirmed(&served, &mut client, &tls);
+    let (ours, theirs) = UnixStream::pair().expect("a pair");
+    let mut going = Going {
+        ours,
+        _theirs: theirs,
+        sent: 0,
+        pages: Vec::new(),
+    };
+    let asked = atomos_scand::interface::Asked {
+        scanner: id(SECURE),
+        input: atomos_escl::capabilities::Input::Platen,
+        duplex: false,
+        mode: None,
+        resolution: None,
+        region: None,
+    };
+    let ended = served.service.scan(&asked, user(), &mut going);
+    assert_eq!(
+        ended.map(|reply| reply.parameters),
+        Err(atomos_scand::service::Refusal::Cancelled)
+    );
+    assert_eq!(going.sent, 2, "the page's descriptor, then nothing");
+    assert!(
+        served
+            .said()
+            .contains("<6>atomos-scand: a scan's app went before its reply: "),
+        "{}",
+        served.said()
+    );
+    assert!(tls.wait_deleted(1, Timeout::Answer), "the job was stopped");
+}
+
+#[test]
+fn an_app_that_takes_no_reply_within_the_service_s_patience_is_let_go() {
+    let served = service_with(Standing(Mutex::new(Vec::new())), "keys", |service| {
+        service.with_patience(std::time::Duration::from_millis(200))
+    });
+    let (ours, theirs) = UnixStream::pair().expect("a pair");
+    let service = Arc::clone(&served.service);
+    let conversing = std::thread::spawn(move || serving::converse(&service, theirs));
+    let mut client = Client::over(ours, 1024 * 1024);
+    // More replies than its socket holds, and none read.
+    for _ in 0..100 {
+        let call = Call::new(
+            "org.varlink.service.GetInterfaceDescription",
+            json!({ "interface": "org.atomos.Scanner" })
+                .as_object()
+                .expect("an object")
+                .clone(),
+        );
+        client
+            .send(&call, Vec::new(), Timeout::Answer.duration())
+            .expect("sent");
+    }
+    let ended = conversing.join().expect("ended");
+    match ended {
+        Err(serving::Unanswered::Sending(error)) => {
+            assert_eq!(error.kind(), std::io::ErrorKind::TimedOut);
+        }
+        other => panic!("not let go: {other:?}"),
+    }
+}

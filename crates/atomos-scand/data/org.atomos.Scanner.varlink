@@ -1,0 +1,146 @@
+# The atomos scan service (decision 0224): the scanners the machine reaches,
+# what each can do, and scans, each page handed over as a descriptor the
+# app reads to its end. Only this service speaks to a scanner; an app never
+# opens a device or a scanner's address (rulebook R22.23, SC-9).
+interface org.atomos.Scanner
+
+# Where a page is scanned from.
+type Input (platen, feeder)
+
+# How a page's pixels are kept: one bit, 8 or 16 bits of grey, 24 or 48
+# bits of colour.
+type Mode (blackAndWhite1, greyscale8, greyscale16, rgb24, rgb48)
+
+# A scanner found on the local network: `id` is what every other method
+# names it by; `secure` whether it speaks TLS, which the service requires;
+# `keyConfirmed` whether a person confirmed the key it shows.
+type Scanner (
+  id: string,
+  name: string,
+  address: string,
+  secure: bool,
+  keyConfirmed: bool
+)
+
+# What one input of a scanner can do. Lengths in 1/300 inch, resolutions
+# in dots per inch; `lossless` whether it hands over any page without
+# lossy compression -- an app says when it does not.
+type Source (
+  input: Input,
+  duplex: bool,
+  modes: []Mode,
+  resolutions: []int,
+  minWidth: int,
+  maxWidth: int,
+  minHeight: int,
+  maxHeight: int,
+  formats: []string,
+  lossless: bool
+)
+
+# Part of the input, in 1/300 inch from its top left corner.
+type Region (
+  x: int,
+  y: int,
+  width: int,
+  height: int
+)
+
+# The scanners found now, found anew at each call: a question on the local
+# network, answered within a second and a half.
+method ListScanners() -> (scanners: []Scanner)
+
+# What a scanner can do, as it says itself.
+method GetCapabilities(scanner: string) -> (makeAndModel: string, sources: []Source)
+
+# A scan, its replies streamed (`more`). For each page two replies come:
+# the first as its first byte does, with `page` and `descriptor` -- the
+# index of the descriptor beside the reply, a pipe the app reads the page
+# from to its end -- and the second once the page is whole, with `page`,
+# its `format` (a media type) and its `bytes`. The last reply names the
+# number of `pages`, and whether the format chosen compresses with loss.
+# A page is whole only once its second reply came: an error before it
+# means the page is to be thrown away. The app ends a scan by closing its
+# connection or the page's descriptor; the scanner is then told to stop.
+# Settings left out are chosen by the service: the colour mode, 300 dpi or
+# the nearest above, the whole input, and the best format the scanner
+# offers -- lossless where it offers one.
+method Scan(
+  scanner: string,
+  input: Input,
+  duplex: ?bool,
+  mode: ?Mode,
+  resolution: ?int,
+  region: ?Region
+) -> (
+  page: ?int,
+  descriptor: ?int,
+  format: ?string,
+  bytes: ?int,
+  pages: ?int,
+  lossy: ?bool
+)
+
+# A person confirmed that `fingerprint` -- as KeyUnconfirmed or KeyChanged
+# said it -- is the key the scanner itself shows (on its panel or its own
+# page): the service asks the scanner by that key, and where it shows it,
+# takes the scanner by it from now on. A scanner that shows another is
+# answered KeyChanged, and nothing is kept.
+method ConfirmKey(scanner: string, fingerprint: string) -> ()
+
+# No scanner of that id was found.
+error NoSuchScanner (scanner: string)
+
+# The scanner is in use by another of the machine's users' apps.
+error Busy (scanner: string, user: int)
+
+# The scanner showed a key nobody confirmed yet. A person compares it with
+# what the scanner itself shows -- on its panel, or its own web page, or the
+# page a browser shows for the scanner's address -- in the form found
+# there, and confirms it by `fingerprint` (ConfirmKey):
+# - `certificateSha256`: the SHA-256 of the whole certificate, as Firefox
+#   and most scanners' web pages show it ("SHA-256 fingerprint");
+# - `keySha256`: the SHA-256 of the certificate's public key, as Chrome
+#   shows it ("Public key SHA-256");
+# - `fingerprint`: the same key as atomos writes it, `SHA256:` and base64,
+#   which is what the service keeps.
+# All three name what the scanner showed now; the key, not the
+# certificate, is kept, so that a certificate the scanner renews for the
+# same key is still the scanner.
+error KeyUnconfirmed (scanner: string, fingerprint: string, keySha256: string, certificateSha256: string)
+
+# The scanner showed another key than the one confirmed: another device in
+# its place, or the same one reset. Nothing was sent to it. What it showed
+# is named as KeyUnconfirmed names it, for a person to compare again;
+# `confirmed` is the fingerprint confirmed before.
+error KeyChanged (scanner: string, fingerprint: string, keySha256: string, certificateSha256: string, confirmed: string)
+
+# The scanner speaks only unencrypted eSCL, which the service does not use
+# unless the machine's configuration names it as an exception (DQ-14).
+error Unencrypted (scanner: string)
+
+# The scanner could not be reached, stopped answering, or speaks no TLS 1.3
+# (TLS 1.2 is an exception the configuration names, DQ-14).
+error Unreachable (scanner: string)
+
+# The scanner answered with something no eSCL scanner says.
+error DeviceFailed (scanner: string)
+
+# A setting the scanner does not offer: input, duplex, mode, resolution,
+# region, or no format a scan can be kept in.
+error Unsupported (setting: string)
+
+# The scanner's state stops the scan; `condition` says which, and the app
+# says what to do: busy, feederEmpty, feederJammed, feederOpen,
+# feederMispick, calibrating, stopped, down.
+error Condition (scanner: string, condition: string)
+
+# The scan was ended by the app.
+error Cancelled ()
+
+# The app stopped reading a page for longer than the service waits.
+error ReaderStalled ()
+
+# The keys confirmed could not be read or written: nothing was sent to the
+# scanner and nothing confirmed; the journal says why.
+error KeysUnavailable (scanner: string)
