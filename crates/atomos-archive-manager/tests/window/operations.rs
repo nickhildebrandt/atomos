@@ -10,19 +10,22 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use adw::prelude::*;
+use atomos_archive_manager::application;
 use atomos_archive_manager::delete_dialog::DeleteDialog;
 use atomos_archive_manager::extract_dialog::ExtractDialog;
 use atomos_archive_manager::messages;
 use atomos_archive_manager::properties::Properties;
-use atomos_archive_manager::session::{Failure, Scope, Session};
+use atomos_archive_manager::session::{Failure, Session};
 use atomos_archive_manager::settings::keys as setting;
 use atomos_archive_manager::window::Window;
 use atomos_archive_manager::window::operations::{self, Which};
 use atomos_archive_manager_model::error::Error;
 use atomos_archive_manager_model::extraction::{Replace, Request};
 use atomos_archive_manager_model::path::EntryPath;
-use atomos_desktop_kit::operations::{Indicator, Operation, Operations, State};
+use atomos_desktop_kit::inhibit::Reason;
+use atomos_desktop_kit::operations::{Indicator, Operation, Operations, Scope, State};
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::session::{self, Services};
 
 use super::{
     act, activate_row, alert, close_chooser, dialog, dialog_compared, dismissed, enabled, laid_out,
@@ -62,6 +65,10 @@ pub(crate) fn operation_tests() -> Vec<Test> {
         Test::new(
             "a_closed_window_s_views_stop_and_its_writes_run_on",
             closed_with_work,
+        ),
+        Test::new(
+            "closing_with_writes_running_may_cancel_them",
+            closed_and_cancelled,
         ),
         Test::new("a_read_only_archive_offers_no_change", read_only),
         Test::new(
@@ -1358,7 +1365,37 @@ fn closed_with_work() {
     let writing = shown_operation(&operations, "writing");
     let failing = shown_operation(&operations, "failing");
     let looking = shown_operation(&operations, "looking");
+    // The last window asks first, naming the writes alone; Back keeps it
+    // open with all of its work.
     window.close();
+    let asked = question(&operations);
+    assert_eq!(asked.heading().as_deref(), Some("Operations Still Running"));
+    assert_eq!(listed(&asked), ["writing", "failing"]);
+    answer(&asked, "_Back");
+    until("the question gone", || operations.asking().is_none());
+    settled();
+    assert!(window.is_visible());
+    assert!(looking.running() && writing.running());
+    // Kept running: the window closes, its views stop, its writes run on,
+    // and the session's end and sleep are held off for them.
+    let services =
+        Services::get().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let held = session::Inhibition {
+        application: application::PROGRAM.identifier.to_owned(),
+        why: "Operations are running".to_owned(),
+        flags: Reason::Writing.flags().bits(),
+    };
+    until("the session holds the writes' inhibition", || {
+        services.held() == [held.clone()]
+    });
+    window.close();
+    answer(&question(&operations), "_Keep Running");
+    until("the window closed", || !window.is_visible());
+    assert_eq!(
+        services.held(),
+        [held],
+        "let go with the window while its writes run"
+    );
     until("the look stops", || looked.borrow().is_some());
     assert!(matches!(looked.take(), Some(Err(Failure::Closed))));
     assert_eq!(looking.state(), State::Cancelled);
@@ -1380,6 +1417,56 @@ fn closed_with_work() {
         messages::translated(messages::ADDED_TO_ITSELF)
     );
     assert!(!session.busy());
+    until("the session lets it go", || services.held().is_empty());
+}
+
+/// The question the kit asks of the closing window, once asked.
+fn question(operations: &Operations) -> adw::AlertDialog {
+    until("the question asked", || operations.asking().is_some());
+    operations.asking().unwrap_or_else(|| panic!("no question"))
+}
+
+/// The titles of the work `question` lists.
+fn listed(question: &adw::AlertDialog) -> Vec<String> {
+    question.extra_child().map_or_default(|list| {
+        super::descendants(&list)
+            .into_iter()
+            .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
+            .filter(|label| label.is_visible() && label.has_css_class("heading"))
+            .map(|label| label.label().to_string())
+            .collect()
+    })
+}
+
+/// Answers `question` by its button labelled `label`, as a person does.
+fn answer(question: &adw::AlertDialog, label: &str) {
+    super::descendants(question.upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
+        .find(|button| button.label().as_deref() == Some(label))
+        .unwrap_or_else(|| panic!("no button {label:?}"))
+        .emit_clicked();
+}
+
+/// Closing the window while a write runs, and cancelling it: the engine's
+/// control is cancelled, the write ends as cancelled, and the window
+/// closes.
+fn closed_and_cancelled() {
+    let (window, _root, _path) = operated("project.tar.gz");
+    let session = window.session();
+    let operations = operations_of_application();
+    let written = started(&session, Scope::Write, "cancelled", waiting);
+    let writing = shown_operation(&operations, "cancelled");
+    window.close();
+    let asked = question(&operations);
+    assert_eq!(asked.heading().as_deref(), Some("Operation Still Running"));
+    assert_eq!(listed(&asked), ["cancelled"]);
+    answer(&asked, "_Cancel Operation");
+    until("the window closed", || !window.is_visible());
+    until("the write stops", || written.borrow().is_some());
+    assert!(matches!(written.take(), Some(Err(Failure::Closed))));
+    assert_eq!(writing.state(), State::Cancelled);
+    until("the application let go", || !operations.holds());
 }
 
 /// A read-only archive: nothing that would change it is on.

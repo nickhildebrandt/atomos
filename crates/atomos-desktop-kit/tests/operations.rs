@@ -2,38 +2,40 @@
 
 //! The operations of an app and their indicator on a headless display
 //! (the desktop's rulebook, R23.5): when an operation shows and leaves,
-//! what it says, its Cancel, the application held and the session's
-//! logout inhibited while work runs, the one notification of work that
-//! ended with no window open, and the indicator in a header bar and at a
-//! sidebar's bottom, as a person and a screen reader meet it.
+//! what it says, its Cancel, the application held and the session's end
+//! and sleep held off in the session while work that writes runs, the one notification of work that ended with no window open, the
+//! indicator in a header bar and at a sidebar's bottom, as a person and a
+//! screen reader meet it, the aggregate weighted by bytes and told to the
+//! dock, and the question closing the last window asks while work writes
+//! (decision 0209).
 //!
-//! The session manager and the notification server are fakes of the
-//! test's own on the harness's private bus, served from a thread of their
-//! own: GTK asks the session manager synchronously, which the main thread
-//! could not answer while it waits.
+//! The session manager and the notification server are the test kit's
+//! fakes on the display's own session bus (`session::Services`).
 
 mod common;
 #[path = "common/pictures.rs"]
 mod pictures;
+#[path = "common/waiting.rs"]
+mod waiting;
 
 use std::path::Path;
 use std::process::ExitCode;
-use std::sync::mpsc;
-use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
 use adw::prelude::*;
+use atomos_desktop_kit::inhibit::Reason;
 use atomos_desktop_kit::operations::{
-    DELAY, Indicator, LINGER, Operation, Operations, Placement, State,
+    DELAY, Indicator, LINGER, Operation, Operations, Placement, Scope, State, closing, launcher,
 };
 use atomos_desktop_kit::program::{self, Licence, Origin, Program};
 use atomos_desktop_kit::translation;
 use atomos_desktop_testkit::harness::{Harness, Test};
+use atomos_desktop_testkit::session::{Inhibition, Services};
 use atomos_desktop_testkit::{accessibility, layout, picture, translations};
-use atomos_testkit::timeout::Timeout;
 
 use common::fixture;
 use pictures::golden;
+use waiting::awaited;
 
 /// The program the tests make an app of.
 static PROGRAM: Program = Program {
@@ -58,54 +60,6 @@ static PROGRAM: Program = Program {
     keys: &[],
 };
 
-/// The cookie the fake session manager hands out.
-const COOKIE: u32 = 7;
-
-/// The fake session manager's interface: what GTK asks of GNOME's.
-const SESSION_MANAGER: &str = r#"<node>
-  <interface name="org.gnome.SessionManager">
-    <method name="Inhibit">
-      <arg type="s" direction="in"/>
-      <arg type="u" direction="in"/>
-      <arg type="s" direction="in"/>
-      <arg type="u" direction="in"/>
-      <arg type="u" direction="out"/>
-    </method>
-    <method name="Uninhibit">
-      <arg type="u" direction="in"/>
-    </method>
-  </interface>
-</node>"#;
-
-/// The fake notification server's interface: what GIO's freedesktop
-/// back-end asks.
-const NOTIFICATIONS: &str = r#"<node>
-  <interface name="org.freedesktop.Notifications">
-    <method name="Notify">
-      <arg type="s" direction="in"/>
-      <arg type="u" direction="in"/>
-      <arg type="s" direction="in"/>
-      <arg type="s" direction="in"/>
-      <arg type="s" direction="in"/>
-      <arg type="as" direction="in"/>
-      <arg type="a{sv}" direction="in"/>
-      <arg type="i" direction="in"/>
-      <arg type="u" direction="out"/>
-    </method>
-  </interface>
-</node>"#;
-
-/// What the fakes were asked, in order.
-#[derive(Debug, Default)]
-struct Asked {
-    /// Each inhibition: its reason and its flags.
-    inhibited: Vec<(String, u32)>,
-    /// Each cookie given back.
-    uninhibited: Vec<u32>,
-    /// Each notification: its summary and body.
-    notified: Vec<(String, String)>,
-}
-
 fn main() -> ExitCode {
     let tests = vec![
         Test::new(
@@ -126,7 +80,7 @@ fn main() -> ExitCode {
             cancelling,
         ),
         Test::new(
-            "the_application_is_held_and_logout_inhibited_while_work_runs",
+            "the_application_is_held_and_the_session_held_off_while_work_writes",
             held_and_inhibited,
         ),
         Test::new(
@@ -163,137 +117,45 @@ fn main() -> ExitCode {
             late_application,
         ),
         Test::new("the_indicator_is_drawn_in_both_placements", pictures),
+        Test::new("the_aggregate_weighs_each_operation_by_its_bytes", by_bytes),
+        Test::new(
+            "the_dock_is_told_the_weighted_progress_in_whole_percent",
+            dock,
+        ),
+        Test::new(
+            "closing_the_last_window_with_work_that_writes_asks_first",
+            asked_on_close,
+        ),
+        Test::new(
+            "keep_running_closes_the_window_and_the_work_runs_on",
+            kept_running,
+        ),
+        Test::new(
+            "with_animations_on_keep_running_closes_the_window_as_well",
+            faded,
+        ),
+        Test::new(
+            "cancel_operations_cancels_the_work_and_closes",
+            cancelled_on_close,
+        ),
+        Test::new(
+            "work_for_a_view_or_another_window_open_closes_unasked",
+            unasked,
+        ),
+        Test::new("work_that_ends_while_asked_makes_the_question_moot", moot),
+        Test::new(
+            "quitting_with_work_that_writes_asks_over_the_last_window",
+            quit_asks,
+        ),
+        Test::new(
+            "the_question_counts_the_work_in_the_app_s_language",
+            question_german,
+        ),
+        Test::new("the_question_is_drawn", question_drawn),
     ];
     Harness::new(tests)
         .run()
         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
-}
-
-/// The fakes, started once, before the application: GTK looks for the
-/// session manager as the application starts up.
-fn fakes() -> Arc<Mutex<Asked>> {
-    static ASKED: OnceLock<Arc<Mutex<Asked>>> = OnceLock::new();
-    ASKED
-        .get_or_init(|| {
-            let asked = Arc::new(Mutex::new(Asked::default()));
-            let (ready, started) = mpsc::channel();
-            let served = asked.clone();
-            std::thread::spawn(move || serve(&served, &ready));
-            started
-                .recv_timeout(Timeout::Answer.duration())
-                .unwrap_or_else(|error| {
-                    panic!("the fakes did not start: {}", atomos_journal::said(&error))
-                });
-            asked
-        })
-        .clone()
-}
-
-/// Serves the fakes on a connection and a main context of this thread's
-/// own, and says when both names are taken.
-fn serve(asked: &Arc<Mutex<Asked>>, ready: &mpsc::Sender<()>) {
-    let context = glib::MainContext::new();
-    let main_loop = glib::MainLoop::new(Some(&context), false);
-    context
-        .with_thread_default(|| {
-            let address =
-                gio::dbus_address_get_for_bus_sync(gio::BusType::Session, gio::Cancellable::NONE)
-                    .unwrap_or_else(|error| {
-                        panic!("no session bus: {}", atomos_journal::said(&error))
-                    });
-            let connection = gio::DBusConnection::for_address_sync(
-                &address,
-                gio::DBusConnectionFlags::AUTHENTICATION_CLIENT
-                    | gio::DBusConnectionFlags::MESSAGE_BUS_CONNECTION,
-                None,
-                gio::Cancellable::NONE,
-            )
-            .unwrap_or_else(|error| panic!("no connection: {}", atomos_journal::said(&error)));
-            served(
-                &connection,
-                asked,
-                SESSION_MANAGER,
-                "/org/gnome/SessionManager",
-            );
-            served(
-                &connection,
-                asked,
-                NOTIFICATIONS,
-                "/org/freedesktop/Notifications",
-            );
-            for name in ["org.gnome.SessionManager", "org.freedesktop.Notifications"] {
-                connection
-                    .call_sync(
-                        Some("org.freedesktop.DBus"),
-                        "/org/freedesktop/DBus",
-                        "org.freedesktop.DBus",
-                        "RequestName",
-                        Some(&(name, 4_u32).to_variant()),
-                        None,
-                        gio::DBusCallFlags::NONE,
-                        -1,
-                        gio::Cancellable::NONE,
-                    )
-                    .unwrap_or_else(|error| {
-                        panic!("{name} not taken: {}", atomos_journal::said(&error))
-                    });
-            }
-            let _ = ready.send(());
-            main_loop.run();
-        })
-        .unwrap_or_else(|error| panic!("the fakes' context: {}", atomos_journal::said(&error)));
-}
-
-/// Serves the one interface of `node` at `path`, writing what it is asked
-/// into `asked`.
-fn served(connection: &gio::DBusConnection, asked: &Arc<Mutex<Asked>>, node: &str, path: &str) {
-    let info = gio::DBusNodeInfo::for_xml(node)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
-    let interface = info
-        .interfaces()
-        .first()
-        .cloned()
-        .unwrap_or_else(|| panic!("no interface in {path}'s node"));
-    let asked = asked.clone();
-    connection
-        .register_object(path, &interface)
-        .method_call(move |_, _, _, _, method, parameters, invocation| {
-            let mut asked = asked
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            match method {
-                "Inhibit" => {
-                    let (_, _, reason, flags) = parameters
-                        .get::<(String, u32, String, u32)>()
-                        .unwrap_or_default();
-                    asked.inhibited.push((reason, flags));
-                    invocation.return_value(Some(&(COOKIE,).to_variant()));
-                }
-                "Uninhibit" => {
-                    let (cookie,) = parameters.get::<(u32,)>().unwrap_or_default();
-                    asked.uninhibited.push(cookie);
-                    invocation.return_value(None);
-                }
-                "Notify" => {
-                    let summary = parameters
-                        .child_value(3)
-                        .get::<String>()
-                        .unwrap_or_default();
-                    let body = parameters
-                        .child_value(4)
-                        .get::<String>()
-                        .unwrap_or_default();
-                    asked.notified.push((summary, body));
-                    invocation.return_value(Some(&(1_u32,).to_variant()));
-                }
-                _ => {
-                    invocation
-                        .return_dbus_error("org.freedesktop.DBus.Error.UnknownMethod", method);
-                }
-            }
-        })
-        .build()
-        .unwrap_or_else(|error| panic!("{path} not served: {}", atomos_journal::said(&error)));
 }
 
 thread_local! {
@@ -303,9 +165,10 @@ thread_local! {
         program::application(&PROGRAM, gio::ApplicationFlags::NON_UNIQUE);
 }
 
-/// The test app, registered after the fakes started.
+/// The test app, registered after the fakes started: GTK looks for the
+/// session manager as the application starts up.
 fn test_app() -> adw::Application {
-    let _ = fakes();
+    let _ = Services::get().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     let application = APPLICATION.with(Clone::clone);
     application
         .register(gio::Cancellable::NONE)
@@ -316,20 +179,6 @@ fn test_app() -> adw::Application {
 /// The test app's operations.
 fn operations() -> Operations {
     Operations::of(&test_app()).unwrap_or_else(|| panic!("the kit's app has no operations"))
-}
-
-/// Runs the main context until `done`, an answer's timeout at most.
-#[track_caller]
-fn awaited(what: &str, done: impl Fn() -> bool) {
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    let context = glib::MainContext::default();
-    // A tick, so that an iteration that waits for nothing else returns.
-    let tick = glib::timeout_add_local(DELAY / 20, || glib::ControlFlow::Continue);
-    while !done() {
-        assert!(Instant::now() < deadline, "{what} did not happen in time");
-        context.iteration(true);
-    }
-    tick.remove();
 }
 
 /// Runs the main context for `long`, through a timeout of its own.
@@ -416,7 +265,7 @@ fn sidebar_window(indicator: &Indicator, width: i32) -> adw::ApplicationWindow {
 
 fn shown_and_left() {
     let operations = operations();
-    let operation = operations.start("Extracting “photos.zip”");
+    let operation = operations.start("Extracting “photos.zip”", Scope::View);
     assert_eq!(operation.title(), "Extracting “photos.zip”");
     assert_eq!(operations.count(), 1);
     assert!(!operations.active(), "shown before a second");
@@ -440,7 +289,7 @@ fn shown_and_left() {
 
 fn never_shown() {
     let operations = operations();
-    let operation = operations.start("Opening “small.zip”");
+    let operation = operations.start("Opening “small.zip”", Scope::View);
     operation.fail("“small.zip” could not be read");
     assert_eq!(operation.state(), State::Failed);
     assert_eq!(operation.icon_name(), "dialog-warning-symbolic");
@@ -451,7 +300,7 @@ fn never_shown() {
 
 fn progress_said() {
     let operations = operations();
-    let operation = operations.start("Saving");
+    let operation = operations.start("Saving", Scope::View);
     assert!(!operation.determinate());
     assert_eq!(State::Running.icon_name(), "");
     operation.progress(0.5);
@@ -479,8 +328,8 @@ fn progress_said() {
 
 fn aggregate() {
     let operations = operations();
-    let known = operations.start("Known");
-    let unknown = operations.start("Unknown");
+    let known = operations.start("Known", Scope::View);
+    let unknown = operations.start("Unknown", Scope::View);
     awaited("both shown", || operations.model().n_items() == 2);
     assert!(!operations.determinate());
     assert!(operations.fraction().abs() < f64::EPSILON);
@@ -499,8 +348,8 @@ fn aggregate() {
 
 fn cancelling() {
     let operations = operations();
-    let one = operations.start("One");
-    let other = operations.start("Other");
+    let one = operations.start("One", Scope::View);
+    let other = operations.start("Other", Scope::View);
     one.cancel();
     assert!(one.cancellable().is_cancelled());
     assert!(!other.cancellable().is_cancelled());
@@ -516,122 +365,112 @@ fn cancelling() {
     waited(DELAY * 2);
 }
 
-fn held_and_inhibited() {
-    let asked = fakes();
-    let operations = operations();
-    {
-        let mut asked = asked
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        asked.inhibited.clear();
-        asked.uninhibited.clear();
+/// The inhibition the session holds for the test app's work that writes.
+fn writing_inhibition() -> Inhibition {
+    Inhibition {
+        application: PROGRAM.identifier.to_owned(),
+        why: "Operations are running".to_owned(),
+        flags: Reason::Writing.flags().bits(),
     }
-    let inhibitions = || {
-        asked
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .inhibited
-            .len()
-    };
+}
+
+fn held_and_inhibited() {
+    let services =
+        Services::get().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let operations = operations();
+    services.forget();
     // Work under a second is held for, but never asks the session to wait.
     assert!(!operations.holds());
-    let short = operations.start("Short");
+    let short = operations.start("Short", Scope::Write);
     assert!(operations.holds());
     short.finish();
     assert!(!operations.holds());
     waited(DELAY * 2);
-    assert_eq!(inhibitions(), 0, "logout inhibited for work under a second");
-    // Work that is shown inhibits logout once, however much of it there is.
-    let first = operations.start("First");
-    let second = operations.start("Second");
-    assert!(operations.holds());
-    assert_eq!(inhibitions(), 0, "logout inhibited before work is shown");
-    awaited("both shown", || operations.model().n_items() == 2);
-    awaited("logout inhibited", || inhibitions() == 1);
-    let uninhibitions = || {
-        asked
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .uninhibited
-            .clone()
-    };
-    first.finish();
-    assert!(operations.holds(), "let go with work still running");
-    // The session is asked over D-Bus: a while for a wrong answer to come.
-    waited(DELAY / 5);
-    assert_eq!(uninhibitions(), [], "logout let go with work still running");
-    second.finish();
-    assert!(!operations.holds());
-    awaited("the cookie given back", || !uninhibitions().is_empty());
-    assert_eq!(uninhibitions(), [COOKIE]);
-    let asked = asked
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
     assert_eq!(
-        asked.inhibited,
-        [(
-            "Operations are running".to_owned(),
-            gtk::ApplicationInhibitFlags::LOGOUT.bits()
-        )]
+        services.inhibited(),
+        [],
+        "inhibited for work under a second"
     );
-    drop(asked);
+    // Work for a view, shown, holds nothing off: it only reads.
+    let reading = operations.start("Reading", Scope::View);
+    awaited("the reading shown", || operations.active());
+    waited(DELAY / 5);
+    assert!(!operations.inhibits());
+    assert_eq!(
+        services.inhibited(),
+        [],
+        "inhibited for work that only reads"
+    );
+    // Work that writes, once shown, holds the session's end and sleep off,
+    // once however much of it there is.
+    let first = operations.start("First", Scope::Write);
+    let second = operations.start("Second", Scope::Write);
+    assert!(!operations.inhibits(), "inhibited before work is shown");
+    awaited("both shown", || operations.model().n_items() == 3);
+    assert!(operations.inhibits());
+    assert_eq!(services.held(), [writing_inhibition()]);
+    assert_eq!(services.inhibited(), [writing_inhibition()]);
+    let cookie = services.cookie();
+    first.finish();
+    reading.finish();
+    assert!(
+        operations.inhibits(),
+        "let go with work that writes running"
+    );
+    // The session is told over D-Bus: a while for a wrong release to come.
+    waited(DELAY / 5);
+    assert_eq!(services.held(), [writing_inhibition()]);
+    assert_eq!(services.uninhibited(), []);
+    second.fail("The disk is full");
+    assert!(!operations.inhibits());
+    assert!(!operations.holds());
+    awaited("the session lets it go", || services.held().is_empty());
+    assert_eq!(services.uninhibited(), [cookie]);
     emptied(&operations);
 }
 
-/// The notifications the fake server was sent since `from`.
-fn notifications(asked: &Arc<Mutex<Asked>>, from: usize) -> Vec<(String, String)> {
-    asked
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .notified[from..]
-        .to_vec()
-}
-
 fn notified() {
-    let asked = fakes();
+    let services =
+        Services::get().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     let operations = operations();
-    let from = asked
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .notified
-        .len();
+    services.forget();
     // One operation ended with no window: its title and result are told.
     operations
-        .start("Extracting “photos.zip”")
+        .start("Extracting “photos.zip”", Scope::Write)
         .fail("The disk is full");
-    awaited("told of one", || notifications(&asked, from).len() == 1);
+    awaited("told of one", || services.notified().len() == 1);
     assert_eq!(
-        notifications(&asked, from),
+        services.notified(),
         [(
             "Extracting “photos.zip”".to_owned(),
             "The disk is full".to_owned()
         )]
     );
     // Two ended: how many is told, once, as the last ends.
-    let one = operations.start("One");
-    let two = operations.start("Two");
+    let one = operations.start("One", Scope::Write);
+    let two = operations.start("Two", Scope::Write);
     one.finish();
     two.fail("");
-    awaited("told of two", || notifications(&asked, from).len() == 2);
+    awaited("told of two", || services.notified().len() == 2);
     assert_eq!(
-        notifications(&asked, from)[1],
+        services.notified()[1],
         (
             "Operations Test".to_owned(),
             "2 operations have ended".to_owned()
         )
     );
     // Cancelled work is not told: the person cancelled it, or the app quit.
-    let cancelled = operations.start("Cancelled");
+    let cancelled = operations.start("Cancelled", Scope::Write);
     cancelled.cancel();
     cancelled.cancelled();
     waited(DELAY);
-    assert_eq!(notifications(&asked, from).len(), 2);
+    assert_eq!(services.notified().len(), 2);
     // Work that ends while a window is shown is seen, and told of by the
     // app's own toast, not a notification.
     let window = window_with(&Indicator::default(), 600);
-    operations.start("Seen").finish();
+    operations.start("Seen", Scope::Write).finish();
     waited(DELAY);
-    assert_eq!(notifications(&asked, from).len(), 2);
+    assert_eq!(services.notified().len(), 2);
     window.destroy();
     emptied(&operations);
 }
@@ -640,7 +479,7 @@ fn quit_with_work() {
     let application = test_app();
     let operations = operations();
     let window = window_with(&Indicator::default(), 600);
-    let operation = operations.start("Running on");
+    let operation = operations.start("Running on", Scope::View);
     program::quit(&application);
     assert!(!window.is_visible());
     assert!(operation.cancellable().is_cancelled());
@@ -661,21 +500,16 @@ fn orphaned() {
     let weak = application.downgrade();
     drop(application);
     assert!(weak.upgrade().is_none(), "the application lives on");
-    let asked = fakes();
-    let inhibitions = || {
-        asked
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .inhibited
-            .len()
-    };
-    let before = inhibitions();
-    let operation = operations.start("Alone");
+    let services =
+        Services::get().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    services.forget();
+    let operation = operations.start("Alone", Scope::Write);
     assert!(!operations.holds());
     // Shown, it asks no session to wait: there is no app to ask through.
     awaited("the operation shown", || operations.active());
     waited(DELAY / 5);
-    assert_eq!(inhibitions(), before, "logout inhibited with no app");
+    assert!(!operations.inhibits());
+    assert_eq!(services.inhibited(), [], "inhibited with no app");
     operation.finish();
     assert_eq!(operations.count(), 0);
     emptied(&operations);
@@ -689,7 +523,7 @@ fn header_indicator() {
     assert_eq!(indicator.operations(), Some(operations.clone()));
     assert_eq!(indicator.placement(), Placement::Header);
     assert!(!indicator.is_visible());
-    let operation = operations.start("Saving “notes.txt”");
+    let operation = operations.start("Saving “notes.txt”", Scope::View);
     operation.progress(0.25);
     awaited("the indicator shown", || indicator.is_visible());
     let button = all::<gtk::MenuButton>(&indicator)
@@ -768,7 +602,7 @@ fn sidebar_indicator() {
     // has done nothing yet: its pie is drawn empty.
     let started: Vec<Operation> = (1..=4)
         .map(|number| {
-            let operation = operations.start(&format!("Operation {number}"));
+            let operation = operations.start(&format!("Operation {number}"), Scope::View);
             operation.progress(if number == 1 { 0.0 } else { 0.5 });
             operation
         })
@@ -815,9 +649,9 @@ fn row_cancelled() {
     let operations = operations();
     let indicator = Indicator::new(Placement::Header);
     let window = window_with(&indicator, 600);
-    let operation = operations.start("Printing");
+    let operation = operations.start("Printing", Scope::View);
     operation.progress(0.5);
-    let unknown = operations.start("Counting");
+    let unknown = operations.start("Counting", Scope::View);
     awaited("both shown", || operations.model().n_items() == 2);
     let popover = all::<gtk::Popover>(&indicator)
         .pop()
@@ -871,7 +705,7 @@ fn german() {
     let operations = operations();
     let indicator = Indicator::new(Placement::Header);
     let window = window_with(&indicator, 600);
-    let operation = operations.start("Arbeit");
+    let operation = operations.start("Arbeit", Scope::View);
     operation.progress(0.5);
     awaited("the indicator shown", || indicator.is_visible());
     operation.cancelled();
@@ -914,7 +748,7 @@ fn late_application() {
     assert_eq!(indicator.operations(), None, "no app yet");
     window.set_application(Some(&test_app()));
     assert_eq!(indicator.operations().as_ref(), Some(&operations));
-    let operation = operations.start("Late");
+    let operation = operations.start("Late", Scope::View);
     operation.progress(0.5);
     awaited("the indicator shown", || indicator.get_visible());
     header.remove(&indicator);
@@ -952,7 +786,10 @@ fn pictures() {
         .iter()
         .enumerate()
         .map(|(index, fraction)| {
-            let operation = operations.start(&format!("Extracting “archive-{index}.tar.xz”"));
+            let operation = operations.start(
+                &format!("Extracting “archive-{index}.tar.xz”"),
+                Scope::Write,
+            );
             operation.progress(*fraction);
             operation.say(&format!("{} MB of 40 MB", fraction * 40.0));
             operation
@@ -998,4 +835,601 @@ fn pictures() {
     }
     emptied(&operations);
     wide.destroy();
+}
+
+fn by_bytes() {
+    let operations = operations();
+    // A gigabyte a quarter done beside a kilobyte all done: the gigabyte is
+    // what the person waits for.
+    let large = operations.start("Large", Scope::Write);
+    let small = operations.start("Small", Scope::Write);
+    large.progress_in_bytes(1 << 28, 1 << 30);
+    small.progress_in_bytes(1 << 10, 1 << 10);
+    assert_eq!(large.size(), 1 << 30);
+    assert!((large.fraction() - 0.25).abs() < f64::EPSILON);
+    awaited("both shown", || operations.model().n_items() == 2);
+    let expected = f64::from((1_u32 << 28) + (1 << 10)) / f64::from((1_u32 << 30) + (1 << 10));
+    assert!(
+        (operations.fraction() - expected).abs() < 1e-9,
+        "{}",
+        operations.fraction()
+    );
+    // Beyond the total is all done; a total of nothing says nothing.
+    small.progress_in_bytes(1 << 20, 1 << 10);
+    assert!((small.fraction() - 1.0).abs() < f64::EPSILON);
+    small.progress_in_bytes(5, 0);
+    assert_eq!(small.size(), 1 << 10);
+    // An operation of unknown size weighs the mean known size.
+    let unknown = operations.start("Unknown", Scope::View);
+    unknown.progress(1.0);
+    awaited("the third shown", || operations.model().n_items() == 3);
+    let mean = f64::from((1_u32 << 30) + (1 << 10)) / 2.0;
+    let expected = (f64::from((1_u32 << 28) + (1 << 10)) + mean)
+        / (f64::from((1_u32 << 30) + (1 << 10)) + mean);
+    assert!(
+        (operations.fraction() - expected).abs() < 1e-9,
+        "{}",
+        operations.fraction()
+    );
+    // Ended, it says no more.
+    large.finish();
+    large.progress_in_bytes(1, 2);
+    assert!((large.fraction() - 0.25).abs() < f64::EPSILON);
+    small.finish();
+    unknown.finish();
+    emptied(&operations);
+}
+
+/// What the dock was told, in order: each `Update`'s object, entry,
+/// progress and whether it shows.
+type Told = std::rc::Rc<std::cell::RefCell<Vec<(String, String, f64, bool)>>>;
+
+/// Listens as a dock does, on a connection of its own, to every app's
+/// `Update`.
+fn listening_dock() -> (gio::SignalSubscription, Told) {
+    let address = gio::dbus_address_get_for_bus_sync(gio::BusType::Session, gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let connection = gio::DBusConnection::for_address_sync(
+        &address,
+        gio::DBusConnectionFlags::AUTHENTICATION_CLIENT
+            | gio::DBusConnectionFlags::MESSAGE_BUS_CONNECTION,
+        None,
+        gio::Cancellable::NONE,
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let told: Told = Told::default();
+    let held = told.clone();
+    let subscription =
+        connection.subscribe_to_signal(
+            None,
+            Some(launcher::INTERFACE),
+            Some(launcher::SIGNAL),
+            None,
+            None,
+            gio::DBusSignalFlags::NONE,
+            move |signal| {
+                // A panic cannot cross GLib's callback: what is wrong is told,
+                // and the test fails on it.
+                let read = signal.parameters.get::<(String, glib::Variant)>().map(
+                    |(entry, properties)| {
+                        let properties = glib::VariantDict::new(Some(&properties));
+                        let progress = properties.lookup::<f64>(launcher::PROGRESS).ok().flatten();
+                        let shown = properties
+                            .lookup::<bool>(launcher::PROGRESS_VISIBLE)
+                            .ok()
+                            .flatten();
+                        (entry, progress, shown)
+                    },
+                );
+                let told = match read {
+                    Some((entry, Some(progress), Some(shown))) => {
+                        (signal.object_path.to_owned(), entry, progress, shown)
+                    }
+                    _ => (signal.parameters.to_string(), String::new(), -1.0, false),
+                };
+                held.borrow_mut().push(told);
+            },
+        );
+    // The bus has the match rule once a round trip on the connection has
+    // been answered.
+    connection
+        .call_sync(
+            Some("org.freedesktop.DBus"),
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus",
+            "GetId",
+            None,
+            None,
+            gio::DBusCallFlags::NONE,
+            -1,
+            gio::Cancellable::NONE,
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    (subscription, told)
+}
+
+fn dock() {
+    static OFF_THE_BUS: Program = Program {
+        identifier: "de.ts13.atomos.KitTest.Operations.OffTheBus",
+        ..PROGRAM
+    };
+    let application = test_app();
+    let operations = operations();
+    let (_subscription, told) = listening_dock();
+    let path = application
+        .dbus_object_path()
+        .unwrap_or_else(|| panic!("the app is on no bus"));
+    let entry = "application://de.ts13.atomos.KitTest.Operations.desktop".to_owned();
+    // An app that is not on the bus tells nobody.
+    let unregistered = program::application(&OFF_THE_BUS, gio::ApplicationFlags::NON_UNIQUE);
+    let theirs =
+        Operations::of(&unregistered).unwrap_or_else(|| panic!("the kit's app has no operations"));
+    let silent = theirs.start("Off the bus", Scope::Write);
+    silent.progress_in_bytes(1, 2);
+    awaited("shown off the bus", || theirs.active());
+    assert!((theirs.fraction() - 0.5).abs() < f64::EPSILON);
+    waited(DELAY / 5);
+    assert_eq!(told.borrow().len(), 0, "an app off the bus told the dock");
+    silent.finish();
+    emptied(&theirs);
+    // Work that does not know how far it is shows no progress: the dock is
+    // told nothing.
+    let unknown = operations.start("Unknown", Scope::View);
+    awaited("shown", || operations.active());
+    waited(DELAY / 5);
+    assert_eq!(
+        told.borrow().len(),
+        0,
+        "the dock told of indeterminate work"
+    );
+    unknown.finish();
+    emptied(&operations);
+    // Two writes of 100 and 300 bytes: what the dock is told is the bytes
+    // done of all the work shown, in whole percent -- the small one's 1 %
+    // alone while it is the only one shown, then 151 of 400 bytes.
+    let small = operations.start("Small", Scope::Write);
+    let large = operations.start("Large", Scope::Write);
+    small.progress_in_bytes(1, 100);
+    large.progress_in_bytes(150, 300);
+    let last = || told.borrow().last().cloned();
+    let shown = |progress: f64| Some((path.to_string(), entry.clone(), progress, true));
+    awaited("told of both", || last() == shown(0.38));
+    assert_eq!(
+        told.borrow()[0],
+        (path.to_string(), entry.clone(), 0.01, true)
+    );
+    let count = told.borrow().len();
+    // The same percent is not told again.
+    small.progress_in_bytes(2, 100);
+    waited(DELAY / 5);
+    assert_eq!(told.borrow().len(), count, "{:?}", told.borrow());
+    large.progress_in_bytes(300, 300);
+    awaited("told again", || last() == shown(0.76));
+    // The first to end leaves the other's progress; the last to end takes
+    // the progress away.
+    small.finish();
+    awaited("told on the first end", || last() == shown(1.0));
+    large.finish();
+    awaited("the progress taken away", || {
+        last() == Some((path.to_string(), entry.clone(), 0.0, false))
+    });
+    assert!(
+        told.borrow()
+            .iter()
+            .all(|(object, said, _, _)| object == path.as_str() && *said == entry),
+        "{:?}",
+        told.borrow()
+    );
+    emptied(&operations);
+}
+
+/// The question the test app asks of a closing window, once asked.
+fn question(operations: &Operations) -> adw::AlertDialog {
+    awaited("the question asked", || operations.asking().is_some());
+    operations.asking().unwrap_or_else(|| panic!("no question"))
+}
+
+/// Answers `question` as a person does: by its button labelled `label`.
+fn answered(question: &adw::AlertDialog, label: &str) {
+    all::<gtk::Button>(question)
+        .into_iter()
+        .find(|button| button.label().as_deref() == Some(label))
+        .unwrap_or_else(|| panic!("no button {label:?}"))
+        .emit_clicked();
+}
+
+/// What `question` says: its heading, its body, and the titles of the
+/// work it lists.
+fn said(question: &adw::AlertDialog) -> (String, String, Vec<String>) {
+    let titles = question.extra_child().map_or_default(|list| {
+        all::<gtk::Label>(&list)
+            .iter()
+            .filter(|label| label.is_visible() && label.has_css_class("heading"))
+            .map(|label| label.label().to_string())
+            .collect()
+    });
+    (
+        question.heading().map_or_default(String::from),
+        question.body().to_string(),
+        titles,
+    )
+}
+
+fn asked_on_close() {
+    let operations = operations();
+    let window = window_with(&Indicator::default(), 600);
+    let writing = operations.start("Extracting “photos.zip”", Scope::Write);
+    writing.progress_in_bytes(1, 4);
+    window.close();
+    let asked = question(&operations);
+    assert!(window.is_visible(), "closed before the answer");
+    assert_eq!(
+        said(&asked),
+        (
+            "Operation Still Running".to_owned(),
+            "It can keep running after the window closes, and a notification tells when it has ended."
+                .to_owned(),
+            vec!["Extracting “photos.zip”".to_owned()],
+        )
+    );
+    let labels: Vec<String> = [closing::BACK, closing::CANCEL, closing::KEEP]
+        .iter()
+        .map(|response| asked.response_label(response).to_string())
+        .collect();
+    assert_eq!(labels, ["_Back", "_Cancel Operation", "_Keep Running"]);
+    assert_eq!(asked.default_response().as_deref(), Some(closing::KEEP));
+    assert_eq!(asked.close_response(), closing::BACK);
+    assert_eq!(
+        asked.response_appearance(closing::CANCEL),
+        adw::ResponseAppearance::Destructive
+    );
+    assert_eq!(
+        asked.response_appearance(closing::KEEP),
+        adw::ResponseAppearance::Suggested
+    );
+    // The pie of the listed work is its progress.
+    let pie = all::<gtk::Widget>(&asked)
+        .into_iter()
+        .find(|widget| widget.accessible_role() == gtk::AccessibleRole::ProgressBar)
+        .unwrap_or_else(|| panic!("no progress listed"));
+    assert!(pie.is_visible());
+    // A second close request while it is asked closes the question, as
+    // libadwaita closes the dialog over a window: Back.
+    window.close();
+    awaited("the question gone", || operations.asking().is_none());
+    waited(DELAY / 5);
+    assert!(window.is_visible());
+    // Asked again, Back leaves the window open and the work running.
+    window.close();
+    let again = question(&operations);
+    assert_ne!(again, asked, "the question gone is asked anew");
+    answered(&again, "_Back");
+    awaited("the question gone", || operations.asking().is_none());
+    waited(DELAY / 5);
+    assert!(window.is_visible());
+    assert!(writing.running());
+    assert!(!writing.cancellable().is_cancelled());
+    writing.finish();
+    window.close();
+    awaited("closed unasked once the work ended", || {
+        !window.is_visible()
+    });
+    assert!(operations.asking().is_none());
+    emptied(&operations);
+}
+
+/// With animations on, as on a desktop, the question fades out: Keep
+/// Running closes the window all the same, the work running on.
+fn faded() {
+    let settings = gtk::Settings::default().unwrap_or_else(|| panic!("no settings"));
+    settings.set_gtk_enable_animations(true);
+    let operations = operations();
+    let window = window_with(&Indicator::default(), 600);
+    let writing = operations.start("Saving notes", Scope::Write);
+    window.close();
+    let asked = question(&operations);
+    assert!(adw::is_animations_enabled(&asked));
+    answered(&asked, "_Keep Running");
+    awaited("closed as the question faded out", || !window.is_visible());
+    settings.set_gtk_enable_animations(false);
+    assert!(operations.asking().is_none());
+    assert!(writing.running());
+    writing.finish();
+    emptied(&operations);
+}
+
+fn kept_running() {
+    let services =
+        Services::get().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    services.forget();
+    let operations = operations();
+    let window = window_with(&Indicator::default(), 600);
+    let writing = operations.start("Saving “notes.txt”", Scope::Write);
+    let previewing = operations.start("Previewing", Scope::View);
+    awaited("shown", || operations.active());
+    awaited("the session holds the inhibitor", || {
+        services.held() == [writing_inhibition()]
+    });
+    window.close();
+    answered(&question(&operations), "_Keep Running");
+    awaited("the window closed", || !window.is_visible());
+    // The work that writes runs on, the application held and the session's
+    // end and sleep still held off, with no window; the work for the view
+    // is cancelled with its window.
+    assert!(writing.running());
+    assert!(!writing.cancellable().is_cancelled());
+    assert!(
+        previewing.cancellable().is_cancelled(),
+        "work for a view ran on with no window"
+    );
+    assert!(operations.holds());
+    assert!(operations.inhibits());
+    assert_eq!(services.held(), [writing_inhibition()]);
+    // A view's work that ends all the same is nobody's news: only the
+    // write's end is told.
+    previewing.finish();
+    writing.finish();
+    assert!(!operations.holds());
+    awaited("the session lets it go", || services.held().is_empty());
+    awaited("its end told", || services.notified().len() == 1);
+    assert_eq!(
+        services.notified(),
+        [("Saving “notes.txt”".to_owned(), "Finished".to_owned())]
+    );
+    emptied(&operations);
+}
+
+fn cancelled_on_close() {
+    let operations = operations();
+    let window = window_with(&Indicator::default(), 600);
+    let first = operations.start("First", Scope::Write);
+    let second = operations.start("Second", Scope::Write);
+    let reading = operations.start("Reading", Scope::View);
+    window.close();
+    let asked = question(&operations);
+    assert_eq!(said(&asked).0, "Operations Still Running");
+    assert_eq!(asked.response_label(closing::CANCEL), "_Cancel Operations");
+    answered(&asked, "_Cancel Operations");
+    awaited("the window closed", || !window.is_visible());
+    for operation in [&first, &second, &reading] {
+        assert!(
+            operation.cancellable().is_cancelled(),
+            "{}",
+            operation.title()
+        );
+    }
+    // The application ends as the last has stopped.
+    assert!(operations.holds());
+    for operation in [&first, &second, &reading] {
+        operation.cancelled();
+    }
+    assert!(!operations.holds());
+    emptied(&operations);
+}
+
+fn unasked() {
+    let application = test_app();
+    let operations = operations();
+    // Work for a view: the window closes at once, and the work, which
+    // nobody is left to see, is cancelled.
+    let reading = operations.start("Reading", Scope::View);
+    let window = window_with(&Indicator::default(), 600);
+    window.close();
+    assert!(!window.is_visible(), "asked about work for a view");
+    assert!(operations.asking().is_none());
+    assert!(
+        reading.cancellable().is_cancelled(),
+        "work for a view ran on with no window"
+    );
+    reading.cancelled();
+    // A window hidden, not closed -- as an app that hides its window on
+    // close does -- leaves the work for a view as unseen as a closed one.
+    let hiding = window_with(&Indicator::default(), 600);
+    let listing = operations.start("Listing", Scope::View);
+    hiding.set_visible(false);
+    assert!(
+        listing.cancellable().is_cancelled(),
+        "work for a view ran on behind a hidden window"
+    );
+    listing.cancelled();
+    hiding.destroy();
+    // Another window open: the work stays in sight there, the view's work
+    // included.
+    let writing = operations.start("Writing", Scope::Write);
+    let looking = operations.start("Looking", Scope::View);
+    let one = window_with(&Indicator::default(), 600);
+    let other = window_with(&Indicator::default(), 600);
+    one.close();
+    assert!(!one.is_visible(), "asked with another window open");
+    assert!(operations.asking().is_none());
+    assert!(!looking.cancellable().is_cancelled(), "cancelled in sight");
+    // A window of the app's that is not shown is no window the work is in
+    // sight in: the last one shown still asks.
+    let unshown = gtk::Window::new();
+    application.add_window(&unshown);
+    other.close();
+    answered(&question(&operations), "_Back");
+    awaited("the question gone", || operations.asking().is_none());
+    assert!(other.is_visible());
+    assert!(!looking.cancellable().is_cancelled(), "cancelled by Back");
+    writing.finish();
+    other.close();
+    awaited("closed", || !other.is_visible());
+    assert!(looking.cancellable().is_cancelled());
+    looking.cancelled();
+    unshown.destroy();
+    emptied(&operations);
+}
+
+fn moot() {
+    let operations = operations();
+    let window = window_with(&Indicator::default(), 600);
+    let first = operations.start("First", Scope::Write);
+    let second = operations.start("Second", Scope::Write);
+    window.close();
+    let asked = question(&operations);
+    assert_eq!(said(&asked).2, ["First", "Second"]);
+    // One ends: the question names the one left.
+    first.finish();
+    assert_eq!(
+        said(&asked),
+        (
+            "Operation Still Running".to_owned(),
+            "It can keep running after the window closes, and a notification tells when it has ended."
+                .to_owned(),
+            vec!["Second".to_owned()],
+        )
+    );
+    assert_eq!(asked.response_label(closing::CANCEL), "_Cancel Operation");
+    // The last ends: nothing is left to ask about, and the window closes as
+    // the person asked.
+    second.fail("The disk is full");
+    awaited("the window closed", || !window.is_visible());
+    assert!(operations.asking().is_none());
+    // Work that writes started as the question went moot, before its
+    // window closed, is asked about anew rather than closed over.
+    let window = window_with(&Indicator::default(), 600);
+    let last = operations.start("Last", Scope::Write);
+    window.close();
+    let asked = question(&operations);
+    last.finish();
+    let started = operations.start("Started", Scope::Write);
+    awaited("the moot question gone", || {
+        operations.asking().as_ref() != Some(&asked)
+    });
+    let again = question(&operations);
+    assert_eq!(said(&again).2, ["Started"]);
+    assert!(window.is_visible(), "closed over work that writes");
+    answered(&again, "_Back");
+    awaited("the question gone", || operations.asking().is_none());
+    started.finish();
+    window.close();
+    awaited("the window closed", || !window.is_visible());
+    emptied(&operations);
+}
+
+fn quit_asks() {
+    let application = test_app();
+    let operations = operations();
+    let one = window_with(&Indicator::default(), 600);
+    let other = window_with(&Indicator::default(), 600);
+    let writing = operations.start("Writing", Scope::Write);
+    let reading = operations.start("Reading", Scope::View);
+    program::quit(&application);
+    // The first closes; the last asks about the work that writes alone,
+    // and nothing is cancelled yet.
+    let first = question(&operations);
+    assert_eq!(said(&first).2, ["Writing"]);
+    let last = [&one, &other]
+        .into_iter()
+        .find(|window| window.is_visible())
+        .unwrap_or_else(|| panic!("no window left"))
+        .clone();
+    assert!(!(one.is_visible() && other.is_visible()), "both open");
+    assert!(!writing.cancellable().is_cancelled());
+    // Quitting again while it is asked closes the question, and the last
+    // window's close request asks it anew: one question over the window.
+    program::quit(&application);
+    awaited("asked anew", || {
+        operations.asking().is_some_and(|asked| asked != first)
+    });
+    awaited("one question shown", || last.dialogs().n_items() == 1);
+    assert!(last.is_visible());
+    assert!(!writing.cancellable().is_cancelled());
+    let asked = question(&operations);
+    answered(&asked, "_Keep Running");
+    awaited("every window closed", || {
+        !one.is_visible() && !other.is_visible()
+    });
+    // Kept running: the work runs on with no window.
+    assert!(!writing.cancellable().is_cancelled());
+    assert!(writing.running());
+    writing.finish();
+    reading.finish();
+    assert!(!operations.holds());
+    emptied(&operations);
+}
+
+fn question_german() {
+    let german = translations::compiled(
+        &fixture("operations").join("de.po"),
+        PROGRAM.domain,
+        Path::new(env!("CARGO_TARGET_TMPDIR")),
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    translation::bind(PROGRAM.domain, german.path())
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let operations = operations();
+    let window = window_with(&Indicator::default(), 600);
+    let first = operations.start("Entpacken", Scope::Write);
+    let second = operations.start("Speichern", Scope::Write);
+    window.close();
+    let asked = question(&operations);
+    let several = (
+        said(&asked),
+        asked.response_label(closing::CANCEL).to_string(),
+    );
+    first.finish();
+    let one = (
+        said(&asked),
+        [closing::BACK, closing::CANCEL, closing::KEEP]
+            .map(|response| asked.response_label(response).to_string()),
+    );
+    second.finish();
+    awaited("the window closed", || !window.is_visible());
+    emptied(&operations);
+    translation::bind(PROGRAM.domain, Path::new(program::LOCALE_DIRECTORY))
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    assert_eq!(several.0.0, "Aufgaben noch aktiv");
+    assert_eq!(
+        several.0.1,
+        "Sie laufen weiter, wenn das Fenster geschlossen wird, und eine Benachrichtigung meldet ihr Ende."
+    );
+    assert_eq!(several.1, "Aufgaben _abbrechen");
+    assert_eq!(one.0.0, "Aufgabe noch aktiv");
+    assert_eq!(
+        one.1,
+        [
+            "Fenster _offen lassen",
+            "Aufgabe _abbrechen",
+            "_Weiterlaufen lassen"
+        ]
+    );
+}
+
+fn question_drawn() {
+    let operations = operations();
+    let writing = operations.start("Extracting “photos.zip”", Scope::Write);
+    writing.progress_in_bytes(3, 4);
+    writing.say("30 MB of 40 MB");
+    let other = operations.start("Saving “notes.txt”", Scope::Write);
+    other.progress_in_bytes(1, 4);
+    other.say("1 MB of 4 MB");
+    // In a window of a usual height libadwaita stacks the answers; at the
+    // smallest size it has no height for that, and shortens them side by
+    // side.
+    for (width, height, picture) in [(600, 600, "window.png"), (360, 294, "narrowest.png")] {
+        let window = window_with(&Indicator::default(), width);
+        window.set_default_size(width, height);
+        window.close();
+        let asked = question(&operations);
+        picture::presented(&window)
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        assert_eq!(layout::fits(&window, width, height), Vec::<String>::new());
+        if width == 600 {
+            accessibility::compare(
+                &accessibility::tree(&asked),
+                &golden("closing-question", "tree.txt"),
+            )
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            assert_eq!(accessibility::unnamed(&asked), Vec::<String>::new());
+        }
+        drawn(&window, "closing-question", picture);
+        answered(&asked, "_Back");
+        awaited("the question gone", || operations.asking().is_none());
+        window.destroy();
+    }
+    writing.finish();
+    other.finish();
+    emptied(&operations);
 }

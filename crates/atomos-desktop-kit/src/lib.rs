@@ -29,7 +29,11 @@
 //!   schema is missing;
 //! - [`operations`]: the work an app runs that can outlast a second, and
 //!   the one indicator every window shows it in, with its progress and a
-//!   Cancel each;
+//!   Cancel each, the dock's progress under the app's icon, and the
+//!   question a window's closing asks while work that writes runs;
+//! - [`inhibit`]: the session's end, the machine's sleep and the screen's
+//!   blanking held off while work writes, a medium plays or a document is
+//!   unsaved, through the session;
 //! - [`sidebar`]: a window's sidebar, in libadwaita 1.9's `AdwSidebar`
 //!   shape, drawn of libadwaita 1.7's widgets;
 //! - [`location`]: an app of locations' path bar, which becomes its search,
@@ -53,6 +57,7 @@
 pub mod about;
 pub mod accessible;
 pub mod help;
+pub mod inhibit;
 pub mod journal;
 pub mod layout;
 pub mod location;

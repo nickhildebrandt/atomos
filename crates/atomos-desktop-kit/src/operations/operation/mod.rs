@@ -40,15 +40,35 @@ impl State {
     }
 }
 
+/// What an operation's work is to the window that started it: whether it
+/// ends with the window (the desktop's rulebook, R23.5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, glib::Enum)]
+#[enum_type(name = "AtomosKitOperationScope")]
+pub enum Scope {
+    /// A look for the window's view -- reading, testing, opening something
+    /// to show it -- which the app stops as the window closes: nobody is
+    /// left to see it.
+    #[default]
+    View,
+    /// A change written -- extracting, adding, deleting, renaming, saving
+    /// -- which runs on after its window closed, the application held until
+    /// it ends; while it runs the session's end and the machine's sleep are
+    /// held off, and closing the app's last window asks first.
+    Write,
+}
+
 glib::wrapper! {
     /// One piece of work an app runs.
     pub struct Operation(ObjectSubclass<imp::Operation>);
 }
 
 impl Operation {
-    /// An operation that runs, named `title`.
-    pub(super) fn new(title: &str) -> Self {
-        glib::Object::builder().property("title", title).build()
+    /// An operation that runs, named `title`, of `scope`.
+    pub(super) fn new(title: &str, scope: Scope) -> Self {
+        glib::Object::builder()
+            .property("title", title)
+            .property("scope", scope)
+            .build()
     }
 
     /// Says how far it is, from 0 to 1; a value outside is taken as the
@@ -69,6 +89,22 @@ impl Operation {
         if imp.fraction.replace(fraction).to_bits() != fraction.to_bits() {
             self.notify_fraction();
         }
+    }
+
+    /// Says how far it is in bytes: `done` of `total`, the total being what
+    /// it weighs in the progress of all the app's work together, the dock's
+    /// and the indicator's (the owner, 2026-12-20, Q-629: "weighted by
+    /// bytes"). A total of zero says nothing; `done` beyond it is all done.
+    /// Nothing once it has ended.
+    pub fn progress_in_bytes(&self, done: u64, total: u64) {
+        if total == 0 || !self.running() {
+            return;
+        }
+        let imp = self.imp();
+        if imp.size.replace(total) != total {
+            self.notify_size();
+        }
+        self.progress(fraction(done.min(total), total));
     }
 
     /// Says what it does now, in a short line: `12 MB of 40 MB`. Nothing
@@ -116,6 +152,12 @@ impl Operation {
         self.notify_state();
     }
 
+    /// Whether its work writes.
+    #[must_use]
+    pub fn writes(&self) -> bool {
+        self.scope() == Scope::Write
+    }
+
     /// Writes its status line, whether it runs or not.
     pub(super) fn said(&self, status: &str) {
         let imp = self.imp();
@@ -124,4 +166,13 @@ impl Operation {
             self.notify_status();
         }
     }
+}
+
+/// `part` of `whole` as a fraction, `whole` not zero.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a fraction for a progress bar: precision beyond 2^53 bytes is not shown"
+)]
+pub(super) fn fraction(part: u64, whole: u64) -> f64 {
+    part as f64 / whole as f64
 }

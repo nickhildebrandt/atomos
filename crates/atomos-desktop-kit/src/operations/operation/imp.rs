@@ -7,7 +7,7 @@ use std::cell::{Cell, OnceCell, RefCell};
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 
-use super::State;
+use super::{Scope, State};
 
 /// The operation's subclass: what it does, how far it is, how it ended.
 #[derive(Debug, Default, glib::Properties)]
@@ -16,6 +16,14 @@ pub struct Operation {
     /// What the work is, for the person: `Extracting “photos.zip”`.
     #[property(get, set, construct_only)]
     pub(super) title: OnceCell<String>,
+    /// What it is to the window it serves: a look for its view, or a
+    /// change written.
+    #[property(get, set, construct_only, builder(Scope::View))]
+    pub(super) scope: Cell<Scope>,
+    /// How many bytes it does in all, where it says: what it weighs in
+    /// the progress of all the work together. Zero where it has not said.
+    #[property(get)]
+    pub(super) size: Cell<u64>,
     /// The line under it: how far it is while it runs, its result once it
     /// has ended.
     #[property(get)]

@@ -2,7 +2,7 @@
 
 //! The application's subclass.
 
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
 
 use adw::subclass::prelude::*;
 
@@ -17,6 +17,9 @@ pub struct Application {
     pub(super) program: OnceCell<&'static Program>,
     /// The work its windows show.
     pub(super) operations: OnceCell<Operations>,
+    /// The session bus connection and the object path GIO exported it at,
+    /// once registered there: where the dock is told its progress from.
+    pub(super) exported: RefCell<Option<(gio::DBusConnection, String)>>,
 }
 
 #[glib::object_subclass]
@@ -28,7 +31,18 @@ impl ObjectSubclass for Application {
 
 impl ObjectImpl for Application {}
 
-impl ApplicationImpl for Application {}
+impl ApplicationImpl for Application {
+    fn dbus_register(
+        &self,
+        connection: &gio::DBusConnection,
+        object_path: &str,
+    ) -> Result<(), glib::Error> {
+        self.parent_dbus_register(connection, object_path)?;
+        self.exported
+            .replace(Some((connection.clone(), object_path.to_owned())));
+        Ok(())
+    }
+}
 
 impl GtkApplicationImpl for Application {}
 

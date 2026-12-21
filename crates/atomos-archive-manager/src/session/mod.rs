@@ -28,7 +28,7 @@ use atomos_archive_manager_model::listing::Listing;
 use atomos_archive_manager_model::naming;
 use atomos_archive_manager_model::path::{EntryPath, Refusal};
 use atomos_archive_manager_model::reading::{self, Archive};
-use atomos_desktop_kit::operations::{Operation, Operations};
+use atomos_desktop_kit::operations::{Operation, Operations, Scope};
 use gio::prelude::*;
 
 use crate::clock::Local;
@@ -52,19 +52,6 @@ pub enum Failure {
     /// shows nothing of it.
     #[error("the window closed while the operation ran")]
     Closed,
-}
-
-/// What an operation's work is to its window: whether it ends with it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Scope {
-    /// A look at the archive for the window -- reading it, testing it,
-    /// opening a member, finding what an extraction would replace -- which
-    /// the window's closing stops: nobody is left to see it.
-    View,
-    /// A change written -- extracting, adding, deleting, renaming, saving
-    /// -- which runs on after the window closed, the application held until
-    /// it ends, as GNOME Files's operations do (the rulebook, R23.5).
-    Write,
 }
 
 glib::wrapper! {
@@ -164,7 +151,7 @@ impl Session {
         // process does (the porting specification, F24).
         let operation = gio::Application::default()
             .and_then(|application| Operations::of(&application))
-            .map(|operations| operations.start(message));
+            .map(|operations| operations.start(message, scope));
         if let Some(operation) = &operation {
             // The operation's Cancel stops the work. The handler stays
             // with the operation once the work has ended: its Cancel is
@@ -177,8 +164,8 @@ impl Session {
         let watched = control.clone();
         let shown = operation.clone();
         let progress = glib::timeout_add_local(PROGRESS, move || {
-            if let (Some(operation), Some(fraction)) = (&shown, watched.fraction()) {
-                operation.progress(fraction);
+            if let (Some(operation), Some((done, total))) = (&shown, watched.progress()) {
+                operation.progress_in_bytes(done, total);
             }
             glib::ControlFlow::Continue
         });
@@ -214,7 +201,8 @@ impl Session {
     }
 
     /// Ends the session as its window closes: the views' work is stopped,
-    /// changes being written run on ([`Scope`]), and nothing starts after.
+    /// changes being written run on (the kit's [`Scope`]), and nothing
+    /// starts after.
     pub fn close(&self) {
         let imp = self.imp();
         imp.closed.set(true);
@@ -531,7 +519,9 @@ const UNPROBED: &str = "the file system's work panicked";
 
 #[cfg(test)]
 mod tests {
-    use super::{Scope, Session, UNPROBED, probe, probe_io};
+    use atomos_desktop_kit::operations::Scope;
+
+    use super::{Session, UNPROBED, probe, probe_io};
 
     #[test]
     fn a_panic_of_work_on_the_file_system_is_an_error() {

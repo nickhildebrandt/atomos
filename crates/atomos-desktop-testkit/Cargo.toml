@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, an app's translations compiled for a test, and an app held to the rulebook's interaction patterns"
+description = "The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, an app's translations compiled for a test, fakes of the session's services -- the session manager's inhibitions, notifications -- read back, and an app held to the rulebook's interaction patterns"
 
 # The harness on its own display: GTK on one thread, the harness's.
 [[test]]

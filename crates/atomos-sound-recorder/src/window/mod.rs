@@ -44,6 +44,7 @@ mod imp;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::inhibit::{Inhibitor, Reason};
 use atomos_desktop_kit::{journal, window_state};
 use atomos_gettext::Message;
 use atomos_journal::Priority;
@@ -398,6 +399,11 @@ impl Window {
                 }
             }
         ));
+        self.player().connect_playing_notify(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |player| window.played(player.playing())
+        ));
         self.player().connect_failed(glib::clone!(
             #[weak(rename_to = window)]
             self,
@@ -471,34 +477,47 @@ impl Window {
     }
 
     /// Follows the recorder to `status`: the page and the header bar, the
-    /// actions' enabled states, and suspend held off while it records
-    /// (action states and a call, the rulebook R4.5).
+    /// actions' enabled states, and the session's end and the machine's
+    /// sleep held off while it records (action states and a call, the
+    /// rulebook R4.5 and R23.15).
     fn recorder_moved(&self, status: Status) {
         let recorder = self.recorder();
         self.enabled();
         let imp = self.imp();
         let active = recorder.state().is_active();
-        if active && imp.inhibition.get().is_none() {
-            let cookie = self.application().map_or(0, |application| {
-                application.inhibit(
-                    Some(self),
-                    gtk::ApplicationInhibitFlags::SUSPEND,
-                    Some(&translated(messages::RECORDING_RUNS)),
-                )
-            });
-            // Asked once a recording: a refusal, 0, holds nothing, and is
-            // not released either.
-            imp.inhibition.set(Some(cookie));
-        }
-        if !active && let Some(cookie) = imp.inhibition.take().and_then(std::num::NonZeroU32::new) {
-            self.application()
-                .iter()
-                .for_each(|application| application.uninhibit(cookie.get()));
+        if !active {
+            imp.inhibition.replace(None);
+        } else if imp.inhibition.borrow().is_none()
+            && let Some(application) = self.application()
+        {
+            imp.inhibition.replace(Some(Inhibitor::hold(
+                &application,
+                Some(self),
+                Reason::Writing,
+                &translated(messages::RECORDING_RUNS),
+            )));
         }
         self.set_header_shown(!active);
         self.show_page();
         if status == Status::Idle && imp.closing.get() {
             self.close();
+        }
+    }
+
+    /// Holds the screen's blanking and the machine's sleep off while a
+    /// recording plays, and lets them go as it stops or pauses (R23.15).
+    fn played(&self, playing: bool) {
+        let imp = self.imp();
+        if !playing {
+            imp.playback.replace(None);
+        } else if let Some(application) = self.application() {
+            // The player tells a change only: it plays from not playing.
+            imp.playback.replace(Some(Inhibitor::hold(
+                &application,
+                Some(self),
+                Reason::Playing,
+                &translated(messages::PLAYBACK_RUNS),
+            )));
         }
     }
 

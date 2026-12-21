@@ -5,7 +5,12 @@
 //! and delete with its undo.
 
 use adw::prelude::*;
+use atomos_desktop_kit::inhibit::Reason;
+use atomos_desktop_kit::operations::Operations;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::session::{self, Services};
+use atomos_sound_recorder::application;
+use atomos_sound_recorder::messages::{self, translated};
 use atomos_sound_recorder::row::Row;
 use atomos_sound_recorder::waveform::Waveform;
 use atomos_sound_recorder::window::Window;
@@ -19,6 +24,10 @@ use super::{
 pub(crate) fn rows_tests() -> Vec<Test> {
     vec![
         Test::new("a_row_plays_pauses_and_seeks", played),
+        Test::new(
+            "playing_holds_the_screen_and_sleep_off_and_the_window_closes_unasked",
+            played_inhibited,
+        ),
         Test::new("a_played_recording_ends_and_stops", played_to_the_end),
         Test::new("the_waveform_seeks_by_keyboard_and_drag", waveform_moved),
         Test::new("a_name_that_cannot_be_a_file_s_is_refused", refused),
@@ -120,6 +129,56 @@ fn played() {
     assert!(!row.playing());
     act(&other, "recording.pause", None);
     window.destroy();
+}
+
+/// While a recording plays, the session holds the screen's blanking and the
+/// machine's sleep off for the Sound Recorder; a pause lets go. Closing the
+/// window while it plays asks nothing -- an app that only plays just closes
+/// -- and lets go too.
+fn played_inhibited() {
+    let (_root, window, row) = opened("Lecture");
+    let services =
+        Services::get().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    services.forget();
+    let held = session::Inhibition {
+        application: application::PROGRAM.identifier.to_owned(),
+        why: translated(messages::PLAYBACK_RUNS),
+        flags: Reason::Playing.flags().bits(),
+    };
+    act(&row, "recording.play", None);
+    until("it plays", || row.playing());
+    until("the session holds the playback's inhibition", || {
+        services.held() == [held.clone()]
+    });
+    act(&row, "recording.pause", None);
+    until("it pauses", || !row.playing());
+    until("the session lets it go", || services.held().is_empty());
+    // A window that has left its application holds nothing as it plays:
+    // the inhibitor is the application's, and GTK asks the session for it
+    // at once, so a hold would be seen as the playing is.
+    let application = window.application();
+    window.set_application(None::<&gtk::Application>);
+    let inhibited = services.inhibited().len();
+    act(&row, "recording.play", None);
+    until("it plays without its application", || row.playing());
+    assert_eq!(services.inhibited().len(), inhibited, "held off the app");
+    act(&row, "recording.pause", None);
+    until("it pauses", || !row.playing());
+    window.set_application(application.as_ref());
+    act(&row, "recording.play", None);
+    until("the session holds it again", || {
+        services.held() == [held.clone()]
+    });
+    window.close();
+    assert!(
+        !window.is_visible(),
+        "asked before closing a playing window"
+    );
+    let application = super::registered();
+    assert!(Operations::of(&application).is_some_and(|operations| operations.asking().is_none()));
+    until("the session lets it go with the window", || {
+        services.held().is_empty()
+    });
 }
 
 /// A recording played to its end stops, and is at its start again.

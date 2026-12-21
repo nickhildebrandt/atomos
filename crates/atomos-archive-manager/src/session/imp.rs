@@ -75,7 +75,7 @@ pub struct Session {
     pub(super) closed: Cell<bool>,
     /// The controls of the operations running, the latest last, each with
     /// its scope: two may overlap, a member opened while other work runs.
-    pub(super) controls: RefCell<Vec<(Arc<Control>, super::Scope)>>,
+    pub(super) controls: RefCell<Vec<(Arc<Control>, atomos_desktop_kit::operations::Scope)>>,
 }
 
 impl Default for Session {

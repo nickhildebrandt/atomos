@@ -279,9 +279,14 @@ it is decided. Issues are `https://gitlab.gnome.org/World/vocalis/-/issues/N`;
    `EXISTS` is ignored, so a recordings directory that is a dangling link
    fails every recording (#164). The directory is made before each
    recording, and a failure is said.
-5. **F** Nothing holds off suspend while recording (#109); the port asks
-   the session to inhibit suspend while a recording runs, and only then
-   (#163 reports the opposite fault).
+5. **F** Nothing holds off suspend while recording (#109); the port holds
+   the kit's `Writing` inhibitor while a recording runs, paused or not,
+   and only then (#163 reports the opposite fault): the session's end and
+   sleep, through the session (R23.15, decision 0209) -- a logout
+   would lose the recording as a suspend would cut it. While a recording
+   plays the window holds `Playing` (the screen's blanking and sleep, the
+   owner's rule for media, Q-629), which upstream did not; closing the
+   window while it plays asks nothing.
 6. **F** A recording in progress when the window closes is cut as in 1;
    the window waits for its end of stream, bounded, before it closes.
 7. **F** The waveform's peaks are pushed as strings (`toFixed(2)`,

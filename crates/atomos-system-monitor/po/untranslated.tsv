@@ -21,6 +21,11 @@
 	Cancelled	new in the atomos Desktop's kit (the rulebook, R23): shared by every app
 	%d operation has ended	new in the atomos Desktop's kit (the rulebook, R23): shared by every app
 	Operations are running	new in the atomos Desktop's kit (the rulebook, R23): shared by every app
+	Operation Still Running	new in the atomos Desktop's kit: the heading of the question closing the last window asks while work that writes runs (the rulebook, R23.5)
+	It can keep running after the window closes, and a notification tells when it has ended.	new in the atomos Desktop's kit: what the question says of the work that writes (the rulebook, R23.5)
+	_Keep Running	new in the atomos Desktop's kit: the question's answer that lets the work run on (the rulebook, R23.5)
+	_Cancel Operation	new in the atomos Desktop's kit: the question's answer that cancels the work (the rulebook, R23.5)
+	_Back	new in the atomos Desktop's kit: the question's answer that leaves the window open (the rulebook, R23.5)
 	Location	new in the atomos Desktop's kit (the rulebook, R23): shared by every app
 	View Options	new in the atomos Desktop's kit (the rulebook, R23): shared by every app
 	Print version information and exit	new in the port: upstream has no --version

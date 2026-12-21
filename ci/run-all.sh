@@ -501,6 +501,10 @@ BREAKERS=(
     "check_modules_resolve_nothing|breaker_resolution_renamed|-|crates/atomos-modules/src/lib.rs:1 resolves something itself"
     "check_modules_leave_the_record|breaker_record_moved|-|crates/atomos-modules/src is not there"
     "check_modules_leave_the_record|breaker_record_taken|-|crates/atomos-modules/src/lib.rs:2 takes the record its step is checked against"
+    "check_kit_inhibitor|breaker_kit_inhibitor_moved|-|crates/atomos-desktop-kit/src/inhibit.rs is not there"
+    "check_kit_inhibitor|breaker_kit_inhibitor_app_call|-|crates/atomos-alpha/src/lib.rs holds the session off by itself"
+    "check_kit_inhibitor|breaker_kit_inhibitor_asked_by_name|-|crates/atomos-alpha/src/window/mod.rs holds the session off by itself"
+    "check_kit_inhibitor|breaker_kit_inhibitor_in_the_kit|-|crates/atomos-desktop-kit/src/operations.rs holds the session off by itself"
     "check_breaker_list|breaker_list_unbroken_check|-|check_without_breakers has no breakers"
     "check_skips_allowed|breaker_skips_allow_a_tool|-|allows a check whose tool is missing"
     "check_skips_allowed|breaker_skips_printed_by_a_test|-|crates/atomos-alpha/tests/a.rs:2 prints a skip of its own"
@@ -1648,6 +1652,77 @@ breaker_shipped_languages_said_stale() {
     printf 'The porting specification of `atomos-alpha`.\n\n`po/LINGUAS` names no language: none is complete.\n' \
         >"$1/docs/desktop/ports/alpha.md"
     check_shipped_languages
+}
+
+check_kit_inhibitor() {
+    ask_breakers check_kit_inhibitor || return
+    # The rulebook's R23.15 (decision 0209): what a person's work holds off,
+    # an app on the desktop's kit holds by the kit's one inhibitor, through
+    # GTK's session path, and lets go of by its drop. An app's own call of
+    # GTK's inhibit, or an `Inhibit` asked by name of the session manager,
+    # a portal or logind, would be a second path that nothing lets go of on
+    # every path. Read: the kit's sources but its inhibitor's, and those of
+    # every crate whose dependencies name the kit -- not a service of the
+    # system's, whose inhibitors are its own, nor the test kit, whose fakes
+    # answer `Inhibit`.
+    local kit=crates/atomos-desktop-kit inhibitor=crates/atomos-desktop-kit/src/inhibit.rs
+    [ -f "$REPO_ROOT/$inhibitor" ] || { missing "$inhibitor" "the kit inhibitor's check"; return; }
+    local manifest crate source hit read=0 crates=()
+    while IFS= read -r manifest; do
+        crate="$(rel "$(dirname "$manifest")")"
+        [ "$crate" = crates/atomos-desktop-testkit ] && continue
+        if [ "$crate" = "$kit" ] || awk '/^\[/ { section = $0 }
+             section == "[dependencies]" && /^atomos-desktop-kit[[:space:]]*=/ { found = 1 }
+             END { exit !found }' "$manifest"; then
+            crates+=("$crate")
+        fi
+    done < <(crate_manifests)
+    for crate in "${crates[@]}"; do
+        while IFS= read -r source; do
+            source="$(rel "$source")"
+            [ "$source" = "$inhibitor" ] && continue
+            read=$((read + 1))
+            hit="$(grep -nE '(\.|::)(un)?inhibit\(|"Inhibit"' "$REPO_ROOT/$source" | head -n 1)"
+            [ -z "$hit" ] && continue
+            fail "$source holds the session off by itself (the desktop's rulebook, R23.15): $hit"
+            action "hold the kit's atomos_desktop_kit::inhibit::Inhibitor for as long as the reason lasts"
+        done < <(tracked_files "$crate/src/*.rs")
+    done
+    note "$read source(s) of ${#crates[@]} crate(s) on the desktop's kit, holding the session off by the kit's inhibitor alone (R23.15)"
+}
+
+# The kit inhibitor check's breakers: a tree of the kit, with its inhibitor,
+# and an app on it.
+kit_inhibitor_tree() {
+    mkdir -p "$1/crates/atomos-desktop-kit/src" "$1/crates/atomos-alpha/src/window"
+    printf '[package]\nname = "atomos-desktop-kit"\n' >"$1/crates/atomos-desktop-kit/Cargo.toml"
+    printf '//! The inhibitor.\npub fn hold(a: &gtk::Application) -> u32 { a.inhibit(None::<&gtk::Window>, gtk::ApplicationInhibitFlags::IDLE, None) }\n' \
+        >"$1/crates/atomos-desktop-kit/src/inhibit.rs"
+    printf '[package]\nname = "atomos-alpha"\n\n[dependencies]\natomos-desktop-kit = { workspace = true }\n' \
+        >"$1/crates/atomos-alpha/Cargo.toml"
+    printf '//! An app.\n' >"$1/crates/atomos-alpha/src/lib.rs"
+}
+breaker_kit_inhibitor_moved() {
+    kit_inhibitor_tree "$1"
+    rm -- "$1/crates/atomos-desktop-kit/src/inhibit.rs"
+    check_kit_inhibitor
+}
+breaker_kit_inhibitor_app_call() {
+    kit_inhibitor_tree "$1"
+    printf '//! An app.\npub fn f(a: &gtk::Application) { let _ = a.inhibit(None::<&gtk::Window>, gtk::ApplicationInhibitFlags::IDLE, None); }\n' \
+        >"$1/crates/atomos-alpha/src/lib.rs"
+    check_kit_inhibitor
+}
+breaker_kit_inhibitor_asked_by_name() {
+    kit_inhibitor_tree "$1"
+    printf '//! A window.\npub const METHOD: &str = "Inhibit";\n' >"$1/crates/atomos-alpha/src/window/mod.rs"
+    check_kit_inhibitor
+}
+breaker_kit_inhibitor_in_the_kit() {
+    kit_inhibitor_tree "$1"
+    printf '//! Operations.\npub fn f(a: &gtk::Application, c: u32) { a.uninhibit(c); }\n' \
+        >"$1/crates/atomos-desktop-kit/src/operations.rs"
+    check_kit_inhibitor
 }
 
 check_no_async() {
@@ -6214,6 +6289,7 @@ stage_contract() {
     check_no_async
     check_desktop_conformance
     check_shipped_languages
+    check_kit_inhibitor
     check_allow_comments
     check_dependency_direction
     check_cryptography_dependents

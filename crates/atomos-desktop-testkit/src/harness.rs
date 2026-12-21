@@ -208,7 +208,11 @@ impl Harness {
         }
         // A list of the tests needs no display.
         if child || arguments.list {
-            return Ok(libtest_mimic::run(&arguments, trials(&self.tests)).exit_code());
+            let conclusion = libtest_mimic::run(&arguments, trials(&self.tests));
+            // The session's fakes, where a test started them, end with the
+            // tests.
+            crate::session::ended();
+            return Ok(conclusion.exit_code());
         }
         let display = Display::start()?;
         // The display ends however the tests did -- passed, failed, late or

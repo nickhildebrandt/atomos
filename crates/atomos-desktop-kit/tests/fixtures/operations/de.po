@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # The German catalogue of the operations' tests: the indicator's name, a
-# row's Cancel, and what a finished and a cancelled operation say.
+# row's Cancel, what a finished and a cancelled operation say, and the
+# question a closing window asks while work that writes runs.
+# Its German keeps to letters within ASCII, as all text in the tree does.
 msgid ""
 msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -18,3 +20,24 @@ msgstr "Abgebrochen"
 
 msgid "Finished"
 msgstr "Fertig"
+
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] "Aufgabe noch aktiv"
+msgstr[1] "Aufgaben noch aktiv"
+
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] "Sie kann weiterlaufen, wenn das Fenster geschlossen wird, und eine Benachrichtigung meldet ihr Ende."
+msgstr[1] "Sie laufen weiter, wenn das Fenster geschlossen wird, und eine Benachrichtigung meldet ihr Ende."
+
+msgid "_Keep Running"
+msgstr "_Weiterlaufen lassen"
+
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] "Aufgabe _abbrechen"
+msgstr[1] "Aufgaben _abbrechen"
+
+msgid "_Back"
+msgstr "Fenster _offen lassen"

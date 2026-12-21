@@ -19,6 +19,7 @@ use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::{Harness, Test};
+use atomos_desktop_testkit::session::Services;
 use atomos_desktop_testkit::{accessibility, picture};
 use atomos_sound_recorder::application;
 use atomos_sound_recorder::places::Places;
@@ -106,6 +107,9 @@ pub(crate) fn registered() -> adw::Application {
     // GStreamer starts with the command line, which a test does not run.
     gstreamer::init().unwrap_or_else(|error| panic!("{}", said(&error)));
     provider::registered();
+    // the session manager's and the notification server's fakes, before GTK looks for the
+    // session manager as the application starts up.
+    let _ = Services::get().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     let application = APPLICATION.with(Clone::clone);
     application
         .register(gio::Cancellable::NONE)

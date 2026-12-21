@@ -7,8 +7,10 @@
 //! its environment written whole, its settings in memory, its fonts pinned --
 //! on the one thread GTK was started on. In it a widget's rendering is held
 //! to its reference [`picture`], its [`accessibility`] tree is read and
-//! asserted, and an app's [`translations`] are compiled for the language a
-//! test shows it in.
+//! asserted, an app's [`translations`] are compiled for the language a
+//! test shows it in, and what it asks of the [`session`]'s services --
+//! the session manager's inhibitions, notifications -- is answered
+//! by fakes and read back.
 //!
 //! An app is held to the rulebook's interaction patterns (§23) by checks
 //! that each say what breaks a rule, one sentence each, so that a test
@@ -37,6 +39,7 @@ pub mod manual;
 pub mod menu;
 pub mod operations;
 pub mod picture;
+pub mod session;
 pub mod sidebar;
 pub mod translations;
 pub mod warnings;

@@ -46,6 +46,14 @@ impl Application {
     pub(crate) fn operations(&self) -> Option<Operations> {
         self.imp().operations.get().cloned()
     }
+
+    /// The session bus connection and the object path it is exported at,
+    /// once it has registered there; none while it is on no bus. GIO
+    /// exports an application as it registers and takes it off only as the
+    /// process ends, after its last window and its last work.
+    pub(crate) fn exported(&self) -> Option<(gio::DBusConnection, String)> {
+        self.imp().exported.borrow().clone()
+    }
 }
 
 /// The kit's application `widget` is shown by: its window's, where the

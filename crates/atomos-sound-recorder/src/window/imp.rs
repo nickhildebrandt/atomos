@@ -8,6 +8,7 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::inhibit::Inhibitor;
 use atomos_desktop_kit::shortcuts::Shortcut;
 use atomos_sound_recorder_model::deletions::Deletions;
 use atomos_sound_recorder_model::recorder::Command;
@@ -99,9 +100,12 @@ pub struct Window {
     /// The deletions not yet carried out, each put back by time if undone,
     /// which every list of the window leaves unlisted.
     pub(super) deletions: Rc<RefCell<Deletions<Recording>>>,
-    /// The cookie of the suspend held off while a recording runs, asked
-    /// once a recording; 0 where the session refused.
-    pub(super) inhibition: Cell<Option<u32>>,
+    /// The session's end and the machine's sleep held off while a
+    /// recording runs (the kit's `inhibit`, R23.15).
+    pub(super) inhibition: RefCell<Option<Inhibitor>>,
+    /// The screen's blanking and the machine's sleep held off while a
+    /// recording plays.
+    pub(super) playback: RefCell<Option<Inhibitor>>,
     /// Whether the window closes once the recording is finished.
     pub(super) closing: Cell<bool>,
     /// The compact Record's own tooltip, as its template translated it:
