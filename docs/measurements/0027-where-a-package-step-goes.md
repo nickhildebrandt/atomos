@@ -162,7 +162,7 @@ Each is run as mapped root: `unshare --map-root-user --map-auto --mount --pid --
 # Usage (outside): unshare --map-root-user --map-auto --mount --pid --fork bash lab.sh <set-name> <packages...>
 set -u
 LAB=$LAB_DIRECTORY
-BLOB=/home/nick/tcc/atomos/target/tmp/acceptance-downloads/blobs/90/ecb15ebb389405c9fa3c6d01d1f22d7be80cbb79a2691150993046f3a23dc7
+BLOB=$CHECKOUT_DIRECTORY/target/tmp/acceptance-downloads/blobs/90/ecb15ebb389405c9fa3c6d01d1f22d7be80cbb79a2691150993046f3a23dc7
 name="$1"; shift
 R="$LAB/root-$name"
 rm -rf "$R"; mkdir -p "$R"

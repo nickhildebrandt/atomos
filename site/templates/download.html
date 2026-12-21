@@ -1,0 +1,92 @@
+{#- The download page: the release the site is built with, how to check it
+    before it is installed, and the key it is checked by. Every file name,
+    size and sum is the release's own, read from its files and held to its
+    signed list of sums; the fingerprints are computed from the keys at this
+    build and held to the ones docs/releases.md publishes. -#}
+{%- set package = release.package if release else "atomos_<debian-version>_amd64.deb" %}
+{%- set what = {
+  "package": "The Debian package for Debian 13 on amd64: the command line, the programs it puts into the images it builds, its manual pages and shell completions, and the atomos Manual.",
+  "materials": "Its bill of materials: every component it is built from, in CycloneDX 1.7.",
+  "provenance": "How it was built: an in-toto statement with SLSA's provenance, naming the commit, the lock list's hash and the toolchain.",
+  "install": "These checks and the installation, with the release's own file names.",
+  "checks": "What was checked before it was published: every stage of the run it comes from.",
+  "sums": "The SHA-256 of each file above it.",
+  "ed25519": "The list of sums, signed with the release key's Ed25519 half.",
+  "mldsa87": "The list of sums, signed with the release key's ML-DSA-87 half."
+} %}
+<div class="page">
+  <h1 class="page__title">Download atomos</h1>
+  <p class="page__lede" data-claim="releases">atomos is a command line for Debian&nbsp;13 on amd64, delivered as a Debian package with its bill of materials and how it was built. Check both of its signatures before you install it.</p>
+
+  <section aria-labelledby="release-title">
+    <h2 id="release-title">{% if release %}atomos {{ release.version }}{% else %}The release{% endif %}</h2>
+    {%- if release %}
+    <p class="hero__actions">
+      <a class="button button--primary" href="{{ release.href }}{{ release.package }}" download>Download the package</a>
+      <a class="button" href="{{ release.href }}INSTALL.txt">Read its installation steps</a>
+    </p>
+    {%- endif %}
+    <p data-claim="reproducible">A release is signed only where two independent builders made the same bytes. These are its files.</p>
+    <div class="table">
+      <table>
+        <caption class="visually-hidden">The files of {% if release %}release {{ release.version }}, what each is, its size and its SHA-256 sum{% else %}a release and what each is{% endif %}</caption>
+        <thead><tr><th scope="col">File</th><th scope="col">What it is</th>{% if release %}<th scope="col">Size</th><th scope="col">SHA-256</th>{% endif %}</tr></thead>
+        <tbody>
+          {%- for file in holds %}
+          <tr>
+            <td>{% if release %}<a href="{{ file.href }}">{{ file.name }}</a>{% else %}<code>{{ file.name }}</code>{% endif %}</td>
+            <td>{{ what[file.kind] }}</td>
+            {%- if release %}
+            <td>{{ file.size }}</td>
+            <td class="digest">{{ file.digest if file.digest else "" }}</td>
+            {%- endif %}
+          </tr>
+          {%- endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section aria-labelledby="check-title">
+    <h2 id="check-title">Check it, then install it</h2>
+    <p data-claim="post_quantum">A release carries two signatures of its list of sums: Ed25519, which every tool has checked for a decade, and ML-DSA-87 (FIPS&nbsp;204), which a quantum computer is not known to break. Take it only where both hold. You need OpenSSL&nbsp;3.5 or newer, which Debian&nbsp;13 has, in a directory with the release's files and both keys.</p>
+    <ol class="steps">
+      <li>
+        <p><strong>The keys are the release key's.</strong> Each command prints a fingerprint; they must be the two below, in this order.</p>
+        <pre class="shell" tabindex="0"><code>openssl pkey -pubin -in release-key-ed25519.pem -outform DER | sha256sum
+openssl pkey -pubin -in release-key-mldsa87.pem -outform DER | sha256sum</code></pre>
+      </li>
+      <li>
+        <p><strong>Both signatures hold.</strong> Each must say <code>Signature Verified Successfully</code>. If either does not, or either is missing, it is not a release: do not use it.</p>
+        <pre class="shell" tabindex="0"><code>openssl pkeyutl -verify -rawin -pubin -inkey release-key-ed25519.pem \
+    -in SHA256SUMS -sigfile SHA256SUMS.ed25519.sig
+openssl pkeyutl -verify -rawin -pubin -inkey release-key-mldsa87.pem \
+    -in SHA256SUMS -sigfile SHA256SUMS.mldsa87.sig</code></pre>
+      </li>
+      <li>
+        <p><strong>Every file is the one signed.</strong> Every line must end in <code>OK</code>.</p>
+        <pre class="shell" tabindex="0"><code>sha256sum -c SHA256SUMS</code></pre>
+      </li>
+      <li>
+        <p><strong>Install it with apt</strong>, which fetches what it depends on from Debian.</p>
+        <pre class="shell" tabindex="0"><code>sudo apt install ./{{ package }}</code></pre>
+      </li>
+    </ol>
+  </section>
+
+  <section aria-labelledby="key-title">
+    <h2 id="key-title">The release key</h2>
+    <p>Its private halves were made on the machine that signs releases and are sealed to its TPM; they open for the one service that signs a release's list of sums. The fingerprint of each public half is the SHA-256 of its DER form. The repository holds the same files, so you can compare them.</p>
+    <div class="table">
+      <table>
+        <caption class="visually-hidden">The two public halves of the release key and their fingerprints</caption>
+        <thead><tr><th scope="col">Half</th><th scope="col">Fingerprint</th><th scope="col">Public key</th></tr></thead>
+        <tbody>
+          {%- for half in halves %}
+          <tr><td>{{ half.name }}</td><td class="digest">{{ half.fingerprint }}</td><td><a href="{{ half.href }}" download>{{ half.file }}</a>, and <a href="{{ half.source }}">in the repository</a></td></tr>
+          {%- endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>

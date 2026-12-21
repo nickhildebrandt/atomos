@@ -1,0 +1,10 @@
+{#- A terminal of the start page, drawn once for each the site lists: its
+    transcript's lines, each its kind -- a command typed, a claim held,
+    failed or skipped, an error, a warning, a note, a box's line or the
+    rest -- and as many characters wide as `columns`, which the script
+    fits the type to. -#}
+<figure class="term" data-terminal data-columns="{{ terminal.columns }}">
+  <figcaption class="term__bar"><span class="term__lights" aria-hidden="true"></span><span class="term__title">{{ title }}</span><button class="term__replay" type="button" data-replay hidden>Play again</button></figcaption>
+  <pre class="term__screen" tabindex="0" aria-label="{{ title }}: {{ about }}"><code>{% for line in terminal.lines %}<span class="term__line term__line--{{ line.kind }}">{{ line.lead }}{% if line.mark %}<span class="term__mark">{{ line.mark }}</span> {% endif %}<span class="term__text">{{ line.rest }}</span>
+</span>{% endfor %}</code></pre>
+</figure>

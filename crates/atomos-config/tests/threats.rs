@@ -857,6 +857,10 @@ fn reached_by_nobody(host: &str) -> bool {
             // `https://gnome.org`: a link in the Markdown sample the Text
             // Editor's preferences draw in the page's colours, never opened.
             "gnome.org",
+            // The SVG and sitemap namespaces the website's generator writes,
+            // names that nothing fetches (CONTRIBUTING §8b).
+            "www.w3.org",
+            "www.sitemaps.org",
         ]
         .contains(&host)
         || Feed::ALL.iter().any(|feed| feed.host() == host)

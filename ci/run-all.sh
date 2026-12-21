@@ -1949,8 +1949,9 @@ check_dependency_direction() {
         # terminology, read as every YAML file of the project is (decision
         # 0126). The desktop's message catalogues, written as MO files and
         # merged into each app's desktop entry, as msgfmt would (decision
-        # 0105). Nothing depends on it.
-        "atomos-xtask: atomos-cli atomos-output atomos-journal atomos-engine atomos-modulekit atomos-modules atomos-oci atomos-cryptography atomos-config atomos-removal atomos-yaml atomos-gettext"
+        # 0105). The website's pages rendered by the template engine atomos
+        # renders with (decision 0030, §8b). Nothing depends on it.
+        "atomos-xtask: atomos-cli atomos-output atomos-journal atomos-engine atomos-modulekit atomos-modules atomos-oci atomos-cryptography atomos-config atomos-removal atomos-yaml atomos-gettext atomos-jinja"
         # Rendering, with no process and no filesystem: the pure half of §15.7.
         # It depends on nothing of this project but the engine it renders
         # with, and the modules that render something pull it in rather than
@@ -7682,6 +7683,16 @@ check_manual() {
     fi
     cargo_test_step --nothing-fails "the manual's examples" "no example was run or read" \
         cargo test -p atomos-cli --test manual
+    # The website (§8b), built with the manual `check` built above -- its
+    # first build, copied rather than built a third time -- and dated by the
+    # revision this run stated. The build checks its own output: every link
+    # and anchor followed as the manual's are, nothing loaded from another
+    # site, every asset loaded, each page's headings, title, description,
+    # canonical address, images' text and links' words. No --draft: a
+    # figure not measured yet fails it, as it would fail a publication.
+    cargo_step "the website, built and its output checked" cargo \
+        env CARGO_TARGET_DIR="$target" nice -n 19 cargo xtask site build --into "$target/site/check" \
+            --manual "$target/manual/check/first" --date "$ATOMOS_COMMIT_DATE"
 }
 
 # What atomos adds to mdBook's theme, seen in a browser (Q-503), in the

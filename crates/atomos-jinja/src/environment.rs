@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 use crate::defaults;
 use crate::error::Error;
-use crate::escaping::write_escaped;
+use crate::escaping::{AutoEscape, write_escaped};
 use crate::macros::ok;
 use crate::output::Output;
 use crate::template::{CompiledTemplate, Template};
@@ -45,6 +45,9 @@ pub struct Environment<'source> {
     /// How a printed value is written, where not as it displays.
     formatter: Option<Arc<FormatterFunc>>,
     fuel: u64,
+    /// How a template is escaped where no `autoescape` block says
+    /// otherwise.
+    auto_escape: AutoEscape,
 }
 
 impl Default for Environment<'_> {
@@ -65,8 +68,9 @@ impl fmt::Debug for Environment<'_> {
 
 impl<'source> Environment<'source> {
     /// An environment with Jinja2's filters, tests and globals, set up the
-    /// one way atomos renders: nothing is escaped outside an `autoescape`
-    /// block, as in Jinja2; a name nobody set is refused where it is used, as
+    /// way atomos renders: nothing is escaped outside an `autoescape` block,
+    /// as in Jinja2, unless [`set_html_escaped`](Self::set_html_escaped)
+    /// says every template is HTML; a name nobody set is refused where it is used, as
     /// Jinja2's `StrictUndefined` has it; the final line break is kept, as
     /// Jinja2's `keep_trailing_newline` -- a configuration file without one
     /// is a file some parsers read and others do not; and the work is
@@ -79,7 +83,23 @@ impl<'source> Environment<'source> {
             globals: defaults::get_globals(),
             formatter: None,
             fuel: DEFAULT_FUEL,
+            auto_escape: AutoEscape::None,
         }
+    }
+
+    /// Every template compiled against this environment is HTML: a value
+    /// printed with `{{ }}` is escaped wherever it is, as Jinja2's
+    /// `Environment(autoescape=True)` has it, text marked safe alone written
+    /// as it is. An `{% autoescape false %}` block still turns it off within
+    /// itself. A template of HTML is escaped by where it is rendered, never
+    /// by whether its author remembered a block.
+    pub fn set_html_escaped(&mut self) {
+        self.auto_escape = AutoEscape::Html;
+    }
+
+    /// How a template is escaped where no `autoescape` block says otherwise.
+    pub(crate) fn auto_escape(&self) -> AutoEscape {
+        self.auto_escape
     }
 
     /// Compiles `source` as the template `name`, which errors name as theirs.

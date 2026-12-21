@@ -461,7 +461,7 @@ fn rules(stylesheet: &str) -> Vec<(String, BTreeMap<String, String>)> {
 }
 
 /// The stylesheet without its comments.
-pub(super) fn uncommented(stylesheet: &str) -> String {
+pub(crate) fn uncommented(stylesheet: &str) -> String {
     let mut kept = String::new();
     let mut rest = stylesheet;
     while let Some(start) = rest.find("/*") {
@@ -476,7 +476,7 @@ pub(super) fn uncommented(stylesheet: &str) -> String {
 
 /// A colour as CSS writes it in mdBook's sheets and atomos's: `#rgb`,
 /// `#rrggbb`, `rgb(r, g, b)` or `hsl(h, s%, l%)`.
-fn colour(value: &str) -> Option<[u8; 3]> {
+pub(crate) fn colour(value: &str) -> Option<[u8; 3]> {
     let value = value.trim();
     if let Some(hex) = value.strip_prefix('#') {
         if !hex.is_ascii() {
@@ -551,7 +551,7 @@ fn luminance(colour: [u8; 3]) -> f64 {
 }
 
 /// WCAG's contrast ratio of two colours, the lighter's over the darker's.
-fn ratio(one: [u8; 3], two: [u8; 3]) -> f64 {
+pub(crate) fn ratio(one: [u8; 3], two: [u8; 3]) -> f64 {
     let (one, two) = (luminance(one), luminance(two));
     (one.max(two) + 0.05) / (one.min(two) + 0.05)
 }

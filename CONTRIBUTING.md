@@ -670,7 +670,7 @@ can test.
 | `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the files under a place, in a fixed order, the crates a manifest links and the versions the lock pins them at, and FNV-1a over their bytes |
 | `atomos-version` | The exact atomos a program is: the workspace's version and the commit it was built from, said one way by every program |
 | `atomos-revision` | The revision a build is made from, as the tooling states it from Git: the commit, whether the tree was not shown to be it, and the day it was committed, read and their form checked for the build script of atomos-version |
-| `atomos-xtask` | The workspace's own tasks, run as `cargo xtask`: the manual built and checked; the Debian packages the oracles ask pinned and laid out; never shipped |
+| `atomos-xtask` | The workspace's own tasks, run as `cargo xtask`: the manual built and checked; the website built with it; the Debian packages the oracles ask pinned and laid out; never shipped |
 | `atomos-cryptography` | The one place atomos's own code chooses cryptography (decision 0074): the policy as data, and the digests, randomness, secrets, seals, password and key derivation, MACs and TLS every other crate asks it for -- with the socket TLS is made over, which every socket given a timeout is read through (§5d rule 38) |
 | `atomos-brake` | The velocity brake (decision 0097): security-critical acts counted per actor and class over an hour and a day from the executor's chained ledger, alerted at half a limit and blocked at it, and released or planned by approvals administrators sign |
 | `atomos-replication` | The decisions of atomos's own replication of the volumes that do not replicate themselves (decision 0127): the fencing token, the node agent's Lease held on the boot clock with its self-fence, the takeover and the drain's handover, whom a copy is pulled from and how, the snapshots' thinning grid and the interval a recovery point asks; model-checked against every fault of three machines |
@@ -1008,7 +1008,9 @@ inherited from the workspace, each by the crate it is:
   environment (decision 0074), on `atomos-removal`, by which it takes
   an earlier list's tree away whole (§5d rule 41), and on
   `atomos-gettext`, by which it writes the desktop's message catalogues and
-  merges them into each app's desktop entry (decision 0105); nothing
+  merges them into each app's desktop entry (decision 0105), and on
+  `atomos-jinja`, the template engine the website's pages are rendered with
+  (decision 0030, §8b); nothing
   depends on it. It runs in the repository, never on a
   machine atomos builds, and nothing it links is shipped.
 - `atomos-cyclonedx` depends on nothing of this project, and nothing
@@ -2907,6 +2909,147 @@ the pages (`tests/qemu.rs`). The mechanism stage asks `mandoc` and `groff` about
 stage holds every crate excepted from the licence policy fenced in to
 `atomos-xtask`.
 
+## §8b The website
+
+The atomos website is built from `site/` together with the manual, by the
+manual build's `cargo xtask site build` (roadmap M14.47), which copies the
+manual `cargo xtask manual build` built (`--manual`, by default
+`target/manual/html`) rather than building it again. It is written in
+English alone (the owner, 2026-12-20).
+
+- **One output, ready to upload.** `ci/site.sh` builds the manual and then
+  the site into `target/site/` (`--into` names another directory). Its
+  `public/` is uploaded whole into a web server's root, or a directory of
+  it: the start page, the download page, the Impressum, the page of an
+  address that has none, the manual beneath `manual/` (but mdBook's own
+  page of an address that has none, which no server sends), the release
+  beneath `releases/<version>/`, `sitemap.xml`, `robots.txt`,
+  `manifest.webmanifest`, `favicon.ico`, `.well-known/security.txt`
+  (RFC 9116, its contact the repository's private advisories, expiring 364
+  days after the build's day), and a gzip copy beside every text file where
+  it is the smaller. Every link is relative to its page, but the page of an
+  address that has none, whose links are from the site's root on its
+  server. Beside `public/` are `README-DEPLOY.txt` -- what to upload, which
+  file of headers belongs to which server, which hosts fit, and what is
+  still to be done before the site is published -- and the headers for
+  nginx (`nginx.conf`); `public/.htaccess` (Apache) and `public/_headers`
+  (Netlify, Cloudflare Pages) are in place. All three are written from one
+  table in `src/site/serving.rs`: the Content Security
+  Policy, HSTS, `Referrer-Policy`, `Permissions-Policy`, `nosniff`, the
+  cross-origin policies, and `Cache-Control` -- a year and `immutable` for
+  `assets/`, whose every file is named by its digest, and asked again at
+  every visit for everything else, so that no page a browser shows names an
+  asset an upload took away. Publishing is the owner's; the build uploads
+  nothing.
+- **What a build is given.** `--url` is the address the site is published
+  at, `https://` and ending in `/`; without it the build is for a
+  placeholder, `https://atomos.invalid/`. `--date` is the day the build is
+  dated by, the revision's as `ci/revision.py` states it, which
+  `ci/site.sh` and the `docbuild` stage pass; without it no `security.txt`
+  is written. `--impressum` is a text file of the publisher's details, kept
+  outside the repository, as section 5 of the German
+  Digitale-Dienste-Gesetz asks; without it the page says it is not filled
+  in. `--release` makes a build to publish, and refuses the placeholder,
+  no day and no Impressum. `--draft` shows a figure not measured yet as its
+  gap; without it such a figure fails the build. The same sources and
+  settings give the same bytes.
+- **Where each part is.** `site/site.yaml` holds what is not prose: the
+  repository's addresses, the pages, the figures, the claims. `site/templates/` holds the
+  pages, each a template of atomos's own Jinja engine (decision 0030) set
+  into `layout.html`, rendered in an environment that escapes every value
+  for HTML wherever it is printed -- never by a block a template has to
+  remember to open. `site/assets/` holds the one style sheet, the one
+  script and the fonts, each written under a name that carries its digest,
+  the style sheet naming the fonts by theirs. `site/claims.lock`
+  holds the decisions pinned. The generator is the manual build's
+  `src/site/`, beside `src/manual/`. No framework and no tool beyond the
+  manual build is used.
+- **Every number is generated, never typed.** A number on a page is read
+  from a measurement or counted in the repository, or it is not on the
+  page. A count is made in the
+  repository at every build: the crates, their lines of Rust and `#[test]`
+  functions, the programs, the fuzz targets, the decisions, the
+  measurements, the modules, the example projects, the crates that forbid
+  `unsafe` and the manual's pages. A figure is read from a
+  measurement at the place `site.yaml` names, a table's cell or the text
+  between two strings, with the measurement's date. A measurement that no
+  longer holds a figure fails the build and names it; a figure measured
+  again in the same words is the new one at the next build. A figure not
+  measured yet names only who measures it (`pending`): a template shows it
+  as a marked gap, and only a draft is built with one.
+- **Every terminal and every picture is made at the build.** A terminal on
+  a page is a transcript of the manual's, cut by the build from the command
+  `site.yaml` names to a line it names or its block's end, the times the
+  manual leaves open shown as left open, and drawn by
+  `site/templates/terminal.html`; none is typed by hand. A picture is a
+  screenshot in `site/pictures/` or an app's golden window picture, read as
+  PNG and made at each width `site.yaml` offers it at, in linear light,
+  written as PNG and as lossless WebP (decision 0070), the WebP offered
+  first. The typefaces are subsets of Debian's packages, served from the
+  site, their licences and the subsetting in `site/fonts/`.
+- **Every claim names its rows and its decisions.** The site describes
+  atomos as 1.0 is planned, and marks nothing as in progress (the owner,
+  2026-12-20). Each element that says what atomos does carries
+  `data-claim`, and `site.yaml` names the roadmap rows that build that claim
+  and the decisions its words were written from. The build fails three
+  things: a claim no page makes, a page's claim that is not listed, and a
+  row or a decision that does not exist. It notes without failing a claim
+  whose rows are not done, were dropped or changed, or whose decisions
+  changed since `cargo xtask site pin` recorded them. When a decision
+  changes, the claims the build names are read again and mended, and only
+  then pinned. This mapping is a maintenance aid and never a gate: the
+  owner decides when the site is published.
+- **A release is offered as its sums describe it.** `--release
+  <directory>` puts a release on the download page, which describes the
+  release as it is and never as one to come: built without one, it names
+  the files every release holds. A release is held to its own
+  `SHA256SUMS`, which lists exactly its five files -- the package, the bill
+  of materials, the provenance, `INSTALL.txt` and `CHECKS.txt` -- of one
+  version, the bill of materials', a semantic version that names one
+  directory; it is copied beneath `releases/<version>/`. The
+  release key's fingerprints are computed from `docs/release-key-*.pem` and
+  held to the ones [docs/releases.md](docs/releases.md) publishes.
+- **Nothing comes from another site.** No font, script, style sheet,
+  image or analytics is loaded from elsewhere, nothing is fetched at the
+  build, and no cookie is set. A
+  Content Security Policy allows the site's own files alone
+  (`default-src 'none'`, no inline script or style). It is given as a
+  `<meta>` tag, and with `frame-ancestors` as the header the generated
+  `.htaccess` sends. A page of the site's own with an inline script, a
+  `style` attribute or element, an event handler or a `javascript:`
+  address fails the build; a block of data, such as the JSON-LD, is no
+  script. The manual's pages get a policy of their own, which allows
+  mdBook's inline scripts, style sheets, `style` attributes and handlers by
+  their SHA-256 alone, computed from the pages built.
+- **Accessible, light and found.** Every text colour of the style sheet
+  meets WCAG 2.2 AA against each ground it is set on, on screen and on
+  paper, and text is set in those colours alone; an
+  element HTML's content model does not allow where it is fails the build.
+  Every interaction works by keyboard, and with reduced motion asked for
+  nothing moves, a page's change included. What moves by itself stops once
+  it is out of view or the page is hidden, plays from its beginning when it
+  comes back, and moves nothing else on the page as it plays; without the
+  script every claim, terminal and visual stands whole. The start page, with everything
+  it loads, stays under 250 kB, and the pictures it loads only as a reader
+  scrolls to them under 600 kB besides, or the build fails. Each page has
+  its title, its description and, where it is indexed, its canonical
+  address, one `<h1>` that opens headings going down a level at a time, an
+  `alt` on every image, and links whose words say where they lead; Open
+  Graph and X cards with a card the build draws, and JSON-LD. The fonts the
+  first view draws with are preloaded, each `font-display: swap`.
+  `sitemap.xml` lists the manual's pages too, and `robots.txt` names it.
+
+**Enforcement:** the build refuses a page that breaks the policy, the
+content model, the contrast, the budget, its headings, title, description,
+canonical address, images' text or links' words, as it refuses a figure no
+longer measured or not measured yet. It then checks its own output whole:
+every link and anchor followed as the manual's are, a request to a third
+party refused, and every file of `assets/` loaded by something. The
+`docbuild` stage (stage 2) builds the site with the manual
+`cargo xtask manual check` built, dated, and with no `--draft`. The manual
+build's own tests hold each rule above, and that two builds of the same
+sources are one.
+
 ## §9 Commits and Git
 
 **Conventional Commits, machine-checked.** The reason is not taste: with agents
@@ -3032,6 +3175,7 @@ The pipeline runs at least:
 | Dependency direction | The rules from §5 |
 | Documentation check | §8, including dead links |
 | The manual | §8a: Vale in stage 1; `cargo xtask manual check`, Vale on the generated pages and the manual's examples in stage 2; its pages followed in stage 3 |
+| The website | §8b: `cargo xtask site build`, which checks its own output, in stage 2 |
 | Commit format | §9 |
 | Fuzzing | `afl.rs` on the server around the clock, `proptest` in stage 2, corpus committed |
 

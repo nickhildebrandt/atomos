@@ -8,11 +8,13 @@
 //! checked, its command reference rendered from the command line's own
 //! grammar; the atomos Desktop as a release lays it beside `atomos` (M12.1):
 //! its programs with their desktop entries, catalogues, icons and schemas;
-//! and the Debian programs the oracle tests ask, pinned and laid out
-//! (decision 0077). Nothing here is shipped, and nothing here runs another
-//! program (§3): the manual is built by mdBook as a library, the desktop's
-//! entries and catalogues by `atomos-gettext`, and the packages are
-//! fetched, checked and unpacked by atomos's own engine.
+//! the website, built from `site/` with the manual (roadmap M14.47); and
+//! the Debian programs the oracle tests ask, pinned and laid out (decision
+//! 0077). Nothing here is shipped, and nothing here runs another program
+//! (§3): the manual is built by mdBook as a library, the desktop's entries
+//! and catalogues by `atomos-gettext`, the website's pages by
+//! `atomos-jinja`, and the packages are fetched, checked and unpacked by
+//! atomos's own engine.
 //! Output goes into the target directory cargo built this program into,
 //! where it is not told otherwise, and a task empties nothing outside it
 //! that it did not make.
@@ -23,6 +25,7 @@
 mod desktop;
 mod manual;
 mod oracles;
+mod site;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -58,6 +61,12 @@ enum Task {
         /// What to do with it.
         #[command(subcommand)]
         what: DesktopTask,
+    },
+    /// The atomos website, in `site/`, built with the manual.
+    Site {
+        /// What to do with it.
+        #[command(subcommand)]
+        what: SiteTask,
     },
     /// The Debian programs the oracle tests ask, pinned in
     /// `ci/oracles/packages.lock`.
@@ -104,6 +113,52 @@ enum DesktopTask {
     },
 }
 
+/// What can be done with the website.
+#[derive(Debug, Subcommand)]
+enum SiteTask {
+    /// Build the website into one directory ready to upload -- its
+    /// `public/`, which a static web server publishes as it is, the manual
+    /// `cargo xtask manual build` built copied beneath it -- with each
+    /// common server's headers and `README-DEPLOY.txt` beside it.
+    Build {
+        /// The directory the site goes into. Defaults to `target/site`.
+        #[arg(long)]
+        into: Option<PathBuf>,
+        /// The manual, as `cargo xtask manual build` built it. Defaults to
+        /// `target/manual/html`, where that builds it.
+        #[arg(long)]
+        manual: Option<PathBuf>,
+        /// A release's directory -- its files, `SHA256SUMS` and both
+        /// signatures -- for the download page to offer: a build to
+        /// publish, which refuses the placeholder address, a build dated by
+        /// no day and one without an Impressum.
+        #[arg(long)]
+        release: Option<PathBuf>,
+        /// Where the site is published, `https://` and ending in `/`: every
+        /// canonical address, the sitemap and the preview card are written
+        /// beneath it. Defaults to a placeholder, `https://atomos.invalid/`.
+        #[arg(long)]
+        url: Option<String>,
+        /// The day the build is dated by, `YYYY-MM-DD`: the revision's, as
+        /// `ci/revision.py` states it. `security.txt` expires 364 days
+        /// after it; without it, none is written.
+        #[arg(long)]
+        date: Option<String>,
+        /// The Impressum: a text file of the publisher's details, kept
+        /// outside the repository, its paragraphs apart by an empty line.
+        #[arg(long)]
+        impressum: Option<PathBuf>,
+        /// Show a figure not measured yet as its gap, rather than refuse
+        /// it: a build to look at, never one to publish.
+        #[arg(long)]
+        draft: bool,
+    },
+    /// Record the decisions the site's claims were written from, each with
+    /// its SHA-256, in `site/claims.lock`, once the claims are read against
+    /// them.
+    Pin,
+}
+
 /// Why a task failed.
 #[derive(Debug, thiserror::Error)]
 enum Error {
@@ -116,6 +171,9 @@ enum Error {
     /// The oracles'.
     #[error(transparent)]
     Oracles(#[from] oracles::Error),
+    /// The website's.
+    #[error(transparent)]
+    Site(#[from] site::Error),
 }
 
 /// What can be done with the manual.
@@ -189,6 +247,10 @@ fn located() -> Result<PathBuf, manual::Error> {
 /// The lock cargo keeps in every directory it builds programs into.
 const LOCK: &str = ".cargo-lock";
 
+/// Where `cargo xtask manual build` builds the manual, beneath the target
+/// directory, and where the website takes it from unless told otherwise.
+const MANUAL: &str = "manual/html";
+
 /// The target directory cargo built `program` into: the one
 /// `CARGO_TARGET_DIR` names where it is `stated` -- cargo builds there over
 /// any configuration, and stage 2 sets it from `cargo metadata` -- with the
@@ -243,7 +305,7 @@ fn run(
         Task::Manual { what } => match what {
             ManualTask::Build { into } => manual::build(
                 source,
-                &into.clone().unwrap_or_else(|| target.join("manual/html")),
+                &into.clone().unwrap_or_else(|| target.join(MANUAL)),
                 target,
                 output,
             ),
@@ -266,6 +328,39 @@ fn run(
             )
             .map_err(Error::from),
         },
+        Task::Site { what } => {
+            let workspace = plain(&source.join(".."));
+            match what {
+                SiteTask::Build {
+                    into,
+                    manual,
+                    release,
+                    url,
+                    date,
+                    impressum,
+                    draft,
+                } => site::build(
+                    &workspace,
+                    (
+                        &into.clone().unwrap_or_else(|| target.join("site")),
+                        &manual.clone().unwrap_or_else(|| target.join(MANUAL)),
+                    ),
+                    (
+                        release.as_deref(),
+                        &site::Settings {
+                            url: url.clone(),
+                            date: date.clone(),
+                            impressum: impressum.clone(),
+                            draft: *draft,
+                        },
+                    ),
+                    target,
+                    output,
+                ),
+                SiteTask::Pin => site::pin(&workspace, output),
+            }
+            .map_err(Error::from)
+        }
         Task::Oracles { what } => {
             let workspace = plain(&source.join(".."));
             match what {
@@ -315,8 +410,8 @@ mod tests {
 
     use atomos_output::Output;
 
-    use super::{Error, LOCK, ManualTask, OraclesTask, Task, plain, run, target_of};
-    use crate::{desktop, manual, oracles};
+    use super::{Error, LOCK, ManualTask, OraclesTask, SiteTask, Task, plain, run, target_of};
+    use crate::{desktop, manual, oracles, site};
 
     /// What a task fetches where it is to fetch nothing.
     fn nothing(url: &str, _: u64) -> Result<Vec<u8>, atomos_engine::upstream::Unfetched> {
@@ -448,6 +543,155 @@ mod tests {
                 .expect("written"),
             std::fs::read_to_string(source.join(manual::terminology::ACCEPTED)).expect("committed"),
         );
+    }
+
+    /// What a page says of atomos to a search engine, a preview card and the
+    /// structured data: an immutable Linux-based operating system, never
+    /// "Debian systems" -- Debian is its base, not what it is.
+    fn told_as_linux_based(page: &str) {
+        let told: Vec<&str> = page
+            .lines()
+            .filter(|line| {
+                ["<title>", "<meta ", "<script type=\"application/ld+json\">"]
+                    .iter()
+                    .any(|tag| line.trim_start().starts_with(tag))
+            })
+            .collect();
+        assert!(told.len() > 10, "{told:?}");
+        for line in told {
+            assert!(
+                !line.to_ascii_lowercase().contains("debian system"),
+                "{line}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_website_is_built_with_the_manual_beneath_it_and_a_release_to_download() {
+        let target = tempfile::tempdir().expect("a directory of the test's own");
+        let source = plain(Path::new(manual::SOURCE));
+        let output = Output::new(false);
+        let registry = oracles::tests::registry(false);
+        manual::rendered_for(&source, &target.path().join("manual/diagrams"));
+        // A release is published: built for its address, dated, with its
+        // Impressum. Every build is a draft, so that a figure the site
+        // waits for does not stop this test of the task.
+        let impressum = target.path().join("impressum.txt");
+        std::fs::write(&impressum, "A publisher\nA street 1\n\nA line").expect("written");
+        let site = |into: Option<PathBuf>, release: Option<PathBuf>| {
+            let published = release.is_some();
+            run(
+                &Task::Site {
+                    what: SiteTask::Build {
+                        into,
+                        manual: None,
+                        release,
+                        url: published.then(|| "https://example.org/".to_owned()),
+                        date: published.then(|| "2026-12-21".to_owned()),
+                        impressum: published.then(|| impressum.clone()),
+                        draft: true,
+                    },
+                },
+                (&source, target.path()),
+                &output,
+                (&registry, &nothing),
+            )
+        };
+        // The manual is built first, where the site takes it from.
+        let unbuilt = site(None, None).expect_err("no manual built");
+        assert!(
+            atomos_journal::said(&unbuilt)
+                .contains("it is no manual `cargo xtask manual build` built"),
+            "{}",
+            atomos_journal::said(&unbuilt)
+        );
+        run(
+            &Task::Manual {
+                what: ManualTask::Build { into: None },
+            },
+            (&source, target.path()),
+            &output,
+            (&registry, &nothing),
+        )
+        .expect("the manual built");
+        let release = site::tests::released();
+        site(None, Some(release.path().to_owned())).expect("built");
+        let built = target.path().join("site").join(site::PUBLIC);
+        let start = std::fs::read_to_string(built.join("index.html")).expect("the start page");
+        assert!(start.contains("<h1 id=\"hero-title\""), "{start}");
+        assert!(
+            start.contains("atomos 0.1.0-nightly.1"),
+            "the release's version: {start}"
+        );
+        let download = std::fs::read_to_string(built.join("download/index.html")).expect("a page");
+        assert!(download.contains("0.1.0-nightly.1"), "{download}");
+        told_as_linux_based(&start);
+        told_as_linux_based(&download);
+        assert!(
+            start.contains("<title>atomos -- immutable Linux-based operating systems,"),
+            "{start}"
+        );
+        assert!(
+            download.contains("releases/0.1.0-nightly.1/atomos-0.1.0-nightly.1.provenance.json"),
+            "{download}"
+        );
+        assert!(built.join("manual/index.html").is_file());
+        assert!(!built.join("manual").join(manual::BUILT).exists());
+        assert!(built.join("releases/0.1.0-nightly.1/SHA256SUMS").is_file());
+        // The pages built followed, as the manual's are: no link of the site
+        // leads nowhere, and nothing is loaded from another site.
+        run(
+            &Task::Manual {
+                what: ManualTask::Links {
+                    directory: built.clone(),
+                },
+            },
+            (&source, target.path()),
+            &output,
+            (&registry, &nothing),
+        )
+        .expect("followed");
+        // Without a release, where it is told: the download page names the
+        // files every release holds, and says nothing of one not there.
+        let elsewhere = target.path().join("elsewhere");
+        site(Some(elsewhere.clone()), None).expect("built");
+        let download =
+            std::fs::read_to_string(elsewhere.join("public/download/index.html")).expect("a page");
+        assert!(
+            download.contains("<code>atomos-&lt;version&gt;.provenance.json</code>"),
+            "{download}"
+        );
+        for unfinished in ["yet", "not published", "No release"] {
+            assert!(!download.contains(unfinished), "{unfinished}: {download}");
+        }
+        // A site built into the manual it is built with would empty it.
+        let into = site(Some(target.path().join("manual")), None).expect_err("refused");
+        assert!(
+            atomos_journal::said(&into).contains("it holds the manual the site is built with"),
+            "{}",
+            atomos_journal::said(&into)
+        );
+    }
+
+    #[test]
+    fn the_decisions_the_sites_claims_rest_on_are_pinned_in_its_sources() {
+        let workspace = site::tests::workspace();
+        let target = tempfile::tempdir().expect("a directory of the test's own");
+        run(
+            &Task::Site {
+                what: SiteTask::Pin,
+            },
+            (&workspace.path().join("manual"), target.path()),
+            &Output::new(false),
+            (&oracles::tests::registry(false), &nothing),
+        )
+        .expect("pinned");
+        let lock =
+            std::fs::read_to_string(workspace.path().join("site/claims.lock")).expect("written");
+        assert!(lock.ends_with(&format!(
+            "\n0001-a {}\n",
+            hex::encode(atomos_cryptography::digest::sha256(b"a decision"))
+        )));
     }
 
     #[test]
