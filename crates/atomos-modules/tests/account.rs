@@ -48,6 +48,14 @@ fn an_account_is_in_passwd_with_a_group_of_its_own() {
 }
 
 #[test]
+fn an_account_s_user_id_is_read_back_by_its_name_and_a_stranger_has_none() {
+    let mut rootfs = common::image();
+    let ids = install(&mut rootfs, &Account::person("ada"));
+    assert_eq!(account::uid(&rootfs, "ada"), Some(ids.uid));
+    assert_eq!(account::uid(&rootfs, "grace"), None);
+}
+
+#[test]
 fn a_person_gets_the_id_their_name_leads_to_whoever_came_first() {
     // Not the lowest free one (Q-125): that moved everybody after an account
     // that was removed, and a pool holds its files' owners as numbers.

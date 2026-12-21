@@ -638,6 +638,15 @@ impl AsFd for Connection {
     }
 }
 
+impl From<Connection> for OwnedFd {
+    /// The connection's socket, what came on it and was not yet taken let
+    /// go: for a program that ends the connection at once, its socket shut
+    /// both ways whoever else holds a copy of it.
+    fn from(connection: Connection) -> Self {
+        connection.wire.socket
+    }
+}
+
 /// A call of the bus's own method `member` with `body`.
 fn driver(member: &str, body: Vec<Value>) -> Result<Message, Error> {
     Message::method_call(BUS_PATH, member)

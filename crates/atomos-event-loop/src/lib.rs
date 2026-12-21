@@ -15,17 +15,24 @@
 //! [`atomos_syscall`]'s safe calls: `epoll_pwait2(2)`; one
 //! `timerfd_create(2)` descriptor every timed wait ends by, as epoll's own
 //! timeout is stretched by the timer slack (measurement 0137); and
-//! `signalfd(2)`. There is no `unsafe` here, no thread and no logging; a
-//! source's failure is the error [`EventLoop::dispatch`] returns.
+//! `signalfd(2)`; and `eventfd(2)` for a wakeup. There is no `unsafe` here,
+//! no thread and no logging; a source's failure is the error
+//! [`EventLoop::dispatch`] returns.
 //!
-//! Three sources are here:
+//! Five sources are here:
 //!
 //! - [`Generic`]: a descriptor waited for until it has something to read,
 //!   level-triggered, and paused by leaving the epoll set;
 //! - [`Timer`]: a deadline, kept in the loop's own heap, which ends the
 //!   wait at it;
 //! - [`Signals`]: signals blocked in the calling thread and read from a
-//!   signalfd, so that their default action never runs.
+//!   signalfd, so that their default action never runs;
+//! - [`PingSource`]: a wakeup sent by a [`Ping`] from any thread, on an
+//!   eventfd -- one call of its callback however often it was pinged
+//!   between two dispatches, and the source gone once every [`Ping`] is;
+//! - [`Channel`]: values sent from any thread through a [`channel`] of a
+//!   bound, woken by a ping -- a send into a full channel refused and the
+//!   value handed back, never waited for.
 //!
 //! ```
 //! use std::time::Duration;
@@ -48,18 +55,22 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+mod channel;
 mod error;
 mod event_loop;
 mod generic;
+mod ping;
 mod poll;
 mod signals;
 mod source;
 mod timer;
 mod token;
 
+pub use channel::{Channel, Received, Refused, Sender, channel};
 pub use error::Error;
 pub use event_loop::{EventLoop, LoopHandle};
 pub use generic::Generic;
+pub use ping::{Ping, PingSource, make_ping};
 pub use poll::Poll;
 pub use signals::Signals;
 pub use source::{EventSource, PostAction};

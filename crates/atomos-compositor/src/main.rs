@@ -15,7 +15,9 @@
 //! Wayland on the first
 //! free `wayland-N` under `$XDG_RUNTIME_DIR`, and names it in its line
 //! `<6>serving wayland-N on ...`, said once it is ready and stops cleanly
-//! on SIGTERM or SIGINT. Its lines go to its standard error, as
+//! on SIGTERM or SIGINT. It serves its privileged interfaces on the
+//! session's bus, `DBUS_SESSION_BUS_ADDRESS`, where there is one
+//! (`interfaces`). Its lines go to its standard error, as
 //! `sd-daemon(3)` prefixes them (`journal`); Mesa may write its own lines
 //! there before it.
 
@@ -29,12 +31,14 @@ use atomos_compositor::frame_clock::FALLBACK_REFRESH_MILLIHERTZ;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::input::keyboard::{self, Keyboard};
 use atomos_compositor::input::layout;
+use atomos_compositor::interfaces;
+use atomos_compositor::interfaces::callers::Callers;
 use atomos_compositor::journal::say;
 use atomos_compositor::kms::{self, Kms};
 use atomos_compositor::logind::{self, Logind};
 use atomos_compositor::session::{self, Seat, Session};
 use atomos_compositor::time::now_us;
-use atomos_event_loop::Signals;
+use atomos_event_loop::{LoopHandle, Signals};
 use atomos_journal::Priority;
 use atomos_wayland::socket::ListeningSocketSource;
 
@@ -45,12 +49,16 @@ enum Screen {
     Device(PathBuf),
 }
 
-/// What the command line asked for: the screen, and the shell's program
-/// where it named one.
+/// What the compositor was asked for: by its command line the screen, and
+/// the shell's program where it named one; by its environment the
+/// session's bus, where it names one.
 #[derive(Debug, PartialEq, Eq)]
 struct Asked {
     screen: Screen,
     shell: Option<PathBuf>,
+    /// `DBUS_SESSION_BUS_ADDRESS`, the bus the privileged interfaces are
+    /// served on.
+    bus: Option<String>,
 }
 
 /// Why the compositor did not start or stopped.
@@ -107,13 +115,17 @@ fn main() -> ExitCode {
 }
 
 fn run() -> Result<(), Error> {
-    let asked = asked(std::env::args().skip(1))?;
+    let asked = asked(
+        std::env::args().skip(1),
+        std::env::var("DBUS_SESSION_BUS_ADDRESS").ok(),
+    )?;
     // Before the screen, whose driver starts threads of its own.
     let signals = session::stop_signals()?;
     let serving = Serving {
         signals,
         keyboard: machine_keyboard()?,
         shell: asked.shell,
+        bus: asked.bus,
     };
     match asked.screen {
         Screen::Headless => {
@@ -151,11 +163,14 @@ struct Serving {
     keyboard: Keyboard,
     /// The shell's program, where the command line named one.
     shell: Option<PathBuf>,
+    /// The session's bus, where the environment named one.
+    bus: Option<String>,
 }
 
 /// Serves Wayland on `screen`, its output named `name`, its keys read by
 /// `serving`'s keyboard from `seat`'s devices where it has one, the shell's
-/// components started from `serving`'s shell where it names a program,
+/// components started from `serving`'s shell where it names a program and
+/// its privileged interfaces served on `serving`'s bus where it names one,
 /// until SIGTERM or SIGINT; says the socket's name first.
 fn serve<S: session::Screen + 'static>(
     screen: S,
@@ -167,6 +182,7 @@ fn serve<S: session::Screen + 'static>(
         signals,
         keyboard,
         shell,
+        bus,
     } = serving;
     let size = screen.size();
     let refresh = screen.refresh_millihertz();
@@ -176,6 +192,7 @@ fn serve<S: session::Screen + 'static>(
     // The loop first: from here SIGTERM and SIGINT are its own, and stop the
     // compositor cleanly, socket removed, however soon they come.
     let mut event_loop = session::event_loop(&mut session, socket, signals)?;
+    serve_interfaces(&event_loop.handle(), bus)?;
     // Said at once: what starts the compositor waits for this line.
     say(
         Priority::Info,
@@ -194,9 +211,29 @@ fn serve<S: session::Screen + 'static>(
     Ok(())
 }
 
-/// The command line's arguments read: the screen first, where it names
-/// one, then the shell, where it names one.
-fn asked(arguments: impl Iterator<Item = String>) -> Result<Asked, Error> {
+/// Serves the privileged interfaces on the session's bus at `address`, in
+/// the loop of `handle`, once a thread of their own opened them. Without a
+/// bus -- a headless run outside a session -- the compositor runs without
+/// them, and says so.
+fn serve_interfaces<S: session::Screen + 'static>(
+    handle: &LoopHandle<Session<S>>,
+    address: Option<String>,
+) -> Result<(), Error> {
+    let Some(address) = address else {
+        say(
+            Priority::Notice,
+            "no session bus (DBUS_SESSION_BUS_ADDRESS): the privileged interfaces are not served",
+        );
+        return Ok(());
+    };
+    interfaces::start(handle, address, Callers::machine(), say)?;
+    Ok(())
+}
+
+/// What the compositor was asked: by the command line's `arguments`, the
+/// screen first, where they name one, then the shell, where they name one;
+/// by its environment, the session's `bus`, where it names one.
+fn asked(arguments: impl Iterator<Item = String>, bus: Option<String>) -> Result<Asked, Error> {
     let mut arguments = arguments.peekable();
     let screen = match arguments
         .next_if(|argument| argument != "--shell")
@@ -221,7 +258,7 @@ fn asked(arguments: impl Iterator<Item = String>) -> Result<Asked, Error> {
         Some(other) => return Err(Error::Unexpected(other.to_owned())),
     };
     match arguments.next() {
-        None => Ok(Asked { screen, shell }),
+        None => Ok(Asked { screen, shell, bus }),
         Some(extra) => Err(Error::Unexpected(extra)),
     }
 }
@@ -233,7 +270,10 @@ mod tests {
     use super::{Asked, Error, Screen, asked};
 
     fn read(arguments: &[&str]) -> Result<Asked, Error> {
-        asked(arguments.iter().map(|argument| (*argument).to_owned()))
+        asked(
+            arguments.iter().map(|argument| (*argument).to_owned()),
+            None,
+        )
     }
 
     #[test]
@@ -243,16 +283,48 @@ mod tests {
             read(&[]).ok(),
             Some(Asked {
                 screen: card,
-                shell: None
+                shell: None,
+                bus: None
             })
         );
         assert_eq!(
             read(&["--headless"]).ok(),
             Some(Asked {
                 screen: Screen::Headless,
-                shell: None
+                shell: None,
+                bus: None
             })
         );
+    }
+
+    #[test]
+    fn the_session_s_bus_is_the_environment_s_beside_whatever_the_command_line_asks() {
+        let bus = String::from("unix:path=/run/atomos-desktop/bus");
+        for (arguments, screen, shell) in [
+            (
+                &[][..],
+                Screen::Device(PathBuf::from("/dev/dri/card0")),
+                None,
+            ),
+            (
+                &["--headless", "--shell", "/usr/lib/atomos/atomos-shell"][..],
+                Screen::Headless,
+                Some(PathBuf::from("/usr/lib/atomos/atomos-shell")),
+            ),
+        ] {
+            assert_eq!(
+                asked(
+                    arguments.iter().map(|argument| (*argument).to_owned()),
+                    Some(bus.clone())
+                )
+                .ok(),
+                Some(Asked {
+                    screen,
+                    shell,
+                    bus: Some(bus.clone())
+                })
+            );
+        }
     }
 
     #[test]
@@ -268,14 +340,16 @@ mod tests {
             .ok(),
             Some(Asked {
                 screen: Screen::Device(PathBuf::from("/dev/dri/card1")),
-                shell: shell.clone()
+                shell: shell.clone(),
+                bus: None
             })
         );
         assert_eq!(
             read(&["--shell", "/usr/lib/atomos/atomos-shell"]).ok(),
             Some(Asked {
                 screen: Screen::Device(PathBuf::from("/dev/dri/card0")),
-                shell
+                shell,
+                bus: None
             })
         );
         for (arguments, said) in [

@@ -10,8 +10,10 @@
 
 mod common;
 
-use std::os::fd::AsFd as _;
-use std::time::Duration;
+use std::net::Shutdown;
+use std::os::fd::{AsFd as _, OwnedFd};
+use std::os::unix::net::UnixStream;
+use std::time::{Duration, Instant};
 
 use atomos_dbus::connection::{Connection, Error};
 use atomos_dbus::marshalling::Endianness;
@@ -143,6 +145,41 @@ fn a_connection_is_greeted_with_a_unique_name_and_holds_a_name() {
             if name == "org.freedesktop.DBus.Error.InvalidArgs"),
         "{refused:?}"
     );
+}
+
+#[test]
+fn a_connection_s_socket_taken_out_ends_the_connection_once_shut_whoever_holds_a_copy() {
+    let bus = Bus::start("dbus");
+    let mut held = connected(&bus);
+    assert_eq!(
+        held.request_name(SERVICE, DO_NOT_QUEUE, PATIENCE)
+            .expect("asked"),
+        1
+    );
+    let mut asking = connected(&bus);
+    let socket = OwnedFd::from(held);
+    let copy = socket.try_clone().expect("a copy");
+    // Taken out, the socket is still the connection's: the name held.
+    assert!(
+        asking
+            .name_owner(SERVICE, PATIENCE)
+            .expect("asked")
+            .is_some()
+    );
+    // Shut both ways, the connection ends though a copy stays open.
+    UnixStream::from(socket)
+        .shutdown(Shutdown::Both)
+        .expect("shut");
+    let start = Instant::now();
+    while asking
+        .name_owner(SERVICE, PATIENCE)
+        .expect("asked")
+        .is_some()
+    {
+        assert!(start.elapsed() < PATIENCE, "the name is still held");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    drop(copy);
 }
 
 #[test]

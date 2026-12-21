@@ -235,6 +235,9 @@ pub struct Desktop {
     /// What the window manager holds beyond the windows: the workspaces,
     /// the overview, and what the shell is told.
     management: window::Management,
+    /// A capture's flash over the scene, its area and its colour in the
+    /// frame to draw ([`crate::capture::Flash`]).
+    flash: Option<(Rect, Colour)>,
     /// When the clients' requests now read were read, in microseconds of
     /// `CLOCK_MONOTONIC`: the time a frame callback answered at once says.
     pub(crate) dispatched_us: i64,
@@ -336,6 +339,7 @@ impl Desktop {
                 image,
             ),
             management: window::Management::default(),
+            flash: None,
             dispatched_us: 0,
         }
     }
@@ -356,6 +360,22 @@ impl Desktop {
     /// gone, as when the session comes to the front again.
     pub fn redraw(&mut self) {
         self.damaged = true;
+    }
+
+    /// A capture's flash over the scene, its area and its colour: what the
+    /// frame draws over the windows and under the pointer.
+    #[must_use]
+    pub const fn flash(&self) -> Option<(Rect, Colour)> {
+        self.flash
+    }
+
+    /// Sets the capture's flash the next frame draws, or none: the screen
+    /// is drawn anew where it changed.
+    pub fn set_flash(&mut self, flash: Option<(Rect, Colour)>) {
+        if self.flash != flash {
+            self.flash = flash;
+            self.damaged = true;
+        }
     }
 
     /// Whether a frame is wanted: something changed, or a client waits for

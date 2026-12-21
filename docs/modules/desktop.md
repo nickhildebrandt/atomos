@@ -39,7 +39,13 @@ app's Help opens, and **the browser** it opens in, offline.
   login session for the person on the first console through PAM
   (`/etc/pam.d/atomos-desktop`), as logind keeps every session, and runs
   `atomos-compositor` in it, as the person. logind starts the person's own
-  service manager beside the session, and the session bus in it.
+  service manager beside the session, and the session bus in it. The
+  baseline hides the person's runtime directory, `/run/user/<uid>`, from
+  the session; of it, the session has the bus's socket alone, bound in
+  read-only at `/run/atomos-desktop/bus` by the account's id
+  (`BindReadOnlyPaths=`), which the compositor's privileged interfaces are
+  served on (decision 0219). The session's unit is a step of its own, which
+  reads the account database: it is written once the account is made.
 - **The apps**, each a unit of the person's service manager,
   `app-<identifier>.service` in `app.slice` (the freedesktop naming of an
   app's unit), wanted by `atomos-desktop.target`, which binds
@@ -151,7 +157,7 @@ What it takes from elsewhere:
 
 | Read from | What it decides |
 | --- | --- |
-| `users` | That each person the block names is one, and the account the session runs as |
+| `users` | That each person the block names is one, and the account the session runs as, whose id the session binds the bus of |
 | `keyboard` | The compositor's keymap, read from `/etc/default/keyboard` |
 | `locale` | The apps' language |
 

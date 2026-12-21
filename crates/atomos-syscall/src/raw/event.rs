@@ -30,6 +30,12 @@ pub(crate) fn ppoll(
     Ok(usize::try_from(ready).unwrap_or(0).min(descriptors.len()))
 }
 
+/// `eventfd(2)`, the kernel's `eventfd2`.
+pub(crate) fn eventfd(initial: u32, flags: i32) -> Result<OwnedFd, Errno> {
+    // SAFETY: integers only; SC-5 for what it returns.
+    owned(unsafe { libc::eventfd(initial, flags) })
+}
+
 /// `epoll_create1(2)`.
 pub(crate) fn epoll_create1(flags: i32) -> Result<OwnedFd, Errno> {
     // SAFETY: an integer only; SC-5 for what it returns.

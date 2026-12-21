@@ -27,7 +27,11 @@
 //!   every input device from logind by their numbers, read from `/sys`, and
 //!   its `/dev` holds none of them ([`systemd::Screen::NodesFromLogind`]):
 //!   the one descriptor it has of a card or a keyboard is the one logind
-//!   hands over and takes back while another session is in front.
+//!   hands over and takes back while another session is in front. Of the
+//!   person's runtime directory, which the baseline hides, it has the
+//!   session bus's socket alone, bound in read-only at
+//!   `/run/atomos-desktop/bus`: the bus its privileged interfaces are
+//!   served on (decision 0219).
 //! - **The apps**, each a unit of the person's service manager
 //!   (`app-<identifier>.service`, the freedesktop naming of an app's unit),
 //!   started once the compositor serves -- a path unit watches for its
@@ -98,7 +102,7 @@ use atomos_modulekit::step::Step;
 use crate::apt::{self, Request};
 use crate::systemd::person::{self, Unit};
 use crate::systemd::{
-    self, Capability, Kind, Listening, Network, Restart, Screen, Service, Session, User,
+    self, Capability, Kind, Listening, Network, PersonBus, Restart, Screen, Service, Session, User,
 };
 use crate::systemfile::{self, SystemFile};
 
@@ -126,6 +130,10 @@ const CONSOLE: u8 = 1;
 /// `/run/user` comes after it, and inside the confinement it is not there --
 /// the person's alone (mode 0700), and gone when the session ends.
 const RUNTIME: &str = "/run/atomos-desktop";
+
+/// Where the compositor finds the person's session bus: its socket, bound
+/// into the runtime directory from the person's own (decision 0219).
+const BUS: &str = "/run/atomos-desktop/bus";
 
 /// The compositor's socket: the first name it binds in a runtime directory
 /// that is new at every start, which the apps connect to by its path.
@@ -221,11 +229,18 @@ pub const ALARMS_ENTRY: &str = "/usr/share/applications/de.ts13.atomos.Clocks.Al
 /// The broker's service, without `.service`; its socket has its name.
 pub const BROKER: &str = "atomos-wake";
 
-/// What marks the step of the alarms, among the module's.
+/// What marks the step of the alarms, and the step of the session's unit,
+/// among the module's.
 const PART: &str = "part";
 
 /// The step of the alarms.
 const ALARMS_PART: &str = "alarms";
+
+/// The step of the session's unit: one of its own, which reads the
+/// person's account for the id whose bus it binds, and so runs once the
+/// account is made -- after the packages, whose installing could write
+/// any file, the account database among them.
+const SESSION_PART: &str = "session";
 
 /// The module.
 #[derive(Debug)]
@@ -245,7 +260,10 @@ impl Module for Desktop {
     }
 
     fn after(&self) -> &'static [&'static str] {
-        // After the memory module, whose package opens the session.
+        // After the memory module, whose package opens the session. The
+        // session's unit, which binds the person's bus by the account's id,
+        // is a step that reads the account database: the plan puts it after
+        // the account is made.
         &[systemfile::ID, systemd::ID, apt::ID, crate::memory::ID]
     }
 
@@ -262,9 +280,12 @@ impl Module for Desktop {
             .take(1)
             .flat_map(|person| {
                 let declared = at(desktop);
+                // The session's unit last: it waits for the account, which
+                // waits for both installs.
                 [
                     session_step(&person.value, declared),
                     alarms_step(&person.value, declared),
+                    opened_step(&person.value, declared),
                 ]
             })
             .collect())
@@ -280,13 +301,14 @@ impl Module for Desktop {
                     .to_owned(),
             })?;
         apt::install(build, &Request::declared(step)?)?;
-        if step.inputs.get(PART).map(String::as_str) == Some(ALARMS_PART) {
-            return alarms_laid(build, person);
+        match step.inputs.get(PART).map(String::as_str) {
+            Some(ALARMS_PART) => return alarms_laid(build, person),
+            Some(SESSION_PART) => return opened(build, person),
+            _ => {}
         }
         for file in files() {
             systemfile::install(build.image, &file)?;
         }
-        systemd::install(build.image, &unit(person))?;
         for unit in units() {
             person::install(build.image, person, &unit)?;
         }
@@ -298,7 +320,7 @@ impl Module for Desktop {
 /// declared by the block at `declared`.
 fn session_step(person: &str, declared: Location) -> Step {
     let packages = installed();
-    written(person)
+    written()
         .into_iter()
         .fold(
             apt::installing(
@@ -315,6 +337,38 @@ fn session_step(person: &str, declared: Location) -> Step {
         .with("person", person.to_owned())
         // The run installs what the step declared.
         .with("packages", packages.join(" "))
+}
+
+/// The step that opens `person`'s session at boot, declared by the block at
+/// `declared`: the session's unit, with the bus of the person's account.
+fn opened_step(person: &str, declared: Location) -> Step {
+    systemd::written_by(&unit(person, None))
+        .into_iter()
+        .fold(
+            Step::new(
+                ID,
+                format!("Open {person}'s session of the atomos Desktop at boot"),
+                crate::limits::WRITES,
+            )
+            .reads(Place::path(crate::account::PASSWD)),
+            Step::writes,
+        )
+        .declared("desktop", declared)
+        .with("person", person.to_owned())
+        .with(PART, SESSION_PART)
+}
+
+/// The session's unit for `person`, whose account's id it reads in the
+/// image.
+fn opened(build: &mut Build<'_>, person: &str) -> Result<(), Error> {
+    let uid = crate::account::uid(build.image, person).ok_or_else(|| Error::Unsupported {
+        module: ID,
+        problem: format!(
+            "a session for {person:?}, and the image has no such account: the account is made \
+             before its session"
+        ),
+    })?;
+    systemd::install(build.image, &unit(person, Some(uid)))
 }
 
 /// The step that installs the Clocks' alarm service for `person` and the
@@ -380,13 +434,12 @@ fn files() -> Vec<SystemFile> {
 }
 
 /// Every place the step writes, the packages it installs aside.
-fn written(person: &str) -> Vec<Place> {
+fn written() -> Vec<Place> {
     let mut places: Vec<Place> = files()
         .into_iter()
         .map(|file| Place::path(file.path))
         .collect();
     places.extend(units().iter().flat_map(person::written_by));
-    places.extend(systemd::written_by(&unit(person)));
     places
 }
 
@@ -579,8 +632,9 @@ fn units() -> Vec<Unit> {
 }
 
 /// The session's unit: the person logged in on the first console, and the
-/// compositor in the session, under the baseline.
-fn unit(person: &str) -> Service {
+/// compositor in the session, under the baseline -- with the session bus of
+/// user `uid`, the person's, where it is given.
+fn unit(person: &str, uid: Option<u32>) -> Service {
     let mut service = Service::new(SESSION, format!("The atomos Desktop, {person}'s session"))
         // No network: the clients reach it by its socket, and udev says over
         // netlink that a screen or a keyboard came or went -- which it says in
@@ -590,9 +644,12 @@ fn unit(person: &str) -> Service {
     // The compositor's runtime directory is the unit's own; the session's
     // variable for one is set last of all, by PAM, which is why it is set
     // again here, in front of the compositor.
+    // So is the bus's address, which PAM sets to the socket in the person's
+    // runtime directory, hidden here.
     service.start = vec![
         "/usr/bin/env".to_owned(),
         format!("XDG_RUNTIME_DIR={RUNTIME}"),
+        format!("DBUS_SESSION_BUS_ADDRESS=unix:path={BUS}"),
         COMPOSITOR.to_owned(),
     ];
     service.kind = Kind::Simple;
@@ -602,6 +659,10 @@ fn unit(person: &str) -> Service {
         pam: PAM.to_owned(),
         console: CONSOLE,
         screen: Screen::NodesFromLogind,
+        bus: uid.map(|uid| PersonBus {
+            uid,
+            at: BUS.to_owned(),
+        }),
     });
     service
         .directories

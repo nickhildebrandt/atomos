@@ -173,13 +173,16 @@ mod tests {
         let since = [
             // the central search's (decision 0205): a file system's
             // identifier read as its two words, fanotify's group made and
-            // marked, and a file's handle asked for.
+            // marked, and a file's handle asked for;
             "fsid_words",
             "fanotify_init",
             "fanotify_mark",
             "name_to_handle_at",
-            // the wall clock set (decision 0132).
+            // the wall clock set (decision 0132);
             "clock_settime",
+            // `eventfd(2)`, the event loop's ping (decision 0149, its
+            // amendment of 2026-12-21).
+            "eventfd",
         ];
         assert_eq!(unsafe_sites(), 211 + added.len() + since.len());
     }

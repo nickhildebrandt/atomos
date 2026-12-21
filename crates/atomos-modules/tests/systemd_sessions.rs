@@ -8,7 +8,7 @@
 mod common;
 
 use atomos_modulekit::rootfs::Rootfs;
-use atomos_modules::systemd::{self, Device, Network, Screen, Service, Session, User};
+use atomos_modules::systemd::{self, Device, Network, PersonBus, Screen, Service, Session, User};
 
 use common::units::{directives, plain, unit_of};
 
@@ -20,6 +20,7 @@ fn on_the_screen() -> Service {
             pam: "atomos-kiosk".to_owned(),
             console: 1,
             screen: Screen::NodesBound,
+            bus: None,
         }),
         ..plain()
     }
@@ -70,6 +71,7 @@ fn a_session_on_a_console_is_the_console_s_and_logind_s() {
             pam: "atomos-kiosk".to_owned(),
             console: 1,
             screen: Screen::Text,
+            bus: None,
         }),
         ..on_the_screen()
     }));
@@ -90,6 +92,7 @@ fn a_session_on_a_console_is_the_console_s_and_logind_s() {
                 pam: "atomos-desktop".to_owned(),
                 console: 1,
                 screen,
+                bus: None,
             }),
             ..on_the_screen()
         });
@@ -126,6 +129,7 @@ fn a_session_that_cannot_be_said_is_refused() {
                     pam: "../login".to_owned(),
                     console: 1,
                     screen: Screen::NodesBound,
+                    bus: None,
                 }),
                 ..on_the_screen()
             },
@@ -137,6 +141,7 @@ fn a_session_that_cannot_be_said_is_refused() {
                     pam: String::new(),
                     console: 1,
                     screen: Screen::NodesBound,
+                    bus: None,
                 }),
                 ..on_the_screen()
             },
@@ -148,6 +153,7 @@ fn a_session_that_cannot_be_said_is_refused() {
                     pam: "kiosk".to_owned(),
                     console: 0,
                     screen: Screen::NodesBound,
+                    bus: None,
                 }),
                 ..on_the_screen()
             },
@@ -159,6 +165,7 @@ fn a_session_that_cannot_be_said_is_refused() {
                     pam: "kiosk".to_owned(),
                     console: 64,
                     screen: Screen::NodesBound,
+                    bus: None,
                 }),
                 ..on_the_screen()
             },
@@ -170,4 +177,31 @@ fn a_session_that_cannot_be_said_is_refused() {
             .to_string();
         assert!(said.contains(why), "{said}");
     }
+}
+
+#[test]
+fn a_session_with_the_person_s_bus_has_its_socket_alone_of_the_runtime_directory() {
+    let unit = unit_of(&Service {
+        session: Some(Session {
+            pam: "atomos-desktop".to_owned(),
+            console: 1,
+            screen: Screen::NodesFromLogind,
+            bus: Some(PersonBus {
+                uid: 1000,
+                at: "/run/atomos-desktop/bus".to_owned(),
+            }),
+        }),
+        ..on_the_screen()
+    });
+    // The socket, read-only, and left out where it is not there yet; the
+    // rest of the person's runtime directory stays hidden.
+    let rendered = directives(&unit);
+    assert_eq!(
+        rendered["BindReadOnlyPaths"],
+        "-/run/user/1000/bus:/run/atomos-desktop/bus"
+    );
+    assert_eq!(rendered["ProtectHome"], "yes");
+    // A session with no bus binds none.
+    let without = unit_of(&on_the_screen());
+    assert!(!without.contains("BindReadOnlyPaths="), "{without}");
 }

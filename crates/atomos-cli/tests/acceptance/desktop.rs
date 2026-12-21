@@ -38,7 +38,7 @@ pub(crate) const SERVED_WITHIN: Duration = Duration::from_secs(30);
 /// still be the same: Mesa's software rasteriser rounds its antialiasing by
 /// the processor's vector unit, which differs between the VMs the test runs
 /// on; nothing a person sees differs by this much.
-const SLACK: u8 = 8;
+pub(crate) const SLACK: u8 = 8;
 
 /// The machine: the bounded fixture -- `ada` a person with a key the test
 /// makes, logged in to over SSH -- with a desktop session for her.
@@ -101,7 +101,7 @@ pub(crate) fn its_hardware(at: &Path, network: machine::Network) -> machine::Mac
 const STILL: usize = 4;
 
 /// The screen once it is still: [`STILL`] pictures a second apart the same.
-fn settled(machine: &Machine, what: &str) -> Picture {
+pub(crate) fn settled(machine: &Machine, what: &str) -> Picture {
     let deadline = Instant::now() + Timeout::Boot.duration();
     let mut same = 0;
     let mut before: Option<Picture> = None;
@@ -175,7 +175,7 @@ fn kernel_time(line: &str) -> Option<Duration> {
 
 /// Runs `script` as `ada`, in a login of hers, and fails saying `what`
 /// where it fails.
-fn as_ada(port: u16, key: &Path, script: &str, what: &str) -> String {
+pub(crate) fn as_ada(port: u16, key: &Path, script: &str, what: &str) -> String {
     let (ran, said) = logged_in(port, key, script);
     assert!(ran, "{what}: {said}");
     said

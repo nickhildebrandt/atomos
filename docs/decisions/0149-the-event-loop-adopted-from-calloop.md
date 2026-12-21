@@ -132,6 +132,31 @@ upstream's code and calls it ours.
 - `atomos-wayland` is adopted code, as it always was in substance; its
   description, its documentation and the porting record say so.
 
+## Amendment of 2026-12-21: a ping and a bounded channel
+
+Decision 0219's interfaces open their bus connection on a thread and serve
+it in the loop, so the loop gains two sources, general ones with their own
+tests and every line covered, rather than a wakeup of the compositor's own:
+
+- **`PingSource`**, after calloop's `sources/ping.rs` and its eventfd
+  backend: an `eventfd(2)` (`atomos-syscall` gains `event::eventfd`) that
+  a `Ping` counts up by two and the last handle's drop by one; the
+  source's callback runs once for every ping between two dispatches, and
+  the source leaves the loop at the dispatch after the last handle is
+  dropped -- after its callback, where it was pinged first.
+- **`Channel`**, after calloop's `sources/channel.rs`: a standard channel of
+  a bound the caller names (at least one) whose every send pings the loop.
+  A send into a full channel never waits: it is refused, and the value
+  handed back (`Refused::Full`), as is one to a channel whose source is gone
+  (`Refused::Closed`); no thread, the loop's own least of all, can be held
+  up by a callback that has not run. At most the bound is handed over at
+  one dispatch -- every value sent before the ping was read -- and once
+  every sender is gone and what it sent handed over, the callback is told
+  `Received::Closed` and the source leaves the loop.
+
+`ci/adopted/calloop.sha256` follows three files more (thirteen), and
+`ATTRIBUTION.md` names them.
+
 ## Alternatives
 
 - **Keep the fork** (decision 0112, point 5): the owner's rule ends it,

@@ -1,0 +1,302 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! A capture of the desktop (roadmap M22.10, decision 0219): the picture
+//! drawn anew into a framebuffer of its own and read back, and the flash
+//! that shows the person a picture was taken (rulebook R22.37: every
+//! capture shows its indicator).
+//!
+//! **Drawn anew, not read from the screen.** The picture is the desktop
+//! painted as a frame paints it, into an offscreen framebuffer of the
+//! output's size: the scanout buffer is not read, so a capture neither
+//! waits for a page flip nor holds one, the pointer is in the picture only
+//! where the caller asks for it, and what a capture must leave out -- the
+//! trusted surfaces of R22.37, once the shell has them (roadmap M22.83) --
+//! is left out of its paint alone, never out of what the person sees.
+//!
+//! **The flash is the compositor's, and not the caller's to skip.**
+//! gnome-shell's `Flashspot` (`js/ui/screenshot.js`, main): the area taken
+//! covered in white, eased out to nothing over 500 ms by
+//! `EASE_OUT_QUAD`. gnome-shell flashes only where its caller asks
+//! (`flash`); here every capture flashes, so no program takes a picture
+//! the person is not shown. The flash's opacity is a pure function of the
+//! time the frame will be presented, as every animation of the compositor
+//! is (roadmap M22.6). Captures are spaced by the flash's length, so that
+//! each is shown on its own and a caller that asks in a loop does not
+//! hold the compositor's thread from its frames: gnome-shell has one
+//! capture of a sender at a time and no spacing.
+//!
+//! The read back waits for the GPU on the compositor's thread, as
+//! gnome-shell's `shell_screenshot` does; a capture is a person's rare
+//! act, and the streams of a screen cast read back asynchronously
+//! (roadmap M22.81).
+
+use atomos_graphics::{Colour, Rect, Renderer, Size};
+
+use crate::desktop::Desktop;
+use crate::paint;
+
+/// How long a capture's flash lasts, in microseconds: gnome-shell's
+/// `FLASHSPOT_ANIMATION_OUT_TIME`, 500 ms. The next capture waits as long.
+pub const FLASH_US: i64 = 500_000;
+
+/// Why a capture was not taken.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The session is not in front of its seat: the screen is another
+    /// session's, and so is what it shows.
+    #[error("the session is not in front of its seat")]
+    Away,
+    /// The area asked for is empty, or not wholly on the output.
+    #[error(
+        "the area of {}x{} at ({}, {}) is not wholly on the output of {size}",
+        area.width,
+        area.height,
+        area.x,
+        area.y
+    )]
+    Outside {
+        /// The area asked for.
+        area: Rect,
+        /// The output's size.
+        size: Size,
+    },
+    /// The last capture's flash still shows.
+    #[error("a capture was taken {since_us} microseconds ago; captures are {FLASH_US} apart")]
+    TooSoon {
+        /// How long ago the last capture was taken.
+        since_us: i64,
+    },
+    /// The renderer failed.
+    #[error("the picture could not be drawn or read")]
+    Graphics(#[from] atomos_graphics::Error),
+}
+
+/// What a capture asks for: the whole output or an area of it, and whether
+/// the pointer is in the picture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Asked {
+    /// The area of the output, in its pixels; the whole output for `None`.
+    pub area: Option<Rect>,
+    /// Whether the pointer is drawn into the picture.
+    pub cursor: bool,
+}
+
+/// A picture taken: `width` by `height` pixels, each four bytes -- red,
+/// green, blue and alpha, the DRM format `ABGR8888` -- rows from the top,
+/// none padded.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Picture {
+    /// Its width in pixels.
+    pub width: u32,
+    /// Its height in pixels.
+    pub height: u32,
+    /// Its pixels.
+    pub pixels: Vec<u8>,
+}
+
+/// The area `asked` names on an output of `size`: the whole output for
+/// none, and an area only where it holds a pixel and lies wholly on the
+/// output -- gnome-shell's `_checkArea`.
+///
+/// # Errors
+///
+/// [`Error::Outside`] for an area that does not.
+pub fn area(asked: Option<Rect>, size: Size) -> Result<Rect, Error> {
+    match asked {
+        None => Ok(Rect::of(size)),
+        Some(area) if area.is_inside(size) => Ok(area),
+        Some(area) => Err(Error::Outside { area, size }),
+    }
+}
+
+/// The picture of `area` of `desktop` on an output of `size`, drawn by
+/// `renderer` into a framebuffer of its own, the pointer in it where
+/// `cursor` says. The buffers clients committed since the last frame are
+/// read first, as a frame reads them; the next frame then draws the whole
+/// screen, which those buffers' damage no longer says.
+///
+/// # Errors
+///
+/// When the renderer cannot draw or read the picture.
+pub fn take(
+    renderer: &mut Renderer,
+    desktop: &mut Desktop,
+    size: Size,
+    area: Rect,
+    cursor: bool,
+) -> Result<Picture, Error> {
+    desktop.upload(renderer);
+    desktop.redraw();
+    let mut target = renderer.offscreen(size)?;
+    let mut frame = renderer.frame(&mut target)?;
+    paint::scene(desktop, &mut frame, size);
+    if cursor {
+        paint::cursor(desktop, &mut frame, size);
+    }
+    frame.finish()?;
+    let pixels = renderer.read(&target, area)?;
+    Ok(Picture {
+        width: area.width,
+        height: area.height,
+        pixels,
+    })
+}
+
+/// A capture's flash: the area taken, covered in white that eases out to
+/// nothing over [`FLASH_US`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Flash {
+    area: Rect,
+    started_us: i64,
+}
+
+impl Flash {
+    /// The flash of `area`, starting at `started_us`.
+    #[must_use]
+    pub const fn new(area: Rect, started_us: i64) -> Self {
+        Self { area, started_us }
+    }
+
+    /// The area it covers.
+    #[must_use]
+    pub const fn area(&self) -> Rect {
+        self.area
+    }
+
+    /// Its colour in a frame presented at `at_us`, premultiplied as the
+    /// renderer blends: white whose opacity falls from 1 to 0 as
+    /// `EASE_OUT_QUAD` eases, `(1 - t)^2` at the share `t` of its length
+    /// gone; `None` once it is over.
+    #[must_use]
+    pub fn colour(&self, at_us: i64) -> Option<Colour> {
+        let gone = at_us.saturating_sub(self.started_us).max(0);
+        if gone >= FLASH_US {
+            return None;
+        }
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "both are below 2^53 microseconds: under FLASH_US"
+        )]
+        let share = gone as f64 / FLASH_US as f64;
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "an opacity from 0 to 1, which a float holds"
+        )]
+        let opacity = ((1.0 - share) * (1.0 - share)) as f32;
+        Some(Colour {
+            red: opacity,
+            green: opacity,
+            blue: opacity,
+            alpha: opacity,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_graphics::{Colour, Rect, Size};
+    use proptest::prelude::*;
+
+    use super::{Error, FLASH_US, Flash, area};
+
+    const OUTPUT: Size = Size {
+        width: 320,
+        height: 240,
+    };
+
+    fn rect(x: i32, y: i32, width: u32, height: u32) -> Rect {
+        Rect {
+            x,
+            y,
+            width,
+            height,
+        }
+    }
+
+    #[test]
+    fn no_area_is_the_whole_output_and_an_area_on_it_is_itself() {
+        assert_eq!(area(None, OUTPUT).ok(), Some(rect(0, 0, 320, 240)));
+        assert_eq!(
+            area(Some(rect(10, 20, 30, 40)), OUTPUT).ok(),
+            Some(rect(10, 20, 30, 40))
+        );
+        assert_eq!(
+            area(Some(rect(0, 0, 320, 240)), OUTPUT).ok(),
+            Some(rect(0, 0, 320, 240))
+        );
+    }
+
+    #[test]
+    fn an_area_empty_or_off_the_output_is_refused() {
+        for refused in [
+            rect(0, 0, 0, 10),
+            rect(0, 0, 10, 0),
+            rect(-1, 0, 10, 10),
+            rect(0, -1, 10, 10),
+            rect(311, 0, 10, 10),
+            rect(0, 231, 10, 10),
+            rect(i32::MAX, 0, 1, 1),
+        ] {
+            assert!(
+                matches!(area(Some(refused), OUTPUT), Err(Error::Outside { area, .. }) if area == refused),
+                "{refused:?}"
+            );
+        }
+        assert_eq!(
+            atomos_error::said(&Error::Outside {
+                area: rect(-1, 0, 10, 10),
+                size: OUTPUT
+            }),
+            "the area of 10x10 at (-1, 0) is not wholly on the output of 320x240"
+        );
+    }
+
+    #[test]
+    fn the_flash_starts_white_eases_out_and_ends() {
+        let flash = Flash::new(rect(1, 2, 3, 4), 1_000);
+        assert_eq!(flash.area(), rect(1, 2, 3, 4));
+        let white = Colour {
+            red: 1.0,
+            green: 1.0,
+            blue: 1.0,
+            alpha: 1.0,
+        };
+        assert_eq!(flash.colour(1_000), Some(white));
+        // A frame presented before it started shows it whole.
+        assert_eq!(flash.colour(0), Some(white));
+        // Half way, EASE_OUT_QUAD has eased three quarters out.
+        assert_eq!(
+            flash.colour(1_000 + FLASH_US / 2).map(|c| c.alpha),
+            Some(0.25)
+        );
+        assert_eq!(
+            flash.colour(1_000 + FLASH_US - 1).map(|c| c.alpha > 0.0),
+            Some(true)
+        );
+        assert_eq!(flash.colour(1_000 + FLASH_US), None);
+        assert_eq!(flash.colour(i64::MAX), None);
+    }
+
+    #[test]
+    fn the_refusals_say_why() {
+        assert_eq!(
+            atomos_error::said(&Error::Away),
+            "the session is not in front of its seat"
+        );
+        assert_eq!(
+            atomos_error::said(&Error::TooSoon { since_us: 7 }),
+            "a capture was taken 7 microseconds ago; captures are 500000 apart"
+        );
+    }
+
+    proptest! {
+        #[test]
+        fn the_flash_only_ever_fades(start in -1_000_000_i64..1_000_000, a in 0_i64..600_000, b in 0_i64..600_000) {
+            let flash = Flash::new(rect(0, 0, 1, 1), start);
+            let (early, late) = (a.min(b), a.max(b));
+            let opacity = |gone: i64| flash.colour(start + gone).map_or(0.0, |colour| colour.alpha);
+            prop_assert!(opacity(early) >= opacity(late));
+            prop_assert!((0.0..=1.0).contains(&opacity(early)));
+        }
+    }
+}

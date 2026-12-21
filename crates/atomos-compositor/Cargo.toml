@@ -11,7 +11,9 @@ description = "The atomos Desktop's compositor: one program for the desktop, the
 [dependencies]
 # logind over the system bus, atomos's own client (decision 0150): the
 # session's control, its devices taken and given back, and a switch of the
-# virtual terminal, the descriptors logind hands over beside its answers.
+# virtual terminal, the descriptors logind hands over beside its answers;
+# and the session's bus, which the privileged interfaces are served on
+# (decision 0219).
 atomos-dbus = { workspace = true }
 atomos-error = { workspace = true }
 # The event loop the display, the listening socket, the DRM device, the
@@ -23,6 +25,9 @@ atomos-event-loop = { workspace = true }
 atomos-graphics = { workspace = true }
 # A failure said whole, with every cause under it (section 5d rule 39).
 atomos-journal = { workspace = true }
+# A privileged call's sender judged by the pidfd its bus hands over
+# (decision 0216): the unit of the person's own manager, still there.
+atomos-peer = { workspace = true }
 # Kernel mode setting -- connectors, modes, framebuffers, page flips and
 # their events (decision 0157); CLOCK_MONOTONIC, the clock page flips and
 # Wayland's presentation times are counted in, and the errors libinput and
@@ -35,6 +40,9 @@ atomos-wayland = { workspace = true }
 # The protocols' server side, generated from their XML and checked in
 # (roadmap M22.74).
 atomos-wayland-protocols = { workspace = true, features = ["server"] }
+# A byte of a unit's name escaped in its object's path, as systemd writes
+# it: the one place bytes are written as hexadecimal (decision 0053).
+hex = { workspace = true }
 # libinput, through its udev backend: keyboards, mice and touchpads, each
 # device opened through logind.
 input = { workspace = true }

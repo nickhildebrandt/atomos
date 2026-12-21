@@ -4,10 +4,11 @@
 // rustix contributors, under the Apache License 2.0 (ATTRIBUTION.md).
 
 //! Waiting until a descriptor is ready: poll(2), and many at once by
-//! epoll(7) in [`epoll`].
+//! epoll(7) in [`epoll`]; and eventfd(2), a counter on a descriptor that
+//! another thread makes ready by adding to it.
 
 use std::marker::PhantomData;
-use std::os::fd::{AsFd, AsRawFd as _, BorrowedFd};
+use std::os::fd::{AsFd, AsRawFd as _, BorrowedFd, OwnedFd};
 
 use atomos_syscall_process::Errno;
 use bitflags::bitflags;
@@ -42,6 +43,31 @@ bitflags! {
         // unasked (`POLLERR`, `POLLHUP`) too.
         const _ = !0;
     }
+}
+
+bitflags! {
+    /// `EFD_*` of eventfd(2): how the descriptor is made.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub struct EventfdFlags: u32 {
+        /// `EFD_NONBLOCK`: a read of a counter at nought answers
+        /// [`Errno::AGAIN`] rather than waiting.
+        const NONBLOCK = libc::EFD_NONBLOCK as u32;
+        /// `EFD_CLOEXEC`: closed when the process executes a program.
+        const CLOEXEC = libc::EFD_CLOEXEC as u32;
+    }
+}
+
+/// `eventfd(2)`: a counter of 64 bits on a descriptor, starting at
+/// `initial`. A write of eight bytes adds their number to it, in the
+/// machine's byte order; a read of eight answers it and sets it to nought;
+/// the descriptor is readable while it is not nought.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::MFILE`] where the process has no
+/// descriptor left.
+pub fn eventfd(initial: u32, flags: EventfdFlags) -> Result<OwnedFd, Errno> {
+    raw::event::eventfd(initial, flags.bits().cast_signed())
 }
 
 /// One descriptor waited for, `struct pollfd`, borrowed for as long as the
@@ -101,6 +127,36 @@ mod tests {
 
     use super::{PollFd, PollFlags};
     use crate::time::Timespec;
+
+    #[test]
+    fn an_eventfd_counts_what_is_written_and_is_ready_until_it_is_read() {
+        use std::io::{Read as _, Write as _};
+
+        let counter = super::eventfd(
+            2,
+            super::EventfdFlags::NONBLOCK | super::EventfdFlags::CLOEXEC,
+        )
+        .expect("an eventfd");
+        let mut file = std::fs::File::from(counter);
+        let none = Timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        };
+        // Made with a count: ready at once.
+        let mut asked = [PollFd::new(&file, PollFlags::IN)];
+        assert_eq!(super::poll(&mut asked, Some(&none)), Ok(1));
+        file.write_all(&5_u64.to_ne_bytes()).expect("added");
+        let mut count = [0_u8; 8];
+        file.read_exact(&mut count).expect("read");
+        assert_eq!(u64::from_ne_bytes(count), 7);
+        // Read, it is nought: not ready, and a read does not wait.
+        let mut asked = [PollFd::new(&file, PollFlags::IN)];
+        assert_eq!(super::poll(&mut asked, Some(&none)), Ok(0));
+        let empty = file.read(&mut count).map_err(|error| error.raw_os_error());
+        assert_eq!(empty, Err(Some(libc::EAGAIN)));
+        // A write of fewer than eight bytes is refused.
+        assert!(file.write(&[1]).is_err());
+    }
 
     #[test]
     fn a_descriptor_with_something_to_read_is_ready_and_one_without_times_out() {

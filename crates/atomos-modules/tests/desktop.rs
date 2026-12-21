@@ -191,12 +191,21 @@ fn a_desktop_session_opens_at_boot_for_its_person_with_the_compositor_under_the_
 
     let image = build(&desktop(""), &Recording::default());
     let unit = text(&image, "/etc/systemd/system/atomos-desktop.service");
+    let uid = atomos_modules::account::uid(&image, "ada").expect("ada's account");
     for line in [
         "Description=The atomos Desktop, ada's session\n",
         "User=ada\n",
         "PAMName=atomos-desktop\n",
         "TTYPath=/dev/tty1\n",
-        &format!("ExecStart=/usr/bin/env XDG_RUNTIME_DIR=/run/atomos-desktop {COMPOSITOR}\n"),
+        // The bus's address too, the socket bound in where PAM's is hidden.
+        &format!(
+            "ExecStart=/usr/bin/env XDG_RUNTIME_DIR=/run/atomos-desktop \
+             DBUS_SESSION_BUS_ADDRESS=unix:path=/run/atomos-desktop/bus {COMPOSITOR}\n"
+        ),
+        // Of ada's runtime directory, the socket of her bus alone, by her
+        // account's id: what the compositor's privileged interfaces are
+        // served on (decision 0219).
+        &format!("BindReadOnlyPaths=-/run/user/{uid}/bus:/run/atomos-desktop/bus\n"),
         "RuntimeDirectory=atomos-desktop\n",
         "RuntimeDirectoryMode=0700\n",
         "Restart=always\n",
@@ -359,4 +368,42 @@ fn a_session_whose_start_cannot_be_linked_is_refused_saying_so() {
         said.contains("starting atomos-desktop.path with default.target"),
         "{said}"
     );
+}
+
+#[test]
+fn the_session_s_unit_waits_for_its_person_s_account_and_without_one_is_refused() {
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Module as _;
+
+    let config = common::alone(&desktop(""));
+    let steps = atomos_modules::desktop::Desktop
+        .steps(&config, &atomos_modulekit::material::Generated::default())
+        .expect("its steps");
+    let opened = steps
+        .iter()
+        .find(|step| step.summary == "Open ada's session of the atomos Desktop at boot")
+        .expect("the session's step");
+    // Last of the module's: it reads the account database, which the
+    // account's step writes once both installs are done.
+    assert!(std::ptr::eq(opened, steps.last().expect("a step")));
+    // An image with no account of ada's: the session is refused, not
+    // written with no bus.
+    let mut image = common::image();
+    let refused = atomos_modules::desktop::Desktop
+        .run(
+            opened,
+            &mut Build {
+                image: &mut image,
+                sources: &common::nothing_to_read(),
+                sandbox: &atomos_modulekit::sandbox::Refusing,
+                written: &atomos_modulekit::written::Written::default(),
+            },
+        )
+        .expect_err("no account");
+    assert_eq!(
+        atomos_error::said(&refused),
+        "desktop: a session for \"ada\", and the image has no such account: the account is \
+         made before its session"
+    );
+    assert!(!image.exists("/etc/systemd/system/atomos-desktop.service"));
 }

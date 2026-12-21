@@ -4,6 +4,8 @@
 //! to their callbacks with the dispatch's data, and what each asks of the
 //! loop afterwards carried out.
 
+mod common;
+
 use std::cell::RefCell;
 use std::fs::File;
 use std::io::{self, Read as _, Write as _};
@@ -17,17 +19,12 @@ use atomos_event_loop::{
 };
 use atomos_testkit::timeout::Timeout;
 
+use common::look;
+
 /// A pipe's ends: a source reads the one, the test writes the other.
 fn pipe() -> (OwnedFd, File) {
     let (reader, writer) = io::pipe().expect("a pipe");
     (reader.into(), File::from(OwnedFd::from(writer)))
-}
-
-/// One dispatch that waits for nothing.
-fn look<Data>(event_loop: &mut EventLoop<Data>, data: &mut Data) {
-    event_loop
-        .dispatch(Some(Duration::ZERO), data)
-        .expect("dispatched");
 }
 
 #[test]

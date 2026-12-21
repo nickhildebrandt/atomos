@@ -1,0 +1,898 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The compositor's privileged D-Bus interfaces (roadmap M22.10, decision
+//! 0219): what the portal asks of the compositor on a person's consent,
+//! served on the session's bus under `de.ts13.atomos.Compositor` at
+//! `/de/ts13/atomos/Compositor`, through atomos's own D-Bus client
+//! (`atomos-dbus`, decision 0150) in the compositor's own loop.
+//!
+//! Mutter and gnome-shell serve the same part as `org.gnome.Mutter.*` and
+//! `org.gnome.Shell.*`; atomos's portal is its own (roadmap M22.42), and
+//! the interfaces are atomos's, under its names, each made safer where
+//! GNOME's is weak ([`screenshot`]). This slice serves the screenshot; the
+//! screen cast through `PipeWire` is M22.81, display configuration, global
+//! shortcuts, the service channel and introspection of windows M22.82.
+//!
+//! **Every privileged call is judged before it runs** (rulebook R22.35):
+//! its sender is asked of the bus and judged by its pidfd, and the unit it
+//! is judged in asked of the person's service manager -- installed, not
+//! made at run time ([`callers`]). Each question goes out and the loop goes
+//! on; the call runs when the last answer comes -- only the asked's own: an
+//! answer of any other connection with a question's serial is passed over
+//! -- and is answered `AccessDenied` where a judgment refuses it.
+//!
+//! **The compositor's thread does not wait for the bus.** The connection
+//! is opened and the name taken on a thread of their own ([`start`]), so
+//! that no frame waits for the bus (rulebook R22.45); in the loop, nothing
+//! waits on the bus but a send to the local socket, bounded by
+//! [`SENDING`], and one turn reads at most [`BATCH`] messages, the rest at
+//! the next turn, after the frame due.
+//!
+//! **Bounded.** At most [`JUDGING`] calls wait for their judgment, and a
+//! sender has one at a time; past either, a call is answered
+//! `LimitsExceeded` at once. A judgment not done within [`JUDGED_WITHIN_US`]
+//! -- a manager that does not answer -- is refused at the next turn, so
+//! that none holds its place for good. Captures are spaced by their flash
+//! ([`crate::capture`]).
+//!
+//! **Said.** Every picture taken and every call refused is a line of the
+//! journal, naming the sender, so that what was captured, and for whom, can
+//! be read afterwards.
+//!
+//! What the interfaces answer anybody: `Introspect` and `Ping`, as every
+//! D-Bus object does, which say nothing of the screen.
+//! `org.freedesktop.DBus.Peer.GetMachineId` is not served.
+
+pub mod callers;
+pub mod screenshot;
+
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::net::Shutdown;
+use std::num::{NonZeroU32, NonZeroUsize};
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use std::os::unix::net::UnixStream;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use atomos_dbus::connection::{self, BUS, Connection};
+use atomos_dbus::message::{self, Kind, Message};
+use atomos_event_loop::{Generic, LoopHandle, Ping, PostAction, Received, make_ping};
+use atomos_journal::Priority;
+
+use crate::capture::{self, Asked, Picture};
+use crate::interfaces::callers::{Callers, Judged};
+use crate::session::{self, Screen, Session};
+use crate::time::now_us;
+
+/// The name the compositor holds on the session's bus.
+pub const NAME: &str = "de.ts13.atomos.Compositor";
+
+/// Its object.
+pub const PATH: &str = "/de/ts13/atomos/Compositor";
+
+/// What its object says of itself.
+pub const INTROSPECTION: &str = include_str!("../../data/de.ts13.atomos.Compositor.xml");
+
+/// The most calls waiting for their judgment at once.
+pub const JUDGING: usize = 16;
+
+/// The longest a call waits for its judgment, in microseconds: three
+/// questions on the session's bus, each answered within milliseconds.
+pub const JUDGED_WITHIN_US: i64 = 1_000_000;
+
+/// The most messages one turn of the loop reads: a peer that floods the
+/// object with calls that need no judgment holds no frame back.
+pub const BATCH: usize = 64;
+
+/// The longest opening the connection and taking the name take together,
+/// on their own thread: the session's bus answers within milliseconds.
+pub const OPENING: Duration = Duration::from_secs(1);
+
+/// The longest a message waits to be written to the bus's socket, the
+/// compositor's thread with it.
+pub const SENDING: Duration = Duration::from_millis(250);
+
+/// `RequestName`'s `DO_NOT_QUEUE`: the name now, or not at all.
+const DO_NOT_QUEUE: u32 = 4;
+
+/// `RequestName`'s answer for the name taken.
+const PRIMARY_OWNER: u32 = 1;
+
+/// The standard interface of an object's description.
+const INTROSPECTABLE: &str = "org.freedesktop.DBus.Introspectable";
+
+/// The standard interface of a connection's liveness.
+const PEER: &str = "org.freedesktop.DBus.Peer";
+
+/// The standard error of a call refused for its caller.
+const ACCESS_DENIED: &str = "org.freedesktop.DBus.Error.AccessDenied";
+
+/// The standard error of a call that failed.
+const FAILED: &str = "org.freedesktop.DBus.Error.Failed";
+
+/// The standard error of arguments a method does not take.
+const INVALID_ARGS: &str = "org.freedesktop.DBus.Error.InvalidArgs";
+
+/// The standard error of a call past a bound.
+const LIMITS_EXCEEDED: &str = "org.freedesktop.DBus.Error.LimitsExceeded";
+
+/// The standard error of an interface an object does not have.
+const UNKNOWN_INTERFACE: &str = "org.freedesktop.DBus.Error.UnknownInterface";
+
+/// The standard error of a method an interface does not have.
+const UNKNOWN_METHOD: &str = "org.freedesktop.DBus.Error.UnknownMethod";
+
+/// The standard error of a path no object is at.
+const UNKNOWN_OBJECT: &str = "org.freedesktop.DBus.Error.UnknownObject";
+
+/// Why the interfaces could not be served, or stopped.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The bus failed.
+    #[error("the session's bus failed")]
+    Bus(#[from] connection::Error),
+    /// A message could not be made.
+    #[error("a message could not be made")]
+    Message(#[from] message::Error),
+    /// Another connection holds the name.
+    #[error("{NAME} is held by another connection (RequestName answered {answer})")]
+    Taken {
+        /// What `RequestName` answered.
+        answer: u32,
+    },
+}
+
+/// Why the interfaces opened on their own thread are not served.
+#[derive(Debug, thiserror::Error)]
+enum Unserved {
+    /// They could not be opened.
+    #[error(transparent)]
+    Unopened(Error),
+    /// The loop did not take them.
+    #[error("the loop did not take them")]
+    Registered(#[source] session::Error),
+}
+
+/// Why a call judged was answered with no picture.
+#[derive(Debug, thiserror::Error)]
+enum Unanswered {
+    /// The capture was refused or failed.
+    #[error(transparent)]
+    Taken(capture::Error),
+    /// The picture taken could not be handed over.
+    #[error(transparent)]
+    Handed(screenshot::Unanswerable),
+}
+
+impl Unanswered {
+    /// The standard error the call is answered with.
+    const fn error_name(&self) -> &'static str {
+        match self {
+            Self::Taken(capture::Error::Outside { .. }) => INVALID_ARGS,
+            Self::Taken(capture::Error::TooSoon { .. }) => LIMITS_EXCEEDED,
+            Self::Taken(capture::Error::Away | capture::Error::Graphics(_)) | Self::Handed(_) => {
+                FAILED
+            }
+        }
+    }
+}
+
+/// A call judged and ready to run: the call, and what it asks.
+#[derive(Debug)]
+pub struct Served {
+    /// The call, to be answered.
+    pub call: Message,
+    /// What it asks for.
+    pub asked: Asked,
+}
+
+/// A call waiting for its judgment: what it asks, since when, and the
+/// question it waits on.
+#[derive(Debug)]
+struct Judging {
+    call: Message,
+    sender: String,
+    asked: Asked,
+    since_us: i64,
+    question: Question,
+}
+
+/// The question a call's judgment waits on, and who alone answers it.
+#[derive(Debug)]
+enum Question {
+    /// Who the sender is, asked of the bus.
+    Credentials,
+    /// Who the person's manager is, asked of the bus for the sender
+    /// judged so.
+    Manager(Judged),
+    /// What the sender's unit is, asked of the manager by its unique name.
+    Unit {
+        /// The sender, as judged by its pidfd.
+        judged: Judged,
+        /// The manager's unique name.
+        manager: String,
+    },
+}
+
+impl Question {
+    /// Whether `answer` is of the connection asked: the bus's own, or the
+    /// manager's -- or the bus's error for it, where the manager is gone.
+    fn answered_by(&self, answer: &Message) -> bool {
+        from_the_bus(answer)
+            || matches!(self, Self::Unit { manager, .. }
+                if answer.sender().is_some_and(|sender| sender == manager.as_str()))
+    }
+}
+
+/// The interfaces on the session's bus: the connection, who may call, and
+/// the calls waiting for their judgment.
+#[derive(Debug)]
+pub struct Interfaces {
+    connection: Connection,
+    callers: Callers,
+    judging: BTreeMap<NonZeroU32, Judging>,
+    said: Vec<(Priority, String)>,
+}
+
+impl Interfaces {
+    /// The interfaces on the bus at `address`, its name taken, answering
+    /// `callers`, within [`OPENING`].
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Bus`] where the bus cannot be connected to or does not
+    /// answer in time, [`Error::Taken`] where another connection holds the
+    /// name.
+    pub fn open(address: &str, callers: Callers) -> Result<Self, Error> {
+        let start = Instant::now();
+        let mut connection = Connection::open(address, OPENING)?;
+        let answer =
+            connection.request_name(NAME, DO_NOT_QUEUE, OPENING.saturating_sub(start.elapsed()))?;
+        if answer != PRIMARY_OWNER {
+            return Err(Error::Taken { answer });
+        }
+        Ok(Self {
+            connection,
+            callers,
+            judging: BTreeMap::new(),
+            said: Vec::new(),
+        })
+    }
+
+    /// The lines said since the last call, taken.
+    pub fn take_said(&mut self) -> Vec<(Priority, String)> {
+        std::mem::take(&mut self.said)
+    }
+
+    /// How many calls wait for their judgment.
+    #[must_use]
+    pub fn judging(&self) -> usize {
+        self.judging.len()
+    }
+
+    /// Whether a message the connection read already waits: the next turn
+    /// reads it without the socket saying so.
+    #[must_use]
+    pub fn pending(&self) -> bool {
+        self.connection.pending()
+    }
+
+    /// Ends the interfaces: the bus's socket shut both ways, whoever else
+    /// holds a descriptor of it -- the loop's source among them -- so that
+    /// the bus lets go of the name at once, and the connection closed.
+    pub fn end(self) {
+        // A socket the bus closed already is shut as it is.
+        let _shut = UnixStream::from(OwnedFd::from(self.connection)).shutdown(Shutdown::Both);
+    }
+
+    /// Reads what the bus sent at `now_us`, at most [`BATCH`] messages;
+    /// answers what needs no judgment or fails it, refuses what waited for
+    /// its judgment past [`JUDGED_WITHIN_US`], and hands back the calls
+    /// judged and ready to run.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] where the bus failed: the interfaces stop.
+    pub fn read(&mut self, now_us: i64) -> Result<Vec<Served>, Error> {
+        // What waited too long first: an answer come late, the one message
+        // that brought this turn, judges nothing.
+        self.expire(now_us)?;
+        let mut served = Vec::new();
+        for _ in 0..BATCH {
+            let Some(message) = self.connection.receive(Duration::ZERO)? else {
+                break;
+            };
+            match message.kind() {
+                Kind::MethodCall => self.called(message, now_us)?,
+                Kind::MethodReturn | Kind::Error => {
+                    let judging = message
+                        .reply_serial()
+                        .filter(|serial| {
+                            self.judging
+                                .get(serial)
+                                .is_some_and(|judging| judging.question.answered_by(&message))
+                        })
+                        .and_then(|serial| self.judging.remove(&serial));
+                    if let Some(ready) = judging.map(|judging| self.judged(judging, message)) {
+                        served.extend(ready?);
+                    }
+                }
+                Kind::Signal => {}
+            }
+        }
+        Ok(served)
+    }
+
+    /// Answers `call` with what was taken, or why nothing was.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] where the answer cannot be made or sent.
+    pub fn answer(
+        &mut self,
+        call: &Message,
+        taken: Result<Picture, capture::Error>,
+    ) -> Result<(), Error> {
+        let sender = sender_of(call);
+        let handed = taken.map_err(Unanswered::Taken).and_then(|picture| {
+            screenshot::answer(call, &picture)
+                .map(|answer| (answer, picture.width, picture.height))
+                .map_err(Unanswered::Handed)
+        });
+        let answer = match handed {
+            Ok((answer, width, height)) => {
+                self.said.push((
+                    Priority::Info,
+                    format!("took a picture of {width}x{height} for {sender}"),
+                ));
+                answer
+            }
+            Err(unanswered) => {
+                let why = atomos_error::said(&unanswered);
+                self.said.push((
+                    Priority::Notice,
+                    format!("took no picture for {sender}: {why}"),
+                ));
+                Message::error(call, unanswered.error_name(), &why)?
+            }
+        };
+        self.send(&answer)
+    }
+
+    /// Reads what the bus sent and runs every call judged on `session`,
+    /// at `now_us`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] where the bus failed.
+    pub fn serve<S: Screen>(&mut self, session: &mut Session<S>, now_us: i64) -> Result<(), Error> {
+        for Served { call, asked } in self.read(now_us)? {
+            let taken = session.capture(asked, now_us);
+            self.answer(&call, taken)?;
+        }
+        Ok(())
+    }
+
+    /// A call to the connection: answered at once where it needs no
+    /// judgment or fails without one, its sender asked of the bus where it
+    /// is privileged.
+    fn called(&mut self, call: Message, now_us: i64) -> Result<(), Error> {
+        let path = call.path().map_or_default(ToString::to_string);
+        let interface = call.interface().map(ToString::to_string);
+        let member = call.member().map_or_default(ToString::to_string);
+        let signature = call.signature().to_string();
+        let answer = match (interface.as_deref(), member.as_str()) {
+            (Some(INTROSPECTABLE) | None, "Introspect") => match introspected(&path) {
+                Some(xml) => Message::method_return(&call)?.with_body(vec![xml.into()])?,
+                None => unknown_object(&call, &path)?,
+            },
+            (Some(PEER) | None, "Ping") => Message::method_return(&call)?,
+            (Some(standard @ (INTROSPECTABLE | PEER)), _) => Message::error(
+                &call,
+                UNKNOWN_METHOD,
+                &format!("the interface {standard} has no method {member}"),
+            )?,
+            (Some(screenshot::INTERFACE) | None, _) if path == PATH => {
+                // A body that does not decode is of no method's signature.
+                let body = call.body().unwrap_or(&[]);
+                match screenshot::asked(&member, &signature, body) {
+                    Ok(asked) => return self.judge(call, asked, now_us),
+                    Err(error) => {
+                        let name = match error {
+                            screenshot::Error::UnknownMethod(_) => UNKNOWN_METHOD,
+                            screenshot::Error::InvalidArgs { .. } => INVALID_ARGS,
+                        };
+                        Message::error(&call, name, &atomos_error::said(&error))?
+                    }
+                }
+            }
+            (Some(other), _) if path == PATH => Message::error(
+                &call,
+                UNKNOWN_INTERFACE,
+                &format!("{PATH} has no interface {other}"),
+            )?,
+            _ => unknown_object(&call, &path)?,
+        };
+        self.send(&answer)
+    }
+
+    /// Asks the bus who sent `call`, which asks for `asked` at `now_us`,
+    /// and keeps it until the answer comes: refused at once past the
+    /// bounds.
+    fn judge(&mut self, call: Message, asked: Asked, now_us: i64) -> Result<(), Error> {
+        let sender = sender_of(&call);
+        if let Some(why) = busy(&self.judging, &sender) {
+            self.said.push((
+                Priority::Notice,
+                format!("refused a call of {sender}: {why}"),
+            ));
+            let answer = Message::error(&call, LIMITS_EXCEEDED, &why)?;
+            return self.send(&answer);
+        }
+        let question = Callers::asked(&sender)?;
+        self.ask(
+            &question,
+            Judging {
+                call,
+                sender,
+                asked,
+                since_us: now_us,
+                question: Question::Credentials,
+            },
+        )
+    }
+
+    /// Sends `question`, and keeps `judging` until its answer comes.
+    fn ask(&mut self, question: &Message, judging: Judging) -> Result<(), Error> {
+        let serial = self.send_returning(question)?;
+        self.judging.insert(serial, judging);
+        Ok(())
+    }
+
+    /// The call `judging` judged by `answer` to its question: asked on,
+    /// served where the last judgment lets it run, refused and answered
+    /// where one does not.
+    fn judged(&mut self, judging: Judging, answer: Message) -> Result<Option<Served>, Error> {
+        let Judging {
+            call,
+            sender,
+            asked,
+            since_us,
+            question,
+        } = judging;
+        let next = match question {
+            Question::Credentials => self
+                .callers
+                .judged(&sender, answer)
+                .map(|judged| Some((Callers::manager_asked(), Question::Manager(judged)))),
+            Question::Manager(judged) => {
+                let unit = self.callers.name_of(judged.unit);
+                Callers::manager(&sender, &unit, &answer).map(|manager| {
+                    Some((
+                        Callers::unit_asked(&manager, &unit),
+                        Question::Unit { judged, manager },
+                    ))
+                })
+            }
+            // The unit installed, and the process still in it.
+            Question::Unit { judged, .. } => {
+                Callers::installed(&sender, &self.callers.name_of(judged.unit), &answer)
+                    .and_then(|()| self.callers.still(&sender, &judged))
+                    .map(|()| None)
+            }
+        };
+        match next {
+            Ok(Some((question, asking))) => {
+                self.ask(
+                    &question?,
+                    Judging {
+                        call,
+                        sender,
+                        asked,
+                        since_us,
+                        question: asking,
+                    },
+                )?;
+                Ok(None)
+            }
+            Ok(None) => Ok(Some(Served { call, asked })),
+            Err(error) => {
+                self.refuse(&call, &atomos_error::said(&error))?;
+                Ok(None)
+            }
+        }
+    }
+
+    /// Refuses every call that waited for its judgment past
+    /// [`JUDGED_WITHIN_US`] at `now_us`.
+    fn expire(&mut self, now_us: i64) -> Result<(), Error> {
+        let (late, waiting): (BTreeMap<_, _>, BTreeMap<_, _>) = std::mem::take(&mut self.judging)
+            .into_iter()
+            .partition(|(_, judging)| now_us.saturating_sub(judging.since_us) > JUDGED_WITHIN_US);
+        self.judging = waiting;
+        for judging in late.into_values() {
+            let why = format!(
+                "the judgment of {}'s call took longer than {JUDGED_WITHIN_US} microseconds",
+                judging.sender
+            );
+            self.refuse(&judging.call, &why)?;
+        }
+        Ok(())
+    }
+
+    /// Answers `call` `AccessDenied` for `why`, and says so.
+    fn refuse(&mut self, call: &Message, why: &str) -> Result<(), Error> {
+        self.said
+            .push((Priority::Notice, format!("refused a call: {why}")));
+        let refused = Message::error(call, ACCESS_DENIED, why)?;
+        self.send(&refused)
+    }
+
+    /// Sends `message`, within [`SENDING`].
+    fn send(&mut self, message: &Message) -> Result<(), Error> {
+        self.send_returning(message).map(drop)
+    }
+
+    /// Sends `message`, within [`SENDING`]: its serial.
+    fn send_returning(&mut self, message: &Message) -> Result<NonZeroU32, Error> {
+        Ok(self.connection.send(message, SENDING)?)
+    }
+}
+
+impl AsFd for Interfaces {
+    /// The bus's socket: readable when the bus sent something.
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.connection.as_fd()
+    }
+}
+
+/// Opens the interfaces on the bus at `address`, answering `callers`, on a
+/// thread of their own, and serves them in the loop of `handle` once they
+/// are open ([`register`]); every line said through `say`. Where they
+/// cannot be opened, that is said, and the compositor runs without them.
+///
+/// # Errors
+///
+/// When the thread cannot be started or the loop refuses its channel.
+pub fn start<S: Screen + 'static>(
+    handle: &LoopHandle<Session<S>>,
+    address: String,
+    callers: Callers,
+    mut say: impl FnMut(Priority, &str) + Clone + 'static,
+) -> Result<(), session::Error> {
+    // The thread sends what it opened, once, into a channel of one; its
+    // sender dropped with it, the channel says it closed and its source
+    // leaves the loop.
+    let (sender, opened) = atomos_event_loop::channel(NonZeroUsize::MIN)?;
+    let loop_handle = handle.clone();
+    handle.insert_source(opened, move |received, _: &mut Session<S>| {
+        if let Received::Value(opened) = received {
+            served_as_opened(opened, &loop_handle, &mut say);
+        }
+    })?;
+    std::thread::Builder::new()
+        .name(String::from("interfaces"))
+        .spawn(move || {
+            // The one value of a channel of one is never refused as full;
+            // the loop may be gone by then, and nobody is left to tell.
+            let _sent = sender.send(Interfaces::open(&address, callers));
+        })?;
+    Ok(())
+}
+
+/// Serves in the loop of `handle` what the thread `opened`, and says
+/// whether it is served through `say`.
+fn served_as_opened<S: Screen + 'static>(
+    opened: Result<Interfaces, Error>,
+    handle: &LoopHandle<Session<S>>,
+    say: &mut (impl FnMut(Priority, &str) + Clone + 'static),
+) {
+    let served = match opened {
+        Ok(interfaces) => register(handle, interfaces, say.clone()).map_err(Unserved::Registered),
+        Err(error) => Err(Unserved::Unopened(error)),
+    };
+    match served {
+        Ok(()) => say(
+            Priority::Info,
+            &format!("the privileged interfaces are served as {NAME} on the session's bus"),
+        ),
+        Err(unserved) => say(
+            Priority::Warning,
+            &format!(
+                "the privileged interfaces are not served: {}",
+                atomos_error::said(&unserved)
+            ),
+        ),
+    }
+}
+
+/// Serves `interfaces` in the loop of `handle`: what the bus sends is read
+/// when its socket says so, or when a turn left messages read and waiting,
+/// the calls judged run on the session, and every line said through `say`.
+/// A bus that fails ends the interfaces, not the compositor: it is said,
+/// the connection closed, and both sources leave the loop -- the socket's
+/// at once, the ping's at the next turn, its last [`Ping`] dropped -- and
+/// with them everything of the interfaces, `say` too. No source holds the
+/// loop's handle, so that nothing of the interfaces outlives them.
+///
+/// The interfaces are handed to the turn only once both sources are in the
+/// loop: a source the loop refuses drops them, and their ping, with the
+/// error, and what was put in already ends at its first turn -- nothing
+/// serves them while it is said that they are not served.
+///
+/// # Errors
+///
+/// When the connection's descriptor cannot be duplicated, or the loop
+/// refuses a source.
+pub fn register<S: Screen + 'static>(
+    handle: &LoopHandle<Session<S>>,
+    interfaces: Interfaces,
+    say: impl FnMut(Priority, &str) + 'static,
+) -> Result<(), session::Error> {
+    let socket = interfaces.as_fd().try_clone_to_owned()?;
+    let (again, waiting) = make_ping()?;
+    let turn = Rc::new(RefCell::new(Turn { serving: None, say }));
+    let by_ping = Rc::clone(&turn);
+    handle.insert_source(waiting, move |(), session: &mut Session<S>| {
+        // A clock that does not read leaves what waits read to the next
+        // turn the socket brings, which says the clock's failure.
+        let _turned = now_us().map(|now_us| by_ping.borrow_mut().served(session, now_us));
+    })?;
+    let by_socket = Rc::clone(&turn);
+    let readable = Generic::new(socket);
+    handle.insert_source(readable, move |(), session: &mut Session<S>| {
+        Ok(by_socket.borrow_mut().served(session, now_us()?))
+    })?;
+    // What came while the name was taken may wait read already.
+    again.ping();
+    turn.borrow_mut().serving = Some((interfaces, again));
+    Ok(())
+}
+
+/// What a turn of the loop serves: while they last, the interfaces and
+/// the ping that brings the next turn where messages wait read -- whose
+/// source removes itself once it is dropped with them -- and where their
+/// lines are said.
+struct Turn<F> {
+    serving: Option<(Interfaces, Ping)>,
+    say: F,
+}
+
+impl<F: FnMut(Priority, &str)> Turn<F> {
+    /// Serves the interfaces on `session` at `now_us`: whether their
+    /// sources go on.
+    fn served<S: Screen>(&mut self, session: &mut Session<S>, now_us: i64) -> PostAction {
+        let Some((mut interfaces, again)) = self.serving.take() else {
+            return PostAction::Remove;
+        };
+        let served = interfaces.serve(session, now_us);
+        for (priority, line) in interfaces.take_said() {
+            (self.say)(priority, &line);
+        }
+        match served {
+            Ok(()) => {
+                if interfaces.pending() {
+                    again.ping();
+                }
+                self.serving = Some((interfaces, again));
+                PostAction::Continue
+            }
+            Err(error) => {
+                // Its ping dropped; its socket shut both ways, so that the
+                // bus lets go of the name at once and the socket's source,
+                // which holds a copy, hears the end too.
+                drop(again);
+                interfaces.end();
+                (self.say)(
+                    Priority::Error,
+                    &format!(
+                        "the privileged interfaces stop: {}",
+                        atomos_error::said(&error)
+                    ),
+                );
+                PostAction::Remove
+            }
+        }
+    }
+}
+
+/// Whether `message` is the bus's own: the driver's answer, and no other
+/// connection's that took the serial of a question to it.
+fn from_the_bus(message: &Message) -> bool {
+    message.sender().is_some_and(|sender| sender == BUS)
+}
+
+/// Why a call of `sender` cannot wait for its judgment beside those
+/// `judging`: the sender has one waiting, or [`JUDGING`] wait.
+fn busy(judging: &BTreeMap<NonZeroU32, Judging>, sender: &str) -> Option<String> {
+    if judging.len() >= JUDGING {
+        Some(format!("{JUDGING} calls wait for their judgment already"))
+    } else if judging.values().any(|waiting| waiting.sender == sender) {
+        Some(format!("a call of {sender} waits for its judgment already"))
+    } else {
+        None
+    }
+}
+
+/// The sender of `call`, as the bus named it.
+fn sender_of(call: &Message) -> String {
+    call.sender().map_or_default(ToString::to_string)
+}
+
+/// What the object at `path` says of itself: [`INTROSPECTION`] at
+/// [`PATH`], the one node below on the way to it, none elsewhere.
+fn introspected(path: &str) -> Option<String> {
+    if path == PATH {
+        return Some(INTROSPECTION.to_owned());
+    }
+    let below = if path == "/" {
+        PATH.strip_prefix('/')
+    } else {
+        PATH.strip_prefix(path)?.strip_prefix('/')
+    }?;
+    let child = below.split('/').next()?;
+    Some(format!("<node>\n  <node name=\"{child}\"/>\n</node>\n"))
+}
+
+/// The answer to `call` of a path no object is at.
+fn unknown_object(call: &Message, path: &str) -> Result<Message, message::Error> {
+    Message::error(call, UNKNOWN_OBJECT, &format!("no object is at {path}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+    use std::num::NonZeroU32;
+
+    use atomos_dbus::message::Message;
+    use atomos_error::said;
+
+    use super::{
+        FAILED, INVALID_ARGS, JUDGING, Judged, Judging, LIMITS_EXCEEDED, Question, Unanswered,
+        busy, from_the_bus, introspected,
+    };
+    use crate::capture::{self, Asked};
+    use crate::interfaces::screenshot::Unanswerable;
+
+    /// A call of `sender`.
+    fn call_of(sender: &str) -> Message {
+        Message::method_call("/de/ts13/atomos/Compositor", "Screen")
+            .and_then(|call| call.with_sender(sender))
+            .expect("a call")
+    }
+
+    /// This process, judged in the first unit allowed.
+    fn judged() -> Judged {
+        let pid = atomos_syscall_process::process::Pid::from_raw(
+            i32::try_from(std::process::id()).expect("a number"),
+        )
+        .expect("not zero");
+        Judged {
+            unit: 0,
+            pidfd: atomos_syscall::process::pidfd_open(
+                pid,
+                atomos_syscall::process::PidfdFlags::empty(),
+            )
+            .expect("a pidfd"),
+        }
+    }
+
+    /// A call of `sender` waiting for its judgment.
+    fn waiting(sender: &str) -> Judging {
+        Judging {
+            call: call_of(sender),
+            sender: sender.to_owned(),
+            asked: Asked {
+                area: None,
+                cursor: false,
+            },
+            since_us: 0,
+            question: Question::Credentials,
+        }
+    }
+
+    #[test]
+    fn only_the_bus_s_own_answer_judges() {
+        assert!(from_the_bus(&call_of("org.freedesktop.DBus")));
+        // Another connection that answers with a question's serial.
+        assert!(!from_the_bus(&call_of(":1.9")));
+        let unsent = Message::method_call("/", "Ping").expect("a call");
+        assert!(!from_the_bus(&unsent));
+    }
+
+    #[test]
+    fn the_manager_s_question_is_answered_by_the_manager_or_the_bus_and_the_others_by_the_bus() {
+        let manager = Question::Unit {
+            judged: judged(),
+            manager: ":1.2".to_owned(),
+        };
+        // The manager's own answer, and the bus's error for a manager gone.
+        assert!(manager.answered_by(&call_of(":1.2")));
+        assert!(manager.answered_by(&call_of("org.freedesktop.DBus")));
+        // A third connection, and the manager for a question of the bus's.
+        assert!(!manager.answered_by(&call_of(":1.9")));
+        assert!(!Question::Credentials.answered_by(&call_of(":1.2")));
+        assert!(!Question::Manager(judged()).answered_by(&call_of(":1.2")));
+        assert!(Question::Manager(judged()).answered_by(&call_of("org.freedesktop.DBus")));
+    }
+
+    #[test]
+    fn one_call_per_sender_and_a_bounded_number_in_all_wait_for_judgment() {
+        let mut judging = BTreeMap::new();
+        assert_eq!(busy(&judging, ":1.1"), None);
+        judging.insert(NonZeroU32::MIN, waiting(":1.1"));
+        assert_eq!(
+            busy(&judging, ":1.1").as_deref(),
+            Some("a call of :1.1 waits for its judgment already")
+        );
+        assert_eq!(busy(&judging, ":1.2"), None);
+        for serial in 2..=u32::try_from(JUDGING).expect("a count") {
+            judging.insert(
+                NonZeroU32::new(serial).expect("not zero"),
+                waiting(&format!(":2.{serial}")),
+            );
+        }
+        assert_eq!(
+            busy(&judging, ":1.2").as_deref(),
+            Some("16 calls wait for their judgment already")
+        );
+    }
+
+    #[test]
+    fn a_capture_refused_or_failed_is_answered_by_its_standard_error() {
+        let outside = capture::Error::Outside {
+            area: atomos_graphics::Rect {
+                x: 0,
+                y: 0,
+                width: 0,
+                height: 0,
+            },
+            size: atomos_graphics::Size {
+                width: 1,
+                height: 1,
+            },
+        };
+        let cases = [
+            (Unanswered::Taken(outside), INVALID_ARGS),
+            (
+                Unanswered::Taken(capture::Error::TooSoon { since_us: 1 }),
+                LIMITS_EXCEEDED,
+            ),
+            (Unanswered::Taken(capture::Error::Away), FAILED),
+            (
+                Unanswered::Taken(capture::Error::Graphics(atomos_graphics::Error::Empty {
+                    size: atomos_graphics::Size {
+                        width: 0,
+                        height: 0,
+                    },
+                })),
+                FAILED,
+            ),
+            (
+                Unanswered::Handed(Unanswerable::Sealed(std::io::Error::other("no memory"))),
+                FAILED,
+            ),
+        ];
+        for (unanswered, name) in cases {
+            assert_eq!(unanswered.error_name(), name, "{}", said(&unanswered));
+        }
+        assert_eq!(
+            said(&Unanswered::Handed(Unanswerable::Sealed(
+                std::io::Error::other("no memory")
+            ))),
+            "the picture's memory file could not be made: no memory"
+        );
+    }
+
+    #[test]
+    fn the_way_to_the_object_names_the_next_node_and_nothing_else_answers() {
+        assert_eq!(
+            introspected("/").as_deref(),
+            Some("<node>\n  <node name=\"de\"/>\n</node>\n")
+        );
+        assert!(introspected("/de/ts13").is_some_and(|xml| xml.contains("\"atomos\"")));
+        assert_eq!(introspected("/de/ts"), None);
+        assert_eq!(introspected("/de/ts13/atomos/Compositor/below"), None);
+    }
+}

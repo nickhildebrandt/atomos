@@ -26,7 +26,7 @@ the code is right and this page is the record of what was planned.
 | Crate | Licence | What it is |
 |---|---|---|
 | `atomos-wayland` | Apache-2.0, with Smithay's MIT notice | The Wayland protocol as the compositor serves it: Smithay's protocol frontend, adopted and trimmed. `#![forbid(unsafe_code)]`. |
-| `atomos-event-loop` | Apache-2.0, with calloop's MIT notice | The compositor's event loop: descriptors, timers and signals waited for on epoll, adopted from calloop 0.14.5 onto `atomos-syscall` (decision 0149). `#![forbid(unsafe_code)]`. |
+| `atomos-event-loop` | Apache-2.0, with calloop's MIT notice | The compositor's event loop: descriptors, timers, signals and wakeups from other threads waited for on epoll, adopted from calloop 0.14.5 onto `atomos-syscall` (decision 0149). `#![forbid(unsafe_code)]`. |
 | `atomos-graphics` | Apache-2.0 | The one place atomos talks to Mesa: EGL, GLES and GBM behind a safe interface. The graphics exception of CONTRIBUTING §3, decision 0113. |
 | `atomos-compositor` | GPL-3.0-or-later | The program, and the port of Mutter and gnome-shell. `#![forbid(unsafe_code)]`. |
 
@@ -35,8 +35,9 @@ calloop 0.14.5 asked for tracing's `log` feature, which gave every crate of
 the workspace a log fallback in every event macro; decision 0112 carried it
 as a fork by one line of its manifest. The owner's rule of 2026-12-20 ended
 forks: `atomos-event-loop` is calloop adopted, trimmed to the `Generic`,
-timer and signal sources the compositor and `atomos-wayland` use, on
-`atomos-syscall`'s epoll, timerfd and signalfd, without tracing, and
+timer, signal, ping and bounded channel sources the compositor and
+`atomos-wayland` use, on `atomos-syscall`'s epoll, timerfd, signalfd and
+eventfd, without tracing, and
 watched upstream through `ci/adopted.tsv`. A dispatch of a ready
 descriptor makes two system calls where calloop's made five, and its
 timers fire as early as calloop's
@@ -69,6 +70,7 @@ Line counts are of the 51.2 trees, as the desktop research measured them
 | Compositor: window actors, shaped textures, effects, drag and drop | 16,000 | `atomos-compositor` | Not started beyond the painter. |
 | Monitor configuration (`monitors.xml`, EDID, DisplayConfig) | 15,000 | `atomos-compositor` | Not started. |
 | Screen cast, remote desktop, input capture | 16,000 | `atomos-compositor`, and PipeWire buffers in `atomos-graphics` | Not started. |
+| gnome-shell's screenshot service and flash (`js/ui/screenshot.js`: `ScreenshotService`, `Flashspot`, main) | 600 of 3,500 JS | `atomos-compositor::interfaces`, `atomos-compositor::capture` | **Ported and changed** (decision 0219): `de.ts13.atomos.Compositor.Screenshot` on the session's bus through `atomos-dbus`, its callers judged by the pidfd the bus hands over instead of `DBusSenderChecker`'s bus names, the picture handed over as a sealed memfd of raw pixels instead of a PNG written to the caller's path, the flash unconditional and captures spaced by it, `_checkArea`'s rule kept. Not yet: the screenshot UI and `InteractiveScreenshot` (M22.13), `PickColor`, `ScreenshotWindow` (with M22.82's window list). |
 | Colour management, mtk, backend core | 17,500 | `atomos-compositor`, `atomos-graphics` | Not started. |
 | X11 for Xwayland clients | 20,000 | Not ported until DQ-10 decides | — |
 | gnome-shell: St, `src/`, the `js/` the desktop keeps | 25,000 C, 15,000 C, about 45,000 JS | `atomos-shell` and `atomos-shell-model` (GTK 4 processes, [the shell's porting record](shell.md)); `atomos-compositor::shell` starts them; `atomos-wayland::shell` speaks to them | **Begun** (block shell1): the top bar, the overview's search, workspace strip, captions and dock, and the switcher's popup as three GTK processes; the compositor starts each on two sockets it connected itself and starts it again with R22.38's backoff (§15.16, Q-641); the private protocol `atomos_shell_v1` carries what they draw and cannot see. The windows' expose, its animation and the Super key are the window-management block's (M22.7). |
@@ -216,6 +218,26 @@ Every **F** has a test that pins it, in the crate named.
     lowered descriptor limit, and a clean stop on `SIGTERM` that removes
     the socket, however soon after the line naming the socket it comes
     (the signals are blocked before Mesa starts a thread).
+  - The privileged interfaces (decision 0219) on a `dbus-daemon` of the
+    test's own, which hands over the test process's pidfd: a picture of
+    the screen equal to what it shows, without the pointer where asked, an
+    area; its flash on the screen and its end; a caller outside the units
+    denied and said; with a person's manager of the test's own, a unit
+    transient, read from the home or changed by a drop-in there denied, no
+    manager denied, a forged answer to the manager's question passed over
+    (the bus shown to pass such answers on), a caller that left its unit
+    while the manager was asked refused, and a judgment past 1 s refused,
+    its late answer with it; an area off the screen and a capture
+    too soon refused; one call judged per sender and at most 16 at once;
+    the standard errors and introspection; the name held once; a bus that
+    ends ending the interfaces in the session's loop, and nothing of them
+    left in it, started on their own thread or not; their end letting go
+    of the name at once, a copy of their socket held or not. The program: no
+    session bus said, an unreachable one said, and its name held and
+    answering. In QEMU, on KMS, the laptop's desktop image: the serving
+    line, a call from a login refused, the portal's name from the home
+    refused, and the portal's installed unit given its picture, its flash
+    caught on the screen.
   - A GTK 4 window, shown by a client process, read back.
   - The mode arithmetic of KMS (`timing`): refresh rate and the vertical
     blank's length, as Mutter reckons them.

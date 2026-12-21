@@ -584,6 +584,24 @@ pub struct Session {
     /// What draws on the screen, and so what of the seat's devices its
     /// `/dev` holds.
     pub screen: Screen,
+    /// The person's own bus, which the program serves on or calls: `None`
+    /// for one that speaks to none.
+    pub bus: Option<PersonBus>,
+}
+
+/// The person's session bus in a session's confinement: the socket of the
+/// person's bus, under `/run/user/<uid>` -- which `ProtectHome` hides with
+/// the rest of the person's runtime directory, its other sockets among
+/// them -- bound in read-only at a path of the unit's own, and nothing else
+/// of that directory (`BindReadOnlyPaths=`). Left out where the socket is
+/// not there as the session starts: the program then runs without the
+/// bus, and says so.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PersonBus {
+    /// The person's user id, whose runtime directory the socket is in.
+    pub uid: u32,
+    /// Where the program finds it.
+    pub at: String,
 }
 
 /// What draws on a session's screen.
@@ -1522,27 +1540,8 @@ fn what_was_decided(out: &mut String, service: &Service) {
     if service.private_devices {
         let _ = writeln!(out, "PrivateDevices=yes");
     }
-    // A session's console is the one device it opens itself: the screen and
-    // the input are handed over by logind, opened by logind, and need no
-    // grant. The policy is the
-    // unit's cgroup's, which the session's processes leave for logind's scope
-    // (Q-154).
-    //
-    // So what they may open is held where they cannot leave it, in their
-    // mount namespace: a `/dev` of their own with nothing in it but the
-    // pseudo devices, the console, and -- for a compositor that names a
-    // device by its node ([`Screen::NodesBound`]) -- the graphics cards and
-    // the input, whose nodes it hands logind the numbers of. One that reads
-    // the numbers from `/sys` ([`Screen::NodesFromLogind`]) has none of
-    // them: what it holds of the seat is what logind hands over. Not the
-    // machine's disks, its memory or anything else plugged in (Q-154).
     if let Some(session) = &service.session {
-        let _ = writeln!(out, "DeviceAllow=/dev/tty{} rw", session.console);
-        let _ = writeln!(out, "PrivateDevices=yes");
-        let _ = writeln!(out, "BindPaths=/dev/tty{}", session.console);
-        if session.screen == Screen::NodesBound {
-            let _ = writeln!(out, "BindPaths=-/dev/dri -/dev/input");
-        }
+        session_confined(out, session);
     }
 
     for (directive, value) in BASELINE {
@@ -1620,6 +1619,38 @@ fn what_was_decided(out: &mut String, service: &Service) {
                 atomos_config::accounts::WHOLE_PROC
             );
         }
+    }
+}
+
+/// What a session's confinement holds of the machine (`session`): its
+/// devices, and the person's bus where it is given.
+fn session_confined(out: &mut String, session: &Session) {
+    // A session's console is the one device it opens itself: the screen and
+    // the input are handed over by logind, opened by logind, and need no
+    // grant. The policy is the
+    // unit's cgroup's, which the session's processes leave for logind's scope
+    // (Q-154).
+    //
+    // So what they may open is held where they cannot leave it, in their
+    // mount namespace: a `/dev` of their own with nothing in it but the
+    // pseudo devices, the console, and -- for a compositor that names a
+    // device by its node ([`Screen::NodesBound`]) -- the graphics cards and
+    // the input, whose nodes it hands logind the numbers of. One that reads
+    // the numbers from `/sys` ([`Screen::NodesFromLogind`]) has none of
+    // them: what it holds of the seat is what logind hands over. Not the
+    // machine's disks, its memory or anything else plugged in (Q-154).
+    let _ = writeln!(out, "DeviceAllow=/dev/tty{} rw", session.console);
+    let _ = writeln!(out, "PrivateDevices=yes");
+    let _ = writeln!(out, "BindPaths=/dev/tty{}", session.console);
+    if session.screen == Screen::NodesBound {
+        let _ = writeln!(out, "BindPaths=-/dev/dri -/dev/input");
+    }
+    if let Some(bus) = &session.bus {
+        let _ = writeln!(
+            out,
+            "BindReadOnlyPaths=-/run/user/{}/bus:{}",
+            bus.uid, bus.at
+        );
     }
 }
 

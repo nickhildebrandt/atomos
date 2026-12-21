@@ -162,6 +162,10 @@ impl Screen for Kms {
         timing(&self.mode).refresh_millihertz()
     }
 
+    fn renderer(&mut self) -> &mut Renderer {
+        &mut self.renderer
+    }
+
     fn vblank_duration_us(&self) -> i64 {
         timing(&self.mode).vblank_duration_us()
     }

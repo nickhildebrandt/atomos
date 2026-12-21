@@ -14,6 +14,7 @@ use std::os::unix::net::UnixStream;
 use std::rc::Rc;
 use std::time::Duration;
 
+use atomos_compositor::capture::{self, Asked};
 use atomos_compositor::desktop::Desktop;
 use atomos_compositor::frame_clock::State;
 use atomos_compositor::headless::Headless;
@@ -50,6 +51,10 @@ impl Screen for Flipping {
         self.inner.refresh_millihertz()
     }
 
+    fn renderer(&mut self) -> &mut atomos_graphics::Renderer {
+        self.inner.renderer()
+    }
+
     fn render(&mut self, desktop: &mut Desktop, interval_us: i64) -> Result<Option<i64>, Error> {
         self.inner.render(desktop, interval_us)?;
         self.busy = true;
@@ -77,6 +82,10 @@ impl Screen for Refusing {
 
     fn refresh_millihertz(&self) -> u32 {
         self.0.refresh_millihertz()
+    }
+
+    fn renderer(&mut self) -> &mut atomos_graphics::Renderer {
+        self.0.renderer()
     }
 
     fn render(&mut self, desktop: &mut Desktop, interval_us: i64) -> Result<Option<i64>, Error> {
@@ -125,6 +134,10 @@ impl Screen for Mastered {
 
     fn refresh_millihertz(&self) -> u32 {
         self.inner.refresh_millihertz()
+    }
+
+    fn renderer(&mut self) -> &mut atomos_graphics::Renderer {
+        self.inner.renderer()
     }
 
     fn render(&mut self, desktop: &mut Desktop, interval_us: i64) -> Result<Option<i64>, Error> {
@@ -403,6 +416,17 @@ fn starts_away(seat: Seat, fake: &FakeLogind, played: &Rc<RefCell<Played>>) {
     session.dispatch_clients(now).expect("no clients");
     session.advance(now + 100_000).expect("nothing drawn");
     assert_eq!(session.screen().renders, 0);
+    // What the screen shows is another session's: no picture of it.
+    assert!(matches!(
+        session.capture(
+            Asked {
+                area: None,
+                cursor: false
+            },
+            now
+        ),
+        Err(capture::Error::Away)
+    ));
     fake.say(Say::Active(true, true));
     assert_eq!(
         said_by_logind(&mut session),
@@ -481,4 +505,49 @@ fn a_screen_that_fails_to_draw_otherwise_ends_the_session_with_its_error() {
     let said = atomos_error::said(&error);
     assert!(said.ends_with("the device is gone"), "{said}");
     assert_eq!(session.screen().told, Vec::<bool>::new());
+}
+
+#[test]
+fn a_capture_on_a_screen_that_flips_flashes_in_the_frames_after_it() {
+    // A DRM device's way: each frame shown when its flip is read, and the
+    // screen idle for seconds before the capture -- as a desktop with no
+    // window is.
+    let screen = Flipping {
+        inner: headless(),
+        busy: false,
+        flips: Vec::new(),
+    };
+    let mut session = Session::new(screen, "FLIPPING-1", us(), None).expect("a session");
+    let start = now_us().expect("the clock");
+    session.dispatch_clients(start).expect("no clients to read");
+    session.advance(start).expect("the first frame drawn");
+    session.screen().flips.push(start + 1_000);
+    session.flipped(start + 1_000).expect("the flip read");
+    assert_eq!(session.clock().state(), State::Idle);
+    let at_us = start + 5_000_000;
+    let _picture = session
+        .capture(
+            Asked {
+                area: None,
+                cursor: false,
+            },
+            at_us,
+        )
+        .expect("a picture");
+    // Each frame after it, flipped a refresh later, until the flash ends.
+    let mut flashed = 0;
+    let mut now = at_us;
+    for _ in 0..200 {
+        session.advance(now).expect("a frame");
+        if session.desktop().flash().is_some() {
+            flashed += 1;
+        }
+        now += 16_667;
+        if session.screen().is_busy() {
+            session.screen().flips.push(now);
+            session.flipped(now).expect("the flip read");
+        }
+    }
+    assert!(flashed > 10, "the flash was drawn in {flashed} frame(s)");
+    assert_eq!(session.desktop().flash(), None, "the flash ended");
 }

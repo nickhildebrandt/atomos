@@ -49,7 +49,8 @@ One line per module of this crate and the upstream files it follows. Where
 calloop reached the kernel through the `polling` and `nix` crates, this
 crate calls `atomos-syscall`'s safe functions instead -- `epoll_pwait2(2)`
 for every wait, one `timerfd_create(2)` descriptor every timed wait ends by,
-`signalfd(2)` and `pthread_sigmask(3)` -- and says no `unsafe` of its own.
+`signalfd(2)` and `pthread_sigmask(3)`, and `eventfd(2)` for a ping -- and
+says no `unsafe` of its own.
 
 - the crate root -- `src/lib.rs` (the crate's description; its sources
   re-exported at the root).
@@ -73,8 +74,15 @@ for every wait, one `timerfd_create(2)` descriptor every timed wait ends by,
   `Signal`; the mask restored where the signalfd cannot be made).
 - `token` -- `src/token.rs` (the token laid out on 64 bits on every target;
   the exhaustion of a registration's parts an error, not a panic).
+- `ping` -- `src/sources/ping.rs`, `src/sources/ping/eventfd.rs` (the
+  eventfd counted up by a ping and by the last handle's end, told apart by
+  its lowest bit; made over atomos-syscall's eventfd, on the `Generic`
+  source; no pipe or IOCP backend).
+- `channel` -- `src/sources/channel.rs` (a standard channel whose sends
+  ping the loop; always bounded, a send into a full channel refused and its
+  value handed back rather than waited for; at most the bound handed over
+  at one dispatch).
 
 Not taken, as nothing of atomos uses them: its adapter of I/O to futures,
-its macros, its channels, its executor of futures, its ping and the
-eventfd, pipe and IOCP backends under it, and its stream and transient
-sources.
+its macros, its unbounded channel, its executor of futures, the pipe and
+IOCP backends of its ping, and its stream and transient sources.

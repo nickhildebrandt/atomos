@@ -18,11 +18,13 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod capture;
 pub mod cursor;
 pub mod desktop;
 pub mod frame_clock;
 pub mod headless;
 pub mod input;
+pub mod interfaces;
 pub mod journal;
 pub mod kms;
 pub mod logind;

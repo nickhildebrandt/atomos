@@ -83,6 +83,7 @@ use acceptance::desktop::{
     SERVED_WITHIN, a_desktop_machine, an_alarm_opens_the_clocks, every_app_draws, its_hardware,
     served, two_apps_arranged,
 };
+use acceptance::help::the_manual_and_its_browser_answered;
 use acceptance::kept::{
     KEPT_CLAIMS, agent_and_sshd_after, host_keys_at, kept_in_its_project, machine_id, said_times,
     vault_secret, with_ssh_forwarded,
@@ -98,6 +99,7 @@ use acceptance::manual::every_page_followed;
 use acceptance::pooled::{
     loads_the_openzfs_its_build_signed, seals_its_journal_against_a_changed_file,
 };
+use acceptance::portal::only_the_portal_takes_a_picture;
 use acceptance::prober::{
     GATEWAY_WIRES, PROBER_CONFIGURATION, gateway_as_it_ships, gateway_with_wireguard,
     handed_to_the_prober, the_prober_asked_every_one,
@@ -386,8 +388,11 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // what it loads and links to, its search index -- and a page handed to
     // the desktop opening in Chromium, as GIO resolves it. And an alarm
     // rung with the Clocks closed opens them, as no notification server
-    // runs yet (the stand-in for M22.12). Booted once more, each claim is
-    // broken: a page moved aside, the browser's program moved aside.
+    // runs yet (the stand-in for M22.12). The compositor's privileged
+    // interfaces on ada's bus (decision 0219): a call from a login refused,
+    // and the portal's installed unit given its picture, which flashes.
+    // Booted once more, each claim is broken: a page moved aside, the
+    // browser's program moved aside.
     let at = workspace("built-desktop");
     let (mut machine, port, key) = a_desktop_machine(&at);
     let after = served(&machine);
@@ -398,44 +403,14 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     );
     let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
     it_handed_over(&said);
-    // Every page of the desktop part, and the browser, answered -- each line
-    // read back as the daemon said it: what a page loads, its search index,
-    // and what text/html opens in.
-    let pages = atomos_config::schema::desktop::pages();
-    for page in ["calculator", "clocks", "sound-recorder", "archive-manager"] {
-        assert!(
-            pages.contains(&format!("desktop/{page}.html")),
-            "the manual's desktop part has no page for the {page}: {pages:?}"
-        );
-    }
-    for page in &pages {
-        let line = reported(&said)
-            .into_iter()
-            .find(|line| line.starts_with(&format!("TESTD ok desktop:manual/{page} ")))
-            .unwrap_or_else(|| panic!("{page} was not answered:\n{}", tail(&said)));
-        assert!(
-            line.contains("and its search index, /usr/share/doc/atomos/html/searchindex"),
-            "{line}"
-        );
-        println!("{line}");
-    }
-    let opens = reported(&said)
-        .into_iter()
-        .find(|line| line.starts_with("TESTD ok desktop:opens/text/html "))
-        .unwrap_or_else(|| panic!("text/html was not answered:\n{}", tail(&said)));
-    assert!(
-        opens.contains(
-            "text/html opens in chromium.desktop (/usr/share/applications/chromium.desktop), \
-             which runs /usr/bin/chromium, the default /usr/share/applications/mimeapps.list names"
-        ),
-        "{opens}"
-    );
-    println!("{opens}");
+    the_manual_and_its_browser_answered(&said);
     every_claim_it_makes_about_itself(&said, &[], 30);
     nothing_failed_to_start(&said);
     every_app_draws(&machine, port, &key);
     an_alarm_opens_the_clocks(&machine, port, &key);
     two_apps_arranged(&machine, port, &key);
+    let pictures = Path::new(env!("CARGO_TARGET_TMPDIR")).join("qemu-capture");
+    only_the_portal_takes_a_picture(&machine, port, (&key, &at.join("keys/ssh-root")), &pictures);
     nothing_failed_to_start(&plain(&machine.said()));
     machine
         .power_off(Timeout::Boot.duration())

@@ -846,7 +846,7 @@ can test.
 | `atomos-scand` | The atomos scan service (decision 0224): the one owner of every scanner the machine reaches, found by DNS-SD, spoken to in eSCL over TLS held to a key a person confirmed, and served to the desktop's apps over Varlink as org.atomos.Scanner, each page a descriptor streamed in bounded pieces |
 | `atomos-syscall-process` | A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its mask and its terminal; moved there so that the CI's driver builds while atomos-syscall does not (§3, decision 0200) |
 | `atomos-graphics` | The one place atomos talks to Mesa: EGL displays and contexts, GLES textures, frames and their pixels read back, and GBM surfaces for scanout, behind a safe interface |
-| `atomos-event-loop` | The atomos compositor's event loop: descriptors, timers and signals waited for on epoll, each source's events handed to its callback (adopted from calloop) |
+| `atomos-event-loop` | The atomos compositor's event loop: descriptors, timers, signals and wakeups from other threads waited for on epoll, each source's events handed to its callback (adopted from calloop) |
 | `atomos-wayland` | The Wayland protocol as the atomos compositor serves it: Smithay's protocol frontend, adopted and trimmed |
 | `atomos-wayland-scanner` | Rust code generated from the XML of Wayland protocols, read strictly and laid out as one file an interface and side: wayland-scanner adopted, run by cargo xtask, never at build time |
 | `atomos-wayland-protocols` | The Wayland protocols the atomos Desktop speaks, as Rust generated from their pinned XML and checked in: each interface's table, and its server and client side behind the feature of the side's name |
@@ -977,6 +977,13 @@ inherited from the workspace, each by the crate it is:
   MET's answer (decision 0206). It runs on a desktop machine, the one
   process with the network for the weather; nothing depends on it, and the
   Weather reads its answers through its interface alone.
+- `atomos-compositor` depends on `atomos-graphics`, which it draws through,
+  `atomos-wayland`, whose protocol it serves, `atomos-event-loop`,
+  `atomos-error`, `atomos-journal`, `atomos-syscall` and
+  `atomos-syscall-process`; on `atomos-dbus`, which it speaks to logind
+  and to the session's bus through; and on `atomos-peer`, by which it
+  judges every caller of its privileged interfaces by the pidfd the bus
+  hands over (decision 0219).
 - `atomos-feeds` depends on `atomos-https`, which it fetches the feeds
   over, on `atomos-cryptography`, whose SHA-256 numbers a zone's version, on
   `atomos-journal` and on `atomos-version`; of the libraries, on `flate2`
