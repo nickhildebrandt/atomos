@@ -75,24 +75,6 @@ fn ingress_program(
         .transpose()
 }
 
-/// The Clocks' alarms -- `atomos-wake` and `atomos-clocks-alarms` -- for a
-/// machine with a desktop session (decision 0138): nothing for one without.
-fn alarms_programs(
-    config: &atomos_config::schema::Config,
-    (wake, alarms): (Option<&PathBuf>, Option<&PathBuf>),
-) -> Result<Option<(Vec<u8>, Vec<u8>)>> {
-    config
-        .desktop
-        .is_some()
-        .then(|| {
-            Ok((
-                crate::shipped_program(wake, crate::WAKE)?,
-                crate::shipped_program(alarms, crate::ALARMS)?,
-            ))
-        })
-        .transpose()
-}
-
 /// The atomos Manual's HTML, for a machine with a desktop session, where
 /// every app's Help opens its page (M12.16): nothing for one without.
 fn manual_tree(
@@ -184,18 +166,6 @@ struct Booted {
     manual: Option<atomos_engine::manual::Manual>,
     /// The atomos Desktop, for a machine with a desktop session (M12.1).
     desktop: Option<atomos_engine::desktop::Desktop>,
-    /// `atomos-wake` and `atomos-clocks-alarms`, for a machine with a
-    /// desktop session (decision 0138).
-    alarms: Option<(Vec<u8>, Vec<u8>)>,
-}
-
-impl Booted {
-    /// The alarms' two programs, as the build is handed them.
-    fn alarms(&self) -> Option<atomos_engine::alarms::Alarms<'_>> {
-        self.alarms
-            .as_ref()
-            .map(|(wake, service)| atomos_engine::alarms::Alarms { wake, service })
-    }
 }
 
 /// The vault an image carries, and the programs that come with it: the
@@ -516,7 +486,6 @@ fn ready(
                 threats: threats_program(config, asked.threats)?,
                 ingress: ingress_program(config, asked.ingress)?,
                 manual: manual_tree(config, asked.manual)?,
-                alarms: alarms_programs(config, (asked.wake, asked.alarms))?,
                 desktop: desktop_tree(config, asked.desktop)?,
             };
             let pools = pools_program(config, asked.pools)?;
@@ -804,7 +773,6 @@ pub(crate) fn build(
             prover: crate::proof::handed(proving.as_ref()),
             ingress: booted.ingress.as_deref(),
             manual: booted.manual.as_ref(),
-            alarms: booted.alarms(),
             desktop: booted.desktop.as_ref(),
             vault: vaulted.as_ref().map(Carried::delivered),
             variables: &read.variables.how,
@@ -1508,8 +1476,6 @@ mod tests {
             (crate::THREATS, "--threats"),
             (crate::INGRESS, "--ingress"),
             (crate::NODE, "--node"),
-            (crate::WAKE, "--wake"),
-            (crate::ALARMS, "--alarms"),
         ] {
             let error = crate::shipped_program(None, program).expect_err("not beside a test");
             let said = atomos_journal::said(error.as_ref());
@@ -1696,7 +1662,7 @@ mod tests {
 
     #[test]
     fn a_desktop_session_is_built_with_the_atomos_desktop_and_a_machine_without_one_is_not() {
-        use atomos_config::schema::desktop::{APPS, COMPOSITOR, SCHEMAS};
+        use atomos_config::schema::desktop::{APPS, INTERNAL_PROGRAMS, SCHEMAS};
 
         let bare = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
         let desktop = atomos_config::recommended::alone(
@@ -1712,7 +1678,9 @@ mod tests {
             std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
             std::fs::write(path, "a file").expect("written");
         };
-        put(COMPOSITOR);
+        for program in INTERNAL_PROGRAMS {
+            put(program);
+        }
         put(&format!("{SCHEMAS}/gschemas.compiled"));
         for app in APPS {
             put(&format!("/usr/bin/{}", app.program));
@@ -1797,79 +1765,6 @@ mod tests {
             .expect("nothing of it read")
             .expect("a vault opened at boot");
         assert_eq!(carried.node, None);
-    }
-
-    #[test]
-    fn a_desktop_session_is_built_with_the_wake_broker_and_the_alarms_and_one_without_is_not() {
-        let bare = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
-        let desktop = atomos_config::recommended::alone(
-            "gw.atomos.yaml",
-            "gw",
-            "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
-             users: [ada]\n",
-        )
-        .expect("it reads");
-        let wake = std::path::PathBuf::from("/bin/true");
-        let alarms = std::path::PathBuf::from("/bin/false");
-        let read = super::alarms_programs(&desktop, (Some(&wake), Some(&alarms)))
-            .expect("read")
-            .expect("a desktop session's");
-        assert_eq!(
-            read,
-            (
-                std::fs::read(&wake).expect("a program"),
-                std::fs::read(&alarms).expect("a program")
-            )
-        );
-        // Handed to the build each as itself, the broker apart from the
-        // service.
-        let booted = super::Booted {
-            init: Vec::new(),
-            update: None,
-            threats: None,
-            ingress: None,
-            manual: None,
-            desktop: None,
-            alarms: Some(read),
-        };
-        let handed = booted.alarms().expect("the alarms");
-        assert_eq!(
-            (handed.wake, handed.service),
-            (
-                std::fs::read(&wake).expect("a program").as_slice(),
-                std::fs::read(&alarms).expect("a program").as_slice()
-            )
-        );
-        // Either not there: said, naming it.
-        let missing = std::path::PathBuf::from("/nonexistent/atomos-wake");
-        let said = super::alarms_programs(&desktop, (Some(&missing), Some(&alarms)))
-            .expect_err("the broker missing");
-        assert!(
-            atomos_journal::said(said.as_ref()).contains("/nonexistent/atomos-wake"),
-            "{}",
-            atomos_journal::said(said.as_ref())
-        );
-        let gone = std::path::PathBuf::from("/nonexistent/atomos-clocks-alarms");
-        let said = super::alarms_programs(&desktop, (Some(&wake), Some(&gone)))
-            .expect_err("the service missing");
-        assert!(
-            atomos_journal::said(said.as_ref()).contains("/nonexistent/atomos-clocks-alarms"),
-            "{}",
-            atomos_journal::said(said.as_ref())
-        );
-        // A machine without a desktop session reads neither.
-        assert_eq!(
-            super::alarms_programs(&bare, (Some(&missing), Some(&gone))).expect("none"),
-            None
-        );
-        assert!(
-            super::Booted {
-                alarms: None,
-                ..booted
-            }
-            .alarms()
-            .is_none()
-        );
     }
 
     #[test]

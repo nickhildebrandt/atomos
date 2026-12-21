@@ -37,8 +37,8 @@ WORK="${ATOMOS_DISTRO_WORK:-/var/tmp/atomos-distros/work}"
 # A boot and cloud-init in about three minutes (measured with the release's
 # machine). The steps install the host's packages, Rust and cargo-deb, and
 # build the programs twice -- once as the README builds them, once with the
-# release's flags for the package -- each a release build of the workspace's
-# nine programs: on sixteen processors well within two hours.
+# release's flags for the package -- each a release build of the programs a
+# release ships: on sixteen processors well within two hours.
 BOOTED_WITHIN=600
 STEPS_WITHIN=7200
 CHECKED_WITHIN=600

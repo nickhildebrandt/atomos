@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The atomos Desktop, laid into the image of a machine with a desktop
-//! session (Q-465, roadmap M12.1): the compositor, every app of the kit, and
-//! what each needs beside its program -- its desktop entry, its icons, its
-//! message catalogues and its compiled settings schema.
+//! session (Q-465, roadmap M12.1): its internal programs -- the compositor,
+//! and the Clocks' alarm service and the broker that wakes the machine for
+//! it (decision 0138) -- every app of the kit, and what each app needs
+//! beside its program -- its desktop entry, its icons, its message
+//! catalogues and its compiled settings schema.
 //!
 //! The desktop is atomos's own, as its programs and its manual are, and
 //! reaches an image as they do: the release step builds it into a directory
@@ -24,7 +26,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use atomos_config::schema::Config;
-use atomos_config::schema::desktop::{APPS, App, COMPOSITOR, SCHEMAS};
+use atomos_config::schema::desktop::{APPS, App, INTERNAL_PROGRAMS, SCHEMAS};
 use atomos_modulekit::rootfs::Rootfs;
 
 use crate::build::Error;
@@ -88,14 +90,23 @@ fn under(relative: &str) -> &str {
     relative.trim_start_matches('/')
 }
 
+/// An internal program's name, the last component of its path.
+fn named(path: &'static str) -> &'static str {
+    path.rsplit_once('/').map_or(path, |(_, name)| name)
+}
+
 /// What `file` -- a path under the image's root, without the leading `/` --
-/// is of the desktop, or `None` where no part of it goes there: the
-/// compositor; an app's program, desktop entry, metadata, compiled schema
+/// is of the desktop, or `None` where no part of it goes there: an internal
+/// program -- the compositor, the broker that wakes the machine and the
+/// alarm service; an app's program, desktop entry, metadata, compiled schema
 /// and its source; an icon named by an app's identifier in the `hicolor`
 /// theme; and a message catalogue of an app's domain, its program's name.
 fn placed(file: &str) -> Option<Placed> {
-    if file == under(COMPOSITOR) {
-        return Some(Placed::Program("atomos-compositor"));
+    if let Some(program) = INTERNAL_PROGRAMS
+        .into_iter()
+        .find(|program| file == under(program))
+    {
+        return Some(Placed::Program(named(program)));
     }
     let schemas = under(SCHEMAS);
     if file == format!("{schemas}/gschemas.compiled") {
@@ -140,7 +151,9 @@ fn of_app(app: &App, file: &str, schemas: &str) -> Option<Placed> {
 /// entry and settings schema, and the schemas compiled.
 fn needed() -> Vec<String> {
     let schemas = under(SCHEMAS);
-    std::iter::once(under(COMPOSITOR).to_owned())
+    INTERNAL_PROGRAMS
+        .into_iter()
+        .map(|program| under(program).to_owned())
         .chain(std::iter::once(format!("{schemas}/gschemas.compiled")))
         .chain(APPS.iter().flat_map(|app| {
             [
@@ -217,7 +230,7 @@ mod tests {
 
     use std::path::Path;
 
-    use atomos_config::schema::desktop::{APPS, COMPOSITOR, SCHEMAS};
+    use atomos_config::schema::desktop::{ALARMS, APPS, COMPOSITOR, SCHEMAS, WAKE};
     use atomos_modulekit::rootfs::Rootfs;
 
     use super::{Desktop, Placed, Unread, needed, placed, written};
@@ -261,10 +274,13 @@ mod tests {
 
     #[test]
     fn every_place_of_the_desktop_is_named_and_nothing_beside_them() {
-        assert_eq!(
-            placed(&COMPOSITOR[1..]),
-            Some(Placed::Program("atomos-compositor"))
-        );
+        for (program, name) in [
+            (COMPOSITOR, "atomos-compositor"),
+            (WAKE, "atomos-wake"),
+            (ALARMS, "atomos-clocks-alarms"),
+        ] {
+            assert_eq!(placed(&program[1..]), Some(Placed::Program(name)));
+        }
         for app in APPS {
             assert_eq!(
                 placed(&format!("usr/bin/{}", app.program)),
@@ -376,12 +392,14 @@ mod tests {
         let mut rootfs = Rootfs::new();
         written(&config, &mut rootfs, Some(&desktop)).expect("written");
         let entry = |path: &str| rootfs.entries().get(&path[1..]).cloned().expect(path);
-        assert_eq!(entry(COMPOSITOR).mode, 0o755);
+        for internal in [COMPOSITOR, WAKE, ALARMS] {
+            assert_eq!(entry(internal).mode, 0o755, "{internal}");
+            assert_eq!(rootfs.read(internal), Some(program.as_slice()));
+        }
         assert_eq!(entry(&format!("/usr/bin/{}", APPS[2].program)).mode, 0o755);
         let compiled = format!("{SCHEMAS}/gschemas.compiled");
         assert_eq!(entry(&compiled).mode, 0o644);
         assert_eq!(rootfs.read(&compiled), Some(&b"data"[..]));
-        assert_eq!(rootfs.read(COMPOSITOR), Some(program.as_slice()));
 
         // A program the image cannot run is refused before the machine
         // starts.

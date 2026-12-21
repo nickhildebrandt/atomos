@@ -1330,8 +1330,6 @@ mod tests {
             threats: Some(&other),
             ingress: Some(&other),
             manual: Some(&other),
-            wake: Some(&other),
-            alarms: Some(&other),
             desktop: Some(&other),
             cache: Some(&other),
             cache_size: Some(7),
@@ -1358,14 +1356,10 @@ mod tests {
                 prober.threats,
                 prober.ingress,
                 prober.manual,
-                prober.wake,
-                prober.alarms,
                 prober.desktop,
                 prober.settings
             ),
-            (
-                None, None, None, None, None, None, None, None, None, None, None, None
-            )
+            (None, None, None, None, None, None, None, None, None, None)
         );
         assert!(!prober.new_policy_key);
     }

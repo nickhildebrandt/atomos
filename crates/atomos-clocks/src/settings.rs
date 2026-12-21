@@ -16,8 +16,9 @@ use atomos_desktop_kit::{journal, settings, window_state};
 use atomos_journal::Priority;
 use gio::prelude::*;
 
-/// The schema's identifier: the application's.
-pub const SCHEMA: &str = "de.ts13.atomos.Clocks";
+/// The schema's identifier: the application's, by which the alarm service
+/// opens the Clocks for a ringing alarm where no notification server runs.
+pub const SCHEMA: &str = atomos_clocks_interface::interface::CLOCKS;
 
 /// The keys of the schema; the window's width, height and maximised state
 /// are the kit's ([`atomos_desktop_kit::window_state`]'s `WIDTH`, `HEIGHT`

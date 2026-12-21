@@ -502,7 +502,6 @@ dependencies = [
  "atomos-syscall",
  "atomos-template",
  "atomos-testkit",
- "atomos-wake",
  "atomos-world",
  "atomos-yaml",
  "flate2",

@@ -113,8 +113,6 @@ pub(crate) fn command(
         threats: arguments.threats.as_ref(),
         ingress: arguments.ingress.as_ref(),
         manual: arguments.manual.as_ref(),
-        wake: arguments.wake.as_ref(),
-        alarms: arguments.alarms.as_ref(),
         desktop: arguments.desktop.as_ref(),
         cache: arguments.cache.as_ref(),
         keys: arguments.keys.as_ref(),

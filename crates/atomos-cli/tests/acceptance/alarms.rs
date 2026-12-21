@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A desktop session's alarms on a machine that sleeps (decision 0138): a
-//! person logged in, a timer started through the alarm service's interface
-//! on the session bus, the machine suspended to memory and woken by its
-//! real-time clock at the instant the service asked the broker for -- and
-//! nobody else asking.
+//! person logged in, the Clocks closed, a timer started through the alarm
+//! service's interface on the session bus, the machine suspended to memory
+//! and woken by its real-time clock at the instant the service asked the
+//! broker for, and the timer rung -- its notification sent on the
+//! person's bus, the Clocks still closed -- and nobody else asking.
 //!
 //! Every wake is measured as well (measurement 0127, the wake's latency):
 //! the instant asked for on the boot clock, QEMU's `SUSPEND` and `WAKEUP`
@@ -18,6 +19,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
+use atomos_config::schema::desktop::{ALARMS_BUS_NAME, ALARMS_UNIT};
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, asked, booted_from, card, described, plain};
 use atomos_testkit::timeout::Timeout;
@@ -260,6 +262,112 @@ pub(crate) fn asked_for(line: &str) -> f64 {
         .unwrap_or_else(|| panic!("no instant in {line}"))
 }
 
+/// The Clocks app's unit of the person's service manager, which the
+/// session starts with every other app of the kit.
+const CLOCKS: &str = "app-de.ts13.atomos.Clocks.service";
+
+/// The unit of the person's service manager that watches her session bus
+/// while a timer runs, and says every message it sees in the journal.
+const WATCHED: &str = "bus-watched";
+
+/// Whether the Clocks app runs, as the person's service manager says it:
+/// `active`, `inactive`.
+fn clocks_state(desktop: &Desktop) -> String {
+    desktop
+        .as_ada(&format!("systemctl --user is-active {CLOCKS} || true"))
+        .trim()
+        .to_owned()
+}
+
+/// The Clocks closed, as a person closes them -- stopped, which no restart
+/// of the session's follows -- and the person's bus watched for the
+/// notification a timer rings with: the alarm service stopped first, so
+/// that the name it takes when the timer starts it is in the capture, and
+/// the watch known to see the bus before anything is asked.
+fn clocks_closed_and_bus_watched(desktop: &Desktop) {
+    desktop.as_ada(&format!(
+        "systemctl --user stop {CLOCKS} {ALARMS_UNIT} && systemd-run --user -q --unit={WATCHED} \
+         busctl --user monitor --json=short"
+    ));
+    assert_eq!(
+        clocks_state(desktop),
+        "inactive",
+        "the Clocks are not closed"
+    );
+    let until = std::time::Instant::now() + Timeout::Answer.duration();
+    loop {
+        desktop.as_ada("busctl --user call org.freedesktop.DBus / org.freedesktop.DBus GetId");
+        let watched = desktop.journal(&format!("_SYSTEMD_USER_UNIT={WATCHED}.service"));
+        if watched.contains("\"member\":\"GetId\"") {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < until,
+            "the bus is not watched:\n{}",
+            tail(&watched)
+        );
+        std::thread::sleep(Duration::from_secs(1));
+    }
+}
+
+/// The unique name that took `name` on the bus last, as busctl's JSON
+/// lines of `NameOwnerChanged` -- the name, its old owner, its new one --
+/// say it in `watched`.
+fn owner_of(watched: &str, name: &str) -> Option<String> {
+    let taken = format!("\"data\":[\"{name}\",\"\",\"");
+    watched
+        .lines()
+        .filter(|line| line.contains("\"member\":\"NameOwnerChanged\""))
+        .filter_map(|line| line.split_once(&taken))
+        .filter_map(|(_, rest)| rest.split('"').next())
+        .rfind(|owner| !owner.is_empty())
+        .map(str::to_owned)
+}
+
+/// The notifications `owner` sent to the freedesktop notification server,
+/// as busctl's JSON lines in `watched` say them.
+fn notified_by<'a>(watched: &'a str, owner: &str) -> Vec<&'a str> {
+    let sender = format!("\"sender\":\"{owner}\"");
+    watched
+        .lines()
+        .filter(|line| {
+            line.contains("\"member\":\"Notify\"")
+                && line.contains("\"destination\":\"org.freedesktop.Notifications\"")
+                && line.contains(&sender)
+        })
+        .collect()
+}
+
+/// Rung with the Clocks closed: the timer's notification sent to the
+/// freedesktop notification server -- where GLib sends it while no shell
+/// holds GTK's -- by the alarm service itself, the unique name that took
+/// its name in the same capture; and the Clocks never started for it, as a
+/// timer asks nothing of the person. The bus is watched no longer.
+fn rung_with_the_clocks_closed(desktop: &Desktop) {
+    let watched = desktop.journal(&format!("_SYSTEMD_USER_UNIT={WATCHED}.service"));
+    let owner = owner_of(&watched, ALARMS_BUS_NAME).unwrap_or_else(|| {
+        panic!(
+            "the alarm service never took {ALARMS_BUS_NAME} on the watched bus:\n{}",
+            tail(&watched)
+        )
+    });
+    let rung = notified_by(&watched, &owner);
+    for line in &rung {
+        println!("{MEASURED} notified by {owner} {line}");
+    }
+    assert!(
+        !rung.is_empty(),
+        "the alarm service, {owner}, sent no notification:\n{}",
+        tail(&watched)
+    );
+    assert_eq!(
+        clocks_state(desktop),
+        "inactive",
+        "the Clocks were started for the timer"
+    );
+    desktop.as_ada(&format!("systemctl --user stop {WATCHED}.service"));
+}
+
 /// A timer of the alarm service's, `seconds` long, as its interface takes
 /// one: set, stopped, then started.
 pub(crate) fn timer_started(desktop: &Desktop, id: &str, seconds: u32) {
@@ -304,6 +412,7 @@ pub(crate) fn a_timer_wakes_the_machine(desktop: &Desktop) {
     // The timer, and the wake its service asks for: 90 seconds less the
     // lead of 30, on the boot clock.
     let id = "0123456789abcdef0123456789abcdef";
+    clocks_closed_and_bus_watched(desktop);
     let started = desktop.clocks();
     timer_started(desktop, id, 90);
     let asked = desktop.line_of(
@@ -398,6 +507,7 @@ pub(crate) fn a_timer_wakes_the_machine(desktop: &Desktop) {
     }
     let ended = desktop.clocks();
     println!("{MEASURED} ended wall={:.6} boot={:.6}", ended.0, ended.1);
+    rung_with_the_clocks_closed(desktop);
     for line in desktop
         .journal("_SYSTEMD_USER_UNIT=atomos-clocks-alarms.service")
         .lines()
@@ -462,4 +572,28 @@ pub(crate) fn only_the_service_asks(desktop: &Desktop) {
     }
     assert_eq!(held(), before, "the impostor's wake was held");
     desktop.as_ada("systemctl --user stop impostor.service");
+}
+
+#[test]
+fn the_notifier_is_the_name_s_owner_as_the_capture_says_it() {
+    let watched = "\
+        1 bounded busctl[1]: {\"type\":\"signal\",\"sender\":\"org.freedesktop.DBus\",\
+        \"member\":\"NameOwnerChanged\",\"payload\":{\"type\":\"sss\",\"data\":\
+        [\"de.ts13.atomos.Clocks.Alarms\",\"\",\":1.11\"]}}\n\
+        2 bounded busctl[1]: {\"type\":\"method_call\",\"sender\":\":1.11\",\
+        \"destination\":\"org.freedesktop.Notifications\",\"member\":\"Notify\"}\n\
+        3 bounded busctl[1]: {\"type\":\"method_call\",\"sender\":\":1.12\",\
+        \"destination\":\"org.freedesktop.Notifications\",\"member\":\"Notify\"}\n\
+        4 bounded busctl[1]: {\"type\":\"method_call\",\"sender\":\":1.11\",\
+        \"destination\":\"org.gtk.Notifications\",\"member\":\"Notify\"}\n";
+    assert_eq!(
+        owner_of(watched, "de.ts13.atomos.Clocks.Alarms").as_deref(),
+        Some(":1.11")
+    );
+    assert_eq!(owner_of(watched, "de.ts13.atomos.Clocks"), None);
+    // Its own notification alone: not another sender's, nor one to
+    // another destination.
+    let notified = notified_by(watched, ":1.11");
+    assert_eq!(notified.len(), 1, "{notified:?}");
+    assert!(notified[0].starts_with("2 "), "{notified:?}");
 }

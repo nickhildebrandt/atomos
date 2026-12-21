@@ -195,7 +195,6 @@ dependencies = [
  "atomos-oci",
  "atomos-syscall",
  "atomos-template",
- "atomos-wake",
  "atomos-world",
  "atomos-yaml",
  "flate2",

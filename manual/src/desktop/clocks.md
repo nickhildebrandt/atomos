@@ -51,7 +51,10 @@ alarm service, a program of your session that starts with it, rings them
 and shows their notifications; Clocks only shows them and passes on what
 you change. Closing the window, with Ctrl+W or its close button, or
 quitting Clocks with Ctrl+Q changes nothing for them: the notification's
-**Stop** and **Snooze** answer an alarm with Clocks closed. A machine
+**Stop** and **Snooze** answer an alarm with Clocks closed. The atomos
+Desktop shows no notifications yet; until it does, an alarm that rings
+with Clocks closed opens Clocks, whose window shows it with **Stop** and
+**Snooze**. A machine
 that is asleep is woken for the next alarm or the end of a timer, where
 its firmware can set the real-time clock's alarm. Where the alarm
 service cannot be reached, Clocks shows no alarms and no timers and says

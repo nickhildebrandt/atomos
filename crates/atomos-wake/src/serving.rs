@@ -74,9 +74,6 @@ pub struct Broker {
 /// one place a person's alarm service connects to.
 pub const SOCKET: &str = "/run/atomos-wake/socket";
 
-/// Where the build puts the broker, beside atomos's other programs.
-pub const PROGRAM: &str = "/usr/lib/atomos/atomos-wake";
-
 /// The send buffer asked for each connection: the kernel keeps twice it,
 /// no less than its least, room for a few one-byte answers with their
 /// bookkeeping -- a service reads each before it asks again.

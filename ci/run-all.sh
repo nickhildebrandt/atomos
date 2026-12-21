@@ -1310,9 +1310,8 @@ check_dependency_direction() {
         # And Debian's packages and an image's layers read, and a test's
         # written, by the one tar reader and writer (decision 0135).
         # And where a value of the configuration was written, which a
-        # refusal names (decision 0126). And where the wake broker's socket
-        # and program are (decision 0138).
-        "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-world atomos-ingress atomos-hardware atomos-brake atomos-yaml atomos-syscall atomos-archive atomos-wake"
+        # refusal names (decision 0126).
+        "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-world atomos-ingress atomos-hardware atomos-brake atomos-yaml atomos-syscall atomos-archive"
         "atomos-modulekit: atomos-config atomos-graph"
         # The vulnerability scan (round 16): its feeds kept in the store every
         # build's results are, fetched over the one HTTPS client, and Debian's
@@ -1335,8 +1334,7 @@ check_dependency_direction() {
         # shipper reads them (roadmap M7.5).
         # And a package's two tar archives, written by the one tar writer in
         # ustar, which dpkg reads (decision 0135). And where the wake
-        # broker's socket and program are, which the desktop's units name
-        # (decision 0138).
+        # broker's socket is, which the desktop's units name (decision 0138).
         "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive atomos-wake atomos-graph"
         "atomos-cache: atomos-cryptography atomos-syscall"
         # And an error made text, said with every cause under it (§5d rule
@@ -9378,7 +9376,7 @@ stage_effect() {
     # cargo for again as it asks for the programs; and the atomos Desktop's
     # programs, which release_desktop gathers into the tree beside them.
     while read -r program; do packages+=(-p "$program"); done < <(release_tools)
-    while read -r program; do packages+=(-p "$program"); done < <(release_desktop_programs)
+    while read -r program _; do packages+=(-p "$program"); done < <(release_desktop_programs)
     if ! cargo_step "the programs a release ships, the way they ship: $(cut -d' ' -f2 <<<"$shipped" | paste -sd' ')" cargo \
          cargo build --quiet "${release_config[@]}" "${packages[@]}" --release; then
         return

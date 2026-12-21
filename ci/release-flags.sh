@@ -123,15 +123,26 @@ release_manual() {
     rm -f "$target/release/manual/.nojekyll" "$target/release/manual/.atomos-manual-build"
 }
 
-# The atomos Desktop's programs, one package a line: the compositor and every
-# app of the kit, as atomos_config::schema::desktop's COMPOSITOR and APPS
-# name them (atomos-xtask's tests hold this list to them). Built by the
-# effect stage and asked for again by the release step with the programs a
-# release ships, with the same flags; never programs of /usr/lib/atomos on
-# the machine that builds, but what release_desktop gathers for the images.
+# The atomos Desktop's programs, one a line: the package that builds it --
+# the program's name -- and the directory, under the image's root, the
+# desktop's tree lays it in. Its internal programs -- the compositor, the
+# broker that wakes the machine and the Clocks' alarm service -- in
+# usr/lib/atomos, and every app of the kit in usr/bin, as
+# atomos_config::schema::desktop's INTERNAL_PROGRAMS and APPS place them
+# (atomos-xtask's tests hold this list to them). Built by the effect stage
+# and asked for again by the release step with the programs a release
+# ships, with the same flags; never programs of /usr/lib/atomos on the
+# machine that builds, but what release_desktop gathers for the images.
 release_desktop_programs() {
-    printf '%s\n' atomos-compositor atomos-text-editor atomos-calculator atomos-clocks \
-        atomos-sound-recorder atomos-archive-manager
+    printf '%s\n' \
+        'atomos-compositor usr/lib/atomos' \
+        'atomos-wake usr/lib/atomos' \
+        'atomos-clocks-alarms usr/lib/atomos' \
+        'atomos-text-editor usr/bin' \
+        'atomos-calculator usr/bin' \
+        'atomos-clocks usr/bin' \
+        'atomos-sound-recorder usr/bin' \
+        'atomos-archive-manager usr/bin'
 }
 
 # The atomos Desktop as an image with a desktop session carries it, built

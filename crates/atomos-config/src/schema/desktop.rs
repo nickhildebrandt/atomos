@@ -17,7 +17,7 @@
 //!   freedesktop way, so that a page handed to the desktop opens in it;
 //! - **the Clocks' alarms**: the service of each person's session that rings
 //!   them, [`ALARMS`], and the broker that wakes the suspended machine for
-//!   them, `atomos-wake` (decision 0138).
+//!   them, [`WAKE`] (decision 0138).
 //!
 //! - **the atomos Desktop**: the person's session at boot -- the compositor,
 //!   at [`COMPOSITOR`], and every app of the kit, [`APPS`], with their
@@ -45,6 +45,10 @@ pub const BROWSER: &str = "chromium.desktop";
 /// beside atomos's other programs.
 pub const ALARMS: &str = "/usr/lib/atomos/atomos-clocks-alarms";
 
+/// Where the build puts the broker that wakes the suspended machine for a
+/// person's alarm (decision 0138): beside atomos's other programs.
+pub const WAKE: &str = "/usr/lib/atomos/atomos-wake";
+
 /// The alarm service's user unit, the one unit the broker that wakes the
 /// machine answers (`atomos_wake::peer::SERVICE`).
 pub const ALARMS_UNIT: &str = "atomos-clocks-alarms.service";
@@ -56,13 +60,24 @@ pub const ALARMS_UNIT: &str = "atomos-clocks-alarms.service";
 /// crate's test.
 pub const ALARMS_BUS_NAME: &str = "de.ts13.atomos.Clocks.Alarms";
 
-/// The Clocks' icon, which the alarm service's notifications show: the
-/// app's identity.
-pub const CLOCKS_ICON: &str = "de.ts13.atomos.Clocks";
+/// The Clocks app's identifier: its icon's name, which the alarm service's
+/// notifications show, its unit's (`app-<identifier>.service`) and its name
+/// on the session bus, which the alarm service activates it by for a
+/// ringing alarm where no notification server runs. The GPL crates'
+/// `interface::CLOCKS`, written here again and held equal to it by the
+/// alarm service's test, as [`ALARMS_BUS_NAME`] is.
+pub const CLOCKS: &str = "de.ts13.atomos.Clocks";
 
 /// The compositor, as the image carries it: atomos's own program, which no
 /// person starts by name, so under `/usr/lib/atomos` with the others.
 pub const COMPOSITOR: &str = "/usr/lib/atomos/atomos-compositor";
+
+/// The atomos Desktop's internal programs, as the Filesystem Hierarchy
+/// Standard has `/usr/lib`'s: those a unit runs and no person starts by
+/// name -- the compositor, the broker that wakes the machine and the alarm
+/// service -- under `/usr/lib/atomos` with atomos's others, each delivered
+/// with the desktop and laid into every image with a desktop session.
+pub const INTERNAL_PROGRAMS: [&str; 3] = [COMPOSITOR, WAKE, ALARMS];
 
 /// Where the kit's compiled settings schemas are, with the schema files
 /// they are compiled from: a directory of the atomos Desktop's own, named

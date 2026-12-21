@@ -78,14 +78,13 @@ fn the_browser_comes_with_its_languages_whatever_the_locale() {
 
 #[test]
 fn a_desktop_session_carries_the_alarm_service_and_the_broker_that_wakes_the_machine() {
-    use atomos_modules::desktop::{ALARMS_BUS_FILE, ALARMS_ENTRY, ALARMS_PACKAGES, alarms_unit};
+    use atomos_modules::desktop::{
+        ALARMS_BUS_FILE, ALARMS_ENTRY, ALARMS_PACKAGES, CLOCKS_BUS_FILE, alarms_unit,
+    };
 
-    let (unit_file, wanted) = (alarms_unit("ada").file(), alarms_unit("ada").wanted());
-    assert_eq!(unit_file, "/etc/systemd/user/atomos-clocks-alarms.service");
-    assert_eq!(
-        wanted,
-        "/etc/systemd/user/graphical-session.target.wants/atomos-clocks-alarms.service"
-    );
+    assert_eq!(alarms_unit().file(), "atomos-clocks-alarms.service");
+    let unit_file = "/etc/systemd/user/atomos-clocks-alarms.service";
+    let wanted = "/etc/systemd/user/graphical-session.target.wants/atomos-clocks-alarms.service";
 
     let sandbox = Recording::default();
     let image = build(&desktop(""), &sandbox);
@@ -93,7 +92,7 @@ fn a_desktop_session_carries_the_alarm_service_and_the_broker_that_wakes_the_mac
     for package in ALARMS_PACKAGES {
         assert!(asked.iter().any(|word| word == package), "{asked:?}");
     }
-    let unit = text(&image, &unit_file);
+    let unit = text(&image, unit_file);
     for line in [
         "Type=dbus\n",
         "BusName=de.ts13.atomos.Clocks.Alarms\n",
@@ -102,15 +101,26 @@ fn a_desktop_session_carries_the_alarm_service_and_the_broker_that_wakes_the_mac
         "ConditionUser=ada\n",
         "ExecStart=/usr/lib/atomos/atomos-clocks-alarms\n",
         "Slice=session.slice\n",
+        // All an unprivileged service manager can lay on it.
+        "NoNewPrivileges=yes\n",
+        "SystemCallArchitectures=native\n",
         "WantedBy=graphical-session.target\n",
     ] {
         assert!(unit.contains(line), "{line:?} in {unit}");
     }
-    assert!(image.exists(&wanted));
+    assert!(image.exists(wanted));
     assert!(text(&image, ALARMS_BUS_FILE).ends_with(
         "[D-BUS Service]\nName=de.ts13.atomos.Clocks.Alarms\nExec=/bin/false\n\
              SystemdService=atomos-clocks-alarms.service\n"
     ));
+    // The Clocks, which the alarm service opens for a ringing alarm where no
+    // notification server runs, started for their name by the unit the
+    // session starts them by.
+    assert!(text(&image, CLOCKS_BUS_FILE).ends_with(
+        "[D-BUS Service]\nName=de.ts13.atomos.Clocks\nExec=/bin/false\n\
+             SystemdService=app-de.ts13.atomos.Clocks.service\n"
+    ));
+    assert!(image.exists("/etc/systemd/user/app-de.ts13.atomos.Clocks.service"));
     let entry = text(&image, ALARMS_ENTRY);
     for line in [
         "Name=Clocks\n",
@@ -156,7 +166,8 @@ fn a_desktop_session_carries_the_alarm_service_and_the_broker_that_wakes_the_mac
     assert!(image.exists("/etc/systemd/system/sockets.target.wants/atomos-wake.socket"));
     // Without a desktop session, none of it.
     let bare = build("", &Recording::default());
-    assert!(!bare.exists(&unit_file));
+    assert!(!bare.exists(unit_file));
+    assert!(!bare.exists(CLOCKS_BUS_FILE));
     assert!(!bare.exists("/etc/systemd/system/atomos-wake.socket"));
 }
 
@@ -172,39 +183,6 @@ fn the_unit_the_broker_answers_is_the_one_the_desktop_writes() {
         broker.listening.map(|listening| listening.path),
         Some(atomos_wake::serving::SOCKET.to_owned())
     );
-}
-
-#[test]
-fn a_user_service_a_unit_cannot_name_as_given_is_refused() {
-    let mut service = atomos_modules::desktop::alarms_unit("ada");
-    service.slice = "session slice";
-    let refused = atomos_modules::systemd::install_user(
-        &mut atomos_modulekit::rootfs::Rootfs::new(),
-        &service,
-    )
-    .expect_err("refused")
-    .to_string();
-    assert!(
-        refused.contains("\"session slice\" is no name a unit says"),
-        "{refused}"
-    );
-    // A tree whose target's directory is a file: the link is said.
-    let mut blocked = atomos_modulekit::rootfs::Rootfs::new();
-    blocked
-        .write(
-            "/etc/systemd/user/graphical-session.target.wants",
-            b"",
-            0o644,
-        )
-        .expect("a file");
-    let said = atomos_journal::said(
-        &atomos_modules::systemd::install_user(
-            &mut blocked,
-            &atomos_modules::desktop::alarms_unit("ada"),
-        )
-        .expect_err("not linked"),
-    );
-    assert!(said.contains("with graphical-session.target"), "{said}");
 }
 
 #[test]
@@ -378,7 +356,7 @@ fn a_session_whose_start_cannot_be_linked_is_refused_saying_so() {
         .expect_err("the link's place is taken");
     let said = atomos_journal::said(&error);
     assert!(
-        said.contains("starting atomos-desktop.path with the person's service manager"),
+        said.contains("starting atomos-desktop.path with default.target"),
         "{said}"
     );
 }

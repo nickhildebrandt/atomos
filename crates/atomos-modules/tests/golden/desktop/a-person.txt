@@ -205,7 +205,7 @@ ExecStart=/usr/bin/atomos-text-editor
 Restart=always
 RestartSec=2s
 == /etc/systemd/user/atomos-clocks-alarms.service  file, 0644, 0:0
-# Written by atomos: the user service atomos-clocks-alarms.
+# Written by atomos: atomos-clocks-alarms.service, a unit of ada's service manager.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=The Clocks' alarms and timers, rung while the Clocks are closed
@@ -277,3 +277,10 @@ x-scheme-handler/https=chromium.desktop
 Name=de.ts13.atomos.Clocks.Alarms
 Exec=/bin/false
 SystemdService=atomos-clocks-alarms.service
+== /usr/share/dbus-1/services/de.ts13.atomos.Clocks.service  file, 0644, 0:0
+# Written by atomos: the Clocks started for their name on the session bus, for a ringing alarm where no notification server runs (desktop).
+# Changes here are replaced on the next build; change the configuration instead.
+[D-BUS Service]
+Name=de.ts13.atomos.Clocks
+Exec=/bin/false
+SystemdService=app-de.ts13.atomos.Clocks.service

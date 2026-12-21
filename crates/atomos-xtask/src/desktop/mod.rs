@@ -6,7 +6,9 @@
 //!
 //! What it holds, each from where the workspace keeps it:
 //!
-//! - **the compositor**, at [`COMPOSITOR`], and **every app of the kit**
+//! - **the internal programs** ([`INTERNAL_PROGRAMS`]) under
+//!   `/usr/lib/atomos` -- the compositor, the broker that wakes the machine
+//!   and the Clocks' alarm service -- and **every app of the kit**
 //!   ([`APPS`]) under `/usr/bin`: the release's own programs, as cargo
 //!   built them into the target directory's `release`, never built here;
 //! - each app's **desktop entry**, `usr/share/applications/<id>.desktop`,
@@ -36,7 +38,7 @@ use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
-use atomos_config::schema::desktop::{APPS, COMPOSITOR, SCHEMAS};
+use atomos_config::schema::desktop::{APPS, INTERNAL_PROGRAMS, SCHEMAS};
 use atomos_output::{Output, Summary};
 
 /// Why the bundle could not be made.
@@ -117,8 +119,8 @@ pub(crate) fn build(
 ) -> Result<(), Error> {
     let route = output.route("Build the desktop");
     let gathered = route.add(format!(
-        "Gather the compositor and the kit's apps from {}, with their entries, catalogues, \
-         icons and schemas",
+        "Gather the internal programs and the kit's apps from {}, with the apps' entries, \
+         catalogues, icons and schemas",
         programs.display()
     ));
     let written = route.add(format!("Write them into {}", into.display()));
@@ -145,8 +147,9 @@ pub(crate) fn build(
 /// `crates`, the workspace's directory of crates.
 pub(crate) fn tree(crates: &Path, programs: &Path) -> Result<BTreeMap<PathBuf, Laid>, Error> {
     let mut tree = BTreeMap::new();
-    let compositor = Path::new(COMPOSITOR);
-    tree.insert(relative(compositor), program(programs, &named(compositor))?);
+    for internal in INTERNAL_PROGRAMS.map(Path::new) {
+        tree.insert(relative(internal), program(programs, &named(internal))?);
+    }
     for app in APPS {
         let crate_dir = crates.join(app.program);
         let data = crate_dir.join("data");
@@ -351,7 +354,7 @@ pub(crate) mod tests {
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::{Path, PathBuf};
 
-    use atomos_config::schema::desktop::{APPS, COMPOSITOR, SCHEMAS};
+    use atomos_config::schema::desktop::{APPS, INTERNAL_PROGRAMS, SCHEMAS};
 
     use super::{DATA, Error, PROGRAM, entry, languages, tree, write};
 
@@ -364,8 +367,10 @@ pub(crate) mod tests {
     /// of its own name.
     pub(crate) fn programs() -> tempfile::TempDir {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let compositor = Path::new(COMPOSITOR).file_name().expect("its name");
-        std::fs::write(directory.path().join(compositor), "compositor").expect("written");
+        for internal in INTERNAL_PROGRAMS {
+            let name = Path::new(internal).file_name().expect("its name");
+            std::fs::write(directory.path().join(name), name.as_encoded_bytes()).expect("written");
+        }
         for app in APPS {
             std::fs::write(directory.path().join(app.program), app.program).expect("written");
         }
@@ -419,11 +424,13 @@ pub(crate) mod tests {
         let workspace = small_workspace();
         let programs = programs();
         let tree = tree(&workspace.path().join("crates"), programs.path()).expect("gathered");
-        let compositor = &tree[&PathBuf::from("usr/lib/atomos/atomos-compositor")];
-        assert_eq!(
-            (compositor.mode, compositor.contents.as_slice()),
-            (PROGRAM, b"compositor".as_slice())
-        );
+        for name in ["atomos-compositor", "atomos-wake", "atomos-clocks-alarms"] {
+            let internal = &tree[&PathBuf::from("usr/lib/atomos").join(name)];
+            assert_eq!(
+                (internal.mode, internal.contents.as_slice()),
+                (PROGRAM, name.as_bytes())
+            );
+        }
         let schemas = PathBuf::from(SCHEMAS.trim_start_matches('/'));
         for app in APPS {
             let program = &tree[&PathBuf::from("usr/bin").join(app.program)];
@@ -473,8 +480,9 @@ pub(crate) mod tests {
                 b"<schemalist/>"
             );
         }
-        // The compositor, and five files of each app: nothing else.
-        assert_eq!(tree.len(), 1 + APPS.len() * 5);
+        // The three internal programs, and five files of each app: nothing
+        // else.
+        assert_eq!(tree.len(), 3 + APPS.len() * 5);
     }
 
     #[test]
@@ -709,27 +717,33 @@ pub(crate) mod tests {
     #[test]
     fn the_release_s_shell_step_names_the_same_programs_and_schema_directory() {
         // ci/release-flags.sh, which the effect stage and the release step
-        // build the programs by and compile the schemas in: one list, the
-        // configuration's.
+        // build the programs by, the package check finds each in the place
+        // it names, and the schemas are compiled in: one list, the
+        // configuration's, each program in the directory the tree lays it
+        // in.
         let flags = std::fs::read_to_string(Path::new(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../ci/release-flags.sh"
         )))
         .expect("the release's flags");
+        // Each line one quoted word of printf's after its format: the program
+        // and its place.
         let listed: Vec<&str> = flags
             .split("release_desktop_programs() {")
             .nth(1)
             .and_then(|rest| rest.split('}').next())
             .expect("release_desktop_programs")
-            .split_whitespace()
-            .filter(|word| word.starts_with("atomos-"))
+            .split('\'')
+            .skip(3)
+            .step_by(2)
             .collect();
-        let compositor = Path::new(COMPOSITOR)
-            .file_name()
-            .and_then(|name| name.to_str())
-            .expect("its name");
-        let named: Vec<&str> = std::iter::once(compositor)
-            .chain(APPS.iter().map(|app| app.program))
+        let named: Vec<String> = INTERNAL_PROGRAMS
+            .iter()
+            .map(|internal| {
+                let (place, name) = internal.rsplit_once('/').expect("a path");
+                format!("{name} {}", place.trim_start_matches('/'))
+            })
+            .chain(APPS.iter().map(|app| format!("{} usr/bin", app.program)))
             .collect();
         assert_eq!(listed, named);
         assert!(
