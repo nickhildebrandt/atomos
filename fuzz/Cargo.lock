@@ -432,6 +432,7 @@ dependencies = [
  "atomos-network-plan",
  "atomos-network-pppoe",
  "atomos-node",
+ "atomos-notifications",
  "atomos-oci",
  "atomos-peer",
  "atomos-pgwire",
@@ -450,6 +451,7 @@ dependencies = [
  "atomos-search",
  "atomos-search-feed",
  "atomos-settings",
+ "atomos-shell-model",
  "atomos-sound-recorder-model",
  "atomos-syscall",
  "atomos-system-monitor-model",
@@ -728,6 +730,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-notifications"
+version = "0.1.0"
+dependencies = [
+ "atomos-dbus",
+ "atomos-error",
+ "atomos-event-loop",
+ "atomos-journal",
+ "atomos-syscall-process",
+ "atomos-version",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-oci"
 version = "0.1.0"
 dependencies = [
@@ -951,6 +966,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-shell-model"
+version = "0.1.0"
+dependencies = [
+ "atomos-gettext",
+ "jiff",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-sound-recorder-model"
 version = "0.1.0"
 dependencies = [
@@ -1144,6 +1168,7 @@ dependencies = [
  "atomos-syscall-process",
  "thiserror",
  "wayland-protocols",
+ "wayland-scanner",
  "wayland-server",
 ]
 

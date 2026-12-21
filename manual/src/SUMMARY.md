@@ -60,6 +60,7 @@
 # The atomos Desktop
 
 - [Desktop apps](desktop/index.md)
+  - [The shell](desktop/shell.md)
   - [Calculator](desktop/calculator.md)
   - [Clocks](desktop/clocks.md)
   - [Sound Recorder](desktop/sound-recorder.md)

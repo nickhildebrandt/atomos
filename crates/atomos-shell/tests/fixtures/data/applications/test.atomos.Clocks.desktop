@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Clocks
+Comment=Alarms and world clocks
+Exec=/usr/bin/true
+DBusActivatable=true
+Icon=computer
+Keywords=time;timer;alarm;

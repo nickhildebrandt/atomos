@@ -199,6 +199,12 @@ atomos-multiprecision = { path = "../crates/atomos-multiprecision" }
 # The Clocks' table of places, the records of alarms, timers and
 # stopwatches, and a search for a place (`read_clocks_records`).
 atomos-clocks-model = { path = "../crates/atomos-clocks-model" }
+# The shell's state as the compositor tells it, and the launcher entries
+# apps send its dock (`drive_shell_desktop`, `drive_launcher_entries`).
+atomos-shell-model = { path = "../crates/atomos-shell-model" }
+# The notification daemon's record on disk and the markup of a body
+# (`read_notification_record`).
+atomos-notifications = { path = "../crates/atomos-notifications" }
 # The Sound Recorder's waveform cache (`read_waveform`).
 atomos-sound-recorder-model = { path = "../crates/atomos-sound-recorder-model" }
 # The kernel's files under /proc and the accounts the System Monitor reads
@@ -712,6 +718,18 @@ path = "targets/read_multiprecision_numbers.rs"
 [[bin]]
 name = "read_clocks_records"
 path = "targets/read_clocks_records.rs"
+
+[[bin]]
+name = "drive_shell_desktop"
+path = "targets/drive_shell_desktop.rs"
+
+[[bin]]
+name = "drive_launcher_entries"
+path = "targets/drive_launcher_entries.rs"
+
+[[bin]]
+name = "read_notification_record"
+path = "targets/read_notification_record.rs"
 
 [[bin]]
 name = "read_waveform"

@@ -1,0 +1,173 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- The date menu: gnome-shell's DateMenuButton's calendar column
+     (js/ui/dateMenu.js, js/ui/calendar.js, main at 9f080c59): today's
+     weekday and date, and the month's calendar with its header. The
+     notification list beside it, upstream's left column, comes with the
+     notification daemon; the box "messages" is where it goes. -->
+<interface domain="atomos-shell">
+  <template class="AtomosShellDateMenu" parent="GtkBox">
+    <property name="orientation">horizontal</property>
+    <style>
+      <class name="datemenu"/>
+    </style>
+    <child>
+      <object class="GtkBox" id="messages">
+        <property name="visible">false</property>
+        <property name="orientation">vertical</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+        <style>
+          <class name="datemenu-calendar-column"/>
+        </style>
+        <child>
+          <object class="GtkButton" id="today">
+            <property name="action-name">date-menu.today</property>
+            <binding name="tooltip-text">
+              <lookup name="date-name" type="AtomosShellCalendar">
+                <lookup name="calendar">AtomosShellDateMenu</lookup>
+              </lookup>
+            </binding>
+            <style>
+              <class name="datemenu-today-button"/>
+            </style>
+            <property name="child">
+              <object class="GtkBox">
+                <property name="orientation">vertical</property>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="xalign">0</property>
+                    <binding name="label">
+                      <lookup name="weekday" type="AtomosShellCalendar">
+                        <lookup name="calendar">AtomosShellDateMenu</lookup>
+                      </lookup>
+                    </binding>
+                    <style>
+                      <class name="day-label"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="xalign">0</property>
+                    <binding name="label">
+                      <lookup name="date" type="AtomosShellCalendar">
+                        <lookup name="calendar">AtomosShellDateMenu</lookup>
+                      </lookup>
+                    </binding>
+                    <style>
+                      <class name="date-label"/>
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">vertical</property>
+            <style>
+              <class name="calendar"/>
+            </style>
+            <child>
+              <object class="GtkBox">
+                <style>
+                  <class name="calendar-month-header"/>
+                </style>
+                <child>
+                  <object class="GtkButton" id="previous">
+                    <property name="icon-name">pan-start-symbolic</property>
+                    <property name="action-name">date-menu.previous</property>
+                    <property name="tooltip-text" translatable="yes">Previous month</property>
+                    <accessibility>
+                      <property name="label" translatable="yes">Previous month</property>
+                    </accessibility>
+                    <style>
+                      <class name="pager-button"/>
+                      <class name="flat"/>
+                      <class name="circular"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel" id="heading">
+                    <property name="hexpand">true</property>
+                    <binding name="label">
+                      <lookup name="heading" type="AtomosShellCalendar">
+                        <lookup name="calendar">AtomosShellDateMenu</lookup>
+                      </lookup>
+                    </binding>
+                    <style>
+                      <class name="calendar-month-label"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="next">
+                    <property name="icon-name">pan-end-symbolic</property>
+                    <property name="action-name">date-menu.next</property>
+                    <property name="tooltip-text" translatable="yes">Next month</property>
+                    <accessibility>
+                      <property name="label" translatable="yes">Next month</property>
+                    </accessibility>
+                    <style>
+                      <class name="pager-button"/>
+                      <class name="flat"/>
+                      <class name="circular"/>
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox">
+                <child>
+                  <object class="GtkFlowBox" id="weeks">
+                    <property name="selection-mode">none</property>
+                    <property name="homogeneous">true</property>
+                    <property name="can-focus">false</property>
+                    <property name="min-children-per-line">1</property>
+                    <property name="max-children-per-line">1</property>
+                    <property name="valign">end</property>
+                    <binding name="visible">
+                      <lookup name="show-weeks" type="AtomosShellCalendar">
+                        <lookup name="calendar">AtomosShellDateMenu</lookup>
+                      </lookup>
+                    </binding>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property>
+                    <child>
+                      <object class="GtkFlowBox" id="headings">
+                        <property name="selection-mode">none</property>
+                        <property name="homogeneous">true</property>
+                        <property name="can-focus">false</property>
+                        <property name="min-children-per-line">7</property>
+                        <property name="max-children-per-line">7</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkFlowBox" id="days">
+                        <property name="selection-mode">none</property>
+                        <property name="homogeneous">true</property>
+                        <property name="can-focus">false</property>
+                        <property name="min-children-per-line">7</property>
+                        <property name="max-children-per-line">7</property>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
+  </template>
+</interface>

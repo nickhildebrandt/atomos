@@ -1,0 +1,799 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The daemon's interfaces as calls and what they send: the
+//! specification's, GLib's and the shell's, each method answered, each
+//! signal to whom it goes, every call that is not one answered with the
+//! bus's error, and the shell's interface answered to the shell alone.
+
+use std::num::NonZeroU32;
+
+use atomos_dbus::connection::{BUS, BUS_PATH};
+use atomos_dbus::message::{Flags, Kind, Message};
+use atomos_dbus::signature::Type;
+use atomos_dbus::value::{Array, Value};
+use atomos_notifications::record;
+use atomos_notifications::service::{
+    self, Answer, CAPABILITIES, FREEDESKTOP, FREEDESKTOP_PATH, GTK, GTK_PATH, INTERFACE, PATH,
+    SHELL,
+};
+use atomos_notifications::store::{Store, Urgency};
+
+/// `member` of `interface` at `path` with `body`, as the daemon receives it
+/// from `sender`.
+fn incoming(path: &str, interface: &str, member: &str, sender: &str, body: Vec<Value>) -> Message {
+    let message = Message::method_call(path, member)
+        .and_then(|message| message.with_interface(interface))
+        .and_then(|message| message.with_sender(sender))
+        .and_then(|message| message.with_body(body))
+        .expect("a call");
+    Message::read(&message.encode(NonZeroU32::MIN).expect("encoded")).expect("read back")
+}
+
+/// The connection that owns the shell's name in these tests.
+const SHELL_OWNER: &str = ":1.9";
+
+fn answered(store: &mut Store, message: &Message) -> Answer {
+    service::answer(store, message, Some(SHELL_OWNER), 1_000, "0.1.0 (test)")
+}
+
+/// A message as a line: its kind, member or error, destination and body.
+fn line(message: &Message) -> String {
+    let what = message
+        .member()
+        .map(ToString::to_string)
+        .or_else(|| message.error_name().map(ToString::to_string))
+        .unwrap_or_default();
+    let to = message.destination().map_or_default(ToString::to_string);
+    format!(
+        "{} {what} >{to} {:?}",
+        message.kind().word(),
+        message.body().expect("a body")
+    )
+}
+
+fn lines(answer: &Answer) -> Vec<String> {
+    answer.messages.iter().map(line).collect()
+}
+
+fn strings(items: &[&str]) -> Value {
+    Array::new(
+        Type::String,
+        items.iter().map(|item| Value::from(*item)).collect(),
+    )
+    .expect("strings")
+    .into()
+}
+
+fn dictionary(entries: Vec<(&str, Value)>) -> Value {
+    Array::dictionary(
+        Type::String,
+        Type::Variant,
+        entries
+            .into_iter()
+            .map(|(key, value)| (Value::from(key), Value::Variant(Box::new(value))))
+            .collect(),
+    )
+    .expect("a dictionary")
+    .into()
+}
+
+fn notify_call(
+    sender: &str,
+    replaces: u32,
+    actions: &[&str],
+    hints: Vec<(&str, Value)>,
+) -> Message {
+    incoming(
+        FREEDESKTOP_PATH,
+        FREEDESKTOP,
+        "Notify",
+        sender,
+        vec![
+            "Mail".into(),
+            replaces.into(),
+            "".into(),
+            "New mail".into(),
+            "<b>From</b> <a href='x'>Ada</a>".into(),
+            strings(actions),
+            dictionary(hints),
+            Value::Int32(-1),
+        ],
+    )
+}
+
+#[test]
+fn the_server_says_what_it_is_and_what_it_can_show() {
+    let mut store = Store::default();
+    let information = answered(
+        &mut store,
+        &incoming(
+            FREEDESKTOP_PATH,
+            FREEDESKTOP,
+            "GetServerInformation",
+            ":1.5",
+            Vec::new(),
+        ),
+    );
+    assert_eq!(
+        lines(&information),
+        [
+            r#"method_return  >:1.5 [String("atomos"), String("atomos"), String("0.1.0 (test)"), String("1.2")]"#
+        ]
+    );
+    assert!(!information.changed);
+    let capabilities = answered(
+        &mut store,
+        &incoming(
+            FREEDESKTOP_PATH,
+            FREEDESKTOP,
+            "GetCapabilities",
+            ":1.5",
+            Vec::new(),
+        ),
+    );
+    let body = capabilities.messages[0].body().expect("a body");
+    let words: Vec<&str> = body[0]
+        .array()
+        .expect("an array")
+        .items()
+        .iter()
+        .filter_map(Value::string)
+        .collect();
+    assert_eq!(words, CAPABILITIES);
+}
+
+#[test]
+fn a_notification_is_numbered_shown_and_closed_to_its_sender_alone() {
+    let mut store = Store::default();
+    let first = answered(
+        &mut store,
+        &notify_call(
+            ":1.5",
+            0,
+            &["default", "Open", "reply", "Reply"],
+            vec![
+                ("urgency", Value::Byte(2)),
+                ("desktop-entry", "org.example.Mail.desktop".into()),
+                ("image-path", "mail-unread".into()),
+                ("resident", true.into()),
+            ],
+        ),
+    );
+    assert!(first.changed);
+    let said = lines(&first);
+    assert_eq!(said[0], "method_return  >:1.5 [Uint32(1)]");
+    assert!(said[1].starts_with("signal Added >:1.9 [Struct([Uint32(1), String(\"org.example.Mail\"), String(\"Mail\"), String(\"New mail\"), String(\"<b>From</b> Ada\"), String(\"mail-unread\"), Byte(2), Int64(1000), Boolean(true), "), "{}", said[1]);
+    assert!(said[1].ends_with("Boolean(true)]"), "{}", said[1]);
+    assert_eq!(
+        said[2],
+        "signal StateChanged >:1.9 [Boolean(false), Uint32(1)]"
+    );
+    let kept = store.get(1).expect("kept");
+    assert_eq!(
+        (kept.urgency, kept.resident, kept.default_action.as_deref()),
+        (Urgency::Critical, true, Some("default"))
+    );
+    assert_eq!(kept.actions, [("reply".to_owned(), "Reply".to_owned())]);
+    // Replaced by the same application: the same number; by another, a
+    // new one.
+    let again = answered(
+        &mut store,
+        &notify_call(
+            ":1.5",
+            1,
+            &[],
+            vec![("desktop-entry", "org.example.Mail".into())],
+        ),
+    );
+    assert_eq!(lines(&again)[0], "method_return  >:1.5 [Uint32(1)]");
+    let other = answered(&mut store, &notify_call(":1.5", 1, &[], Vec::new()));
+    assert_eq!(lines(&other)[0], "method_return  >:1.5 [Uint32(2)]");
+    // Another sender cannot close it; its own can, and hears why alone.
+    let stranger = answered(
+        &mut store,
+        &incoming(
+            FREEDESKTOP_PATH,
+            FREEDESKTOP,
+            "CloseNotification",
+            ":1.6",
+            vec![1_u32.into()],
+        ),
+    );
+    assert_eq!(lines(&stranger), ["method_return  >:1.6 []"]);
+    assert!(!stranger.changed);
+    let own = answered(
+        &mut store,
+        &incoming(
+            FREEDESKTOP_PATH,
+            FREEDESKTOP,
+            "CloseNotification",
+            ":1.5",
+            vec![1_u32.into()],
+        ),
+    );
+    assert_eq!(
+        lines(&own),
+        [
+            "method_return  >:1.5 []",
+            "signal NotificationClosed >:1.5 [Uint32(1), Uint32(3)]",
+            "signal Removed >:1.9 [Uint32(1)]",
+            "signal StateChanged >:1.9 [Boolean(false), Uint32(1)]",
+        ]
+    );
+}
+
+/// `member` of the shell's interface, called by the shell at `:1.9`.
+fn shell(store: &mut Store, member: &str, body: Vec<Value>) -> Answer {
+    answered(store, &incoming(PATH, INTERFACE, member, ":1.9", body))
+}
+
+/// A notification of the clock application's, by GLib's interface, named
+/// `alarm`, with `fields` after its title and body.
+fn added(store: &mut Store, title: &str, fields: Vec<(&str, Value)>) -> Answer {
+    let mut all = vec![("title", Value::from(title)), ("body", "Wake up".into())];
+    all.extend(fields);
+    answered(
+        store,
+        &incoming(
+            GTK_PATH,
+            GTK,
+            "AddNotification",
+            ":1.7",
+            vec![
+                "de.ts13.atomos.Clocks".into(),
+                "alarm".into(),
+                dictionary(all),
+            ],
+        ),
+    )
+}
+
+/// GLib's buttons: each a label, an action and maybe a target.
+fn buttons(each: Vec<(&str, Option<&str>, Option<Value>)>) -> Value {
+    let dictionaries = each
+        .into_iter()
+        .map(|(label, action, target)| {
+            let mut entries = vec![("label", Value::from(label))];
+            entries.extend(action.map(|action| ("action", Value::from(action))));
+            entries.extend(target.map(|target| ("target", target)));
+            dictionary(entries)
+        })
+        .collect();
+    let element = Type::Array(Box::new(Type::DictEntry(
+        Box::new(Type::String),
+        Box::new(Type::Variant),
+    )));
+    Array::new(element, dictionaries).expect("buttons").into()
+}
+
+/// An icon as `GIcon` serializes it: its kind and its value.
+fn icon(kind: &str, value: Value) -> Value {
+    Value::Struct(vec![kind.into(), Value::Variant(Box::new(value))])
+}
+
+#[test]
+fn the_shell_lists_and_hears_the_count_of_the_unread() {
+    let mut store = Store::default();
+    let urgency = vec![("urgency", "not a byte".into())];
+    let _ = answered(&mut store, &notify_call(":1.5", 0, &[], urgency));
+    let _ = answered(&mut store, &notify_call(":1.5", 0, &[], Vec::new()));
+    let listed = shell(&mut store, "List", Vec::new());
+    let body = listed.messages[0].body().expect("a body");
+    assert_eq!(body[0].array().expect("an array").items().len(), 2);
+    // An urgency that is no byte is the normal one.
+    assert_eq!(store.get(1).expect("kept").urgency, Urgency::Normal);
+    let state = shell(&mut store, "State", Vec::new());
+    assert_eq!(
+        lines(&state),
+        ["method_return  >:1.9 [Boolean(false), Uint32(2)]"]
+    );
+    let quiet = shell(&mut store, "SetDoNotDisturb", vec![true.into()]);
+    assert_eq!(
+        lines(&quiet)[1],
+        "signal StateChanged >:1.9 [Boolean(true), Uint32(2)]"
+    );
+    let read = shell(&mut store, "MarkRead", Vec::new());
+    assert_eq!(
+        lines(&read)[1],
+        "signal StateChanged >:1.9 [Boolean(true), Uint32(0)]"
+    );
+}
+
+#[test]
+fn what_the_shell_does_with_one_is_told_to_its_sender() {
+    let mut store = Store::default();
+    let actions = &["default", "Open", "reply", "Reply"];
+    let _ = answered(&mut store, &notify_call(":1.5", 0, actions, Vec::new()));
+    let _ = answered(&mut store, &notify_call(":1.5", 0, &[], Vec::new()));
+    let invoked = shell(&mut store, "Invoke", vec![1_u32.into(), "reply".into()]);
+    assert_eq!(
+        lines(&invoked)[1..3],
+        [
+            "signal ActionInvoked >:1.5 [Uint32(1), String(\"reply\")]".to_owned(),
+            "signal NotificationClosed >:1.5 [Uint32(1), Uint32(2)]".to_owned(),
+        ]
+    );
+    // Its default action, where it has none: no signal but its closing.
+    let opened = shell(&mut store, "Invoke", vec![2_u32.into(), "".into()]);
+    assert_eq!(
+        lines(&opened)[1],
+        "signal NotificationClosed >:1.5 [Uint32(2), Uint32(2)]"
+    );
+    // An action it does not have: no signal but its closing.
+    let _ = answered(&mut store, &notify_call(":1.5", 0, &[], Vec::new()));
+    let unknown = shell(&mut store, "Invoke", vec![3_u32.into(), "forward".into()]);
+    assert_eq!(
+        lines(&unknown)[1],
+        "signal NotificationClosed >:1.5 [Uint32(3), Uint32(2)]"
+    );
+    let gone = shell(&mut store, "Invoke", vec![2_u32.into(), "".into()]);
+    assert_eq!(lines(&gone), ["method_return  >:1.9 []"]);
+    let transient = vec![("transient", true.into())];
+    let _ = answered(&mut store, &notify_call(":1.5", 0, &[], transient));
+    let banner = shell(&mut store, "BannerDone", vec![4_u32.into()]);
+    assert_eq!(
+        lines(&banner)[1],
+        "signal NotificationClosed >:1.5 [Uint32(4), Uint32(1)]"
+    );
+    let _ = answered(&mut store, &notify_call(":1.5", 0, &[], Vec::new()));
+    let dismissed = shell(&mut store, "Dismiss", vec![5_u32.into()]);
+    assert_eq!(
+        lines(&dismissed)[1],
+        "signal NotificationClosed >:1.5 [Uint32(5), Uint32(2)]"
+    );
+}
+
+#[test]
+fn a_gtk_notification_keeps_its_icon_priority_and_actions() {
+    let mut store = Store::default();
+    let first = added(
+        &mut store,
+        "Alarm",
+        vec![
+            (
+                "icon",
+                icon("themed", strings(&["alarm-symbolic", "alarm"])),
+            ),
+            ("priority", "urgent".into()),
+            ("default-action", "app.show-alarm".into()),
+            ("default-action-target", "morning".into()),
+            (
+                "buttons",
+                buttons(vec![
+                    ("Snooze", Some("app.snooze"), Some("10".into())),
+                    ("Stop", Some("app.stop"), Some(7_u32.into())),
+                    ("No action", None, None),
+                ]),
+            ),
+        ],
+    );
+    assert_eq!(lines(&first)[0], "method_return  >:1.7 []");
+    let kept = store.get(1).expect("kept");
+    assert_eq!(kept.icon, "alarm-symbolic");
+    assert_eq!(kept.urgency, Urgency::Critical);
+    assert_eq!(
+        kept.default_action.as_deref(),
+        Some("app.show-alarm::morning")
+    );
+    // A target that is no string is not kept: the action alone.
+    assert_eq!(
+        kept.actions,
+        [
+            ("app.snooze::10".to_owned(), "Snooze".to_owned()),
+            ("app.stop".to_owned(), "Stop".to_owned())
+        ]
+    );
+}
+
+#[test]
+fn the_same_name_of_the_same_application_replaces_one_under_its_number() {
+    let mut store = Store::default();
+    for (fields, expected) in [
+        (
+            vec![
+                ("icon", icon("file", "/x.png".into())),
+                ("priority", "low".into()),
+            ],
+            ("/x.png", Urgency::Low),
+        ),
+        (
+            vec![("icon", icon("bytes", "x".into()))],
+            ("", Urgency::Normal),
+        ),
+        (vec![("icon", "folder".into())], ("folder", Urgency::Normal)),
+    ] {
+        let _ = added(&mut store, "Alarm", fields);
+        assert_eq!(store.notifications().len(), 1);
+        let kept = store.get(1).expect("kept");
+        assert_eq!((kept.icon.as_str(), kept.urgency), expected);
+    }
+    let removed = answered(
+        &mut store,
+        &incoming(
+            GTK_PATH,
+            GTK,
+            "RemoveNotification",
+            ":1.7",
+            vec!["de.ts13.atomos.Clocks".into(), "alarm".into()],
+        ),
+    );
+    assert_eq!(lines(&removed)[1], "signal Removed >:1.9 [Uint32(1)]");
+    let none = answered(
+        &mut store,
+        &incoming(
+            GTK_PATH,
+            GTK,
+            "RemoveNotification",
+            ":1.7",
+            vec!["de.ts13.atomos.Clocks".into(), "alarm".into()],
+        ),
+    );
+    assert!(!none.changed);
+}
+
+#[test]
+fn a_gtk_notification_invoked_activates_its_application() {
+    let mut store = Store::default();
+    let snooze = buttons(vec![("Snooze", Some("app.snooze"), Some("10".into()))]);
+    let _ = added(&mut store, "Alarm", vec![("buttons", snooze)]);
+    let action = shell(
+        &mut store,
+        "Invoke",
+        vec![1_u32.into(), "app.snooze::10".into()],
+    );
+    assert_eq!(
+        lines(&action)[1],
+        "method_call ActivateAction >de.ts13.atomos.Clocks [String(\"snooze\"), \
+         Array(Array { element: Variant, items: [Variant(String(\"10\"))] }), \
+         Array(Array { element: DictEntry(String, Variant), items: [] })]"
+    );
+    let sent = &action.messages[1];
+    assert!(sent.flags().contains(Flags::NO_REPLY_EXPECTED));
+    assert_eq!(
+        sent.path().map(ToString::to_string).as_deref(),
+        Some("/de/ts13/atomos/Clocks")
+    );
+    // Its default action named without a target.
+    let _ = added(
+        &mut store,
+        "Default",
+        vec![("default-action", "show".into())],
+    );
+    let shown = shell(&mut store, "Invoke", vec![2_u32.into(), "".into()]);
+    assert!(lines(&shown)[1].starts_with(
+        "method_call ActivateAction >de.ts13.atomos.Clocks \
+         [String(\"show\"), Array(Array { element: Variant, items: [] })"
+    ));
+    // None at all: the application itself.
+    let _ = added(&mut store, "Nothing", Vec::new());
+    let opened = shell(&mut store, "Invoke", vec![3_u32.into(), "".into()]);
+    assert!(lines(&opened)[1].starts_with("method_call Activate >de.ts13.atomos.Clocks"));
+    // An application whose identifier makes no bus name: no call.
+    let _ = answered(
+        &mut store,
+        &incoming(
+            GTK_PATH,
+            GTK,
+            "AddNotification",
+            ":1.7",
+            vec!["not a name".into(), "x".into(), dictionary(Vec::new())],
+        ),
+    );
+    let nowhere = shell(&mut store, "Invoke", vec![4_u32.into(), "".into()]);
+    assert_eq!(lines(&nowhere)[1], "signal Removed >:1.9 [Uint32(4)]");
+}
+
+#[test]
+fn a_call_that_is_none_or_has_wrong_arguments_is_refused() {
+    let mut store = Store::default();
+    for (path, interface, member, body) in [
+        (PATH, INTERFACE, "Nope", Vec::new()),
+        (
+            FREEDESKTOP_PATH,
+            FREEDESKTOP,
+            "Notify",
+            vec![Value::from("short")],
+        ),
+        (
+            FREEDESKTOP_PATH,
+            FREEDESKTOP,
+            "CloseNotification",
+            vec![Value::from("one")],
+        ),
+        (GTK_PATH, GTK, "AddNotification", Vec::new()),
+        (GTK_PATH, GTK, "RemoveNotification", Vec::new()),
+        (PATH, INTERFACE, "Invoke", Vec::new()),
+        (PATH, INTERFACE, "SetDoNotDisturb", Vec::new()),
+    ] {
+        // The shell's interface called by the shell, the others by an app.
+        let sender = if interface == INTERFACE {
+            SHELL_OWNER
+        } else {
+            ":1.5"
+        };
+        let answer = answered(&mut store, &incoming(path, interface, member, sender, body));
+        assert_eq!(answer.messages.len(), 1);
+        assert_eq!(answer.messages[0].kind(), Kind::Error, "{member}");
+        let expected = if member == "Nope" {
+            "UnknownMethod"
+        } else {
+            "InvalidArgs"
+        };
+        assert!(
+            line(&answer.messages[0]).contains(expected),
+            "{}",
+            line(&answer.messages[0])
+        );
+    }
+    // A call with no interface is no method of the daemon's.
+    let bare = Message::method_call(PATH, "List")
+        .and_then(|message| message.with_sender(":1.5"))
+        .expect("a call");
+    let bare = Message::read(&bare.encode(NonZeroU32::MIN).expect("encoded")).expect("read");
+    assert_eq!(answered(&mut store, &bare).messages[0].kind(), Kind::Error);
+}
+
+#[test]
+fn a_call_that_asks_no_reply_gets_none() {
+    let mut store = Store::default();
+    let message = notify_call(":1.5", 0, &[], Vec::new()).with_flags(Flags::NO_REPLY_EXPECTED);
+    let message = Message::read(&message.encode(NonZeroU32::MIN).expect("encoded")).expect("read");
+    let answer = answered(&mut store, &message);
+    assert!(
+        lines(&answer).iter().all(|line| line.starts_with("signal")),
+        "{:?}",
+        lines(&answer)
+    );
+}
+
+/// Every method of the shell's interface, with arguments it takes.
+fn shell_calls() -> Vec<(&'static str, Vec<Value>)> {
+    vec![
+        ("List", Vec::new()),
+        ("State", Vec::new()),
+        ("Invoke", vec![1_u32.into(), "reply".into()]),
+        ("Dismiss", vec![1_u32.into()]),
+        ("BannerDone", vec![1_u32.into()]),
+        ("SetDoNotDisturb", vec![true.into()]),
+        ("MarkRead", Vec::new()),
+        ("Nope", Vec::new()),
+    ]
+}
+
+#[test]
+fn the_shell_s_interface_refuses_every_other_connection_and_changes_nothing() {
+    let mut store = Store::default();
+    let actions = &["default", "Open", "reply", "Reply"];
+    let _ = answered(&mut store, &notify_call(":1.5", 0, actions, Vec::new()));
+    let before = store.clone();
+    // An app, the sender of the notification itself, and any connection
+    // while nobody owns the shell's name.
+    for (sender, shell) in [
+        (":1.5", Some(SHELL_OWNER)),
+        (":1.6", Some(SHELL_OWNER)),
+        (SHELL_OWNER, None),
+    ] {
+        for (member, body) in shell_calls() {
+            let call = incoming(PATH, INTERFACE, member, sender, body);
+            let answer = service::answer(&mut store, &call, shell, 1_000, "0.1.0 (test)");
+            assert!(!answer.changed, "{member}");
+            assert_eq!(
+                lines(&answer),
+                [format!(
+                    "error org.freedesktop.DBus.Error.AccessDenied >{sender} \
+                     [String(\"{INTERFACE}.{member} is answered to the owner of {SHELL} alone\")]"
+                )],
+                "{member} from {sender}"
+            );
+            assert_eq!(store, before, "{member} from {sender}");
+        }
+    }
+    // The shell's own connection is answered, a method that is none
+    // refused as one.
+    for (member, body) in shell_calls() {
+        let answer = shell(&mut store, member, body);
+        let expected = if member == "Nope" {
+            Kind::Error
+        } else {
+            Kind::MethodReturn
+        };
+        assert_eq!(answer.messages[0].kind(), expected, "{member}");
+    }
+    assert_ne!(store, before);
+}
+
+#[test]
+fn the_shell_s_signals_go_to_its_owner_alone_and_to_nobody_without_one() {
+    let mut store = Store::default();
+    let alone = service::answer(
+        &mut store,
+        &notify_call(":1.5", 0, &[], Vec::new()),
+        None,
+        1_000,
+        "0.1.0 (test)",
+    );
+    // The reply to the sender, and no signal of the shell's at all.
+    assert_eq!(lines(&alone), ["method_return  >:1.5 [Uint32(1)]"]);
+    let closed = service::answer(
+        &mut store,
+        &incoming(
+            FREEDESKTOP_PATH,
+            FREEDESKTOP,
+            "CloseNotification",
+            ":1.5",
+            vec![1_u32.into()],
+        ),
+        None,
+        1_000,
+        "0.1.0 (test)",
+    );
+    assert_eq!(
+        lines(&closed),
+        [
+            "method_return  >:1.5 []",
+            "signal NotificationClosed >:1.5 [Uint32(1), Uint32(3)]",
+        ]
+    );
+    // With an owner, each signal names it as its destination.
+    let shown = answered(&mut store, &notify_call(":1.5", 0, &[], Vec::new()));
+    let signals: Vec<String> = shown.messages[1..]
+        .iter()
+        .map(|signal| signal.destination().map_or_default(ToString::to_string))
+        .collect();
+    assert_eq!(signals, [SHELL_OWNER, SHELL_OWNER]);
+}
+
+/// The bus's `NameOwnerChanged` for `name`, from `sender`, as the daemon
+/// receives it.
+fn owner_changed(sender: &str, name: &str, old: &str, new: &str) -> Message {
+    let signal = Message::signal(BUS_PATH, BUS, "NameOwnerChanged")
+        .and_then(|signal| signal.with_sender(sender))
+        .and_then(|signal| signal.with_body(vec![name.into(), old.into(), new.into()]))
+        .expect("a signal");
+    Message::read(&signal.encode(NonZeroU32::MIN).expect("encoded")).expect("read back")
+}
+
+#[test]
+fn the_shell_s_owner_is_followed_by_the_bus_s_word_alone() {
+    let rule = service::shell_rule().expect("a rule").to_string();
+    assert_eq!(
+        rule,
+        "type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',\
+         member='NameOwnerChanged',path='/org/freedesktop/DBus',arg0='de.ts13.atomos.Shell'"
+    );
+    let mut owner = None;
+    assert!(service::follow_shell(
+        &mut owner,
+        &owner_changed(BUS, SHELL, "", ":1.9")
+    ));
+    assert_eq!(owner.as_deref(), Some(":1.9"));
+    // Another name's change, a peer's forgery, a call: not the bus's word
+    // of the shell's name.
+    for message in [
+        owner_changed(BUS, "org.example.Other", "", ":1.4"),
+        owner_changed(":1.4", SHELL, ":1.9", ":1.4"),
+        incoming(BUS_PATH, BUS, "NameOwnerChanged", BUS, Vec::new()),
+    ] {
+        assert!(!service::follow_shell(&mut owner, &message));
+        assert_eq!(owner.as_deref(), Some(":1.9"));
+    }
+    // A signal of the rule with a body not of its signature says nothing.
+    let short = Message::signal(BUS_PATH, BUS, "NameOwnerChanged")
+        .and_then(|signal| signal.with_sender(BUS))
+        .and_then(|signal| signal.with_body(vec![SHELL.into()]))
+        .expect("a signal");
+    let short = Message::read(&short.encode(NonZeroU32::MIN).expect("encoded")).expect("read");
+    assert!(!service::follow_shell(&mut owner, &short));
+    // The name released: nobody owns it.
+    assert!(service::follow_shell(
+        &mut owner,
+        &owner_changed(BUS, SHELL, ":1.9", "")
+    ));
+    assert_eq!(owner, None);
+}
+
+#[test]
+fn a_gtk_notification_is_replaced_or_removed_by_its_own_sender_alone() {
+    let mut store = Store::default();
+    let _ = added(&mut store, "Alarm", Vec::new());
+    // Another connection with the same application's and notification's
+    // names: a notification of its own beside it, as Notify adds one.
+    let call = |sender: &str, member: &str, body: Vec<Value>| {
+        incoming(GTK_PATH, GTK, member, sender, body)
+    };
+    let names = || -> Vec<Value> { vec!["de.ts13.atomos.Clocks".into(), "alarm".into()] };
+    let mut with_title = names();
+    with_title.push(dictionary(vec![("title", "Forged".into())]));
+    let forged = answered(&mut store, &call(":1.8", "AddNotification", with_title));
+    assert!(forged.changed);
+    assert_eq!(store.notifications().len(), 2);
+    assert_eq!(store.get(1).expect("kept").summary, "Alarm");
+    assert_eq!(store.get(2).expect("kept").summary, "Forged");
+    // Another's removal removes nothing of the first sender's.
+    let _ = answered(&mut store, &call(":1.8", "RemoveNotification", names()));
+    let removed = answered(&mut store, &call(":1.6", "RemoveNotification", names()));
+    assert_eq!(lines(&removed), ["method_return  >:1.6 []"]);
+    assert!(!removed.changed);
+    assert_eq!(store.get(1).expect("kept").summary, "Alarm");
+    assert!(store.get(2).is_none());
+    // Its own sender replaces it under its number.
+    let again = added(&mut store, "Alarm again", Vec::new());
+    assert!(again.changed);
+    assert_eq!(store.notifications().len(), 1);
+    assert_eq!(store.get(1).expect("kept").summary, "Alarm again");
+}
+
+#[test]
+fn a_notification_restored_from_disk_belongs_to_no_sender() {
+    let mut before = Store::default();
+    let actions = &["default", "Open", "reply", "Reply"];
+    let _ = answered(&mut before, &notify_call(":1.5", 0, actions, Vec::new()));
+    let _ = added(&mut before, "Alarm", Vec::new());
+    let mut store = record::read(&record::written(&before)).expect("read back");
+    // The same unique names, which a new bus gives to other processes,
+    // close, replace and remove nothing of what was restored.
+    let closed = answered(
+        &mut store,
+        &incoming(
+            FREEDESKTOP_PATH,
+            FREEDESKTOP,
+            "CloseNotification",
+            ":1.5",
+            vec![1_u32.into()],
+        ),
+    );
+    assert!(!closed.changed);
+    let replaced = answered(&mut store, &notify_call(":1.5", 1, &[], Vec::new()));
+    assert_eq!(lines(&replaced)[0], "method_return  >:1.5 [Uint32(3)]");
+    let removed = answered(
+        &mut store,
+        &incoming(
+            GTK_PATH,
+            GTK,
+            "RemoveNotification",
+            ":1.7",
+            vec!["de.ts13.atomos.Clocks".into(), "alarm".into()],
+        ),
+    );
+    assert!(!removed.changed);
+    assert_eq!(store.notifications().len(), 3);
+    // The person acts on it through the shell, and no sender is told.
+    let invoked = shell(&mut store, "Invoke", vec![1_u32.into(), "reply".into()]);
+    assert_eq!(
+        lines(&invoked),
+        [
+            "method_return  >:1.9 []",
+            "signal Removed >:1.9 [Uint32(1)]",
+            "signal StateChanged >:1.9 [Boolean(false), Uint32(2)]",
+        ]
+    );
+    let _ = shell(&mut store, "Dismiss", vec![3_u32.into()]);
+    let dismissed = shell(&mut store, "Dismiss", vec![2_u32.into()]);
+    assert_eq!(
+        lines(&dismissed),
+        [
+            "method_return  >:1.9 []",
+            "signal Removed >:1.9 [Uint32(2)]",
+            "signal StateChanged >:1.9 [Boolean(false), Uint32(0)]",
+        ]
+    );
+}
+
+#[test]
+fn a_gtk_notification_s_long_names_find_it_again() {
+    let mut store = Store::default();
+    let (app_id, name) = ("a".repeat(300), "n".repeat(300));
+    let call = |member: &str, fields: Option<Value>| {
+        let mut body = vec![Value::from(app_id.as_str()), name.as_str().into()];
+        body.extend(fields);
+        incoming(GTK_PATH, GTK, member, ":1.7", body)
+    };
+    let title = |title: &str| Some(dictionary(vec![("title", title.into())]));
+    let _ = answered(&mut store, &call("AddNotification", title("First")));
+    let _ = answered(&mut store, &call("AddNotification", title("Again")));
+    assert_eq!(store.notifications().len(), 1);
+    assert_eq!(store.get(1).expect("kept").summary, "Again");
+    let removed = answered(&mut store, &call("RemoveNotification", None));
+    assert!(removed.changed);
+    assert_eq!(store.notifications(), []);
+}

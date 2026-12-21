@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Games
+Comment=Play games
+Exec=/usr/bin/true
+DBusActivatable=true
+Icon=input-gaming
+Keywords=play;

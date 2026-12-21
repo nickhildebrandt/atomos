@@ -1,0 +1,196 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="atomos_shell_v1">
+  <copyright>
+    SPDX-License-Identifier: Apache-2.0
+
+    The atomos project's own protocol; written for atomos, derived from no
+    other protocol.
+  </copyright>
+
+  <description summary="the atomos Desktop's compositor and its own shell">
+    The protocol between the atomos compositor and the components of its
+    shell -- the top bar, the dock, the overview's search and the window
+    switcher -- each a process the compositor started on a socket it
+    connected itself. The global is shown to those connections alone and to
+    no other client: a client of the public socket can neither see nor bind
+    it, as decided for every privileged global (the rulebook's R22.34).
+
+    What it carries is the desktop's state that a component draws and
+    cannot see for itself: the windows by their application, title and
+    workspace, the workspaces, the window with the focus, whether the
+    activities overview is shown and where it shows each window, and the
+    window switcher's entries while it chooses. The windows' pixels are
+    not in it: the compositor draws the overview's windows itself, between
+    its background and the overview's component, so that no window's
+    content ever leaves the compositor. Each change is a group of
+    events closed by done, and a component applies a group only at its
+    done. A component bound late is told the whole state at once, closed
+    by one done.
+
+    Windows are named by numbers the compositor gives them, counted from 1
+    and never given twice in a session; 0 names no window.
+  </description>
+
+  <interface name="atomos_shell_v1" version="1">
+    <description summary="the desktop's state for one shell component">
+      Bound once by each component on its own connection.
+    </description>
+
+    <request name="destroy" type="destructor">
+      <description summary="no more events for this component"/>
+    </request>
+
+    <request name="set_overview">
+      <description summary="open or leave the activities overview">
+        Opens the overview where shown is 1 and leaves it where shown is
+        0, as the Super key does; what is already so stays so. Any other
+        value is the error invalid_value.
+      </description>
+      <arg name="shown" type="uint" summary="1 to open, 0 to leave"/>
+    </request>
+
+    <request name="activate_application">
+      <description summary="bring an application's window to the front">
+        Raises and focuses the most recently used window of the
+        application whose identifier is app_id, and leaves the overview;
+        where the application has no window, nothing happens. This is
+        gnome-shell's activation of a running application from the dash.
+      </description>
+      <arg name="app_id" type="string" summary="the application's identifier"/>
+    </request>
+
+    <request name="activate_window">
+      <description summary="bring one window to the front">
+        Switches to the workspace of the window numbered window, raises and
+        focuses it, and leaves the overview. A number of no window shown is
+        ignored: the window may have gone while the request travelled.
+      </description>
+      <arg name="window" type="uint" summary="the window's number"/>
+    </request>
+
+    <request name="close_window">
+      <description summary="ask a window to close">
+        Asks the client of the window numbered window to close it, as its
+        own close button would (xdg_toplevel.close). A number of no window
+        shown is ignored.
+      </description>
+      <arg name="window" type="uint" summary="the window's number"/>
+    </request>
+
+    <request name="switch_workspace">
+      <description summary="show another workspace">
+        Makes the workspace numbered index, counted from 0, the active one.
+        An index past the last workspace is the error invalid_value.
+      </description>
+      <arg name="index" type="uint" summary="the workspace's index"/>
+    </request>
+
+    <request name="move_window_to_workspace">
+      <description summary="move a window to another workspace">
+        Moves the window numbered window to the workspace numbered index. A
+        number of no window shown is ignored; an index past the last
+        workspace is the error invalid_value.
+      </description>
+      <arg name="window" type="uint" summary="the window's number"/>
+      <arg name="index" type="uint" summary="the workspace's index"/>
+    </request>
+
+    <request name="set_overview_areas">
+      <description summary="where the overview's windows and workspaces go">
+        The rectangles of the output, in its logical coordinates, that the
+        overview's component leaves free: the one the windows are laid out
+        in, and the one of the workspace strip. A rectangle of no width or
+        no height is none. A negative width or height is the error
+        invalid_value.
+      </description>
+      <arg name="windows_x" type="int" summary="the windows' area, from the left"/>
+      <arg name="windows_y" type="int" summary="the windows' area, from the top"/>
+      <arg name="windows_width" type="int" summary="the windows' area's width"/>
+      <arg name="windows_height" type="int" summary="the windows' area's height"/>
+      <arg name="strip_x" type="int" summary="the workspace strip, from the left"/>
+      <arg name="strip_y" type="int" summary="the workspace strip, from the top"/>
+      <arg name="strip_width" type="int" summary="the workspace strip's width"/>
+      <arg name="strip_height" type="int" summary="the workspace strip's height"/>
+    </request>
+
+    <enum name="error">
+      <entry name="invalid_value" value="0" summary="a value outside the request's range"/>
+    </enum>
+
+    <event name="window">
+      <description summary="a window was mapped or changed">
+        The window numbered window is shown, of the application app_id --
+        the identifier its toplevel set, empty where it set none -- with
+        the title title, on the workspace numbered workspace. Sent again
+        whenever one of them changes.
+      </description>
+      <arg name="window" type="uint" summary="the window's number"/>
+      <arg name="app_id" type="string" summary="its application, or empty"/>
+      <arg name="title" type="string" summary="its title, or empty"/>
+      <arg name="workspace" type="uint" summary="its workspace's index"/>
+    </event>
+
+    <event name="window_closed">
+      <description summary="a window is gone">
+        The window numbered window is no longer shown; its number is not
+        given again.
+      </description>
+      <arg name="window" type="uint" summary="the window's number"/>
+    </event>
+
+    <event name="focus">
+      <description summary="the window with the keyboard's focus">
+        The window numbered window has the focus; 0 where no window has it.
+      </description>
+      <arg name="window" type="uint" summary="the window's number, or 0"/>
+    </event>
+
+    <event name="overview">
+      <description summary="whether the activities overview is shown">
+        1 where the overview is shown from now on, 0 where it is left.
+      </description>
+      <arg name="shown" type="uint" summary="1 shown, 0 left"/>
+    </event>
+
+    <event name="workspaces">
+      <description summary="how many workspaces there are, and which is active">
+        GNOME's dynamic workspaces: count of them, the last always empty,
+        and the index of the active one, counted from 0.
+      </description>
+      <arg name="count" type="uint" summary="how many workspaces"/>
+      <arg name="active" type="uint" summary="the active one's index"/>
+    </event>
+
+    <event name="slot">
+      <description summary="where the overview shows a window">
+        Where the compositor draws the window numbered window while the
+        overview is shown, in the output's logical coordinates; sent when
+        the overview opens and whenever its layout changes. A slot of no
+        width or no height: the window has no slot.
+      </description>
+      <arg name="window" type="uint" summary="the window's number"/>
+      <arg name="x" type="int" summary="from the left"/>
+      <arg name="y" type="int" summary="from the top"/>
+      <arg name="width" type="int" summary="its width"/>
+      <arg name="height" type="int" summary="its height"/>
+    </event>
+
+    <event name="switcher">
+      <description summary="the window switcher's entries and its choice">
+        While the window switcher chooses, its entries, each a window's
+        number in the order they are shown, as 32-bit unsigned integers in
+        the host's byte order, and the index of the entry chosen. An empty
+        array: the switcher is not shown.
+      </description>
+      <arg name="windows" type="array" summary="the entries' window numbers"/>
+      <arg name="chosen" type="uint" summary="the index of the chosen entry"/>
+    </event>
+
+    <event name="done">
+      <description summary="the end of a group of changes">
+        The events since the last done are one change, to be applied
+        together.
+      </description>
+    </event>
+  </interface>
+</protocol>

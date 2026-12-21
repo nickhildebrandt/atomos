@@ -446,6 +446,7 @@ BREAKERS=(
     "check_no_external_commands|breaker_commands_attribute_in_a_string|-|crates/atomos-alpha/src/lib.rs:3 invokes an external command"
     "check_no_external_commands|breaker_commands_transient_unit|-|crates/atomos-alpha/src/lib.rs:2 asks the service manager to start a program"
     "check_no_external_commands|breaker_commands_transient_unit_in_files|-|crates/atomos-files/src/launcher.rs:3 asks the service manager to start a program"
+    "check_no_external_commands|breaker_commands_transient_unit_in_shell|-|crates/atomos-shell/src/launch.rs:3 asks the service manager to start a program"
     "check_test_levels|breaker_test_levels_moved|-|crates/atomos-modules/src is not there"
     "check_schema_words|breaker_schema_words_moved|-|crates/atomos-config/src/schema is not there"
     "check_field_kinds|breaker_field_kinds_moved|-|crates/atomos-config/src/schema is not there"
@@ -522,6 +523,9 @@ BREAKERS=(
     "check_one_power_writer|breaker_power_writer_script|-|image/tune.sh:2 names a power setting's file"
     "check_one_power_writer|breaker_power_writer_rule|-|image/50-governor.rules:1 names a power setting's file"
     "check_one_power_writer|breaker_power_writer_beside|-|crates/atomos-powertop/src/lib.rs:1 names a power setting's file"
+    "check_macros|breaker_macros_unlisted|-|crates/atomos-alpha/src/lib.rs defines 1 macro(s) and is on no row"
+    "check_macros|breaker_macros_procedural|-|crates/atomos-alpha/Cargo.toml is a crate of procedural macros"
+    "check_macros|breaker_macros_moved|-|ci/macros.tsv is not there"
 )
 
 ask_breakers() {
@@ -1458,6 +1462,7 @@ GPL_CRATES+=(atomos-console atomos-console-model atomos-console-host)
 GPL_CRATES+=(atomos-image-viewer-model)
 GPL_CRATES+=(atomos-camera atomos-camera-model)
 GPL_CRATES+=(atomos-polkit-agent atomos-polkit-agent-model)
+GPL_CRATES+=(atomos-shell atomos-shell-model atomos-notifications)
 
 # The crates of the atomos Desktop that run on GLib's main loop (§14,
 # decision 0103): the apps, their kit and their harness, which alone may be
@@ -2270,6 +2275,14 @@ check_dependency_direction() {
         "atomos-event-loop: atomos-syscall atomos-syscall-process"
         "atomos-wayland: atomos-event-loop atomos-journal atomos-syscall atomos-error atomos-syscall-process"
         "atomos-compositor: atomos-event-loop atomos-graphics atomos-journal atomos-wayland atomos-syscall atomos-dbus atomos-error atomos-syscall-process"
+        # The shell (Q-641): its model on the catalogues' leaf alone, its
+        # program -- GPL as it ports gnome-shell -- on the kit, the kernel's
+        # interface (the sockets the compositor hands it, the clock's
+        # timer) and the model; the protocol it speaks is generated from
+        # atomos-wayland's XML, which it does not link.
+        "atomos-shell-model: atomos-gettext"
+        "atomos-shell: atomos-shell-model atomos-desktop-kit atomos-gettext atomos-error atomos-journal atomos-syscall atomos-syscall-process atomos-version"
+        "atomos-notifications: atomos-dbus atomos-event-loop atomos-error atomos-journal atomos-syscall-process atomos-version"
         # A bill of materials held to CycloneDX's own JSON Schema (decision
         # 0119): on no line's right-hand side, so that it is only ever a
         # development dependency -- atomos-engine's tests hold every bill a
@@ -3268,6 +3281,16 @@ check_no_external_commands() {
     # is a visible diff here.
     local resolution_path="crates/atomos-engine/src/variables.rs"
 
+    # The sixteenth granted exception (§15.16, Q-641): the compositor starts
+    # the shell's components -- one program at an absolute path, no PATH
+    # lookup and no shell, its environment written whole, handed the two
+    # sockets the compositor connected itself, started again with R22.38's
+    # backoff -- through the same primitive as the helpers' launcher,
+    # `pidfd_spawn` with its explicit map of descriptors, the second caller
+    # §3 names; Command, the exec family and posix_spawn stay refused there
+    # as in the launcher. The one file that does; one path again.
+    local supervisor_path="crates/atomos-compositor/src/shell/supervisor.rs"
+
     # The ninth granted exception (§15.9): `atomos test` starts QEMU, swtpm
     # as each machine's TPM and swtpm_setup, which manufactures it, at the
     # paths Debian installs them, for the image under test and the machines
@@ -3346,6 +3369,7 @@ check_no_external_commands() {
         case "$handover_paths" in *" $relpath "*) applies="$handover_pattern" ;; esac
         case "$spawn_paths" in *" $relpath "*) applies="$spawn_pattern" ;; esac
         [ "$relpath" = "$launcher_path" ] && applies="$launcher_pattern"
+        [ "$relpath" = "$supervisor_path" ] && applies="$launcher_pattern"
         [ "$relpath" = "$sandbox_path" ] && continue
         [ "$relpath" = "$harness_path" ] && continue
         [ "$relpath" = "$writer_path" ] && continue
@@ -3513,6 +3537,14 @@ breaker_commands_transient_unit_in_files() {
     mkdir -p "$1/crates/atomos-files/src"
     printf '//! A launcher.\n/// The manager starts it.\npub const START: &str = "StartTransientUnit";\n' \
         >"$1/crates/atomos-files/src/launcher.rs"
+    check_no_external_commands
+}
+# The shell's dock and search launch by D-Bus activation too (decision
+# 0238): the method named in the shell's launch module is seen.
+breaker_commands_transient_unit_in_shell() {
+    mkdir -p "$1/crates/atomos-shell/src"
+    printf '//! A launch.\n/// The manager starts it.\npub const START: &str = "StartTransientUnit";\n' \
+        >"$1/crates/atomos-shell/src/launch.rs"
     check_no_external_commands
 }
 breaker_commands_alias() {
@@ -6073,6 +6105,73 @@ check_temporary_exceptions() {
     note "$held temporary coverage exception(s), each with the row that removes it"
 }
 
+# §5d rule 44 (the owner's decision of 2026-12-21): a macro is for generated
+# code and for clear repetition alone, never a language of its own inside
+# logic. ci/macros.py reads every crate's Rust files and the fuzz targets for
+# `macro_rules!` and the manifests for a crate of procedural macros, and holds
+# the files that define macros to ci/macros.tsv -- each with its count, met
+# exactly, and why: generated, repetition, or debt to be removed -- a list
+# that only shrinks. It asks itself its FIXED cases first. Whether a
+# repetition is one review holds.
+check_macros() {
+    ask_breakers check_macros || return
+    have_python "the macros" || return
+    [ -f "$REPO_ROOT/ci/macros.tsv" ] || { missing ci/macros.tsv "the macros' check"; return; }
+    local sources=() manifests=() found
+    mapfile -t sources < <(tracked_files 'crates/*.rs' 'fuzz/targets/*.rs')
+    mapfile -t manifests < <(crate_manifests)
+    if ! found="$(python3 -I "$PIPELINE_ROOT/ci/macros.py" "$REPO_ROOT" \
+        "$REPO_ROOT/ci/macros.tsv" "${sources[@]}" "${manifests[@]}")"; then
+        local line
+        while IFS= read -r line; do
+            [[ "$line" == FAIL$'\t'* ]] && fail "macros: ${line#FAIL$'\t'}"
+        done <<<"$found"
+        fail "the macros could not be read: ci/macros.py failed (§5d rule 44)"
+        action "its FIXED cases say what it must answer; mend the reading, not the case"
+        return
+    fi
+    local count=0 kind where what refused=0
+    while IFS=$'\t' read -r kind where what; do
+        case "$kind" in
+            "") ;;
+            "inspected "*) count="${kind#inspected }" ;;
+            NEW)
+                refused=$((refused + 1))
+                fail "$where $what (§5d rule 44)"
+                action "write it as functions, or give it a row of ci/macros.tsv: generated or repetition, and why" ;;
+            PROC)
+                refused=$((refused + 1))
+                fail "$where is $what: the workspace writes none (§5d rule 44)" ;;
+            *)
+                refused=$((refused + 1))
+                fail "ci/macros.tsv: $where $what (§5d rule 44)"
+                action "a row names its file, its count and its reason; a macro gone lowers its row, and the list only shrinks" ;;
+        esac
+    done <<<"$found"
+    [ "$refused" -eq 0 ] && note "$count source(s): every macro is on ci/macros.tsv with its count and reason"
+}
+
+# A macro on no row, and a crate of procedural macros, in a tree whose list
+# holds none; and a tree without its list.
+breaker_macros_unlisted() {
+    mkdir -p "$1/ci" "$1/crates/atomos-alpha/src"
+    printf '# none\n' >"$1/ci/macros.tsv"
+    printf 'macro_rules! twice {\n    ($x:expr) => {\n        $x + $x\n    };\n}\n' \
+        >"$1/crates/atomos-alpha/src/lib.rs"
+    check_macros
+}
+breaker_macros_procedural() {
+    mkdir -p "$1/ci" "$1/crates/atomos-alpha/src"
+    printf '# none\n' >"$1/ci/macros.tsv"
+    printf '[package]\nname = "atomos-alpha"\n\n[lib]\nproc-macro = true\n' \
+        >"$1/crates/atomos-alpha/Cargo.toml"
+    printf '\n' >"$1/crates/atomos-alpha/src/lib.rs"
+    check_macros
+}
+breaker_macros_moved() {
+    check_macros
+}
+
 # The breakers: an exception whose row has landed, and the lists moved.
 breaker_temporary_outlived() {
     mkdir -p "$1/ci" "$1/docs/planning"
@@ -6463,6 +6562,9 @@ check_one_way_of_speaking() {
     # The compositor is a program inside an image too, which the unit that
     # runs it reads; its journal lines are written in one file, as the kit's.
     exempt="$exempt|^crates/atomos-compositor/src/journal\\.rs\$"
+    # The notification daemon is one as well, linking no kit: its version and
+    # its journal lines are written in its main.rs alone.
+    exempt="$exempt|^crates/atomos-notifications/src/main\\.rs\$"
     local printing='(^|[^[:alnum:]_])(e?print(ln)?|dbg)!|std::io::std(out|err)\(\)[[:space:]]*\.(write|lock)|write(ln)?![[:space:]]*\([[:space:]]*(std::)?io::std(out|err)\(\)'
     local notice='writeln!\(std::io::stderr\(\), "\{NOTICE\}\{text\}"\)'
     local inspected=0
@@ -6849,6 +6951,7 @@ stage_contract() {
         check_released_ports \
         check_uninterrupted_streams \
         check_bounded_programs \
+        check_macros \
         check_temporary_exceptions \
         check_error_chains \
         check_text_methods \

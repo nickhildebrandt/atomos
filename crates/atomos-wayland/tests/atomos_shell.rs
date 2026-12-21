@@ -1,0 +1,559 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `atomos_shell_v1` over the wire: the global seen by the shell's own
+//! connections alone, the whole state told to a component bound late, each
+//! change told once and closed by `done`, the bounds, and every request
+//! handed on with its values checked.
+
+use std::collections::BTreeMap;
+use std::os::unix::net::UnixStream;
+use std::sync::Arc;
+
+use atomos_wayland::shell::{
+    APP_ID_BYTES, Area, SWITCHER_ENTRIES, ShellHandler, ShellState, Switching, TITLE_BYTES,
+    TOLD_WINDOWS, Window,
+};
+use wayland_client::protocol::wl_registry::{self, WlRegistry};
+use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle};
+use wayland_server::backend::{ClientData, ClientId, DisconnectReason};
+use wayland_server::{Client, Display};
+
+use self::protocol::atomos_shell_v1::{self, AtomosShellV1};
+
+/// The protocol's client side, generated from the same XML as the server's.
+mod protocol {
+    #[expect(
+        clippy::single_component_path_imports,
+        reason = "the generated code names the crate as super::wayland_client"
+    )]
+    use wayland_client;
+
+    use self::__interfaces::ATOMOS_SHELL_V1_INTERFACE;
+
+    pub(crate) mod __interfaces {
+        use wayland_client::backend as wayland_backend;
+        wayland_scanner::generate_interfaces!("protocols/atomos-shell-v1.xml");
+    }
+
+    wayland_scanner::generate_client_code!("protocols/atomos-shell-v1.xml");
+}
+
+/// Rounds of the pump: a request, its answer, and one more.
+const ROUNDS: usize = 4;
+
+/// The data of a client the compositor started for its shell.
+#[derive(Debug, Default)]
+struct Component;
+
+impl ClientData for Component {
+    fn disconnected(&self, _client: ClientId, _reason: DisconnectReason) {}
+}
+
+/// The data of any other client.
+#[derive(Debug, Default)]
+struct Stranger;
+
+impl ClientData for Stranger {
+    fn disconnected(&self, _client: ClientId, _reason: DisconnectReason) {}
+}
+
+/// The test's test of a client: the shell's components alone.
+fn component(client: &Client) -> bool {
+    client.get_data::<Component>().is_some()
+}
+
+/// The compositor's side: the state, and each request it was handed, as a
+/// line.
+struct Server {
+    shell: ShellState,
+    asked: Vec<String>,
+}
+
+impl ShellHandler for Server {
+    fn shell_state(&mut self) -> &mut ShellState {
+        &mut self.shell
+    }
+
+    fn set_overview(&mut self, shown: bool) {
+        self.asked.push(format!("overview {shown}"));
+    }
+
+    fn activate_application(&mut self, app_id: &str) {
+        self.asked.push(format!("activate {app_id}"));
+    }
+
+    fn activate_window(&mut self, window: u32) {
+        self.asked.push(format!("activate window {window}"));
+    }
+
+    fn close_window(&mut self, window: u32) {
+        self.asked.push(format!("close {window}"));
+    }
+
+    fn switch_workspace(&mut self, index: u32) {
+        self.asked.push(format!("workspace {index}"));
+    }
+
+    fn move_window_to_workspace(&mut self, window: u32, index: u32) {
+        self.asked.push(format!("move {window} to {index}"));
+    }
+
+    fn set_overview_areas(&mut self, windows: Option<Area>, strip: Option<Area>) {
+        self.asked.push(format!("areas {windows:?} {strip:?}"));
+    }
+}
+
+atomos_wayland::delegate_shell!(Server);
+
+/// What a client heard: the globals, and each event of the protocol as a
+/// line.
+#[derive(Debug, Default)]
+struct Heard {
+    globals: Vec<(u32, String)>,
+    events: Vec<String>,
+}
+
+impl Dispatch<WlRegistry, ()> for Heard {
+    fn event(
+        state: &mut Self,
+        _registry: &WlRegistry,
+        event: wl_registry::Event,
+        _data: &(),
+        _connection: &Connection,
+        _queue: &QueueHandle<Self>,
+    ) {
+        if let wl_registry::Event::Global {
+            name, interface, ..
+        } = event
+        {
+            state.globals.push((name, interface));
+        }
+    }
+}
+
+impl Dispatch<AtomosShellV1, ()> for Heard {
+    fn event(
+        state: &mut Self,
+        _shell: &AtomosShellV1,
+        event: atomos_shell_v1::Event,
+        _data: &(),
+        _connection: &Connection,
+        _queue: &QueueHandle<Self>,
+    ) {
+        state.events.push(match event {
+            atomos_shell_v1::Event::Window {
+                window,
+                app_id,
+                title,
+                workspace,
+            } => format!("window {window} {app_id:?} {title:?} {workspace}"),
+            atomos_shell_v1::Event::WindowClosed { window } => format!("closed {window}"),
+            atomos_shell_v1::Event::Focus { window } => format!("focus {window}"),
+            atomos_shell_v1::Event::Overview { shown } => format!("overview {shown}"),
+            atomos_shell_v1::Event::Workspaces { count, active } => {
+                format!("workspaces {count} {active}")
+            }
+            atomos_shell_v1::Event::Slot {
+                window,
+                x,
+                y,
+                width,
+                height,
+            } => format!("slot {window} {x},{y} {width}x{height}"),
+            atomos_shell_v1::Event::Switcher { windows, chosen } => {
+                let windows: Vec<u32> = windows
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|bytes| u32::from_ne_bytes(*bytes))
+                    .collect();
+                format!("switcher {windows:?} {chosen}")
+            }
+            atomos_shell_v1::Event::Done => "done".to_owned(),
+        });
+    }
+}
+
+/// One client of the display.
+struct Peer {
+    connection: Connection,
+    queue: EventQueue<Heard>,
+    heard: Heard,
+    registry: WlRegistry,
+}
+
+/// The display, its state, and clients of it.
+struct World {
+    display: Display<Server>,
+    server: Server,
+}
+
+impl World {
+    fn new() -> Self {
+        let display = Display::<Server>::new().expect("a display");
+        let shell = ShellState::new::<Server>(&display.handle(), component);
+        Self {
+            display,
+            server: Server {
+                shell,
+                asked: Vec::new(),
+            },
+        }
+    }
+
+    /// A client inserted with `data`, its registry asked.
+    fn peer(&mut self, data: Arc<dyn ClientData>) -> Peer {
+        let (theirs, ours) = UnixStream::pair().expect("a socket pair");
+        let _ = self
+            .display
+            .handle()
+            .insert_client(theirs, data)
+            .expect("the client taken by the display");
+        let connection = Connection::from_socket(ours).expect("the client connected");
+        let queue = connection.new_event_queue();
+        let registry = connection.display().get_registry(&queue.handle(), ());
+        let mut peer = Peer {
+            connection,
+            queue,
+            heard: Heard::default(),
+            registry,
+        };
+        self.pump(&mut peer);
+        peer
+    }
+
+    /// The global bound by `peer`, as the registry named it to it, or as
+    /// the one name the display has where it named none.
+    fn bind(&mut self, peer: &mut Peer) -> AtomosShellV1 {
+        let name = peer
+            .heard
+            .globals
+            .iter()
+            .find(|(_, interface)| interface == AtomosShellV1::interface().name)
+            .map_or(1, |(name, _)| *name);
+        let shell =
+            peer.registry
+                .bind::<AtomosShellV1, (), Heard>(name, 1, &peer.queue.handle(), ());
+        self.pump(peer);
+        shell
+    }
+
+    /// Both sides pumped until each handled what the other said.
+    fn pump(&mut self, peer: &mut Peer) {
+        for _ in 0..ROUNDS {
+            let _ = peer.connection.flush();
+            self.display
+                .dispatch_clients(&mut self.server)
+                .expect("the display dispatched its clients");
+            let _ = self.display.flush_clients();
+            if let Some(guard) = peer.queue.prepare_read() {
+                let _ = guard.read();
+            }
+            let _ = peer.queue.dispatch_pending(&mut peer.heard);
+        }
+    }
+
+    /// What `peer` heard since it was last asked, taken.
+    fn heard(&mut self, peer: &mut Peer) -> Vec<String> {
+        self.pump(peer);
+        std::mem::take(&mut peer.heard.events)
+    }
+}
+
+fn window(app_id: &str, title: &str, workspace: u32) -> Window {
+    Window {
+        app_id: app_id.to_owned(),
+        title: title.to_owned(),
+        workspace,
+    }
+}
+
+#[test]
+fn the_global_is_the_shell_s_alone() {
+    let mut world = World::new();
+    let component = world.peer(Arc::new(Component));
+    let mut stranger = world.peer(Arc::new(Stranger));
+    let named = |peer: &Peer| {
+        peer.heard
+            .globals
+            .iter()
+            .any(|(_, interface)| interface == "atomos_shell_v1")
+    };
+    assert!(named(&component));
+    assert!(!named(&stranger));
+    // Binding it by guessing its name ends the stranger.
+    let _ = world.bind(&mut stranger);
+    let error = stranger
+        .connection
+        .protocol_error()
+        .expect("the stranger was ended");
+    assert_eq!(error.object_interface, "wl_display");
+    assert_eq!(world.server.asked, Vec::<String>::new());
+}
+
+#[test]
+fn a_component_bound_late_is_told_everything_at_once() {
+    let mut world = World::new();
+    assert_eq!(world.server.shell.workspace_count(), 1);
+    assert!(
+        world
+            .server
+            .shell
+            .window(7, &window("de.ts13.atomos.Clocks", "Clocks", 0))
+    );
+    assert!(world.server.shell.window(9, &window("", "", 1)));
+    world.server.shell.workspaces(3, 1);
+    world.server.shell.focus(7);
+    world.server.shell.overview(true);
+    world.server.shell.slots(&BTreeMap::from([(
+        7,
+        Area {
+            x: 10,
+            y: 20,
+            width: 300,
+            height: 200,
+        },
+    )]));
+    world.server.shell.switcher(Switching {
+        windows: vec![9, 7],
+        chosen: 1,
+    });
+    let mut component = world.peer(Arc::new(Component));
+    let _shell = world.bind(&mut component);
+    assert_eq!(
+        world.heard(&mut component),
+        [
+            "window 7 \"de.ts13.atomos.Clocks\" \"Clocks\" 0",
+            "window 9 \"\" \"\" 1",
+            "slot 7 10,20 300x200",
+            "workspaces 3 1",
+            "focus 7",
+            "overview 1",
+            "switcher [9, 7] 1",
+            "done",
+        ]
+    );
+    let _ = world.server.shell.global();
+}
+
+#[test]
+fn each_change_is_told_once_and_closed_by_done() {
+    let mut world = World::new();
+    let mut first = world.peer(Arc::new(Component));
+    let _first_shell = world.bind(&mut first);
+    let mut second = world.peer(Arc::new(Component));
+    let _second_shell = world.bind(&mut second);
+    let _ = world.heard(&mut first);
+    let _ = world.heard(&mut second);
+    let shell = &mut world.server.shell;
+    let clocks = window("de.ts13.atomos.Clocks", "Clocks", 0);
+    assert!(shell.window(1, &clocks));
+    // The same again is no change.
+    assert!(shell.window(1, &clocks));
+    assert!(shell.window(1, &window("de.ts13.atomos.Clocks", "Alarms", 0)));
+    shell.focus(1);
+    shell.focus(1);
+    shell.overview(true);
+    shell.overview(true);
+    shell.workspaces(1, 0);
+    shell.workspaces(2, 0);
+    let area = Area {
+        x: 0,
+        y: 0,
+        width: 40,
+        height: 30,
+    };
+    // A slot of a window not told is left out.
+    shell.slots(&BTreeMap::from([(1, area), (5, area)]));
+    shell.slots(&BTreeMap::from([(1, area)]));
+    shell.slots(&BTreeMap::new());
+    shell.slots(&BTreeMap::new());
+    shell.slots(&BTreeMap::from([(1, area)]));
+    shell.switcher(Switching {
+        windows: vec![1],
+        chosen: 0,
+    });
+    shell.switcher(Switching {
+        windows: vec![1],
+        chosen: 0,
+    });
+    shell.switcher(Switching::default());
+    // Closing it takes its slot with it; a window not told closes silently.
+    shell.window_closed(1);
+    shell.window_closed(1);
+    shell.window_closed(42);
+    shell.slots(&BTreeMap::new());
+    let expected = [
+        "window 1 \"de.ts13.atomos.Clocks\" \"Clocks\" 0",
+        "done",
+        "window 1 \"de.ts13.atomos.Clocks\" \"Alarms\" 0",
+        "done",
+        "focus 1",
+        "done",
+        "overview 1",
+        "done",
+        "workspaces 2 0",
+        "done",
+        "slot 1 0,0 40x30",
+        "done",
+        "slot 1 0,0 0x0",
+        "done",
+        "slot 1 0,0 40x30",
+        "done",
+        "switcher [1] 0",
+        "done",
+        "switcher [] 0",
+        "done",
+        "closed 1",
+        "done",
+    ];
+    assert_eq!(world.heard(&mut first), expected);
+    assert_eq!(world.heard(&mut second), expected);
+}
+
+#[test]
+fn the_state_is_bounded() {
+    let mut world = World::new();
+    let mut component = world.peer(Arc::new(Component));
+    let _shell = world.bind(&mut component);
+    let _ = world.heard(&mut component);
+    let long = format!("{}{}", "x".repeat(TITLE_BYTES), "y");
+    let shell = &mut world.server.shell;
+    assert!(shell.window(1, &window(&long, &long, 0)));
+    let heard = world.heard(&mut component);
+    let app_id = "x".repeat(APP_ID_BYTES);
+    let title = "x".repeat(TITLE_BYTES);
+    assert_eq!(
+        heard,
+        [
+            format!("window 1 {app_id:?} {title:?} 0"),
+            "done".to_owned()
+        ]
+    );
+    let shell = &mut world.server.shell;
+    for number in 2..=u32::try_from(TOLD_WINDOWS).expect("a number") {
+        assert!(shell.window(number, &window("a", "", 0)));
+    }
+    // One past the bound is not told; one told already still changes.
+    assert!(!shell.window(u32::MAX, &window("a", "", 0)));
+    assert!(shell.window(2, &window("b", "", 0)));
+    let heard = world.heard(&mut component);
+    assert_eq!(heard.len(), 2 * (TOLD_WINDOWS - 1) + 2);
+    assert_eq!(heard[heard.len() - 2], "window 2 \"b\" \"\" 0");
+}
+
+#[test]
+fn the_switcher_is_told_in_one_message_however_many_entries_it_has() {
+    let mut world = World::new();
+    let mut component = world.peer(Arc::new(Component));
+    let _shell = world.bind(&mut component);
+    let _ = world.heard(&mut component);
+    // More entries than one message holds, the chosen one past the cut:
+    // the most recent are told, and the choice the last of them.
+    let entries = u32::try_from(2 * SWITCHER_ENTRIES).expect("a number");
+    world.server.shell.switcher(Switching {
+        windows: (1..=entries).collect(),
+        chosen: entries - 1,
+    });
+    let told: Vec<u32> = (1..=u32::try_from(SWITCHER_ENTRIES).expect("a number")).collect();
+    assert_eq!(
+        world.heard(&mut component),
+        [
+            format!("switcher {told:?} {}", SWITCHER_ENTRIES - 1),
+            "done".to_owned()
+        ]
+    );
+    // The connection lives on: the next change is told.
+    world.server.shell.switcher(Switching::default());
+    assert_eq!(
+        world.heard(&mut component),
+        ["switcher [] 0".to_owned(), "done".to_owned()]
+    );
+}
+
+#[test]
+fn every_request_is_handed_on_with_its_values_checked() {
+    let mut world = World::new();
+    world.server.shell.workspaces(2, 0);
+    let mut component = world.peer(Arc::new(Component));
+    let shell = world.bind(&mut component);
+    let _ = world.heard(&mut component);
+    shell.set_overview(1);
+    shell.set_overview(0);
+    shell.activate_application("de.ts13.atomos.Calculator".to_owned());
+    shell.activate_window(4);
+    shell.close_window(5);
+    shell.switch_workspace(1);
+    shell.move_window_to_workspace(4, 0);
+    shell.set_overview_areas(0, 100, 1920, 800, 0, 60, 1920, 40);
+    shell.set_overview_areas(0, 100, 1920, 800, 0, 0, 0, 0);
+    world.pump(&mut component);
+    assert_eq!(
+        world.server.asked,
+        [
+            "overview true",
+            "overview false",
+            "activate de.ts13.atomos.Calculator",
+            "activate window 4",
+            "close 5",
+            "workspace 1",
+            "move 4 to 0",
+            "areas Some(Area { x: 0, y: 100, width: 1920, height: 800 }) \
+             Some(Area { x: 0, y: 60, width: 1920, height: 40 })",
+            "areas Some(Area { x: 0, y: 100, width: 1920, height: 800 }) None",
+        ]
+    );
+    assert!(component.connection.protocol_error().is_none());
+    shell.destroy();
+    world.pump(&mut component);
+    // A destroyed instance is told nothing more.
+    world.server.shell.focus(3);
+    assert_eq!(world.heard(&mut component), Vec::<String>::new());
+}
+
+/// The message `request` ended a fresh component with, the workspaces two.
+fn refused(request: impl FnOnce(&AtomosShellV1)) -> String {
+    let mut world = World::new();
+    world.server.shell.workspaces(2, 0);
+    let mut component = world.peer(Arc::new(Component));
+    let shell = world.bind(&mut component);
+    request(&shell);
+    world.pump(&mut component);
+    assert_eq!(world.server.asked, Vec::<String>::new());
+    let error = component
+        .connection
+        .protocol_error()
+        .expect("the component was ended");
+    assert_eq!(
+        (error.object_interface.as_str(), error.code),
+        (
+            "atomos_shell_v1",
+            atomos_shell_v1::Error::InvalidValue as u32
+        )
+    );
+    error.message
+}
+
+#[test]
+fn a_value_out_of_range_ends_the_component() {
+    assert_eq!(
+        refused(|shell| shell.set_overview(2)),
+        "set_overview takes 0 or 1, not 2"
+    );
+    assert_eq!(
+        refused(|shell| shell.switch_workspace(2)),
+        "workspace 2 of 2: the last one's index is 1"
+    );
+    assert_eq!(
+        refused(|shell| shell.move_window_to_workspace(1, 7)),
+        "workspace 7 of 2: the last one's index is 1"
+    );
+    assert_eq!(
+        refused(|shell| shell.set_overview_areas(0, 0, -5, 10, 0, 0, 0, 0)),
+        "an area of -5x10: no size is negative"
+    );
+    assert_eq!(
+        refused(|shell| shell.set_overview_areas(0, 0, 5, 10, 0, 0, 3, -1)),
+        "an area of 3x-1: no size is negative"
+    );
+}

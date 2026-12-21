@@ -15,6 +15,7 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_desktop_kit::operations::Operations;
+use atomos_desktop_testkit::activation::{App, tokens};
 use atomos_desktop_testkit::harness::Test;
 use atomos_files::browser::{State, starred_file};
 use atomos_files::history::History;
@@ -24,7 +25,6 @@ use atomos_files::name_dialog::NameDialog;
 use atomos_files::settings::keys as setting;
 use atomos_files::thumbnails;
 use atomos_files::window::Window;
-use atomos_files_model::launch;
 use atomos_files_model::location::Location;
 use atomos_files_model::starred::Starred;
 use atomos_files_model::thumbnail;
@@ -1128,114 +1128,6 @@ fn toasts_said(toasts: &gtk::Widget) -> Vec<String> {
 /// which records what it is asked to open.
 const VIEWER: &str = "de.ts13.atomos.Viewer";
 
-/// The interface an activatable app serves (the Desktop Entry
-/// Specification, "D-Bus Activation").
-const APPLICATION_XML: &str = r#"<node>
-  <interface name="org.freedesktop.Application">
-    <method name="Activate">
-      <arg type="a{sv}" direction="in"/>
-    </method>
-    <method name="Open">
-      <arg type="as" direction="in"/>
-      <arg type="a{sv}" direction="in"/>
-    </method>
-    <method name="ActivateAction">
-      <arg type="s" direction="in"/>
-      <arg type="av" direction="in"/>
-      <arg type="a{sv}" direction="in"/>
-    </method>
-  </interface>
-</node>"#;
-
-/// What the test's app was asked, each call's method and parameters.
-#[derive(Debug, Clone, Default)]
-struct Viewer(Rc<RefCell<Vec<(String, glib::Variant)>>>);
-
-/// The app served on the session bus, until it is dropped.
-struct Served {
-    /// The connection it is served on.
-    connection: gio::DBusConnection,
-    /// Its object's registration.
-    registration: Option<gio::RegistrationId>,
-    /// Its name's.
-    owner: Option<gio::OwnerId>,
-}
-
-impl Drop for Served {
-    fn drop(&mut self) {
-        if let Some(registration) = self.registration.take() {
-            let _ = self.connection.unregister_object(registration);
-        }
-        if let Some(owner) = self.owner.take() {
-            gio::bus_unown_name(owner);
-        }
-    }
-}
-
-impl Viewer {
-    /// The app, serving on the session bus once its name is its own.
-    fn served() -> (Self, Served) {
-        let connection = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
-            .unwrap_or_else(|error| panic!("{}", said(&error)));
-        let viewer = Self::default();
-        let node = gio::DBusNodeInfo::for_xml(APPLICATION_XML)
-            .unwrap_or_else(|error| panic!("{}", said(&error)));
-        let info = node
-            .lookup_interface(launch::INTERFACE)
-            .unwrap_or_else(|| panic!("the interface"));
-        let kept = viewer.clone();
-        let registration = connection
-            .register_object(&launch::object_path(VIEWER), &info)
-            .method_call(move |_, _, _, _, method, parameters, invocation| {
-                kept.0.borrow_mut().push((method.to_owned(), parameters));
-                invocation.return_value(None);
-            })
-            .build()
-            .unwrap_or_else(|error| panic!("{}", said(&error)));
-        let acquired = Rc::new(std::cell::Cell::new(false));
-        let owner = gio::bus_own_name_on_connection(
-            &connection,
-            VIEWER,
-            gio::BusNameOwnerFlags::NONE,
-            glib::clone!(
-                #[strong]
-                acquired,
-                move |_, _| acquired.set(true)
-            ),
-            |_, _| {},
-        );
-        until("the app's name is its own", || acquired.get());
-        let served = Served {
-            connection,
-            registration: Some(registration),
-            owner: Some(owner),
-        };
-        (viewer, served)
-    }
-
-    /// The files it was asked to open, each call's URIs and platform data.
-    fn opened(&self) -> Vec<(Vec<String>, glib::VariantDict)> {
-        self.0
-            .borrow()
-            .iter()
-            .filter(|(method, _)| method == launch::OPEN)
-            .map(|(_, parameters)| {
-                (
-                    parameters.child_value(0).get().unwrap_or_default(),
-                    glib::VariantDict::new(Some(&parameters.child_value(1))),
-                )
-            })
-            .collect()
-    }
-}
-
-/// The platform data's activation token under both its keys, where `data`
-/// holds it.
-fn tokens(data: &glib::VariantDict) -> (Option<String>, Option<String>) {
-    let token = |key: &str| data.lookup::<String>(key).ok().flatten();
-    (token(launch::ACTIVATION_TOKEN), token(launch::STARTUP_ID))
-}
-
 /// The apps of the types the test opens, each the person's default: the
 /// test's activatable viewer of text, a player of sound that is reached by
 /// its command alone, and nothing for the rest. GIO lists no app whose
@@ -1339,7 +1231,7 @@ fn opened() {
         glib::set_application_name("Files");
     }
     // The app there.
-    let (viewer, served) = Viewer::served();
+    let viewer = App::served(VIEWER).unwrap_or_else(|error| panic!("{}", said(&error)));
     chosen(&window, &["notes.txt"]);
     act(&window, "win.open", None);
     until("the app is asked to open", || !viewer.opened().is_empty());
@@ -1372,7 +1264,7 @@ fn opened() {
             usize::from(given.is_some_and(|token| !token.is_empty())) * 2
         );
     }
-    drop(served);
+    drop(viewer);
     window.destroy();
 }
 

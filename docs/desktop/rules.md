@@ -32,7 +32,13 @@ The owner decided this on 2026-12-18:
   definitions and translations are taken over.
 - **Improve, never just adopt**: security, performance and stability,
   tailored to atomos.
-- **The dock replaces the overview.**
+- **GNOME's shell layout, without the app grid** (the owner, 2026-12-20,
+  correcting an earlier reading of "the dock replaces the overview"): the
+  activities overview stays -- the windows' expose, the search on top
+  (Super, then type), the dock shown in the overview and hidden while an
+  app is in front, the workspaces -- and Alt+Tab switches between
+  applications, each its group of windows. Only the app grid goes: the
+  dock holds every app.
 - **GTK 4 and libadwaita only**: no GTK 2 or 3, nothing deprecated, no
   plugins or extensions.
 
@@ -1123,11 +1129,16 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
 - **R22.34** The public Wayland socket advertises no privileged global;
   each privileged global belongs to exactly one role. Shell clients are
   started by the compositor on a pre-connected socket
-  (DQ-23, decided in the confinement architecture, Q-576; the clause of
-  CONTRIBUTING §3 that lets the host-spawn service have the person's
-  service manager start a shell is written there with the service, roadmap
-  M22.24, and the compositor's is written when roadmap M22.3 builds it)
-  (SE-16, SE-17).
+  (DQ-23, decided in the confinement architecture, Q-576; the clause that
+  lets the compositor start them is CONTRIBUTING §15.16, granted by the
+  owner as Q-641 on 2026-12-21; the clause of CONTRIBUTING §3 that lets the
+  host-spawn service have the person's service manager start a shell is
+  written there with the service, roadmap M22.24) (SE-16, SE-17). The
+  shell's components speak to the compositor through atomos's private
+  protocol `atomos_shell_v1` (`atomos-wayland`'s `shell` module) on a second
+  pre-connected socket, and are GTK `xdg_toplevel`s the compositor places by
+  their role: GTK 4 reaches layer-shell only through gtk4-layer-shell, which
+  interposes libwayland's symbols.
 - **R22.35** A privileged D-Bus or Varlink method checks its caller through
   a pidfd: the unit, not transient, its fragment under `/usr`, the pidfd
   alive after the check; never a bus name or a pid alone (SE-18).

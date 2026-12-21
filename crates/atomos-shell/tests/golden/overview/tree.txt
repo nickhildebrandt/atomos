@@ -1,0 +1,58 @@
+Window AtomosShellOverview [named]
+  Generic GtkOverlay
+    Generic GtkBox
+      SearchBox GtkSearchEntry "" [named]
+        Presentation GtkImage
+        None GtkText ""
+          Label GtkLabel "Type to search" [named]
+      Generic GtkScrolledWindow
+        List GtkListView [named]
+          ListItem GtkListItemWidget [named]
+            Presentation GtkToggleButton
+          ListItem GtkListItemWidget [named]
+            Presentation GtkToggleButton
+          ListItem GtkListItemWidget [named]
+            Presentation GtkToggleButton
+      Generic GtkOverlay
+        Generic GtkBox
+      Generic GtkBox
+        Generic GtkScrolledWindow
+          List GtkListView [named]
+            ListItem GtkListItemWidget [named]
+              Generic GtkOverlay
+                Generic GtkBox
+                  Img GtkImage
+                Generic GtkBox
+            ListItem GtkListItemWidget [named]
+              Generic GtkOverlay
+                Generic GtkBox
+                  Img GtkImage
+                Generic GtkBox
+            ListItem GtkListItemWidget [named]
+              Generic GtkOverlay
+                Generic GtkBox
+                  Img GtkImage
+                Generic GtkBox
+            ListItem GtkListItemWidget [named]
+              Generic GtkOverlay
+                Generic GtkBox
+                  Img GtkImage
+                  ProgressBar GtkProgressBar
+                    None GtkGizmo
+                      None GtkGizmo
+                Label GtkLabel "3" [named]
+            ListItem GtkListItemWidget [named]
+              Generic GtkOverlay
+                Generic GtkBox
+                  Img GtkImage
+            ListItem GtkListItemWidget [named]
+              Generic GtkOverlay
+                Generic GtkBox
+                  Img GtkImage
+    Generic GtkFixed
+      Generic GtkBox
+        Img GtkImage
+        Label GtkLabel "Home" [named]
+      Generic GtkBox
+        Img GtkImage
+        Label GtkLabel "World Clocks" [named]

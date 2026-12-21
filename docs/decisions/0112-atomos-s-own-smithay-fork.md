@@ -95,6 +95,20 @@ The porting record lists them, F-1 to F-10.
      *Amended by decision 0157:* `drm` is gone, and the skip with it; the
      compositor sets its mode through `atomos-syscall`.
    - **`wayland-client` 0.31.15**: the compositor's protocol tests only.
+     *Amended 2026-12-21 (block shell1, Q-641):* the shell's components
+     (`atomos-shell`) speak `atomos_shell_v1` on it too, over the socket
+     the compositor hands them; GTK keeps its own libwayland connection.
+   - **`wayland-scanner` 0.31.11** (*added 2026-12-21, block shell1;
+     temporary, removed by M22.74*): the procedural macros that generate
+     `atomos_shell_v1`'s server side in `atomos-wayland` and its client
+     side in `atomos-shell` and the protocol's tests from the one XML file,
+     at compile time, as `wayland-protocols` is generated; nothing of it is
+     linked. This is not the design: the owner decided on 2026-12-21 that
+     protocol code is never generated at build time, but once, by atomos's
+     own generator, and checked in (roadmap M22.74, block waylandgen). Until
+     that block lands, these invocations are the debt it removes, and
+     `atomos-wayland/src/shell.rs` carries a temporary coverage exception
+     that fails once M22.74 is done.
 
    Each is MIT. `cargo deny` and `cargo audit` hold them like every
    dependency; calloop, a path source since point 5, by point 5's audit.

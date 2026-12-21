@@ -24,6 +24,8 @@ atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
 thiserror = { workspace = true }
 wayland-protocols = { workspace = true }
+# atomos-shell-v1's server side, generated from protocols/ at compile time.
+wayland-scanner = { workspace = true }
 wayland-server = { workspace = true }
 
 [dev-dependencies]

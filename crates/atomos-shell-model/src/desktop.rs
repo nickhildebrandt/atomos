@@ -1,0 +1,779 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The client's side of `atomos_shell_v1`, the private protocol between the
+//! compositor and the shell's components
+//! (`crates/atomos-wayland/protocols/atomos-shell-v1.xml`): the events of a
+//! group held as pending, and applied together at `done`, as the protocol
+//! asks. What a component draws is derived from the applied [`Desktop`]
+//! alone: the running applications, the focused one, the windows of a
+//! workspace, the switcher's entries.
+//!
+//! gnome-shell kept this state in Mutter's objects (`js/ui/main.js`'s
+//! `global.display`, `Shell.WindowTracker`, `Shell.AppSystem`); the
+//! compositor of the atomos Desktop tells it over the protocol instead, and
+//! this module is what the shell's processes keep of it.
+//!
+//! Everything a peer sends is bounded here again, whatever the compositor
+//! promised: the windows told ([`WINDOWS`]), the bytes of an identifier and
+//! of a title ([`APP_ID_BYTES`], [`TITLE_BYTES`]), the events of one group
+//! ([`PENDING`]) and the switcher's entries ([`WINDOWS`]). A group that
+//! breaks a bound or the protocol's form is an [`Error`], and the
+//! connection is ended by the program.
+
+use std::collections::BTreeMap;
+
+/// The most windows held: the compositor's own bound (`TOLD_WINDOWS` of
+/// `atomos-wayland`'s `shell` module). A window past it is not held.
+pub const WINDOWS: usize = 4096;
+
+/// The most bytes of an application's identifier held; a longer one is cut
+/// at a character's boundary. The desktop entry specification asks for at
+/// most 255 characters.
+pub const APP_ID_BYTES: usize = 255;
+
+/// The most bytes of a window's title held; a longer one is cut at a
+/// character's boundary.
+pub const TITLE_BYTES: usize = 1024;
+
+/// The most events one group holds before its `done`: the whole state told
+/// to a component bound late -- a window and a slot for each of
+/// [`WINDOWS`], and one each of the four other kinds -- and no more.
+pub const PENDING: usize = 2 * WINDOWS + 4;
+
+/// What ended a group.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Error {
+    /// More events came before a `done` than [`PENDING`].
+    #[error("more than {PENDING} events came in one group")]
+    Flooded,
+    /// The switcher's array was not whole 32-bit numbers.
+    #[error("the switcher's entries are {bytes} bytes, not whole 32-bit numbers")]
+    Entries {
+        /// How many bytes it was.
+        bytes: usize,
+    },
+    /// The switcher named more entries than [`WINDOWS`].
+    #[error("the switcher named {count} entries, more than {WINDOWS}")]
+    TooManyEntries {
+        /// How many it named.
+        count: usize,
+    },
+    /// `overview` was neither 0 nor 1.
+    #[error("the overview was said to be {shown}, neither 0 nor 1")]
+    Overview {
+        /// What it was said to be.
+        shown: u32,
+    },
+}
+
+/// A rectangle of the output, in its logical coordinates.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Area {
+    /// From the left.
+    pub x: i32,
+    /// From the top.
+    pub y: i32,
+    /// Its width.
+    pub width: i32,
+    /// Its height.
+    pub height: i32,
+}
+
+impl Area {
+    /// Whether it has a width and a height above nought: an area of none is
+    /// no area.
+    #[must_use]
+    pub const fn is_some(&self) -> bool {
+        self.width > 0 && self.height > 0
+    }
+}
+
+/// One event of the protocol, as the client heard it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Event {
+    /// A window was mapped or changed.
+    Window {
+        /// Its number.
+        window: u32,
+        /// Its application's identifier, empty where it set none.
+        app_id: String,
+        /// Its title, empty where it set none.
+        title: String,
+        /// Its workspace's index.
+        workspace: u32,
+    },
+    /// A window is gone.
+    WindowClosed {
+        /// Its number.
+        window: u32,
+    },
+    /// The window with the keyboard's focus, 0 none.
+    Focus {
+        /// Its number, or 0.
+        window: u32,
+    },
+    /// Whether the overview is shown: 1 shown, 0 left.
+    Overview {
+        /// 1 or 0.
+        shown: u32,
+    },
+    /// The workspaces: how many, and the active one's index.
+    Workspaces {
+        /// How many there are.
+        count: u32,
+        /// The active one's index.
+        active: u32,
+    },
+    /// Where the overview draws a window; an area of no size is none.
+    Slot {
+        /// The window's number.
+        window: u32,
+        /// Its area.
+        area: Area,
+    },
+    /// The switcher's entries, 32-bit numbers in the host's byte order, and
+    /// the chosen one's index; no entries: the switcher is not shown.
+    Switcher {
+        /// The entries' bytes.
+        windows: Vec<u8>,
+        /// The chosen entry's index.
+        chosen: u32,
+    },
+}
+
+/// A window as the shell knows it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Window {
+    /// Its application's identifier, empty where it set none.
+    pub app_id: String,
+    /// Its title, empty where it set none.
+    pub title: String,
+    /// Its workspace's index.
+    pub workspace: u32,
+}
+
+/// What a `done` changed, part by part, so that a view redraws only what it
+/// shows of the change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "one flag per part of the protocol's state, which a view asks one by one"
+)]
+pub struct Changes {
+    /// A window was added, changed or closed.
+    pub windows: bool,
+    /// A window's slot moved, came or went.
+    pub slots: bool,
+    /// The workspaces' count or the active one changed.
+    pub workspaces: bool,
+    /// The focus moved.
+    pub focus: bool,
+    /// The overview was opened or left.
+    pub overview: bool,
+    /// The switcher's entries or its choice changed.
+    pub switcher: bool,
+}
+
+impl Changes {
+    /// Whether anything changed.
+    #[must_use]
+    pub const fn any(&self) -> bool {
+        self.windows
+            || self.slots
+            || self.workspaces
+            || self.focus
+            || self.overview
+            || self.switcher
+    }
+}
+
+/// The desktop as the last `done` left it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Desktop {
+    windows: BTreeMap<u32, Window>,
+    slots: BTreeMap<u32, Area>,
+    workspaces: (u32, u32),
+    focus: u32,
+    overview: bool,
+    switcher: Vec<u32>,
+    chosen: u32,
+}
+
+impl Default for Desktop {
+    /// The desktop before the compositor said anything: one workspace, the
+    /// active one, and nothing else, as the compositor starts.
+    fn default() -> Self {
+        Self {
+            windows: BTreeMap::new(),
+            slots: BTreeMap::new(),
+            workspaces: (1, 0),
+            focus: 0,
+            overview: false,
+            switcher: Vec::new(),
+            chosen: 0,
+        }
+    }
+}
+
+/// One entry of the window switcher.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Entry {
+    /// The window's number.
+    pub window: u32,
+    /// Its application's identifier, empty where it set none or the window
+    /// is not known.
+    pub app_id: String,
+    /// Its title, empty where it set none or the window is not known.
+    pub title: String,
+}
+
+impl Desktop {
+    /// The windows, by their numbers.
+    #[must_use]
+    pub const fn windows(&self) -> &BTreeMap<u32, Window> {
+        &self.windows
+    }
+
+    /// Where the overview draws each window that has a slot.
+    #[must_use]
+    pub const fn slots(&self) -> &BTreeMap<u32, Area> {
+        &self.slots
+    }
+
+    /// How many workspaces there are.
+    #[must_use]
+    pub const fn workspace_count(&self) -> u32 {
+        self.workspaces.0
+    }
+
+    /// The active workspace's index.
+    #[must_use]
+    pub const fn active_workspace(&self) -> u32 {
+        self.workspaces.1
+    }
+
+    /// The window with the focus, where one has it and is known.
+    #[must_use]
+    pub fn focus(&self) -> Option<u32> {
+        self.windows.contains_key(&self.focus).then_some(self.focus)
+    }
+
+    /// Whether the overview is shown.
+    #[must_use]
+    pub const fn overview(&self) -> bool {
+        self.overview
+    }
+
+    /// The running applications' identifiers, each once, in the order their
+    /// first window still open was opened -- the windows' numbers count up --
+    /// and without the windows that name no application.
+    #[must_use]
+    pub fn applications(&self) -> Vec<&str> {
+        let mut seen: Vec<&str> = Vec::new();
+        for window in self.windows.values() {
+            if !window.app_id.is_empty() && !seen.contains(&window.app_id.as_str()) {
+                seen.push(&window.app_id);
+            }
+        }
+        seen
+    }
+
+    /// Whether a window of `app_id` is open.
+    #[must_use]
+    pub fn is_running(&self, app_id: &str) -> bool {
+        !app_id.is_empty() && self.windows.values().any(|window| window.app_id == app_id)
+    }
+
+    /// The application of the window with the focus, where it names one.
+    #[must_use]
+    pub fn focused_application(&self) -> Option<&str> {
+        self.focus()
+            .and_then(|window| self.windows.get(&window))
+            .map(|window| window.app_id.as_str())
+            .filter(|app_id| !app_id.is_empty())
+    }
+
+    /// The windows on the workspace `index`, by their numbers.
+    #[must_use]
+    pub fn windows_on(&self, index: u32) -> Vec<u32> {
+        self.windows
+            .iter()
+            .filter(|(_, window)| window.workspace == index)
+            .map(|(number, _)| *number)
+            .collect()
+    }
+
+    /// The switcher's entries, in the order shown: empty where it is not
+    /// shown.
+    #[must_use]
+    pub fn switcher(&self) -> Vec<Entry> {
+        self.switcher
+            .iter()
+            .map(|window| {
+                let known = self.windows.get(window);
+                Entry {
+                    window: *window,
+                    app_id: known.map_or_default(|known| known.app_id.clone()),
+                    title: known.map_or_default(|known| known.title.clone()),
+                }
+            })
+            .collect()
+    }
+
+    /// The index of the chosen entry, where the switcher is shown and the
+    /// index names one of its entries.
+    #[must_use]
+    pub fn chosen(&self) -> Option<usize> {
+        usize::try_from(self.chosen)
+            .ok()
+            .filter(|chosen| *chosen < self.switcher.len())
+    }
+
+    /// Applies one event.
+    fn apply(&mut self, event: Event) {
+        match event {
+            Event::Window {
+                window,
+                app_id,
+                title,
+                workspace,
+            } => {
+                if window != 0
+                    && (self.windows.contains_key(&window) || self.windows.len() < WINDOWS)
+                {
+                    let told = Window {
+                        app_id: cut(&app_id, APP_ID_BYTES).to_owned(),
+                        title: cut(&title, TITLE_BYTES).to_owned(),
+                        workspace,
+                    };
+                    self.windows.insert(window, told);
+                }
+            }
+            Event::WindowClosed { window } => {
+                self.windows.remove(&window);
+                self.slots.remove(&window);
+            }
+            Event::Focus { window } => self.focus = window,
+            Event::Overview { shown } => self.overview = shown == 1,
+            Event::Workspaces { count, active } => self.workspaces = (count, active),
+            Event::Slot { window, area } => {
+                if !area.is_some() {
+                    self.slots.remove(&window);
+                } else if self.windows.contains_key(&window) {
+                    self.slots.insert(window, area);
+                }
+            }
+            Event::Switcher { windows, chosen } => {
+                self.switcher = windows
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|bytes| u32::from_ne_bytes(*bytes))
+                    .collect();
+                self.chosen = chosen;
+            }
+        }
+    }
+
+    /// What differs from `before`, part by part.
+    fn changes_since(&self, before: &Self) -> Changes {
+        Changes {
+            windows: self.windows != before.windows,
+            slots: self.slots != before.slots,
+            workspaces: self.workspaces != before.workspaces,
+            focus: self.focus != before.focus,
+            overview: self.overview != before.overview,
+            switcher: self.switcher != before.switcher || self.chosen != before.chosen,
+        }
+    }
+}
+
+/// The client's state: the desktop as applied, and the events heard since
+/// the last `done`.
+#[derive(Debug, Clone, Default)]
+pub struct Client {
+    applied: Desktop,
+    pending: Vec<Event>,
+}
+
+impl Client {
+    /// A client that heard nothing yet.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The desktop as the last `done` left it.
+    #[must_use]
+    pub const fn desktop(&self) -> &Desktop {
+        &self.applied
+    }
+
+    /// How many events wait for their `done`.
+    #[must_use]
+    pub const fn pending(&self) -> usize {
+        self.pending.len()
+    }
+
+    /// Holds `event` until the group's `done`, its form checked.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Flooded`] past [`PENDING`] events in one group,
+    /// [`Error::Entries`] and [`Error::TooManyEntries`] for a switcher's
+    /// array that is no list of numbers within [`WINDOWS`], and
+    /// [`Error::Overview`] for an overview neither shown nor left. The
+    /// group is dropped whole: nothing of it is applied.
+    pub fn receive(&mut self, event: Event) -> Result<(), Error> {
+        let checked = match &event {
+            _ if self.pending.len() >= PENDING => Err(Error::Flooded),
+            Event::Switcher { windows, .. } if windows.len() % 4 != 0 => Err(Error::Entries {
+                bytes: windows.len(),
+            }),
+            Event::Switcher { windows, .. } if windows.len() / 4 > WINDOWS => {
+                Err(Error::TooManyEntries {
+                    count: windows.len() / 4,
+                })
+            }
+            Event::Overview { shown } if *shown > 1 => Err(Error::Overview { shown: *shown }),
+            _ => Ok(()),
+        };
+        match checked {
+            Ok(()) => {
+                self.pending.push(event);
+                Ok(())
+            }
+            Err(error) => {
+                self.pending.clear();
+                Err(error)
+            }
+        }
+    }
+
+    /// Applies the group heard since the last `done`, in the order heard;
+    /// what it changed.
+    pub fn done(&mut self) -> Changes {
+        let before = self.applied.clone();
+        for event in std::mem::take(&mut self.pending) {
+            self.applied.apply(event);
+        }
+        self.applied.changes_since(&before)
+    }
+}
+
+/// `text` cut to at most `bytes`, at a character's boundary.
+fn cut(text: &str, bytes: usize) -> &str {
+    let mut end = text.len().min(bytes);
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    &text[..end]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{APP_ID_BYTES, Area, Changes, Client, Desktop, Entry, Error, Event, PENDING};
+    use super::{TITLE_BYTES, WINDOWS, cut};
+
+    fn window(window: u32, app_id: &str, title: &str, workspace: u32) -> Event {
+        Event::Window {
+            window,
+            app_id: app_id.to_owned(),
+            title: title.to_owned(),
+            workspace,
+        }
+    }
+
+    fn entries(windows: &[u32]) -> Vec<u8> {
+        windows
+            .iter()
+            .flat_map(|window| window.to_ne_bytes())
+            .collect()
+    }
+
+    fn area(x: i32, y: i32, width: i32, height: i32) -> Area {
+        Area {
+            x,
+            y,
+            width,
+            height,
+        }
+    }
+
+    /// A client that heard `events` and their `done`.
+    fn heard(events: Vec<Event>) -> (Client, Changes) {
+        let mut client = Client::new();
+        for event in events {
+            client
+                .receive(event)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        }
+        let changes = client.done();
+        (client, changes)
+    }
+
+    #[test]
+    fn nothing_is_applied_before_done() {
+        let mut client = Client::new();
+        assert_eq!(client.desktop(), &Desktop::default());
+        assert_eq!(client.receive(window(1, "a", "A", 0)), Ok(()));
+        assert_eq!(client.receive(Event::Focus { window: 1 }), Ok(()));
+        assert_eq!(client.pending(), 2);
+        assert!(client.desktop().windows().is_empty());
+        assert_eq!(client.desktop().focus(), None);
+        let changes = client.done();
+        assert!(changes.windows && changes.focus && changes.any());
+        assert_eq!(client.pending(), 0);
+        assert_eq!(client.desktop().focus(), Some(1));
+        assert_eq!(client.desktop().focused_application(), Some("a"));
+        // A group that changes nothing says so.
+        assert_eq!(client.receive(Event::Focus { window: 1 }), Ok(()));
+        assert!(!client.done().any());
+    }
+
+    #[test]
+    fn the_whole_state_at_once() {
+        let (client, changes) = heard(vec![
+            window(7, "de.ts13.atomos.Clocks", "Clocks", 0),
+            window(9, "", "", 1),
+            Event::Slot {
+                window: 7,
+                area: area(10, 20, 300, 200),
+            },
+            Event::Workspaces {
+                count: 3,
+                active: 1,
+            },
+            Event::Focus { window: 7 },
+            Event::Overview { shown: 1 },
+            Event::Switcher {
+                windows: entries(&[9, 7]),
+                chosen: 1,
+            },
+        ]);
+        assert_eq!(
+            changes,
+            Changes {
+                windows: true,
+                slots: true,
+                workspaces: true,
+                focus: true,
+                overview: true,
+                switcher: true,
+            }
+        );
+        let desktop = client.desktop();
+        assert_eq!(desktop.workspace_count(), 3);
+        assert_eq!(desktop.active_workspace(), 1);
+        assert!(desktop.overview());
+        assert_eq!(desktop.slots().get(&7), Some(&area(10, 20, 300, 200)));
+        assert_eq!(desktop.windows_on(1), vec![9]);
+        assert_eq!(desktop.windows_on(2), Vec::<u32>::new());
+        assert_eq!(desktop.applications(), vec!["de.ts13.atomos.Clocks"]);
+        assert_eq!(
+            desktop.switcher(),
+            vec![
+                Entry {
+                    window: 9,
+                    app_id: String::new(),
+                    title: String::new(),
+                },
+                Entry {
+                    window: 7,
+                    app_id: "de.ts13.atomos.Clocks".to_owned(),
+                    title: "Clocks".to_owned(),
+                },
+            ]
+        );
+        assert_eq!(desktop.chosen(), Some(1));
+    }
+
+    #[test]
+    fn running_applications_are_each_named_once_in_the_order_they_opened() {
+        let (client, _) = heard(vec![
+            window(3, "b", "", 0),
+            window(1, "a", "", 0),
+            window(2, "b", "", 0),
+            window(4, "", "", 0),
+        ]);
+        let desktop = client.desktop();
+        assert_eq!(desktop.applications(), vec!["a", "b"]);
+        assert!(desktop.is_running("a"));
+        assert!(!desktop.is_running("c"));
+        // A window without an application runs none.
+        assert!(!desktop.is_running(""));
+    }
+
+    #[test]
+    fn the_focus_names_an_application_only_through_a_known_window() {
+        let (mut client, _) = heard(vec![window(1, "", "", 0), Event::Focus { window: 1 }]);
+        assert_eq!(client.desktop().focus(), Some(1));
+        assert_eq!(client.desktop().focused_application(), None);
+        client
+            .receive(Event::WindowClosed { window: 1 })
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let changes = client.done();
+        assert!(changes.windows && !changes.focus);
+        assert_eq!(client.desktop().focus(), None);
+    }
+
+    #[test]
+    fn a_window_closed_takes_its_slot_and_an_unknown_one_changes_nothing() {
+        let (mut client, _) = heard(vec![
+            window(1, "a", "", 0),
+            Event::Slot {
+                window: 1,
+                area: area(0, 0, 5, 5),
+            },
+        ]);
+        client
+            .receive(Event::WindowClosed { window: 1 })
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let changes = client.done();
+        assert!(changes.windows && changes.slots);
+        assert!(client.desktop().slots().is_empty());
+        client
+            .receive(Event::WindowClosed { window: 42 })
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert!(!client.done().any());
+    }
+
+    #[test]
+    fn slots_of_unknown_windows_and_of_no_size_are_none() {
+        let (mut client, changes) = heard(vec![
+            Event::Slot {
+                window: 5,
+                area: area(0, 0, 5, 5),
+            },
+            window(1, "a", "", 0),
+            Event::Slot {
+                window: 1,
+                area: area(0, 0, 0, 5),
+            },
+        ]);
+        assert!(!changes.slots);
+        assert!(client.desktop().slots().is_empty());
+        for (event, moved) in [
+            (area(1, 2, 3, 4), true),
+            (area(1, 2, 3, 4), false),
+            (area(1, 2, 3, 0), true),
+            (area(1, 2, 3, 0), false),
+        ] {
+            client
+                .receive(Event::Slot {
+                    window: 1,
+                    area: event,
+                })
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            assert_eq!(client.done().slots, moved, "{event:?}");
+        }
+        assert!(!area(0, 0, -1, 4).is_some());
+    }
+
+    #[test]
+    fn identifiers_and_titles_are_cut_and_window_zero_is_no_window() {
+        let long = format!("{}{}", "x".repeat(TITLE_BYTES), "\u{e9}");
+        let (client, changes) = heard(vec![window(0, "a", "", 0), window(1, &long, &long, 0)]);
+        assert!(changes.windows);
+        let windows = client.desktop().windows();
+        assert_eq!(windows.len(), 1);
+        assert_eq!(windows[&1].app_id.len(), APP_ID_BYTES);
+        assert_eq!(windows[&1].title.len(), TITLE_BYTES);
+        assert_eq!(cut("a\u{e9}", 2), "a");
+    }
+
+    #[test]
+    fn windows_past_the_bound_are_not_held_but_known_ones_change() {
+        let mut client = Client::new();
+        for number in 1..=u32::try_from(WINDOWS).unwrap_or(u32::MAX) {
+            client
+                .receive(window(number, "a", "", 0))
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        }
+        assert!(client.done().windows);
+        client
+            .receive(window(u32::MAX, "a", "", 0))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert!(!client.done().windows);
+        assert_eq!(client.desktop().windows().len(), WINDOWS);
+        client
+            .receive(window(1, "b", "", 0))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert!(client.done().windows);
+    }
+
+    #[test]
+    fn a_group_that_breaks_the_protocol_is_dropped_whole() {
+        let mut client = Client::new();
+        assert_eq!(client.receive(Event::Focus { window: 3 }), Ok(()));
+        assert_eq!(
+            client.receive(Event::Switcher {
+                windows: vec![1, 2, 3],
+                chosen: 0,
+            }),
+            Err(Error::Entries { bytes: 3 })
+        );
+        assert_eq!(client.pending(), 0);
+        assert_eq!(
+            client.receive(Event::Switcher {
+                windows: vec![0; 4 * (WINDOWS + 1)],
+                chosen: 0,
+            }),
+            Err(Error::TooManyEntries { count: WINDOWS + 1 })
+        );
+        assert_eq!(
+            client.receive(Event::Overview { shown: 2 }),
+            Err(Error::Overview { shown: 2 })
+        );
+        for _ in 0..PENDING {
+            assert_eq!(client.receive(Event::Focus { window: 1 }), Ok(()));
+        }
+        assert_eq!(
+            client.receive(Event::Focus { window: 1 }),
+            Err(Error::Flooded)
+        );
+        assert_eq!(client.pending(), 0);
+        assert!(!client.done().any());
+        assert_eq!(
+            Error::Flooded.to_string(),
+            format!("more than {PENDING} events came in one group")
+        );
+    }
+
+    #[test]
+    fn the_switcher_s_choice_is_an_index_of_its_entries() {
+        let (mut client, _) = heard(vec![Event::Switcher {
+            windows: entries(&[4]),
+            chosen: 3,
+        }]);
+        assert_eq!(client.desktop().chosen(), None);
+        client
+            .receive(Event::Switcher {
+                windows: Vec::new(),
+                chosen: 0,
+            })
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert!(client.done().switcher);
+        assert_eq!(client.desktop().switcher(), Vec::<Entry>::new());
+        assert_eq!(client.desktop().chosen(), None);
+    }
+
+    #[test]
+    fn the_overview_is_left_and_the_workspaces_change() {
+        let (mut client, _) = heard(vec![Event::Overview { shown: 1 }]);
+        for event in [
+            Event::Overview { shown: 0 },
+            Event::Workspaces {
+                count: 2,
+                active: 1,
+            },
+        ] {
+            client
+                .receive(event)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        }
+        let changes = client.done();
+        assert!(changes.overview && changes.workspaces);
+        assert!(!client.desktop().overview());
+    }
+}
