@@ -364,7 +364,13 @@ mod tests {
     #[test]
     fn a_send_to_a_socket_whose_other_end_is_gone_says_so_without_a_signal() {
         let (one_end, other_end) = pair(SocketType::STREAM);
-        drop(other_end);
+        // Shut down, not only closed: a child another test forks in this
+        // process holds a copy of every descriptor until it execs, and a
+        // copy would keep the other end alive. Shutting down acts on the
+        // socket itself, however many descriptors name it.
+        std::os::unix::net::UnixStream::from(other_end)
+            .shutdown(std::net::Shutdown::Both)
+            .expect("shut down");
         assert_eq!(
             sendmsg(&one_end, b"x", &[], SendFlags::NOSIGNAL),
             Err(Errno::from_raw_os_error(libc::EPIPE))
