@@ -86,7 +86,7 @@ fn a_person_beside_it_is_still_a_person() {
     let passwd = line(&image, "/etc/passwd", "ada");
     assert_eq!(passwd[6], "/bin/bash");
     assert!(passwd[5].starts_with("/home/ada"));
-    assert!(image.exists("/home/ada/.ssh/authorized_keys"));
+    assert!(image.exists("/etc/atomos/ssh/ada"));
 }
 
 #[test]

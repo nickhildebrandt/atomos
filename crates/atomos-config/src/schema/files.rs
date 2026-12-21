@@ -234,6 +234,14 @@ pub(super) fn validate(path: &str, files: &[FileCopy]) -> Result<(), Error> {
                 place,
             ));
         }
+        if a_key_file_in_a_home(&file.to.value) {
+            return Err(grants_nothing(
+                path,
+                at(&file.to),
+                "files.to",
+                format!("{:?}", file.to.value),
+            ));
+        }
         validate_recursion(path, file)?;
         if let Some(replaces) = file
             .replaces_atomos
@@ -471,6 +479,43 @@ pub(crate) fn out_of_the_hardening(
                 |field| format!("Say what is wanted with `{field}` instead"),
             )
         ),
+    }
+    .at()
+}
+
+/// Whether `path` is a file of SSH keys in a home -- `~/.ssh/authorized_keys`
+/// or one beside it named so, `authorized_keys2` -- which `sshd` reads no
+/// more: every account's keys are root's file for it under
+/// `/etc/atomos/ssh`, written from `ssh.users` ([decision 0229]).
+///
+/// [decision 0229]: ../../../../docs/decisions/0229-ssh-keys-are-declared-and-outside-the-home.md
+#[must_use]
+pub(crate) fn a_key_file_in_a_home(path: &str) -> bool {
+    path.rsplit_once('/').is_some_and(|(directory, name)| {
+        directory.ends_with("/.ssh") && name.starts_with("authorized_keys")
+    })
+}
+
+/// The refusal for a copy to a file of keys in a home, which would look like
+/// access and grant none.
+pub(crate) fn grants_nothing(
+    path: &str,
+    location: crate::error::Location,
+    field: &str,
+    found: String,
+) -> Error {
+    crate::error::Invalid {
+        path: path.to_owned(),
+        location,
+        field: field.to_owned(),
+        problem: "a copy to a file of SSH keys in a home, which grants nothing".to_owned(),
+        expected: "the key declared in `ssh.users`".to_owned(),
+        found,
+        remedy: "sshd reads every account's keys from root's file for it, \
+                 /etc/atomos/ssh/<account>, which the build writes from `ssh.users` -- the \
+                 account as `user`, its keys under `keys` -- and reads no key in a home \
+                 (decision 0229): declare the key there instead"
+            .to_owned(),
     }
     .at()
 }

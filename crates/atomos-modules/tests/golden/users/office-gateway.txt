@@ -1,3 +1,6 @@
+== /etc/atomos/ssh/nick  file, 0640, 0:40907
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@workstation
+sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIExampleKeyDoNotUse nick@token
 == /etc/group  file, 0644, 0:0
 root:x:0:
 adm:x:4:
@@ -41,7 +44,3 @@ atomos-feeds-sets:!:::::::
 atomos-ingress:!:::::::
 nick:!:::::::
 == /home/nick  directory, 0700, 40907:40907
-== /home/nick/.ssh  directory, 0700, 40907:40907
-== /home/nick/.ssh/authorized_keys  file, 0600, 40907:40907
-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@workstation
-sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIExampleKeyDoNotUse nick@token

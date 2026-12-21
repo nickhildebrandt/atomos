@@ -1,0 +1,79 @@
+# The laptop: its person's desktop, started at power-on straight into their
+# session (roadmap M12.1), on an HP EliteBook 650 G10 booted from a USB disk
+# whose second partition, a btrfs filesystem labelled atomos-work, holds
+# everything that outlives a start. Everything not written here is a default
+# or the project's, beside this file.
+
+description: The laptop of its person, with the atomos Desktop
+
+# Intel's integrated graphics, the sound card behind Sound Open Firmware and
+# the Wi-Fi card, each with its firmware (the project consents to it).
+hardware: [intel_graphics, audio, wifi]
+
+# The person's session on the screen: the compositor, the apps of the kit,
+# the manual offline and Chromium to read it.
+desktop:
+  users: [nick]
+
+users:
+  - name: nick
+    shell: /bin/bash  # the login shell of the person
+    service: false
+    # kvm: the virtual machines of the hardware tests and of development.
+    groups: [kvm]
+
+# The wired network at home, by the laptop's own Ethernet card. The Wi-Fi
+# card's firmware is there; networks to join on the move are chosen at the
+# desktop once the atomos Network Manager carries Wi-Fi (roadmap M21.12,
+# M21.31).
+networks:
+  - network: home
+    address: dhcp
+    socket: 02:00:00:65:06:10  # the card's own hardware address; this one stands in for it
+    tagged: false
+
+# By key alone, from the home network: the person, and root for what only
+# root may do on this machine -- its disk's boot entries, the work disk.
+ssh:
+  reachable_from: [home]
+  users:
+    - user: nick
+      keys:
+        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@workstation
+    - user: root
+      keys:
+        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@workstation
+
+# Root's key is a warning. The risk analysis would not require it
+# acknowledged on a machine this low, and the build would only warn; it is
+# acknowledged so that the build record keeps the reason beside it, and the
+# example's QEMU test holds every warning in the record acknowledged --
+# taken away, that test fails.
+acknowledge:
+  - warning: root-over-ssh
+    because: root alone writes the boot entries and the work disk, and opens the sealed release key
+
+# What outlives a start, on the work disk: the work disk itself, which holds
+# the release key's sealed credentials and the hardware tests' results, and
+# the person's home, a subvolume of it, so that their files, settings and
+# browser profile are there after a restart, theirs at every start. The
+# installer makes neither; the step that makes the subvolume once is the
+# plan's.
+mounts:
+  - path: /srv/work
+    label: atomos-work
+  - path: /home/nick
+    label: atomos-work
+    subvolume: home-nick
+
+# The release key's one user signs with OpenSSL's command line, which systemd
+# hands the key it opened from the TPM; btrfs-progs keeps the work disk.
+packages:
+  - openssl
+  - btrfs-progs
+
+target: installation  # installed on the machine's own disks; vm for a virtual machine
+keyboard: de  # the console's layout, and the desktop's
+locale: de_DE.UTF-8  # the person's language and formats
+journal: { keep: 90d }  # incidents surface late; nothing personal is kept longer than needed
+sleep: allowed  # lid, keys and idle time may suspend it; never for one that must stay up

@@ -89,7 +89,7 @@ fn what_is_not_a_private_key_is_not_refused() {
             "-----BEGIN PUBLIC KEY-----\nAAAA\n",
         ),
         (
-            "home/nick/.ssh/authorized_keys",
+            "etc/atomos/ssh/nick",
             "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5 nick@gw\n",
         ),
         (

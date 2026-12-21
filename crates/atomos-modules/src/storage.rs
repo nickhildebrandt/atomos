@@ -69,7 +69,7 @@
 
 use std::fmt::Write as _;
 
-use atomos_config::schema::mounts::escaped_path;
+use atomos_config::schema::mounts::{HOMES_OWNED, escaped_path};
 use atomos_config::schema::storage::{
     CHECKER, EARLY_KEY_PROPERTY, EARLY_KEY_UNIT, ENCRYPTION, JOURNAL_RESERVATION_MOST, Key,
     POOL_PROPERTIES, Pool, RECORD, ROOT_PROPERTIES, ZED, create_unit, dataset, import_unit,
@@ -441,11 +441,30 @@ fn found(config: &Config) -> Option<Step> {
                 ),
             );
     }
+    // A person's home a mount holds is theirs at every start.
+    let homes = config.mounted_homes();
+    if !homes.is_empty() {
+        step = step.writes(Place::path(HOMES_OWNED));
+    }
+    for (mount, user) in homes {
+        step = step.with(
+            format!("{OWNED}{}", mount.path.value),
+            format!("{0} {0} 700", user.name.value),
+        );
+    }
     Some(step)
 }
 
-/// Write a mount unit for each filesystem `mounts` names.
+/// Write a mount unit for each filesystem `mounts` names, and the rules that
+/// give a home one holds to its person ([`HOMES_OWNED`]).
 fn mount_what_is_found(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+    owned(
+        step,
+        build.image,
+        HOMES_OWNED,
+        "each person's home that a mount holds the person's, whoever made the filesystem \
+         (mounts)",
+    )?;
     for (key, value) in &step.inputs {
         let Some(path) = key.strip_prefix(FOUND) else {
             continue;
@@ -664,7 +683,13 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
             },
         )?;
     }
-    owners(step, build.image)?;
+    owned(
+        step,
+        build.image,
+        OWNERS,
+        "each place a service keeps state in its owner's, though the service has not started \
+         (decision 0094)",
+    )?;
     if pools.iter().any(|declared| declared.encrypted) {
         build
             .image
@@ -678,11 +703,11 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
     zed(build.image)
 }
 
-/// The rule of [`OWNERS`]: each place the step says is owned, a directory
-/// of its owner, group and mode -- made where it is not there, and given
-/// them where it is, as `tmpfiles.d(5)` reads `d` -- or nothing where the
-/// step says none.
-fn owners(step: &Step, image: &mut Rootfs) -> Result<(), Error> {
+/// The rules of `file`, [`OWNERS`] or [`HOMES_OWNED`]: each place the
+/// step says is owned, a directory of its owner, group and mode -- made
+/// where it is not there, and given them where it is, as `tmpfiles.d(5)`
+/// reads `d` -- or nothing where the step says none.
+fn owned(step: &Step, image: &mut Rootfs, file: &str, because: &str) -> Result<(), Error> {
     let mut rules = String::new();
     for (key, value) in &step.inputs {
         let Some(path) = key.strip_prefix(OWNED) else {
@@ -706,11 +731,9 @@ fn owners(step: &Step, image: &mut Rootfs) -> Result<(), Error> {
     systemfile::install(
         image,
         &SystemFile {
-            path: OWNERS.to_owned(),
+            path: file.to_owned(),
             contents: rules,
-            because: "each place a service keeps state in its owner's, though the service has \
-                      not started (decision 0094)"
-                .to_owned(),
+            because: because.to_owned(),
         },
     )
 }

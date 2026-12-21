@@ -24,6 +24,14 @@ use serde::Deserialize;
 use super::at;
 use crate::error::Error;
 
+/// The rules that make a person's home that a mount holds the person's at
+/// every start, as `tmpfiles.d(5)` reads `d` once the local filesystems are
+/// mounted: the filesystem's own top -- made by whoever made it, root as
+/// often as not -- is the person's and closed, `0700`, as the home the
+/// image makes is. One name for the module that writes them and the claim
+/// whose breaker they mend.
+pub const HOMES_OWNED: &str = "/etc/tmpfiles.d/atomos-homes.conf";
+
 /// One filesystem, and where it is mounted.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]

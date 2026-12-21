@@ -174,6 +174,37 @@ fn a_tree_that_would_land_where_the_hardening_lives_is_refused() {
 }
 
 #[test]
+fn a_tree_that_would_land_a_file_of_keys_in_a_home_is_refused() {
+    // Decision 0229: a tree copied into ~/.ssh with an authorized_keys in it
+    // grants nothing, as the file copied alone would not; the rest of ~/.ssh
+    // is the person's to be given.
+    let ws = Workspace::new("tree-keys");
+    fs::create_dir_all(ws.path().join("ssh")).expect("create dirs");
+    fs::write(ws.path().join("ssh/config"), "Host *\n").expect("write");
+    fs::write(ws.path().join("ssh/authorized_keys"), "ssh-ed25519 AAAA\n").expect("write");
+
+    let invalid = expect_invalid_inputs(&ws.config(
+        "files:\n  - from: ./ssh\n    to: /home/ada/.ssh\n    \
+         recursive: true\n    dot_files: false\n",
+    ));
+    assert_eq!(invalid.field, "files.from");
+    assert!(
+        invalid
+            .found
+            .ends_with("would land at /home/ada/.ssh/authorized_keys"),
+        "{}",
+        invalid.found
+    );
+    assert!(invalid.remedy.contains("`ssh.users`"), "{}", invalid.remedy);
+
+    fs::remove_file(ws.path().join("ssh/authorized_keys")).expect("removed");
+    ws.passes(
+        "files:\n  - from: ./ssh\n    to: /home/ada/.ssh\n    \
+         recursive: true\n    dot_files: false\n",
+    );
+}
+
+#[test]
 fn a_dot_file_the_copy_excludes_is_not_looked_at() {
     // The answer decides what the copy covers, so it has to decide what the
     // check covers too -- otherwise a tree is refused for a file that was

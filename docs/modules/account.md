@@ -39,7 +39,7 @@ The check step refuses a service user with a `shell`, or named in
 
 One field of another block reaches the account as well: `ssh.users[].keys:
 generate` makes a key pair at build time, and the public half is what goes into
-`authorized_keys` instead of the declared keys
+the account's file of keys instead of the declared keys
 ([decision 0013](../decisions/0013-generated-key-material.md)).
 
 ### The interface other modules call
@@ -95,10 +95,14 @@ Decided here, and no caller can change it:
 - **Every account gets a group of its own**, with the same number as its user id
   where that number is free. A shared primary group makes every file a person
   creates readable by people who were never mentioned.
-- **A home directory is `0700`**, `.ssh` is `0700` and `authorized_keys` is
-  `0600`, all owned by the account. These are the permissions OpenSSH refuses to
-  work without, and getting them wrong fails at the first login rather than at
-  the build. An account with no keys gets no `.ssh` at all.
+- **A home directory is `0700`**, owned by the account.
+- **The keys that log in as an account are root's file for it**,
+  `/etc/atomos/ssh/<account>`, `0640` in the account's own group, which
+  `sshd` reads as the account
+  (`AuthorizedKeysFile /etc/atomos/ssh/%u`): never in the home, where the
+  person or a program of theirs could add one, and where a filesystem mounted
+  over the home -- a home that outlives a start -- would hide them or bring
+  its own. An account with no keys gets no file at all.
 - **`/etc/skel` is not copied.** A home directory filled with files nobody wrote
   down is the opposite of a declared root filesystem.
 - **An id comes from the name** (Q-125). The first eight bytes of the name's

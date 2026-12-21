@@ -62,7 +62,7 @@ pub use ssh::{GENERATE, Ssh, SshUser};
 pub use system::Sleep;
 pub(crate) use users::SECURITY_KEY;
 pub use users::SHORTEST_RSA;
-pub use users::{NOLOGIN, User};
+pub use users::{HOMES, NOLOGIN, User, home_of};
 pub use vault_ref::VaultRef;
 
 /// A complete system description: one machine, as everything after the
@@ -322,6 +322,22 @@ pub struct Config {
 }
 
 impl Config {
+    /// The person whose home a mount of `mounts` holds, with the mount: a
+    /// home that outlives a start on a machine that keeps nothing of its
+    /// own, as a laptop's on its work disk.
+    #[must_use]
+    pub fn mounted_homes(&self) -> Vec<(&Mount, &User)> {
+        self.mounts
+            .iter()
+            .filter_map(|mount| {
+                self.users
+                    .iter()
+                    .find(|user| user.home().as_deref() == Some(mount.path.value.as_str()))
+                    .map(|user| (mount, user))
+            })
+            .collect()
+    }
+
     /// The share of the memory its file cache may take, as a whole number
     /// of hundredths: none on a machine without a pool, which has no file
     /// cache of ZFS's.

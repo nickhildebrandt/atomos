@@ -57,6 +57,18 @@ pub struct User {
 /// The shell of an account that logs in nowhere: a service account's.
 pub const NOLOGIN: &str = "/usr/sbin/nologin";
 
+/// Where people's homes are: `/home/<name>`, made by the build for every
+/// person, and none for a service account.
+pub const HOMES: &str = "/home";
+
+/// The home of the person whose account is `name`, under [`HOMES`]: the one
+/// place a home is said, for [`User::home`] and for an account the build
+/// makes by its name alone.
+#[must_use]
+pub fn home_of(name: &str) -> String {
+    format!("{HOMES}/{name}")
+}
+
 impl User {
     /// The shell the account logs in with: a person's written one, and
     /// [`NOLOGIN`] for a service account, which writes none.
@@ -69,6 +81,12 @@ impl User {
     #[must_use]
     pub fn is_a_service(&self) -> bool {
         self.service.value
+    }
+
+    /// Its home: a person's, under [`HOMES`]; a service account has none.
+    #[must_use]
+    pub fn home(&self) -> Option<String> {
+        (!self.is_a_service()).then(|| home_of(&self.name.value))
     }
 }
 

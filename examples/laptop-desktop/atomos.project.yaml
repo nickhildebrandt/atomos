@@ -1,0 +1,34 @@
+# A person's laptop: an HP EliteBook 650 G10 with the atomos Desktop, which
+# also holds a release key in its TPM and runs hardware tests. A project of
+# one machine, as every undertaking is (docs/planning/projects.md); how it is
+# installed beside another system on the laptop's USB disk, and how it takes
+# the place of the image that ran there before, is
+# docs/planning/the-laptop-desktop.md.
+
+name: laptop
+
+# The laptop's hardware needs what is proprietary: its processor's
+# microcode, and the firmware of its graphics (i915's GuC), its Wi-Fi
+# (iwlwifi) and its audio (Sound Open Firmware), without which the
+# graphics stall and the radio and the speakers stay silent (decision 0118).
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+
+sites:
+  - name: home
+    timezone: Europe/Berlin
+    country: DE  # the Wi-Fi card's regulatory domain: Europe/Berlin is several countries' zone
+
+# The home network the laptop is plugged into: somebody else's router hands
+# out its addresses and translates them, so the internet is behind it and
+# does not reach in. SSH is accepted from its own range alone.
+networks:
+  - name: home
+    internet: outbound
+    range: 192.168.1.0/24
+
+machines:
+  - name: laptop
+    instances: one
+
+time:
+  servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se]  # keepers of legal time in two countries, so one that lies is outvoted

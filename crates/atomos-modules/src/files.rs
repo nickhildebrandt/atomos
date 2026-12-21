@@ -18,6 +18,7 @@
 //! | Mode | The declared one, or Git's: `0755` where the source's owner may execute it, `0644` otherwise -- never the umask of whoever checked the project out |
 //! | Directories | The declared mode with a search bit wherever it has a read bit, as `chmod X` gives one (`0600` makes `0700`), or `0755` |
 //! | Owner | The declared one, resolved against the image's own accounts, or `root` |
+//! | Directories on the way | Made where missing: below the owner's home the owner's, `0700` -- a copy into `~/.ssh` leaves `~/.ssh` the person's and closed -- elsewhere root's, `0755` |
 //! | Links | As links. Following one would let a tree pull in whatever it points at |
 //!
 //! ## A tree is copied only when it was asked for
@@ -82,24 +83,42 @@ impl Module for Files {
                     Place::under(to)
                 } else {
                     Place::path(to)
-                })
-                .declared("files", at(&file.from))
-                .with("from", from)
-                .with("to", to)
-                .with("owner", file.owner_or_default())
-                .with("group", file.group_or_default())
-                // The declared mode, or the words that say there is none:
-                // a copy whose mode the source's executable bit decides and
-                // one that sets 0644 are different work, and an empty value
-                // would make them look alike.
-                .with(
-                    "mode",
-                    file.declared_mode().map_or_else(
-                        || "the source's executable bit".to_owned(),
-                        |bits| format!("{bits:o}"),
-                    ),
-                )
-                .with("recursive", file.is_recursive().to_string());
+                });
+                // The directories it makes in its owner's home on the way,
+                // which are the owner's: a home is only a person's.
+                let home = config
+                    .users
+                    .iter()
+                    .find(|user| user.name.value == file.owner_or_default())
+                    .and_then(atomos_config::schema::User::home);
+                // The home goes into the step's inputs only where the copy
+                // makes something in it: a copy elsewhere keeps its key.
+                let ways = on_the_way(to, home.as_deref());
+                let step = match home {
+                    Some(home) if !ways.is_empty() => step.with("home", home),
+                    _ => step,
+                };
+                let step = ways
+                    .into_iter()
+                    .fold(step, |step, directory| step.writes(Place::path(directory)));
+                let step = step
+                    .declared("files", at(&file.from))
+                    .with("from", from)
+                    .with("to", to)
+                    .with("owner", file.owner_or_default())
+                    .with("group", file.group_or_default())
+                    // The declared mode, or the words that say there is none:
+                    // a copy whose mode the source's executable bit decides and
+                    // one that sets 0644 are different work, and an empty value
+                    // would make them look alike.
+                    .with(
+                        "mode",
+                        file.declared_mode().map_or_else(
+                            || "the source's executable bit".to_owned(),
+                            |bits| format!("{bits:o}"),
+                        ),
+                    )
+                    .with("recursive", file.is_recursive().to_string());
                 // Only when it says so, so that every other copy keeps its key.
                 let step = if file.replaces_atomos() {
                     step.with("replaces atomos", "true").taking_over(to)
@@ -144,6 +163,15 @@ impl Module for Files {
             .first()
             .ok_or_else(|| missing("source to read"))?;
         let owner = owner_of(image, step)?;
+        let home = step.inputs.get("home").map(String::as_str);
+        if home.is_some() {
+            let person = own_of(image, step)?;
+            for directory in on_the_way(to, home) {
+                image
+                    .directory(&directory, 0o700, person)
+                    .map_err(|source| Error::tree(ID, format!("making {directory}"), source))?;
+            }
+        }
         let declared = step
             .inputs
             .get("mode")
@@ -242,6 +270,33 @@ fn place(
     }
 }
 
+/// The directories between `home`, the home of the copy's owner, and `to`,
+/// outermost first: made the owner's and closed, `0700`, as the home itself
+/// is, where they are missing -- a copy into `~/.ssh` leaves `~/.ssh` the
+/// person's. Made by the tree, as everywhere else, they would be root's and
+/// open, and the person could not write in a directory of their own home.
+/// None for a copy outside its owner's home, or whose owner has none.
+fn on_the_way(to: &str, home: Option<&str>) -> Vec<String> {
+    let Some((home, below)) = home.and_then(|home| {
+        to.strip_prefix(home)
+            .and_then(|rest| rest.strip_prefix('/'))
+            .map(|below| (home, below))
+    }) else {
+        return Vec::new();
+    };
+    let parts: Vec<&str> = below.split('/').collect();
+    let mut path = home.to_owned();
+    parts
+        .iter()
+        .take(parts.len().saturating_sub(1))
+        .map(|part| {
+            path.push('/');
+            path.push_str(part);
+            path.clone()
+        })
+        .collect()
+}
+
 /// Who the copy belongs to, resolved against the image's own accounts.
 ///
 /// A name rather than a number is the usual case and the readable one, and it
@@ -250,19 +305,45 @@ fn place(
 /// somebody happens to be building from.
 fn owner_of(image: &Rootfs, step: &Step) -> Result<Owner, Error> {
     let named = |what: &str| step.inputs.get(what).map_or("root", String::as_str);
-    let uid = resolve(image, account::PASSWD, named("owner"), "account")?;
-    let gid = resolve(image, account::GROUP, named("group"), "group")?;
+    let uid = resolve(
+        image,
+        (account::PASSWD, ID_FIELD),
+        named("owner"),
+        "account",
+    )?;
+    let gid = resolve(image, (account::GROUP, ID_FIELD), named("group"), "group")?;
     Ok(Owner::user(uid, gid))
 }
 
-/// One name, as the image's id for it: the configuration names every
-/// account (C-4, Q-337).
-fn resolve(image: &Rootfs, file: &str, name: &str, what: &str) -> Result<u32, Error> {
+/// The copy's owner with their own group, as the image's account database
+/// gives it: what the directories made in the owner's home belong to, as
+/// the home itself does, whatever group the copy is given.
+fn own_of(image: &Rootfs, step: &Step) -> Result<Owner, Error> {
+    let name = step.inputs.get("owner").map_or("root", String::as_str);
+    let uid = resolve(image, (account::PASSWD, ID_FIELD), name, "account")?;
+    let gid = resolve(image, (account::PASSWD, OWN_GROUP_FIELD), name, "account")?;
+    Ok(Owner::user(uid, gid))
+}
+
+/// The field of `passwd(5)` and `group(5)` that holds the entry's own id.
+const ID_FIELD: usize = 2;
+
+/// The field of `passwd(5)` that holds the account's own group's id.
+const OWN_GROUP_FIELD: usize = 3;
+
+/// One name, as the image's id for it, from the field `field` of its line in
+/// `file`: the configuration names every account (C-4, Q-337).
+fn resolve(
+    image: &Rootfs,
+    (file, field): (&str, usize),
+    name: &str,
+    what: &str,
+) -> Result<u32, Error> {
     let contents = image.read(file).unwrap_or_default();
     let found = String::from_utf8_lossy(contents)
         .lines()
         .find(|line| line.split(':').next() == Some(name))
-        .and_then(|line| line.split(':').nth(2).and_then(|id| id.parse().ok()));
+        .and_then(|line| line.split(':').nth(field).and_then(|id| id.parse().ok()));
 
     found.ok_or_else(|| Error::Unsupported {
         module: ID,

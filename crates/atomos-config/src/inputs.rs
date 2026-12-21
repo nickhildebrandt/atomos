@@ -337,6 +337,14 @@ fn check_tree(
                     place,
                 ));
             }
+            if crate::schema::files::a_key_file_in_a_home(&landing.to_string_lossy()) {
+                return Err(crate::schema::files::grants_nothing(
+                    display,
+                    location,
+                    "files.from",
+                    format!("{} would land at {}", child.display(), landing.display()),
+                ));
+            }
             if file.mode.is_none()
                 && let Some(mode) = withheld(&metadata)
             {

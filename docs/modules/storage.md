@@ -38,6 +38,10 @@ already — a disk a hypervisor attaches, a cloud's volume, a stick — found by
 its UUID or its label, a subvolume of it for btrfs, mounted the same way on
 **every** target. It is the one storage a machine without pools has; nothing
 is installed for it, because the kernel finds the filesystem's type itself.
+A mount that holds a person's home -- `/home/<person>`, as a laptop's home on
+its work disk -- is the person's and closed at every start, whoever made the
+filesystem: a `tmpfiles.d` rule gives its top to them, `0700`, once the local
+filesystems are mounted.
 
 ## Parameters
 
@@ -49,7 +53,7 @@ each one's `path`, its `uuid` or `label`, and its `subvolume`.
 | Target | What it writes |
 | --- | --- |
 | `installation`, `vm` | `/etc/modules-load.d/atomos-zfs.conf` and the ARC's share, `/etc/atomos/zfs-arc-share`; `atomos-pools` at `/usr/lib/atomos/atomos-pools`, written by the build; per pool `atomos-pool-create-<pool>`, `atomos-pool-import-<pool>`, `atomos-pool-key-<pool>` where it is encrypted, and `atomos-scrub-<pool>`, `atomos-trim-<pool>`, `atomos-device-errors-<pool>` and `atomos-pool-room-<pool>`, each a service and its timer; a mount unit per dataset; `zed` enabled, with two drop-ins; the keyring's table `/etc/atomos/credentials.d/storage` where a pool is encrypted |
-| any, with `mounts` | A mount unit per mount, from `/dev/disk/by-uuid/<uuid>` or `/dev/disk/by-label/<label>`, with no `Type=` — or `btrfs` and `subvol=/<path>` for a subvolume — and nothing installed |
+| any, with `mounts` | A mount unit per mount, from `/dev/disk/by-uuid/<uuid>` or `/dev/disk/by-label/<label>`, with no `Type=` — or `btrfs` and `subvol=/<path>` for a subvolume — and nothing installed; where one holds a person's home, `/etc/tmpfiles.d/atomos-homes.conf`, `d /home/<person> 0700 <person> <person> -` |
 
 ## Prerequisites
 
@@ -646,6 +650,7 @@ What was decided:
 | A machine without pools has no mount unit, no import, nothing of ZFS's | Nothing that could fail |
 | A step the planner does not make — no pool, a pool said without its disks and layout, no share or one of nought, a mount said in fewer parts — is refused | Nothing is guessed |
 | A runner VM's two `mounts` — one by UUID, one a subvolume by label — are units from `/dev/disk/by-uuid/…` with no type, and from `/dev/disk/by-label/…` as `btrfs` with `subvol=`, `nodev,nosuid`, enabled, their devices waited for ten seconds | Q-114: on any target, with nothing installed |
+| A mount at a person's home writes the one rule that gives it to them; a mount elsewhere writes none (`a_person_s_home_a_mount_holds_is_given_to_them_at_every_start`) | A home that outlives a start is its person's |
 
 **Behaviour (L2).** The first start's scripts in their order — the creation,
 the import, the early key's, the pool key's and the reservations' — run by
@@ -721,6 +726,14 @@ of eight digits that is not nought, broken by another in `/etc/hostid`),
 `storage:arc` (`zfs_arc_max` as the load worked it out, broken by writing
 nought) and `storage:zed_said` (`zed` in this boot's journal). `zed` is
 `hardening:confined/zfs-zed.service` and `hardening:running/zfs-zed.service`.
+
+Per mount of `mounts`: `mounts:mounted<path>` (something is mounted there,
+broken by unmounting it), `mounts:filesystem<path>` (the UUID or label the
+kernel reads off it), `mounts:subvolume<path>` (where one is named) and
+`mounts:confined<path>` (`nodev` and `nosuid`). Where it holds a person's
+home, `mounts:home<path>`: its owner, group and mode as `stat` says them,
+`<person>:<person> 700` -- broken by giving it to root and opening it, and
+mended by `systemd-tmpfiles --create` over the rule itself.
 
 **The state model's claims** (decision 0094). Every kept place gets a reboot
 claim (CONTRIBUTING §7), beside the storage claim of its dataset

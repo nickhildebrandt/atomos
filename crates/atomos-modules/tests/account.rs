@@ -134,13 +134,15 @@ fn a_service_user_is_the_same_six_things_every_time() {
     // Five: no home directory.
     assert_eq!(passwd[5], "/nonexistent");
     assert!(!rootfs.exists("/nonexistent"));
-    // Six: nothing that would let anybody in.
-    assert!(!rootfs.exists("/nonexistent/.ssh/authorized_keys"));
+    // Six: nothing that would let anybody in -- no file of keys for it,
+    // where sshd looks, nor anywhere else.
+    assert!(!rootfs.exists("/etc/atomos/ssh/atomos-dyndns"));
     assert!(
         !rootfs
             .entries()
             .keys()
-            .any(|path| path.contains("atomos-dyndns") && path.contains("authorized_keys")),
+            .any(|path| path.contains("atomos-dyndns")
+                && (path.contains("authorized_keys") || path.starts_with("etc/atomos/ssh"))),
         "a service user with a key on it is a way in nobody declared"
     );
 }
@@ -219,9 +221,12 @@ fn a_home_directory_belongs_to_the_account_and_nobody_else_can_read_it() {
 }
 
 #[test]
-fn keys_land_where_openssh_looks_at_the_permissions_it_insists_on() {
-    // Getting these wrong is a failure at the first login rather than at the
-    // build, which is the worst place for it.
+fn keys_land_in_root_s_file_for_the_account_which_sshd_reads_as_it() {
+    // Root's, 0640 and the account's own group's, under /etc: OpenSSH reads
+    // it as the account, which may read it and never change it, no other
+    // account reads it, and nothing lands in the home, which a filesystem
+    // mounted over it would hide. A mode wrong is a failure at the first
+    // login rather than at the build, the worst place for it.
     let mut rootfs = common::image();
     let ids = install(&mut rootfs, &Account::person("ada"));
     account::authorise(
@@ -231,16 +236,22 @@ fn keys_land_where_openssh_looks_at_the_permissions_it_insists_on() {
     )
     .expect("the keys go in");
 
-    let ssh = rootfs.entry("/home/ada/.ssh").expect("the directory");
-    assert_eq!((ssh.mode, ssh.owner), (0o700, Owner::from(ids)));
-
-    let keys = rootfs
-        .entry("/home/ada/.ssh/authorized_keys")
-        .expect("the keys");
-    assert_eq!((keys.mode, keys.owner), (0o600, Owner::from(ids)));
+    let keys = rootfs.entry("/etc/atomos/ssh/ada").expect("the keys");
+    assert_eq!((keys.mode, keys.owner), (0o640, Owner::user(0, ids.gid)));
     assert_eq!(
-        rootfs.read("/home/ada/.ssh/authorized_keys").expect("read"),
+        rootfs.read("/etc/atomos/ssh/ada").expect("read"),
         b"ssh-ed25519 AAAAC3Nz ada@laptop\n"
+    );
+    // Root's and written by root alone, as sshd's StrictModes asks of every
+    // directory on the way to the file.
+    let directory = rootfs.entry("/etc/atomos/ssh").expect("its directory");
+    assert_eq!(
+        (directory.content.clone(), directory.owner, directory.mode),
+        (Content::Directory, Owner::ROOT, 0o755)
+    );
+    assert!(
+        !rootfs.exists("/home/ada/.ssh"),
+        "nothing of the keys is in the home"
     );
 }
 
@@ -253,24 +264,24 @@ fn several_keys_are_several_lines_and_no_keys_is_no_file() {
         "ada",
         &[
             "ssh-ed25519 AAAA one".to_owned(),
-            "ssh-ed25519 BBBB two".to_owned(),
+            "  ssh-ed25519 BBBB two  ".to_owned(),
         ],
     )
     .expect("the keys go in");
     install(&mut rootfs, &Account::person("grace"));
 
     assert_eq!(
-        rootfs.read("/home/ada/.ssh/authorized_keys").expect("read"),
+        rootfs.read("/etc/atomos/ssh/ada").expect("read"),
         b"ssh-ed25519 AAAA one\nssh-ed25519 BBBB two\n"
     );
     assert!(
-        !rootfs.exists("/home/grace/.ssh"),
-        "an account with no keys gets no .ssh, rather than an empty one"
+        !rootfs.exists("/etc/atomos/ssh/grace"),
+        "an account with no keys gets no file, rather than an empty one"
     );
 }
 
 #[test]
-fn keys_for_an_account_that_is_not_there_or_has_no_home_are_refused() {
+fn keys_for_an_account_that_is_not_there_are_refused() {
     let mut rootfs = common::image();
     let Err(error) = account::authorise(&mut rootfs, "nobody-here", &["k".to_owned()]) else {
         panic!("keys for an account nobody created");
@@ -280,15 +291,9 @@ fn keys_for_an_account_that_is_not_there_or_has_no_home_are_refused() {
         "{}",
         atomos_journal::said(&error)
     );
-
-    install(&mut rootfs, &Account::service("svc"));
-    let Err(error) = account::authorise(&mut rootfs, "svc", &["k".to_owned()]) else {
-        panic!("keys for an account with no home");
-    };
     assert!(
-        error.to_string().contains("is not a directory"),
-        "{}",
-        atomos_journal::said(&error)
+        !rootfs.exists("/etc/atomos/ssh/nobody-here"),
+        "nothing written"
     );
 }
 
@@ -306,25 +311,15 @@ fn a_home_or_keys_the_tree_refuses_say_which_path() {
         atomos_journal::said(&error)
     );
 
-    // A link where `.ssh` goes, and then where the keys go: neither followed.
+    // A link where the keys go: not followed.
     let mut rootfs = common::image();
     install(&mut rootfs, &Account::person("ada"));
-    rootfs.link("/home/ada/.ssh", "/root/.ssh").expect("a link");
-    let error = account::authorise(&mut rootfs, "ada", &["k".to_owned()]).expect_err("no .ssh");
-    assert!(
-        error.to_string().contains("making /home/ada/.ssh"),
-        "{}",
-        atomos_journal::said(&error)
-    );
-    rootfs.remove("/home/ada/.ssh").expect("taken away");
     rootfs
-        .link("/home/ada/.ssh/authorized_keys", "/root/keys")
+        .link("/etc/atomos/ssh/ada", "/root/keys")
         .expect("a link");
     let error = account::authorise(&mut rootfs, "ada", &["k".to_owned()]).expect_err("no keys");
     assert!(
-        error
-            .to_string()
-            .contains("writing /home/ada/.ssh/authorized_keys"),
+        error.to_string().contains("writing /etc/atomos/ssh/ada"),
         "{}",
         atomos_journal::said(&error)
     );

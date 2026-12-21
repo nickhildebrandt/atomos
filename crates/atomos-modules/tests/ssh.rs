@@ -270,8 +270,9 @@ fn keys_are_the_only_way_in() {
         "PasswordAuthentication no",
         "KbdInteractiveAuthentication no",
         "PermitEmptyPasswords no",
-        // One file of keys, the one `users` writes: not `authorized_keys2`.
-        "AuthorizedKeysFile .ssh/authorized_keys\n",
+        // One file of keys, root's, the one `users` writes: never the
+        // account's home, and not `authorized_keys2`.
+        "AuthorizedKeysFile /etc/atomos/ssh/%u\n",
         "PermitRootLogin no",
     ] {
         assert!(written.contains(line), "{line} is missing:\n{written}");
@@ -510,7 +511,7 @@ fn a_generated_public_key_is_the_one_the_account_gets() {
     .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
 
     assert_eq!(
-        text(&image, "/home/nick/.ssh/authorized_keys").trim(),
+        text(&image, "/etc/atomos/ssh/nick").trim(),
         line,
         "the account is opened with the key this build made and no other"
     );
@@ -526,8 +527,8 @@ fn rooted() -> String {
 
 #[test]
 fn root_logs_in_by_the_key_the_build_made_it_and_only_where_the_block_names_it() {
-    // Q-178: by key alone, as `sshd` is told of root by name; its key in its
-    // own home, the one every image has.
+    // Q-178: by key alone, as `sshd` is told of root by name; its key in
+    // root's file for it, as every account's is.
     let config = common::on(PROJECT, &rooted());
     let registry = atomos_modules::registry().expect("it registers");
     let ours = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB+madeUpButWellFormedEnough nick@gw";
@@ -556,19 +557,19 @@ fn root_logs_in_by_the_key_the_build_made_it_and_only_where_the_block_names_it()
     ] {
         assert!(written.contains(line), "{line:?} in:\n{written}");
     }
-    assert_eq!(text(&image, "/root/.ssh/authorized_keys").trim(), roots);
-    let keys = image.entry("/root/.ssh/authorized_keys").expect("there");
-    assert_eq!((keys.mode, keys.owner), (0o600, Owner::ROOT));
+    assert_eq!(text(&image, "/etc/atomos/ssh/root").trim(), roots);
+    let keys = image.entry("/etc/atomos/ssh/root").expect("there");
+    assert_eq!((keys.mode, keys.owner), (0o640, Owner::ROOT));
     // Without root in the block, not at all, and no key on root's account.
     let image = common::build_on(PROJECT, GRANTED, &OpensshPackaging::default());
     assert!(text(&image, CONFIGURATION).contains("PermitRootLogin no\n"));
-    assert!(!image.exists("/root/.ssh/authorized_keys"));
+    assert!(!image.exists("/etc/atomos/ssh/root"));
 }
 
 #[test]
 fn root_logs_in_by_a_key_of_the_operator_s_own_or_by_both() {
     // Q-250: a public key written for root, as for anybody, beside the one
-    // the build makes it or in its place -- in root's own home, root's alone.
+    // the build makes it or in its place -- in root's file for it.
     let own = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB+theOperatorsOwnKeyWellFormed ops@desk";
     let made = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB+madeUpForRootWellFormedToo root@gw";
     let registry = atomos_modules::registry().expect("it registers");
@@ -602,14 +603,14 @@ fn root_logs_in_by_a_key_of_the_operator_s_own_or_by_both() {
         )
         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
         assert_eq!(
-            text(&image, "/root/.ssh/authorized_keys")
+            text(&image, "/etc/atomos/ssh/root")
                 .lines()
                 .collect::<Vec<_>>(),
             expected,
             "{keys}"
         );
-        let written = image.entry("/root/.ssh/authorized_keys").expect("there");
-        assert_eq!((written.mode, written.owner), (0o600, Owner::ROOT));
+        let written = image.entry("/etc/atomos/ssh/root").expect("there");
+        assert_eq!((written.mode, written.owner), (0o640, Owner::ROOT));
         assert!(text(&image, CONFIGURATION).contains("PermitRootLogin prohibit-password\n"));
     }
 }
@@ -1187,7 +1188,7 @@ fn sshd_reads_the_file_this_build_writes_for_it() {
     };
     let principal = read_for("atomos-diagnostics");
     for line in [
-        &format!("authorizedkeysfile {DIAGNOSTICS_KEYS}"),
+        "authorizedkeysfile /etc/atomos/ssh/%u",
         "permittty no",
         "allowusers atomos-diagnostics",
         "disableforwarding yes",
@@ -1200,7 +1201,7 @@ fn sshd_reads_the_file_this_build_writes_for_it() {
         );
     }
     let nick = read_for("nick");
-    for line in ["authorizedkeysfile .ssh/authorized_keys", "permittty yes"] {
+    for line in ["authorizedkeysfile /etc/atomos/ssh/%u", "permittty yes"] {
         assert!(nick.lines().any(|said| said == line), "{line:?}:\n{nick}");
     }
 }
@@ -1691,20 +1692,34 @@ fn whoever_holds_diagnostics_here_reaches_the_machine_as_its_principal_and_nothi
         Some(keys.clone()),
         config.principal_keys(atomos_vault::administrator::rights::Principal::Diagnostics)
     );
+    // Root's, and read by the account alone, as every account's keys are.
     let entry = image.entry(DIAGNOSTICS_KEYS).expect("written");
-    assert_eq!((entry.mode, entry.owner), (0o644, Owner::ROOT), "root's");
+    let group: u32 = text(&image, "/etc/passwd")
+        .lines()
+        .find_map(|line| line.strip_prefix("atomos-diagnostics:"))
+        .and_then(|rest| rest.split(':').nth(2))
+        .and_then(|gid| gid.parse().ok())
+        .expect("the account's own group");
+    assert_eq!(
+        (entry.mode, entry.owner),
+        (0o640, Owner::user(0, group)),
+        "root's"
+    );
     let written = text(&image, CONFIGURATION);
     assert!(
         written.contains("AllowUsers nick\nAllowUsers atomos-diagnostics\n"),
         "{written}"
     );
     assert!(
-        written.ends_with(&format!(
-            "Match User atomos-diagnostics\n    AuthorizedKeysFile {DIAGNOSTICS_KEYS}\n    \
-             PermitTTY no\n"
-        )),
+        written.ends_with("Match User atomos-diagnostics\n    PermitTTY no\n"),
         "the Match block last, where it ends with the file:\n{written}"
     );
+    // Its keys are its account's file, which sshd reads for every account.
+    assert_eq!(
+        atomos_config::expectations::authorised_keys("atomos-diagnostics"),
+        DIAGNOSTICS_KEYS
+    );
+    assert!(written.contains("AuthorizedKeysFile /etc/atomos/ssh/%u\n"));
     let passwd = text(&image, "/etc/passwd");
     let account = passwd
         .lines()
@@ -1761,7 +1776,10 @@ fn a_directory_where_the_principal_s_file_goes_fails_the_build_by_that_file_s_na
     // go: the step refuses to turn it into a file, and says which.
     for (path, named) in [
         (DIAGNOSE, "the diagnostics principal's program"),
-        (DIAGNOSTICS_KEYS, "the diagnostics principal's keys"),
+        (
+            DIAGNOSTICS_KEYS,
+            "writing /etc/atomos/ssh/atomos-diagnostics",
+        ),
     ] {
         let config = administered(Some("berlin"));
         let mut image = common::image();

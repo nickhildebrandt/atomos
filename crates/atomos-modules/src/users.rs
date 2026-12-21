@@ -6,7 +6,7 @@
 //! it joins, the keys that may log in as it and — if the default is wrong — a
 //! shell. Everything else about an account is decided once, in the module this
 //! calls: no password, a group of its own, a home nobody else can read, and
-//! `authorized_keys` at the mode OpenSSH insists on.
+//! the keys that log in as it in a file of root's, never in that home.
 //!
 //! There is no password field and there will not be one (master prompt section
 //! 20). Keys go into the image at build time, because the root filesystem is
@@ -38,6 +38,7 @@
 //!
 //! [§5b]: ../../../CONTRIBUTING.md
 
+use atomos_config::expectations::authorised_keys;
 use atomos_config::schema::{Config, SshUser, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
@@ -134,10 +135,9 @@ impl Module for Users {
                 let step = account::DATABASES.iter().fold(step, |step, file| {
                     step.reads(Place::path(file)).writes(Place::path(file))
                 });
-                let step = if user.is_a_service() {
-                    step
-                } else {
-                    step.writes(Place::path(home_of(&user.name.value)))
+                let step = match user.home() {
+                    Some(home) => step.writes(Place::path(home)),
+                    None => step,
                 };
                 // Everything that decides the account, and nothing else.
                 step.with("name", &user.name.value)
@@ -175,8 +175,8 @@ impl Module for Users {
         // Every account the `ssh` block lets in, root among them: its keys
         // are in the step because a key that changed is a step that changed --
         // leaving them out would let a build serve an image whose
-        // `authorized_keys` is the previous one (§13). Root's home is every
-        // image's; a service account is refused by the check step.
+        // keys are the previous ones (§13). A service account is refused by
+        // the check step.
         for granted in config.ssh.iter().flat_map(|ssh| &ssh.users.value) {
             let keys = keys_for(granted, generated)?;
             let count = keys.lines().filter(|line| !line.is_empty()).count();
@@ -184,11 +184,6 @@ impl Module for Users {
                 continue;
             }
             let name = &granted.user.value;
-            let home = if name == ROOT {
-                ROOT.to_owned()
-            } else {
-                home_of(name)
-            };
             steps.push(
                 Step::new(
                     ID,
@@ -202,11 +197,9 @@ impl Module for Users {
                     ),
                     crate::limits::WRITES,
                 )
-                // Its ids and its home, from where creating the account
-                // wrote them.
+                // The account, from where creating it wrote it.
                 .reads(Place::path(account::PASSWD))
-                .reads(Place::path(&home))
-                .writes(Place::under(format!("{home}/.ssh")))
+                .writes(Place::path(authorised_keys(name)))
                 .with("name", name)
                 .with("keys", keys)
                 .declared("ssh.users", at(&granted.user)),
@@ -260,15 +253,6 @@ impl Module for Users {
 
         account::install(rootfs, &account).map(|_| ())
     }
-}
-
-/// The account every image has, whose key the build makes where `ssh.users`
-/// names it.
-const ROOT: &str = "root";
-
-/// Where a person's home is, which is where `account` makes it.
-fn home_of(name: &str) -> String {
-    format!("home/{name}")
 }
 
 /// Every public key that may log in as this account, one per line: the ones

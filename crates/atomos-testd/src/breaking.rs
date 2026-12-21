@@ -392,7 +392,12 @@ fn applied(planned: ByItsKind) -> Result<Undo, String> {
 const KEYMAP_BROKEN: &str = "printf 'keycode 16 = U+0040\\n' | loadkeys -q";
 
 /// The console's keymap broken by `breaks`, and mended by loading back the
-/// keymap the build compiled into `directory`.
+/// keymap the build compiled into `directory` as Unicode (`-u`), as it was
+/// loaded at boot, onto a console `setupcon` had put in Unicode mode first.
+/// `loadkeys` otherwise takes the mode from the console in front, which a
+/// desktop's compositor holds with its keyboard off: read as Latin-1, a
+/// layout's Unicode-only symbols -- the German one's `trademark` -- are
+/// unknown, and nothing is loaded.
 fn keymap_broken(directory: &Path, breaks: &str) -> Result<Undo, String> {
     let cache = answer::compiled_keymap(directory).ok_or_else(|| {
         format!(
@@ -401,7 +406,7 @@ fn keymap_broken(directory: &Path, breaks: &str) -> Result<Undo, String> {
         )
     })?;
     run(breaks)?;
-    Ok(Undo::Run(format!("loadkeys -q {}", quoted(&cache))))
+    Ok(Undo::Run(format!("loadkeys -q -u {}", quoted(&cache))))
 }
 
 /// A path as a shell takes it, whatever it holds.
@@ -987,7 +992,7 @@ mod tests {
         let Ok(Undo::Run(mends)) = keymap_broken(at, "true") else {
             panic!("broken, and mended by a command");
         };
-        assert_eq!(mends, format!("loadkeys -q '{}'", cache.display()));
+        assert_eq!(mends, format!("loadkeys -q -u '{}'", cache.display()));
     }
 
     #[test]

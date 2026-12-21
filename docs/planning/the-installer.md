@@ -390,6 +390,11 @@ end, at `/srv/work`, 121 GiB used. The steps, on the running laptop:
 7. Boot it; `atomos test` asks that the root is mounted through verity from
    slot A and that its root hash is the UKI's.
 
+**The laptop's desktop image takes its place** (2026-12-21): how the
+desktop, with what is left of the release runner inside it, is installed
+beside the runner's slots and replaces them, each step undone where it
+fails, is [the laptop's desktop image](the-laptop-desktop.md).
+
 **It checks that a wireless card works** when the image joins a wireless
 network (the owner, with Q-096). The configuration only says the machine has
 one — `wifi` under `drivers`, without which a `wlan` block is refused — and only

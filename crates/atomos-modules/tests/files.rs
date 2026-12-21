@@ -17,7 +17,7 @@ use atomos_engine::run;
 use atomos_engine::store::Cache;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::rootfs::{Content, Owner, Rootfs};
+use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
 use atomos_modulekit::sources::Sources;
 
 /// A directory beside a configuration, with the files it ships.
@@ -61,13 +61,21 @@ impl Shipped {
 
     /// Build `config`, which ships these files, and say what went wrong.
     fn try_build_config(&self, config: &Config) -> Result<Rootfs, run::Error> {
+        self.try_build_config_on(config, common::image())
+    }
+
+    /// [`Shipped::try_build_config`], onto `image` as it is given.
+    fn try_build_config_on(
+        &self,
+        config: &Config,
+        mut image: Rootfs,
+    ) -> Result<Rootfs, run::Error> {
         let registry = atomos_modules::registry().expect("it registers");
         let sources = Sources::new(self.path());
         let aux = plan::gather(config, &registry, &sources, &Generated::unknown())
             .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
         let plan = plan::derive(config, &registry, &aux).expect("a plan");
 
-        let mut image = common::image();
         run::run(
             &plan,
             &registry,
@@ -248,10 +256,129 @@ fn a_copy_can_belong_to_an_account_the_configuration_declared() {
 }
 
 #[test]
+fn only_a_copy_that_makes_directories_in_its_owner_s_home_carries_the_home() {
+    // The home is part of a copy's step only where the copy makes something
+    // in it: the same person's copy elsewhere keeps the key it had.
+    let shipped = Shipped::new("home-input");
+    shipped.file("ssh_config", b"Host *\n", 0o600);
+    let project = "\
+domain: home.arpa
+networks:
+  - name: private
+    range: 192.168.10.0/24
+    vlan: 30
+  - name: wan
+    internet: exposed
+";
+    let source = "\
+vault:
+  unlock: passphrase
+networks:
+  - network: private
+    role: provider
+  - network: wan
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+users:
+  - name: ada
+    service: false
+ssh:
+  reachable_from: [private]
+  users:
+    - user: ada
+      keys:
+        - \"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOpKbGPinFIKvvVQexMuxfmVR3auvr57kkIe6mkURtIs ada\"
+files:
+  - from: ssh_config
+    to: /home/ada/.ssh/config
+    owner: ada
+  - from: ssh_config
+    to: /etc/ada/deep/config
+    owner: ada
+";
+
+    let config = common::on(project, source);
+    let registry = atomos_modules::registry().expect("it registers");
+    let sources = Sources::new(shipped.path());
+    let aux = plan::gather(&config, &registry, &sources, &Generated::unknown())
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let plan = plan::derive(&config, &registry, &aux).expect("a plan");
+    let home_of = |to: &str| {
+        plan.steps
+            .iter()
+            .find(|planned| planned.step.inputs.get("to").map(String::as_str) == Some(to))
+            .unwrap_or_else(|| panic!("a step copies to {to}"))
+            .step
+            .inputs
+            .get("home")
+            .cloned()
+    };
+    assert_eq!(
+        home_of("/home/ada/.ssh/config").as_deref(),
+        Some("/home/ada")
+    );
+    assert_eq!(home_of("/etc/ada/deep/config"), None);
+}
+
+#[test]
+fn a_file_where_a_directory_on_the_way_into_a_home_goes_fails_the_build_by_its_name() {
+    // The image holds a file at ~/.ssh: the copy into it refuses to turn it
+    // into the person's directory, and says which.
+    let shipped = Shipped::new("home-in-the-way");
+    shipped.file("ssh_config", b"Host *\n", 0o600);
+    let project = "\
+domain: home.arpa
+networks:
+  - name: private
+    range: 192.168.10.0/24
+    vlan: 30
+  - name: wan
+    internet: exposed
+";
+    let source = "\
+vault:
+  unlock: passphrase
+networks:
+  - network: private
+    role: provider
+  - network: wan
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+users:
+  - name: ada
+    service: false
+ssh:
+  reachable_from: [private]
+  users:
+    - user: ada
+      keys:
+        - \"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOpKbGPinFIKvvVQexMuxfmVR3auvr57kkIe6mkURtIs ada\"
+files:
+  - from: ssh_config
+    to: /home/ada/.ssh/config
+    owner: ada
+  - from: ssh_config
+    to: /etc/ada/deep/config
+";
+
+    let config = common::on(project, source);
+    let mut image = common::image();
+    image
+        .put("/home/ada/.ssh", Entry::file("in the way\n", 0o644))
+        .expect("a file in the way");
+    let error = shipped
+        .try_build_config_on(&config, image)
+        .expect_err("a file is not made a directory");
+    let said = atomos_journal::said(&error);
+    assert!(said.contains("making /home/ada/.ssh"), "{said}");
+}
+
+#[test]
 fn a_copy_into_an_accounts_ssh_directory_leaves_it_the_accounts_and_closed() {
-    // The keys step writes ~/.ssh and the copy writes inside it, so the keys
-    // come first: a copy first would make ~/.ssh on its way, as root's and
-    // open, and that is what the keys step would have found (Q-106).
+    // The copy makes ~/.ssh on its way, inside the person's home, so it is
+    // the person's and closed -- made by the tree it would be root's and
+    // open, and the person could not write in their own ~/.ssh. The keys
+    // are not in it: they are root's file for the account.
     let shipped = Shipped::new("into-ssh");
     shipped.file("ssh_config", b"Host *\n", 0o600);
     let project = "\
@@ -285,31 +412,30 @@ files:
   - from: ssh_config
     to: /home/ada/.ssh/config
     owner: ada
-    group: ada
+  - from: ssh_config
+    to: /etc/ada/deep/config
 ";
 
     let config = common::on(project, source);
-    let registry = atomos_modules::registry().expect("it registers");
-    let sources = Sources::new(shipped.path());
-    let aux = plan::gather(&config, &registry, &sources, &Generated::unknown())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
-    let plan = plan::derive(&config, &registry, &aux).expect("a plan");
-    let at = |summary: &str| {
-        plan.steps
-            .iter()
-            .position(|planned| planned.step.summary.starts_with(summary))
-            .unwrap_or_else(|| panic!("no step {summary:?}"))
-    };
-    assert!(
-        at("Authorize SSH keys for ada") < at("Copy file"),
-        "the directory before what is in it"
-    );
-
     let image = shipped.build_config(&config);
+    // The directory is the account's with its own group, as the home is,
+    // whatever group the copy is given: none here, so root's.
+    let ada = Owner::user(36_398, 36_398);
     let ssh = image.entry("/home/ada/.ssh").expect("the directory");
-    assert_eq!((ssh.mode, ssh.owner), (0o700, Owner::user(36_398, 36_398)));
-    assert!(image.exists("/home/ada/.ssh/config"));
-    assert!(image.exists("/home/ada/.ssh/authorized_keys"));
+    assert_eq!((ssh.mode, ssh.owner), (0o700, ada));
+    let copied = image.entry("/home/ada/.ssh/config").expect("the copy");
+    assert_eq!((copied.mode, copied.owner), (0o644, Owner::user(36_398, 0)));
+    assert!(!image.exists("/home/ada/.ssh/authorized_keys"));
+    assert!(image.exists("/etc/atomos/ssh/ada"));
+    // Outside an account's directory, the way is root's and open.
+    for made in ["/etc/ada", "/etc/ada/deep"] {
+        let directory = image.entry(made).expect("made on the way");
+        assert_eq!(
+            (directory.mode, directory.owner),
+            (0o755, Owner::ROOT),
+            "{made}"
+        );
+    }
 }
 
 // --- a whole tree ------------------------------------------------------

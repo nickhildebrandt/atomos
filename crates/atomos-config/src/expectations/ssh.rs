@@ -51,11 +51,25 @@ pub const SSH_HOST_KEY_AGENT_SOCKET: &str = "/run/atomos-ssh-host-key-agent/sock
 /// first, and said as a failure to load at every start.
 pub const SSH_HOST_KEY: &str = "/run/atomos-ssh-host-key-agent/ssh_host_ed25519_key";
 
-/// Where the keys that log in as the diagnostics principal are on a machine
-/// (decision 0096): an `authorized_keys` file of root's, a line for each
-/// administrator who holds `diagnostics` there, named by the line's comment.
-/// One name for the module that writes it and the claims that ask it.
-pub const SSH_DIAGNOSTICS_KEYS: &str = "/etc/atomos/ssh/atomos-diagnostics";
+/// Where `sshd` reads the keys that log in as an account, in its own words:
+/// `%u`, the account's name, below a directory of root's in the image --
+/// never the account's home. A key in the image is the one way in that
+/// nobody adds to afterwards: not the person, not a program running as them,
+/// and not whatever filesystem is mounted over their home, which a home that
+/// outlives a start is (a mount, a pool's dataset, a home unlocked at login).
+/// One setting for the module that writes it and the claims that ask it.
+pub const SSH_AUTHORISED_KEYS: &str = "/etc/atomos/ssh/%u";
+
+/// The file of [`SSH_AUTHORISED_KEYS`] that holds the keys of `account`: a
+/// file of root's, `0640` in the account's own group, which `sshd` reads as
+/// the account -- a person's, root's, and the diagnostics principal's
+/// (decision 0096), whose file holds a line for each administrator who holds
+/// `diagnostics` on the machine, named by the line's comment. One name for
+/// the modules that write it and the claims that ask it.
+#[must_use]
+pub fn authorised_keys(account: &str) -> String {
+    SSH_AUTHORISED_KEYS.replace("%u", account)
+}
 
 /// The diagnostics principal's one program, and its account's shell: says
 /// the machine's state and changes nothing.
@@ -125,13 +139,14 @@ fn principals(config: &Config) -> Vec<Expectation> {
             level: Level::One,
             origin: origin.clone(),
             check: Check::FileEquals {
-                path: SSH_DIAGNOSTICS_KEYS.to_owned(),
+                path: authorised_keys(account),
                 content: keys.trim().to_owned(),
             },
         },
         Expectation {
-            // The account's own `authorized_keys` read first, where anybody
-            // with a key of their own in its home would log in.
+            // A file of keys in the account's home read first, where anybody
+            // able to write there would log in: what the `Match` block may
+            // never say.
             breaker: first_said(&format!(
                 "Match User {account}\nAuthorizedKeysFile .ssh/authorized_keys\n"
             )),
@@ -146,7 +161,7 @@ fn principals(config: &Config) -> Vec<Expectation> {
                         "read=$(sshd -T -C user={account}) && \
                          printf '%s\\n' \"$read\" | grep -qx 'allowusers {account}' && \
                          printf '%s\\n' \"$read\" | \
-                         grep -qx 'authorizedkeysfile {SSH_DIAGNOSTICS_KEYS}' && \
+                         grep -qx 'authorizedkeysfile {SSH_AUTHORISED_KEYS}' && \
                          printf '%s\\n' \"$read\" | grep -qx 'permittty no' && \
                          printf '%s\\n' \"$read\" | grep -qx 'disableforwarding yes'"
                     ),
@@ -501,11 +516,7 @@ fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
         }
 
         if granted.generates() {
-            let authorised = if name == "root" {
-                "/root/.ssh/authorized_keys".to_owned()
-            } else {
-                format!("/home/{name}/.ssh/authorized_keys")
-            };
+            let authorised = authorised_keys(name);
             out.push(Expectation {
                 breaker: Breaker::OfItsKind,
                 id: format!("ssh:generated_key/{name}"),
@@ -637,16 +648,11 @@ fn key_body(key: &str) -> String {
     key.split_whitespace().nth(1).unwrap_or(key).to_owned()
 }
 
-/// Each key the `ssh` block writes for an account, in its `authorized_keys`:
-/// the body alone, as the comment at the end of a key line is free text that
-/// no part of the system depends on.
+/// Each key the `ssh` block writes for an account, in its file of
+/// [`SSH_AUTHORISED_KEYS`]: the body alone, as the comment at the end of a
+/// key line is free text that no part of the system depends on.
 fn declared_keys(granted: &crate::schema::SshUser) -> Vec<Expectation> {
     let name = &granted.user.value;
-    let home = if name == "root" {
-        "/root".to_owned()
-    } else {
-        format!("/home/{name}")
-    };
     granted
         .declared()
         .enumerate()
@@ -656,7 +662,7 @@ fn declared_keys(granted: &crate::schema::SshUser) -> Vec<Expectation> {
             level: Level::One,
             origin: Origin::declared("ssh.users.keys", key.defined.line()),
             check: Check::FileContains {
-                path: format!("{home}/.ssh/authorized_keys"),
+                path: authorised_keys(name),
                 needle: key_body(&key.value),
             },
         })

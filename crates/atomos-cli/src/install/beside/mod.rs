@@ -16,7 +16,10 @@
 //! the UUIDs its root hash names and slot B `_empty`; and the table gains
 //! those four entries, every entry it held kept byte for byte. No other
 //! partition is moved, shrunk or written, and a disk without the room is
-//! refused, naming what the slots need and what it has.
+//! refused, naming what the slots need and what it has. So is a disk that
+//! holds a partition named or identified as a slot's: another
+//! installation's slots, whose names and identifiers a second set would
+//! repeat, as both are derived from the disk's.
 //!
 //! What it will write is said in full before anything is, and confirmed by
 //! the machine's name as every installation is; every byte written is read
@@ -745,6 +748,21 @@ impl Plan {
             })
             .collect();
         let beside = disk::beside(&present, sectors, sector)?;
+        let slots = disk::slot_partitions(found.guid(), beside.slots);
+        if let Some(there) = held.iter().find(|partition| {
+            slots
+                .iter()
+                .any(|slot| slot.guid == partition.guid || slot.name == partition.name)
+        }) {
+            anyhow::bail!(
+                "partition {}, \"{}\", is a slot's already, by its name or its identifier: the \
+                 slots' are derived from the disk's, so a second installation would repeat \
+                 them, and the machine finds its slots by them -- take the other installation's \
+                 slots away first, or rename them and give them new identifiers",
+                there.number,
+                there.name
+            );
+        }
         let shared = &held[beside.esp];
         Ok(Self {
             esp: (shared.first, shared.sectors),
@@ -2369,6 +2387,90 @@ pub(crate) mod tests {
             .to_string()
             .contains("is not there")
         );
+    }
+
+    #[test]
+    fn a_disk_holding_another_installation_s_slots_is_refused_by_their_names_and_identifiers() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let (place, settings) = laptop(
+            directory.path(),
+            "users:\n  - name: nick\n    service: false\n",
+        );
+        let disk = directory.path().join("disk.raw");
+        let refused = || {
+            format!(
+                "{:#}",
+                prepared(
+                    &place,
+                    &asked(&settings),
+                    (&disk, None),
+                    (true, &no_firmware())
+                )
+                .expect_err("refused")
+            )
+        };
+        // Named as a slot is.
+        a_disk_beside_another_system(&disk, &[], "atomos-a");
+        let named = refused();
+        assert!(
+            named.contains("partition 2, \"atomos-a\", is a slot's already"),
+            "{named}"
+        );
+        // Named otherwise, but identified as slot B of this disk would be.
+        std::fs::remove_file(&disk).expect("removed");
+        a_disk_beside_another_system(&disk, &[], "runner-b");
+        let theirs =
+            atomos_image::disk::slot_partitions(Guid::from_bytes([9; 16]), [(0, 0); 4])[2].guid;
+        let table = gpt::write(&Table {
+            guid: Guid::from_bytes([9; 16]),
+            sector: atomos_image::sector::Size::Bytes512,
+            sectors: SECTORS,
+            partitions: vec![
+                Partition {
+                    kind: Kind::EfiSystem,
+                    guid: Guid::from_bytes([1; 16]),
+                    first: ESP.0,
+                    sectors: ESP.1,
+                    name: "ESP".to_owned(),
+                },
+                Partition {
+                    kind: Kind::Root,
+                    guid: theirs,
+                    first: THEIRS.0,
+                    sectors: THEIRS.1,
+                    name: "runner-b".to_owned(),
+                },
+            ],
+        })
+        .expect("a table");
+        let opened = std::fs::OpenOptions::new()
+            .write(true)
+            .open(&disk)
+            .expect("opened");
+        opened.write_all_at(&table.front, 0).expect("written");
+        opened
+            .write_all_at(&table.back, SECTORS * 512 - table.back.len() as u64)
+            .expect("written");
+        let identified = refused();
+        assert!(
+            identified.contains("partition 2, \"runner-b\", is a slot's already"),
+            "{identified}"
+        );
+        assert!(
+            identified.contains("give them new identifiers"),
+            "{identified}"
+        );
+        // Renamed and identified anew, it is another system's, and installed
+        // beside.
+        std::fs::remove_file(&disk).expect("removed");
+        a_disk_beside_another_system(&disk, &[], "runner-a");
+        prepared(
+            &place,
+            &asked(&settings),
+            (&disk, None),
+            (true, &no_firmware()),
+        )
+        .expect("prepared");
     }
 
     #[test]
