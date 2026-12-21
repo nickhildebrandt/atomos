@@ -80,7 +80,17 @@ before keeps its gibibyte: the header says it, and the ceiling still allows it.
 ### Test parameters
 
 Fast, insecure parameters exist only behind `#[cfg(test)]` and must be
-unreachable from a release build. The `contract` stage checks this.
+unreachable from a release build. The type holds this, and its tests hold
+the type: `atomos_cryptography::password::derive` refuses a cost below the
+floor in any parameter, in a test as in a build, before any work, and
+`password.rs`'s tests hold the floor to the RFC's numbers, written there as
+the RFC writes them, and each parameter one below it to a refusal.
+
+*Amended (2026-12-20):* until then a text check of the `contract` stage was
+said to hold this. It looked for `m_cost`, `t_cost` and `p_cost`, names the
+code never had (`Cost { memory, passes, lanes }`), and discarded its own
+errors, so it passed whatever the code said (CI research of 2026-12-20,
+finding D1). The typed test replaced it; one way, not two.
 
 *As built (2026-10-05):* there are none. The floor is refused in tests as it is
 everywhere, so the vault's tests derive at the floor's cost, and there is

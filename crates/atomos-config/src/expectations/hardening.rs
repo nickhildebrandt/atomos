@@ -25,6 +25,7 @@
 
 use super::{
     Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in, quoted, reassigned,
+    unit_written,
 };
 use crate::accounts::MACHINE_PIDS;
 use crate::schema::Config;
@@ -728,42 +729,14 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // from a `.wants` directory is exactly what `systemctl is-enabled` reads
     // -- and gone with their packages, the package tooling, from an image
     // that carries none (Q-402), which systemd says as a unit not found.
-    // Broken by the timer enabled: the package's, or one put where there is
-    // none, and taken away again.
-    for unit in [
-        "apt-daily.timer",
-        "apt-daily-upgrade.timer",
-        "dpkg-db-backup.timer",
-    ] {
-        let named = quoted(unit);
-        out.push(Expectation {
-            breaker: Breaker::Commands {
-                breaks: format!(
-                    "{{ test \"$(systemctl show -P LoadState {named})\" != not-found || printf \
-                     '[Timer]\\nOnCalendar=daily\\n[Install]\\nWantedBy=timers.target\\n' > \
-                     /etc/systemd/system/{named}; }} && systemctl daemon-reload && systemctl \
-                     enable --quiet {named}"
-                ),
-                mends: format!(
-                    "systemctl disable --quiet {named} && rm -f /etc/systemd/system/{named} && \
-                     systemctl daemon-reload"
-                ),
-            },
-            id: format!("hardening:not_periodic/{unit}"),
-            level: Level::Three,
-            origin: Origin::defaulted("hardening"),
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "test \"$(systemctl show -P LoadState {named})\" = not-found || test \
-                         \"$(systemctl is-enabled {named})\" = disabled"
-                    ),
-                ],
-            },
-        });
-    }
+    out.extend(
+        [
+            "apt-daily.timer",
+            "apt-daily-upgrade.timer",
+            "dpkg-db-backup.timer",
+        ]
+        .map(not_periodic),
+    );
 
     // Not a setting: a promise. A private key in the image is the same key on
     // every machine built from one configuration, whether a module left it
@@ -806,6 +779,46 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     });
 
     out
+}
+
+/// That the periodic job `unit`, a timer of apt's or dpkg's, does not run
+/// (Q-402): systemd knows no such unit, or it is disabled. Broken by the
+/// timer enabled: the package's, or one put where there is none, and taken
+/// away again.
+fn not_periodic(unit: &str) -> Expectation {
+    let named = quoted(unit);
+    let timer = unit_written(
+        &format!("/etc/systemd/system/{named}"),
+        &[
+            (Section::Timer, "OnCalendar=daily"),
+            (Section::Install, "WantedBy=timers.target"),
+        ],
+    );
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "{{ test \"$(systemctl show -P LoadState {named})\" != not-found || \
+                 {timer}; }} && systemctl daemon-reload && systemctl enable --quiet {named}"
+            ),
+            mends: format!(
+                "systemctl disable --quiet {named} && rm -f /etc/systemd/system/{named} && \
+                 systemctl daemon-reload"
+            ),
+        },
+        id: format!("hardening:not_periodic/{unit}"),
+        level: Level::Three,
+        origin: Origin::defaulted("hardening"),
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "test \"$(systemctl show -P LoadState {named})\" = not-found || test \
+                     \"$(systemctl is-enabled {named})\" = disabled"
+                ),
+            ],
+        },
+    }
 }
 
 /// Where the hardening module writes the blocklist (`atomos-modules`), which

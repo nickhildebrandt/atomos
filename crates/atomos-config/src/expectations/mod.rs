@@ -1238,12 +1238,15 @@ fn covered(path: &str) -> Breaker {
     }
 }
 
-/// The section of a unit a breaker's drop-in writes `lines` in.
+/// The section of a unit a breaker's drop-in, or the unit it writes whole,
+/// writes `lines` in.
 #[derive(Debug, Clone, Copy)]
 enum Section {
     Unit,
     Service,
     Socket,
+    Timer,
+    Install,
 }
 
 /// The script that holds the ingress program back from `interface`, which
@@ -1321,27 +1324,46 @@ const BROKEN_DROP_IN: &str = "atomos-broken";
 /// reads the instance's drop-in alone of two named alike, the template's
 /// and its instance's, and a breaker's on the template would go unread.
 fn drop_in(unit: &str, name: &str, sections: &[(Section, &str)]) -> (String, String) {
-    let written: String = sections
+    let directory = quoted(&format!("{RUNTIME_UNITS}/{unit}.d"));
+    let file = dropped_at(unit, name);
+    (
+        format!(
+            "mkdir -p {directory} && printf %s {} > {file} && systemctl daemon-reload",
+            quoted(&sections_written(sections))
+        ),
+        format!("rm {file} && systemctl daemon-reload"),
+    )
+}
+
+/// The command that writes a whole unit to `path`, quoted for the shell
+/// where it needs to be already, with `lines` in each of `sections`: a unit
+/// a breaker puts where its package left none, as the timers of
+/// `hardening:not_periodic/<timer>` are. Beside the drop-ins, the one place
+/// a claim's breaker writes a unit's section.
+fn unit_written(path: &str, sections: &[(Section, &str)]) -> String {
+    format!(
+        "printf '%s\\n' {} > {path}",
+        quoted(&sections_written(sections))
+    )
+}
+
+/// `sections` as a unit file writes them: each header on a line of its own,
+/// its lines under it.
+fn sections_written(sections: &[(Section, &str)]) -> String {
+    sections
         .iter()
         .map(|(section, lines)| {
             let header = match section {
                 Section::Unit => "[Unit]",
                 Section::Service => "[Service]",
                 Section::Socket => "[Socket]",
+                Section::Timer => "[Timer]",
+                Section::Install => "[Install]",
             };
             format!("{header}\n{lines}")
         })
         .collect::<Vec<_>>()
-        .join("\n");
-    let directory = quoted(&format!("{RUNTIME_UNITS}/{unit}.d"));
-    let file = dropped_at(unit, name);
-    (
-        format!(
-            "mkdir -p {directory} && printf %s {} > {file} && systemctl daemon-reload",
-            quoted(&written)
-        ),
-        format!("rm {file} && systemctl daemon-reload"),
-    )
+        .join("\n")
 }
 
 /// Where systemd reads the units and drop-ins laid over a running machine,

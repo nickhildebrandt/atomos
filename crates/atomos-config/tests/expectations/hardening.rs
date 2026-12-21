@@ -473,6 +473,15 @@ fn a_periodic_package_job_is_claimed_disabled_or_gone_with_the_tooling() {
             breaks.ends_with(&format!("systemctl enable --quiet '{unit}'")),
             "{breaks}"
         );
+        // Where the package left none, a timer of its own: daily, and
+        // wanted by the timers' target, so that enabling it links it.
+        assert!(
+            breaks.contains(&format!(
+                "printf '%s\\n' '[Timer]\nOnCalendar=daily\n[Install]\nWantedBy=timers.target' > \
+                 /etc/systemd/system/'{unit}'; }}"
+            )),
+            "{breaks}"
+        );
         assert_eq!(
             mends,
             &format!(

@@ -232,6 +232,16 @@ mod tests {
     }
 
     #[test]
+    fn the_floor_is_rfc_9106_s_second_recommended_option() {
+        // Decision 0001's floor, m = 64 MiB, t = 3, p = 4, written as the RFC
+        // writes it rather than read from the policy: a floor lowered there
+        // fails here. No key is derived below it, in a test or in a build
+        // (the test below), so this is the floor of every cost there is.
+        assert_eq!(Cost::FLOOR, Cost::new(64 * 1024, 3, 4));
+        assert_eq!(Cost::FLOOR.to_string(), "m=64 MiB, t=3, p=4");
+    }
+
+    #[test]
     fn a_cost_outside_the_bounds_is_refused_before_any_work() {
         let salt = Salt::new(&[0; SALT]).expect("a salt");
         let below = Cost::new(1024, Cost::FLOOR.passes(), Cost::FLOOR.lanes());
@@ -239,6 +249,18 @@ mod tests {
             derive(&phrase("p"), below, salt),
             Err(Error::Weak { asked }) if asked == below
         ));
+        // Each parameter alone one below the floor, the others at it.
+        let floor = Cost::FLOOR;
+        for below in [
+            Cost::new(floor.memory() - 1, floor.passes(), floor.lanes()),
+            Cost::new(floor.memory(), floor.passes() - 1, floor.lanes()),
+            Cost::new(floor.memory(), floor.passes(), floor.lanes() - 1),
+        ] {
+            assert!(matches!(
+                derive(&phrase("p"), below, salt),
+                Err(Error::Weak { asked }) if asked == below
+            ));
+        }
         let above = Cost::new(Cost::CEILING.memory(), 31, Cost::CEILING.lanes());
         assert!(matches!(
             derive(&phrase("p"), above, salt),

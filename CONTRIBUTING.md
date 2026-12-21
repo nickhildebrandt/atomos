@@ -45,7 +45,13 @@ tree, with a narrow allowlist for proper names and unit symbols that must be
 spelled correctly -- their authors' names in a desktop crate's
 `ATTRIBUTION.md` among them -- the letters pi, tau and micro, which are
 symbols in a calculator's keys and units, and two path patterns for the
-catalogues above.
+catalogues above. Every text file is held to it, read in a UTF-8 locale, and
+a text that is not UTF-8 is refused, as no check could read its letters. A
+catalogue may hold the invisible characters translations are written with
+-- joiners, the word separator of Khmer and Lao, the soft hyphen, the marks
+of bidirectional text -- and no other file any. A fuzz corpus entry that is
+not UTF-8 is bytes a parser is fed, invalid on purpose, and no text; one
+that is UTF-8 is held to the rule as every text is.
 
 ## §2 Toolchain and edition
 
@@ -249,7 +255,14 @@ a build runs on the operator's.
 
 **Enforcement:** the `contract` stage rejects `std::process::Command` and its
 relatives anywhere outside test code, which is what makes "inside the binary" a
-rule rather than an aspiration. The `unsafe` stage verifies that
+rule rather than an aspiration: libc's `system` and `popen` among them, and
+each under whatever name a `use` declaration brings it in by -- a group
+spanning lines, a glob of its module, a declaration in a function's body,
+the C library itself under another name, an `extern crate` included. Test code is a crate's
+`tests/` and `benches/` and a `#[cfg(test)]` module, read as the compiler
+reads comments and literals, not a directory named `tests` anywhere else;
+its breakers hold each way around it the research of 2026-12-20 found (§10).
+The `unsafe` stage verifies that
 `#![forbid(unsafe_code)]` is present in every crate root except the four
 exceptions; that each of them carries `#![deny(unsafe_code)]`; that exactly four
 hard-coded module paths carry `#[allow(unsafe_code)]`, one in each; that
@@ -586,7 +599,10 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-textdomain` | The C library's message domains: a domain bound to the directory its catalogues are under and its messages to UTF-8, by bindtextdomain(3) and bind_textdomain_codeset(3) behind a safe interface |
 | `atomos-scan` | The vulnerability scan (round 16): the feeds it reads -- Debian's security tracker, OSV, NVD, CISA's KEV and FIRST's EPSS -- fetched over `atomos-https`, held to their digests and kept; what an image's bill of materials names matched against them; and the findings, one model for every kind a scan reports |
 
-Dependency direction is a rule the pipeline enforces, not an intention:
+Dependency direction is a rule the pipeline enforces, not an intention, on
+every edge a manifest declares as Cargo reads it (`cargo metadata`): one
+renamed with `package =`, one under `[target.'cfg(...)'.dependencies]`, one
+inherited from the workspace, each by the crate it is:
 
 - `atomos-config` does not know `atomos-engine`. Configuration is data; it does
   not reach forward into execution.
@@ -2402,7 +2418,9 @@ the brain; §8a binds the manual.
 - Full API documentation as well: every public item carries a doc comment.
   `#![warn(missing_docs)]` is an error in CI.
 - **Dead links break the build** — internal links, anchors, and referenced file
-  paths alike.
+  paths alike, reference links (`[text][label]` and `[label]: target`) too; a
+  reference no line defines is a dead link, and a page that is not UTF-8 is a
+  finding of its own rather than the end of the check.
 - The documentation is reachable from the CLI.
 - **Complete and current, always** (the owner, 2026-10-18): every change
   updates its pages, and every round sweeps the brain for what an earlier one
@@ -2643,7 +2661,7 @@ than after a QEMU boot, and the tiers that run each:
 | `lint` | the order rules -- derive order, import groups; nothing compiled | commit, feature, release |
 | `unsafe` | `unsafe` only where §3 allows it | commit, feature, release |
 | `deps` | licences, advisories, unused and banned dependencies | commit, feature, release |
-| `secrets` | `ci/secrets.py`: private keys, token forms, high-entropy values given to a secret's name, unsealed vault files; the changed files in a block, every file in a release; `ci/secrets-allowed.tsv` the named exceptions | commit, feature, release |
+| `secrets` | `ci/secrets.py`: private keys, token forms, high-entropy values given to a secret's name, unsealed vault files; the changed files in a block, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |
 | `docs` | the documentation's structure: links and heading jumps, unique numbers, every module's page, the warnings catalogue | commit, feature, release |
 | `contract` | the contracts between configuration, modules, plan and documentation | feature, release |
 | `clippy` | clippy, all features, every warning an error | feature, release |
@@ -2911,6 +2929,47 @@ eventually happen on the machine that matters and a green summary would hide it.
 This applies to every stage that can self-disable — `qemu`, `fuzz`, `coverage`,
 and anything added later. A check that ran and found nothing to inspect is not a
 skip and is not counted as one.
+
+**A skip is a failure unless `ci/skips-allowed.tsv` allows it**, a row a
+reason with why: stage 3's outstanding checks, another's service out of
+reach, §12e's pages due again. A tool missing on a machine that gates is no
+such reason: the machine is set up wrong, and says so. An allowed skip still makes the
+run exit 2, never 0, and `--strict` fails it too. Before, any skip was an
+exit 2 that every run showed and nobody read: fifty checks stop at once on a
+machine without Python, and the run looked as it always did (the CI research
+of 2026-12-20, D8).
+
+**A place a check reads that is not there fails the check.** A moved
+directory or page -- `crates/atomos-modules`, `fuzz/Cargo.toml`,
+`manual/book.toml` -- once ended its checks with "nothing to check yet",
+which reads as a pass.
+
+**Every check has breakers**, in the script's breaker list (`BREAKERS`): a
+breaker lays a small tree that breaks the check's rule -- a Git repository
+of its own, under the system's temporary directory -- runs the check over
+it, in the environment its row names, and the check must fail there and say
+why. A check asks its breakers before it answers; one a breaker passes
+fails, and answers nothing of the tree. `check_breaker_list` holds the list
+to the script's functions: every breaker a row, every row's check asks it,
+and every `check_` function asks breakers -- but those written before the
+rule, which `AWAITING_BREAKERS` names and which only shrinks: a check given
+breakers leaves it, and a new check without them fails. The research of 2026-12-20 found
+five checks that could not fail -- an Argon2 check reading names the code
+never had, a secrets scan blind to history, character classes a C locale
+reads as nothing, a §3 scan an alias passed, a §12 scan blind to a lone
+section line -- and breakers for none of the shell checks. The checks that
+read characters run in a UTF-8 locale whatever the caller's, and fail where
+there is none; a tool's error is never read as "found nothing".
+
+**The allowed skips are held both ways** (`check_skips_allowed`): a row
+that would allow a check whose tool or device is missing is refused, by
+fixed cases of each kind the script says; each skip the pipeline makes by
+design -- stage 3's outstanding checks, the variants no machine can boot
+yet -- must be allowed; and a test does not print a skip of its own (`skipped:
+`, which the stages read as one): it runs, or fails, saying what installs
+what it lacks. And every cargo tool a stage runs is one `ci/host-setup.sh`
+installs at a version of its own (`check_host_tools`), so that a machine
+the script set up runs every stage.
 
 **Enforcement:** the script itself. Stage output follows §6: a failure names the
 stage, the file, what was expected, and what to do about it.

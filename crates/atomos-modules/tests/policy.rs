@@ -76,10 +76,12 @@ fn main() -> ExitCode {
             }
         };
     }
-    // `skipped: ` is the shape the pipeline reports as a named skip.
+    // The root is made of it: without it no claim can be asked, which is a
+    // failure, never a skip -- ci/host-setup.sh installs it (CONTRIBUTING
+    // §10, the review of 2026-12-21).
     if !Path::new(BUSYBOX).exists() {
-        println!("skipped: {BUSYBOX} is not installed, and the root is made of it");
-        return ExitCode::SUCCESS;
+        eprintln!("{BUSYBOX} is not installed, and the root is made of it: run ci/host-setup.sh");
+        return ExitCode::FAILURE;
     }
     let temporary = tempfile::Builder::new()
         .prefix("atomos-policy-")

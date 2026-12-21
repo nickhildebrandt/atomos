@@ -224,11 +224,16 @@ fn main() -> ExitCode {
         return common::sandbox_inside(&arguments);
     }
 
-    // `skipped: ` is the shape the pipeline reports as a named skip: a test
-    // binary with no harness has no other way to say it did not run.
+    // Without its shell the sandbox has nothing to run, and the tests could
+    // prove nothing: a failure, never a skip -- ci/host-setup.sh installs it,
+    // and a skip here passed the run on a machine set up wrong (CONTRIBUTING
+    // §10, the review of 2026-12-21).
     if !Path::new(SHELL).exists() {
-        println!("skipped: {SHELL} is not installed, and the sandbox needs something to run");
-        return ExitCode::SUCCESS;
+        eprintln!(
+            "{SHELL} is not installed, and the sandbox needs something to run: run \
+             ci/host-setup.sh"
+        );
+        return ExitCode::FAILURE;
     }
     // What a sandbox says of its own is logged, from a thread of its own, so
     // whatever listens has to listen everywhere.
