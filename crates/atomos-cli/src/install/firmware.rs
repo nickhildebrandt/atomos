@@ -265,6 +265,7 @@ mod tests {
             point: at.clone(),
             options: Vec::new(),
             kind: kind.to_owned(),
+            source: "efivarfs".to_owned(),
         };
         assert_eq!(
             Firmware::found(&at, &[mount("tmpfs")]),

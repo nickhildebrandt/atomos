@@ -1,0 +1,443 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-system-monitor\n"
+"PO-Revision-Date: 2026-10-11 20:46+0800\n"
+"Last-Translator: Cheng-Chia Tseng\n"
+"Language-Team: Chinese (Traditional)\n"
+"Language: zh_TW\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Device"
+msgstr "裝置"
+
+msgid "Directory"
+msgstr "目錄"
+
+msgid "Type"
+msgstr "類型"
+
+msgid "Total"
+msgstr "總計"
+
+msgid "Available"
+msgstr "可用"
+
+msgid "Used"
+msgstr "已用"
+
+msgid "_Pause…"
+msgstr "暫停(_P)…"
+
+msgid "_Resume"
+msgstr "繼續(_R)"
+
+msgid "_End…"
+msgstr "結束(_E)…"
+
+msgid "_Force Stop…"
+msgstr "強行終止(_F)…"
+
+msgid "Search processes and users"
+msgstr "搜尋程序與使用者"
+
+msgid "Name"
+msgstr "名稱"
+
+msgid "CPU"
+msgstr "CPU"
+
+msgid "ID"
+msgstr "ID"
+
+msgid "Memory"
+msgstr "記憶體"
+
+msgid "Disk Read"
+msgstr "磁碟讀取"
+
+msgid "Disk Write"
+msgstr "磁碟寫入"
+
+msgctxt "interface"
+msgid "_End Process…"
+msgstr "結束程序(_E)…"
+
+msgid "More Actions"
+msgstr "更多動作"
+
+msgid "Memory and Swap"
+msgstr "記憶體與交換空間"
+
+msgid "Swap"
+msgstr "交換空間"
+
+msgid "Network"
+msgstr "網路"
+
+msgid "Receiving"
+msgstr "接收中"
+
+msgid "Total Received"
+msgstr "總接收"
+
+msgid "Sending"
+msgstr "傳送中"
+
+msgid "Total Sent"
+msgstr "總傳送"
+
+msgid "Disk"
+msgstr "磁碟"
+
+msgid "Reading"
+msgstr "讀取中"
+
+msgid "Total Read"
+msgstr "總讀取"
+
+msgid "Writing"
+msgstr "寫入中"
+
+msgid "Total Written"
+msgstr "總寫入"
+
+msgid "Ac_tive Processes"
+msgstr "執行中的程序(_T)"
+
+msgid "All Pro_cesses"
+msgstr "所有程序(_C)"
+
+msgid "_My Processes"
+msgstr "我的程序(_M)"
+
+msgid "_Refresh"
+msgstr "重新整理(_R)"
+
+msgid "System Monitor"
+msgstr "系統監控"
+
+msgid "Main Menu"
+msgstr "主選單"
+
+msgid "Search"
+msgstr "搜尋"
+
+msgid "_Resources"
+msgstr "資源(_R)"
+
+msgid "_Processes"
+msgstr "程序(_P)"
+
+msgid "_File Systems"
+msgstr "檔案系統(_F)"
+
+msgid "Cannot Kill Process"
+msgstr "無法終止程序"
+
+msgid "Kill failed on %i: %s"
+msgstr "終止%i失敗：%s"
+
+#. xgettext: primary alert message for killing single process
+msgid "Force Stop %s?"
+msgstr "強行終止「%s」？"
+
+#. xgettext: primary alert message for ending single process
+msgid "End %s?"
+msgstr "結束「%s」？"
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping single process
+msgid "Temporarily Stop %s?"
+msgstr "暫時停止「%s」？"
+
+#. xgettext: primary alert message for killing multiple processes
+msgid "Force Stop Selected Process?"
+msgid_plural "Force Stop %d Selected Processes?"
+msgstr[0] "強行終止 %d 個已選的程序嗎？"
+
+#. xgettext: primary alert message for ending multiple processes
+msgid "End Selected Process?"
+msgid_plural "End %d Selected Processes?"
+msgstr[0] "結束 %d 個已選的程序嗎？"
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping multiple processes
+msgid "Temporarily Stop Selected Process?"
+msgid_plural "Temporarily Stop %d Selected Processes?"
+msgstr[0] "暫時停止 %d 個已選的程序嗎？"
+
+#. xgettext: secondary alert message
+msgid "Force stopping processes can result in data loss, crashes, and system failures"
+msgstr "強行終止程序可能會造成資料流失、程式崩潰或是系統錯誤"
+
+msgid "_Force Stop"
+msgstr "強行終止(_F)"
+
+#. xgettext: secondary alert message
+msgid "Ending processes can result in data loss, crashes, and system failures"
+msgstr "結束程序可能會造成資料流失、程式崩潰或是系統錯誤"
+
+msgid "_End"
+msgstr "結束(_E)"
+
+#. SIGSTOP
+#. xgettext: secondary alert message
+msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
+msgstr "停止（暫停）程序可能會造成資料流失、程式崩潰或是系統錯誤"
+
+msgid "_Pause"
+msgstr "暫停(_P)"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"如對翻譯有任何意見，請送一封電子郵件給\n"
+"以下地址，GNOME 翻譯團隊會儘快回覆您：\n"
+"Woodman Tuen, 2005-07\n"
+"Abel Cheung, 2001-03, 05\n"
+"Freddy Cheng, 2022\n"
+"Kisaragi Hiu, 2024.\n"
+"Yi-Jyun Pan, 2025."
+
+msgid "_Preferences"
+msgstr "偏好設定(_P)"
+
+msgid "_Keyboard Shortcuts"
+msgstr "鍵盤快捷鍵(_K)"
+
+msgid "_Help"
+msgstr "求助(_H)"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Location"
+msgstr ""
+
+msgid "View Options"
+msgstr ""
+
+msgid "View current processes and monitor system state"
+msgstr "檢視執行中的程序與監控系統運作狀況"
+
+msgid "_About System Monitor"
+msgstr "關於《系統監控》(_A)"
+
+msgid "Print version information and exit"
+msgstr ""
+
+#. Translators: %d is the number of a processor, counted from one.
+msgid "CPU%d"
+msgstr "CPU%d"
+
+#. xgettext: rate, 10MiB/s or 10Mbit/s
+msgid "%s/s"
+msgstr "%s/s"
+
+#. Translators: %s is the size of the memory's cache.
+msgid "Cache %s"
+msgstr "快取 %s"
+
+msgid "not available"
+msgstr "無法使用"
+
+#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
+msgid "%1$s (%2$s%%) of %3$s"
+msgstr ""
+
+msgid "_Close"
+msgstr "關閉(_C)"
+
+msgid "_Cancel"
+msgstr "取消(_C)"
+
+msgid "The system's state could not be read"
+msgstr ""
+
+msgid "Not every process is listed: more run than the list holds"
+msgstr ""
+
+msgid "CPU History"
+msgstr ""
+
+msgid "Memory and Swap History"
+msgstr ""
+
+msgid "Network History"
+msgstr ""
+
+msgid "Disk History"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Processes"
+msgstr "程序"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "搜尋"
+
+msgctxt "shortcuts dialog"
+msgid "Refresh"
+msgstr "重新整理"
+
+msgctxt "shortcuts dialog"
+msgid "Send Stop (Pause) Signal"
+msgstr "傳送停止（暫停）訊號"
+
+msgctxt "shortcuts dialog"
+msgid "Send Continue (Resume) Signal"
+msgstr "傳送繼續訊號"
+
+msgctxt "shortcuts dialog"
+msgid "Send Terminate (End Process) Signal"
+msgstr "傳送終止（結束程序）訊號"
+
+msgctxt "shortcuts dialog"
+msgid "Send Kill (Force Stop) Signal"
+msgstr "傳送截殺（強制停止）訊號"
+
+msgctxt "shortcuts dialog"
+msgid "Views"
+msgstr "檢視"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Resources"
+msgstr "切換至資源"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Processes"
+msgstr "切換至程序"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to File Systems"
+msgstr "切換至檔案系統"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr "程式"
+
+msgctxt "shortcuts dialog"
+msgid "Open Menu"
+msgstr "開啟選單"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Shortcuts"
+msgstr "鍵盤快捷鍵"
+
+msgctxt "shortcuts dialog"
+msgid "Help"
+msgstr "求助"
+
+msgctxt "shortcuts dialog"
+msgid "Close Window"
+msgstr "關閉視窗"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "退出"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"
+msgstr "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;監視器;監控;系統;程序;處理器;記憶體;網路;紀錄;使用量;效能;工作;管理員;活動;"
+
+msgid "View and manage system resources"
+msgstr "檢視與管理系統資源"
+
+msgid "System Monitor is a process viewer and system monitor with an attractive, easy-to-use interface."
+msgstr "《系統監控》為程序檢視器與系統監視器，具有優雅且易於使用的介面。"
+
+msgid "System Monitor can help you find out what applications are using the processor or the memory of your computer, can manage the running applications, force stop processes not responding, and change the state of existing processes."
+msgstr ""
+
+msgid "The resource graphs feature shows you a quick overview of what is going on with your computer displaying recent network, memory and processor usage."
+msgstr "資源圖表功能為電腦運作情況的快速概覽，能顯示網路、記憶體與處理器的即時用量。"
+
+msgid "Saves the currently viewed tab"
+msgstr "紀錄目前停留的分頁以供下次啟動時顯示"
+
+msgid "Determines which processes to show."
+msgstr "設定要顯示的程序有哪些。"
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

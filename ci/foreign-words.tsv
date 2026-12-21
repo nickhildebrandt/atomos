@@ -46,3 +46,4 @@ crates/atomos-syscall/src/raw/net.rs:msg	struct msghdr's fields (msg_iov, msg_co
 crates/atomos-clocks-alarms/src/clocks.rs:canceled	atomos-syscall's Errno::CANCELED, the kernel's ECANCELED
 crates/atomos-clocks-alarms/src/wake.rs:err	GLib's IOCondition::ERR, G_IO_ERR
 crates/atomos-xtask/src/site/pictures.rs:color	image-webp's ColorType, the kind of pixels its WebPEncoder::encode is given (ColorType::Rgb8, ColorType::Rgba8)
+Img	GTK's GtkAccessibleRole::Img, the role of an image a screen reader describes, as gtk-rs names it

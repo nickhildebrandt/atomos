@@ -1,0 +1,9 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* The System Monitor's own styles: what libadwaita does not draw. Upstream's
+   data/ has no stylesheet; its graphs drew their frame in Cairo, which is the
+   graph's own snapshot here, so only the graph's margins are styled. */
+
+graph {
+  margin-top: 6px;
+  margin-bottom: 6px;
+}

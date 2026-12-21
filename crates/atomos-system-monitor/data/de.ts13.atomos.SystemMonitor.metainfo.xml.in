@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: CC0-1.0 -->
+<!-- Copyright 2016 Robert Roth -->
+<!-- Ported from GNOME System Monitor's AppStream metainfo (main at d464bed8); the second
+     paragraph no longer names a process's priority, which the port does not change yet. -->
+<component type="desktop-application">
+  <id>de.ts13.atomos.SystemMonitor</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>System Monitor</name>
+  <summary>View and manage system resources</summary>
+  <description>
+    <p>
+      System Monitor is a process viewer and system monitor with
+      an attractive, easy-to-use interface.
+    </p>
+    <p>
+      System Monitor can help you find out what applications are using the processor
+      or the memory of your computer, can manage the running applications, force
+      stop processes not responding, and change the state of existing processes.
+    </p>
+    <p>
+      The resource graphs feature shows you a quick overview of what is going on with your
+      computer displaying recent network, memory and processor usage.
+    </p>
+  </description>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+    <control>touch</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <developer id="de.ts13.atomos">
+    <name translate="no">atomos</name>
+  </developer>
+  <url type="homepage">https://atomos.ts13.de</url>
+  <url type="vcs-browser">https://github.com/nickhildebrandt/atomos</url>
+  <translation type="gettext">atomos-system-monitor</translation>
+  <launchable type="desktop-id">de.ts13.atomos.SystemMonitor.desktop</launchable>
+  <provides>
+    <binary>atomos-system-monitor</binary>
+  </provides>
+  <content_rating type="oars-1.1" />
+  <custom>
+    <value key="Purism::form_factor">mobile</value>
+  </custom>
+</component>

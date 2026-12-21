@@ -1,0 +1,227 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Ported from GNOME System Monitor's data/disks.ui (main at d464bed8): the mounted
+     file systems, each with its device, directory, type, size, what is available and
+     what is used with a bar of it. Upstream's Free column, hidden by default, is not
+     ported. The sizes are right-aligned (upstream's issue #375); the Device column
+     ellipsizes rather than widening the window (upstream's issue #374). -->
+<interface domain="atomos-system-monitor">
+  <requires lib="gtk" version="4.18"/>
+  <template class="AtomosSystemMonitorFileSystemsPage" parent="AdwBin">
+    <property name="child">
+      <object class="GtkScrolledWindow">
+        <property name="hexpand">True</property>
+        <property name="vexpand">True</property>
+        <property name="child">
+          <object class="GtkColumnView" id="column_view">
+            <property name="reorderable">False</property>
+            <style>
+              <class name="data-table"/>
+            </style>
+                <child>
+                  <object class="GtkColumnViewColumn" id="device_column">
+                    <property name="title" translatable="yes">Device</property>
+                    <property name="resizable">True</property>
+                    <property name="expand">True</property>
+                    <property name="factory">
+                      <object class="GtkBuilderListItemFactory">
+                        <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <template class="GtkColumnViewCell">
+    <property name="child">
+      <object class="GtkLabel">
+        <property name="xalign">0</property>
+        <property name="ellipsize">end</property>
+        <binding name="label">
+          <lookup name="device" type="AtomosSystemMonitorFileSystem">
+            <lookup name="item">GtkColumnViewCell</lookup>
+          </lookup>
+        </binding>
+        <binding name="tooltip-text">
+          <lookup name="device" type="AtomosSystemMonitorFileSystem">
+            <lookup name="item">GtkColumnViewCell</lookup>
+          </lookup>
+        </binding>
+      </object>
+    </property>
+  </template>
+</interface>
+]]></property>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkColumnViewColumn" id="directory_column">
+                    <property name="title" translatable="yes">Directory</property>
+                    <property name="resizable">True</property>
+                    <property name="factory">
+                      <object class="GtkBuilderListItemFactory">
+                        <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <template class="GtkColumnViewCell">
+    <property name="child">
+      <object class="GtkLabel">
+        <property name="xalign">0</property>
+        <property name="ellipsize">end</property>
+        <binding name="label">
+          <lookup name="directory" type="AtomosSystemMonitorFileSystem">
+            <lookup name="item">GtkColumnViewCell</lookup>
+          </lookup>
+        </binding>
+        <binding name="tooltip-text">
+          <lookup name="directory" type="AtomosSystemMonitorFileSystem">
+            <lookup name="item">GtkColumnViewCell</lookup>
+          </lookup>
+        </binding>
+      </object>
+    </property>
+  </template>
+</interface>
+]]></property>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkColumnViewColumn" id="type_column">
+                    <property name="title" translatable="yes">Type</property>
+                    <property name="resizable">True</property>
+                    <property name="factory">
+                      <object class="GtkBuilderListItemFactory">
+                        <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <template class="GtkColumnViewCell">
+    <property name="child">
+      <object class="GtkLabel">
+        <property name="xalign">0</property>
+        <property name="ellipsize">end</property>
+        <binding name="label">
+          <lookup name="kind" type="AtomosSystemMonitorFileSystem">
+            <lookup name="item">GtkColumnViewCell</lookup>
+          </lookup>
+        </binding>
+        <binding name="tooltip-text">
+          <lookup name="kind" type="AtomosSystemMonitorFileSystem">
+            <lookup name="item">GtkColumnViewCell</lookup>
+          </lookup>
+        </binding>
+      </object>
+    </property>
+  </template>
+</interface>
+]]></property>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkColumnViewColumn" id="total_column">
+                    <property name="title" translatable="yes">Total</property>
+                    <property name="resizable">True</property>
+                    <property name="factory">
+                      <object class="GtkBuilderListItemFactory">
+                        <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <template class="GtkColumnViewCell">
+    <property name="child">
+      <object class="GtkLabel">
+        <property name="xalign">1</property>
+        <style>
+          <class name="numeric"/>
+        </style>
+        <binding name="label">
+          <lookup name="total-text" type="AtomosSystemMonitorFileSystem">
+            <lookup name="item">GtkColumnViewCell</lookup>
+          </lookup>
+        </binding>
+      </object>
+    </property>
+  </template>
+</interface>
+]]></property>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkColumnViewColumn" id="available_column">
+                    <property name="title" translatable="yes">Available</property>
+                    <property name="resizable">True</property>
+                    <property name="factory">
+                      <object class="GtkBuilderListItemFactory">
+                        <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <template class="GtkColumnViewCell">
+    <property name="child">
+      <object class="GtkLabel">
+        <property name="xalign">1</property>
+        <style>
+          <class name="numeric"/>
+        </style>
+        <binding name="label">
+          <lookup name="available-text" type="AtomosSystemMonitorFileSystem">
+            <lookup name="item">GtkColumnViewCell</lookup>
+          </lookup>
+        </binding>
+      </object>
+    </property>
+  </template>
+</interface>
+]]></property>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkColumnViewColumn" id="used_column">
+                    <property name="title" translatable="yes">Used</property>
+                    <property name="resizable">True</property>
+                    <property name="factory">
+                      <object class="GtkBuilderListItemFactory">
+                        <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <template class="GtkColumnViewCell">
+    <property name="child">
+      <object class="GtkBox">
+        <property name="spacing">12</property>
+        <child>
+          <object class="GtkLabel">
+            <property name="xalign">1</property>
+            <style>
+              <class name="numeric"/>
+            </style>
+            <binding name="label">
+              <lookup name="used-text" type="AtomosSystemMonitorFileSystem">
+                <lookup name="item">GtkColumnViewCell</lookup>
+              </lookup>
+            </binding>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLevelBar">
+            <property name="hexpand">True</property>
+            <property name="width-request">64</property>
+            <property name="valign">center</property>
+            <binding name="value">
+              <lookup name="fraction" type="AtomosSystemMonitorFileSystem">
+                <lookup name="item">GtkColumnViewCell</lookup>
+              </lookup>
+            </binding>
+          </object>
+        </child>
+      </object>
+    </property>
+  </template>
+</interface>
+]]></property>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+          </object>
+        </property>
+      </object>
+    </property>
+  </template>
+</interface>

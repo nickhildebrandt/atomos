@@ -723,3 +723,8 @@
   definition: A whole computer made of software, with firmware and a kernel of its own, that a hypervisor runs isolated by the processor's guest mode.
   also: [VM, guest]
   explained: foundations/availability/virtual-machines.md
+
+- term: System Monitor
+  definition: The atomos Desktop's app that shows the processes, the use of the processor, memory, network and disks, and the file systems, rewritten in Rust from GNOME's.
+  also: [GNOME System Monitor]
+  exact: true

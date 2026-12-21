@@ -1,0 +1,443 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-system-monitor\n"
+"PO-Revision-Date: 2025-10-21 17:49+0100\n"
+"Last-Translator: ButterflyOfFire\n"
+"Language-Team: Kabyle\n"
+"Language: kab\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=n>1;\n"
+
+msgid "Device"
+msgstr "Ibenk"
+
+msgid "Directory"
+msgstr "Akaram"
+
+msgid "Type"
+msgstr "Anaw"
+
+msgid "Total"
+msgstr "Aɣrud"
+
+msgid "Available"
+msgstr "Yewjed"
+
+msgid "Used"
+msgstr "Yettwaseqdec"
+
+msgid "_Pause…"
+msgstr ""
+
+msgid "_Resume"
+msgstr "_Kemmel"
+
+msgid "_End…"
+msgstr ""
+
+msgid "_Force Stop…"
+msgstr "_Ḥettem ahbas…"
+
+msgid "Search processes and users"
+msgstr "Akala n unadi d yiseqdacen"
+
+msgid "Name"
+msgstr "Isem"
+
+msgid "CPU"
+msgstr "CPU"
+
+msgid "ID"
+msgstr "Asulay"
+
+msgid "Memory"
+msgstr "Takatut"
+
+msgid "Disk Read"
+msgstr "Taɣuri n uḍebsi"
+
+msgid "Disk Write"
+msgstr "Tira ɣef uḍebsi"
+
+msgctxt "interface"
+msgid "_End Process…"
+msgstr "_Taggara n ukala…"
+
+msgid "More Actions"
+msgstr "Ugar n tigawin"
+
+msgid "Memory and Swap"
+msgstr "Takatut d Usefrak"
+
+msgid "Swap"
+msgstr "Swap"
+
+msgid "Network"
+msgstr "Aẓeṭṭa"
+
+msgid "Receiving"
+msgstr "Armas"
+
+msgid "Total Received"
+msgstr "Aɣrud n urmas"
+
+msgid "Sending"
+msgstr "Tuzna"
+
+msgid "Total Sent"
+msgstr "Aɣrud yettwaznen"
+
+msgid "Disk"
+msgstr "Aḍebsi"
+
+msgid "Reading"
+msgstr "Taɣuri"
+
+msgid "Total Read"
+msgstr "Aɣrud yettwaɣran"
+
+msgid "Writing"
+msgstr "Tira"
+
+msgid "Total Written"
+msgstr "Aɣrud yettwuran"
+
+msgid "Ac_tive Processes"
+msgstr "_Ikala urmiden"
+
+msgid "All Pro_cesses"
+msgstr "A_kk akala"
+
+msgid "_My Processes"
+msgstr "Akala I_nu"
+
+msgid "_Refresh"
+msgstr "_Sismeḍ"
+
+msgid "System Monitor"
+msgstr "Asefrak n unagraw"
+
+msgid "Main Menu"
+msgstr "Umuɣ agejdan"
+
+msgid "Search"
+msgstr "Nadi"
+
+msgid "_Resources"
+msgstr "_Tiɣbula"
+
+msgid "_Processes"
+msgstr "_Akala"
+
+msgid "_File Systems"
+msgstr "_Inagrawen n yifuyla"
+
+msgid "Cannot Kill Process"
+msgstr ""
+
+msgid "Kill failed on %i: %s"
+msgstr ""
+
+#. xgettext: primary alert message for killing single process
+msgid "Force Stop %s?"
+msgstr "_Ḥettem ahbas n %s?"
+
+#. xgettext: primary alert message for ending single process
+msgid "End %s?"
+msgstr ""
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping single process
+msgid "Temporarily Stop %s?"
+msgstr ""
+
+#. xgettext: primary alert message for killing multiple processes
+msgid "Force Stop Selected Process?"
+msgid_plural "Force Stop %d Selected Processes?"
+msgstr[0] ""
+msgstr[1] ""
+
+#. xgettext: primary alert message for ending multiple processes
+#, fuzzy
+msgid "End Selected Process?"
+msgid_plural "End %d Selected Processes?"
+msgstr[0] "_Taggara n ukala"
+msgstr[1] "_Taggara n ukala"
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping multiple processes
+msgid "Temporarily Stop Selected Process?"
+msgid_plural "Temporarily Stop %d Selected Processes?"
+msgstr[0] ""
+msgstr[1] ""
+
+#. xgettext: secondary alert message
+msgid "Force stopping processes can result in data loss, crashes, and system failures"
+msgstr ""
+
+msgid "_Force Stop"
+msgstr "_Ḥettem ahbas…"
+
+#. xgettext: secondary alert message
+msgid "Ending processes can result in data loss, crashes, and system failures"
+msgstr ""
+
+msgid "_End"
+msgstr "Ta_ggara"
+
+#. SIGSTOP
+#. xgettext: secondary alert message
+msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
+msgstr ""
+
+msgid "_Pause"
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"ButterflyOfFire\n"
+"tasutlelli"
+
+msgid "_Preferences"
+msgstr "Imenyafen (_P)"
+
+msgid "_Keyboard Shortcuts"
+msgstr "Inegzumen n unasiw (_K)"
+
+msgid "_Help"
+msgstr "Talla_lt"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Location"
+msgstr ""
+
+msgid "View Options"
+msgstr ""
+
+msgid "View current processes and monitor system state"
+msgstr "Wali akal n melmi kan akked waddad n unagraw n usefrak"
+
+msgid "_About System Monitor"
+msgstr "Ɣef tmellit n unagraw"
+
+msgid "Print version information and exit"
+msgstr ""
+
+#. Translators: %d is the number of a processor, counted from one.
+msgid "CPU%d"
+msgstr "CPU %d"
+
+#. xgettext: rate, 10MiB/s or 10Mbit/s
+msgid "%s/s"
+msgstr "%s/s"
+
+#. Translators: %s is the size of the memory's cache.
+msgid "Cache %s"
+msgstr "Takatut tuffirt %s"
+
+msgid "not available"
+msgstr "ulac"
+
+#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
+msgid "%1$s (%2$s%%) of %3$s"
+msgstr ""
+
+msgid "_Close"
+msgstr "_Mdel"
+
+msgid "_Cancel"
+msgstr "_Sefsex"
+
+msgid "The system's state could not be read"
+msgstr ""
+
+msgid "Not every process is listed: more run than the list holds"
+msgstr ""
+
+msgid "CPU History"
+msgstr ""
+
+msgid "Memory and Swap History"
+msgstr ""
+
+msgid "Network History"
+msgstr ""
+
+msgid "Disk History"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Processes"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Refresh"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Send Stop (Pause) Signal"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Send Continue (Resume) Signal"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Send Terminate (End Process) Signal"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Send Kill (Force Stop) Signal"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Views"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Resources"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Processes"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to File Systems"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open Menu"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Help"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"
+msgstr "Asefrak;Anagraw;Akala;CPU;Takatut;Azeṭṭa;Azray;Aseqdec;Tamellit;Tamsektit;Amsefrak;Armud;"
+
+msgid "View and manage system resources"
+msgstr "Wali, tesferkeḍ tiɣbula n unagraw"
+
+msgid "System Monitor is a process viewer and system monitor with an attractive, easy-to-use interface."
+msgstr "Asefrak n unagraw d amsenqad n ukala, d amsefrak daɣen n unagraw s ugrudem ijebbden, fessusen i useqdec."
+
+msgid "System Monitor can help you find out what applications are using the processor or the memory of your computer, can manage the running applications, force stop processes not responding, and change the state of existing processes."
+msgstr ""
+
+msgid "The resource graphs feature shows you a quick overview of what is going on with your computer displaying recent network, memory and processor usage."
+msgstr "Tamahilt n yidlifen iɣbula teskanay taskant tuzribt n wayen iḍerrun d uselkim-k, s uskan n useqdec n melmi kan n uzeṭṭa, n tkatut akked ukala."
+
+msgid "Saves the currently viewed tab"
+msgstr "Yesseklas iccer yettwaskanen akka tura"
+
+msgid "Determines which processes to show."
+msgstr "Yesguccul anwa akala ara yettwaskanen."
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

@@ -1,0 +1,448 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-system-monitor\n"
+"PO-Revision-Date: 2026-08-01 15:54+0300\n"
+"Last-Translator: Yuras Shumovich\n"
+"Language-Team: Belarusian\n"
+"Language: be\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10=20) ? 1 : 2;\n"
+
+msgid "Device"
+msgstr "Прылада"
+
+msgid "Directory"
+msgstr "Каталог"
+
+msgid "Type"
+msgstr "Тып"
+
+msgid "Total"
+msgstr "Агулам"
+
+msgid "Available"
+msgstr "Даступна"
+
+msgid "Used"
+msgstr "Выкарыстана"
+
+msgid "_Pause…"
+msgstr "П_рыпыніць…"
+
+msgid "_Resume"
+msgstr "_Узнавіць"
+
+msgid "_End…"
+msgstr "_Закончыць…"
+
+msgid "_Force Stop…"
+msgstr "_Прымусова спыніць…"
+
+msgid "Search processes and users"
+msgstr "Пошук працэсаў і карыстальнікаў"
+
+msgid "Name"
+msgstr "Назва"
+
+msgid "CPU"
+msgstr "Працэсар"
+
+msgid "ID"
+msgstr "ID"
+
+msgid "Memory"
+msgstr "Памяць"
+
+msgid "Disk Read"
+msgstr "Чытанне з дыска"
+
+msgid "Disk Write"
+msgstr "Запіс на дыск"
+
+msgctxt "interface"
+msgid "_End Process…"
+msgstr "_Закончыць працу працэсу…"
+
+msgid "More Actions"
+msgstr "Дадатковыя дзеянні"
+
+msgid "Memory and Swap"
+msgstr "Памяць і своп"
+
+msgid "Swap"
+msgstr "Своп"
+
+msgid "Network"
+msgstr "Сетка"
+
+msgid "Receiving"
+msgstr "Атрыманне"
+
+msgid "Total Received"
+msgstr "Атрымана агулам"
+
+msgid "Sending"
+msgstr "Адпраўленне"
+
+msgid "Total Sent"
+msgstr "Адпраўлена агулам"
+
+msgid "Disk"
+msgstr "Дыск"
+
+msgid "Reading"
+msgstr "Чытанне"
+
+msgid "Total Read"
+msgstr "Прачытана агулам"
+
+msgid "Writing"
+msgstr "Запіс"
+
+msgid "Total Written"
+msgstr "Запісана агулам"
+
+msgid "Ac_tive Processes"
+msgstr "_Актыўныя працэсы"
+
+msgid "All Pro_cesses"
+msgstr "_Усе працэсы"
+
+msgid "_My Processes"
+msgstr "_Мае працэсы"
+
+msgid "_Refresh"
+msgstr "Абна_віць"
+
+msgid "System Monitor"
+msgstr "Сістэмны манітор"
+
+msgid "Main Menu"
+msgstr "Галоўнае меню"
+
+msgid "Search"
+msgstr "Пошук"
+
+msgid "_Resources"
+msgstr "_Рэсурсы"
+
+msgid "_Processes"
+msgstr "_Працэсы"
+
+msgid "_File Systems"
+msgstr "_Файлавыя сістэмы"
+
+msgid "Cannot Kill Process"
+msgstr "Немагчыма забіць працэс"
+
+msgid "Kill failed on %i: %s"
+msgstr "Збой сігналу «забіць» на %i: %s"
+
+#. xgettext: primary alert message for killing single process
+msgid "Force Stop %s?"
+msgstr "Прымусова спыніць %s?"
+
+#. xgettext: primary alert message for ending single process
+msgid "End %s?"
+msgstr "Закончыць працу %s?"
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping single process
+msgid "Temporarily Stop %s?"
+msgstr "Часова спыніць працу %s?"
+
+#. xgettext: primary alert message for killing multiple processes
+msgid "Force Stop Selected Process?"
+msgid_plural "Force Stop %d Selected Processes?"
+msgstr[0] "Прымусова спыніць працу %d выбранага працэсу?"
+msgstr[1] "Прымусова спыніць працу %d выбраных працэсаў?"
+msgstr[2] "Прымусова спыніць працу %d выбраных працэсаў?"
+
+#. xgettext: primary alert message for ending multiple processes
+msgid "End Selected Process?"
+msgid_plural "End %d Selected Processes?"
+msgstr[0] "Закончыць працу %d выбранага працэсу?"
+msgstr[1] "Закончыць працу %d выбраных працэсаў?"
+msgstr[2] "Закончыць працу %d выбраных працэсаў?"
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping multiple processes
+msgid "Temporarily Stop Selected Process?"
+msgid_plural "Temporarily Stop %d Selected Processes?"
+msgstr[0] "Часова спыніць працу %d выбранага працэсу?"
+msgstr[1] "Часова спыніць працу %d выбраных працэсаў?"
+msgstr[2] "Часова спыніць працу %d выбраных працэсаў?"
+
+#. xgettext: secondary alert message
+msgid "Force stopping processes can result in data loss, crashes, and system failures"
+msgstr "Прымусовае спыненне працэсаў можа прывесці да страты даных, памылак і збояў сістэмы"
+
+msgid "_Force Stop"
+msgstr "Прымусова _спыніць"
+
+#. xgettext: secondary alert message
+msgid "Ending processes can result in data loss, crashes, and system failures"
+msgstr "Заканчэнне працы працэсаў можа прывесці да страты даных, памылак і збояў сістэмы"
+
+msgid "_End"
+msgstr "_Закончыць"
+
+#. SIGSTOP
+#. xgettext: secondary alert message
+msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
+msgstr "Спыненне (прыпыненне) працы працэсаў можа прывесці да страты даных, памылак і збояў сістэмы"
+
+msgid "_Pause"
+msgstr "_Прыпыніць"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Vital Khilko\n"
+"Ales Nyakhaychyk\n"
+"Ihar Hrachyshka\n"
+"Юрась Шумовіч"
+
+msgid "_Preferences"
+msgstr "_Налады"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Спалучэнні клавіш"
+
+msgid "_Help"
+msgstr "_Даведка"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Location"
+msgstr ""
+
+msgid "View Options"
+msgstr ""
+
+msgid "View current processes and monitor system state"
+msgstr "Прагляд актыўных працэсаў і назіранне за станам сістэмы"
+
+msgid "_About System Monitor"
+msgstr "_Аб праграме"
+
+msgid "Print version information and exit"
+msgstr ""
+
+#. Translators: %d is the number of a processor, counted from one.
+msgid "CPU%d"
+msgstr "Працэсар %d"
+
+#. xgettext: rate, 10MiB/s or 10Mbit/s
+msgid "%s/s"
+msgstr "%s/с"
+
+#. Translators: %s is the size of the memory's cache.
+msgid "Cache %s"
+msgstr "Кэш %s"
+
+msgid "not available"
+msgstr "недаступна"
+
+#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
+msgid "%1$s (%2$s%%) of %3$s"
+msgstr ""
+
+msgid "_Close"
+msgstr "_Закрыць"
+
+msgid "_Cancel"
+msgstr "_Скасаваць"
+
+msgid "The system's state could not be read"
+msgstr ""
+
+msgid "Not every process is listed: more run than the list holds"
+msgstr ""
+
+msgid "CPU History"
+msgstr ""
+
+msgid "Memory and Swap History"
+msgstr ""
+
+msgid "Network History"
+msgstr ""
+
+msgid "Disk History"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Processes"
+msgstr "Працэсы"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "Пошук"
+
+msgctxt "shortcuts dialog"
+msgid "Refresh"
+msgstr "Абнавіць"
+
+msgctxt "shortcuts dialog"
+msgid "Send Stop (Pause) Signal"
+msgstr "Адправіць сігнал «спыніць» (спыніць)"
+
+msgctxt "shortcuts dialog"
+msgid "Send Continue (Resume) Signal"
+msgstr "Адправіць сігнал «працягнуць» (узнавіць)"
+
+msgctxt "shortcuts dialog"
+msgid "Send Terminate (End Process) Signal"
+msgstr "Адправіць сігнал «завяршыць» (закончыць працу)"
+
+msgctxt "shortcuts dialog"
+msgid "Send Kill (Force Stop) Signal"
+msgstr "Адправіць сігнал «забіць» (прымусова спыніць)"
+
+msgctxt "shortcuts dialog"
+msgid "Views"
+msgstr "Вобласці прагляду"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Resources"
+msgstr "Паказаць рэсурсы"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Processes"
+msgstr "Паказаць працэсы"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to File Systems"
+msgstr "Паказаць файлавыя сістэмы"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr "Праграма"
+
+msgctxt "shortcuts dialog"
+msgid "Open Menu"
+msgstr "Адкрыць меню"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Shortcuts"
+msgstr "Спалучэнні клавіш"
+
+msgctxt "shortcuts dialog"
+msgid "Help"
+msgstr "Даведка"
+
+msgctxt "shortcuts dialog"
+msgid "Close Window"
+msgstr "Закрыць акно"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "Выйсці"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"
+msgstr "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;Назіральнік;Манітор;Сістэма;Працэс;ЦП;Працэсар;CPU;Памяць;Сетка;Сеціва;Гісторыя;Графік;Выкарыстанне;Прадукцыйнасць;Рэсурсы;Дыспетчар:Задач;"
+
+msgid "View and manage system resources"
+msgstr "Прагляд і кіраванне сістэмнымі рэсурсамі"
+
+msgid "System Monitor is a process viewer and system monitor with an attractive, easy-to-use interface."
+msgstr "Сістэмны манітор — гэта праглядальнік працэсаў і сістэмны манітор з простым прыязным інтэрфейсам."
+
+msgid "System Monitor can help you find out what applications are using the processor or the memory of your computer, can manage the running applications, force stop processes not responding, and change the state of existing processes."
+msgstr ""
+
+msgid "The resource graphs feature shows you a quick overview of what is going on with your computer displaying recent network, memory and processor usage."
+msgstr "Графікі выкарыстання рэсурсаў дазваляюць хутка паглядзець, што адбываецца з камп'ютарам, выводзіцца стан выкарыстання сеткі, памяці і працэсара."
+
+msgid "Saves the currently viewed tab"
+msgstr "Захоўвае бягучую актыўную ўкладку"
+
+msgid "Determines which processes to show."
+msgstr "Вызначае, якія працэсы трэба паказваць."
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

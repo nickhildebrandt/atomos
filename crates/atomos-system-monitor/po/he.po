@@ -1,0 +1,453 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-system-monitor\n"
+"PO-Revision-Date: 2026-08-09 11:03+0300\n"
+"Last-Translator: Yosef Or Boczko\n"
+"Language-Team: Hebrew\n"
+"Language: he\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=4; plural=(n==1 ? 0 : n==2 ? 1 : n>10 && n%10==0 ? 2 : 3);\n"
+
+msgid "Device"
+msgstr "התקן"
+
+msgid "Directory"
+msgstr "תיקייה"
+
+msgid "Type"
+msgstr "סוג"
+
+msgid "Total"
+msgstr "סה״כ"
+
+msgid "Available"
+msgstr "זמין"
+
+msgid "Used"
+msgstr "מנוצל"
+
+msgid "_Pause…"
+msgstr "ה_שהיה…"
+
+msgid "_Resume"
+msgstr "_המשך"
+
+msgid "_End…"
+msgstr "_סיום…"
+
+msgid "_Force Stop…"
+msgstr "_לכפות עצירה…"
+
+msgid "Search processes and users"
+msgstr "חיפוש תהליכים ומשתמשים"
+
+msgid "Name"
+msgstr "שם"
+
+msgid "CPU"
+msgstr "מעבד"
+
+msgid "ID"
+msgstr "מזהה"
+
+msgid "Memory"
+msgstr "זיכרון"
+
+msgid "Disk Read"
+msgstr "קריאה מהכונן"
+
+msgid "Disk Write"
+msgstr "כתיבה לכונן"
+
+msgctxt "interface"
+msgid "_End Process…"
+msgstr "_סיום ההליך…"
+
+msgid "More Actions"
+msgstr "פעולות נוספות"
+
+msgid "Memory and Swap"
+msgstr "זיכרון ותחלופה"
+
+msgid "Swap"
+msgstr "תחלופה"
+
+msgid "Network"
+msgstr "רשת"
+
+msgid "Receiving"
+msgstr "מתקבל"
+
+msgid "Total Received"
+msgstr "סה״כ שהתקבלו"
+
+msgid "Sending"
+msgstr "נשלח"
+
+msgid "Total Sent"
+msgstr "סה״כ שנשלח"
+
+msgid "Disk"
+msgstr "כונן"
+
+msgid "Reading"
+msgstr "נקרא"
+
+msgid "Total Read"
+msgstr "סה״כ שנקרא"
+
+msgid "Writing"
+msgstr "נכתב"
+
+msgid "Total Written"
+msgstr "סה״כ שנכתב"
+
+msgid "Ac_tive Processes"
+msgstr "תהליכים _פעילים"
+
+msgid "All Pro_cesses"
+msgstr "_כל התהליכים"
+
+msgid "_My Processes"
+msgstr "התהליכים _שלי"
+
+msgid "_Refresh"
+msgstr "_רענון"
+
+msgid "System Monitor"
+msgstr "צג המערכת"
+
+msgid "Main Menu"
+msgstr "תפריט ראשי"
+
+msgid "Search"
+msgstr "חיפוש"
+
+msgid "_Resources"
+msgstr "_משאבים"
+
+msgid "_Processes"
+msgstr "_תהליכים"
+
+msgid "_File Systems"
+msgstr "מערכות _קבצים"
+
+msgid "Cannot Kill Process"
+msgstr "לא ניתן לחסל את התהליך"
+
+msgid "Kill failed on %i: %s"
+msgstr "נכשל חיסול %i: ‏%s"
+
+#. xgettext: primary alert message for killing single process
+msgid "Force Stop %s?"
+msgstr "לכפות את עצירת %s?"
+
+#. xgettext: primary alert message for ending single process
+msgid "End %s?"
+msgstr "לסיים את %s?"
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping single process
+msgid "Temporarily Stop %s?"
+msgstr "לעצור את %s זמנית?"
+
+#. xgettext: primary alert message for killing multiple processes
+msgid "Force Stop Selected Process?"
+msgid_plural "Force Stop %d Selected Processes?"
+msgstr[0] "לכפות את עצירת התהליך הנבחר?"
+msgstr[1] "לכפות את עצירת שני התהליכים הנבחרים?"
+msgstr[2] "לכפות את עצירת %d התהליכים הנבחרים?"
+msgstr[3] "לכפות את עצירת %d התהליכים הנבחרים?"
+
+#. xgettext: primary alert message for ending multiple processes
+msgid "End Selected Process?"
+msgid_plural "End %d Selected Processes?"
+msgstr[0] "לסיים את התהליך הנבחר?"
+msgstr[1] "לסיים את שני התהליכים הנבחרים?"
+msgstr[2] "לסיים את %d התהליכים הנבחרים?"
+msgstr[3] "לסיים את %d התהליכים הנבחרים?"
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping multiple processes
+msgid "Temporarily Stop Selected Process?"
+msgid_plural "Temporarily Stop %d Selected Processes?"
+msgstr[0] "לעצור זמנית את התהליך הנבחר?"
+msgstr[1] "לעצור זמנית את שני התהליכים הנבחרים?"
+msgstr[2] "לעצור זמנית את %d התהליכים הנבחרים?"
+msgstr[3] "לעצור זמנית את %d התהליכים הנבחרים?"
+
+#. xgettext: secondary alert message
+msgid "Force stopping processes can result in data loss, crashes, and system failures"
+msgstr "כפיית עצירת תהליכים עשויה לגרום לאבדן מידע, לקריסות ולכשלים במערכת"
+
+msgid "_Force Stop"
+msgstr "ל_כפות עצירה"
+
+#. xgettext: secondary alert message
+msgid "Ending processes can result in data loss, crashes, and system failures"
+msgstr "סיום תהליכים עשוי לגרום לאבדן מידע, לקריסות ולכשלים במערכת"
+
+msgid "_End"
+msgstr "_סיום"
+
+#. SIGSTOP
+#. xgettext: secondary alert message
+msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
+msgstr "עצירת (השהיית) תהליכים עשויה לגרום לאבדן מידע, לקריסות ולכשלים במערכת"
+
+msgid "_Pause"
+msgstr "ה_שהיה"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"גיל אשר\n"
+"יאיר הרשקוביץ\n"
+"Yaron Shahrabani\n"
+"יוסף אור בוצ׳קו\n"
+"מיזם תרגום GNOME לעברית"
+
+msgid "_Preferences"
+msgstr "ה_עדפות"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_צירופי מקשים"
+
+msgid "_Help"
+msgstr "ע_זרה"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Location"
+msgstr ""
+
+msgid "View Options"
+msgstr ""
+
+msgid "View current processes and monitor system state"
+msgstr "הצגת התהליכים הנוכחיים ומעקב אחר מצב המערכת"
+
+msgid "_About System Monitor"
+msgstr "_על צג המערכת"
+
+msgid "Print version information and exit"
+msgstr ""
+
+#. Translators: %d is the number of a processor, counted from one.
+msgid "CPU%d"
+msgstr "מעבד־%d"
+
+#. xgettext: rate, 10MiB/s or 10Mbit/s
+msgid "%s/s"
+msgstr "‫%s לשנייה"
+
+#. Translators: %s is the size of the memory's cache.
+msgid "Cache %s"
+msgstr "‏%s מטמון"
+
+msgid "not available"
+msgstr "לא זמין"
+
+#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
+msgid "%1$s (%2$s%%) of %3$s"
+msgstr ""
+
+msgid "_Close"
+msgstr "_סגירה"
+
+msgid "_Cancel"
+msgstr "_ביטול"
+
+msgid "The system's state could not be read"
+msgstr ""
+
+msgid "Not every process is listed: more run than the list holds"
+msgstr ""
+
+msgid "CPU History"
+msgstr ""
+
+msgid "Memory and Swap History"
+msgstr ""
+
+msgid "Network History"
+msgstr ""
+
+msgid "Disk History"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Processes"
+msgstr "תהליכים"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "חיפוש"
+
+msgctxt "shortcuts dialog"
+msgid "Refresh"
+msgstr "רענון"
+
+msgctxt "shortcuts dialog"
+msgid "Send Stop (Pause) Signal"
+msgstr "שליחת אות עצירה (השהיה)"
+
+msgctxt "shortcuts dialog"
+msgid "Send Continue (Resume) Signal"
+msgstr "שליחת אות המשך"
+
+msgctxt "shortcuts dialog"
+msgid "Send Terminate (End Process) Signal"
+msgstr "שליחת אות השמדה (סיום תהליך)"
+
+msgctxt "shortcuts dialog"
+msgid "Send Kill (Force Stop) Signal"
+msgstr "שליחת אות חיסול (עיצור כפוי)"
+
+msgctxt "shortcuts dialog"
+msgid "Views"
+msgstr "תצוגות"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Resources"
+msgstr "הצגת משאבים"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Processes"
+msgstr "הצגת תהליכים"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to File Systems"
+msgstr "הצגת מערכות קבצים"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr "יישום"
+
+msgctxt "shortcuts dialog"
+msgid "Open Menu"
+msgstr "פתיחת תפריט"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Shortcuts"
+msgstr "צירופי מקשים"
+
+msgctxt "shortcuts dialog"
+msgid "Help"
+msgstr "עזרה"
+
+msgctxt "shortcuts dialog"
+msgid "Close Window"
+msgstr "סגירת חלון"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "יציאה"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"
+msgstr "צג;מוניטור;מעקב;מערכת;תהליך;מעבד;זיכרון;זכרון;רשת;היסטוריה;שימוש;ניצולת;ניצול;בצוע;ביצוע;משימה;משימות;מנהל;פעילות;"
+
+msgid "View and manage system resources"
+msgstr "הצגה וניהול משאבי מערכת"
+
+msgid "System Monitor is a process viewer and system monitor with an attractive, easy-to-use interface."
+msgstr "צג המערכת היא תכנית להצגת תהליכים ומעקב אחר המערכת עם מנשק מרהיב ונוח לשימוש."
+
+msgid "System Monitor can help you find out what applications are using the processor or the memory of your computer, can manage the running applications, force stop processes not responding, and change the state of existing processes."
+msgstr ""
+
+msgid "The resource graphs feature shows you a quick overview of what is going on with your computer displaying recent network, memory and processor usage."
+msgstr "תכונת גרפי משאבים מציגה לך סקירה מהירה של מה שקורה עם המחשב שלך. מציג שימוש אחרון ברשת, בזיכרון ובמעבד שלך."
+
+msgid "Saves the currently viewed tab"
+msgstr "Saves the currently viewed tab"
+
+msgid "Determines which processes to show."
+msgstr "Determines which processes to show."
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

@@ -5,7 +5,7 @@
 
 use std::cell::RefCell;
 
-use gtk::accessible::{Property, Relation};
+use gtk::accessible::Property;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 
@@ -49,13 +49,8 @@ impl ObjectImpl for ViewOptions {
     fn constructed(&self) {
         self.parent_constructed();
         // A menu button names itself, not the toggle inside it that takes
-        // the focus and that a screen reader reads: the toggle is labelled
-        // by its menu button.
-        let button = &*self.button;
-        let parts = std::iter::successors(button.first_child(), WidgetExt::next_sibling);
-        for toggle in parts.filter(ObjectExt::is::<gtk::ToggleButton>) {
-            toggle.update_relation(&[Relation::LabelledBy(&[button.upcast_ref()])]);
-        }
+        // the focus and that a screen reader reads.
+        crate::accessible::name_toggle(&self.button);
         self.translate();
     }
 

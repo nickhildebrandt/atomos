@@ -30,6 +30,7 @@ SMART
 SSH certificate
 Secure Boot
 Sound Recorder
+System Monitor
 TPM
 Text Editor
 UEFI

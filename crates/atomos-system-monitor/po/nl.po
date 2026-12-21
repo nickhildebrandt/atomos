@@ -1,0 +1,465 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-system-monitor\n"
+"PO-Revision-Date: 2026-08-11 00:56+0200\n"
+"Last-Translator: Nathan Follens\n"
+"Language-Team: GNOME-NL https://matrix.to/#/#nl:gnome.org\n"
+"Language: nl\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+
+msgid "Device"
+msgstr "Station"
+
+msgid "Directory"
+msgstr "Map"
+
+msgid "Type"
+msgstr "Type"
+
+msgid "Total"
+msgstr "Totaal"
+
+msgid "Available"
+msgstr "Beschikbaar"
+
+msgid "Used"
+msgstr "Gebruikt"
+
+msgid "_Pause…"
+msgstr "_Pauzeren…"
+
+msgid "_Resume"
+msgstr "He_rvatten"
+
+msgid "_End…"
+msgstr "B_eëindigen…"
+
+msgid "_Force Stop…"
+msgstr "_Gedwongen stoppen…"
+
+msgid "Search processes and users"
+msgstr "Zoek naar processen en gebruikers"
+
+msgid "Name"
+msgstr "Naam"
+
+msgid "CPU"
+msgstr "Processor"
+
+msgid "ID"
+msgstr "ID"
+
+msgid "Memory"
+msgstr "Geheugen"
+
+msgid "Disk Read"
+msgstr "Schijf lezen"
+
+msgid "Disk Write"
+msgstr "Schijf schrijven"
+
+msgctxt "interface"
+msgid "_End Process…"
+msgstr "Proces b_eëindigen…"
+
+msgid "More Actions"
+msgstr "Meer acties"
+
+msgid "Memory and Swap"
+msgstr "Geheugen en wisselgeheugen"
+
+msgid "Swap"
+msgstr "Wisselgeheugen"
+
+msgid "Network"
+msgstr "Netwerk"
+
+msgid "Receiving"
+msgstr "Ontvangen"
+
+msgid "Total Received"
+msgstr "Totaal ontvangen"
+
+msgid "Sending"
+msgstr "Versturen"
+
+msgid "Total Sent"
+msgstr "Totaal verstuurd"
+
+msgid "Disk"
+msgstr "Schijf"
+
+msgid "Reading"
+msgstr "Lezen"
+
+msgid "Total Read"
+msgstr "Totaal gelezen"
+
+msgid "Writing"
+msgstr "Schrijven"
+
+msgid "Total Written"
+msgstr "Totaal geschreven"
+
+msgid "Ac_tive Processes"
+msgstr "Ac_tieve processen"
+
+msgid "All Pro_cesses"
+msgstr "Alle pro_cessen"
+
+msgid "_My Processes"
+msgstr "_Mijn processen"
+
+msgid "_Refresh"
+msgstr "Ve_rnieuwen"
+
+msgid "System Monitor"
+msgstr "Systeemmonitor"
+
+msgid "Main Menu"
+msgstr "Hoofdmenu"
+
+msgid "Search"
+msgstr "Zoeken"
+
+msgid "_Resources"
+msgstr "Hulpb_ronnen"
+
+msgid "_Processes"
+msgstr "_Processen"
+
+msgid "_File Systems"
+msgstr "_Bestandssystemen"
+
+msgid "Cannot Kill Process"
+msgstr "Kan proces niet vernietigen"
+
+msgid "Kill failed on %i: %s"
+msgstr "Vernietigen mislukt op %i: %s"
+
+#. xgettext: primary alert message for killing single process
+msgid "Force Stop %s?"
+msgstr "%s gedwongen stoppen?"
+
+#. xgettext: primary alert message for ending single process
+msgid "End %s?"
+msgstr "%s beëindigen?"
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping single process
+msgid "Temporarily Stop %s?"
+msgstr "%s tijdelijk stoppen?"
+
+#. xgettext: primary alert message for killing multiple processes
+msgid "Force Stop Selected Process?"
+msgid_plural "Force Stop %d Selected Processes?"
+msgstr[0] "Het geselecteerde proces gedwongen stoppen?"
+msgstr[1] "De %d geselecteerde processen gedwongen stoppen?"
+
+#. xgettext: primary alert message for ending multiple processes
+msgid "End Selected Process?"
+msgid_plural "End %d Selected Processes?"
+msgstr[0] "Het geselecteerde proces beëindigen?"
+msgstr[1] "De %d geselecteerde processen beëindigen?"
+
+#. SIGSTOP
+#. xgettext: primary alert message for stopping multiple processes
+msgid "Temporarily Stop Selected Process?"
+msgid_plural "Temporarily Stop %d Selected Processes?"
+msgstr[0] "Het geselecteerde proces tijdelijk stoppen?"
+msgstr[1] "De %d geselecteerde processen tijdelijk stoppen?"
+
+#. xgettext: secondary alert message
+msgid "Force stopping processes can result in data loss, crashes, and system failures"
+msgstr "Een proces gedwongen stoppen kan leiden tot verlies van gegevens, crashes en systeemfouten"
+
+msgid "_Force Stop"
+msgstr "_Gedwongen stoppen"
+
+#. xgettext: secondary alert message
+msgid "Ending processes can result in data loss, crashes, and system failures"
+msgstr "Een proces beëindigen kan leiden tot verlies van gegevens, crashes en systeemfouten"
+
+msgid "_End"
+msgstr "_Beëindigen"
+
+#. SIGSTOP
+#. xgettext: secondary alert message
+msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
+msgstr "Een proces stoppen (pauzeren) kan leiden tot verlies van gegevens, crashes en systeemfouten"
+
+msgid "_Pause"
+msgstr "_Pauzeren"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Tino Meinen\n"
+"Jeroen van der Vegt\n"
+"Reinout van Schouwen\n"
+"Daniel van Eeden\n"
+"Erwin Poeze\n"
+"Hannie Dumoleyn\n"
+"Justin van Steijn\n"
+"Nathan Follens\n"
+"Meer info over GNOME-NL\n"
+"Launchpad-bijdragen\n"
+"Balaam’s Miracle\n"
+"Daniel van Eeden\n"
+"Frank Groeneveld\n"
+"Hannie Dumoleyn\n"
+"Matthijs\n"
+"Michael Anckaert\n"
+"Pjotr12345\n"
+"Redmar\n"
+"Reinout van Schouwen\n"
+"Simon Loggen\n"
+"Tino Meinen\n"
+"Vincent Bakker\n"
+"Wouter Bolsterlee (uws)\n"
+"cumulus007\n"
+"i386DX"
+
+msgid "_Preferences"
+msgstr "Voor_keuren"
+
+msgid "_Keyboard Shortcuts"
+msgstr "Snel_toetsen"
+
+msgid "_Help"
+msgstr "_Hulp"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Location"
+msgstr ""
+
+msgid "View Options"
+msgstr ""
+
+msgid "View current processes and monitor system state"
+msgstr "Bekijk actieve processen bekijken en beheer de systeemstatus"
+
+msgid "_About System Monitor"
+msgstr "_Over Systeemmonitor"
+
+msgid "Print version information and exit"
+msgstr ""
+
+#. Translators: %d is the number of a processor, counted from one.
+msgid "CPU%d"
+msgstr "Processor%d"
+
+#. xgettext: rate, 10MiB/s or 10Mbit/s
+msgid "%s/s"
+msgstr "%s/s"
+
+#. Translators: %s is the size of the memory's cache.
+msgid "Cache %s"
+msgstr "Cache %s"
+
+msgid "not available"
+msgstr "niet beschikbaar"
+
+#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
+msgid "%1$s (%2$s%%) of %3$s"
+msgstr ""
+
+msgid "_Close"
+msgstr "_Sluiten"
+
+msgid "_Cancel"
+msgstr "_Annuleren"
+
+msgid "The system's state could not be read"
+msgstr ""
+
+msgid "Not every process is listed: more run than the list holds"
+msgstr ""
+
+msgid "CPU History"
+msgstr ""
+
+msgid "Memory and Swap History"
+msgstr ""
+
+msgid "Network History"
+msgstr ""
+
+msgid "Disk History"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Processes"
+msgstr "Processen"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "Zoeken"
+
+msgctxt "shortcuts dialog"
+msgid "Refresh"
+msgstr "Vernieuwen"
+
+msgctxt "shortcuts dialog"
+msgid "Send Stop (Pause) Signal"
+msgstr "Signaal voor stoppen (pauzeren) sturen"
+
+msgctxt "shortcuts dialog"
+msgid "Send Continue (Resume) Signal"
+msgstr "Signaal voor doorgaan (hervatten) sturen"
+
+msgctxt "shortcuts dialog"
+msgid "Send Terminate (End Process) Signal"
+msgstr "Signaal voor beëindigen (proces beëindigen) sturen"
+
+msgctxt "shortcuts dialog"
+msgid "Send Kill (Force Stop) Signal"
+msgstr "Signaal voor vernietigen (gedwongen stoppen) sturen"
+
+msgctxt "shortcuts dialog"
+msgid "Views"
+msgstr "Weergaven"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Resources"
+msgstr "Schakelen naar Systeembronnen"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Processes"
+msgstr "Schakelen naar Processen"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to File Systems"
+msgstr "Schakelen naar Bestandssystemen"
+
+msgctxt "shortcuts dialog"
+msgid "App"
+msgstr "Toepassing"
+
+msgctxt "shortcuts dialog"
+msgid "Open Menu"
+msgstr "Het menu openen"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Shortcuts"
+msgstr "Sneltoetsen"
+
+msgctxt "shortcuts dialog"
+msgid "Help"
+msgstr "Hulp"
+
+msgctxt "shortcuts dialog"
+msgid "Close Window"
+msgstr "Het venster sluiten"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "Sluiten"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"
+msgstr "Monitor;System;Systeem;Process;CPU;Memory;Geheugen;Network;History;Usage;Gebruik;Performance;Prestaties;Task;Taak;Manager;Beheer;Activity;Activiteit;"
+
+msgid "View and manage system resources"
+msgstr "Bekijk en beheer systeembronnen"
+
+msgid "System Monitor is a process viewer and system monitor with an attractive, easy-to-use interface."
+msgstr "Systeemmonitor is een procesviewer en systeembewaker met een aantrekkelijke, eenvoudig te gebruiken interface."
+
+msgid "System Monitor can help you find out what applications are using the processor or the memory of your computer, can manage the running applications, force stop processes not responding, and change the state of existing processes."
+msgstr ""
+
+msgid "The resource graphs feature shows you a quick overview of what is going on with your computer displaying recent network, memory and processor usage."
+msgstr "De grafische weergave van het gebruik van systeembronnen geeft u een snel overzicht van de status van uw computer door recent netwerk-, geheugen- en processorgebruik te weergeven."
+
+msgid "Saves the currently viewed tab"
+msgstr "Slaat het huidige bekeken tabblad op"
+
+msgid "Determines which processes to show."
+msgstr "Bepaalt welk proces getoond moet worden."
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

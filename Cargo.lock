@@ -1028,6 +1028,39 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-system-monitor"
+version = "0.1.0"
+dependencies = [
+ "atomos-desktop-kit",
+ "atomos-desktop-testkit",
+ "atomos-gettext",
+ "atomos-journal",
+ "atomos-syscall",
+ "atomos-system-monitor-model",
+ "atomos-testkit",
+ "atomos-version",
+ "gio",
+ "glib",
+ "gtk4",
+ "libadwaita",
+ "tempfile",
+]
+
+[[package]]
+name = "atomos-system-monitor-model"
+version = "0.1.0"
+dependencies = [
+ "atomos-gettext",
+ "atomos-journal",
+ "atomos-mounts",
+ "atomos-syscall",
+ "atomos-testkit",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-template"
 version = "0.1.0"
 dependencies = [
