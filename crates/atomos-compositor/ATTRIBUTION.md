@@ -3,8 +3,8 @@
 This crate, the atomos Desktop's compositor, is a port of **Mutter 51.1**
 (repository <https://gitlab.gnome.org/GNOME/mutter>, the tree of commit
 `41875922dabba1b03afd2edf3a5b5da8ad02ef9a`) and, in later parts, of
-**gnome-shell 51** to Rust, on atomos's own fork of Smithay's protocol
-frontend (`atomos-wayland`). GNOME is named here as the origin only.
+**gnome-shell 51** to Rust, on Smithay's protocol frontend, adopted as
+`atomos-wayland`, and calloop, adopted as `atomos-event-loop`. GNOME is named here as the origin only.
 `docs/desktop/ports/compositor.md` is the plan of the whole port.
 
 ## Licence

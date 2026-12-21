@@ -165,8 +165,8 @@ that makes a system call depends on it, PID 1 among them.
    arbitrary bytes.
 6. **Adopted, and watched.** The crate's `ATTRIBUTION.md` names rustix
    1.1.6 and its licence (taken under Apache-2.0) and, module by module, the
-   78 upstream files the code follows; each source file says so in its
-   header. `ci/adopted.tsv` records the version taken and the version
+   78 upstream files the code follows (80 since decision 0149 adopted
+   rustix's epoll); each source file says so in its header. `ci/adopted.tsv` records the version taken and the version
    followed, `ci/adopted/rustix.sha256` the followed files' digests, and the
    `deps` stage runs `ci/adopted.py`: it fails on a newer rustix release that
    changes a followed file -- until someone reads the change, takes over
@@ -181,7 +181,7 @@ that makes a system call depends on it, PID 1 among them.
 | **Keep `rustix` as a dependency** | Inline assembly and a vDSO parser under every crate, a surface 600 times what atomos calls, and the shapes above. The owner decided otherwise (A-2) |
 | **`rustix` with its libc backend, as a dependency** | Removes the assembly, keeps the surface and the shapes, and keeps PID 1's own module |
 | **`nix`** | As wide again, and the same kind of review; decision 0011 weighed it already |
-| **A fork of `rustix`, kept as published** (`ci/forks.py`, decision 0112) | A fork stays upstream's code with a recorded change; atomos's standards -- 100 % coverage, every call held to the kernel, SAFETY comments that name preconditions -- cannot be held over 72,000 lines kept as they were |
+| **A fork of `rustix`, kept as published** (`ci/forks.py`, decision 0112; no such kind since decision 0149) | A fork stays upstream's code with a recorded change; atomos's standards -- 100 % coverage, every call held to the kernel, SAFETY comments that name preconditions -- cannot be held over 72,000 lines kept as they were |
 | **Raw system calls of atomos's own** | Inline assembly per architecture is exactly what the owner ruled out; the C library is linked anyway (decision 0039) |
 
 ## Consequences
@@ -190,7 +190,9 @@ that makes a system call depends on it, PID 1 among them.
   wayland-backend, wayland-client, wayland-server, xattr and the calloop
   fork still pull rustix 1 into `Cargo.lock`, and the same without
   wayland-client into `fuzz/Cargo.lock` (drm and drm-ffi did too, until
-  decision 0157). That code is theirs, audited as every dependency is.
+  decision 0157; polling and calloop, until [decision
+  0149](0149-the-event-loop-adopted-from-calloop.md)). That code is theirs,
+  audited as every dependency is.
 - *Amended by decision 0157*: the crate gains `drm`, kernel mode
   setting -- 25 public functions and methods more, seven raw calls, seven
   `unsafe` blocks in them, and two more for the tests' dumb buffers behind

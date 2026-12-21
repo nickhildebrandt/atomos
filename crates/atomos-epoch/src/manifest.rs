@@ -6,9 +6,11 @@
 //! without running Cargo (§3).
 //!
 //! Nothing is decided by a crate's name. A crate is the workspace's when the
-//! workspace's manifest gives it a `path` in `[workspace.dependencies]`, and
-//! another's patched in when `[patch.*]` does; any other crate comes from a
-//! registry, pinned by the lock (decision 0159).
+//! workspace's manifest gives it a `path` in `[workspace.dependencies]`; any
+//! other crate comes from a registry, pinned by the lock (decision 0159).
+//! There is no third kind: another's code is a dependency as published or
+//! adopted under `crates/` (decision 0149), so a `[patch]` or `[replace]`
+//! table is refused.
 //!
 //! It reads the one shape every manifest of the workspace has (§5d rule 2)
 //! and refuses what it does not know rather than passing over it: a table
@@ -37,9 +39,6 @@ pub struct Manifest {
     /// The package each entry of `[workspace.dependencies]` renamed with
     /// `package` is, by the name it is linked under.
     pub packages: BTreeMap<String, String>,
-    /// Where each crate `[patch.*]` puts in place of a registry's is, by its
-    /// package's name.
-    pub patched: BTreeMap<String, PathBuf>,
 }
 
 impl Manifest {
@@ -54,9 +53,11 @@ impl Manifest {
 /// The tables a manifest is read in, by their headers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Table {
+    /// Before any header: where a dotted `patch.<registry>` key would put a
+    /// table of patches all the same.
+    Root,
     Linked,
     Workspace,
-    Patch,
     Other,
 }
 
@@ -66,13 +67,13 @@ enum Table {
 ///
 /// [`Error`] for a line the reading of TOML cannot place, for a table of
 /// dependencies of a form other than `[dependencies]`,
-/// `[dev-dependencies]`, `[build-dependencies]`, `[workspace.dependencies]`
-/// and `[patch.<registry>]`, for an entry of `[dependencies]` renamed with
-/// `package` or taken by its `path`, and for a `path` or `package` that is
-/// no string.
+/// `[dev-dependencies]`, `[build-dependencies]` and
+/// `[workspace.dependencies]`, for a `[patch]` or `[replace]` table, for an
+/// entry of `[dependencies]` renamed with `package` or taken by its `path`,
+/// and for a `path` or `package` that is no string.
 pub fn read(text: &str) -> Result<Manifest, Error> {
     let mut manifest = Manifest::default();
-    let mut table = Table::Other;
+    let mut table = Table::Root;
     for statement in statements(text)? {
         let refused = |line: usize, form| Error {
             line,
@@ -85,12 +86,14 @@ pub fn read(text: &str) -> Result<Manifest, Error> {
                 table = match (array, names.as_slice()) {
                     (false, ["dependencies"]) => Table::Linked,
                     (false, ["workspace", "dependencies"]) => Table::Workspace,
-                    (false, ["patch", _]) => Table::Patch,
                     (false, ["dev-dependencies" | "build-dependencies"]) => Table::Other,
-                    (_, names)
-                        if names.iter().any(|name| name.ends_with("dependencies"))
-                            || names.first() == Some(&"patch") =>
-                    {
+                    (_, ["patch" | "replace", ..]) => {
+                        return Err(refused(
+                            line,
+                            "a crate put in place of a registry's, which no rule allows",
+                        ));
+                    }
+                    (_, names) if names.iter().any(|name| name.ends_with("dependencies")) => {
                         return Err(refused(line, "a table of dependencies of another form"));
                     }
                     _ => Table::Other,
@@ -115,12 +118,11 @@ pub fn read(text: &str) -> Result<Manifest, Error> {
                         }
                         manifest.linked.push(name.clone());
                     }
-                    Table::Workspace | Table::Patch => {
+                    Table::Workspace => {
                         for (field, value) in fields {
-                            let into = match (table, field) {
-                                (Table::Workspace, "package") => None,
-                                (Table::Workspace, "path") => Some(&mut manifest.places),
-                                (Table::Patch, "path") => Some(&mut manifest.patched),
+                            let into = match field {
+                                "package" => None,
+                                "path" => Some(&mut manifest.places),
                                 _ => continue,
                             };
                             let Some(said) = string(value) else {
@@ -136,7 +138,13 @@ pub fn read(text: &str) -> Result<Manifest, Error> {
                             }
                         }
                     }
-                    Table::Other => {}
+                    Table::Root if matches!(name.as_str(), "patch" | "replace") => {
+                        return Err(refused(
+                            line,
+                            "a crate put in place of a registry's, which no rule allows",
+                        ));
+                    }
+                    Table::Root | Table::Other => {}
                 }
             }
         }
@@ -215,9 +223,7 @@ mod tests {
              atomos-c = { version = \"0.1.0\" }\n\
              adw = { package = \"libadwaita\", version = \"0.9\" }\n\
              d.path = \"crates/d\"\n\
-             thiserror = \"2\"\n\n\
-             [patch.crates-io]\ncalloop = { path = \"forks/calloop\" }\n\
-             other = { git = \"elsewhere\" }\n",
+             thiserror = \"2\"\n",
         );
         assert_eq!(
             manifest.places,
@@ -233,10 +239,6 @@ mod tests {
         );
         assert_eq!(manifest.package("adw"), "libadwaita");
         assert_eq!(manifest.package("b"), "b");
-        assert_eq!(
-            manifest.patched,
-            BTreeMap::from([("calloop".to_owned(), PathBuf::from("forks/calloop"))])
-        );
         assert_eq!(manifest.linked, Vec::<String>::new());
     }
 
@@ -258,7 +260,36 @@ mod tests {
                 1,
                 "a table of dependencies of another form",
             ),
-            ("[patch]\n", 1, "a table of dependencies of another form"),
+            (
+                "[package]\n\n[patch.crates-io]\na = { path = \"forks/a\" }\n",
+                3,
+                "a crate put in place of a registry's, which no rule allows",
+            ),
+            (
+                "[patch]\n",
+                1,
+                "a crate put in place of a registry's, which no rule allows",
+            ),
+            (
+                "[[patch.crates-io]]\n",
+                1,
+                "a crate put in place of a registry's, which no rule allows",
+            ),
+            (
+                "[replace]\n\"a:1.0.0\" = { path = \"a\" }\n",
+                1,
+                "a crate put in place of a registry's, which no rule allows",
+            ),
+            (
+                "name = \"top\"\npatch.crates-io.a.path = \"forks/a\"\n",
+                2,
+                "a crate put in place of a registry's, which no rule allows",
+            ),
+            (
+                "replace = { \"a:1.0.0\" = { path = \"a\" } }\n",
+                1,
+                "a crate put in place of a registry's, which no rule allows",
+            ),
             (
                 "[dependencies]\nours = { package = \"a\", workspace = true }\n",
                 2,
@@ -281,11 +312,6 @@ mod tests {
             ),
             (
                 "[workspace.dependencies]\na.package = [\"b\"]\n",
-                2,
-                "a path or a package that is no string",
-            ),
-            (
-                "[patch.crates-io]\na = { path = true }\n",
                 2,
                 "a path or a package that is no string",
             ),

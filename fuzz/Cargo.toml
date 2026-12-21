@@ -691,7 +691,3 @@ path = "targets/read_cargo_manifest.rs"
 name = "read_cargo_lock"
 path = "targets/read_cargo_lock.rs"
 
-# The workspace's calloop, forked by one line of its manifest (decision 0112):
-# fuzz/ resolves its own graph, so it names the fork again.
-[patch.crates-io]
-calloop = { path = "../forks/calloop" }

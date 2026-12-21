@@ -8,8 +8,8 @@
 //! - the text, read as UTF-8 with what is not replaced, is read or refused
 //!   without a panic, and the same each time;
 //! - what is read, written again in the one shape the reading is sure of,
-//!   reads as the same manifest: no crate linked, no place, no package and
-//!   no patch is lost or made up between the two;
+//!   reads as the same manifest: no crate linked, no place and no package
+//!   is lost or made up between the two;
 //! - a name a crate links under resolves to a package that is non-empty
 //!   wherever the name is.
 
@@ -47,14 +47,6 @@ fn written(read: &Manifest) -> String {
     }
     for (name, package) in &read.packages {
         text.push_str(&format!("{}.package = {}\n", quoted(name), quoted(package)));
-    }
-    text.push_str("\n[patch.registry]\n");
-    for (name, place) in &read.patched {
-        text.push_str(&format!(
-            "{} = {{ path = {} }}\n",
-            quoted(name),
-            quoted(&place.to_string_lossy())
-        ));
     }
     text
 }

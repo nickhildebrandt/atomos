@@ -13,7 +13,6 @@ Files paragraph of its own: the crate where `cargo vendor --versioned-dirs`
 lays it out, its copyright holders as its licence files name them (the
 manifest's authors where they name none), its SPDX licence written in DEP-5's
 syntax, and the text of each licence file the crate ships, as it ships it.
-A fork under forks/ (decision 0112) is named where the source tree holds it.
 The one text Debian keeps itself, the Apache License 2.0, is referred to in
 /usr/share/common-licenses rather than repeated: Debian's policy, 12.5.
 
@@ -443,6 +442,10 @@ def licence_files(directory):
 def crate_paragraph(package):
     """One crate's Files paragraph."""
     name, version = package["name"], package["version"]
+    if not package["source"]:
+        # Another's code is a member of the workspace, adopted, or a crate
+        # as published (decision 0149): nothing else comes from a path.
+        raise Unwritable(f"{name} {version} comes from a path outside the workspace, which no rule allows")
     expression = package.get("license")
     directory = os.path.dirname(package["manifest_path"])
     texts = licence_files(directory)
@@ -456,13 +459,6 @@ def crate_paragraph(package):
     if not expression:
         raise Unwritable(f"{name} {version} names no SPDX licence")
     notices = holders([text for _, text in texts], package)
-    if not package["source"]:
-        # A fork stays where the source tree holds it; cargo vendor lays out
-        # only what comes from a registry.
-        if "/forks/" not in directory:
-            raise Unwritable(f"{name} {version} comes from a path outside forks/, which no rule allows")
-        place = "forks/" + directory.rsplit("/forks/", 1)[1]
-        return paragraph(f"{place}/*", expression, texts, notices)
     return paragraph(f"vendor/{name}-{version}/*", expression, texts, notices)
 
 
@@ -621,8 +617,8 @@ def document(metadata, roots, sysroot, target):
         if package["source"]:
             crates[(package["name"], package["version"])] = package
         elif package["id"] not in metadata["workspace_members"]:
-            # A fork under forks/ (decision 0112): another's crate compiled
-            # in as the published one would be, so named as it is.
+            # A path crate outside the workspace, which no rule allows: its
+            # paragraph refuses it (decision 0149).
             crates[(package["name"], package["version"])] = package
     out = [
         f"Format: {FORMAT}",
@@ -634,8 +630,6 @@ def document(metadata, roots, sysroot, target):
         " licence files it ships, as it ships them. Rust's standard library, compiled",
         " in as well, is named where the toolchain's rust-src component lays it",
         " (rust/library).",
-        " A fork, which the lock patches to forks/, is named where the source tree",
-        " holds it.",
         " The atomos Manual's HTML, /usr/share/atomos/manual, is atomos's own text;",
         " what mdBook builds into its pages besides is named where `cargo vendor`",
         " lays out the crate it comes from.",
@@ -740,6 +734,15 @@ def asked_itself():
         said = unsaid(head, words)
         if said != expected:
             return f"the head {head!r} asked {words!r} gave {said!r}, not {expected!r}"
+    # A crate built from a path that is no member is refused before any of
+    # its files is read (decision 0149): the directory named does not exist.
+    try:
+        crate_paragraph({"name": "copy", "version": "1.0.0", "source": None,
+                         "manifest_path": "/nonexistent/forks/copy/Cargo.toml", "license": "MIT"})
+        return "a crate built from a path outside the workspace was given a paragraph"
+    except Unwritable as error:
+        if "comes from a path outside the workspace" not in str(error):
+            return f"a crate built from a path outside the workspace gave {error}"
     for _, _, _, expression, _, _ in MANUAL:
         if expression not in MANUAL_TERMS:
             return f"MANUAL names {expression}, whose terms MANUAL_TERMS does not hold"

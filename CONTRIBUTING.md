@@ -492,13 +492,13 @@ named exception of this section (Q-500).
 
 ## §5 Workspace and dependency direction
 
-All seventy-two crates are created on day one, even while empty. Cutting a grown
+All seventy-three crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
 The list grew from twelve to thirteen, then fourteen, then sixteen, then
 seventeen, then nineteen, then twenty, then twenty-one, then twenty-two, then
-twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, then sixty-seven, then seventy, then seventy-one, then seventy-two, and back to seventy-one, then seventy-two, each time deliberately and with the reason written down
+twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, then sixty-seven, then seventy, then seventy-one, then seventy-two, and back to seventy-one, then seventy-two, then seventy-three, each time deliberately and with the reason written down
 (`Q-015`, `Q-019`, `Q-054`,
 the owner's order of 2026-10-10 that put showing and asking each in a crate of
 its own, §6b, that of 2026-10-11 that made the template engine atomos's own,
@@ -578,7 +578,10 @@ implementations of atomos's own; and [decision
 0150](docs/decisions/0150-atomos-dbus.md), which made D-Bus as atomos speaks
 it -- the codec the bus broker and every client share, fuzzed once, and the
 synchronous client of every program that links no GLib -- a leaf of its own
-over the kernel's sockets; and Q-366, which folded telemetry into one agent per
+over the kernel's sockets; and
+[decision 0149](docs/decisions/0149-the-event-loop-adopted-from-calloop.md),
+which adopted calloop as the compositor's event loop on `atomos-syscall`'s
+epoll, timerfd and signalfd, and with it ended the forks; and Q-366, which folded telemetry into one agent per
 device, `atomos-node`, a program of its own on the target that reads the
 journal and asks over HTTPS --
 [decision 0122](docs/decisions/0122-the-journal-shipped-by-atomos-node.md); and [decision
@@ -684,7 +687,8 @@ can test.
 | `atomos-dbus` | The D-Bus protocol as atomos speaks it: types and signatures, marshalling and validation in both byte orders, messages, names, match rules, SASL EXTERNAL and bus addresses, and a synchronous client for the programs that link no GLib (decision 0150) |
 | `atomos-confinement` | The confinement of the atomos Desktop's helpers: a helper started with an explicit map of descriptors, the layers it confines itself by before its work -- limits, no new privileges, a Landlock domain without paths and a seccomp allow-list -- and the trace its allow-list is made from |
 | `atomos-graphics` | The one place atomos talks to Mesa: EGL displays and contexts, GLES textures, frames and their pixels read back, and GBM surfaces for scanout, behind a safe interface |
-| `atomos-wayland` | The Wayland protocol as the atomos compositor serves it: atomos's own trimmed fork of Smithay's protocol frontend |
+| `atomos-event-loop` | The atomos compositor's event loop: descriptors, timers and signals waited for on epoll, each source's events handed to its callback (adopted from calloop) |
+| `atomos-wayland` | The Wayland protocol as the atomos compositor serves it: Smithay's protocol frontend, adopted and trimmed |
 | `atomos-compositor` | The atomos Desktop's compositor: one program for the desktop, the login screen and the kiosk, drawing on the GPU |
 | `atomos-cyclonedx` | A bill of materials held to CycloneDX's own JSON Schema: the schema as CycloneDX published it, pinned by its hashes, and the part of JSON Schema draft 7 it uses, every other keyword refused |
 | `atomos-textdomain` | The C library's message domains: a domain bound to the directory its catalogues are under and its messages to UTF-8, by bindtextdomain(3) and bind_textdomain_codeset(3) behind a safe interface |
@@ -955,6 +959,10 @@ inherited from the workspace, each by the crate it is:
   read their graphs by it alike, so that one graph gives one answer
   wherever it is read ([decision
   0159](docs/decisions/0159-the-dependency-model-s-engine.md)).
+- `atomos-event-loop` depends on `atomos-syscall` alone, and `atomos-wayland`
+  and `atomos-compositor` on it: the loop waits on the kernel through
+  `atomos-syscall`'s epoll, timerfd and signalfd, and knows nothing of
+  Wayland ([decision 0149](docs/decisions/0149-the-event-loop-adopted-from-calloop.md)).
 - `atomos-epoch` depends on nothing of this project, and is only ever a
   build dependency: what `atomos-engine`'s and `atomos-modules`' build scripts
   share to work out their cache epochs (§5d rule 8).
@@ -1360,20 +1368,18 @@ rule.
    timeouts it waits by (rule 35) -- and only ever a development dependency
    too (decision 0104). So is `atomos-cyclonedx`, the check of a bill of
    materials against CycloneDX's own schema (decision 0119).
-4. **Another's crate changed is a fork under `forks/`** (decision 0112):
-   the `.crate` file crates.io serves, unpacked whole, with one recorded
-   change and nothing else. `ci/forks.tsv` names it with the `.crate`'s
-   checksum, `ci/forks/<crate>.sha256` lists the published files and
-   `ci/forks/<crate>.diff` is the change. Both `Cargo.toml` and
-   `fuzz/Cargo.toml` put it in place with `[patch.crates-io]`. It is no
-   member and no atomos code: the rules of atomos code do not read it. A
-   crate rewritten as atomos code, as `atomos-wayland` is of Smithay, is a
-   member under `crates/` instead, held to every rule. One whose code
-   follows another's crate file by file -- adopted, as `atomos-syscall`
-   adopts rustix (decision 0125) -- is watched besides: `ci/adopted.tsv`
-   names the version taken and the version followed, with that `.crate`'s
-   checksum, `ci/adopted/<crate>.sha256` the upstream files the code
-   follows, and the crate's `ATTRIBUTION.md` the same files.
+4. **Another's code is a dependency as published, or adopted** (decision
+   0149): there is no third way -- no fork, no `[patch]` table, no copy
+   kept as upstream wrote it. Code taken in is adopted: a member under
+   `crates/`, atomos's own from then on, restructured and trimmed to what
+   atomos uses, held to every rule, and owing upstream no compatibility, as
+   `atomos-syscall` adopts rustix (decision 0125), `atomos-wayland`
+   Smithay's protocol frontend (decision 0112) and `atomos-event-loop`
+   calloop (decision 0149). Adopted code whose files follow another's
+   crate's is watched: `ci/adopted.tsv` names the version taken and the
+   version followed, with that `.crate`'s checksum,
+   `ci/adopted/<crate>.sha256` the upstream files the code follows, and the
+   crate's `ATTRIBUTION.md` the same files.
 
 **Enforcement:** the `deps` stage fails a version written in a member and a
 `description` that differs from §5's table; the `contract` stage's direction
@@ -1381,11 +1387,16 @@ table names `atomos-testkit` for no crate but `atomos-desktop-testkit`, and
 `atomos-desktop-testkit` for none, so that it fails either harness anywhere
 else but under `[dev-dependencies]`; the `deps` stage's manifest check
 fails a table of dependencies out of the order of their names.
-For rule 4, the `deps` stage's `check_forks` fails a fork that is anything
-but its published files and its recorded change, anything under `forks/`
-that `ci/forks.tsv` does not record, and a manifest that does not patch the
-crate. It audits the published crate by its name and version, as a path
-source hides it from `cargo audit` and `cargo deny`. Its `check_adopted`
+For rule 4, the `deps` stage's `check_published_or_adopted`
+(`ci/published-or-adopted.py`) parses both manifests and every
+configuration Cargo reads beneath the root, and fails a `[patch]` or
+`[replace]` table there in any spelling TOML allows, a `paths` override
+and a `[source]` replacement, and a package of either lock built from a
+path that is not a member of the workspace under `crates/` -- or the fuzz
+targets' own package: Cargo makes any path dependency inside the
+workspace's directory a member, and `cargo deny` refuses an unknown
+registry or git source, but not a path. `check_tracing_without_log` fails
+tracing's `log` feature in either lock, the one change a fork once made. Its `check_adopted`
 (`ci/adopted.py`) fails adopted code whose list disagrees with itself or
 its `ATTRIBUTION.md`, a version followed that crates.io does not list as
 recorded, and a newer release that changes a file the code follows -- until

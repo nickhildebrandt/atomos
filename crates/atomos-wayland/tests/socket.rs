@@ -18,13 +18,15 @@ use std::process::{Command, Stdio};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use atomos_event_loop::{
+    EventLoop, EventSource, Poll, PostAction, RegistrationToken, TimeoutAction, Timer, Token,
+    TokenFactory,
+};
 use atomos_journal::Priority;
 use atomos_journal::accepting::FIRST_PAUSE;
 use atomos_syscall::process::{Resource, Rlimit, getrlimit, setrlimit};
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::socket::{Accepted, ListeningSocketSource};
-use calloop::timer::{TimeoutAction, Timer};
-use calloop::{EventLoop, EventSource, Poll, PostAction, Readiness, Token, TokenFactory};
 use wayland_server::BindError;
 
 /// Set in the process a test starts for itself.
@@ -89,11 +91,7 @@ type Seen = Vec<Accepted>;
 
 /// `event_loop` dispatched until `enough` holds of what it handed over; its
 /// every dispatch must go on.
-fn dispatched(
-    event_loop: &mut EventLoop<'static, Seen>,
-    seen: &mut Seen,
-    enough: impl Fn(&Seen) -> bool,
-) {
+fn dispatched(event_loop: &mut EventLoop<Seen>, seen: &mut Seen, enough: impl Fn(&Seen) -> bool) {
     let deadline = Instant::now() + Timeout::Answer.duration();
     while !enough(seen) {
         assert!(
@@ -119,13 +117,11 @@ fn clients(seen: &Seen) -> usize {
 }
 
 /// An event loop with `socket` in it, handing over to a list.
-fn looping(
-    socket: ListeningSocketSource,
-) -> (EventLoop<'static, Seen>, calloop::RegistrationToken) {
-    let event_loop = EventLoop::<Seen>::try_new().expect("an event loop");
+fn looping(socket: ListeningSocketSource) -> (EventLoop<Seen>, RegistrationToken) {
+    let event_loop = EventLoop::<Seen>::new().expect("an event loop");
     let token = event_loop
         .handle()
-        .insert_source(socket, |accepted, (), seen: &mut Seen| seen.push(accepted))
+        .insert_source(socket, |accepted, seen: &mut Seen| seen.push(accepted))
         .expect("the socket in the loop");
     (event_loop, token)
 }
@@ -231,7 +227,7 @@ fn a_client_is_handed_over_as_it_connects() {
     assert_eq!(seen.len(), 2, "{seen:?}");
     // Taken out of the loop, the socket hands nothing more over; still bound,
     // it takes the connection, to be accepted when it is put back.
-    event_loop.handle().disable(&token).expect("taken out");
+    event_loop.handle().disable(token).expect("taken out");
     let _third = UnixStream::connect("atomos-0").expect("a client connected");
     event_loop
         .dispatch(Some(Duration::ZERO), &mut seen)
@@ -310,9 +306,9 @@ fn a_socket_taken_out_of_the_loop_while_it_waits_waits_on_when_put_back() {
     let mut exhausted = Exhausted::new();
     let _waiting = exhausted.connect("atomos-0");
     dispatched(&mut event_loop, &mut seen, |seen| refusals(seen) == 1);
-    event_loop.handle().disable(&token).expect("taken out");
+    event_loop.handle().disable(token).expect("taken out");
     drop(exhausted);
-    event_loop.handle().enable(&token).expect("put back");
+    event_loop.handle().enable(token).expect("put back");
     dispatched(&mut event_loop, &mut seen, |seen| clients(seen) == 1);
     assert!(
         matches!(&seen[1], Accepted::Resumed((Priority::Info, line))
@@ -325,7 +321,7 @@ fn a_socket_taken_out_of_the_loop_while_it_waits_waits_on_when_put_back() {
 /// another: each event goes to both, and each tells its own from the
 /// other's by the token. The other is a timer that fires every quarter of
 /// the socket's shortest pause, so that it fires while the socket waits;
-/// it is registered first, as calloop counts the tokens of a source from
+/// it is registered first, as the loop counts the tokens of a source from
 /// nought at each registration, so that its token stays its own however
 /// many the socket takes.
 struct Beside {
@@ -337,27 +333,18 @@ struct Beside {
 
 impl EventSource for Beside {
     type Event = Accepted;
-    type Metadata = ();
     type Ret = ();
-    type Error = io::Error;
 
-    fn process_events<F>(
-        &mut self,
-        readiness: Readiness,
-        token: Token,
-        mut callback: F,
-    ) -> io::Result<PostAction>
+    fn process_events<F>(&mut self, token: Token, mut callback: F) -> io::Result<PostAction>
     where
-        F: FnMut(Accepted, &mut ()),
+        F: FnMut(Accepted),
     {
         let mut fired = false;
-        self.other.process_events(readiness, token, |_, ()| {
+        self.other.process_events(token, |_| {
             fired = true;
             TimeoutAction::ToDuration(FIRST_PAUSE / 4)
         })?;
-        let answered = self
-            .socket
-            .process_events(readiness, token, &mut callback)?;
+        let answered = self.socket.process_events(token, &mut callback)?;
         if fired {
             self.answered.borrow_mut().push(answered);
             return Ok(PostAction::Continue);
@@ -369,7 +356,7 @@ impl EventSource for Beside {
         &mut self,
         poll: &mut Poll,
         token_factory: &mut TokenFactory,
-    ) -> calloop::Result<()> {
+    ) -> Result<(), atomos_event_loop::Error> {
         self.other.register(poll, token_factory)?;
         self.socket.register(poll, token_factory)
     }
@@ -378,12 +365,12 @@ impl EventSource for Beside {
         &mut self,
         poll: &mut Poll,
         token_factory: &mut TokenFactory,
-    ) -> calloop::Result<()> {
+    ) -> Result<(), atomos_event_loop::Error> {
         self.other.reregister(poll, token_factory)?;
         self.socket.reregister(poll, token_factory)
     }
 
-    fn unregister(&mut self, poll: &mut Poll) -> calloop::Result<()> {
+    fn unregister(&mut self, poll: &mut Poll) -> Result<(), atomos_event_loop::Error> {
         self.socket.unregister(poll)?;
         self.other.unregister(poll)
     }
@@ -391,18 +378,18 @@ impl EventSource for Beside {
 
 /// An event loop with the socket beside a timer, and what the socket
 /// answered the timer's events.
-fn beside() -> (EventLoop<'static, Seen>, Rc<RefCell<Vec<PostAction>>>) {
+fn beside() -> (EventLoop<Seen>, Rc<RefCell<Vec<PostAction>>>) {
     let answered = Rc::new(RefCell::new(Vec::new()));
-    let event_loop = EventLoop::<Seen>::try_new().expect("an event loop");
+    let event_loop = EventLoop::<Seen>::new().expect("an event loop");
     event_loop
         .handle()
         .insert_source(
             Beside {
                 socket: ListeningSocketSource::bind("atomos-0").expect("bound"),
-                other: Timer::immediate(),
+                other: Timer::from_duration(Duration::ZERO),
                 answered: answered.clone(),
             },
-            |accepted, (), seen: &mut Seen| seen.push(accepted),
+            |accepted, seen: &mut Seen| seen.push(accepted),
         )
         .expect("the sources in the loop");
     (event_loop, answered)

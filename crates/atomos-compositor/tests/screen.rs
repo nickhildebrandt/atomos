@@ -20,11 +20,10 @@ use atomos_compositor::headless::Headless;
 use atomos_compositor::logind::Logind;
 use atomos_compositor::session::{Error, Screen, Seat, Session};
 use atomos_compositor::time::now_us;
+use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction};
 use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::socket::Accepted;
-use calloop::generic::Generic;
-use calloop::{EventLoop, Interest, LoopHandle, PostAction};
 use wayland_client::protocol::wl_callback;
 
 use common::devices::{FakeDevices, Played, Queued};
@@ -84,15 +83,11 @@ impl Screen for Refusing {
         self.0.render(desktop, interval_us)
     }
 
-    fn register<T: Screen + 'static>(
-        &self,
-        handle: &LoopHandle<'static, Session<T>>,
-    ) -> Result<(), Error> {
+    fn register<T: Screen + 'static>(&self, handle: &LoopHandle<Session<T>>) -> Result<(), Error> {
         let file = OwnedFd::from(File::open("/proc/self/stat")?);
-        handle.insert_source(
-            Generic::new(file, Interest::READ, calloop::Mode::Level),
-            |_, _, _: &mut Session<T>| Ok(PostAction::Continue),
-        )?;
+        handle.insert_source(Generic::new(file), |(), _: &mut Session<T>| {
+            Ok(PostAction::Continue)
+        })?;
         Ok(())
     }
 }
@@ -206,7 +201,7 @@ fn a_frame_is_presented_when_its_page_flip_is_read() {
 fn a_screen_whose_source_the_loop_refuses_is_a_loop_error() {
     let mut session =
         Session::new(Refusing(headless()), "REFUSING-1", us(), None).expect("a session");
-    let event_loop = EventLoop::<Session<Refusing>>::try_new().expect("a loop");
+    let event_loop = EventLoop::<Session<Refusing>>::new().expect("a loop");
     let refused = session
         .screen()
         .register(&event_loop.handle())

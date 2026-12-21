@@ -156,3 +156,12 @@ docs/planning/roadmap.md	native PostgreSQL module	whose `postgres:` is refused a
 docs/planning/roadmap.md	native PostgreSQL module	the native postgres module is removed rather than reworked	the roadmap's record, in a row that keeps its history, of what was removed
 docs/planning/roadmap.md	native PostgreSQL module	`postgres:postgres 755`	the roadmap's record, in a row that keeps its history, of what was removed
 docs/planning/roadmap.md	native PostgreSQL module	`logged_after`, a word of the native PostgreSQL module's	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	forks	every fork is kept as published (`forks/<crate>/`, the `.crate` and one diff under `[patch.crates-io]`, no member -- calloop)	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	forks	`ci/forks.tsv` gains `security-critical` and `exit` columns	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	forks	`forks/`, `ci/forks.tsv`, `ci/forks/`, `ci/forks.py`, `check_forks` and the patch tables removed	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	forks	recorded in `ci/forks.tsv`, ported from 0.17.0	the roadmap's record, in a row that keeps its history, of what was removed
+ci/published-or-adopted.py	forks	("patch.crates-io.a.path = \"x\"\n", MANIFEST_KEYS, ["patch"]),	the refusal: a case the check of rule 4 must refuse (decision 0149)
+ci/run-all.sh	forks	sources_breakers_workspace "$1" '' '' '' '[patch.crates-io]	the refusal: the breaker that proves the check of rule 4 fails a patch Cargo's configuration holds (decision 0149)
+crates/atomos-epoch/src/manifest.rs	forks	"[package]\n\n[patch.crates-io]\na = { path = \"forks/a\" }\n",	the refusal: a manifest the reader refuses (decision 0149)
+crates/atomos-epoch/src/manifest.rs	forks	"[[patch.crates-io]]\n",	the refusal: a manifest the reader refuses (decision 0149)
+ci/published-or-adopted.py	forks	("[patch.crates-io]\na = { path = \"x\" }\n", MANIFEST_KEYS, ["patch"]),	the refusal: a case the check of rule 4 must refuse (decision 0149)

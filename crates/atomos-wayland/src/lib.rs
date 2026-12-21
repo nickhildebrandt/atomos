@@ -5,8 +5,8 @@
 // crate's ATTRIBUTION.md; cut and restructured for atomos as decision 0112
 // records.
 
-//! The Wayland protocol as the atomos compositor serves it: atomos's own
-//! trimmed fork of Smithay's protocol frontend (decision 0112).
+//! The Wayland protocol as the atomos compositor serves it: Smithay's
+//! protocol frontend, adopted and trimmed (decisions 0112 and 0149).
 //!
 //! A client speaks to the compositor through objects -- surfaces, buffers,
 //! windows -- and each module here holds one protocol's objects and their
@@ -23,7 +23,7 @@
 //! `atomos-graphics`; this crate holds no `unsafe` code and maps no client
 //! memory ([`shm`]).
 //!
-//! What the fork changed, against Smithay at the commit it was taken from,
+//! What the adoption changed, against Smithay at the commit it was taken from,
 //! is in each module's `//!` and in the porting record
 //! (`docs/desktop/ports/compositor.md`): every bound of [`quota`], no
 //! `SIGBUS` handler, no fatal `accept(2)`, no lock unwrapped, no type-erased

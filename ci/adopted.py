@@ -2,8 +2,9 @@
 """Adopted code, watched upstream (decision 0125).
 
 Adopted code is another project's code taken into a crate of atomos's own and
-held to the whole standard there: no fork kept as it was published (that is
-ci/forks.py), and no compatibility with where it came from. What is kept of
+held to the whole standard there -- never a copy kept as it was published,
+which CONTRIBUTING §5d rule 4 leaves no room for (decision 0149) -- and
+compatible with nothing upstream. What is kept of
 the source is a list: ci/adopted.tsv names each adopted crate, the upstream
 crate and the version it was taken from, and the version its code follows
 now, with that .crate file's checksum; ci/adopted/<upstream>.sha256 is the

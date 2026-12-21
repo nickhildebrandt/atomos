@@ -354,9 +354,3 @@ opt-level = "s"
 # atomos-init carried its 828 symbols into every initramfs and the package
 # (lintian: unstripped-binary-or-object).
 strip = "symbols"
-
-# calloop 0.14.5 as published, but for one line of its manifest: its tracing
-# without the `log` feature, which no feature of calloop's turns off and which
-# would give every crate's tracing a log fallback (decision 0112).
-[patch.crates-io]
-calloop = { path = "forks/calloop" }

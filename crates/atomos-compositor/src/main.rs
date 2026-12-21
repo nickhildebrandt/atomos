@@ -31,9 +31,9 @@ use atomos_compositor::kms::{self, Kms};
 use atomos_compositor::logind::{self, Logind};
 use atomos_compositor::session::{self, Screen, Seat, Session};
 use atomos_compositor::time::now_us;
+use atomos_event_loop::Signals;
 use atomos_journal::Priority;
 use atomos_wayland::socket::ListeningSocketSource;
-use calloop::signals::Signals;
 
 /// What the command line asked for.
 #[derive(Debug, PartialEq, Eq)]

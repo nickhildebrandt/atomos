@@ -86,6 +86,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-update | yes | yes | yes | yes |
 | atomos-vault | yes | yes | yes | yes |
 | atomos-version | yes | no -- three constants and a line, held by its unit tests and by every program's own test of what it says to `--version` | no -- reads nothing; the revision stated is read by `atomos-revision`, which has them | no -- reads nothing |
+| atomos-event-loop | yes | yes | yes | no -- it reads no format: a signalfd record is read into the C library's structure inside `atomos-syscall`'s `raw` module, and every other event is a token epoll hands back as the loop gave it |
 | atomos-wake | yes | yes | yes | yes |
 | atomos-wayland | yes | yes | yes | yes |
 | atomos-world | yes | no -- one format, held by its unit tests and by both its readers' tests of what the build writes | yes | yes |

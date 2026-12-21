@@ -4,8 +4,9 @@
 //! screen and the kiosk, drawing on the GPU.
 //!
 //! It is the port of Mutter and gnome-shell (51) to Rust that the owner
-//! decided, on atomos's own fork of Smithay's protocol frontend
-//! (`atomos-wayland`, decision 0112) and atomos's one graphics crate
+//! decided, on Smithay's protocol frontend, adopted as `atomos-wayland`
+//! (decision 0112), calloop's event loop, adopted as `atomos-event-loop`
+//! (decision 0149), and atomos's one graphics crate
 //! (`atomos-graphics`, decision 0113). This first part holds what shows a
 //! window: Clutter's frame clock ([`frame_clock`]), the desktop's Wayland
 //! state ([`desktop`]), its painting ([`paint`]), a headless screen

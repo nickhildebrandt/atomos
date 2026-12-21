@@ -6,7 +6,18 @@ gnome-shell ported on top, no X11 session) · **Amended:** by [decision
 0157](0157-kernel-mode-setting-through-atomos-syscall.md), the `drm` crate
 replaced by atomos-syscall's KMS calls ·
 **Paragraphs:** §3, §4, §5, §11 · [the porting
-record](../desktop/ports/compositor.md)
+record](../desktop/ports/compositor.md) ·
+**amended 2026-12-20** by [decision 0149](0149-the-event-loop-adopted-from-calloop.md)
+
+> **Amendment of 2026-12-20** (decision 0149, Q-596). Superseded in its
+> words and its point 5 by the owner's rule on adopted code (voice,
+> 2026-12-20): code taken in is *adopted*, atomos's own, never a fork.
+> `atomos-wayland` is Smithay's protocol frontend adopted, as point 1
+> made it in substance; "fork" below means that. Point 5 is ended:
+> `forks/`, `[patch.crates-io]`, `ci/forks.tsv`, `ci/forks/`,
+> `ci/forks.py` and `check_forks` are gone, and calloop is adopted as
+> `atomos-event-loop` on `atomos-syscall` (point 4's `calloop` entry
+> with it). The rest stands.
 
 ## Context
 

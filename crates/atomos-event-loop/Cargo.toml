@@ -1,0 +1,45 @@
+[package]
+name = "atomos-event-loop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The atomos compositor's event loop: descriptors, timers and signals waited for on epoll, each source's events handed to its callback (adopted from calloop)"
+
+# A signal sent to the process reaches a thread that does not block it, and
+# libtest runs every test on a thread of its own: these run on the one
+# thread of their own program.
+[[test]]
+name = "signals"
+harness = false
+
+# A stop and a continue of the whole process, which every thread of it
+# would suffer: a program of its own too.
+[[test]]
+name = "interrupted"
+harness = false
+
+[dependencies]
+# epoll(7), signalfd(2) and the thread's signal mask, safe to call
+# (decision 0125): the crate itself says no `unsafe`.
+atomos-syscall = { workspace = true }
+# Its error type (CONTRIBUTING.md 5d, rule 22).
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# How long a test waits for the loop: one of the named categories (§5d rule
+# 35).
+atomos-testkit = { workspace = true }
+# The tests the `harness = false` targets list and run, with libtest's
+# arguments and output, on the one thread they need (decision 0104).
+libtest-mimic = { workspace = true }
+# The tokens' numbers, held to round-trip whatever their fields (§7).
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052): a regular file, which epoll refuses to watch.
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
