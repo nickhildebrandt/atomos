@@ -104,8 +104,10 @@ pub const PROGRAM: &str = "/usr/lib/atomos/lease-names";
 /// Its service, which runs it as a user of its own.
 pub const NAMING: &str = atomos_config::expectations::NAMING;
 
-/// How often, in seconds, it tells Unbound the names again although Kea
-/// wrote nothing: the longest a reload of Unbound's leaves a lease unnamed.
+/// How long, in seconds, after a reload of Unbound's it tells Unbound the
+/// names once more: Unbound reads its configuration again, which drops
+/// whatever it was told, after its reload returned -- the longest that
+/// leaves a lease unnamed.
 pub const RETOLD: u32 = 10;
 
 /// Where every network's Kea keeps its leases, a file each
@@ -346,16 +348,20 @@ fn serving(network: &str, failover: Option<&Failover>) -> systemd::Service {
 /// Unbound's configuration, and refuses to run where it cannot; nothing
 /// written but what it told the resolver. Bound to
 /// the resolver, which forgets every name it was told when it stops: started
-/// with it, and stopped with it, to tell it every name again. What a reload
-/// makes it forget it is told again within [`RETOLD`] seconds.
+/// with it, and stopped with it, to tell it every name again. Reloaded with
+/// it, which makes it forget them too: told every name at once, and again
+/// within [`RETOLD`] seconds.
 fn naming() -> systemd::Service {
     systemd::Service {
         start: vec![PROGRAM.to_owned()],
+        reload: vec![PROGRAM.to_owned(), "again".to_owned()],
+        reloaded_with: vec![unbound::UNIT.to_owned()],
         network: systemd::Network::Unix,
         netlink: true,
         groups: vec![GROUP.to_owned(), "unbound".to_owned()],
         directories: systemd::Directories {
             state: vec![NAMING.to_owned()],
+            runtime: vec![NAMING.to_owned()],
             ..systemd::Directories::default()
         },
         limits: systemd::Limits {
@@ -841,10 +847,14 @@ fn program(networks: &[String]) -> String {
 /// What it told Unbound it keeps, so that a name no lease has any more is
 /// taken back, and who holds which name is known at the next reading;
 /// every name a lease has is told again each time, which Unbound keeps
-/// once. It tells again every [`RETOLD`] seconds besides, whether or not
-/// Kea wrote anything: what Unbound forgets of its own -- at a reload,
-/// which reads its configuration again and drops whatever it was told -- it
-/// is told again within that time.
+/// once. Unbound forgets what it was told at a reload, which reads its
+/// configuration again: the service is reloaded with Unbound, and its
+/// reload, `again`, has it tell every name at once and once more [`RETOLD`]
+/// seconds later, by when Unbound has read its configuration. Nothing else
+/// wakes it: it told every name again every ten seconds before, whether or
+/// not anything had changed -- eight programs started each time, which kept
+/// an idle router busy and an emulated one at a fifth of its pace (the long
+/// run at ea0d39c0).
 const PROGRAM_TEXT: &str = r#"#!/bin/sh
 # Written by atomos: tells Unbound the names of the addresses Kea hands out,
 # read from Kea's own file of leases (M5.4, decision 0076).
@@ -857,6 +867,14 @@ names=@NAMES@
 answered=${STATE_DIRECTORY:?}/answered
 refused=${STATE_DIRECTORY:?}/refused
 ttl=@TTL@
+# What it is told to do, a line each: a line of Kea's, or `again`.
+events=${RUNTIME_DIRECTORY:?}/events
+
+# Its reload: Unbound was reloaded, and forgot every name it was told.
+if [ "${1:-}" = again ]; then
+    echo again > "$events"
+    exit
+fi
 
 # Each network's leases as its Kea reads them at its start: the file its
 # cleanup made, or the two it makes that from, then the file it writes to now.
@@ -984,16 +1002,26 @@ tell() {
     mv "$answered.new" "$answered"
 }
 
-tell
+rm -f "$events"
+mkfifo -m 0600 "$events" || exit 1
+# Held open both ways, so that neither a writer nor this reader waits for
+# the other to open it.
+exec 3<> "$events"
 # Every line a Kea adds is a lease handed out, renewed, released or ended --
 # each file followed by its name across Kea's cleanup, which moves it aside
-# and starts another -- and every few seconds besides, which tells Unbound
-# again what a reload of its own made it forget.
-{
-    # shellcheck disable=SC2086 # a word each, as the networks name them
-    tail -n 1 -F $leases 2> /dev/null &
-    while sleep @RETOLD@; do echo; done
-} | while read -r _; do tell; done
+# and starts another -- its start, and every reload of Unbound's: told at
+# once, and again once Unbound has read its configuration.
+# shellcheck disable=SC2086 # a word each, as the networks name them
+tail -n 1 -F $leases >&3 2> /dev/null &
+echo >&3
+while read -r event <&3; do
+    # A telling that failed -- Unbound not answering yet -- is tried again
+    # every @RETOLD@ seconds until it is told; nothing else waits on a clock.
+    until tell; do sleep @RETOLD@; done
+    if [ "$event" = again ]; then
+        { sleep @RETOLD@ && echo >&3; } &
+    fi
+done
 "#;
 
 /// The module itself, for the registry.

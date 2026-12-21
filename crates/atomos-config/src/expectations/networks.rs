@@ -872,7 +872,7 @@ fn way_out(config: &Config, network: &Network) -> Vec<Expectation> {
     let Some(internet) = network.reaches_internet() else {
         return Vec::new();
     };
-    let mut out = ordered(network);
+    let mut out = ordered(config, network);
     // Of several, the route the kernel takes is the first's (Q-272): each
     // other is there, at its metric, to take over.
     let first = config
@@ -923,7 +923,7 @@ fn way_out(config: &Config, network: &Network) -> Vec<Expectation> {
 /// up and the next when it is not -- and a way out whose cable is out left
 /// aside at once, though it keeps its address, which a fixed one does
 /// (`ignore-carrier`).
-fn ordered(network: &Network) -> Vec<Expectation> {
+fn ordered(config: &Config, network: &Network) -> Vec<Expectation> {
     let (Some(priority), Some(metric), Some(table)) = (
         &network.priority,
         network.route_metric(),
@@ -933,25 +933,34 @@ fn ordered(network: &Network) -> Vec<Expectation> {
     };
     let name = &network.name.value;
     let origin = Origin::declared("networks.priority", priority.defined.line());
+    let away = nobodys(config);
     vec![
         Expectation {
-            // Its default route taken away, and NetworkManager bringing the
-            // profile up again, which sets it as before.
+            // Its default route taken away by NetworkManager itself, told
+            // for the while that the way out leads nowhere by default: a
+            // route deleted under it is put back at the next renewal of its
+            // lease, a minute's on the prober's, and the claim would hold
+            // while broken as often as the renewal came first. Mended by the
+            // profile brought up again, which sets it as before.
             breaker: Breaker::Commands {
-                breaks: format!("ip -4 route del default dev {name} metric {metric} table {table}"),
+                breaks: format!("nmcli device modify {name} ipv4.never-default yes"),
                 mends: format!("nmcli connection up {name}"),
             },
             id: format!("networks:priority/{name}"),
             level: Level::Three,
             origin: origin.clone(),
             // A whole word of the line: `metric 100` is not `metric 1000`.
+            // And the path, not only the route: what is marked for its table
+            // -- the answers its address sends -- leaves by it, to an
+            // address only a default route leads to.
             check: Check::CommandSucceeds {
                 argv: vec![
                     "sh".to_owned(),
                     "-c".to_owned(),
                     format!(
                         "ip -4 route show table {table} default dev {name} | grep -Eq ' metric \
-                         {metric}( |$)'"
+                         {metric}( |$)' && ip -4 route get {away} mark {table} | grep -qF ' dev \
+                         {name} '"
                     ),
                 ],
             },

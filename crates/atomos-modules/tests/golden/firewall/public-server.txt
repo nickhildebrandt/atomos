@@ -29,6 +29,7 @@ table inet atomos {
 		size 65535
 		flags dynamic,timeout
 		timeout 10m
+		gc-interval 1m
 	}
 
 	# The same over IPv6, counted per /64, the least a sender has.
@@ -37,6 +38,7 @@ table inet atomos {
 		size 65535
 		flags dynamic,timeout
 		timeout 10m
+		gc-interval 1m
 	}
 
 	# What no sender on the internet has: the IANA special-purpose
@@ -64,6 +66,7 @@ table inet atomos {
 		size 65535
 		flags dynamic,timeout
 		timeout 1m
+		gc-interval 6s
 	}
 
 	chain early {

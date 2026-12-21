@@ -1289,6 +1289,11 @@ fn the_leases_are_named_by_a_service_of_their_own_and_kea_tells_nobody() {
         "\nBindsTo=unbound.service\n",
         "\nAfter=unbound.service\n",
         "\nExecStart=/usr/lib/atomos/lease-names\n",
+        // Reloaded with the resolver, which forgets what it was told at a
+        // reload: told again, and nothing told while nothing changed.
+        "\nReloadPropagatedFrom=unbound.service\n",
+        "\nExecReload=/usr/lib/atomos/lease-names again\n",
+        "\nRuntimeDirectory=atomos-lease-names\n",
         "\nDynamicUser=yes\n",
         "\nSupplementaryGroups=_kea unbound\n",
         "\nStateDirectory=atomos-lease-names\n",
@@ -1728,8 +1733,10 @@ fn serving_router_script(image: &Rootfs, at: &std::path::Path) -> String {
         "\
 start() {{ {unbound} unbound -d >/run/unbound.log 2>&1 & i=0; until unbound-control status >/dev/null \
 2>&1; do i=$((i + 1)); [ $i -lt 100 ] || {{ cat /run/unbound.log; exit 1; }}; sleep 0.1; done; }}
-name() {{ setsid {naming} env STATE_DIRECTORY=/var/lib/names /usr/lib/atomos/lease-names >>/run/names.log \
-2>&1 & naming=$!; }}
+name() {{ setsid {naming} env STATE_DIRECTORY=/var/lib/names RUNTIME_DIRECTORY=/run/names \
+/usr/lib/atomos/lease-names >>/run/names.log 2>&1 & naming=$!; }}
+renamed() {{ {naming} env STATE_DIRECTORY=/var/lib/names RUNTIME_DIRECTORY=/run/names \
+/usr/lib/atomos/lease-names again; }}
 unname() {{ kill -s TERM -- -$naming; }}
 client() {{ nsenter -t $client -n \"$@\"; }}
 lease() {{ client ip address flush dev client && client ip link set client address $1 && client \
@@ -1746,7 +1753,7 @@ until_asked() {{ i=0; while [ \"$(asked $2)\" != \"$3\" ] && [ $i -lt 200 ]; do 
 sleep 0.1; done; echo \"$1=$(asked $2)\"; }}
 held() {{ if unbound-control list_local_data | grep -q \"$2\"; then echo \"$1=held\"; else echo \
 \"$1=none\"; fi; }}
-mount -t tmpfs tmpfs /run && mkdir -p /run/unbound /run/kea/lan
+mount -t tmpfs tmpfs /run && mkdir -p /run/unbound /run/kea/lan /run/names
 printf '#!/bin/sh\\n[ \"$1\" = bound ] && ip address replace \"$ip/$mask\" dev \"$interface\"\\nexit 0\\n' \
 > /run/bound && chmod 755 /run/bound
 mount -t tmpfs tmpfs /var/lib && mkdir -p /var/lib/kea /var/lib/names
@@ -1822,7 +1829,7 @@ fn a_client_s_lease_is_named_as_kea_hands_it_out() {
          lease 02:00:00:00:00:12 mail\n\
          until_asked mail mail.lan.office.example.com '192.168.10.108 '\n\
          held public '^mail\\.office\\.example\\.com\\.[[:space:]]'\n\
-         unbound-control reload >/dev/null\n\
+         unbound-control reload >/dev/null && renamed\n\
          until_asked reloaded desk.lan.office.example.com '192.168.10.100 '\n\
          unbound-control stop >/dev/null && unname && sleep 0.5 && start && name\n\
          until_asked restarted desk.lan.office.example.com '192.168.10.100 '\n\
@@ -2070,6 +2077,54 @@ fn hostile_leases(card: &str) -> String {
     leases
 }
 
+/// When the service that names the leases tells Unbound: at its start and
+/// for the line of Kea's it starts on, then for nothing while nothing
+/// changes -- longer than the ten seconds it told everything again before,
+/// eight programs started each time (the long run at ea0d39c0) -- and at a
+/// reload of Unbound's, which systemd hands on to it as its own: at once,
+/// and once more [`atomos_modules::kea::RETOLD`] seconds later, by when
+/// Unbound has read its configuration again and forgotten the first.
+#[test]
+#[ignore = "an oracle: needs the pinned awk, sort, comm, tail and bwrap, and unshare, and the mechanism stage runs it"]
+fn the_names_are_told_again_at_a_reload_of_unbound_s_and_never_while_nothing_changes() {
+    let built = common::built_assembled(common::neighbouring_router());
+    let temporary = scratch("atomos-retold-");
+    let at = temporary.path();
+    laid_out(&built.image, &["etc/atomos/", "usr/lib/atomos/"], at);
+    std::fs::write(at.join("leases.csv"), hostile_leases("02:00:00:00:00:01")).expect("written");
+    atomos_testkit::executable::write(
+        at.join("unbound-control"),
+        "#!/bin/sh\n[ \"$1\" = local_datas ] && echo told >> /run/told; cat > /dev/null\n",
+        0o755,
+    );
+    let naming = confined(&built.image, NAMING, &at.join("naming.bpf"));
+    let retold = atomos_modules::kea::RETOLD;
+    let script = format!(
+        "mount -t tmpfs tmpfs /run && mount --bind {at}/unbound-control /usr/sbin/unbound-control \
+         && mount -t tmpfs tmpfs /var/lib && mkdir -p /var/lib/kea /var/lib/names /run/names && \
+         cp {at}/leases.csv /var/lib/kea/kea-leases4-lan.csv && \
+         told() {{ echo \"$1=$(grep -c told /run/told)\"; }} && \
+         named() {{ {naming} env STATE_DIRECTORY=/var/lib/names RUNTIME_DIRECTORY=/run/names \
+         /usr/lib/atomos/lease-names \"$@\"; }} && \
+         {{ named 2> /dev/null & }} && sleep 2 && told started && sleep {idle} && told idle && \
+         named again && sleep 1 && told reloaded && sleep {retold} && told again && \
+         sleep {idle} && told after",
+        at = at.display(),
+        idle = retold + 2,
+    );
+    let (ran, said) = contained(&[at], &script);
+    let counts: Vec<&str> = said.lines().filter(|line| line.contains('=')).collect();
+    assert!(ran, "{said}");
+    // Two at the start: its own reading, and the line of Kea's `tail`
+    // starts on; none while nothing changes; one at the reload, one more
+    // after it, and none after that.
+    assert_eq!(
+        counts,
+        ["started=2", "idle=2", "reloaded=3", "again=4", "after=4"],
+        "{said}"
+    );
+}
+
 /// What the service that names the leases tells Unbound of a file of
 /// leases written by anybody -- Kea, or what took Kea over -- read by the
 /// program as the image has it with Unbound's control program stood in for
@@ -2098,10 +2153,10 @@ fn the_names_of_leases_written_by_anybody_are_held_to_what_a_lease_may_be_named(
     let naming = confined(&built.image, NAMING, &at.join("naming.bpf"));
     let script = format!(
         "mount -t tmpfs tmpfs /run && mount --bind {at}/unbound-control /usr/sbin/unbound-control && mount -t tmpfs tmpfs /var/lib && \
-         mkdir -p /var/lib/kea /var/lib/names && cp {at}/leases.csv /var/lib/kea/kea-leases4-lan.csv \
+         mkdir -p /var/lib/kea /var/lib/names /run/names && cp {at}/leases.csv /var/lib/kea/kea-leases4-lan.csv \
          && echo 'scanner.lan.office.example.com. 300 IN A 192.168.10.105' > \
-         /var/lib/names/answered && ({naming} env STATE_DIRECTORY=/var/lib/names timeout 3 \
-         /usr/lib/atomos/lease-names 2> /run/refused || true) && cat /run/told && echo said && cat \
+         /var/lib/names/answered && ({naming} env STATE_DIRECTORY=/var/lib/names \
+         RUNTIME_DIRECTORY=/run/names timeout 3 /usr/lib/atomos/lease-names 2> /run/refused || true) && cat /run/told && echo said && cat \
          /run/refused",
         at = at.display()
     );

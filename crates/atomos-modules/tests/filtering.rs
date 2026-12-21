@@ -584,6 +584,64 @@ fn two_ways_out() -> (String, String) {
 
 #[test]
 #[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
+fn a_way_out_s_place_is_claimed_by_its_route_and_the_path_and_fails_once_its_route_is_gone() {
+    // `networks:priority/` as derived, asked of the routes NetworkManager
+    // writes for two ways out: each holds; with the second's default route
+    // taken away -- what its breaker has NetworkManager do -- the second's
+    // fails, by its route and by its path alike, and the first's holds.
+    let (project, machine) = two_ways_out();
+    let config = common::on(&project, &machine);
+    let script = |id: &str| -> String {
+        let claim = atomos_config::expectations::derive(&config)
+            .into_iter()
+            .find(|claim| claim.id == id)
+            .unwrap_or_else(|| panic!("{id} is claimed"));
+        let atomos_config::expectations::Check::CommandSucceeds { argv } = claim.check else {
+            panic!("{id}: {:?}", claim.check);
+        };
+        argv[2].clone()
+    };
+    let (first, second) = (
+        script("networks:priority/uplink"),
+        script("networks:priority/second"),
+    );
+    let path_alone = second
+        .split_once(" && ")
+        .map(|(_, path)| path.to_owned())
+        .expect("a route, then a path");
+    let asked = tempfile::Builder::new()
+        .tempfile_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a file of the test's own");
+    std::fs::write(asked.path(), format!("{first}\n{second}\n{path_alone}\n"))
+        .expect("a writable temporary directory");
+    let image = image_of(&project, &machine);
+    let written = rules(&image);
+    let file = asked.path().display().to_string();
+    let held = behaviour(&image, &written, "ways", &[("ASKED", &file)]);
+    for script in [&first, &second, &path_alone] {
+        assert!(held.contains(&format!("asked held: {script}")), "{held}");
+    }
+    let broken = behaviour(
+        &image,
+        &written,
+        "ways",
+        &[("ASKED", &file), ("UNROUTED", "1002")],
+    );
+    assert!(broken.contains(&format!("asked held: {first}")), "{broken}");
+    assert!(
+        broken.contains(&format!("asked failed: {second}")),
+        "{broken}"
+    );
+    // The path alone fails too: what is marked for its table leaves by the
+    // first, where the answer from its address is never seen.
+    assert!(
+        broken.contains(&format!("asked failed: {path_alone}")),
+        "{broken}"
+    );
+}
+
+#[test]
+#[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
 fn a_connection_from_afar_by_the_second_way_out_is_answered_while_the_first_is_up() {
     let (project, machine) = two_ways_out();
     let image = image_of(&project, &machine);

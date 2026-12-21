@@ -369,7 +369,8 @@ fn of_several_ways_out_the_first_carries_the_default_route_and_each_is_in_its_pl
     };
     assert_eq!(
         argv[2],
-        "ip -4 route show table 1002 default dev lte | grep -Eq ' metric 200( |$)'"
+        "ip -4 route show table 1002 default dev lte | grep -Eq ' metric 200( |$)' && ip -4 \
+         route get 192.0.2.1 mark 1002 | grep -qF ' dev lte '"
     );
     assert_eq!(
         (
@@ -381,10 +382,12 @@ fn of_several_ways_out_the_first_carries_the_default_route_and_each_is_in_its_pl
     let Breaker::Commands { breaks, mends } = &claim("networks:priority/lte").breaker else {
         panic!("expected commands");
     };
+    // Taken away by NetworkManager, which a renewal of its lease does not
+    // put back as it puts back a route deleted under it.
     assert_eq!(
         (breaks.as_str(), mends.as_str()),
         (
-            "ip -4 route del default dev lte metric 200 table 1002",
+            "nmcli device modify lte ipv4.never-default yes",
             "nmcli connection up lte"
         )
     );

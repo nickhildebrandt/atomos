@@ -946,8 +946,9 @@ fn a_network_s_ceilings_hold_its_clients_and_everyone_s_holds_the_rest() {
     for line in [
         "\tset network.private.concurrent {\n\t\ttype ipv4_addr\n\t\tsize 65535\n\t\tflags \
          dynamic\n\t}",
+        // Collected every tenth of its timeout, not every second.
         "\tset network.private.new {\n\t\ttype ipv4_addr\n\t\tsize 65535\n\t\tflags \
-         dynamic,timeout\n\t\ttimeout 1m\n\t}",
+         dynamic,timeout\n\t\ttimeout 1m\n\t\tgc-interval 6s\n\t}",
         "# Each client of private: 512 forwarded connections at once.",
         "ct state new iifname \"private\" add @network.private.concurrent { ip saddr ct count \
          over 512 } counter drop",
@@ -1823,7 +1824,7 @@ fn a_client_of_a_served_network_is_answered_through_the_ruleset() {
     // minutes -- room for two programs to start on a loaded machine before
     // the first question -- and a question after them is answered.
     let declared = "set served.dns.private.seen {\n\t\ttype ipv4_addr\n\t\tsize 65535\n\t\t\
-                    flags dynamic,timeout\n\t\ttimeout 10m\n\t}";
+                    flags dynamic,timeout\n\t\ttimeout 10m\n\t\tgc-interval 1m\n\t}";
     assert!(written.contains(declared), "{written}");
     let full = written.replace(
         declared,

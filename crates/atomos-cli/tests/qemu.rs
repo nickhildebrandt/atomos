@@ -674,19 +674,27 @@ fn the_same_configuration_built_twice_is_the_same_image() {
     let mut one = built(&first, &flagship, false, None);
     the_keys_of(&first, &second);
     let other = built(&second, &flagship, false, None);
-    if archive_state(&record_of(&first)) != archive_state(&record_of(&second)) {
-        // Debian published between the two builds (Q-079): two archives, not
-        // one configuration built twice. The first is built once more, now in
-        // the state the second was built in.
+    if record_of(&first)["archive"] != record_of(&second)["archive"] {
+        // Debian published between the two builds (Q-079): the second, held
+        // to the lock list's state, took it from snapshot.debian.org, as the
+        // archive had moved on from it, and said so -- one state, taken from
+        // another place in another world. The first is built once more
+        // under the same lock list, in the world the second was built in.
+        // A suite merely signed again is no publication: it is recorded as
+        // the lock list names it, and the two records are alike.
         one = built(&first, &flagship, false, None);
-        let (again, other_state) = (record_of(&first), record_of(&second));
         assert_eq!(
-            archive_state(&again),
-            archive_state(&other_state),
-            "Debian's archive was published to twice while the two builds ran: in the state \
-             the first was built again in, and in the second's"
+            record_of(&first)["archive"],
+            record_of(&second)["archive"],
+            "Debian's archive was published to twice while the two builds ran: as the first \
+             was built again, and as the second was"
         );
     }
+    assert_eq!(
+        archive_state(&record_of(&first)),
+        archive_state(&record_of(&second)),
+        "one lock list, one state"
+    );
 
     // When each was built is the one thing the two may say differently.
     assert_eq!(what_was_built(&first), what_was_built(&second));

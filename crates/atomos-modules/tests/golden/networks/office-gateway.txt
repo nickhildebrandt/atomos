@@ -271,15 +271,18 @@ WantedBy=atomos-ingress@private.service
 [Unit]
 Description=Tell the resolver the names of the addresses DHCP hands out
 BindsTo=unbound.service
+ReloadPropagatedFrom=unbound.service
 After=unbound.service
 
 [Service]
 Type=simple
 ExecStart=/usr/lib/atomos/lease-names
+ExecReload=/usr/lib/atomos/lease-names again
 Restart=on-failure
 DynamicUser=yes
 SupplementaryGroups=_kea unbound
 StateDirectory=atomos-lease-names
+RuntimeDirectory=atomos-lease-names
 MemoryMax=64M
 TasksMax=16
 
@@ -534,6 +537,14 @@ names=/etc/atomos/lease-names
 answered=${STATE_DIRECTORY:?}/answered
 refused=${STATE_DIRECTORY:?}/refused
 ttl=300
+# What it is told to do, a line each: a line of Kea's, or `again`.
+events=${RUNTIME_DIRECTORY:?}/events
+
+# Its reload: Unbound was reloaded, and forgot every name it was told.
+if [ "${1:-}" = again ]; then
+    echo again > "$events"
+    exit
+fi
 
 # Each network's leases as its Kea reads them at its start: the file its
 # cleanup made, or the two it makes that from, then the file it writes to now.
@@ -661,13 +672,23 @@ tell() {
     mv "$answered.new" "$answered"
 }
 
-tell
+rm -f "$events"
+mkfifo -m 0600 "$events" || exit 1
+# Held open both ways, so that neither a writer nor this reader waits for
+# the other to open it.
+exec 3<> "$events"
 # Every line a Kea adds is a lease handed out, renewed, released or ended --
 # each file followed by its name across Kea's cleanup, which moves it aside
-# and starts another -- and every few seconds besides, which tells Unbound
-# again what a reload of its own made it forget.
-{
-    # shellcheck disable=SC2086 # a word each, as the networks name them
-    tail -n 1 -F $leases 2> /dev/null &
-    while sleep 10; do echo; done
-} | while read -r _; do tell; done
+# and starts another -- its start, and every reload of Unbound's: told at
+# once, and again once Unbound has read its configuration.
+# shellcheck disable=SC2086 # a word each, as the networks name them
+tail -n 1 -F $leases >&3 2> /dev/null &
+echo >&3
+while read -r event <&3; do
+    # A telling that failed -- Unbound not answering yet -- is tried again
+    # every 10 seconds until it is told; nothing else waits on a clock.
+    until tell; do sleep 10; done
+    if [ "$event" = again ]; then
+        { sleep 10 && echo >&3; } &
+    fi
+done

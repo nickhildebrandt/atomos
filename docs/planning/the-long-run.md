@@ -100,6 +100,20 @@ later in the long run.
   where on a network the world keeps the time its machine serves. The
   router of the `reached` fixture: two days of its own, its intermediate
   renewed some fifty times, every claim held again.
+- **What wakes an idle machine costs its age**, as only a leap of the clock
+  to its next timer ages it
+  ([measurement 0166](../measurements/0166-what-wakes-an-idle-router.md)):
+  the router told Unbound its leases' names every ten seconds, eight
+  programs started each time; the kernel collected every one of the
+  firewall's sets whose elements expire once a second; and KFENCE's timer
+  woke the idle processor ten times a second. Now the names are told when
+  Kea writes a lease ([decision 0076](../decisions/0076-lease-names-read-from-kea-s-leases.md)),
+  the sets are collected every tenth of their timeout, and KFENCE samples
+  when the processor is awake anyway: on the long run as it is, some eight
+  hours of the router's own in the 45 minutes become twenty (26.7 to one);
+  with the long run's own wake-ups taken away as well -- the prober's minute
+  lease, testd's line left unread -- 47 to one, 35.7 hours. What is left
+  then is mostly the emulator's own round for every leap.
 - One machine a release, the next of the configuration's pairwise variants,
   as the merge tier boots one a day.
 - In the release tier, as a test of ageing of its own (P3, Q-326); its time
@@ -115,5 +129,7 @@ built, with the run that measures it.
 
 - Which periods the keyring reads from a file and which are constants now;
   the journal's retention is a configuration value and needs no file.
-- More speed: what wakes an idle machine once a second (0061 did not look),
-  and whether a machine under test can sleep longer.
+- More speed: past what the image wakes for (0166), the emulator's round for
+  every leap of the clock -- whether a fixed `icount` shift paces it better
+  than `auto` -- and what of the kernel's own housekeeping
+  (`clocksource_watchdog`, `kcompactd`, `psi_avgs_work`) an image may quiet.
