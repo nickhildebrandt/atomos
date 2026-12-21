@@ -107,10 +107,6 @@ impl Plan {
 /// What can go wrong before anything is built.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// The registry cannot be put in an order.
-    #[error("planning")]
-    Registry(#[from] atomos_modulekit::registry::Error),
-
     /// A module cannot serve this configuration.
     #[error("planning")]
     Module(#[from] atomos_modulekit::module::Error),
@@ -306,7 +302,7 @@ pub fn gather(
     // Each need with where the first step that names it was asked for, so
     // that a file that cannot be read is pointed at in the configuration.
     let mut wanted: BTreeMap<Need, Option<Declared>> = BTreeMap::new();
-    for module in registry.ordered()? {
+    for module in registry.ordered() {
         for step in module.steps(config, generated)? {
             for need in step.needs {
                 wanted.entry(need).or_insert_with(|| step.declared.clone());
@@ -414,11 +410,11 @@ fn wanted_once(
 pub fn derive(config: &Config, registry: &Registry, aux: &Auxiliary) -> Result<Plan, Error> {
     let mut candidates: Vec<(&dyn atomos_modulekit::module::Module, usize, Step)> = Vec::new();
     let mut seen: BTreeMap<&'static str, Vec<Vec<u8>>> = BTreeMap::new();
-    // In the registry's order, which checks every `after` list names a module
-    // that is there and that the lists have no circle in them.
+    // In the registry's order, which it was refused without: every `after`
+    // list names a module that is there, and the lists go round nowhere.
     // Each download's name with what wants it first: one name is one file.
     let mut downloads: BTreeMap<&'static str, (Wanted, &'static str)> = BTreeMap::new();
-    for module in registry.ordered()? {
+    for module in registry.ordered() {
         for (index, mut step) in module
             .steps(config, aux.generated())?
             .into_iter()

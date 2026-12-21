@@ -604,8 +604,8 @@ struct Bench {
 static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn bench() -> Bench {
-    let mut registry = atomos_modulekit::registry::Registry::new();
-    registry.add(Box::new(Recipe)).expect("registers");
+    let registry =
+        atomos_modulekit::registry::Registry::new(vec![Box::new(Recipe)]).expect("registers");
     let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
     let plan =
         atomos_engine::plan::derive(&config, &registry, &atomos_engine::plan::Auxiliary::new())

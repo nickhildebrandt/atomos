@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What the build scripts share to work out a cache epoch from source (§13):
-//! the Rust files under a place, in a fixed order, and FNV-1a over their
-//! bytes.
+//! the files under a place, in a fixed order, the crates a manifest links
+//! ([`manifest`]) and the versions the lock pins them at ([`lock`]), and
+//! FNV-1a over their bytes.
 //!
 //! `atomos-engine`'s build script works out what invalidates the folded base
 //! tree, a kept step, a block, an index and a rescue shell; `atomos-modules'`
@@ -21,6 +22,10 @@
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
+
+pub mod lock;
+pub mod manifest;
+mod toml;
 
 use std::path::{Path, PathBuf};
 
@@ -51,16 +56,17 @@ pub fn hash(bytes: &[u8], mut carried: u64) -> u64 {
     carried
 }
 
-/// The epoch of some sources: the package version, then every Rust file
-/// under each in turn ([`rust_files`]), hashed from [`START`].
+/// The epoch of some sources: the package version, then every file under
+/// each in turn ([`files`]) -- a crate's `src/` holds Rust alone (§5d rule
+/// 7), its `data/` what it compiles in -- hashed from [`START`].
 ///
 /// # Errors
 ///
 /// [`Error`], for the first source or file that cannot be read.
-pub fn of(version: &str, sources: &[&str]) -> Result<u64, Error> {
+pub fn of(version: &str, sources: &[impl AsRef<Path>]) -> Result<u64, Error> {
     let mut carried = hash(version.as_bytes(), START);
     for source in sources {
-        for file in rust_files(Path::new(source))? {
+        for file in files(source.as_ref())? {
             carried = hash(&read(&file)?, carried);
         }
     }
@@ -75,6 +81,19 @@ pub fn of(version: &str, sources: &[&str]) -> Result<u64, Error> {
 ///
 /// [`Error`], for a directory that cannot be listed.
 pub fn rust_files(root: &Path) -> Result<Vec<PathBuf>, Error> {
+    let mut found = files(root)?;
+    found.retain(|path| path.extension().is_some_and(|kind| kind == "rs"));
+    Ok(found)
+}
+
+/// A file, or every file under a directory, in a fixed order: what a crate
+/// compiles in from its `data/` (§5d rule 7) is as much its source as its
+/// Rust.
+///
+/// # Errors
+///
+/// [`Error`], for a directory that cannot be listed.
+pub fn files(root: &Path) -> Result<Vec<PathBuf>, Error> {
     if root.is_file() {
         return Ok(vec![root.to_path_buf()]);
     }
@@ -89,7 +108,7 @@ pub fn rust_files(root: &Path) -> Result<Vec<PathBuf>, Error> {
             let path = entry.path();
             if path.is_dir() {
                 left.push(path);
-            } else if path.extension().is_some_and(|kind| kind == "rs") {
+            } else {
                 found.push(path);
             }
         }
@@ -114,7 +133,7 @@ pub fn read(path: &Path) -> Result<Vec<u8>, Error> {
 mod tests {
     use std::path::Path;
 
-    use super::{START, hash, of, read, rust_files};
+    use super::{START, files, hash, of, read, rust_files};
 
     #[test]
     fn the_hash_is_fnv_1a() {
@@ -152,11 +171,26 @@ mod tests {
             .collect();
         assert_eq!(found, ["a.rs", "b/c/d.rs", "b/z.rs"]);
         let file = root.join("a.rs");
-        assert_eq!(rust_files(&file).expect("found"), [file]);
+        assert_eq!(
+            rust_files(&file).expect("found"),
+            std::slice::from_ref(&file)
+        );
+        assert_eq!(files(&file).expect("found"), [file]);
+        let every: Vec<String> = files(root)
+            .expect("found")
+            .iter()
+            .map(|path| {
+                path.strip_prefix(root)
+                    .expect("under it")
+                    .display()
+                    .to_string()
+            })
+            .collect();
+        assert_eq!(every, ["a.rs", "b/c/d.rs", "b/z.rs", "notes.md"]);
 
         let directory = root.display().to_string();
         let epoch = of("0.1.0", &[&directory]).expect("worked out");
-        let by_hand = [b"a".as_slice(), b"d", b"z"]
+        let by_hand = [b"a".as_slice(), b"d", b"z", b"not rust"]
             .iter()
             .fold(hash(b"0.1.0", START), |carried, bytes| hash(bytes, carried));
         assert_eq!(epoch, by_hand);
@@ -172,7 +206,8 @@ mod tests {
             "/nonexistent/atomos-epoch cannot be read"
         );
         assert!(read(missing).is_err());
-        assert!(of("0.1.0", &["/nonexistent/atomos-epoch"]).is_err());
+        assert!(files(missing).is_err());
+        assert!(of("0.1.0", &[missing]).is_err());
 
         let temporary = tempfile::Builder::new()
             .prefix("atomos-epoch-")

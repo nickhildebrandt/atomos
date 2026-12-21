@@ -6,12 +6,17 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "What the build scripts share to work out a cache epoch from source: the Rust files under a place, in a fixed order, and FNV-1a over their bytes"
+description = "What the build scripts share to work out a cache epoch from source: the files under a place, in a fixed order, the crates a manifest links and the versions the lock pins them at, and FNV-1a over their bytes"
 
 [dependencies]
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-journal = { workspace = true }
+# The readings of a manifest and of the lock held to every list of crates
+# and to any text (§7).
+proptest = { workspace = true }
 tempfile = { workspace = true }
 
 [lints]

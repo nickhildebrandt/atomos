@@ -853,7 +853,7 @@ fn as_declared(
 /// paths a module says it expects to lose, collected from the modules
 /// themselves because that is where the reason for each one is written.
 fn who_writes_what(registry: &Registry) -> Written {
-    Written::expecting(registry.ordered().into_iter().flatten().flat_map(|module| {
+    Written::expecting(registry.ordered().flat_map(|module| {
         module
             .replaceable()
             .iter()

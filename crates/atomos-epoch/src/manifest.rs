@@ -1,0 +1,323 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What a manifest says of the crates a build links, and where the
+//! workspace's manifest says each crate it builds from a path is: what a
+//! build script needs to know which sources can change what it compiles,
+//! without running Cargo (§3).
+//!
+//! Nothing is decided by a crate's name. A crate is the workspace's when the
+//! workspace's manifest gives it a `path` in `[workspace.dependencies]`, and
+//! another's patched in when `[patch.*]` does; any other crate comes from a
+//! registry, pinned by the lock (decision 0159).
+//!
+//! It reads the one shape every manifest of the workspace has (§5d rule 2)
+//! and refuses what it does not know rather than passing over it: a table
+//! of dependencies of another form -- one for a target, one per crate --
+//! a dependency renamed in a crate's own manifest, or one taken by its path
+//! there rather than from the workspace, read past, would leave a crate it
+//! links out of an epoch, and every result that depends on it would be
+//! served from before its change.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use crate::toml::{Statement, Token, inline, statements, string};
+
+pub use crate::toml::Error;
+
+/// What a manifest says of the crates a build links.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Manifest {
+    /// Every crate its `[dependencies]` names, by the name it is linked
+    /// under: what a build of it links, in order.
+    pub linked: Vec<String>,
+    /// Where each crate of `[workspace.dependencies]` that has a `path` is:
+    /// the crates of the workspace. The root manifest's alone has them.
+    pub places: BTreeMap<String, PathBuf>,
+    /// The package each entry of `[workspace.dependencies]` renamed with
+    /// `package` is, by the name it is linked under.
+    pub packages: BTreeMap<String, String>,
+    /// Where each crate `[patch.*]` puts in place of a registry's is, by its
+    /// package's name.
+    pub patched: BTreeMap<String, PathBuf>,
+}
+
+impl Manifest {
+    /// The package a name a crate links under is: the one it was renamed
+    /// to in `[workspace.dependencies]`, or the name itself.
+    #[must_use]
+    pub fn package<'a>(&'a self, linked: &'a str) -> &'a str {
+        self.packages.get(linked).map_or(linked, String::as_str)
+    }
+}
+
+/// The tables a manifest is read in, by their headers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Table {
+    Linked,
+    Workspace,
+    Patch,
+    Other,
+}
+
+/// What a manifest says of the crates a build links.
+///
+/// # Errors
+///
+/// [`Error`] for a line the reading of TOML cannot place, for a table of
+/// dependencies of a form other than `[dependencies]`,
+/// `[dev-dependencies]`, `[build-dependencies]`, `[workspace.dependencies]`
+/// and `[patch.<registry>]`, for an entry of `[dependencies]` renamed with
+/// `package` or taken by its `path`, and for a `path` or `package` that is
+/// no string.
+pub fn read(text: &str) -> Result<Manifest, Error> {
+    let mut manifest = Manifest::default();
+    let mut table = Table::Other;
+    for statement in statements(text)? {
+        let refused = |line: usize, form| Error {
+            line,
+            text: text.lines().nth(line - 1).unwrap_or_default().to_owned(),
+            form,
+        };
+        match statement {
+            Statement::Header { names, array, line } => {
+                let names: Vec<&str> = names.iter().map(String::as_str).collect();
+                table = match (array, names.as_slice()) {
+                    (false, ["dependencies"]) => Table::Linked,
+                    (false, ["workspace", "dependencies"]) => Table::Workspace,
+                    (false, ["patch", _]) => Table::Patch,
+                    (false, ["dev-dependencies" | "build-dependencies"]) => Table::Other,
+                    (_, names)
+                        if names.iter().any(|name| name.ends_with("dependencies"))
+                            || names.first() == Some(&"patch") =>
+                    {
+                        return Err(refused(line, "a table of dependencies of another form"));
+                    }
+                    _ => Table::Other,
+                };
+            }
+            Statement::Pair { key, value, line } => {
+                let name = &key[0];
+                let fields = fields(&key[1..], &value);
+                match table {
+                    Table::Linked => {
+                        if fields.iter().any(|(field, _)| *field == "package") {
+                            return Err(refused(
+                                line,
+                                "a dependency renamed in a crate's own manifest",
+                            ));
+                        }
+                        if fields.iter().any(|(field, _)| *field == "path") {
+                            return Err(refused(
+                                line,
+                                "a dependency taken by its path rather than from the workspace",
+                            ));
+                        }
+                        manifest.linked.push(name.clone());
+                    }
+                    Table::Workspace | Table::Patch => {
+                        for (field, value) in fields {
+                            let into = match (table, field) {
+                                (Table::Workspace, "package") => None,
+                                (Table::Workspace, "path") => Some(&mut manifest.places),
+                                (Table::Patch, "path") => Some(&mut manifest.patched),
+                                _ => continue,
+                            };
+                            let Some(said) = string(value) else {
+                                return Err(refused(line, "a path or a package that is no string"));
+                            };
+                            match into {
+                                Some(places) => {
+                                    places.insert(name.clone(), PathBuf::from(said));
+                                }
+                                None => {
+                                    manifest.packages.insert(name.clone(), said.to_owned());
+                                }
+                            }
+                        }
+                    }
+                    Table::Other => {}
+                }
+            }
+        }
+    }
+    Ok(manifest)
+}
+
+/// The fields of a dependency's entry -- `name = { path = "x" }` and
+/// `name.path = "x"` alike -- each by its first name; none for a version
+/// alone, `name = "1"`.
+fn fields<'a>(rest: &'a [String], value: &'a [Token]) -> Vec<(&'a str, &'a [Token])> {
+    match rest.first() {
+        Some(field) => vec![(field.as_str(), value)],
+        None => inline(value)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(key, value)| (key[0], value))
+            .collect(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+    use std::path::PathBuf;
+
+    use proptest::prelude::{any, prop, prop_assert_eq, proptest};
+
+    use super::{Error, Manifest, read};
+
+    fn read_whole(text: &str) -> Manifest {
+        read(text).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+    }
+
+    #[test]
+    fn a_crate_links_every_crate_its_dependencies_name_whatever_it_is_called() {
+        let manifest = read_whole(
+            "[package]\nname = \"atomos-modules\" # the crate\n\
+             description = \"\"\"\n[dependencies]\nnot = { a = \"table\" }\"\"\"\n\n\
+             [dependencies]\n\
+             # a comment, and a crate of another's\n\
+             atomos-config = { workspace = true }\n\
+             hex = { workspace = true }\n\
+             atomos-journal.workspace = true\n\
+             liblzma = \"0.4\"\n\
+             atomos-node = { workspace = true, features = [\"package-units\",\n    \"more\"] }\n\n\
+             [dev-dependencies]\natomos-engine = { workspace = true }\n\
+             other = { path = \"../other\", package = \"renamed\" }\n\n\
+             [build-dependencies] # the script's\natomos-epoch = { workspace = true }\n\n\
+             [lints]\nworkspace = true\n",
+        );
+        assert_eq!(
+            manifest,
+            Manifest {
+                linked: [
+                    "atomos-config",
+                    "hex",
+                    "atomos-journal",
+                    "liblzma",
+                    "atomos-node"
+                ]
+                .map(str::to_owned)
+                .to_vec(),
+                ..Manifest::default()
+            }
+        );
+    }
+
+    #[test]
+    fn the_workspace_s_crates_are_those_it_gives_a_path_not_a_name() {
+        let manifest = read_whole(
+            "[workspace]\nmembers = [\"crates/atomos-a\"]\n\n\
+             [workspace.dependencies]\n\
+             atomos-a = { path = \"crates/atomos-a\", version = \"0.1.0\" }\n\
+             b = { version = \"0.1.0\", path = \"crates/b\" }\n\
+             atomos-c = { version = \"0.1.0\" }\n\
+             adw = { package = \"libadwaita\", version = \"0.9\" }\n\
+             d.path = \"crates/d\"\n\
+             thiserror = \"2\"\n\n\
+             [patch.crates-io]\ncalloop = { path = \"forks/calloop\" }\n\
+             other = { git = \"elsewhere\" }\n",
+        );
+        assert_eq!(
+            manifest.places,
+            BTreeMap::from([
+                ("atomos-a".to_owned(), PathBuf::from("crates/atomos-a")),
+                ("b".to_owned(), PathBuf::from("crates/b")),
+                ("d".to_owned(), PathBuf::from("crates/d")),
+            ])
+        );
+        assert_eq!(
+            manifest.packages,
+            BTreeMap::from([("adw".to_owned(), "libadwaita".to_owned())])
+        );
+        assert_eq!(manifest.package("adw"), "libadwaita");
+        assert_eq!(manifest.package("b"), "b");
+        assert_eq!(
+            manifest.patched,
+            BTreeMap::from([("calloop".to_owned(), PathBuf::from("forks/calloop"))])
+        );
+        assert_eq!(manifest.linked, Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_form_that_could_hide_a_crate_linked_is_refused() {
+        for (text, line, form) in [
+            (
+                "[package]\n[target.'cfg(unix)'.dependencies]\n",
+                2,
+                "a table of dependencies of another form",
+            ),
+            (
+                "[dependencies.atomos-a]\nworkspace = true\n",
+                1,
+                "a table of dependencies of another form",
+            ),
+            (
+                "[[dependencies]]\n",
+                1,
+                "a table of dependencies of another form",
+            ),
+            ("[patch]\n", 1, "a table of dependencies of another form"),
+            (
+                "[dependencies]\nours = { package = \"a\", workspace = true }\n",
+                2,
+                "a dependency renamed in a crate's own manifest",
+            ),
+            (
+                "[dependencies]\nours.package = \"a\"\n",
+                2,
+                "a dependency renamed in a crate's own manifest",
+            ),
+            (
+                "[dependencies]\n\nnear = { path = \"../near\" }\n",
+                3,
+                "a dependency taken by its path rather than from the workspace",
+            ),
+            (
+                "[workspace.dependencies]\na = { path = 1 }\n",
+                2,
+                "a path or a package that is no string",
+            ),
+            (
+                "[workspace.dependencies]\na.package = [\"b\"]\n",
+                2,
+                "a path or a package that is no string",
+            ),
+            (
+                "[patch.crates-io]\na = { path = true }\n",
+                2,
+                "a path or a package that is no string",
+            ),
+            ("[dependencies]\na = \"open\n", 2, "a string never closed"),
+        ] {
+            assert_eq!(
+                read(text),
+                Err(Error {
+                    line,
+                    text: text.lines().nth(line - 1).unwrap_or_default().to_owned(),
+                    form,
+                }),
+                "{text:?}"
+            );
+        }
+    }
+
+    proptest! {
+        #[test]
+        fn what_a_manifest_links_is_every_crate_its_dependencies_name(
+            names in prop::collection::vec("[a-z][a-z0-9_-]{0,8}", 0..12),
+            noise in any::<String>(),
+        ) {
+            let mut text = String::from("[dependencies]\n");
+            for name in &names {
+                text.push_str(name);
+                text.push_str(" = { workspace = true }\n");
+            }
+            text.push_str("\n[dev-dependencies]\nelsewhere = { workspace = true }\n");
+            prop_assert_eq!(read_whole(&text).linked, names);
+            // Any text is read or refused, never more.
+            let _ = read(&noise);
+        }
+    }
+}

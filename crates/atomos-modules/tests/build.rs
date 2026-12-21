@@ -150,9 +150,7 @@ fn the_standard_library_has_an_order_that_can_be_satisfied() {
     // property rather than as a list, because a list has to be edited every
     // time a module is added and says nothing more.
     let registry = atomos_modules::registry().expect("registers");
-    let modules = registry
-        .ordered()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let modules: Vec<&dyn atomos_modulekit::module::Module> = registry.ordered().collect();
     let order: Vec<&str> = modules.iter().map(|module| module.id()).collect();
 
     for module in &modules {
@@ -643,7 +641,7 @@ fn a_plan_and_a_registry_that_do_not_match_say_so() {
 
     let Err(error) = run::run(
         &plan,
-        &Registry::new(),
+        &Registry::new(Vec::new()).expect("no modules is a registry"),
         workspace.rootfs(),
         &common::nothing_to_read(),
         &common::sandboxes::Nothing,
@@ -665,9 +663,7 @@ fn every_module_carries_an_epoch_and_a_name_the_configuration_could_use() {
     // number is two modules whose results cannot be told apart -- and that the
     // name is the kebab-case a YAML key would be.
     let registry = atomos_modules::registry().expect("registers");
-    let modules = registry
-        .ordered()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let modules: Vec<&dyn atomos_modulekit::module::Module> = registry.ordered().collect();
     assert!(!modules.is_empty());
 
     let mut epochs: Vec<(u64, &str)> = Vec::new();
@@ -703,9 +699,7 @@ fn what_installs_packages_is_what_reaches_the_package_module() {
     // packages install; a module that only writes a file in /etc does not --
     // and every module answers, because the engine asks every one.
     let registry = atomos_modules::registry().expect("registers");
-    let modules = registry
-        .ordered()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let modules: Vec<&dyn atomos_modulekit::module::Module> = registry.ordered().collect();
     let installing: Vec<&str> = modules
         .iter()
         .filter(|module| module.installs_packages())

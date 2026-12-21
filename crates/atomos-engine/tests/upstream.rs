@@ -32,27 +32,24 @@ use common::modules::Writes;
 /// Three steps, the middle one installing packages: what a security update
 /// should re-run is the middle one and the last, and not the first.
 fn three() -> Registry {
-    let mut registry = Registry::new();
-    for module in [
-        Writes {
+    Registry::new(vec![
+        Box::new(Writes {
             id: "before",
             after: &[],
             installs: false,
-        },
-        Writes {
+        }),
+        Box::new(Writes {
             id: "installs",
             after: &["before"],
             installs: true,
-        },
-        Writes {
+        }),
+        Box::new(Writes {
             id: "after",
             after: &["installs"],
             installs: false,
-        },
-    ] {
-        registry.add(Box::new(module)).expect("registers");
-    }
-    registry
+        }),
+    ])
+    .expect("registers")
 }
 
 fn build(registry: &Registry, cache: &Cache) -> run::Report {
@@ -272,9 +269,7 @@ fn openpgp(name: &str) -> Vec<u8> {
 }
 
 fn registry_of(archive: &'static TestArchive) -> Registry {
-    let mut registry = Registry::new();
-    registry.add(Box::new(archive)).expect("registers");
-    registry
+    Registry::new(vec![Box::new(archive)]).expect("registers")
 }
 
 fn archive() -> &'static TestArchive {
@@ -716,14 +711,12 @@ fn a_plan_knows_whether_any_of_its_steps_installs() {
         [false, true, false]
     );
 
-    let mut quiet = Registry::new();
-    quiet
-        .add(Box::new(Writes {
-            id: "before",
-            after: &[],
-            installs: false,
-        }))
-        .expect("registers");
+    let quiet = Registry::new(vec![Box::new(Writes {
+        id: "before",
+        after: &[],
+        installs: false,
+    })])
+    .expect("registers");
     let writing = plan::derive(&config, &quiet, &plan::Auxiliary::new()).expect("a plan");
     assert!(
         !writing.installs(),

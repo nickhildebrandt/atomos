@@ -567,8 +567,8 @@ description: \"{{{{ who }}}}\"
         let rendered = variables::rendered("gw.yaml", &source, &resolved).expect("it renders");
         let config =
             atomos_config::recommended::alone("gw.atomos.yaml", "gw", &rendered).expect("it reads");
-        let mut registry = atomos_modulekit::registry::Registry::new();
-        registry.add(Box::new(Says)).expect("one module");
+        let registry =
+            atomos_modulekit::registry::Registry::new(vec![Box::new(Says)]).expect("one module");
         let plan =
             atomos_engine::plan::derive(&config, &registry, &atomos_engine::plan::Auxiliary::new())
                 .expect("a plan");

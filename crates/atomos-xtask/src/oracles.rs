@@ -470,11 +470,7 @@ pub(crate) mod tests {
 
     /// A registry of that one module.
     pub(crate) fn registry(asking: bool) -> Registry {
-        let mut registry = Registry::new();
-        registry
-            .add(Box::new(Installing { asking }))
-            .expect("registers");
-        registry
+        Registry::new(vec![Box::new(Installing { asking })]).expect("registers")
     }
 
     /// What a server that does not have `url` answers.
