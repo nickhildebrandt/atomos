@@ -1,0 +1,31 @@
+[package]
+name = "atomos-pooler"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The atomos pooler for PostgreSQL (decision 0158): sessions lent a server connection a transaction at a time, their settings and prepared statements carried to the next, state that cannot be carried pinned by what the classifier and the database's catalogue say, and the fence that resolves a commit in flight when its primary failed"
+
+[dependencies]
+# Its error said with every cause under it (§5d rule 39).
+atomos-journal = { workspace = true }
+# The protocol, the lexer and the classifier.
+atomos-pgwire = { workspace = true }
+# A refused startup option's error (§5d rule 22).
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The socket to the oracles' PostgreSQL read within a bound (§5d rule 38).
+atomos-cryptography = { workspace = true }
+# The oracles' environment, and the bounds a test waits by (§5d rules 33
+# and 35).
+atomos-testkit = { workspace = true }
+# The decisions held to their laws over any input (§7).
+proptest = { workspace = true }
+# The oracles' server's data and socket directories (§5d rule 31).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

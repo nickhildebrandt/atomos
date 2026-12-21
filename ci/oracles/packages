@@ -42,3 +42,8 @@ unzip
 libarchive-tools
 zip
 7zip
+# PostgreSQL 17, Debian's, which the atomos pooler speaks to (decision
+# 0158): its server started by a test as a user that is not root, in a user
+# namespace of its own, and asked what a session holds, what a catalogue
+# says and how a transaction ended.
+postgresql-17

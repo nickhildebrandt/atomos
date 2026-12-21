@@ -1,0 +1,12 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 6209bcd431decc9358a2c0a707844f7432853471cb7457bf24a30dac4826320b # shrinks to program = [(0, Execute("p"), 0), (0, Set("work_mem", "1"), 0), (1, DiscardAll, 0), (0, Close("a"), 2), (0, Fail, 2), (0, Show("work_mem"), 0), (0, Set("work_mem", "1"), 0), (0, Run("a"), 2), (0, Parse("", "FAIL"), 0), (0, Set("work_mem", "1"), 0), (0, Set("work_mem", "1"), 3), (0, Parse("", "SHOW work_mem"), 3), (0, Run(""), 0)], connections = 1
+cc 3261953d97dd798222601be3b32fc58142a61810c8654f987637c9041eae2d4b # shrinks to program = [(0, Close("a"), 0), (2, Run("a"), 0), (2, Parse("", "FAIL"), 2), (0, Set("work_mem", "1"), 2), (2, Run(""), 0)], connections = 1
+cc 5d5545da8fc48683ac1803f64bf4548af6cfc4d5eed6d72671be89423607aa10 # shrinks to program = [(2, Begin), (2, Execute("p")), (2, Parse("a", "SHOW work_mem")), (2, Deallocate("a"))], connections = 1
+cc ac0944a8277a289dd313307c123024231a82ce8a5ac53e3f0efa7e6793124881 # shrinks to program = [(1, Begin), (1, Execute("p")), (1, Listen), (1, Commit), (2, Set("work_mem", "1"))], connections = 1
+cc 09c3f90122605ff910d0bbc0f18575e918091e5dea1b474a3dc83273149b9b24 # shrinks to program = [(2, Parse("a", "SHOW work_mem"), 0), (2, Deallocate("a"), 0)], connections = 1
+cc aef2a62003f85b917fc627fc66dad6505e1c810f982863b22bc3b1619a15dbd0 # shrinks to program = [(0, Set("work_mem", "1")), (0, Parse("a", "SHOW work_mem")), (0, Deallocate("a"))], connections = 1
