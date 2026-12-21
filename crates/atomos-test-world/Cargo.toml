@@ -1,5 +1,5 @@
 [package]
-name = "atomos-world"
+name = "atomos-test-world"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

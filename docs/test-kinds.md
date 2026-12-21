@@ -75,6 +75,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-settings | no -- a file format, held from its tests against the schema | yes | yes | yes |
 | atomos-syscall | yes | no -- each call is made against the running kernel by its own module's tests, in namespaces of the tests' own where it needs privilege; the twenty crates that call it are its integration | yes | yes |
 | atomos-template | yes | yes | yes | yes |
+| atomos-test-world | yes | no -- one format, held by its unit tests and by both its readers' tests of what the build writes | yes | yes |
 | atomos-testd | yes | yes | yes | yes |
 | atomos-testkit | yes | yes | yes | yes |
 | atomos-feeds | yes | yes | yes | yes |
@@ -88,6 +89,5 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-version | yes | no -- three constants and a line, held by its unit tests and by every program's own test of what it says to `--version` | no -- reads nothing; the revision stated is read by `atomos-revision`, which has them | no -- reads nothing |
 | atomos-wake | yes | yes | yes | yes |
 | atomos-wayland | yes | yes | yes | yes |
-| atomos-world | yes | no -- one format, held by its unit tests and by both its readers' tests of what the build writes | yes | yes |
 | atomos-xtask | yes | yes | yes | no -- reads only the repository's own manual and the grammar compiled into it, never what a user hands it; its readers are held by property tests |
 | atomos-yaml | yes | yes | yes | yes |

@@ -10,7 +10,7 @@ fn exercise(data: &[u8]) {
     let Ok(text) = std::str::from_utf8(data) else {
         return;
     };
-    if let Ok(lines) = atomos_world::read(text) {
+    if let Ok(lines) = atomos_test_world::read(text) {
         for line in lines {
             assert_eq!(line.fields.len(), line.kind.fields());
         }

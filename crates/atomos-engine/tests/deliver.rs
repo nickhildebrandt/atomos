@@ -805,7 +805,7 @@ fn every_service_the_test_lays_runs_in_the_test_s_own_slice() {
             .lines()
             .filter_map(|line| line.strip_prefix("Slice="))
             .collect();
-        assert_eq!(slices, [atomos_world::TEST_SLICE], "{unit}:\n{text}");
+        assert_eq!(slices, [atomos_test_world::TEST_SLICE], "{unit}:\n{text}");
         placed.push(unit.to_owned());
     }
     placed.sort();

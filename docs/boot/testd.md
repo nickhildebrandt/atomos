@@ -70,7 +70,7 @@ area:facet	2	hostname:17	file-contains	/etc/hostname	gw01
 - **kind** and its fields — the table below.
 
 Every field is escaped: a backslash becomes `\\`, a tab `\t`, a newline `\n`, a
-carriage return `\r` (`atomos_world::escape`). Nothing else is escaped and
+carriage return `\r` (`atomos_test_world::escape`). Nothing else is escaped and
 nothing is quoted, so a parser needs no state beyond "the last character was a
 backslash", and no reader that ends a line at a carriage return too takes a field
 apart. A line ends at a newline and only there: a carriage return a file holds
@@ -312,8 +312,8 @@ vault	hypervisor
 ```
 
 Each kind of line and how many fields it has are said once, in
-[`atomos-world`](../../crates/atomos-world/src/lib.rs), which the build writes
-the world with and both readers read it with -- the build's, for what a test
+[`atomos-test-world`](../../crates/atomos-test-world/src/lib.rs), which the
+build writes the world with and both readers read it with -- the build's, for what a test
 stands in for, and the prober's: a line of no kind there is, or with another
 number of fields than its kind has, is refused by both alike, and each reader
 passes over the kinds it does not stand for by their kind alone. At 4ddb22d9

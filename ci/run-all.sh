@@ -1284,7 +1284,7 @@ check_dependency_direction() {
         # rule 41): a leaf. And the journal's shipper, whose certificate the
         # build issues anew from the days before its end it warns of
         # (decision 0122).
-        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-pppoe atomos-mounts atomos-pools atomos-update atomos-feeds atomos-ingress atomos-node atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal atomos-world atomos-hardware atomos-https atomos-brake atomos-removal atomos-syscall"
+        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-pppoe atomos-mounts atomos-pools atomos-update atomos-feeds atomos-ingress atomos-node atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal atomos-test-world atomos-hardware atomos-https atomos-brake atomos-removal atomos-syscall"
         # The project file lists its administrators with their keys
         # (decision 0057): read with the vault's reader of keys and
         # signatures, a leaf that reaches nothing of the build. And an error
@@ -1300,7 +1300,7 @@ check_dependency_direction() {
         # `brake` block is read into (decision 0097).
         # And the YAML every file of a project is written in, read by
         # atomos's own reader (decision 0126): a leaf.
-        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-world atomos-ingress atomos-hardware atomos-brake atomos-syscall atomos-yaml"
+        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-syscall atomos-yaml"
         # And where atomos-ingress lies on a machine, which the build puts it
         # at (decision 0086).
         # And what an image needs of a machine's hardware, which the record
@@ -1312,7 +1312,7 @@ check_dependency_direction() {
         # And where a value of the configuration was written, which a
         # refusal names (decision 0126). And where the wake broker's socket
         # and program are (decision 0138).
-        "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-world atomos-ingress atomos-hardware atomos-brake atomos-yaml atomos-syscall atomos-archive atomos-wake"
+        "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-yaml atomos-syscall atomos-archive atomos-wake"
         "atomos-modulekit: atomos-config atomos-graph"
         # The vulnerability scan (round 16): its feeds kept in the store every
         # build's results are, fetched over the one HTTPS client, and Debian's
@@ -1389,7 +1389,7 @@ check_dependency_direction() {
         # And DHCP's messages, read and written by the one codec the
         # machine's client speaks (decision 0137): the server a breaker and
         # the prober run, the flood's discoveries and their answers.
-        "atomos-testd: atomos-cryptography atomos-confinement atomos-journal atomos-mounts atomos-version atomos-world atomos-ingress atomos-hardware atomos-syscall atomos-dhcp"
+        "atomos-testd: atomos-cryptography atomos-confinement atomos-journal atomos-mounts atomos-version atomos-test-world atomos-ingress atomos-hardware atomos-syscall atomos-dhcp"
         # And an error made text, said with every cause under it (§5d rule
         # 39): a leaf both sides reach.
         "atomos-vault: atomos-cryptography atomos-journal"
@@ -1519,7 +1519,7 @@ check_dependency_direction() {
         # depending on nothing of this project.
         "atomos-journal:"
         "atomos-mounts:"
-        "atomos-world:"
+        "atomos-test-world:"
         # A directory taken away whole (§5d rule 41): the command line's kept
         # versions and test runs, and the oracles' tree. A leaf.
         "atomos-removal:"

@@ -57,7 +57,7 @@ use atomos_config::expectations::KERNEL_COMMAND_LINE;
 use atomos_image::initramfs::{self, Content, Initramfs};
 use atomos_image::uki::{self, Payload, Section};
 use atomos_modulekit::rootfs::Rootfs;
-use atomos_world::TEST_SLICE;
+use atomos_test_world::TEST_SLICE;
 
 /// Where the kernel and its configuration live in the image.
 const BOOT: &str = "boot/";
@@ -863,7 +863,7 @@ pub fn simulated_radio(index: usize) -> String {
 fn radios(aired: &[Aired<'_>]) -> Vec<(String, u32, Content)> {
     use std::fmt::Write as _;
 
-    use atomos_world::escape;
+    use atomos_test_world::escape;
 
     if aired.is_empty() {
         return Vec::new();

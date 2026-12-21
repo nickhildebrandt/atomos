@@ -19,7 +19,7 @@
 /// A backslash before anything else is left as it is, both characters of it: a
 /// field that arrived with an escape this side has never heard of is a field
 /// somebody should see, not one to quietly change.
-pub(crate) use atomos_world::unescape;
+pub(crate) use atomos_test_world::unescape;
 
 /// One claim, as far as reading it goes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -259,7 +259,7 @@ mod tests {
         /// says: a backslash, a tab, a newline and a carriage return escaped,
         /// and nothing else.
         fn written(field: &str) -> String {
-            atomos_world::escape(field)
+            atomos_test_world::escape(field)
         }
 
         /// A field: anything at all, or often the characters a line is made of.

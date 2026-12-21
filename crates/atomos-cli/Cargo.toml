@@ -146,6 +146,9 @@ atomos-settings = { workspace = true }
 # past the page cache and alone, its data and holes, a named pipe, the
 # effective IDs (decision 0125).
 atomos-syscall = { workspace = true }
+# A field escaped as the line the prober reads it in: the public keys a
+# test hands it (§5d rule 28).
+atomos-test-world = { workspace = true }
 atomos-tui = { workspace = true }
 # The manifest `atomos publish` signs, and the push and the report, as the
 # machine reads them (decisions 0067 and 0098).
@@ -154,9 +157,6 @@ atomos-vault = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
-# A field escaped as the line the prober reads it in: the public keys a
-# test hands it (§5d rule 28).
-atomos-world = { workspace = true }
 clap = { workspace = true, features = ["derive"] }
 # Completion scripts for bash, zsh, fish, elvish and PowerShell, from the
 # parser itself: decision 0023.
