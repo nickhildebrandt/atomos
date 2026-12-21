@@ -356,7 +356,7 @@ fn a_blocked_module_the_filter_did_not_keep_out_refuses_the_image() {
     // A kernel that names its files another way than the filter matches
     // would ship them silently: found by its name, however it is spelt.
     for path in [
-        "kernel/fs/udf/udf.ko.xz",
+        "kernel/fs/jffs2/jffs2.ko.xz",
         "kernel/drivers/firewire/firewire_core.ko",
     ] {
         let why = kernel_with(vec![(path, xz(&object(&["depends="])))])

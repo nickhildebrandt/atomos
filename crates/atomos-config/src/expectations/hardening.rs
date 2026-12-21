@@ -23,6 +23,8 @@
 //! fault whoever put it there, and a machine that has to look for it is worth
 //! more than a rule that says nobody should.
 
+use std::fmt::Write as _;
+
 use super::{
     Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in, quoted, reassigned,
     unit_written,
@@ -900,6 +902,148 @@ const NEEDS_MET: &str = "cd /usr/lib/modules/$(uname -r) && \
 /// Where a breaker blocks the one module that must stay loadable.
 const SQUASHFS_BLOCKED: &str = "/etc/modprobe.d/zz-atomos-broken.conf";
 
+/// Where a breaker blocks UDF again, for a moment.
+const UDF_BLOCKED: &str = "/etc/modprobe.d/zz-atomos-broken-udf.conf";
+
+/// Where udisks reads the mount options it is given beside its built-in
+/// ones: the one file of its configuration level, read at every mount.
+pub const UDISKS_MOUNT_OPTIONS: &str = "/etc/udisks2/mount_options.conf";
+
+/// What udisks is given: UDF mounted read-only alone (Q-636).
+///
+/// udisks puts a filesystem's defaults before what a caller asks for and
+/// lets the mount have only what the merged allow list holds, the
+/// `[defaults]` group's merged into every filesystem's
+/// (`calculate_mount_options_for_fs_type`): a UDF list without `rw` does
+/// not keep `rw` from UDF while `[defaults]` has it. So `rw` leaves
+/// `[defaults]`, comes back in the list of each filesystem a person writes
+/// to (`UDISKS_WRITTEN`), and `ro` becomes UDF's default
+/// (`UDISKS_PROTECTION`). A caller may name the type itself; where it is
+/// not the signature udisks found, udisks reads the lists of
+/// `signature:named`, so UDF's are laid under every signature a medium can
+/// be found as ([`UDF_SIGNATURES`]).
+///
+/// Laid on every machine by the hardening module, as the blocklist is,
+/// whether or not udisks is there: a package that brings it later finds
+/// its rule waiting. One text for the module that writes it and the claim
+/// that holds the machine to it, its header in it.
+#[must_use]
+pub fn udisks_mount_options() -> String {
+    let mut out = String::from(
+        "\
+# Written by atomos: §12 and Q-636: UDF is mounted read-only alone.
+# Changes here are replaced on the next build; change the configuration instead.
+# UDF is mounted read-only, and nothing else (Q-636). Its kernel driver is
+# loaded for DVDs, Blu-ray discs and Windows' installation media; writing
+# reaches code of it that reading never does.
+#
+# udisks merges the options [defaults] allows into every filesystem's, so
+# rw leaves [defaults] and comes back below in the list of each filesystem
+# a person writes to; UDF is read-only by default, and rw in no list it
+# merges.
+",
+    );
+    out.push_str(UDISKS_PROTECTION);
+    out.push_str(
+        "\n# The same where a caller names udf for a medium udisks found as another\n\
+         # filesystem: udisks then reads the lists of found:udf.\n",
+    );
+    for signature in UDF_SIGNATURES {
+        let _ = writeln!(out, "{signature}:udf_defaults={UDF_DEFAULTS}");
+        let _ = writeln!(out, "{signature}:udf_allow={UDF_ALLOW}");
+    }
+    out.push_str(UDISKS_WRITTEN);
+    out
+}
+
+/// The lines that keep UDF read-only through udisks, one after the other
+/// as they are laid and claimed: `[defaults]` allowing no `rw`, and UDF's
+/// defaults ending in `ro`.
+const UDISKS_PROTECTION: &str = "\
+[defaults]
+allow=exec,noexec,nodev,nosuid,atime,noatime,nodiratime,relatime,strictatime,lazytime,ro,sync,dirsync,noload,acl,nosymfollow
+udf_defaults=uid=$UID,gid=$GID,iocharset=utf8,ro
+";
+
+/// UDF's defaults, udisks 2.10's with `ro` added.
+const UDF_DEFAULTS: &str = "uid=$UID,gid=$GID,iocharset=utf8,ro";
+
+/// What a caller may ask of UDF: udisks 2.10's list, which holds no `rw`.
+const UDF_ALLOW: &str = "uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete";
+
+/// Every signature a medium udisks offers to mount can be found as: each
+/// that libblkid (util-linux 2.41.5, Debian 13's) reports with the usage
+/// `filesystem` but `udf` itself, in the lower case udisks looks it up in:
+/// udisks 2.10.1's `calculate_fs_type` lowers the probed type
+/// (`g_ascii_strdown`) before it names the lists `found:named`, so
+/// libblkid's `VMFS` and `ReFS` are read as `vmfs` and `refs`.
+pub const UDF_SIGNATURES: &[&str] = &[
+    "apfs",
+    "bcachefs",
+    "befs",
+    "bfs",
+    "btrfs",
+    "cramfs",
+    "drbdproxy_datalog",
+    "erofs",
+    "exfat",
+    "exfs",
+    "ext2",
+    "ext3",
+    "ext4",
+    "ext4dev",
+    "f2fs",
+    "gfs",
+    "gfs2",
+    "hfs",
+    "hfsplus",
+    "hpfs",
+    "iso9660",
+    "jfs",
+    "minix",
+    "mpool",
+    "nilfs2",
+    "nss",
+    "ntfs",
+    "ocfs",
+    "ocfs2",
+    "oracleasm",
+    "refs",
+    "reiser4",
+    "reiserfs",
+    "romfs",
+    "squashfs",
+    "squashfs3",
+    "sysv",
+    "ubifs",
+    "ufs",
+    "vfat",
+    "vmfs",
+    "vxfs",
+    "xenix",
+    "xfs",
+    "zfs_member",
+    "zonefs",
+];
+
+/// The filesystems a person writes to: udisks 2.10's lists
+/// (`data/builtin_mount_options.conf`), each with `rw` added, as each
+/// replaces udisks's own.
+const UDISKS_WRITTEN: &str = "
+# Read and written, as udisks mounts them by default.
+vfat_allow=uid=$UID,gid=$GID,flush,utf8,shortname,umask,dmask,fmask,codepage,iocharset,usefree,showexec,rw
+exfat_allow=uid=$UID,gid=$GID,dmask,errors,fmask,iocharset,namecase,umask,rw
+ntfs:ntfs_allow=uid=$UID,gid=$GID,umask,dmask,fmask,locale,norecover,ignore_case,windows_names,compression,nocompression,big_writes,rw
+ntfs:ntfs3_allow=uid=$UID,gid=$GID,umask,dmask,fmask,iocharset,discard,nodiscard,sparse,nosparse,hidden,nohidden,sys_immutable,nosys_immutable,showmeta,noshowmeta,prealloc,noprealloc,hide_dot_files,nohide_dot_files,windows_names,nocase,case,rw
+btrfs_allow=compress,compress-force,datacow,nodatacow,datasum,nodatasum,autodefrag,noautodefrag,degraded,device,discard,nodiscard,subvol,subvolid,space_cache,rw
+f2fs_allow=discard,nodiscard,compress_algorithm,compress_log_size,compress_extension,alloc_mode,rw
+xfs_allow=discard,nodiscard,inode32,largeio,wsync,rw
+reiserfs_allow=hashed_relocation,no_unhashed_relocation,noborder,notail,rw
+ext2_allow=errors=remount-ro,rw
+ext3_allow=errors=remount-ro,rw
+ext4_allow=errors=remount-ro,rw
+";
+
 /// The drop-in that takes a confined daemon's confinement away, for a moment
 /// (Q-230): everything the baseline and Debian's own unit set, set back to
 /// systemd's defaults, in its `[Service]` section.
@@ -1022,7 +1166,43 @@ fn modules() -> Vec<Expectation> {
         },
     });
     out.extend(module_tree());
+    out.extend(filesystems());
     out
+}
+
+/// UDF, which no machine blocks, mounted read-only alone (Q-636): by the
+/// kernel, which refuses a read-only medium read and written, and by
+/// udisks, which a person mounts through and which is told so.
+fn filesystems() -> Vec<Expectation> {
+    vec![
+        Expectation {
+            // UDF blocked again, as it was: refused by name, and the driver
+            // the claim's own mount loaded taken out.
+            breaker: Breaker::Commands {
+                breaks: format!(
+                    "printf 'install udf /bin/false\\n' > {UDF_BLOCKED} && \
+                     {{ /usr/sbin/rmmod udf 2>/dev/null || true; }}"
+                ),
+                mends: format!("rm {UDF_BLOCKED}"),
+            },
+            id: "hardening:filesystems/udf_read_only".to_owned(),
+            level: Level::Three,
+            origin: Origin::defaulted("hardening"),
+            check: Check::UdfMountedReadOnly {
+                directory: "/run".to_owned(),
+            },
+        },
+        Expectation {
+            breaker: Breaker::OfItsKind,
+            id: "hardening:filesystems/udisks_udf_read_only".to_owned(),
+            level: Level::Two,
+            origin: Origin::defaulted("hardening"),
+            check: Check::FileEquals {
+                path: UDISKS_MOUNT_OPTIONS.to_owned(),
+                content: udisks_mount_options().trim().to_owned(),
+            },
+        },
+    ]
 }
 
 /// What the running kernel's module tree holds, asked of the machine: no

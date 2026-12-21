@@ -3,9 +3,10 @@
 ## Summary
 
 The kernel settings every image gets, the one the role decides, and the kernel
-modules no atomos machine may load. Two files, `/etc/sysctl.d/90-atomos.conf`
-and `/etc/modprobe.d/90-atomos-blocklist.conf`, a link that masks the one
-generator of systemd's no machine runs
+modules no atomos machine may load. Three files, `/etc/sysctl.d/90-atomos.conf`,
+`/etc/modprobe.d/90-atomos-blocklist.conf` and udisks's
+`/etc/udisks2/mount_options.conf` ([UDF, read-only](#udf-read-only)), a link
+that masks the one generator of systemd's no machine runs
 ([below](#the-generators-no-atomos-machine-runs)), and the kernel's command
 line, which the UKI carries ([below](#the-kernels-command-line)). There is no block
 for this in the configuration and there will not be one —
@@ -119,7 +120,7 @@ file.
 | --- | --- |
 | Network protocols no atomos machine speaks and no hardware needs | `dccp`, `sctp`, `rds`, `tipc`, `kcm`, `smc`, `llc2`, AppleTalk with `psnap` and `p8022`, `rxrpc` with `kafs`, and amateur radio — `ax25`, `netrom`, `rose` and the drivers that exist only to carry them — each with its diagnostic and transport modules |
 | FireWire | `firewire-core` and everything built on it: `firewire-ohci`, `-sbp2`, `-net`, `sbp_target`, `firedtv`, and the FireWire sound drivers |
-| Old and exotic filesystems | `cramfs`, `freevxfs`, `jffs2`, `hfs`, `hfsplus`, `udf`, `gfs2`, and `adfs`, `affs`, `befs`, `bfs`, `efs`, `hpfs`, `minix`, `nilfs2`, `omfs`, `qnx4`, `qnx6`, `romfs`, `sysv`, `ufs` |
+| Old and exotic filesystems | `cramfs`, `freevxfs`, `jffs2`, `hfs`, `hfsplus`, `gfs2`, and `adfs`, `affs`, `befs`, `bfs`, `efs`, `hpfs`, `minix`, `nilfs2`, `omfs`, `qnx4`, `qnx6`, `romfs`, `sysv`, `ufs` |
 | A test driver | `vivid`, a virtual video device that has been the way in for more than one privilege escalation |
 
 The names are the Debian kernel's own. The full list is
@@ -130,10 +131,86 @@ list keeps each module's file out of the kernel's package as dpkg unpacks it,
 and the kernel step proves that no module that stayed needs one that went
 ([kernel](kernel.md#no-module-that-is-blocked-and-none-that-needs-one)). The
 file here stays, as defence in depth: a module that reaches the image another
-way is refused all the same. A Mac's HFS+ disk, a UDF disc or a FireWire audio
-interface does not work on an atomos machine. ISO 9660 discs are not
-affected: `isofs` is not blocked. A reader of UDF media in user space, for
-the desktop, is not built, and no roadmap row plans one yet.
+way is refused all the same. A Mac's HFS+ disk or a FireWire audio interface
+does not work on an atomos machine. ISO 9660 discs are not affected: `isofs`
+is not blocked, and neither is UDF.
+
+### UDF, read-only
+
+UDF is not blocked (Q-636, [decision 0203](../decisions/0203-udf-mounted-read-only.md)):
+DVDs, Blu-ray discs and Windows' installation media are UDF -- a Windows ISO
+holds its files in UDF alone, behind an ISO 9660 volume with one note in it --
+and the kernel loads the driver only when somebody mounts such a medium. Where
+nobody does, nothing changes. One rule for every machine, as the owner
+decided it: no role mounts UDF read and written.
+
+A person mounts a medium through udisks, which mounts UDF **read-only, and
+nothing else**. udisks puts a filesystem's defaults before what a caller asks
+for and lets the mount have only what the merged allow list holds, the
+`[defaults]` group's merged into every filesystem's -- `rw` among them -- so
+a UDF list without `rw` would not keep `rw` from UDF. The file takes `rw` out
+of `[defaults]`, gives it back in the list of each filesystem a person writes
+to (FAT, exFAT, NTFS through `ntfs3` or `ntfs-3g`, ext2 to ext4, Btrfs, F2FS,
+XFS, ReiserFS), and makes `ro` UDF's default. Each list there replaces
+udisks's own for its filesystem, so each is udisks 2.10's, word for word,
+with `rw` added. What does change beside UDF: a filesystem whose list the
+file does not give `rw` back to -- ISO 9660, which no drive writes, and HFS+,
+which is blocked, are the two udisks has lists for -- and every filesystem
+udisks has no list for is still mounted as the kernel mounts it by default,
+but a caller's explicit `rw` there is refused too.
+
+A caller may name the type itself, and udisks then reads the lists of
+`found:named`, the signature it found, in lower case, before the type named
+(udisks 2.10.1's `calculate_fs_type` lowers the probed `ID_FS_TYPE` with
+`g_ascii_strdown`, and the key is built from that; libblkid's `VMFS` and
+`ReFS` are looked up as `vmfs` and `refs`).
+So UDF's lists are laid once more under each signature libblkid reports for a
+filesystem -- 46 of them, `iso9660:udf` and `vfat:udf` among them -- and a
+medium that names itself another filesystem and is mounted as `udf` is
+read-only too. Without those lines it was not: a writable UDF that udisks
+found as ISO 9660 or as FAT, mounted with `udf` named, came up read and
+written.
+
+All of it measured with udisks 2.10.1 itself, Debian 13's, against the
+module's file and against udisks's built-in lists alone, on the
+Windows-style image, a writable UDF of `mkudffs`, and that writable UDF found
+as ISO 9660 and as FAT ([measurement
+0153](../measurements/0153-a-windows-style-udf-disc-read-only.md)): with the
+file every UDF mount is `ro` and every `rw` asked for is refused (``Mount
+option `rw' is not allowed``), FAT keeps `rw`; without it the writable UDF is
+mounted read and written by default.
+
+The file is laid on every machine, as the blocklist is, whether or not
+udisks is there: a package that brings it finds its rule waiting. It is a
+place the hardening lives, which no copy reaches ([files](files.md)).
+
+The kernel does its part for the media UDF is used for: a partition whose
+access type is read-only -- a pressed disc's, an ISO file's -- is refused read
+and written (`-EACCES`), whoever asks. Measured on a booted machine by the
+claim below, with an image laid out as Windows' installation media are.
+
+**A UDF medium is mounted only by an act of the person, in an unlocked
+session -- never by an automount** (decision 0203). A disc put into a drive
+the machine already has is no new device, so the hold Q-594 puts on new
+devices does not stop it; a volume monitor that mounted every disc it saw
+would hand a crafted one to the driver's reading code with nobody asking.
+No image ships an automounter today. The desktop's Files is held to the
+rule by M22.123, with M22.23: it is to mount what the person opens and
+never to pass udisks a type of its own -- a rule for it to meet, proved
+when it is built, not yet a fact of any image.
+
+What read-only does not do, said to the owner with the decision: it removes
+the code that writes UDF from what a crafted medium reaches, not the code
+that reads its metadata, which the person's own mount reaches. And root
+mounts what it likes: root is not a person a medium deceives. A rule in
+`/etc/udev/rules.d` setting `UDISKS_MOUNT_OPTIONS_*` overrides this file;
+that directory is not yet a place the hardening lives.
+
+Which media reach udisks at all is decided elsewhere: optical discs and ISO
+files a person opens do; a USB stick in an unlocked session opens through the
+confined reader and is never a kernel mount (Q-594, M4.84), so a stick
+Windows formatted as UDF goes that way, once that is built. Decision 0203 is
+about optical discs and ISO files alone.
 
 ### The generators no atomos machine runs
 
@@ -290,6 +367,8 @@ Not taken, each with its reason:
 | `hardening:blocked/protocols`, `/firewire`, `/filesystems`, `/test_drivers` | L2 | `modprobe --dry-run --verbose` for `dccp`, `firewire-core`, `hfsplus`, `vivid` says `install /bin/false` | Each category is closed. One module per category, because the claim is about the category; the oracle below checks every name |
 | `hardening:not_shipped/protocols`, `/firewire`, `/filesystems`, `/test_drivers` | L2 | No file of `dccp`, `firewire-core`, `hfsplus` or `vivid` in the running kernel's tree, and `modprobe --config=/dev/null --show-depends` says each is not found | Each category is not shipped ([kernel](kernel.md#no-module-that-is-blocked-and-none-that-needs-one)) |
 | `hardening:modules/needs_met` | L2 | Every module of the running kernel's tree finds each module its `.modinfo` names, in the tree or built in | Leaving the blocked modules out broke nothing |
+| `hardening:filesystems/udf_read_only` | L3 | The daemon writes an image laid out as Windows' installation media are -- UDF 1.02 behind an ISO 9660 bridge, its partition read-only, `autorun.inf` and a `sources/install.wim` of 5 GiB less 8 KiB, sparse -- to the directory the claim names, `/run`, and `mount --read-write -t udf -o loop` it: refused as write-protected. `mount --read-only`: mounted as `udf`, `ro` in `mountinfo`, the ISO 9660 note not shown, `autorun.inf` as written, `install.wim` of its size, nought at its start and its last block past 4 GiB as written. Unmounted -- every mount left there undone, the kernel's table read for it -- and the files taken away. Broken by UDF blocked again and the driver taken out | The kernel loads UDF, mounts it read-only and refuses a read-only medium read and written |
+| `hardening:filesystems/udisks_udf_read_only` | L2 | `/etc/udisks2/mount_options.conf` is the module's text, whole -- `[defaults]` without `rw`, UDF's `ro`, UDF's lists under every other signature, the writable lists -- so a line allowing `rw` again anywhere in it fails the claim | udisks is told to mount UDF read-only and to refuse `rw`, on every machine; what udisks does with it is measurement 0153's and the module's test's |
 | `hardening:blocked/not_squashfs` | L2 | `modprobe --showconfig` works and has no `install` or `blacklist` line for `squashfs`. Not a dry run: for a loaded module — and the root filesystem is a squashfs — that prints nothing whatever is configured | The image stays mountable |
 | `hardening:not_periodic/apt-daily.timer`, `apt-daily-upgrade.timer`, `dpkg-db-backup.timer` | L3 | systemd knows no such unit (`systemctl show -P LoadState` says `not-found`) -- it went with the package tooling (Q-402) -- or `systemctl is-enabled <unit>` says `disabled`, where the image keeps its tooling. Broken by the timer enabled: the package's, or one put in `/etc/systemd/system` where there is none | Nothing periodic tries to administer a machine that is updated by being replaced |
 | `hardening:confined/<unit>` | L3 | `systemd-analyze security --threshold=<ceiling> <unit>` passes, for chrony on every machine, NetworkManager where there are networks, Unbound where one is served, Kea where one has a pool, `wpa_supplicant` where `wifi` is among the drivers, and `atomos-keyring` where the vault opens at boot ([the keyring](../boot/atomos-keyring.md)) | systemd's own measure of what the daemon may do is under its ceiling on the running machine — the drop-in applied, and nothing lifted it |
@@ -306,7 +385,18 @@ setting; forwarding is `1` and `0` for the two roles and the line is never left
 out; neither `modules_disabled` nor the unit that used to apply it can come back;
 every blocked module is refused by name and by alias; what the owner named is
 blocked while what the owner kept is not; and `systemd-ssh-generator` is masked
-on the empty configuration and on a router's.
+on the empty configuration and on a router's. And
+`udf_is_mounted_read_only_and_every_written_filesystem_keeps_rw` holds
+udisks's file to udisks 2.10's built-in lists and its rule of merging them:
+UDF -- found as UDF, or named `udf` on a medium found as any of libblkid's
+46 other filesystems -- gets `ro` unasked and `rw` is refused, and without
+those lines a medium found as FAT and named `udf` would get no `ro`; every
+other filesystem udisks has lists for keeps every option it had, `rw`
+included, but ISO 9660, which no drive writes, and HFS+, which is blocked.
+`udf_is_laid_under_every_signature_libblkid_finds_a_filesystem_as` holds the
+list of signatures: 46, in udisks's lower case, every filesystem udisks has
+lists of among them. What udisks itself does with the file is measurement
+0153's.
 
 The **oracle** — `modprobe_reads_the_blocklist_the_way_it_is_meant`, run by the
 `mechanism` stage on a Debian kernel — asks the three things a test of our own
@@ -334,9 +424,16 @@ follows from running a network (`role: provider`), never from being on two.
 **IPv6 is off on every image.** A network that offers only IPv6 is a network
 this machine cannot use.
 
-**A blocked filesystem cannot be mounted.** A disc formatted `udf`, or a stick
-formatted `hfsplus`, cannot be mounted on an atomos machine: asking for the
+**A blocked filesystem cannot be mounted.** A stick formatted `hfsplus`
+cannot be mounted on an atomos machine: asking for the
 filesystem's module runs `/bin/false` instead of loading it. That is the point.
+
+**UDF is mounted read-only, when the person opens it.** A DVD, a Blu-ray
+disc or a Windows ISO opens, and nothing on it can be changed: udisks refuses
+`rw`, and the kernel refuses a read-only medium read and written. Nothing in an
+image mounts a disc on its own when it is put in, and M22.123 keeps the
+desktop to that. A USB stick formatted as UDF goes
+through the confined reader instead, as every stick does (Q-594).
 
 **`dmesg` is root's.** `kernel.dmesg_restrict = 1` keeps the kernel log from
 every other account.

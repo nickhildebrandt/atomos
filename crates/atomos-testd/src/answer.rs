@@ -101,6 +101,9 @@ pub(crate) fn about(claim: &Claim) -> Answer {
     if let Some(answer) = crate::desktop::about(kind, &fields) {
         return answer;
     }
+    if let Some(answer) = crate::disc::about(kind, &fields) {
+        return answer;
+    }
     if let Some(answer) = not_from_here(kind) {
         return answer;
     }
@@ -1530,6 +1533,17 @@ mod tests {
             )),
             Answer::Failed("/nonexistent/atomos/html/desktop/calculator.html is not there".into())
         );
+    }
+
+    #[test]
+    fn a_disc_claim_is_answered_by_the_disc_s_mount() {
+        // Asked here as every claim is: the disc's own answer, never a kind
+        // this daemon does not know -- under a directory nothing can be
+        // written to, so that nothing is mounted, whoever runs the test.
+        let Answer::Failed(why) = about(&claim(crate::disc::KIND, &["/proc/nowhere"])) else {
+            panic!("written nowhere");
+        };
+        assert!(why.contains("disc.iso could not be written"), "{why}");
     }
 
     #[test]

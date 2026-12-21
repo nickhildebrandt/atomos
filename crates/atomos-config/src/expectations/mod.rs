@@ -62,7 +62,8 @@ pub use hardening::{
     DYNDNS_EXPOSURE, INGRESS_ATTACH_EXPOSURE, INGRESS_CLIENTS_EXPOSURE, INGRESS_EXPOSURE,
     KERNEL_COMMAND_LINE, KEYRING_EXPOSURE, NAMING, NAMING_EXPOSURE, RESOLVER_EXPOSURE,
     SMART_EXPOSURE, SUPPLICANT_EXPOSURE, TELEMETRY_EXPOSURE, THREATS_EXPOSURE,
-    THREATS_LOADER_EXPOSURE, THREATS_SETS_EXPOSURE, ZED_EXPOSURE,
+    THREATS_LOADER_EXPOSURE, THREATS_SETS_EXPOSURE, UDF_SIGNATURES, UDISKS_MOUNT_OPTIONS,
+    ZED_EXPOSURE, udisks_mount_options,
 };
 pub use networks::{
     ASKING, Asking, HELD, KEA_SUBNETS, LEASE_NAMES, NEVER_GIVEN, PUBLISHED, kea_configuration,
@@ -859,6 +860,18 @@ pub enum Check {
     /// against the ID systemd runs with: the file under `/etc` alone would say
     /// the same whether the ID came from the ESP or was made for this boot.
     MachineIdKept,
+
+    /// The kernel mounts UDF, read-only (Q-636): a disc image laid out as
+    /// Windows' installation media are -- UDF 1.02 behind an ISO 9660
+    /// bridge, its partition read-only, a file past 4 GiB -- written by the
+    /// daemon and mounted through a loop device, refused read and written
+    /// and mounted read-only as `udf`, each of its files read back, nothing
+    /// left mounted.
+    UdfMountedReadOnly {
+        /// Where the daemon writes the disc and mounts it: a directory
+        /// in memory the machine has.
+        directory: String,
+    },
 
     /// Nothing the machine sent on its wires is plaintext but what is so by
     /// protocol -- DHCP, DNS, NTP -- and what an operator's own port opened as

@@ -48,10 +48,22 @@
 //! file stays as defence in depth -- a module a later package brings, or one
 //! put there by hand, is refused all the same.
 //!
+//! ## UDF, loaded and mounted read-only
+//!
+//! UDF is not blocked (Q-636): DVDs, Blu-ray discs and Windows' installation
+//! media are UDF, and the kernel loads its driver only when somebody mounts
+//! such a medium. A person mounts one through udisks, and udisks mounts UDF
+//! read-only and refuses a caller that asks for `rw`, whatever type the
+//! caller names ([`udisks_mount_options`]; decision 0203, measurement 0153), which
+//! removes UDF's write path from what a crafted medium reaches. What reading
+//! it parses stays reachable when the person opens the medium, never by an
+//! automount -- the caveat given to the owner with the decision.
+//!
 //! [§12]: ../../../CONTRIBUTING.md
 
 use std::fmt::Write as _;
 
+use atomos_config::expectations::{UDISKS_MOUNT_OPTIONS, udisks_mount_options};
 use atomos_config::schema::Config;
 use atomos_config::schema::networks::Role;
 use atomos_modulekit::build::Build;
@@ -235,7 +247,8 @@ impl Module for Hardening {
         )
         .reads_nothing()
         .writes(Place::path(SYSCTL))
-        .writes(Place::path(BLOCKLIST));
+        .writes(Place::path(BLOCKLIST))
+        .writes(Place::path(UDISKS_MOUNT_OPTIONS));
         Ok(vec![
             masked()
                 .fold(step, |step, (link, _)| step.writes(Place::path(link)))
@@ -285,6 +298,16 @@ impl Module for Hardening {
                 because: "§12: only signed modules load, and of those only the ones a machine \
                           can have a use for"
                     .to_owned(),
+            },
+        )?;
+
+        // The text the claim holds the machine to, its header in it.
+        systemfile::install_value(
+            image,
+            &SystemFile {
+                path: UDISKS_MOUNT_OPTIONS.to_owned(),
+                contents: udisks_mount_options(),
+                because: "§12 and Q-636: UDF is mounted read-only alone".to_owned(),
             },
         )?;
 

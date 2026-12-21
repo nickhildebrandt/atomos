@@ -719,7 +719,15 @@ back to its owner at its mode (`chown`, `chmod`). And
 once, `storage:hostid` (the C library's host ID is the machine ID's last group
 of eight digits that is not nought, broken by another in `/etc/hostid`),
 `storage:arc` (`zfs_arc_max` as the load worked it out, broken by writing
-nought) and `storage:zed_said` (`zed` in this boot's journal). `zed` is
+nought), `storage:zed_said` (`zed` in this boot's journal), and what OpenZFS
+ships for a person at the console ([zfs](zfs.md#what-it-ships-and-what-it-leaves-out),
+Q-055, R-108): `storage:manual` (`man -w zpool zfsprops`, broken by a page
+moved aside), `storage:compatibility` (a pool on a file of memory made with
+`-o compatibility=openzfs-2.2`, broken by `compatibility.d` moved aside) and
+`storage:status_scripts` (`zpool status -c upath` on such a pool, run as root
+with `ZPOOL_SCRIPTS_AS_ROOT=1`, shows the script's column and the file's path
+in it -- `/etc/zfs/zpool.d`'s links reach `/usr/libexec/zfs/zpool.d`, broken
+by that directory moved aside). `zed` is
 `hardening:confined/zfs-zed.service` and `hardening:running/zfs-zed.service`.
 
 **The state model's claims** (decision 0094). Every kept place gets a reboot

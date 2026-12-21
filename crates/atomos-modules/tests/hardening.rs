@@ -195,6 +195,24 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
             {
                 continue;
             }
+            // UDF, read-only (Q-636): udisks's file is what the claim holds
+            // it to, as the machine reads it, and the blocklist the module
+            // writes leaves UDF out, so that the kernel can mount it at all.
+            if let Check::FileEquals { path, content } = &claim.check {
+                let written = text(&image, path);
+                assert_eq!(written.trim(), content, "hardening:{rest} claims {path}");
+                continue;
+            }
+            if rest == "filesystems/udf_read_only" {
+                let blocklist = text(&image, BLOCKLIST);
+                assert!(
+                    !blocklist
+                        .lines()
+                        .any(|line| line == "install udf /bin/false" || line == "blacklist udf"),
+                    "hardening:{rest} claims UDF mounts, and the blocklist refuses it"
+                );
+                continue;
+            }
             // Every interface's value, asked of all of them at once: what says
             // so is the line for every one.
             if let Some(direction) = rest
@@ -301,9 +319,9 @@ fn every_blocked_module_is_refused_by_name_and_by_alias() {
 
 #[test]
 fn what_the_owner_named_is_blocked_and_what_the_owner_kept_is_not() {
-    // The categories are the owner's (Q-064), and so are the two exceptions:
-    // squashfs, because the image is one, and Thunderbolt, because docks and
-    // displays use it.
+    // The categories are the owner's (Q-064), and so are the three
+    // exceptions: squashfs, because the image is one, Thunderbolt, because
+    // docks and displays use it, and UDF, mounted read-only (Q-636).
     let every: Vec<&str> = atomos_modules::blocklist::BLOCKED
         .iter()
         .flat_map(|(_, modules)| modules.iter().copied())
@@ -319,7 +337,6 @@ fn what_the_owner_named_is_blocked_and_what_the_owner_kept_is_not() {
         "jffs2",
         "hfs",
         "hfsplus",
-        "udf",
         "gfs2",
         "vivid",
         // Q-074: the rest of the exotic filesystems.
@@ -360,6 +377,11 @@ fn what_the_owner_named_is_blocked_and_what_the_owner_kept_is_not() {
     }
     for kept in [
         "squashfs",
+        // DVDs, Blu-ray discs and Windows' installation media, mounted
+        // read-only (Q-636), and the two modules it needs.
+        "udf",
+        "cdrom",
+        "crc-itu-t",
         "thunderbolt",
         "overlay",
         "loop",
@@ -477,6 +499,277 @@ fn a_generator_whose_mask_cannot_be_linked_is_refused_saying_which_and_why() {
         ),
         "{said}"
     );
+}
+
+// --- UDF, mounted read-only through udisks ---------------------------------
+
+/// udisks 2.10.1's built-in options, `data/builtin_mount_options.conf` of
+/// its source as Debian 13 builds it, word for word: the level the file
+/// laid here overrides.
+const UDISKS_BUILT_IN: &str = "\
+[defaults]
+allow=exec,noexec,nodev,nosuid,atime,noatime,nodiratime,relatime,strictatime,lazytime,ro,rw,sync,dirsync,noload,acl,nosymfollow
+
+vfat_defaults=uid=$UID,gid=$GID,shortname=mixed,utf8=1,showexec,flush
+vfat_allow=uid=$UID,gid=$GID,flush,utf8,shortname,umask,dmask,fmask,codepage,iocharset,usefree,showexec
+
+exfat_defaults=uid=$UID,gid=$GID,iocharset=utf8,errors=remount-ro
+exfat_allow=uid=$UID,gid=$GID,dmask,errors,fmask,iocharset,namecase,umask
+
+ntfs:ntfs_defaults=uid=$UID,gid=$GID,windows_names
+ntfs:ntfs_allow=uid=$UID,gid=$GID,umask,dmask,fmask,locale,norecover,ignore_case,windows_names,compression,nocompression,big_writes
+
+ntfs:ntfs3_defaults=uid=$UID,gid=$GID
+ntfs:ntfs3_allow=uid=$UID,gid=$GID,umask,dmask,fmask,iocharset,discard,nodiscard,sparse,nosparse,hidden,nohidden,sys_immutable,nosys_immutable,showmeta,noshowmeta,prealloc,noprealloc,hide_dot_files,nohide_dot_files,windows_names,nocase,case
+
+ntfs_drivers=ntfs3,ntfs
+
+iso9660_defaults=uid=$UID,gid=$GID,iocharset=utf8,mode=0400,dmode=0500
+iso9660_allow=uid=$UID,gid=$GID,norock,nojoliet,iocharset,mode,dmode
+
+udf_defaults=uid=$UID,gid=$GID,iocharset=utf8
+udf_allow=uid=$UID,gid=$GID,iocharset,utf8,umask,mode,dmode,unhide,undelete
+
+hfsplus_defaults=uid=$UID,gid=$GID,nls=utf8
+hfsplus_allow=uid=$UID,gid=$GID,creator,type,umask,session,part,decompose,nodecompose,force,nls
+
+btrfs_allow=compress,compress-force,datacow,nodatacow,datasum,nodatasum,autodefrag,noautodefrag,degraded,device,discard,nodiscard,subvol,subvolid,space_cache
+
+f2fs_allow=discard,nodiscard,compress_algorithm,compress_log_size,compress_extension,alloc_mode
+
+xfs_allow=discard,nodiscard,inode32,largeio,wsync
+
+reiserfs_allow=hashed_relocation,no_unhashed_relocation,noborder,notail
+
+ext2_defaults=errors=remount-ro
+ext2_allow=errors=remount-ro
+
+ext3_defaults=errors=remount-ro
+ext3_allow=errors=remount-ro
+
+ext4_defaults=errors=remount-ro
+ext4_allow=errors=remount-ro
+";
+
+/// One level of udisks's options, its `[defaults]` group: each filesystem's
+/// key -- `udf`, `ntfs:ntfs3`, or `defaults` for every filesystem's -- with
+/// its `allow` and its `defaults` where the level says them.
+#[derive(Debug, Default)]
+struct Level {
+    allow: std::collections::BTreeMap<String, Vec<String>>,
+    defaults: std::collections::BTreeMap<String, Vec<String>>,
+}
+
+/// A level as udisks reads it (`udiskslinuxmountoptions.c`, 2.10.1): an INI
+/// file of `[defaults]` alone here, a key `allow` or `defaults` for every
+/// filesystem and `<filesystem>_allow` or `<filesystem>_defaults` for one;
+/// `_drivers` names drivers and no option. A key said twice, which udisks
+/// warns of and takes the last of, fails here.
+fn level(text: &str) -> Level {
+    let mut level = Level::default();
+    let mut groups = Vec::new();
+    for line in text.lines().map(str::trim) {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if let Some(group) = line.strip_prefix('[') {
+            groups.push(group.trim_end_matches(']').to_owned());
+            continue;
+        }
+        let (key, value) = line.split_once('=').expect("a key and its value");
+        let options: Vec<String> = value
+            .split(',')
+            .filter(|option| !option.is_empty())
+            .map(str::to_owned)
+            .collect();
+        let (set, filesystem) = if let Some(filesystem) = key.strip_suffix("_allow") {
+            (&mut level.allow, filesystem)
+        } else if let Some(filesystem) = key.strip_suffix("_defaults") {
+            (&mut level.defaults, filesystem)
+        } else if key == "allow" {
+            (&mut level.allow, "defaults")
+        } else if key == "defaults" {
+            (&mut level.defaults, "defaults")
+        } else {
+            assert!(key.ends_with("_drivers"), "a key udisks ignores: {key}");
+            continue;
+        };
+        assert!(
+            set.insert(filesystem.to_owned(), options).is_none(),
+            "{key} said twice"
+        );
+    }
+    assert_eq!(groups, ["defaults"], "one group, udisks's common one");
+    level
+}
+
+/// What udisks lets a filesystem's mount have and gives it unasked, with the
+/// file laid here over its own: each set of a level replaces the one below
+/// it, and then every filesystem's sets are merged into this one's, in that
+/// order (`compute_mount_options_for_fs_type`).
+fn computed(laid: &Level, built_in: &Level, filesystem: &str) -> (Vec<String>, Vec<String>) {
+    let set = |of: fn(&Level) -> &std::collections::BTreeMap<String, Vec<String>>, key: &str| {
+        of(laid)
+            .get(key)
+            .or_else(|| of(built_in).get(key))
+            .cloned()
+            .unwrap_or_default()
+    };
+    let merged = |of: fn(&Level) -> &std::collections::BTreeMap<String, Vec<String>>| {
+        let mut options = set(of, filesystem);
+        for option in set(of, "defaults") {
+            if !options.contains(&option) {
+                options.push(option);
+            }
+        }
+        options
+    };
+    (
+        merged(|level| &level.allow),
+        merged(|level| &level.defaults),
+    )
+}
+
+/// Whether udisks lets a mount have `option` (`is_mount_option_allowed`):
+/// the very `name=value` allowed, a value the caller's own where `name=$UID`
+/// or `name=$GID` is, or the name allowed with any value.
+fn allowed(allow: &[String], option: &str) -> bool {
+    let name = option.split_once('=').map_or(option, |(name, _)| name);
+    allow.iter().any(|allowed| {
+        allowed == option
+            || allowed == name
+            || allowed == &format!("{name}=")
+            || allowed == &format!("{name}=$UID")
+            || allowed == &format!("{name}=$GID")
+    })
+}
+
+#[test]
+fn udf_is_mounted_read_only_and_every_written_filesystem_keeps_rw() {
+    // The text the claim holds the machine to, as it is laid.
+    let laid = text(
+        &build("", &Nothing),
+        atomos_config::expectations::UDISKS_MOUNT_OPTIONS,
+    );
+    assert_eq!(laid, atomos_config::expectations::udisks_mount_options());
+    let laid = level(&laid);
+    let built_in = level(UDISKS_BUILT_IN);
+
+    // UDF: `ro` unasked, and a caller asking for `rw` refused (Q-636) --
+    // found as UDF, or found as any other filesystem and named `udf`, which
+    // udisks reads as `found:udf`. Every list otherwise udisks's own UDF's.
+    let udf = computed(&Level::default(), &built_in, "udf");
+    let named: Vec<String> = atomos_config::expectations::UDF_SIGNATURES
+        .iter()
+        .map(|signature| format!("{signature}:udf"))
+        .collect();
+    for key in std::iter::once("udf").chain(named.iter().map(String::as_str)) {
+        let (allow, defaults) = computed(&laid, &built_in, key);
+        assert!(defaults.contains(&"ro".to_owned()), "{key}: {defaults:?}");
+        assert!(!allowed(&allow, "rw"), "{key}: {allow:?}");
+        assert!(allowed(&allow, "ro"), "{key}: {allow:?}");
+        for option in &defaults {
+            assert!(
+                allowed(&allow, option),
+                "{key}: {option} given and not allowed"
+            );
+        }
+        assert_eq!(
+            defaults
+                .iter()
+                .filter(|option| *option != "ro")
+                .collect::<Vec<_>>(),
+            udf.1.iter().collect::<Vec<_>>(),
+            "{key}"
+        );
+        assert_eq!(
+            allow,
+            udf.0
+                .iter()
+                .filter(|option| *option != "rw")
+                .cloned()
+                .collect::<Vec<_>>(),
+            "{key}"
+        );
+    }
+    // Without those lists a medium named `udf` on another signature is
+    // given `[defaults]`'s alone: no `ro`, as the review found.
+    let (_, bare) = computed(&Level::default(), &built_in, "vfat:udf");
+    assert!(!bare.contains(&"ro".to_owned()), "{bare:?}");
+
+    // Every filesystem udisks has its own lists for keeps them, and what it
+    // gives unasked stays allowed. Each a person writes to keeps `rw` too;
+    // ISO 9660, which no drive writes, and HFS+, which is blocked, lose it.
+    let mut keys: Vec<&String> = built_in
+        .allow
+        .keys()
+        .chain(built_in.defaults.keys())
+        .collect();
+    keys.sort();
+    keys.dedup();
+    for key in keys {
+        let (before, before_defaults) = computed(&Level::default(), &built_in, key);
+        let (after, after_defaults) = computed(&laid, &built_in, key);
+        for option in &after_defaults {
+            assert!(
+                allowed(&after, option),
+                "{key}: {option} given and not allowed"
+            );
+        }
+        if key == "udf" || key == "defaults" {
+            continue;
+        }
+        assert_eq!(after_defaults, before_defaults, "{key}");
+        let written = !matches!(key.as_str(), "iso9660" | "hfsplus");
+        let lost: Vec<&str> = before
+            .iter()
+            .filter(|option| !allowed(&after, option))
+            .map(String::as_str)
+            .collect();
+        assert_eq!(lost, if written { vec![] } else { vec!["rw"] }, "{key}");
+        assert_eq!(allowed(&after, "rw"), written, "{key}");
+    }
+    // The places the writable lists stand for are the built-in ones, and
+    // UDF named on another signature: a list laid for a filesystem udisks
+    // does not know would be read for nothing.
+    for key in laid.allow.keys().chain(laid.defaults.keys()) {
+        assert!(
+            built_in.allow.contains_key(key)
+                || built_in.defaults.contains_key(key)
+                || named.contains(key),
+            "{key} is no filesystem udisks has lists for"
+        );
+    }
+    // HFS+ stays blocked, and FireWire audio too.
+    assert!(atomos_modules::blocklist::blocked("hfsplus"));
+    assert!(atomos_modules::blocklist::blocked("snd-firewire-lib"));
+    assert!(!atomos_modules::blocklist::blocked("udf"));
+}
+
+#[test]
+fn udf_is_laid_under_every_signature_libblkid_finds_a_filesystem_as() {
+    // The signatures are libblkid's, in udisks's lower case, `udf` not
+    // among them -- and every filesystem udisks has lists of is one.
+    let built_in = level(UDISKS_BUILT_IN);
+    let signatures = atomos_config::expectations::UDF_SIGNATURES;
+    assert_eq!(signatures.len(), 46);
+    assert!(
+        signatures.windows(2).all(|pair| pair[0] < pair[1]),
+        "{signatures:?}"
+    );
+    assert!(
+        signatures
+            .iter()
+            .all(|signature| *signature == signature.to_lowercase() && *signature != "udf"),
+        "{signatures:?}"
+    );
+    for key in built_in.allow.keys().chain(built_in.defaults.keys()) {
+        let found = key.split(':').next().unwrap_or(key);
+        assert!(
+            found == "defaults" || found == "udf" || signatures.contains(&found),
+            "{found}"
+        );
+    }
 }
 
 // --- the oracle --------------------------------------------------------

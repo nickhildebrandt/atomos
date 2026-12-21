@@ -638,6 +638,7 @@ fn visible(mount: &str, field: &str) -> String {
 /// went through.
 fn machine_claims(first: &Pool, file_cache: &Spanned<Share>) -> Vec<Expectation> {
     let origin = Origin::declared("pools.name", first.name.defined.line());
+    let console = shipped(&origin);
     let share = file_cache.value.percent();
     let arc = "/sys/module/zfs/parameters/zfs_arc_max";
     let wanted = format!(
@@ -690,6 +691,34 @@ fn machine_claims(first: &Pool, file_cache: &Spanned<Share>) -> Vec<Expectation>
                 ],
             },
         },
+        Expectation {
+            breaker: Breaker::Unbreakable(
+                Why::Said,
+                "zed said so as it started, in this boot's journal",
+            ),
+            id: "storage:zed_said".to_owned(),
+            level: Level::Three,
+            origin,
+            // In the journal under its own name, as it says everything: what
+            // it starts with, its version after it.
+            check: Check::CommandOutputContains {
+                argv: ["journalctl", "--boot", "--output=cat", "--identifier=zed"]
+                    .map(str::to_owned)
+                    .to_vec(),
+                needle: ZED_STARTED.to_owned(),
+            },
+        },
+    ]
+    .into_iter()
+    .chain(console)
+    .collect()
+}
+
+/// What OpenZFS ships for a person at the machine's console, claimed from
+/// the state pool's line (R-108): its manual, the feature sets a pool is
+/// made compatible by, and the scripts `zpool status -c` runs.
+fn shipped(origin: &Origin) -> Vec<Expectation> {
+    vec![
         // OpenZFS's manual, as everything it installs that belongs on a
         // machine is shipped (the owner, 2026-12-20): the pool's command
         // and the properties' page, found where `man` looks.
@@ -728,21 +757,20 @@ fn machine_claims(first: &Pool, file_cache: &Spanned<Share>) -> Vec<Expectation>
                 argv: vec!["sh".to_owned(), "-c".to_owned(), COMPATIBLE.to_owned()],
             },
         },
+        // And the scripts `zpool status -c` and `zpool iostat -c` run for
+        // each disk, found where OpenZFS looks: `/etc/zfs/zpool.d`, links
+        // into `/usr/libexec/zfs/zpool.d` (R-108). Asked of a pool on a file
+        // of the machine's memory, as above.
         Expectation {
-            breaker: Breaker::Unbreakable(
-                Why::Said,
-                "zed said so as it started, in this boot's journal",
-            ),
-            id: "storage:zed_said".to_owned(),
+            breaker: Breaker::Commands {
+                breaks: "mv /usr/libexec/zfs/zpool.d /run/atomos-broken-zpool.d".to_owned(),
+                mends: "mv /run/atomos-broken-zpool.d /usr/libexec/zfs/zpool.d".to_owned(),
+            },
+            id: "storage:status_scripts".to_owned(),
             level: Level::Three,
-            origin,
-            // In the journal under its own name, as it says everything: what
-            // it starts with, its version after it.
-            check: Check::CommandOutputContains {
-                argv: ["journalctl", "--boot", "--output=cat", "--identifier=zed"]
-                    .map(str::to_owned)
-                    .to_vec(),
-                needle: ZED_STARTED.to_owned(),
+            origin: origin.clone(),
+            check: Check::CommandSucceeds {
+                argv: vec!["sh".to_owned(), "-c".to_owned(), STATUS_SCRIPTS.to_owned()],
             },
         },
     ]
@@ -756,6 +784,19 @@ const COMPATIBLE: &str = "file=/run/atomos-compatibility.img && pool=atomos-comp
     truncate -s 64M \"$file\" && \
     zpool create -o compatibility=openzfs-2.2 -o cachefile=none -m none \"$pool\" \"$file\" && \
     [ \"$(zpool get -H -o value compatibility \"$pool\")\" = openzfs-2.2 ]";
+
+/// Whether `zpool status -c upath` runs OpenZFS's script for a disk of a
+/// pool on a file: its column there, and the file's path in it beside the
+/// disk's own name. As root, which `zpool` refuses a script unless
+/// `ZPOOL_SCRIPTS_AS_ROOT` says it may.
+const STATUS_SCRIPTS: &str = "file=/run/atomos-status-scripts.img && pool=atomos-status-scripts && \
+    trap 'zpool destroy -f \"$pool\" 2>/dev/null; rm -f \"$file\"' EXIT && \
+    truncate -s 64M \"$file\" && \
+    zpool create -o cachefile=none -m none \"$pool\" \"$file\" && \
+    out=$(ZPOOL_SCRIPTS_AS_ROOT=1 zpool status -c upath \"$pool\") && \
+    printf '%s\\n' \"$out\" | grep -qw upath && \
+    [ \"$(printf '%s\\n' \"$out\" | grep -oF \"$file\" | wc -l)\" -ge 2 ] || \
+    { printf '%s\\n' \"$out\"; exit 1; }";
 
 /// A pool's timer of atomos's, `atomos-<what>-<pool>.timer`, active.
 fn timer_active(name: &str, what: &str) -> Check {

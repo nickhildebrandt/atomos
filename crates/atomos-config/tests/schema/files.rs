@@ -37,6 +37,8 @@ fn a_copy_where_the_hardening_lives_is_refused_naming_what_to_use_instead() {
         ("/usr/local/lib/systemd/system/door.service", None),
         ("/etc/systemd/system-generators/door", None),
         ("/usr/local/lib/modprobe.d/allow.conf", Some("`hardware`")),
+        // UDF mounted read-only alone (Q-636).
+        ("/etc/udisks2/mount_options.conf", None),
         ("/etc/shadow", Some("`users`")),
         ("/etc/passwd", Some("`users`")),
         ("/etc/systemd/journald.conf.d/keep.conf", None),
@@ -66,6 +68,7 @@ fn a_copy_where_the_hardening_lives_is_refused_naming_what_to_use_instead() {
         "/etc/systemd/network/10-lan.network",
         "/etc/systemd/system-preset.txt",
         "/etc/motd",
+        "/etc/udisks2/udisks2.conf",
     ] {
         alone(&format!("files:\n  - from: ./x\n    to: {to}\n")).unwrap_or_else(|error| {
             panic!(
