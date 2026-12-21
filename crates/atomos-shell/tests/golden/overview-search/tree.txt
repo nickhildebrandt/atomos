@@ -1,0 +1,54 @@
+Window AtomosShellOverview [named]
+  Generic GtkOverlay
+    Generic GtkBox
+      SearchBox GtkSearchEntry "cl" [named]
+        Presentation GtkImage
+        None GtkText "cl"
+        Presentation GtkImage
+      Generic GtkScrolledWindow
+        List GtkListView [named]
+          ListItem GtkListItemWidget [named]
+            Presentation GtkToggleButton
+          ListItem GtkListItemWidget [named]
+            Presentation GtkToggleButton
+          ListItem GtkListItemWidget [named]
+            Presentation GtkToggleButton
+      Generic GtkOverlay
+        Generic GtkBox
+        Generic GtkBox
+          Generic GtkScrolledWindow
+            List GtkListView [named]
+              ListItem GtkListItemWidget [named]
+                Generic GtkBox
+                  Img GtkImage
+                  Label GtkLabel "Clocks" [named]
+      Generic GtkBox
+        Generic GtkScrolledWindow
+          List GtkListView [named]
+            ListItem GtkListItemWidget [named]
+              Generic GtkOverlay
+                Generic GtkBox
+                  Img GtkImage
+                Generic GtkBox
+            ListItem GtkListItemWidget [named]
+              Generic GtkOverlay
+                Generic GtkBox
+                  Img GtkImage
+                Generic GtkBox
+            ListItem GtkListItemWidget [named]
+              Generic GtkOverlay
+                Generic GtkBox
+                  Img GtkImage
+                Generic GtkBox
+            ListItem GtkListItemWidget [named]
+              Generic GtkOverlay
+                Generic GtkBox
+                  Img GtkImage
+            ListItem GtkListItemWidget [named]
+              Generic GtkOverlay
+                Generic GtkBox
+                  Img GtkImage
+            ListItem GtkListItemWidget [named]
+              Generic GtkOverlay
+                Generic GtkBox
+                  Img GtkImage

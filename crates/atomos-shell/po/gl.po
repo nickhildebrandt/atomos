@@ -1,0 +1,214 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-shell\n"
+"PO-Revision-Date: 2025-03-08 17:32+0100\n"
+"Last-Translator: Fran Dieguez\n"
+"Language-Team: Galician\n"
+"Language: gl\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Previous month"
+msgstr "Anterior mes"
+
+msgid "Next month"
+msgstr "Seguinte mes"
+
+msgid "Overview"
+msgstr "Vista xeral"
+
+msgid "Type to search"
+msgstr "Escriba para buscar"
+
+msgid "Windows"
+msgstr "Xanelas"
+
+msgid "Search"
+msgstr "Buscar"
+
+msgid "No results"
+msgstr "Sen resultados"
+
+msgid "Dash"
+msgstr "Taboleiro"
+
+msgid "Top Bar"
+msgstr "Barra superior"
+
+#. Translators: If there is no suitable word for "Activities"
+#. in your language, you can use the word for "Overview".
+msgid "Activities"
+msgstr "Actividades"
+
+#. Translators: This is the time format with full date
+#. plus day used in 24-hour mode. Please keep the under-
+#. score to separate the date from the time.
+msgid "%a %b %-e_%R:%S"
+msgstr "%a %e de %b_%R:%S"
+
+#. Translators: This is the time format with full date
+#. plus day used in 24-hour mode. Please keep the under-
+#. score to separate the date from the time.
+msgid "%a %b %-e_%R"
+msgstr "%a %e de %b_%R"
+
+#. Translators: This is the time format with full date
+#. used in 24-hour mode. Please keep the underscore to
+#. separate the date from the time.
+msgid "%b %-e_%R:%S"
+msgstr "%a %e de %b_%R:%S"
+
+#. Translators: This is the time format with full date
+#. used in 24-hour mode. Please keep the underscore to
+#. separate the date from the time.
+msgid "%b %-e_%R"
+msgstr "%a %e de %b_%R"
+
+#. Translators: This is the time format with day used
+#. in 24-hour mode.
+msgid "%a %R:%S"
+msgstr "%a %R:%S"
+
+#. Translators: This is the time format with day used
+#. in 24-hour mode.
+msgid "%a %R"
+msgstr "%a %R"
+
+#. Translators: This is the time format without date used
+#. in 24-hour mode.
+msgid "%R:%S"
+msgstr "%R:%S"
+
+#. Translators: This is the time format without date used
+#. in 24-hour mode.
+msgid "%R"
+msgstr "%R"
+
+#. Translators: This is a time format with full date plus day used
+#. for AM/PM. Please keep the under-score to separate the date from
+#. the time.
+msgid "%a %b %-e_%l:%M:%S %p"
+msgstr "%a %e de %b_%l:%M:%S"
+
+#. Translators: This is a time format with full date plus day used
+#. for AM/PM. Please keep the under-score to separate the date from
+#. the time.
+msgid "%a %b %-e_%l:%M %p"
+msgstr "%a %e de %b_%l:%M %p"
+
+#. Translators: This is a time format with full date used
+#. for AM/PM. Please keep the underscore to separate the date
+#. from the time.
+msgid "%b %-e_%l:%M:%S %p"
+msgstr "%a %e de %b_%l:%M:%S"
+
+#. Translators: This is a time format with full date used
+#. for AM/PM. Please keep the underscore to separate the date
+#. from the time.
+msgid "%b %-e_%l:%M %p"
+msgstr "%a %e de %b_%l:%M %p"
+
+#. Translators: This is a time format with day used
+#. for AM/PM.
+msgid "%a %l:%M:%S %p"
+msgstr "%a de %l:%M:%S %p"
+
+#. Translators: This is a time format with day used
+#. for AM/PM.
+msgid "%a %l:%M %p"
+msgstr "O %A ás %k:%M"
+
+#. Translators: This is a time format without date used
+#. for AM/PM.
+msgid "%l:%M:%S %p"
+msgstr "%l:%M:%S %p"
+
+#. Translators: This is a time format without date used
+#. for AM/PM.
+msgid "%l:%M %p"
+msgstr "%l:%M %p"
+
+#. Translators: Calendar grid abbreviation for Sunday.
+#. NOTE: These grid abbreviations are always shown together
+#. and in order, e.g. "S M T W T F S".
+msgctxt "grid sunday"
+msgid "S"
+msgstr "D"
+
+#. Translators: Calendar grid abbreviation for Monday
+msgctxt "grid monday"
+msgid "M"
+msgstr "L"
+
+#. Translators: Calendar grid abbreviation for Tuesday
+msgctxt "grid tuesday"
+msgid "T"
+msgstr "M"
+
+#. Translators: Calendar grid abbreviation for Wednesday
+msgctxt "grid wednesday"
+msgid "W"
+msgstr "W"
+
+#. Translators: Calendar grid abbreviation for Thursday
+msgctxt "grid thursday"
+msgid "T"
+msgstr "X"
+
+#. Translators: Calendar grid abbreviation for Friday
+msgctxt "grid friday"
+msgid "F"
+msgstr "V"
+
+#. Translators: Calendar grid abbreviation for Saturday
+msgctxt "grid saturday"
+msgid "S"
+msgstr "S"
+
+#. Translators: Enter 0-6 (Sunday-Saturday) for non-work days. Examples: "0" (Sunday) "6" (Saturday) "06" (Sunday and Saturday).
+msgctxt "calendar-no-work"
+msgid "06"
+msgstr "06"
+
+#. Translators: The header displaying just the month name
+#. standalone, when this is a month of the current year.
+#. "%OB" is the new format specifier introduced in glibc 2.27,
+#. in most cases you should not change it.
+msgid "%OB"
+msgstr "%OB"
+
+#. Translators: The header displaying the month name and the year
+#. number, when this is a month of a different year.  You can
+#. reorder the format specifiers or add other modifications
+#. according to the requirements of your language.
+#. "%OB" is the new format specifier introduced in glibc 2.27,
+#. in most cases you should not use the old "%B" here unless you
+#. absolutely know what you are doing.
+msgid "%OB %Y"
+msgstr "%B de %Y"
+
+#. Translators: This is the date format to use when the calendar popup is
+#. shown - it is shown just below the time in the top bar (e.g.,
+#. "Tue 9:29 AM").  The string itself should become a full date, e.g.,
+#. "February 17 2015".
+msgid "%B %-d %Y"
+msgstr "%e de %B de %Y"
+
+#. Translators: This is the accessible name of the date button shown
+#. below the time in the shell; it should combine the weekday and the
+#. date, e.g. "Tuesday February 17 2015".
+msgid "%A %B %e %Y"
+msgstr "%A, %e de %B de %Y"
+
+msgid "Week %V"
+msgstr "Semana %V"
+
+msgctxt "date day number format"
+msgid "%d"
+msgstr "%d"
+
+#. Translators: A workspace's name; %d is its number, counted from 1.
+msgid "Workspace %d"
+msgstr ""

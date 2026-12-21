@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Printers
+Comment=Printers and scanners
+Exec=/usr/bin/true
+DBusActivatable=true
+Icon=printer-network
+Keywords=print;

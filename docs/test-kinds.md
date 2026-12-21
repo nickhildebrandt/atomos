@@ -123,3 +123,6 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-wayland | yes | yes | yes | yes |
 | atomos-xtask | no -- its `main` hands its arguments to `atomos_ci::task`, held by `atomos-ci`'s tests | yes | no -- reads nothing itself; the driver's readers are held by `atomos-ci`'s property tests | no -- reads nothing itself; the driver's parsers have their targets |
 | atomos-yaml | yes | yes | yes | yes |
+| atomos-shell-model | yes | yes | yes | yes |
+| atomos-shell | yes | yes | no -- what the compositor tells and what apps send its dock are the model's to read, held by the model's property tests and fuzz targets | yes |
+| atomos-notifications | yes | yes | yes | yes |

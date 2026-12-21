@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- The window switcher: gnome-shell's AppSwitcherPopup (js/ui/altTab.js,
+     js/ui/switcherPopup.js, main at 9f080c59): a rounded dark box of the
+     apps' icons, each named under it, the chosen one highlighted. -->
+<interface domain="atomos-shell">
+  <template class="AtomosShellSwitcher" parent="GtkWindow">
+    <property name="decorated">false</property>
+    <property name="resizable">false</property>
+    <property name="can-focus">false</property>
+    <property name="focus-on-click">false</property>
+    <binding name="title">
+      <lookup name="chosen-name" type="AtomosShellState">
+        <lookup name="state">AtomosShellSwitcher</lookup>
+      </lookup>
+    </binding>
+    <style>
+      <class name="switcher-popup"/>
+    </style>
+    <property name="child">
+      <object class="GtkBox">
+        <style>
+          <class name="switcher-list"/>
+        </style>
+        <child>
+          <object class="GtkListView" id="list">
+            <property name="orientation">horizontal</property>
+            <property name="can-focus">false</property>
+            <property name="accessible-role">list</property>
+            <accessibility>
+              <property name="label" translatable="yes">Windows</property>
+            </accessibility>
+            <style>
+              <class name="switcher-list-item-container"/>
+            </style>
+            <property name="model">
+              <object class="GtkSingleSelection">
+                <property name="autoselect">false</property>
+                <property name="can-unselect">true</property>
+                <binding name="model">
+                  <lookup name="switcher" type="AtomosShellState">
+                    <lookup name="state">AtomosShellSwitcher</lookup>
+                  </lookup>
+                </binding>
+                <binding name="selected">
+                  <lookup name="chosen" type="AtomosShellState">
+                    <lookup name="state">AtomosShellSwitcher</lookup>
+                  </lookup>
+                </binding>
+              </object>
+            </property>
+            <property name="factory">
+              <object class="GtkBuilderListItemFactory">
+                <property name="bytes"><![CDATA[
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <template class="GtkListItem">
+    <property name="activatable">false</property>
+    <property name="focusable">false</property>
+    <binding name="accessible-label">
+      <lookup name="name" type="AtomosShellAppItem">
+        <lookup name="item">GtkListItem</lookup>
+      </lookup>
+    </binding>
+    <property name="child">
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+        <style>
+          <class name="alt-tab-app"/>
+        </style>
+        <child>
+          <object class="GtkImage">
+            <property name="pixel-size">96</property>
+            <binding name="gicon">
+              <lookup name="icon" type="AtomosShellAppItem">
+                <lookup name="item">GtkListItem</lookup>
+              </lookup>
+            </binding>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="ellipsize">end</property>
+            <property name="max-width-chars">12</property>
+            <binding name="label">
+              <lookup name="name" type="AtomosShellAppItem">
+                <lookup name="item">GtkListItem</lookup>
+              </lookup>
+            </binding>
+          </object>
+        </child>
+      </object>
+    </property>
+  </template>
+</interface>
+]]></property>
+              </object>
+            </property>
+          </object>
+        </child>
+      </object>
+    </property>
+  </template>
+</interface>

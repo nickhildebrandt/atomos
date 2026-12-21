@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The shell in German: the overview's search, the date menu's buttons and
+//! the clock's format from gnome-shell's and gnome-desktop's catalogues,
+//! compiled from `po/de.po` and bound for the test, then bound back.
+
+use std::path::Path;
+
+use adw::prelude::*;
+use atomos_desktop_kit::program::LOCALE_DIRECTORY;
+use atomos_desktop_kit::translation;
+use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::translations;
+use atomos_shell::application;
+use atomos_shell::messages::DOMAIN;
+use atomos_shell::overview::Overview;
+use atomos_shell_model::desktop::{Client, Event};
+
+use crate::panel::{clock, menu_window, opened, panel};
+use crate::{looks, registered, said, state, test, texts, told, until, window};
+
+pub(crate) fn translations_tests() -> Vec<Test> {
+    vec![test(
+        "translations::the_shell_in_german",
+        the_shell_in_german,
+    )]
+}
+
+fn the_shell_in_german() {
+    let po = Path::new(env!("CARGO_MANIFEST_DIR")).join("po/de.po");
+    let compiled = translations::compiled(&po, DOMAIN, Path::new(env!("CARGO_TARGET_TMPDIR")))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    translation::bind(DOMAIN, compiled.path()).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let (state, _) = state();
+    let overview = Overview::new(&registered(), &state);
+    overview.set_default_size(1024, 640);
+    let mut client = Client::new();
+    told(
+        &state,
+        &mut client,
+        vec![
+            window(1, "test.atomos.Files", "Pers\u{f6}nlicher Ordner", 0),
+            crate::slot(1, 300, 160, 420, 280),
+            Event::Workspaces {
+                count: 2,
+                active: 0,
+            },
+            Event::Overview { shown: 1 },
+        ],
+    );
+    until("the overview shown", || overview.is_visible());
+    assert_eq!(
+        overview.search().placeholder_text().as_deref(),
+        Some("Suchbegriff eingeben")
+    );
+    looks(&overview, "overview-de");
+    overview.search().set_text("zzzz");
+    until("no results", || state.no_results());
+    assert!(texts(&overview).contains(&"Keine Ergebnisse".to_owned()));
+    overview.destroy();
+    // The clock in German's format: the day before the month.
+    let clock = clock();
+    clock.set_format(atomos_shell_model::clock::Format {
+        date: true,
+        weekday: true,
+        ..atomos_shell_model::clock::Format::default()
+    });
+    assert!(clock.text().starts_with("Tue, 5. Mar"), "{}", clock.text());
+    let (panel, _, _) = panel(&crate::state().0);
+    let menu = opened(&panel);
+    let window = menu_window(&menu);
+    looks(&window, "date-menu-de");
+    window.destroy();
+    panel.destroy();
+    // A directory GLib cannot take is said, and the messages stay as they
+    // were bound.
+    application::translate_from(Path::new("in\0valid"));
+    assert_eq!(overview_placeholder(), "Suchbegriff eingeben");
+    application::translate_from(Path::new(LOCALE_DIRECTORY));
+}
+
+/// The search's placeholder in the language bound now.
+fn overview_placeholder() -> String {
+    atomos_desktop_kit::translation::text(DOMAIN, "Type to search")
+}

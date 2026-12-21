@@ -1,0 +1,44 @@
+# Attribution
+
+This crate, the engine of the atomos Desktop's shell -- its state without a
+screen -- ports the state and arithmetic of **GNOME Shell**'s top bar,
+overview, dock and window switcher to Rust: `main` at commit `9f080c59`
+(<https://gitlab.gnome.org/GNOME/gnome-shell>), checked against **48.7**.
+The clock's sixteen formats and their translator notes are **gnome-desktop
+44.1**'s `GnomeWallClock` (`libgnome-desktop/gnome-wall-clock.c`). GNOME is
+named here as the origin only.
+
+Ported, by module:
+
+- `calendar`: `js/ui/calendar.js` -- the six-week grid, the first day of
+  the week (GTK's `calendar:week_start:N` message), the days off
+  (`calendar-no-work`), the ISO week of each row's Thursday, the headings.
+- `clock`: `gnome-wall-clock.c` -- the formats by the settings' four keys,
+  the period, the en space and the ratio sign.
+- `dock`: `js/ui/dash.js` and `js/ui/appFavorites.js` -- the favourites
+  first, then the other apps, then the running windows without an entry.
+- `launcher`: nothing of gnome-shell's, which reads no launcher entries:
+  the Unity launcher API (`com.canonical.Unity.LauncherEntry.Update`) as
+  GNOME's apps send it, written from its description.
+- `workspaces`: `js/ui/panel.js`'s `WorkspaceIndicators` and
+  `WorkspaceDot` in the Activities button -- the expansion and the widths;
+  `js/ui/workspaceThumbnail.js`'s threshold for showing the strip.
+- `text`: the messages of the above, with their upstream contexts and
+  translator notes.
+- `desktop`: the client's half of the compositor's private protocol
+  (`crates/atomos-wayland/protocols/atomos-shell-v1.xml`), atomos's own.
+
+## Authors
+
+- GNOME Shell: the GNOME Shell developers, as its repository's history and
+  `gnome-shell.doap` name them.
+- gnome-desktop's wall clock: Colin Walters and the gnome-desktop
+  developers, as `gnome-wall-clock.c`'s header names them.
+
+## Licence
+
+GNOME Shell is licensed GPL-2.0-or-later; `gnome-wall-clock.c` is
+LGPL-2.0-or-later, which allows its code to be conveyed under the GPL. This
+crate takes both under **GPL-3.0-or-later**, as the "or later" of both
+licences allows, and as decision 0103 requires of every crate that ports
+GNOME; the text is in `LICENSES/GPL-3.0-or-later.txt`.

@@ -52,7 +52,7 @@ fn an_unknown_argument_is_refused_with_the_known_ones() {
     assert_eq!(code, Some(1));
     assert_eq!(
         said,
-        "<3>unknown argument \"--fullscreen\"; known: --headless, --device PATH\n"
+        "<3>unknown argument \"--fullscreen\"; known: --headless, --device PATH, --shell PATH\n"
     );
 }
 
@@ -135,11 +135,18 @@ fn started() -> Started {
 
 /// The program started headless, its environment's `variables` set.
 fn started_with(variables: &[(&str, &std::path::Path)]) -> Started {
+    started_on(&[], variables)
+}
+
+/// The program started headless with `arguments` after `--headless`, its
+/// environment's `variables` set.
+fn started_on(arguments: &[&std::ffi::OsStr], variables: &[(&str, &std::path::Path)]) -> Started {
     // Shallow (§5d rule 31): the program binds its display's socket by its
     // path in the runtime directory.
     let runtime = atomos_testkit::shallow::directory("compositor").expect("a runtime directory");
     let mut child = Command::new(PROGRAM)
         .arg("--headless")
+        .args(arguments)
         .env("XDG_RUNTIME_DIR", runtime.path())
         .envs(variables.iter().copied())
         .stderr(Stdio::piped())
@@ -291,6 +298,79 @@ fn a_cursor_theme_without_the_pointer_s_image_is_said_and_the_program_serves() {
         said.contains(
             "<4>the pointer has no image of its own: the cursor theme Adwaita has no cursor default\n"
         ),
+        "{said}"
+    );
+}
+
+/// The program started headless with its shell's components from a
+/// program of the test's own that runs `body`.
+fn started_with_shell(body: &str) -> (Started, tempfile::TempDir) {
+    let directory = tempfile::tempdir().expect("a directory");
+    let shell = directory.path().join("shell");
+    atomos_testkit::executable::write(&shell, format!("#!/bin/sh\n{body}\n"), 0o755);
+    let program = started_on(&["--shell".as_ref(), shell.as_os_str()], &[]);
+    (program, directory)
+}
+
+/// The next line the program says that starts with `prefix`, the lines
+/// before it skipped.
+fn line_after(lines: &mut BufReader<ChildStderr>, prefix: &str) -> String {
+    let mut line = String::new();
+    loop {
+        line.clear();
+        let read = lines.read_line(&mut line).expect("its lines");
+        assert!(read > 0, "it ended before it said {prefix:?}");
+        if line.starts_with(prefix) {
+            return line.trim_end().to_owned();
+        }
+    }
+}
+
+#[test]
+fn the_shell_s_components_are_served_and_one_that_ends_comes_back() {
+    // Each component asks whether its two sockets are sockets, and ends
+    // with 3 where they are.
+    let (mut program, _directory) = started_with_shell(
+        "[ -S /proc/self/fd/$WAYLAND_SOCKET ] && [ -S /proc/self/fd/$ATOMOS_SHELL_SOCKET ] && exit 3\nexit 9",
+    );
+    let mut started = Vec::new();
+    for _ in 0..3 {
+        started.push(line_after(&mut program.lines, "<6>started the shell's "));
+    }
+    let components: Vec<&str> = started
+        .iter()
+        .map(|line| line.split(' ').nth(3).unwrap_or_default())
+        .collect();
+    assert_eq!(components, ["panel", "overview", "switcher"]);
+    let ended = line_after(&mut program.lines, "<4>the shell's panel ended");
+    assert_eq!(
+        ended,
+        "<4>the shell's panel ended (exit status: 3); started again in 100 ms"
+    );
+    // Its pidfd woke the loop, and the panel came back within its wait.
+    let again = line_after(&mut program.lines, "<6>started the shell's panel");
+    assert_eq!(again, "<6>started the shell's panel");
+    let (succeeded, said, _runtime) = stopped(program);
+    assert!(succeeded, "{said}");
+}
+
+#[test]
+fn the_shell_s_components_end_with_the_program() {
+    // The panel says its process on the standard error it shares with the
+    // program.
+    let (mut program, _directory) =
+        started_with_shell("[ \"$1\" = panel ] && echo \"panel's process $$\" >&2\nexec sleep 600");
+    let line = line_after(&mut program.lines, "panel's process ");
+    let process = line.rsplit(' ').next().unwrap_or_default().to_owned();
+    assert!(
+        std::path::Path::new(&format!("/proc/{process}")).exists(),
+        "{line}"
+    );
+    let (succeeded, said, _runtime) = stopped(program);
+    assert!(succeeded, "{said}");
+    // Killed and reaped: gone, not even a zombie.
+    assert!(
+        !std::path::Path::new(&format!("/proc/{process}")).exists(),
         "{said}"
     );
 }

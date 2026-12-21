@@ -110,6 +110,9 @@ members = [
     "crates/atomos-camera-model",
     "crates/atomos-camera",
     "crates/atomos-syscall-process",
+    "crates/atomos-shell-model",
+    "crates/atomos-shell",
+    "crates/atomos-notifications",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built by the fuzz stage.
@@ -250,10 +253,16 @@ vte4 = { version = "0.10.0", features = ["v0_80"] }
 # place's name with (decision 0108).
 unicode-normalization = { version = "0.1.26", default-features = false, features = ["std"] }
 ureq = { version = "3.4.2", default-features = false }
-# A Wayland client, for the compositor's tests alone (decision 0112).
+# A Wayland client on the pure-Rust backend: the shell's components speak
+# atomos's private protocol through it, and the compositor's tests are
+# clients through it (decision 0112).
 wayland-client = "0.31.15"
 # The protocols beyond the core the compositor serves (decision 0112).
 wayland-protocols = { version = "0.32.13", default-features = false, features = ["server"] }
+# The code of atomos's private protocol, atomos-shell-v1, generated from its
+# XML at compile time for the server and the client, as wayland-protocols
+# generates the standard ones.
+wayland-scanner = "0.31.11"
 # The Wayland server on the pure-Rust backend (decision 0112; desktop-quality
 # ST-8: no libwayland).
 wayland-server = "0.31.14"
@@ -340,6 +349,7 @@ atomos-removal = { path = "crates/atomos-removal", version = "0.1.0" }
 atomos-revision = { path = "crates/atomos-revision", version = "0.1.0" }
 atomos-scan = { path = "crates/atomos-scan", version = "0.1.0" }
 atomos-settings = { path = "crates/atomos-settings", version = "0.1.0" }
+atomos-shell-model = { path = "crates/atomos-shell-model", version = "0.1.0" }
 atomos-syscall = { path = "crates/atomos-syscall", version = "0.1.0" }
 atomos-system-monitor-model = { path = "crates/atomos-system-monitor-model", version = "0.1.0" }
 atomos-syscall-process = { path = "crates/atomos-syscall-process", version = "0.1.0" }

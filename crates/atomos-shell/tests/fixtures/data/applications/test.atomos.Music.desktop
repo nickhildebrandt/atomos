@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Music
+Comment=Play music
+DBusActivatable=true
+Icon=folder-music
+Keywords=songs;player;

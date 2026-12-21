@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The state's subclass.
+
+use std::cell::{Cell, RefCell};
+
+use atomos_shell_model::desktop::Desktop;
+use atomos_shell_model::launcher::Launchers;
+use glib::prelude::*;
+use glib::subclass::prelude::*;
+
+use super::{Installed, Sink};
+use crate::app_item::AppItem;
+use crate::caption_item::CaptionItem;
+use crate::launcher_entry::Listening;
+use crate::workspace_item::WorkspaceItem;
+
+/// The state's subclass.
+#[derive(glib::Properties)]
+#[properties(wrapper_type = super::State)]
+pub struct State {
+    /// Whether the overview is shown.
+    #[property(get)]
+    pub(super) overview: Cell<bool>,
+    /// The index of the switcher's chosen entry; `u32::MAX`, GTK's invalid
+    /// position, where none is chosen.
+    #[property(get)]
+    pub(super) chosen: Cell<u32>,
+    /// The chosen entry's name, which the switcher shows under its row.
+    #[property(get)]
+    pub(super) chosen_name: RefCell<String>,
+    /// Whether the search found nothing for a text.
+    #[property(get)]
+    pub(super) no_results: Cell<bool>,
+    /// Whether a search is shown in place of the windows.
+    #[property(get)]
+    pub(super) searching: Cell<bool>,
+    /// Whether the windows and their captions are shown: while no search
+    /// is.
+    #[property(get)]
+    pub(super) windows_shown: Cell<bool>,
+    /// Whether the overview shows its workspace strip: for more than two
+    /// workspaces ([`atomos_shell_model::workspaces::strip_shown`]).
+    #[property(get)]
+    pub(super) strip_shown: Cell<bool>,
+    /// The dock's items.
+    #[property(get)]
+    pub(super) dock: gio::ListStore,
+    /// The switcher's entries.
+    #[property(get)]
+    pub(super) switcher: gio::ListStore,
+    /// The overview's captions.
+    #[property(get)]
+    pub(super) captions: gio::ListStore,
+    /// The search's results.
+    #[property(get)]
+    pub(super) results: gio::ListStore,
+    /// The workspaces.
+    #[property(get)]
+    pub(super) workspaces: gio::ListStore,
+    /// The desktop as the compositor last told it.
+    pub(super) desktop: RefCell<Desktop>,
+    /// The apps installed, with their icons.
+    pub(super) installed: RefCell<Vec<Installed>>,
+    /// The favourites' desktop identifiers.
+    pub(super) favourites: RefCell<Vec<String>>,
+    /// The launcher entries.
+    pub(super) launchers: RefCell<Launchers>,
+    /// Where requests to the compositor go.
+    pub(super) sink: RefCell<Option<Sink>>,
+    /// The launcher entries' subscriptions on the session bus, while it
+    /// listens.
+    pub(super) listening: RefCell<Option<Listening>>,
+    /// The session bus, once reached: apps are started over it.
+    pub(super) bus: RefCell<Option<gio::DBusConnection>>,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        Self {
+            overview: Cell::new(false),
+            chosen: Cell::new(gtk::INVALID_LIST_POSITION),
+            chosen_name: RefCell::default(),
+            no_results: Cell::new(false),
+            searching: Cell::new(false),
+            windows_shown: Cell::new(true),
+            strip_shown: Cell::new(false),
+            dock: gio::ListStore::new::<AppItem>(),
+            switcher: gio::ListStore::new::<AppItem>(),
+            captions: gio::ListStore::new::<CaptionItem>(),
+            results: gio::ListStore::new::<AppItem>(),
+            workspaces: gio::ListStore::new::<WorkspaceItem>(),
+            desktop: RefCell::default(),
+            installed: RefCell::default(),
+            favourites: RefCell::default(),
+            launchers: RefCell::default(),
+            sink: RefCell::default(),
+            listening: RefCell::default(),
+            bus: RefCell::default(),
+        }
+    }
+}
+
+impl std::fmt::Debug for State {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("State")
+            .field("overview", &self.overview.get())
+            .field("desktop", &self.desktop.borrow())
+            .finish_non_exhaustive()
+    }
+}
+
+#[glib::object_subclass]
+impl ObjectSubclass for State {
+    const NAME: &'static str = "AtomosShellState";
+    type Type = super::State;
+}
+
+#[glib::derived_properties]
+impl ObjectImpl for State {}

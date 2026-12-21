@@ -1,0 +1,378 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The program: `atomos-shell <role>`, one component per process, started
+//! by the compositor on a socket it connected for it (the private
+//! protocol's, named by `ATOMOS_SHELL_SOCKET`) beside GTK's own
+//! (`WAYLAND_SOCKET`).
+//!
+//! The application is not unique (`NON_UNIQUE`): the three components run
+//! side by side under one identifier, `de.ts13.atomos.Shell`, and none
+//! answers another's start. Each makes its one undecorated window, which
+//! the compositor places by the component's role. Without the socket --
+//! the window tests on the harness's headless display -- a component
+//! still builds its window, and its state is fed by the test.
+
+use std::path::Path;
+use std::rc::Rc;
+
+use adw::prelude::*;
+use atomos_desktop_kit::program::LOCALE_DIRECTORY;
+use atomos_desktop_kit::{journal, settings, translation};
+use atomos_journal::Priority;
+use atomos_shell_model::calendar;
+use atomos_shell_model::text;
+
+use crate::calendar::Calendar;
+use crate::connection::{self, Shell};
+use crate::launcher_entry;
+use crate::messages::DOMAIN;
+use crate::overview::Overview;
+use crate::panel::Panel;
+use crate::role::Role;
+use crate::state::{Installed, State};
+use crate::switcher::Switcher;
+use crate::wall_clock::{self, WallClock};
+
+/// The shell's application identifier.
+pub const IDENTIFIER: &str = "de.ts13.atomos.Shell";
+
+/// The shell's stylesheet: gnome-shell's look, ported (rules R10.1).
+pub const STYLESHEET: &str = include_str!("../data/style.css");
+
+/// The desktop's interface settings, which the clock's format is read from.
+const INTERFACE: &str = "org.gnome.desktop.interface";
+
+/// The desktop's calendar settings: whether weeks are numbered.
+const CALENDAR: &str = "org.gnome.desktop.calendar";
+
+/// The shell's own settings' key of the dock's favourites, gnome-shell's
+/// (`org.gnome.shell favorite-apps`) in the shell's own schema,
+/// `de.ts13.atomos.Shell`, which is installed with the shell.
+pub const FAVOURITES: &str = "favorite-apps";
+
+/// GTK's message that names the locale's first day of the week, in GTK's
+/// own domain (`Shell.util_get_week_start`).
+const WEEK_START: &str = "calendar:week_start:0";
+
+/// GTK's translation domain.
+const GTK_DOMAIN: &str = "gtk40";
+
+/// Runs the program with the process's arguments; its exit code.
+#[must_use]
+pub fn run() -> glib::ExitCode {
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    if atomos_version::asked(&arguments) {
+        glib::g_print!("{}\n", atomos_version::Identity::of("atomos-shell"));
+        return glib::ExitCode::SUCCESS;
+    }
+    // The compositor's socket is taken before GTK opens anything, so that
+    // its number is still the compositor's.
+    let socket = std::env::var(connection::VARIABLE)
+        .ok()
+        .map(|value| connection::taken(&value));
+    translate_from(Path::new(LOCALE_DIRECTORY));
+    match socket {
+        Some(Err(error)) => {
+            glib::g_printerr!("atomos-shell: {}\n", atomos_error::said(&error));
+            glib::ExitCode::FAILURE
+        }
+        Some(Ok(socket)) => application(Some(socket)).run(),
+        None => application(None).run(),
+    }
+}
+
+/// Binds the shell's messages to the catalogues under `directory`. Where
+/// the binding is refused, the journal says so and the messages stay
+/// English.
+pub fn translate_from(directory: &Path) {
+    if let Err(error) = translation::bind(DOMAIN, directory) {
+        journal::failed(
+            Priority::Warning,
+            "the translations could not be bound",
+            &error,
+        );
+    }
+}
+
+/// The application, its component chosen by the command line, connected to
+/// the compositor on `socket` where it has one.
+#[must_use]
+pub fn application(socket: Option<std::os::unix::net::UnixStream>) -> adw::Application {
+    let application = adw::Application::builder()
+        .application_id(IDENTIFIER)
+        .flags(gio::ApplicationFlags::NON_UNIQUE | gio::ApplicationFlags::HANDLES_COMMAND_LINE)
+        .build();
+    application.connect_startup(|_| styled());
+    let socket = std::cell::RefCell::new(socket);
+    application.connect_command_line(move |application, line| {
+        let arguments: Vec<String> = line
+            .arguments()
+            .iter()
+            .skip(1)
+            .map(|argument| argument.to_string_lossy().into_owned())
+            .collect();
+        match role_of(&arguments) {
+            Ok(role) => {
+                // The windows hold the state: the program needs no handle.
+                let _state = start(application, role, socket.take());
+                glib::ExitCode::SUCCESS
+            }
+            Err(error) => {
+                line.printerr_literal(&format!("atomos-shell: {}\n", atomos_error::said(&error)));
+                glib::ExitCode::FAILURE
+            }
+        }
+    });
+    application
+}
+
+/// What is wrong with the command line.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Usage {
+    /// It named no role, or more than one.
+    #[error("usage: atomos-shell panel|overview|switcher")]
+    Count,
+    /// It named a role that is none.
+    #[error(transparent)]
+    Unknown(#[from] crate::role::Unknown),
+}
+
+/// The role the arguments name: exactly one.
+///
+/// # Errors
+///
+/// [`Usage::Count`] where they are not one, [`Usage::Unknown`] where the
+/// one is no role.
+pub fn role_of(arguments: &[String]) -> Result<Role, Usage> {
+    match arguments {
+        [role] => Ok(role.parse()?),
+        _ => Err(Usage::Count),
+    }
+}
+
+/// The shell's stylesheet on every display open, above libadwaita's, and
+/// the dark style, as gnome-shell's is.
+pub fn styled() {
+    adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceDark);
+    let provider = gtk::CssProvider::new();
+    provider.load_from_string(STYLESHEET);
+    for display in gtk::gdk::DisplayManager::get().list_displays() {
+        gtk::style_context_add_provider_for_display(
+            &display,
+            &provider,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+    }
+}
+
+/// Starts the component `role` of `application`: its state, its
+/// connection to the compositor where it has a socket, and its window.
+#[must_use = "the component's state, which a test feeds; its windows hold it as well"]
+pub fn start(
+    application: &adw::Application,
+    role: Role,
+    socket: Option<std::os::unix::net::UnixStream>,
+) -> State {
+    let state = State::new();
+    if let Some(socket) = socket {
+        connect(application, &state, socket);
+    }
+    match role {
+        Role::Panel => {
+            let interface = settings::open(INTERFACE).ok();
+            let clock = WallClock::system(wall_clock::format_of(interface.as_ref()));
+            panel(application, &state, interface, clock);
+        }
+        Role::Overview => {
+            let overview = Overview::new(application, &state);
+            // The apps are read after the first frame (R12.4), and again
+            // whenever one is installed or removed.
+            glib::idle_add_local_once(glib::clone!(
+                #[weak]
+                state,
+                move || read_apps(&state)
+            ));
+            gio::AppInfoMonitor::get().connect_changed(glib::clone!(
+                #[weak]
+                state,
+                move |_| read_apps(&state)
+            ));
+            listen_to_launchers(&state);
+            overview.set_visible(false);
+        }
+        Role::Switcher => {
+            let switcher = Switcher::new(application, &state);
+            switcher.set_visible(false);
+        }
+    }
+    state
+}
+
+/// The panel of `application` on `state`, with the system's `clock`
+/// following the desktop's `interface` settings; a clock the kernel
+/// refused ends the component, said to the journal.
+pub fn panel(
+    application: &adw::Application,
+    state: &State,
+    interface: Option<gio::Settings>,
+    clock: Result<WallClock, wall_clock::Error>,
+) {
+    match clock {
+        Ok(clock) => {
+            follow_format(&clock, interface);
+            let calendar = calendar_of(&clock, settings::open(CALENDAR).ok().as_ref());
+            Panel::new(application, state, &clock, &calendar).present();
+        }
+        Err(error) => {
+            journal::failed(Priority::Error, "the clock could not be started", &error);
+            application.quit();
+        }
+    }
+}
+
+/// The connection to the compositor on `socket`: each group applied to
+/// `state`, each request of `state` sent; an ended connection ends the
+/// component, said to the journal.
+fn connect(application: &adw::Application, state: &State, socket: std::os::unix::net::UnixStream) {
+    let told = Box::new(glib::clone!(
+        #[weak]
+        state,
+        move |desktop: &_, changes| state.apply(desktop, changes)
+    ));
+    let lost = Box::new(glib::clone!(
+        #[weak]
+        application,
+        move |error: &connection::Error| {
+            journal::failed(Priority::Error, "the compositor's connection ended", error);
+            application.quit();
+        }
+    ));
+    match Shell::connect(socket, told, lost) {
+        Ok(shell) => {
+            let shell = Rc::new(shell);
+            state.set_sink(Box::new(move |request| shell.request(request)));
+        }
+        Err(error) => {
+            journal::failed(
+                Priority::Error,
+                "the compositor's connection could not be made",
+                &error,
+            );
+            application.quit();
+        }
+    }
+}
+
+/// The clock follows the desktop's clock settings.
+fn follow_format(clock: &WallClock, interface: Option<gio::Settings>) {
+    if let Some(interface) = interface {
+        interface.connect_changed(
+            None,
+            glib::clone!(
+                #[weak]
+                clock,
+                move |settings, _| clock.set_format(wall_clock::format_of(Some(settings)))
+            ),
+        );
+        // The settings live as long as the clock: their handler with them.
+        clock.keep_settings(interface);
+    }
+}
+
+/// The date menu's calendar, from the clock's day, the locale's first day
+/// of the week and days off, and the week numbers of the desktop's calendar
+/// `settings`, where they could be read.
+#[must_use]
+pub fn calendar_of(clock: &WallClock, settings: Option<&gio::Settings>) -> Calendar {
+    let start = calendar::week_start(&translation::text(GTK_DOMAIN, WEEK_START))
+        .unwrap_or(atomos_shell_model::Weekday::Sunday);
+    let days_off = calendar::days_off(&translation::message(DOMAIN, &text::DAYS_OFF));
+    let calendar = Calendar::new(clock.date(), start, days_off);
+    if let Some(settings) = settings {
+        settings
+            .bind("show-weekdate", &calendar, "show-weeks")
+            .get_only()
+            .build();
+    }
+    calendar
+}
+
+/// The apps installed and the favourites, read into `state`.
+pub fn read_apps(state: &State) {
+    let installed: Vec<Installed> = gio::AppInfo::all()
+        .iter()
+        .filter(|info| info.should_show())
+        .filter_map(Installed::of)
+        .collect();
+    state.set_apps(installed, favourites(settings::open(IDENTIFIER)));
+}
+
+/// The dock's favourites, as the shell's `settings` hold them; none where
+/// the schema could not be opened, which is said to the journal (R13.2).
+#[must_use]
+pub fn favourites(settings: Result<gio::Settings, settings::Error>) -> Vec<String> {
+    match settings {
+        Ok(settings) => settings
+            .strv(FAVOURITES)
+            .iter()
+            .map(ToString::to_string)
+            .collect(),
+        Err(error) => {
+            journal::failed(
+                Priority::Warning,
+                "the dock's favourites could not be read",
+                &error,
+            );
+            Vec::new()
+        }
+    }
+}
+
+/// The dock listens to the launcher entries on the session bus, once it is
+/// reached; a bus that cannot be reached is said to the journal.
+fn listen_to_launchers(state: &State) {
+    glib::spawn_future_local(glib::clone!(
+        #[weak]
+        state,
+        async move { listen_on(&state, gio::bus_get_future(gio::BusType::Session).await) }
+    ));
+}
+
+/// The dock listens to the launcher entries on `bus`, and to their senders
+/// leaving it, and apps are started over it; a bus that could not be reached is said to the journal, and
+/// the dock shows no progress and starts no app.
+pub fn listen_on(state: &State, bus: Result<gio::DBusConnection, glib::Error>) {
+    match bus {
+        Ok(bus) => {
+            state.set_bus(&bus);
+            state.set_listening(launcher_entry::listen(&bus, state));
+        }
+        Err(error) => journal::failed(
+            Priority::Warning,
+            "the session bus could not be reached for the dock's progress",
+            &error,
+        ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Usage, role_of};
+    use crate::role::{Role, Unknown};
+
+    #[test]
+    fn exactly_one_role_is_named() {
+        assert_eq!(role_of(&["panel".to_owned()]), Ok(Role::Panel));
+        assert_eq!(role_of(&[]), Err(Usage::Count));
+        assert_eq!(
+            role_of(&["dock".to_owned()]),
+            Err(Usage::Unknown(Unknown {
+                given: "dock".to_owned()
+            }))
+        );
+        assert_eq!(
+            role_of(&["panel".to_owned(), "x".to_owned()]),
+            Err(Usage::Count)
+        );
+    }
+}

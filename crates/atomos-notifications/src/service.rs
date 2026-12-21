@@ -1,0 +1,652 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The daemon's three interfaces on the session bus, as calls answered and
+//! what follows from them: the messages to send.
+//!
+//! - `org.freedesktop.Notifications` at `/org/freedesktop/Notifications`:
+//!   the Desktop Notifications Specification 1.2 -- `Notify`,
+//!   `CloseNotification`, `GetCapabilities`, `GetServerInformation`, and
+//!   the signals `NotificationClosed` and `ActionInvoked`, each sent to the
+//!   notification's sender alone, so that no other client learns of it.
+//! - `org.gtk.Notifications` at `/org/gtk/Notifications`: GLib's
+//!   `GNotification` -- `AddNotification` and `RemoveNotification`; an
+//!   action is answered by activating it in its application, through
+//!   `org.freedesktop.Application`, as GNOME does.
+//! - [`INTERFACE`] at [`PATH`]: what the shell's UI asks -- the list, the
+//!   state, a notification dismissed, opened or its banner gone, Do Not
+//!   Disturb, everything read -- and the signals it follows: `Added`,
+//!   `Removed` and `StateChanged`.
+//!
+//! **Each sender reaches its own alone.** A notification is replaced or
+//! closed only by the connection that sent it, through either interface:
+//! another's `Notify` with its number, or `AddNotification` with its
+//! application's and its own names, adds a notification of its own; its
+//! `CloseNotification` or `RemoveNotification` closes nothing. One restored
+//! from disk belongs to no connection: none may replace or close it, and no
+//! signal of the specification's goes for it -- a unique name lasts as long
+//! as its connection, and the next bus gives it to another process; the
+//! person dismisses it through the shell, and a GLib one's action still
+//! activates its application, by the application's own name. The bodies
+//! of all of them, and what is done with them, are the shell's alone: the
+//! shell's interface answers the connection that owns [`SHELL`] on the bus
+//! and no other -- any other's call, whichever method, is refused with
+//! `org.freedesktop.DBus.Error.AccessDenied` and changes nothing -- and its
+//! signals are sent to that connection by name, never broadcast, and not
+//! at all while nobody owns the name. Who owns it the program asks the bus
+//! at its start and follows by the bus's `NameOwnerChanged`
+//! ([`shell_rule`], [`follow_shell`]).
+//!
+//! A call that is not one of them, or whose arguments are not of its
+//! signature, is answered with the bus's error for it, and nothing else
+//! happens. Who sent a notification is what its call says: the sender's
+//! identity, verified by the broker from its unit, comes with atomos's own
+//! broker (the owner's Q-629 b). Until then any process of the person's may
+//! own [`SHELL`] before the shell does; the broker refusing a confined app
+//! the names of `de.ts13.atomos` closes that for the apps.
+
+use atomos_dbus::connection::{BUS, BUS_PATH};
+use atomos_dbus::matching::{self, MatchRule};
+use atomos_dbus::message::{Flags, Kind, Message};
+use atomos_dbus::signature::Type;
+use atomos_dbus::value::{Array, Value};
+
+use crate::store::{Change, Notification, Origin, Reason, Store, Urgency};
+
+/// The shell's interface.
+pub const INTERFACE: &str = "de.ts13.atomos.Notifications1";
+
+/// The name the shell's UI owns on the bus: its owner alone is answered on
+/// [`INTERFACE`] and hears its signals.
+pub const SHELL: &str = "de.ts13.atomos.Shell";
+
+/// The shell's interface's object.
+pub const PATH: &str = "/de/ts13/atomos/Notifications1";
+
+/// The specification's interface.
+pub const FREEDESKTOP: &str = "org.freedesktop.Notifications";
+
+/// The specification's object.
+pub const FREEDESKTOP_PATH: &str = "/org/freedesktop/Notifications";
+
+/// GLib's interface.
+pub const GTK: &str = "org.gtk.Notifications";
+
+/// GLib's object.
+pub const GTK_PATH: &str = "/org/gtk/Notifications";
+
+/// The names the daemon owns on the bus.
+pub const NAMES: [&str; 3] = [FREEDESKTOP, GTK, INTERFACE];
+
+/// What the daemon can show, as `GetCapabilities` says it.
+pub const CAPABILITIES: [&str; 5] = [
+    "actions",
+    "body",
+    "body-markup",
+    "icon-static",
+    "persistence",
+];
+
+/// The version of the specification followed.
+pub const SPECIFICATION: &str = "1.2";
+
+/// Why a call is refused, as the bus's error says it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Refusal {
+    /// A method the daemon does not serve.
+    UnknownMethod,
+    /// Arguments not of the method's signature.
+    InvalidArgs,
+    /// A call of the shell's interface from a connection that is not the
+    /// shell's.
+    AccessDenied,
+}
+
+impl Refusal {
+    /// The error's name on the bus.
+    const fn word(self) -> &'static str {
+        match self {
+            Self::UnknownMethod => "org.freedesktop.DBus.Error.UnknownMethod",
+            Self::InvalidArgs => "org.freedesktop.DBus.Error.InvalidArgs",
+            Self::AccessDenied => "org.freedesktop.DBus.Error.AccessDenied",
+        }
+    }
+
+    /// What the error's message says of the call to `method`.
+    fn text(self, method: &str) -> String {
+        match self {
+            Self::UnknownMethod => format!("{method} is no method of the daemon's"),
+            Self::InvalidArgs => format!("{method} is not answered with these arguments"),
+            Self::AccessDenied => {
+                format!("{method} is answered to the owner of {SHELL} alone")
+            }
+        }
+    }
+}
+
+/// GIO's separator of an action's name and its string target.
+const TARGET: &str = "::";
+
+/// What one call made: the messages to send, and whether the store
+/// changed.
+#[derive(Debug, Default)]
+pub struct Answer {
+    /// The reply first, then signals and calls, in order.
+    pub messages: Vec<Message>,
+    /// Whether the store changed.
+    pub changed: bool,
+}
+
+/// `call` answered on `store` at `time_us`, with `version` as the
+/// server's; `shell` the connection that owns [`SHELL`], where one does.
+#[must_use]
+pub fn answer(
+    store: &mut Store,
+    call: &Message,
+    shell: Option<&str>,
+    time_us: i64,
+    version: &str,
+) -> Answer {
+    let (interface, member) = match (call.interface(), call.member()) {
+        (Some(interface), Some(member)) => (interface.as_ref(), member.as_ref()),
+        _ => ("", ""),
+    };
+    let arguments = call.body().unwrap_or_default();
+    let sender = call
+        .sender()
+        .map_or_default(|sender| sender.as_ref().to_owned());
+    let outcome = match (interface, member) {
+        (INTERFACE, _) if shell != Some(sender.as_str()) => Err(Refusal::AccessDenied),
+        (FREEDESKTOP, "Notify") => notify(store, arguments, &sender, time_us),
+        (FREEDESKTOP, "CloseNotification") => close_notification(store, arguments, &sender),
+        (FREEDESKTOP, "GetCapabilities") => Ok((
+            vec![
+                Array::new(
+                    Type::String,
+                    CAPABILITIES.iter().map(|word| Value::from(*word)).collect(),
+                )
+                .map_or(Value::Boolean(false), Value::from),
+            ],
+            Vec::new(),
+        )),
+        (FREEDESKTOP, "GetServerInformation") => Ok((
+            vec![
+                "atomos".into(),
+                "atomos".into(),
+                version.into(),
+                SPECIFICATION.into(),
+            ],
+            Vec::new(),
+        )),
+        (GTK, "AddNotification") => add_notification(store, arguments, &sender, time_us),
+        (GTK, "RemoveNotification") => remove_notification(store, arguments, &sender),
+        (INTERFACE, "List") => Ok((
+            vec![listed(
+                store.notifications().iter().map(described).collect(),
+            )],
+            Vec::new(),
+        )),
+        (INTERFACE, "State") => Ok((
+            vec![store.do_not_disturb().into(), store.unread().into()],
+            Vec::new(),
+        )),
+        (INTERFACE, "Dismiss") => {
+            id(arguments).map(|id| (Vec::new(), store.close(id, Reason::Dismissed)))
+        }
+        (INTERFACE, "BannerDone") => id(arguments).map(|id| (Vec::new(), store.banner_done(id))),
+        (INTERFACE, "Invoke") => invoke(store, arguments),
+        (INTERFACE, "SetDoNotDisturb") => match arguments {
+            [Value::Boolean(on)] => Ok((Vec::new(), store.set_do_not_disturb(*on))),
+            _ => Err(Refusal::InvalidArgs),
+        },
+        (INTERFACE, "MarkRead") => Ok((Vec::new(), store.mark_read())),
+        _ => Err(Refusal::UnknownMethod),
+    };
+    let mut answer = Answer::default();
+    match outcome {
+        Ok((body, changes)) => {
+            answer
+                .messages
+                .extend(Message::method_return(call).and_then(|reply| reply.with_body(body)));
+            answer.changed = !changes.is_empty();
+            for change in changes {
+                answer.messages.extend(announced(store, change, shell));
+            }
+        }
+        Err(refusal) => answer.messages.extend(Message::error(
+            call,
+            refusal.word(),
+            &refusal.text(&format!("{interface}.{member}")),
+        )),
+    }
+    // A call that asks no reply gets none.
+    if call.flags().contains(Flags::NO_REPLY_EXPECTED) && !answer.messages.is_empty() {
+        answer.messages.remove(0);
+    }
+    answer
+}
+
+/// The body of a reply, and the changes that follow; or the bus's error.
+type Outcome = Result<(Vec<Value>, Vec<Change>), Refusal>;
+
+/// `Notify(app_name, replaces_id, app_icon, summary, body, actions, hints,
+/// expire_timeout)`. The timeout is the shell's to decide, as GNOME
+/// decides it.
+fn notify(store: &mut Store, arguments: &[Value], sender: &str, time_us: i64) -> Outcome {
+    let [
+        Value::String(app_name),
+        Value::Uint32(replaces),
+        Value::String(app_icon),
+        Value::String(summary),
+        Value::String(body),
+        Value::Array(actions),
+        Value::Array(hints),
+        Value::Int32(_),
+    ] = arguments
+    else {
+        return Err(Refusal::InvalidArgs);
+    };
+    let words: Vec<&str> = actions.items().iter().filter_map(Value::string).collect();
+    let hint = |key: &str| hints.entry(key).and_then(Value::variant);
+    let text = |key: &str| {
+        hint(key)
+            .and_then(Value::string)
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let flag = |key: &str| hint(key).and_then(Value::boolean).unwrap_or(false);
+    let mut default_action = None;
+    let mut named = Vec::new();
+    for pair in words.as_chunks::<2>().0 {
+        if pair[0] == "default" {
+            default_action = Some("default".to_owned());
+        } else {
+            named.push((pair[0].to_owned(), pair[1].to_owned()));
+        }
+    }
+    let icon = if app_icon.is_empty() {
+        text("image-path")
+    } else {
+        app_icon.clone()
+    };
+    let urgency = match hint("urgency") {
+        Some(Value::Byte(byte)) => Urgency::of(*byte),
+        _ => Urgency::Normal,
+    };
+    let notification = Notification {
+        id: 0,
+        app_name: app_name.clone(),
+        app_id: text("desktop-entry")
+            .trim_end_matches(".desktop")
+            .to_owned(),
+        summary: summary.clone(),
+        body: body.clone(),
+        icon,
+        default_action,
+        actions: named,
+        urgency,
+        resident: flag("resident"),
+        transient: flag("transient"),
+        time_us: 0,
+        unread: false,
+        origin: Origin::Freedesktop {
+            sender: Some(sender.to_owned()),
+        },
+    };
+    let (id, changes) = store.add(notification, *replaces, time_us);
+    Ok((vec![id.into()], changes))
+}
+
+/// `CloseNotification(id)`: only its own sender's.
+fn close_notification(store: &mut Store, arguments: &[Value], sender: &str) -> Outcome {
+    let id = id(arguments)?;
+    let own = store.get(id).is_some_and(|kept| {
+        kept.origin
+            == Origin::Freedesktop {
+                sender: Some(sender.to_owned()),
+            }
+    });
+    let changes = if own {
+        store.close(id, Reason::Closed)
+    } else {
+        Vec::new()
+    };
+    Ok((Vec::new(), changes))
+}
+
+/// `AddNotification(app_id, id, notification)`: GLib's serialised
+/// `GNotification`, its title, body, icon, priority, default action and
+/// buttons; an action's string target kept in GIO's detailed form. It
+/// replaces the one of the same names only where `sender` sent that one,
+/// as `Notify` does: another's of the same names stays, and this is added
+/// beside it.
+fn add_notification(store: &mut Store, arguments: &[Value], sender: &str, time_us: i64) -> Outcome {
+    let [
+        Value::String(app_id),
+        Value::String(gtk_id),
+        Value::Array(fields),
+    ] = arguments
+    else {
+        return Err(Refusal::InvalidArgs);
+    };
+    let field = |key: &str| fields.entry(key).and_then(Value::variant);
+    let text = |key: &str| {
+        field(key)
+            .and_then(Value::string)
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let default_action = field("default-action")
+        .and_then(Value::string)
+        .map(|action| detailed(action, field("default-action-target")));
+    let actions = field("buttons")
+        .and_then(Value::array)
+        .map_or_default(|buttons| {
+            buttons
+                .items()
+                .iter()
+                .filter_map(|button| {
+                    let button = button.array()?;
+                    let label = button.entry("label")?.variant()?.string()?;
+                    let action = button.entry("action")?.variant()?.string()?;
+                    Some((
+                        detailed(action, button.entry("target").and_then(Value::variant)),
+                        label.to_owned(),
+                    ))
+                })
+                .collect()
+        });
+    let urgency = match text("priority").as_str() {
+        "low" => Urgency::Low,
+        "urgent" => Urgency::Critical,
+        _ => Urgency::Normal,
+    };
+    let replaces = store.gtk(sender, app_id, gtk_id).unwrap_or(0);
+    let notification = Notification {
+        id: 0,
+        app_name: String::new(),
+        app_id: app_id.clone(),
+        summary: text("title"),
+        body: text("body"),
+        icon: field("icon").map_or_default(icon),
+        default_action,
+        actions,
+        urgency,
+        resident: false,
+        transient: false,
+        time_us: 0,
+        unread: false,
+        origin: Origin::Gtk {
+            sender: Some(sender.to_owned()),
+            id: gtk_id.clone(),
+        },
+    };
+    let (_, changes) = store.add(notification, replaces, time_us);
+    Ok((Vec::new(), changes))
+}
+
+/// `RemoveNotification(app_id, id)`: only its own sender's, as
+/// `CloseNotification`.
+fn remove_notification(store: &mut Store, arguments: &[Value], sender: &str) -> Outcome {
+    let [Value::String(app_id), Value::String(gtk_id)] = arguments else {
+        return Err(Refusal::InvalidArgs);
+    };
+    let changes = store
+        .gtk(sender, app_id, gtk_id)
+        .map_or_default(|id| store.close(id, Reason::Closed));
+    Ok((Vec::new(), changes))
+}
+
+/// `Invoke(id, action)`: the default action where `action` is empty.
+fn invoke(store: &mut Store, arguments: &[Value]) -> Outcome {
+    let [Value::Uint32(id), Value::String(action)] = arguments else {
+        return Err(Refusal::InvalidArgs);
+    };
+    let Some((notification, known, changes)) = store.invoke(*id, action) else {
+        return Ok((Vec::new(), Vec::new()));
+    };
+    let key = if action.is_empty() {
+        notification.default_action.clone().unwrap_or_default()
+    } else {
+        action.clone()
+    };
+    let mut invoked = Vec::new();
+    if known {
+        invoked.push(Change::Invoked { notification, key });
+    } else if action.is_empty() {
+        invoked.push(Change::Opened { notification });
+    }
+    invoked.extend(changes);
+    Ok((Vec::new(), invoked))
+}
+
+/// The one argument of a call that takes a notification's number.
+fn id(arguments: &[Value]) -> Result<u32, Refusal> {
+    match arguments {
+        [Value::Uint32(id)] => Ok(*id),
+        _ => Err(Refusal::InvalidArgs),
+    }
+}
+
+/// A GLib icon's serialised form, `(sv)`, as a name or a path: a themed
+/// icon's first name, a file icon's path.
+fn icon(serialised: &Value) -> String {
+    match serialised.fields() {
+        Some([Value::String(kind), Value::Variant(inner)]) => match (kind.as_str(), inner.as_ref())
+        {
+            ("themed", Value::Array(names)) => names
+                .items()
+                .first()
+                .and_then(Value::string)
+                .unwrap_or_default()
+                .to_owned(),
+            ("file", Value::String(path)) => path.clone(),
+            _ => String::new(),
+        },
+        _ => serialised.string().unwrap_or_default().to_owned(),
+    }
+}
+
+/// An action's name with its target in GIO's detailed form, where the
+/// target is a string; any other target is not kept.
+fn detailed(action: &str, target: Option<&Value>) -> String {
+    match target.and_then(Value::string) {
+        Some(target) => format!("{action}{TARGET}{target}"),
+        None => action.to_owned(),
+    }
+}
+
+/// The messages `change` sends; the shell's signals to `shell`, where a
+/// connection owns [`SHELL`].
+fn announced(store: &Store, change: Change, shell: Option<&str>) -> Vec<Message> {
+    let mut messages = Vec::new();
+    match change {
+        Change::Shown {
+            notification,
+            banner,
+        } => {
+            messages.extend(shell_signal(
+                shell,
+                "Added",
+                vec![described(&notification), banner.into()],
+            ));
+        }
+        Change::Closed {
+            notification,
+            reason,
+        } => {
+            if let Origin::Freedesktop {
+                sender: Some(sender),
+            } = &notification.origin
+            {
+                messages.extend(to_sender(
+                    sender,
+                    "NotificationClosed",
+                    vec![notification.id.into(), (reason as u32).into()],
+                ));
+            }
+            messages.extend(shell_signal(shell, "Removed", vec![notification.id.into()]));
+        }
+        Change::State => {
+            messages.extend(shell_signal(
+                shell,
+                "StateChanged",
+                vec![store.do_not_disturb().into(), store.unread().into()],
+            ));
+        }
+        Change::Invoked { notification, key } => match &notification.origin {
+            Origin::Freedesktop {
+                sender: Some(sender),
+            } => {
+                messages.extend(to_sender(
+                    sender,
+                    "ActionInvoked",
+                    vec![notification.id.into(), key.into()],
+                ));
+            }
+            // Restored from disk: nobody to tell.
+            Origin::Freedesktop { sender: None } => {}
+            Origin::Gtk { .. } => messages.extend(activated(&notification.app_id, Some(&key))),
+        },
+        Change::Opened { notification } => {
+            if matches!(notification.origin, Origin::Gtk { .. }) {
+                messages.extend(activated(&notification.app_id, None));
+            }
+        }
+    }
+    messages
+}
+
+/// A signal of the shell's interface, to `shell` alone; none where nobody
+/// owns [`SHELL`].
+fn shell_signal(shell: Option<&str>, member: &str, body: Vec<Value>) -> Option<Message> {
+    let shell = shell?;
+    Message::signal(PATH, INTERFACE, member)
+        .and_then(|signal| signal.with_destination(shell))
+        .and_then(|signal| signal.with_body(body))
+        .ok()
+}
+
+/// The rule that has the bus tell the daemon who owns [`SHELL`]: the bus's
+/// own `NameOwnerChanged` for that name, and nothing else.
+///
+/// # Errors
+///
+/// None in fact: each part is a constant of the right grammar.
+pub fn shell_rule() -> Result<MatchRule, matching::Error> {
+    MatchRule::new()
+        .kind(Kind::Signal)
+        .sender(BUS)?
+        .interface(BUS)?
+        .member("NameOwnerChanged")?
+        .path(BUS_PATH)?
+        .argument(0, SHELL)
+}
+
+/// `owner` -- the connection that owns [`SHELL`] -- as `message` says it
+/// now, where it is the bus's `NameOwnerChanged` for that name
+/// ([`shell_rule`]): `None` where nobody does. Whether it was one; any
+/// other message, a peer's signal of the same name among them, changes
+/// nothing, since the bus names itself the sender of its own alone.
+pub fn follow_shell(owner: &mut Option<String>, message: &Message) -> bool {
+    if !shell_rule().is_ok_and(|rule| rule.matches(message)) {
+        return false;
+    }
+    let Ok([_, _, Value::String(new)]) = message.body() else {
+        return false;
+    };
+    *owner = Some(new.clone()).filter(|new| !new.is_empty());
+    true
+}
+
+/// A signal of the specification's interface, to `sender` alone.
+fn to_sender(sender: &str, member: &str, body: Vec<Value>) -> Option<Message> {
+    Message::signal(FREEDESKTOP_PATH, FREEDESKTOP, member)
+        .and_then(|signal| signal.with_destination(sender))
+        .and_then(|signal| signal.with_body(body))
+        .ok()
+}
+
+/// The call that activates `app_id`: its action `key` (`app.name`, with a
+/// string target after `::`), or the application itself where there is
+/// none -- `org.freedesktop.Application`'s `ActivateAction` or `Activate`
+/// on the application's own name and object, with no reply asked. `None`
+/// where the identifier makes no bus name.
+fn activated(app_id: &str, key: Option<&str>) -> Option<Message> {
+    let path = format!("/{}", app_id.replace('.', "/").replace('-', "_"));
+    let none = || Array::dictionary(Type::String, Type::Variant, Vec::new()).ok();
+    let (member, body) = match key {
+        Some(key) => {
+            let (name, target) = key
+                .split_once(TARGET)
+                .map_or((key, None), |(name, target)| (name, Some(target)));
+            let name = name.strip_prefix("app.").unwrap_or(name);
+            let targets =
+                target.map_or_default(|target| vec![Value::Variant(Box::new(target.into()))]);
+            (
+                "ActivateAction",
+                vec![
+                    name.into(),
+                    Array::new(Type::Variant, targets).ok()?.into(),
+                    none()?.into(),
+                ],
+            )
+        }
+        None => ("Activate", vec![none()?.into()]),
+    };
+    Message::method_call(&path, member)
+        .and_then(|call| call.with_interface("org.freedesktop.Application"))
+        .and_then(|call| call.with_destination(app_id))
+        .and_then(|call| call.with_body(body))
+        .map(|call| call.with_flags(Flags::NO_REPLY_EXPECTED))
+        .ok()
+}
+
+/// The notifications as the shell's `List` returns them.
+fn listed(items: Vec<Value>) -> Value {
+    Array::new(described_type(), items).map_or(Value::Boolean(false), Value::from)
+}
+
+/// A notification as the shell's interface carries it,
+/// `(usssssyxbasas)`: its number, application, name, summary, body, icon,
+/// urgency, time, whether it is unread, and its actions' keys and labels.
+fn described(kept: &Notification) -> Value {
+    let strings = |items: Vec<&str>| {
+        Array::new(Type::String, items.into_iter().map(Value::from).collect())
+            .map_or(Value::Boolean(false), Value::from)
+    };
+    Value::Struct(vec![
+        kept.id.into(),
+        kept.app_id.as_str().into(),
+        kept.app_name.as_str().into(),
+        kept.summary.as_str().into(),
+        kept.body.as_str().into(),
+        kept.icon.as_str().into(),
+        kept.urgency.byte().into(),
+        kept.time_us.into(),
+        kept.unread.into(),
+        strings(kept.actions.iter().map(|(key, _)| key.as_str()).collect()),
+        strings(
+            kept.actions
+                .iter()
+                .map(|(_, label)| label.as_str())
+                .collect(),
+        ),
+    ])
+}
+
+/// The type of [`described`]'s value.
+fn described_type() -> Type {
+    Type::Struct(vec![
+        Type::Uint32,
+        Type::String,
+        Type::String,
+        Type::String,
+        Type::String,
+        Type::String,
+        Type::Byte,
+        Type::Int64,
+        Type::Boolean,
+        Type::Array(Box::new(Type::String)),
+        Type::Array(Box::new(Type::String)),
+    ])
+}

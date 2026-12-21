@@ -1,0 +1,25 @@
+[package]
+name = "atomos-shell-model"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The atomos Desktop shell's engine, without a screen: gnome-shell's top bar, overview, dock and window switcher state ported"
+
+[dependencies]
+# The desktop's one message type, which the engine names gnome-shell's and
+# gnome-desktop's messages by (§5d rule 28).
+atomos-gettext = { workspace = true }
+# The calendar's dates, weekdays and ISO weeks (decision 0107).
+jiff = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+proptest = { workspace = true }
+
+[lints]
+workspace = true

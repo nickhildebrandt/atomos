@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The messages new in the port, which no catalogue of gnome-shell 48.7 or gnome-desktop 44.1 has: context, identifier, why.
+# The rows follow the template's order; the list only shrinks (the rulebook, R9.5).
+	Workspace %d	new in the port: a workspace's accessible name in the Activities button's strip, where gnome-shell's thumbnails had none

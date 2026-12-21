@@ -12,7 +12,8 @@ GNOME's do: the same windows, the same controls, the same keys. What
 changed is underneath: each app is written in a memory-safe language, and
 bugs and weaknesses of the original are fixed.
 
-This part has a page for each app:
+[The shell](shell.md) explains the bar, the activities overview, the dock,
+the window switcher and notifications. This part has a page for each app:
 
 | App | What it does |
 | --- | --- |

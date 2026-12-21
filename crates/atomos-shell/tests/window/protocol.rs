@@ -1,0 +1,618 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The protocol's client against the compositor's own server
+//! (`atomos-wayland`'s `ShellState`), over a socket pair: the global bound
+//! when the registry names it, each group reaching the state only at its
+//! `done`, every request arriving as sent, and an ended connection ending
+//! the component.
+
+use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
+use std::io::{Read as _, Seek as _, Write as _};
+use std::os::fd::{AsFd as _, OwnedFd};
+use std::os::unix::net::UnixStream;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use adw::prelude::*;
+use atomos_desktop_testkit::harness::Test;
+use atomos_shell::connection::{self, Request, Shell};
+use atomos_shell::state::State;
+use atomos_shell_model::desktop::{Area, Changes, Desktop};
+use atomos_syscall::process::{ChildStatus, waitid_pidfd};
+use atomos_syscall_process::process::WaitIdOptions;
+use atomos_testkit::timeout::Timeout;
+use atomos_wayland::shell::{
+    Area as ServerArea, ShellHandler, ShellState, Switching, Window as ServerWindow,
+};
+use wayland_server::Display;
+use wayland_server::backend::{ClientData, ClientId, DisconnectReason};
+
+use crate::{registered, test, until};
+
+pub(crate) fn protocol_tests() -> Vec<Test> {
+    vec![
+        test(
+            "protocol::groups_reach_the_state_at_done",
+            groups_reach_the_state_at_done,
+        ),
+        test("protocol::every_request_arrives", every_request_arrives),
+        test(
+            "protocol::an_ended_connection_ends_the_component",
+            an_ended_connection,
+        ),
+        test(
+            "protocol::the_socket_is_taken_by_its_number",
+            the_socket_is_taken,
+        ),
+        test(
+            "protocol::a_started_component_speaks",
+            a_started_component_speaks,
+        ),
+        test(
+            "protocol::a_group_out_of_bounds_ends_the_component",
+            a_group_out_of_bounds,
+        ),
+        test(
+            "protocol::a_message_that_arrives_in_parts_is_waited_for",
+            a_message_in_parts,
+        ),
+        test(
+            "protocol::a_connection_dropped_unbound_says_nothing",
+            dropped_unbound,
+        ),
+        test(
+            "protocol::a_component_process_ends_with_its_connection",
+            a_component_process_ends_with_its_connection,
+        ),
+        test(
+            "protocol::a_closed_socket_ends_the_component",
+            a_closed_socket_ends_the_component,
+        ),
+    ]
+}
+
+/// The data of a client the compositor started for its shell.
+#[derive(Debug, Default)]
+struct Component;
+
+impl ClientData for Component {
+    fn disconnected(&self, _client: ClientId, _reason: DisconnectReason) {}
+}
+
+/// The compositor's side: the state, and each request handed to it.
+struct Server {
+    shell: ShellState,
+    asked: Vec<String>,
+}
+
+impl ShellHandler for Server {
+    fn shell_state(&mut self) -> &mut ShellState {
+        &mut self.shell
+    }
+
+    fn set_overview(&mut self, shown: bool) {
+        self.asked.push(format!("overview {shown}"));
+    }
+
+    fn activate_application(&mut self, app_id: &str) {
+        self.asked.push(format!("activate {app_id}"));
+    }
+
+    fn activate_window(&mut self, window: u32) {
+        self.asked.push(format!("activate window {window}"));
+    }
+
+    fn close_window(&mut self, window: u32) {
+        self.asked.push(format!("close {window}"));
+    }
+
+    fn switch_workspace(&mut self, index: u32) {
+        self.asked.push(format!("workspace {index}"));
+    }
+
+    fn move_window_to_workspace(&mut self, window: u32, index: u32) {
+        self.asked.push(format!("move {window} to {index}"));
+    }
+
+    fn set_overview_areas(&mut self, windows: Option<ServerArea>, strip: Option<ServerArea>) {
+        self.asked.push(format!("areas {windows:?} {strip:?}"));
+    }
+}
+
+atomos_wayland::delegate_shell!(Server);
+
+/// The compositor's display and state.
+struct World {
+    display: Display<Server>,
+    server: Server,
+}
+
+thread_local! {
+    /// Whether a client asked a world for its globals since it was last
+    /// cleared: its registry was read.
+    static ASKED_GLOBALS: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Every client sees the shell's global; that one asked is recorded.
+fn visible(_: &wayland_server::Client) -> bool {
+    ASKED_GLOBALS.with(|asked| asked.set(true));
+    true
+}
+
+impl World {
+    fn new() -> Self {
+        let display = Display::<Server>::new()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let shell = ShellState::new::<Server>(&display.handle(), visible);
+        Self {
+            display,
+            server: Server {
+                shell,
+                asked: Vec::new(),
+            },
+        }
+    }
+
+    /// A client of the display: the socket's other end.
+    fn socket(&mut self) -> UnixStream {
+        let (theirs, ours) =
+            UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let _ = self
+            .display
+            .handle()
+            .insert_client(theirs, Arc::new(Component))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        ours
+    }
+
+    /// The display dispatches its clients and flushes what it said; the
+    /// main context runs what the client read.
+    fn pump(&mut self) {
+        for _ in 0..4 {
+            self.display
+                .dispatch_clients(&mut self.server)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            let _ = self.display.flush_clients();
+            let context = glib::MainContext::default();
+            while context.iteration(false) {}
+        }
+    }
+}
+
+/// What a client was told: each desktop with its changes.
+type Told = Rc<RefCell<Vec<(Desktop, Changes)>>>;
+
+/// A client on `world`, what it was told recorded, and whether its
+/// connection ended.
+fn client(world: &mut World) -> (Shell, Told, Rc<Cell<bool>>) {
+    let told = Rc::new(RefCell::new(Vec::new()));
+    let lost = Rc::new(Cell::new(false));
+    let recorded = told.clone();
+    let ended = lost.clone();
+    let shell = Shell::connect(
+        world.socket(),
+        Box::new(move |desktop, changes| recorded.borrow_mut().push((desktop.clone(), changes))),
+        Box::new(move |_| ended.set(true)),
+    )
+    .unwrap_or_else(|error| panic!("{}", crate::said(&error)));
+    (shell, told, lost)
+}
+
+fn server_window(app_id: &str, title: &str) -> ServerWindow {
+    ServerWindow {
+        app_id: app_id.to_owned(),
+        title: title.to_owned(),
+        workspace: 0,
+    }
+}
+
+fn groups_reach_the_state_at_done() {
+    let mut world = World::new();
+    assert!(
+        world
+            .server
+            .shell
+            .window(7, &server_window("test.atomos.Clocks", "Clocks"))
+    );
+    world.server.shell.workspaces(2, 1);
+    world.server.shell.switcher(Switching {
+        windows: vec![7],
+        chosen: 0,
+    });
+    let (shell, told, lost) = client(&mut world);
+    assert!(!shell.is_bound());
+    world.pump();
+    assert!(shell.is_bound());
+    // Bound late, the whole state comes as one group.
+    assert_eq!(told.borrow().len(), 1);
+    let (desktop, changes) = told.borrow()[0].clone();
+    assert!(changes.windows && changes.workspaces && changes.switcher);
+    assert_eq!(desktop.active_workspace(), 1);
+    assert_eq!(desktop.switcher()[0].app_id, "test.atomos.Clocks");
+    assert_eq!(shell.desktop(), desktop);
+    // A slot is told with its done: one change each.
+    world.server.shell.slots(&BTreeMap::from([(
+        7,
+        ServerArea {
+            x: 1,
+            y: 2,
+            width: 30,
+            height: 40,
+        },
+    )]));
+    world.server.shell.focus(7);
+    world.pump();
+    // Both groups were read at once: told once, the changes of both.
+    assert_eq!(told.borrow().len(), 2);
+    let (desktop, changes) = told.borrow()[1].clone();
+    assert!(changes.slots && changes.focus);
+    assert_eq!(desktop.focus(), Some(7));
+    assert_eq!(
+        desktop.slots().get(&7),
+        Some(&Area {
+            x: 1,
+            y: 2,
+            width: 30,
+            height: 40,
+        })
+    );
+    // The same again is no change, and nothing is told.
+    world.server.shell.focus(7);
+    world.pump();
+    assert_eq!(told.borrow().len(), 2);
+    // A closed window leaves the desktop, its slot and the focus with it.
+    world.server.shell.window_closed(7);
+    world.pump();
+    assert_eq!(told.borrow().len(), 3);
+    let (desktop, changes) = told.borrow()[2].clone();
+    assert!(changes.windows);
+    assert!(desktop.windows().is_empty());
+    assert_eq!(desktop.focus(), None);
+    assert!(!lost.get());
+    drop(shell);
+    world.pump();
+}
+
+fn every_request_arrives() {
+    let mut world = World::new();
+    world.server.shell.workspaces(3, 0);
+    let (shell, _, lost) = client(&mut world);
+    // Before the global is bound, a request is dropped.
+    shell.request(&Request::SetOverview(true));
+    world.pump();
+    for request in [
+        Request::SetOverview(true),
+        Request::SetOverview(false),
+        Request::ActivateApplication("test.atomos.Files".to_owned()),
+        Request::ActivateWindow(4),
+        Request::CloseWindow(5),
+        Request::SwitchWorkspace(2),
+        Request::MoveWindowToWorkspace(4, 1),
+        Request::OverviewAreas(
+            Area {
+                x: 0,
+                y: 100,
+                width: 1024,
+                height: 400,
+            },
+            Area::default(),
+        ),
+    ] {
+        shell.request(&request);
+    }
+    world.pump();
+    assert_eq!(
+        world.server.asked,
+        [
+            "overview true",
+            "overview false",
+            "activate test.atomos.Files",
+            "activate window 4",
+            "close 5",
+            "workspace 2",
+            "move 4 to 1",
+            "areas Some(Area { x: 0, y: 100, width: 1024, height: 400 }) None",
+        ]
+    );
+    assert!(!lost.get());
+}
+
+fn an_ended_connection() {
+    let mut world = World::new();
+    let (shell, _, lost) = client(&mut world);
+    world.pump();
+    assert!(shell.is_bound());
+    // A request out of range ends the component, as the protocol says.
+    shell.request(&Request::SwitchWorkspace(9));
+    world.pump();
+    for _ in 0..50 {
+        if lost.get() {
+            break;
+        }
+        world.pump();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(lost.get(), "the connection's end was not heard");
+    // Ended, a request goes nowhere.
+    shell.request(&Request::SetOverview(true));
+}
+
+fn the_socket_is_taken() {
+    // A number other than 3 is refused before anything is taken: the
+    // process's descriptors are as they were.
+    for value in ["seven", "2", "03"] {
+        assert!(matches!(
+            connection::taken(value),
+            Err(connection::Error::Number { .. })
+        ));
+    }
+    // The one descriptor taken is kept where it is a Unix socket.
+    let (ours, theirs) =
+        UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let kept = connection::socket(vec![theirs.into()])
+        .unwrap_or_else(|error| panic!("{}", crate::said(&error)));
+    drop(ours);
+    let mut byte = [0_u8; 1];
+    assert_eq!((&kept).read(&mut byte).ok(), Some(0));
+    // Any other descriptor is refused, and closed; and so are none and
+    // two.
+    let file = std::fs::File::open("/dev/null")
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let refused = connection::socket(vec![file.into()]);
+    assert_eq!(
+        refused
+            .map(drop)
+            .map_err(|error| atomos_error::said(&error)),
+        Err("the descriptor 3 is no Unix socket".to_owned())
+    );
+    assert!(matches!(
+        connection::socket(Vec::new()),
+        Err(connection::Error::Socket)
+    ));
+    let (one, two) =
+        UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert!(matches!(
+        connection::socket(vec![one.into(), two.into()]),
+        Err(connection::Error::Socket)
+    ));
+}
+
+/// A wire message of the Wayland protocol: `object`'s event or request
+/// `opcode` with `arguments`, each already in the wire's words.
+fn message(object: u32, opcode: u32, arguments: &[u8]) -> Vec<u8> {
+    let size = u32::try_from(8 + arguments.len()).unwrap_or(u32::MAX);
+    let mut bytes = Vec::new();
+    bytes.extend_from_slice(&object.to_ne_bytes());
+    bytes.extend_from_slice(&((size << 16) | opcode).to_ne_bytes());
+    bytes.extend_from_slice(arguments);
+    bytes
+}
+
+/// A string argument on the wire: its length with the NUL, the bytes, the
+/// NUL, padded to a word.
+fn string(text: &str) -> Vec<u8> {
+    let length = u32::try_from(text.len() + 1).unwrap_or(u32::MAX);
+    let mut bytes = length.to_ne_bytes().to_vec();
+    bytes.extend_from_slice(text.as_bytes());
+    bytes.push(0);
+    while bytes.len() % 4 != 0 {
+        bytes.push(0);
+    }
+    bytes
+}
+
+/// A registry's `global` event: `name`, `interface`, version 1.
+fn global(name: u32, interface: &str) -> Vec<u8> {
+    let mut arguments = name.to_ne_bytes().to_vec();
+    arguments.extend_from_slice(&string(interface));
+    arguments.extend_from_slice(&1_u32.to_ne_bytes());
+    // The registry is object 2: the client's first new object.
+    message(2, 0, &arguments)
+}
+
+/// Reads one message the client sent and flushed: its object and opcode.
+fn read_message(socket: &mut UnixStream) -> (u32, u32) {
+    let mut object = [0_u8; 4];
+    let mut word = [0_u8; 4];
+    for part in [&mut object, &mut word] {
+        socket
+            .read_exact(part)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    }
+    let object = u32::from_ne_bytes(object);
+    let word = u32::from_ne_bytes(word);
+    let mut rest = vec![0_u8; usize::try_from((word >> 16).saturating_sub(8)).unwrap_or(0)];
+    socket
+        .read_exact(&mut rest)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    (object, word & 0xffff)
+}
+
+fn a_group_out_of_bounds() {
+    // The compositor's end spoken by hand, as no compositor of ours would
+    // speak it: an overview neither shown nor left.
+    let (mut compositor, ours) =
+        UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    // Each request is read once the client flushed it, whole: a read that
+    // finds nothing fails at once rather than waits.
+    compositor
+        .set_nonblocking(true)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let lost = Rc::new(RefCell::new(None::<String>));
+    let ended = lost.clone();
+    let shell = Shell::connect(
+        ours,
+        Box::new(|_, _| panic!("a broken group was told")),
+        Box::new(move |error| {
+            ended.replace(Some(crate::said(error)));
+        }),
+    )
+    .unwrap_or_else(|error| panic!("{}", crate::said(&error)));
+    assert_eq!(format!("{shell:?}"), "Shell { .. }");
+    // wl_display.get_registry.
+    assert_eq!(read_message(&mut compositor), (1, 1));
+    // Another interface is passed over; the shell's first global is bound,
+    // its second is not.
+    let mut said = global(1, "wl_output");
+    said.extend(global(2, "atomos_shell_v1"));
+    said.extend(global(3, "atomos_shell_v1"));
+    compositor
+        .write_all(&said)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    until("the global bound", || shell.is_bound());
+    // wl_registry.bind, the new object 3.
+    assert_eq!(read_message(&mut compositor), (2, 0));
+    let mut group = message(3, 1, &5_u32.to_ne_bytes());
+    group.extend(message(3, 3, &2_u32.to_ne_bytes()));
+    group.extend(message(3, 7, &[]));
+    compositor
+        .write_all(&group)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    until("the connection's end", || lost.borrow().is_some());
+    let said = lost.borrow().clone().unwrap_or_default();
+    assert!(
+        said.starts_with("the compositor broke the protocol"),
+        "{said}"
+    );
+    drop(shell);
+}
+
+fn a_message_in_parts() {
+    // The compositor's end spoken by hand: the registry's first message
+    // split by the socket, as a large group may be.
+    let (mut compositor, ours) =
+        UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    compositor
+        .set_nonblocking(true)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let lost = Rc::new(RefCell::new(None::<String>));
+    let ended = lost.clone();
+    let shell = Shell::connect(
+        ours,
+        Box::new(|_, _| {}),
+        Box::new(move |error| {
+            ended.replace(Some(crate::said(error)));
+        }),
+    )
+    .unwrap_or_else(|error| panic!("{}", crate::said(&error)));
+    assert_eq!(read_message(&mut compositor), (1, 1));
+    let said = global(2, "atomos_shell_v1");
+    let (first, rest) = said.split_at(6);
+    compositor
+        .write_all(first)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    // The part makes the socket readable, and the component reads it as
+    // its loop turns, until the socket is drained: it waits for the rest
+    // rather than ending.
+    let context = glib::MainContext::default();
+    while context.pending() {
+        context.iteration(false);
+    }
+    assert_eq!(*lost.borrow(), None);
+    assert!(!shell.is_bound());
+    compositor
+        .write_all(rest)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    until("the global bound", || shell.is_bound());
+    assert_eq!(*lost.borrow(), None);
+}
+
+fn dropped_unbound() {
+    let mut world = World::new();
+    let (shell, told, lost) = client(&mut world);
+    assert!(!shell.is_bound());
+    drop(shell);
+    world.pump();
+    assert!(told.borrow().is_empty());
+    assert!(!lost.get());
+}
+
+fn a_started_component_speaks() {
+    let mut world = World::new();
+    world.server.shell.workspaces(2, 0);
+    let socket = world.socket();
+    let application = registered();
+    let state: State = atomos_shell::application::start(
+        &application,
+        atomos_shell::role::Role::Switcher,
+        Some(socket),
+    );
+    world.pump();
+    assert!(
+        world
+            .server
+            .shell
+            .window(3, &server_window("test.atomos.Music", "Albums"))
+    );
+    world.server.shell.switcher(Switching {
+        windows: vec![3],
+        chosen: 0,
+    });
+    world.pump();
+    until("the switcher's entry", || state.switcher().n_items() == 1);
+    state.switch_workspace(1);
+    world.pump();
+    assert_eq!(world.server.asked, ["workspace 1"]);
+    for window in application.windows() {
+        window.destroy();
+    }
+}
+
+fn a_component_process_ends_with_its_connection() {
+    // The binary, started as the compositor starts it: the socket at 3,
+    // which the variable names.
+    let mut world = World::new();
+    world.server.shell.workspaces(2, 0);
+    ASKED_GLOBALS.with(|asked| asked.set(false));
+    let socket: OwnedFd = world.socket().into();
+    let mut said =
+        tempfile::tempfile().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let child = crate::command_line::started_as_a_component(
+        &["switcher"],
+        Some(socket.as_fd()),
+        said.as_fd(),
+    );
+    // The child's copy is its alone from here on.
+    drop(socket);
+    // The component connects -- its registry is read, which it asked for
+    // before GTK opened a window -- and runs while the compositor's end is
+    // open; it ends when the end is closed, said to the journal.
+    let deadline = std::time::Instant::now() + Timeout::Start.duration();
+    let connected = || ASKED_GLOBALS.with(Cell::get);
+    while !connected() && std::time::Instant::now() < deadline {
+        world.pump();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(connected(), "the component never connected");
+    let running = waitid_pidfd(&child, WaitIdOptions::EXITED | WaitIdOptions::NOHANG)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    drop(world);
+    let status = crate::command_line::ended_within(&child, Timeout::Answer);
+    let mut text = String::new();
+    said.seek(std::io::SeekFrom::Start(0))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    said.read_to_string(&mut text)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(running, None, "the component ended early: {text}");
+    assert_eq!(status, ChildStatus::Exited(0), "{text}");
+    assert!(text.contains("the compositor's connection ended"), "{text}");
+}
+
+fn a_closed_socket_ends_the_component() {
+    let application = crate::quitting();
+    let (ours, theirs) =
+        UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    drop(theirs);
+    // The registry cannot be asked: the component ends, said to the
+    // journal, and no request goes anywhere.
+    let state = atomos_shell::application::start(
+        &application,
+        atomos_shell::role::Role::Switcher,
+        Some(ours),
+    );
+    state.switch_workspace(1);
+    for window in application.windows() {
+        window.destroy();
+    }
+}

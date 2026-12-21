@@ -1,0 +1,41 @@
+Window AtomosShellOverview [named]
+  Generic GtkOverlay
+    Generic GtkBox
+      SearchBox GtkSearchEntry "" [named]
+        Presentation GtkImage
+        None GtkText ""
+          Label GtkLabel "Suchbegriff eingeben" [named]
+      Generic GtkOverlay
+        Generic GtkBox
+      Generic GtkBox
+        Generic GtkScrolledWindow
+          List GtkListView [named]
+            ListItem GtkListItemWidget [named]
+              Generic GtkOverlay
+                Generic GtkBox
+                  Img GtkImage
+            ListItem GtkListItemWidget [named]
+              Generic GtkOverlay
+                Generic GtkBox
+                  Img GtkImage
+                Generic GtkBox
+            ListItem GtkListItemWidget [named]
+              Generic GtkOverlay
+                Generic GtkBox
+                  Img GtkImage
+            ListItem GtkListItemWidget [named]
+              Generic GtkOverlay
+                Generic GtkBox
+                  Img GtkImage
+            ListItem GtkListItemWidget [named]
+              Generic GtkOverlay
+                Generic GtkBox
+                  Img GtkImage
+            ListItem GtkListItemWidget [named]
+              Generic GtkOverlay
+                Generic GtkBox
+                  Img GtkImage
+    Generic GtkFixed
+      Generic GtkBox
+        Img GtkImage
+        Label GtkLabel "Pers\u{f6}nlicher Ordner" [named]

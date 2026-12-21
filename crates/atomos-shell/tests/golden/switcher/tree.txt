@@ -1,0 +1,15 @@
+Window AtomosShellSwitcher [named]
+  Generic GtkBox
+    List GtkListView [named]
+      ListItem GtkListItemWidget [named]
+        Generic GtkBox
+          Img GtkImage
+          Label GtkLabel "Music" [named]
+      ListItem GtkListItemWidget [named]
+        Generic GtkBox
+          Img GtkImage
+          Label GtkLabel "Clocks" [named]
+      ListItem GtkListItemWidget [named]
+        Generic GtkBox
+          Img GtkImage
+          Label GtkLabel "Files" [named]

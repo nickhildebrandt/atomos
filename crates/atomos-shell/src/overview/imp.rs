@@ -1,0 +1,237 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The overview's subclass.
+
+use std::cell::{Cell, RefCell};
+
+use atomos_shell_model::desktop::Area;
+use glib::prelude::*;
+use glib::subclass::prelude::*;
+use gtk::prelude::*;
+use gtk::subclass::prelude::*;
+
+use crate::app_item::AppItem;
+use crate::connection::Request;
+use crate::state::State;
+
+/// The overview's subclass.
+#[derive(Debug, Default, gtk::CompositeTemplate, glib::Properties)]
+#[template(file = "../../data/ui/overview.ui")]
+#[properties(wrapper_type = super::Overview)]
+pub struct Overview {
+    /// What it shows.
+    #[property(get, construct_only)]
+    pub(super) state: RefCell<State>,
+    /// The search entry.
+    #[template_child]
+    pub(super) search: gtk::TemplateChild<gtk::SearchEntry>,
+    /// The workspace strip.
+    #[template_child]
+    pub(super) strip: gtk::TemplateChild<gtk::ListView>,
+    /// The area the windows are drawn in.
+    #[template_child]
+    pub(super) windows: gtk::TemplateChild<gtk::Box>,
+    /// The search's results and their status.
+    #[template_child]
+    pub(super) results_box: gtk::TemplateChild<gtk::Box>,
+    /// The dash's background.
+    #[template_child]
+    pub(super) dash: gtk::TemplateChild<gtk::Box>,
+    /// The dock's list.
+    #[template_child]
+    pub(super) dock: gtk::TemplateChild<gtk::ListView>,
+    /// The captions' layer.
+    #[template_child]
+    pub(super) captions: gtk::TemplateChild<gtk::Fixed>,
+    /// The input region last set.
+    pub(super) region: RefCell<Vec<Area>>,
+    /// The areas last told the compositor.
+    pub(super) areas: Cell<Option<(Area, Area)>>,
+}
+
+#[glib::object_subclass]
+impl ObjectSubclass for Overview {
+    const NAME: &'static str = "AtomosShellOverview";
+    type Type = super::Overview;
+    type ParentType = gtk::Window;
+
+    fn class_init(class: &mut Self::Class) {
+        State::ensure_type();
+        AppItem::ensure_type();
+        crate::workspace_item::WorkspaceItem::ensure_type();
+        class.bind_template();
+        class.bind_template_instance_callbacks();
+        class.install_action("overview.leave", None, |overview, _, _| {
+            overview.state().leave_overview();
+        });
+        class.install_action(
+            "overview.switch-workspace",
+            Some(glib::VariantTy::UINT32),
+            |overview, _, index| {
+                // GTK hands the action an unsigned 32-bit integer, as its
+                // type says.
+                let index = index.and_then(u32::from_variant).unwrap_or_default();
+                overview.state().switch_workspace(index);
+            },
+        );
+        class.install_action(
+            "overview.activate-app",
+            Some(glib::VariantTy::UINT32),
+            |overview, _, position| {
+                // GTK hands the action an unsigned 32-bit integer, as its
+                // type says; a position the dock no longer holds is
+                // dropped.
+                let position = position.and_then(u32::from_variant).unwrap_or_default();
+                let item = overview
+                    .state()
+                    .dock()
+                    .item(position)
+                    .and_downcast::<AppItem>();
+                if let Some(item) = item {
+                    overview.activate(&item);
+                }
+            },
+        );
+        class.install_action(
+            "overview.activate-result",
+            Some(glib::VariantTy::UINT32),
+            |overview, _, position| {
+                // GTK hands the action an unsigned 32-bit integer, as its
+                // type says; a position the results no longer hold is
+                // dropped.
+                let position = position.and_then(u32::from_variant).unwrap_or_default();
+                let item = overview
+                    .state()
+                    .results()
+                    .item(position)
+                    .and_downcast::<AppItem>();
+                if let Some(item) = item {
+                    overview.activate(&item);
+                }
+            },
+        );
+    }
+
+    fn instance_init(object: &glib::subclass::InitializingObject<Self>) {
+        object.init_template();
+    }
+}
+
+#[gtk::template_callbacks]
+impl super::Overview {
+    /// The search's text changed: the results follow it.
+    #[template_callback]
+    fn searched(&self, entry: &gtk::SearchEntry) {
+        self.state().search(&entry.text());
+    }
+
+    /// Enter in the search: the first result is launched.
+    #[template_callback]
+    fn entered(&self) {
+        let _ = self.activate_action("overview.activate-result", Some(&0_u32.to_variant()));
+    }
+
+    /// Escape in the search: the text is cleared, or with none the
+    /// overview is left (`js/ui/searchController.js`, `_onStageKeyPress`).
+    #[template_callback]
+    fn stopped(&self, entry: &gtk::SearchEntry) {
+        if entry.text().is_empty() {
+            let _ = self.activate_action("overview.leave", None);
+        } else {
+            entry.set_text("");
+        }
+    }
+
+    /// A workspace of the strip was clicked.
+    #[template_callback]
+    fn workspace_chosen(&self, position: u32) {
+        let _ = self.activate_action("overview.switch-workspace", Some(&position.to_variant()));
+    }
+
+    /// An app of the dock was clicked.
+    #[template_callback]
+    fn dock_chosen(&self, position: u32) {
+        let _ = self.activate_action("overview.activate-app", Some(&position.to_variant()));
+    }
+
+    /// A result was clicked.
+    #[template_callback]
+    fn result_chosen(&self, position: u32) {
+        let _ = self.activate_action("overview.activate-result", Some(&position.to_variant()));
+    }
+}
+
+#[glib::derived_properties]
+impl ObjectImpl for Overview {}
+
+impl WidgetImpl for Overview {
+    fn size_allocate(&self, width: i32, height: i32, baseline: i32) {
+        self.parent_size_allocate(width, height, baseline);
+        let obj = self.obj();
+        let windows = if self.results_box.is_visible() {
+            Area::default()
+        } else {
+            bounds(&obj, &*self.windows)
+        };
+        // A strip not shown is told as none: the compositor draws none.
+        let strip = if obj.state().strip_shown() {
+            bounds(&obj, &*self.strip)
+        } else {
+            Area::default()
+        };
+        let areas = (windows, strip);
+        if self.areas.replace(Some(areas)) != Some(areas) {
+            obj.state().request(&Request::OverviewAreas(windows, strip));
+        }
+        let mut region = vec![
+            bounds(&obj, &*self.search),
+            strip,
+            bounds(&obj, &*self.dash),
+        ];
+        if self.results_box.is_visible() {
+            region.push(bounds(&obj, &*self.results_box));
+        }
+        region.retain(Area::is_some);
+        let cairo_region = gtk::cairo::Region::create();
+        for area in &region {
+            let _ = cairo_region.union_rectangle(&gtk::cairo::RectangleInt::new(
+                area.x,
+                area.y,
+                area.width,
+                area.height,
+            ));
+        }
+        if let Some(surface) = obj.surface() {
+            surface.set_input_region(Some(&cairo_region));
+        }
+        self.region.replace(region);
+    }
+}
+
+/// `widget`'s rectangle in `window`'s coordinates, rounded out; none where
+/// it is not laid out.
+fn bounds(window: &super::Overview, widget: &impl IsA<gtk::Widget>) -> Area {
+    widget
+        .compute_bounds(window)
+        .filter(|_| widget.is_visible())
+        .map_or_default(|rect| {
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "a widget's place in a window, far within i32"
+            )]
+            let (x, y, right, bottom) = (
+                rect.x().floor() as i32,
+                rect.y().floor() as i32,
+                (rect.x() + rect.width()).ceil() as i32,
+                (rect.y() + rect.height()).ceil() as i32,
+            );
+            Area {
+                x,
+                y,
+                width: right - x,
+                height: bottom - y,
+            }
+        })
+}
+
+impl WindowImpl for Overview {}

@@ -83,6 +83,9 @@ exceptions = [
     { crate = "atomos-console-host", allow = ["GPL-3.0-or-later"] },
     { crate = "atomos-camera", allow = ["GPL-3.0-or-later"] },
     { crate = "atomos-camera-model", allow = ["GPL-3.0-or-later"] },
+    { crate = "atomos-shell", allow = ["GPL-3.0-or-later"] },
+    { crate = "atomos-notifications", allow = ["GPL-3.0-or-later"] },
+    { crate = "atomos-shell-model", allow = ["GPL-3.0-or-later"] },
     { crate = "atomos-fuzz", allow = ["GPL-3.0-or-later"] },
 ]
 

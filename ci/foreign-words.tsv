@@ -35,6 +35,7 @@ crates/atomos-jinja/src/filters.rs:center	Jinja2's filter center, which a templa
 tokenizer	html5ever's tokenizer module, its Tokenizer and TokenizerOpts, which read the built manual's pages (decision 0070)
 crates/atomos-clocks-model/src/locations/search.rs:unicode_normalization	the unicode-normalization crate, named unicode_normalization in Rust, and its trait UnicodeNormalization
 crates/atomos-clocks/src/clock/system.rs:canceled	atomos-syscall's Errno::CANCELED, the kernel's ECANCELED
+crates/atomos-shell/src/wall_clock/system.rs:canceled	atomos-syscall's Errno::CANCELED, the kernel's ECANCELED
 crates/atomos-graphics/src/raw.rs:color	the Khronos headers' glClearColor, GL_COLOR_BUFFER_BIT and GL_COLOR_ATTACHMENT0 (gl2.h)
 crates/atomos-graphics/src/raw.rs:initialize	the Khronos headers' eglInitialize (egl.h)
 minimized	wayland-protocols' generated xdg_toplevel::Request::SetMinimized and XdgToplevel::set_minimized, from xdg-shell.xml's request set_minimized

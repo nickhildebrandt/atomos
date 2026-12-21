@@ -76,3 +76,22 @@ under `/usr`.
 - **A unit per app made now, before M22.3.** The unit's confinement is
   M22.3's sandbox; a unit without it would be the transient unit's
   weakness under another name.
+
+## Amendment (2026-12-21, block shell1): the dock and the search come
+
+The shell's dock and search are the second launcher, and launch as point 3
+asks: `org.freedesktop.Application.Activate(platform_data)` on the app's
+well-known name, the token under both keys. There is one launcher for
+both, `atomos-desktop-kit::launch` -- the bus name and object path an ID
+makes, whether an entry is activatable, `Activate` and `Open` over one
+call -- and Files's model `launch` moved into it; Files keeps the window's
+part (`launcher::activatable` for a type, `launcher::open_in`). The kit's
+copy is written from the Desktop Entry and D-Bus Specifications, as the
+model's was, and is Apache-2.0 as the kit is (decision 0103). The shell's
+earlier transient-unit launch, its `Exec` expansion and its unit names are
+gone; an entry that is not activatable is shown neither in the dock nor in
+the search, and a launch of one is refused before the bus is asked. §3's
+check holds the shell too: a breaker plants the call in the shell's launch
+module (`breaker_commands_transient_unit_in_shell`). The testkit's fake
+activatable app (`atomos_desktop_testkit::activation`) serves both
+programs' window tests.

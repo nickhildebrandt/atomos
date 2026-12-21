@@ -10,7 +10,8 @@
 //! asserted, an app's [`translations`] are compiled for the language a
 //! test shows it in, and what it asks of the [`session`]'s services --
 //! the session manager's inhibitions, notifications -- is answered
-//! by fakes and read back.
+//! by fakes and read back, as what a launcher asks an app by D-Bus
+//! [`activation`] is.
 //!
 //! An app is held to the rulebook's interaction patterns (§23) by checks
 //! that each say what breaks a rule, one sentence each, so that a test
@@ -29,6 +30,7 @@
 #![warn(missing_docs)]
 
 pub mod accessibility;
+pub mod activation;
 pub mod conformance;
 pub mod display;
 pub mod harness;

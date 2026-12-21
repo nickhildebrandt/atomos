@@ -1,0 +1,208 @@
+# Porting specification: the notification daemon
+
+`atomos-notifications`, the daemon of rules R21.2 and R21.3: the queue, the
+unread count and Do Not Disturb, in a process without GTK, on disk within a
+second of a change. Ported from gnome-shell main (commit 9f080c59),
+`js/ui/notificationDaemon.js` (717 lines), and so licensed
+GPL-3.0-or-later (CONTRIBUTING §11, the crate's `ATTRIBUTION.md`). The
+banners and the list that show what it holds are the shell's
+(`atomos-shell`), and are not part of this crate.
+
+## Map
+
+| Upstream | Here |
+|---|---|
+| `FdoNotificationDaemon` (`Notify`, `CloseNotification`, `GetCapabilities`, `GetServerInformation`, the two signals) | `service.rs`, the `org.freedesktop.Notifications` arms |
+| `GtkNotificationDaemon` (`AddNotification`, `RemoveNotification`), `GtkNotificationDaemonNotification` | `service.rs`, the `org.gtk.Notifications` arms |
+| `GtkNotificationDaemonAppSource.activateAction` / `open` | `service.rs`, `announced`: `org.freedesktop.Application.ActivateAction` and `Activate`, sent without a reply asked |
+| `MessageTray.Source`'s list, its count, `NotificationClosedReason` | `store.rs` |
+| the body's markup, which St parses as Pango markup | `markup.rs`: reduced to `b`, `i`, `u`, the specification's set, before it is kept |
+| GNOME keeps nothing across a restart of the shell; `org.gnome.desktop.notifications` holds the switches | `record.rs`: the store on disk, written whole and renamed |
+| -- | `de.ts13.atomos.Notifications1`, the shell's own interface: `List`, `State`, `Dismiss`, `BannerDone`, `Invoke`, `SetDoNotDisturb`, `MarkRead`, and the signals `Added`, `Removed`, `StateChanged`, answered and sent to the owner of `de.ts13.atomos.Shell` alone |
+| upstream's in-process `Main.messageTray`, which no other process reaches | `service.rs`, `shell_rule` and `follow_shell`: the shell's connection is the owner of `de.ts13.atomos.Shell`, asked of the bus at the start and followed by its `NameOwnerChanged` |
+| -- | `pacing.rs`: when the record is written, at most once a second |
+
+## The interfaces, exactly
+
+- **`org.freedesktop.Notifications`**, Desktop Notifications Specification
+  1.2. `GetServerInformation` says `atomos`, `atomos`, the version
+  (decision 0068) and `1.2`. Capabilities: `actions`, `body`,
+  `body-markup`, `icon-static`, `persistence` -- upstream's, without
+  `sound`: the daemon plays none (below).
+- Hints read: `urgency` (a byte, 0 to 2; anything else is normal),
+  `desktop-entry` (a trailing `.desktop` dropped), `resident`, `transient`,
+  `image-path`. `image-data` is not read (below). The action `default` is a
+  notification's default action, as upstream's `actionId === 'default'`.
+- A notification replaces another only where both are the same sender's
+  and the same application's: upstream replaces any number it holds, so
+  one app could overwrite another's.
+- `CloseNotification` closes the caller's own notifications alone, for the
+  same reason. `NotificationClosed` and `ActionInvoked` go to the sender
+  alone, as upstream's `emitSignalToDestination`.
+- `AddNotification` replaces, and `RemoveNotification` removes, only a
+  notification the same connection added, as `Notify` and
+  `CloseNotification` do: another connection's `AddNotification` with the
+  same application's and notification's names adds one of its own beside
+  it, and its `RemoveNotification` is answered and removes nothing.
+  Upstream keys them by the application's identifier alone. Both names are
+  cut to 255 bytes, as they are kept, before a notification is looked up
+  by them, so that one sent with longer names is replaced and removed by
+  the same names.
+- A notification restored from disk belongs to no sender: a unique bus
+  name lasts as long as its connection, and the next bus -- the next
+  session -- gives the same names to other processes, which would
+  otherwise close or replace what an app sent before, and hear its
+  signals, while the app itself, under a new name, could not. So no app
+  replaces or closes a restored notification, and no
+  `NotificationClosed` or `ActionInvoked` goes for it; the person
+  dismisses it through the shell, and a GLib notification's action still
+  activates its application by the application's own name.
+- **`org.gtk.Notifications`**, as GLib's `GNotification` sends it: `title`,
+  `body`, `icon` (a serialized `GIcon`: `themed` takes its first name,
+  `file` its path; any other kind, none), `priority` (`low` and `urgent`;
+  `normal` and `high` are normal), `default-action` and
+  `default-action-target`, `buttons`. An action and its string target are
+  kept in GLib's detailed form, `app.name::target`; a target of another type
+  is dropped, the action kept.
+- Bounds: summary 512 bytes, body 4096, names 255 -- a GLib
+  notification's own identifier among them -- three actions, 32
+  notifications for each application and 256 in all, the oldest closed
+  first as `UNDEFINED`. A record read from disk is held to the same bounds,
+  and one that holds a number twice is refused. Every field bounded, a
+  store of 256 notifications fits the record's 4 MiB whatever they hold,
+  so that no sender can make the next start refuse the record, Do Not
+  Disturb with it.
+
+## The shell's interface, and who may use it
+
+`de.ts13.atomos.Notifications1` gives whoever calls it every app's bodies --
+one-time codes among them -- and the power to invoke another app's action,
+dismiss its notifications and turn Do Not Disturb. So it answers one
+connection alone: the one that owns the well-known name
+`de.ts13.atomos.Shell` on the session bus now. The daemon asks the bus who
+owns it (`GetNameOwner`) as it starts, after adding a match rule for the
+bus's `NameOwnerChanged` with `arg0='de.ts13.atomos.Shell'`, and follows
+each change; a signal of that name from any sender but the bus is not the
+bus's word, and changes nothing. A call of the interface -- any of its
+methods, `List` and `State` as much as `Invoke` -- from another connection,
+or while nobody owns the name, is refused with
+`org.freedesktop.DBus.Error.AccessDenied`, "... is answered to the owner of
+de.ts13.atomos.Shell alone", and neither changes nor discloses anything.
+Its signals, `Added` with a notification's whole content among them, are
+sent with that owner as their destination, so the bus delivers them to it
+alone and a peer's match rule does not see them; while nobody owns the
+name, none is sent.
+
+The shell will own `de.ts13.atomos.Shell` when its notification list
+lands. Until then nobody does, and the interface answers nobody. On
+today's session bus, where every process is the same user's, any of them
+could take the name before the shell does: the check holds against a
+process that comes after the shell, not against one that races it. That
+hole closes for confined apps when atomos's bus broker refuses them the
+names under `de.ts13.atomos` (Q-629 b), as roadmap M22.12 records; a
+process of the person's own that is not confined is the person's, as it is
+on any desktop.
+
+## The record
+
+`$XDG_STATE_HOME/atomos/notifications`: a line naming the format, `dnd`,
+`next`, and one line a notification, fields separated by tabs, a field's
+backslash, tab, carriage return and newline escaped. At most 4 MiB; one
+larger, or one not of the format, is said, and the daemon starts empty and
+writes over it at the next change. A GLib notification's own name is a
+field of its own; who sent a notification is not written (above), and
+neither is a transient notification. Every other field is kept as it is
+held, each within its bound already, so a record written and read back is
+the store that was written, its senders forgotten (the property test
+`a_store_written_and_read_back_is_unchanged`).
+
+The record is written whole -- to a file beside it, synced, renamed, the
+directory synced -- at most once a second (`pacing.rs`): a change asks for
+a write at the later of now and a second after the last write, and the
+changes until then go with it, so a burst costs two writes, the first at
+once and the next a second later, however long it is. The reply does not
+wait for the write. Writing at every change, before the reply, made the
+disk's work a peer's to decide: one that sent notifications in a loop had
+the daemon write and `fsync` megabytes without end. Nor does such a peer
+hold back the write or a stop: the daemon handles 64 messages at the most
+(`pacing::TURN`) before it looks at its pacer and its stop signals again.
+A write that fails -- a full disk -- is said once, leaves what waited
+waiting, and is tried again a second later, each second, until it
+succeeds, which is said too. What waits is written before the daemon ends
+in order: on `SIGTERM` -- systemd's stop, at the end of the session -- and
+`SIGINT`, which it reads from a `signalfd` in its loop (the compositor's,
+`atomos-event-loop`) and ends on with success, the signals still blocked as it
+exits; and when its bus goes away. That last try is said whether or not
+earlier ones were, as what it does not write is lost. Only a crash or
+`SIGKILL` loses what came in the last second -- M22.12's "persisted within
+1 s" -- or a disk that refuses the record to the end.
+
+A body is bounded after its markup is reduced, never before: reduced, then
+cut where a character, an entity or a tag ends, the tags left open closed
+within the bound. Cutting first let reduction grow a body to five times its
+bound, and a store read back from disk was cut again -- 4,096 `<` came back
+as 1,024, and a cut inside an entity showed "&am". Of a body as sent, 64
+KiB are read at most. Reduction costs a body's length, in time and in what
+it writes: it looks no further than a tag's or an entity's longest for its
+end, and a tag that is open already is not opened again --
+`<b><b>x</b></b>` shows and is written as `<b>x</b>` -- so at most three
+are open at once and mending a crossing closes and reopens three at the
+most. Every tag opened again, `<b><u>` 5,000 times, `<i>` 5,000 times and
+`</b>` 5,000 times -- 65,000 bytes -- wrote 262 MB before it was cut; each
+byte now writes five at the most.
+
+## Tests
+
+- `store.rs`: 13 tests and two property tests (the bounds hold whatever
+  the calls; bounding twice is bounding once).
+- `markup.rs`: 10 tests and two property tests (the result is well formed,
+  reduced once and five times its input at the most; a body bounded once
+  is bounded already, within its bound).
+- `record.rs`: 8 tests and two property tests (an escape round-trips; a
+  store written and read back is unchanged, its senders forgotten); a
+  store of the longest fields fits a record.
+- `pacing.rs`: 5 tests and a property test (writes a second apart, no
+  change waiting longer; a failed write tried again; a turn bounded).
+- `tests/service.rs`: 15 tests, each interface's methods and signals,
+  every refusal, the shell's interface refused to every other connection,
+  its signals to its owner alone, its owner followed by the bus's word
+  alone, a GLib notification replaced and removed by its own sender alone
+  and by its names past their bound, and a restored notification
+  belonging to no sender.
+- `tests/program.rs`: 12 tests against Debian's `dbus-daemon`: serving,
+  keeping across a restart, a burst written whole without a stop,
+  `SIGTERM` right after a burst losing nothing, a flood of calls stopped a
+  turn or two in with what it handled written, the shell's name owner
+  alone answered and signalled -- a bystander's match rule sees nothing --
+  and its change of hands followed, a record it cannot read, one it cannot
+  write said once and written when the disk is back, and tried once more
+  as it stops, a name owned by another, no bus and no state, `--version`,
+  and what it links.
+- The fuzz target `read_notification_record`: the record, the markup and
+  its bound.
+
+## Improvements
+
+- **F** A notification replaces or closes only its own sender's, through
+  either interface.
+- **F** The shell's interface answers and signals the shell's connection
+  alone (upstream has no such interface: its tray is in its own process).
+- **F** The list, the count and Do Not Disturb survive a restart of the
+  shell and of the session (upstream: only the switches do).
+- **F** Markup is reduced before it is kept, so the shell never parses an
+  app's markup beyond three tags.
+- **D** `image-data` and `sound-file` are not served: the image would be
+  decoded in the sandbox (R18.2), which does not exist yet, and the sound
+  waits for the sound theme. Upstream shows and plays both.
+- **D** GLib's `high` priority is shown as normal: the specification has
+  three urgencies, and the store keeps three.
+
+## Waiting for
+
+- The broker (Q-629 b): a sender's bus name is taken as the app's identity
+  until the broker verifies it, and refuses confined apps the names under
+  `de.ts13.atomos`, `de.ts13.atomos.Shell` among them.
+- The desktop machine: D-Bus activation of the daemon
+  (`org.freedesktop.Notifications.service`) and its place in the bundle.
+- The shell's banner and list (R21.2's second point), Settings' per-app
+  switches and the lock screen's count.

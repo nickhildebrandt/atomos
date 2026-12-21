@@ -38,6 +38,8 @@
 //!   shape, drawn of libadwaita 1.7's widgets;
 //! - [`location`]: an app of locations' path bar, which becomes its search,
 //!   and its view options;
+//! - [`launch`]: an app launched by D-Bus activation, the one way every
+//!   launcher of the desktop starts an app;
 //! - [`toast`]: a toast in the window's own overlay;
 //! - [`journal`]: a line for the journal, as every atomos program says one.
 //!
@@ -59,6 +61,7 @@ pub mod accessible;
 pub mod help;
 pub mod inhibit;
 pub mod journal;
+pub mod launch;
 pub mod layout;
 pub mod location;
 pub mod menu;

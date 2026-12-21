@@ -1,0 +1,414 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The shell's `ViewModel` (the rulebook, R4.2): what the compositor told,
+//! the apps installed, their launcher entries and the search, as properties
+//! and list models the three components' templates bind to; and the
+//! commands they give, as requests to the compositor or launches.
+//!
+//! The desktop is taken a group at a time ([`State::apply`]), so that what
+//! the views show never mixes two states of the compositor's.
+
+mod imp;
+
+use atomos_desktop_kit::launch as kit_launch;
+use atomos_gettext::filled;
+use atomos_shell_model::desktop::{Changes, Desktop};
+use atomos_shell_model::dock::{self, App};
+use atomos_shell_model::launcher::{Refused, Value};
+use atomos_shell_model::workspaces;
+use gio::prelude::*;
+use glib::subclass::prelude::*;
+
+use crate::app_item::{AppItem, icon_of};
+use crate::caption_item::CaptionItem;
+use crate::connection::Request;
+use crate::launch;
+use crate::launcher_entry::Listening;
+use crate::messages;
+use crate::workspace_item::WorkspaceItem;
+
+/// The most results a search shows: one row of the overview's width, as
+/// gnome-shell's grid of app results shows one row
+/// (`js/ui/search.js`, `GridSearchResults._getMaxDisplayedResults`).
+pub const RESULTS: usize = 8;
+
+/// Where the requests to the compositor go.
+pub type Sink = Box<dyn Fn(&Request)>;
+
+/// An app installed: what the dock's engine reads, and its icon.
+#[derive(Debug, Clone)]
+pub struct Installed {
+    /// Its identifier and name.
+    pub app: App,
+    /// Its icon.
+    pub icon: gio::Icon,
+}
+
+impl Installed {
+    /// The app of a desktop entry, where it is D-Bus activatable; `None`
+    /// for another, which the shell neither offers nor starts
+    /// ([`launch`]).
+    #[must_use]
+    pub fn of(info: &gio::AppInfo) -> Option<Self> {
+        kit_launch::activatable(info)?;
+        Some(Self {
+            app: App {
+                id: info.id()?.into(),
+                name: info.name().into(),
+            },
+            icon: icon_of(Some(info)),
+        })
+    }
+}
+
+glib::wrapper! {
+    /// The shell's ViewModel.
+    pub struct State(ObjectSubclass<imp::State>);
+}
+
+impl Default for State {
+    fn default() -> Self {
+        glib::Object::new()
+    }
+}
+
+impl State {
+    /// A state that knows nothing yet, its requests going nowhere.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Sends the requests to `sink` from now on.
+    pub fn set_sink(&self, sink: Sink) {
+        self.imp().sink.replace(Some(sink));
+    }
+
+    /// Keeps the launcher entries' subscriptions while the state lives.
+    pub fn set_listening(&self, listening: Listening) {
+        self.imp().listening.replace(Some(listening));
+    }
+
+    /// Asks the compositor `request`, where a sink is set.
+    pub fn request(&self, request: &Request) {
+        if let Some(sink) = self.imp().sink.borrow().as_ref() {
+            sink(request);
+        }
+    }
+
+    /// Takes on a group of the compositor's: `desktop` as it is now, and
+    /// what changed.
+    pub fn apply(&self, desktop: &Desktop, changes: Changes) {
+        let imp = self.imp();
+        imp.desktop.replace(desktop.clone());
+        if changes.overview && imp.overview.replace(desktop.overview()) != desktop.overview() {
+            self.notify_overview();
+        }
+        if changes.workspaces {
+            self.workspaces_changed();
+        }
+        if changes.windows || changes.focus {
+            self.refresh_dock();
+        }
+        if changes.windows || changes.slots {
+            self.captions_changed();
+        }
+        if changes.windows || changes.switcher {
+            self.switcher_changed();
+        }
+    }
+
+    /// The apps installed and the favourites from now on.
+    pub fn set_apps(&self, installed: Vec<Installed>, favourites: Vec<String>) {
+        self.imp().installed.replace(installed);
+        self.imp().favourites.replace(favourites);
+        self.refresh_dock();
+    }
+
+    /// Merges a launcher entry's update, which the bus name `sender` sent.
+    ///
+    /// # Errors
+    ///
+    /// The engine's refusal, which changes nothing.
+    pub fn launcher_update(
+        &self,
+        sender: &str,
+        uri: &str,
+        properties: &[(&str, Value)],
+    ) -> Result<(), Refused> {
+        self.imp()
+            .launchers
+            .borrow_mut()
+            .update(sender, uri, properties)?;
+        self.refresh_dock();
+        Ok(())
+    }
+
+    /// Drops the launcher entries the bus name `sender` last updated, which
+    /// has left the bus; the dock is made again where one was dropped.
+    pub fn launcher_vanished(&self, sender: &str) {
+        let gone = self.imp().launchers.borrow_mut().vanished(sender);
+        if !gone.is_empty() {
+            self.refresh_dock();
+        }
+    }
+
+    /// Searches the apps for `text`, by GLib's ranking of desktop entries
+    /// (`g_desktop_app_info_search`, as gnome-shell's app search provider
+    /// does): the results replace the last; an empty text shows the windows
+    /// again.
+    pub fn search(&self, text: &str) {
+        let imp = self.imp();
+        let searching = !text.trim().is_empty();
+        let found: Vec<AppItem> = if searching {
+            gio_unix::DesktopAppInfo::search(text)
+                .into_iter()
+                .flatten()
+                .filter_map(|id| gio_unix::DesktopAppInfo::new(&id))
+                .filter(gio::prelude::AppInfoExt::should_show)
+                .filter_map(|info| Installed::of(info.upcast_ref()))
+                .take(RESULTS)
+                .map(|found| AppItem::new(&found.app.id, &found.app.name, &found.icon))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let none = searching && found.is_empty();
+        imp.results.remove_all();
+        imp.results.extend_from_slice(&found);
+        if imp.searching.replace(searching) != searching {
+            self.notify_searching();
+            imp.windows_shown.set(!searching);
+            self.notify_windows_shown();
+        }
+        if imp.no_results.replace(none) != none {
+            self.notify_no_results();
+        }
+    }
+
+    /// Opens the overview where it is left, and leaves it where it is shown
+    /// (the Activities button, `Main.overview.toggle`).
+    pub fn toggle_overview(&self) {
+        self.request(&Request::SetOverview(
+            !self.imp().desktop.borrow().overview(),
+        ));
+    }
+
+    /// Leaves the overview.
+    pub fn leave_overview(&self) {
+        self.request(&Request::SetOverview(false));
+    }
+
+    /// Shows the workspace `index`.
+    pub fn switch_workspace(&self, index: u32) {
+        self.request(&Request::SwitchWorkspace(index));
+    }
+
+    /// Keeps the session bus, which apps are started over.
+    pub fn set_bus(&self, bus: &gio::DBusConnection) {
+        self.imp().bus.replace(Some(bus.clone()));
+    }
+
+    /// Activates `item`: an app that runs is brought to the front by the
+    /// compositor; one that does not is asked to come up by D-Bus
+    /// activation ([`launch`]), handed the activation token `context`
+    /// gives, and the overview is left once it came up (the dash's
+    /// `AppIcon.activate`).
+    ///
+    /// # Errors
+    ///
+    /// [`launch::Error`]: no desktop entry, one that is not D-Bus
+    /// activatable, no session bus, or the app's refusal. The overview
+    /// stays then.
+    pub async fn activate(
+        &self,
+        item: &AppItem,
+        context: &gio::AppLaunchContext,
+    ) -> Result<(), launch::Error> {
+        if item.running() {
+            self.request(&Request::ActivateApplication(
+                dock::app_id(&item.id()).to_owned(),
+            ));
+            return Ok(());
+        }
+        let id = item.id();
+        let info = gio_unix::DesktopAppInfo::new(&id).ok_or(launch::Error::Entry { id })?;
+        let bus = self.imp().bus.borrow().clone().ok_or(launch::Error::Bus)?;
+        let token = context.startup_notify_id(Some(&info), &[]);
+        self.start(&bus, info.upcast_ref(), context, token.as_deref())
+            .await
+    }
+
+    /// Asks the app of the desktop entry `info` on `bus` to come up, handed
+    /// the activation `token` of `context` where there is one, and leaves
+    /// the overview; where it does not come up, the token is withdrawn, so
+    /// that no window waits on it.
+    ///
+    /// # Errors
+    ///
+    /// [`launch::Error`]: an entry that is not D-Bus activatable, which is
+    /// not asked, or the app's refusal. The overview stays then.
+    pub async fn start(
+        &self,
+        bus: &gio::DBusConnection,
+        info: &gio::AppInfo,
+        context: &gio::AppLaunchContext,
+        token: Option<&str>,
+    ) -> Result<(), launch::Error> {
+        let started = match kit_launch::activatable(info) {
+            Some(name) => launch::activate(bus, &name, token).await,
+            None => Err(launch::Error::Activatable {
+                id: info.id().map_or_default(String::from),
+            }),
+        };
+        if let Err(error) = started {
+            if let Some(token) = token {
+                context.launch_failed(token);
+            }
+            return Err(error);
+        }
+        self.leave_overview();
+        Ok(())
+    }
+
+    /// The dock made again from what is known.
+    fn refresh_dock(&self) {
+        let imp = self.imp();
+        let installed = imp.installed.borrow();
+        let apps: Vec<App> = installed.iter().map(|known| known.app.clone()).collect();
+        let items = dock::items(
+            &apps,
+            &imp.favourites.borrow(),
+            &imp.desktop.borrow(),
+            &imp.launchers.borrow(),
+        );
+        // The same apps in the same order are updated in place, so that the
+        // dock's buttons -- and a focus on one -- stay.
+        let shown: Vec<AppItem> = imp.dock.iter::<AppItem>().filter_map(Result::ok).collect();
+        if shown.len() == items.len()
+            && shown
+                .iter()
+                .zip(&items)
+                .all(|(shown, item)| shown.id() == item.id)
+        {
+            for (shown, item) in shown.iter().zip(&items) {
+                shown.update(item);
+            }
+            return;
+        }
+        let made: Vec<AppItem> = items
+            .iter()
+            .map(|item| AppItem::of(item, &icon(&installed, &item.id)))
+            .collect();
+        imp.dock.remove_all();
+        imp.dock.extend_from_slice(&made);
+    }
+
+    /// The workspaces made again.
+    fn workspaces_changed(&self) {
+        let desktop = self.imp().desktop.borrow();
+        let active = desktop.active_workspace();
+        let made: Vec<WorkspaceItem> = (0..desktop.workspace_count().min(MAX_WORKSPACES))
+            .map(|index| {
+                let name = filled(
+                    &messages::text(&messages::WORKSPACE),
+                    &[(u64::from(index) + 1).to_string()],
+                );
+                WorkspaceItem::new(index, &name, index == active)
+            })
+            .collect();
+        self.imp().workspaces.remove_all();
+        self.imp().workspaces.extend_from_slice(&made);
+        let shown = workspaces::strip_shown(desktop.workspace_count());
+        if self.imp().strip_shown.replace(shown) != shown {
+            self.notify_strip_shown();
+        }
+    }
+
+    /// The captions made again from the slots.
+    fn captions_changed(&self) {
+        let imp = self.imp();
+        let desktop = imp.desktop.borrow();
+        let installed = imp.installed.borrow();
+        let made: Vec<CaptionItem> = desktop
+            .slots()
+            .iter()
+            .filter_map(|(window, slot)| {
+                let shown = desktop.windows().get(window)?;
+                let id = format!("{}.desktop", shown.app_id);
+                Some(CaptionItem::new(
+                    *window,
+                    &shown.title,
+                    &icon(&installed, &id),
+                    *slot,
+                ))
+            })
+            .collect();
+        imp.captions.remove_all();
+        imp.captions.extend_from_slice(&made);
+    }
+
+    /// The switcher's entries and choice made again.
+    fn switcher_changed(&self) {
+        let imp = self.imp();
+        let desktop = imp.desktop.borrow();
+        let installed = imp.installed.borrow();
+        let made: Vec<AppItem> = desktop
+            .switcher()
+            .into_iter()
+            .map(|entry| {
+                let id = format!("{}.desktop", entry.app_id);
+                let name = installed
+                    .iter()
+                    .find(|known| known.app.id == id)
+                    .map_or(entry.app_id.clone(), |known| known.app.name.clone());
+                AppItem::new(&id, &name, &icon(&installed, &id))
+            })
+            .collect();
+        let chosen = desktop.chosen();
+        let name = chosen
+            .and_then(|chosen| made.get(chosen))
+            .map_or_default(AppItem::name);
+        imp.switcher.remove_all();
+        imp.switcher.extend_from_slice(&made);
+        let position = chosen
+            .and_then(|chosen| u32::try_from(chosen).ok())
+            .unwrap_or(gtk::INVALID_LIST_POSITION);
+        if imp.chosen.replace(position) != position {
+            self.notify_chosen();
+        }
+        if imp.chosen_name.replace(name.clone()) != name {
+            self.notify_chosen_name();
+        }
+    }
+}
+
+/// The most workspaces shown: GNOME's dynamic workspaces seldom pass a
+/// handful, and a strip of more has no room.
+const MAX_WORKSPACES: u32 = 36;
+
+/// The icon of the app `id` among those installed, or the fallback.
+fn icon(installed: &[Installed], id: &str) -> gio::Icon {
+    installed
+        .iter()
+        .find(|known| known.app.id == id)
+        .map_or_else(|| icon_of(None), |known| known.icon.clone())
+}
+
+#[cfg(test)]
+mod tests {
+    use glib::subclass::prelude::*;
+
+    use super::State;
+
+    #[test]
+    fn the_state_is_said_by_what_it_was_told() {
+        let state = State::new();
+        let said = format!("{:?}", state.imp());
+        assert!(
+            said.starts_with("State { overview: false, desktop: "),
+            "{said}"
+        );
+        assert!(said.ends_with(".. }"), "{said}");
+    }
+}

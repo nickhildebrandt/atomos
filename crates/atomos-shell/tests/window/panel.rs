@@ -1,0 +1,325 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The top bar: the Activities button, which opens and leaves the
+//! overview and shows the workspaces' dots; the clock, on a fixed time, in
+//! the desktop's formats; and the date menu it opens, its month paged.
+
+use adw::prelude::*;
+use atomos_desktop_testkit::harness::Test;
+use atomos_shell::application;
+use atomos_shell::calendar::Calendar;
+use atomos_shell::connection::Request;
+use atomos_shell::date_menu::DateMenu;
+use atomos_shell::panel::Panel;
+use atomos_shell::role::Role;
+use atomos_shell::state::State;
+use atomos_shell::wall_clock::{self, WallClock};
+use atomos_shell_model::clock::Format;
+use atomos_shell_model::desktop::{Client, Event};
+use atomos_shell_model::{Date, Weekday};
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
+
+use crate::{looks, registered, settled, state, test, told, until};
+
+pub(crate) fn panel_tests() -> Vec<Test> {
+    vec![
+        test("panel::the_top_bar", the_top_bar),
+        test("panel::the_date_menu", the_date_menu),
+        test("panel::the_clock_s_formats", the_clock_s_formats),
+        test("panel::the_system_clock_runs", the_system_clock_runs),
+        test("panel::started", started),
+        test(
+            "panel::a_refused_clock_ends_the_panel",
+            a_refused_clock_ends_the_panel,
+        ),
+        test(
+            "panel::a_cell_of_another_type_is_empty",
+            a_cell_of_another_type_is_empty,
+        ),
+    ]
+}
+
+/// Tuesday, 5 March 2024, 08:41 UTC: 09:41 in Berlin.
+pub(crate) const START: i64 = 1_709_628_060;
+
+/// A clock standing at [`START`] in Berlin, showing the date.
+pub(crate) fn clock() -> WallClock {
+    let zone = TimeZone::get("Europe/Berlin")
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let wall = Timestamp::from_second(START)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    WallClock::fixed(
+        wall,
+        zone,
+        Format {
+            date: true,
+            ..Format::default()
+        },
+    )
+}
+
+/// The calendar of `clock`'s day, its weeks from Monday, Saturday and Sunday
+/// off.
+pub(crate) fn calendar(clock: &WallClock) -> Calendar {
+    Calendar::new(
+        clock.date(),
+        Weekday::Monday,
+        vec![Weekday::Saturday, Weekday::Sunday],
+    )
+}
+
+/// The top bar of `state`, on the fixed clock, 800 pixels wide.
+pub(crate) fn panel(state: &State) -> (Panel, WallClock, Calendar) {
+    let clock = clock();
+    let calendar = calendar(&clock);
+    let panel = Panel::new(&registered(), state, &clock, &calendar);
+    panel.set_default_size(800, -1);
+    panel.present();
+    (panel, clock, calendar)
+}
+
+/// The date menu of `panel`, made by its first opening.
+///
+/// Weston's headless output maps a popup that grabs only on a person's
+/// input event, which a test has none of: the menu is drawn in a window of
+/// its own, as the popover's content.
+pub(crate) fn opened(panel: &Panel) -> DateMenu {
+    atomos_desktop_testkit::picture::presented(panel)
+        .unwrap_or_else(|error| panic!("{}", crate::said(&error)));
+    let button = panel.clock_button();
+    button.popup();
+    settled();
+    button
+        .popover()
+        .and_then(|popover| popover.child())
+        .and_downcast::<DateMenu>()
+        .unwrap_or_else(|| panic!("no date menu"))
+}
+
+/// `menu` in a window of its own, presented.
+pub(crate) fn menu_window(menu: &DateMenu) -> gtk::Window {
+    let calendar = menu.calendar();
+    // The menu draws its own surface (.datemenu): the window adds none.
+    let window = gtk::Window::builder()
+        .decorated(false)
+        .child(&DateMenu::new(&calendar))
+        .css_classes(["datemenu-window"])
+        .build();
+    window.present();
+    atomos_desktop_testkit::picture::presented(&window)
+        .unwrap_or_else(|error| panic!("{}", crate::said(&error)));
+    window
+}
+
+fn the_top_bar() {
+    let (state, asked) = state();
+    let mut client = Client::new();
+    told(
+        &state,
+        &mut client,
+        vec![Event::Workspaces {
+            count: 3,
+            active: 1,
+        }],
+    );
+    let (panel, clock, _) = panel(&state);
+    panel.dots().settle();
+    assert_eq!(clock.text(), "Mar 5\u{2002}09\u{2236}41");
+    looks(&panel, "panel");
+    let dots = panel.dots().widths();
+    assert_eq!(dots.len(), 3);
+    assert!(dots[1] > dots[0] && (dots[0] - dots[2]).abs() < f64::EPSILON);
+    // The Activities button opens the overview, and shows it open.
+    panel.activities().emit_clicked();
+    settled();
+    assert_eq!(*asked.borrow(), [Request::SetOverview(true)]);
+    told(&state, &mut client, vec![Event::Overview { shown: 1 }]);
+    assert!(panel.activities().is_active());
+    panel.activities().emit_clicked();
+    assert_eq!(asked.borrow().last(), Some(&Request::SetOverview(false)));
+    // A workspace more: the dots ease to the new one.
+    told(
+        &state,
+        &mut client,
+        vec![Event::Workspaces {
+            count: 4,
+            active: 3,
+        }],
+    );
+    until("the dots moved", || {
+        (panel.dots().position() - 3.0).abs() < f64::EPSILON
+    });
+    // The day changes: the calendar follows, and made again only then.
+    let made = std::rc::Rc::new(std::cell::Cell::new(0));
+    panel.calendar().days().connect_items_changed({
+        let made = made.clone();
+        move |_, _, _, _| made.set(made.get() + 1)
+    });
+    clock.set_time(
+        Timestamp::from_second(START + 86_400)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+    );
+    let once = made.get();
+    assert!(once > 0, "the next day did not make the calendar again");
+    assert_eq!(
+        panel.calendar().shown(),
+        Date::new(2024, 3, 5).unwrap_or_default()
+    );
+    clock.set_time(
+        Timestamp::from_second(START + 90_000)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+    );
+    assert_eq!(made.get(), once, "the same day made the calendar again");
+    panel
+        .calendar()
+        .set_today(Date::new(2024, 3, 6).unwrap_or_default());
+    assert_eq!(made.get(), once, "the same day made the calendar again");
+    // The workspaces' model taken away, the dots show none.
+    panel.dots().set_property("model", None::<gio::ListModel>);
+    assert_eq!(panel.dots().widths(), Vec::<f64>::new());
+    panel.destroy();
+}
+
+fn the_date_menu() {
+    let (state, _) = state();
+    let (panel, _, calendar) = panel(&state);
+    let menu = opened(&panel);
+    let window = menu_window(&menu);
+    looks(&window, "date-menu");
+    window.destroy();
+    assert_eq!(calendar.heading(), "March");
+    assert_eq!(calendar.weekday(), "Tuesday");
+    assert_eq!(calendar.date(), "March 5 2024");
+    assert_eq!(calendar.days().n_items(), 42);
+    // Paged to another year, the heading names it; today goes back.
+    for _ in 0..10 {
+        let _ = menu.activate_action("date-menu.next", None);
+    }
+    assert_eq!(calendar.heading(), "January 2025");
+    let _ = menu.activate_action("date-menu.previous", None);
+    assert_eq!(calendar.heading(), "December");
+    let _ = menu.activate_action("date-menu.today", None);
+    assert_eq!(calendar.heading(), "March");
+    calendar.set_show_weeks(true);
+    assert_eq!(calendar.weeks().n_items(), 6);
+    // Opened again, the same menu shows.
+    panel.clock_button().popdown();
+    let again = opened(&panel);
+    assert_eq!(again, menu);
+    panel.destroy();
+}
+
+fn the_clock_s_formats() {
+    let clock = clock();
+    clock.set_format(Format {
+        twelve_hours: true,
+        weekday: true,
+        date: false,
+        seconds: true,
+    });
+    let text = clock.text();
+    assert!(
+        text.starts_with("Tue") && text.ends_with("9\u{2236}41\u{2236}00 AM"),
+        "{text}"
+    );
+    clock.set_zone(TimeZone::UTC);
+    assert!(clock.text().contains("8\u{2236}41"));
+    // Within the same second, the text stays, and is not notified.
+    let notified = std::rc::Rc::new(std::cell::Cell::new(0));
+    clock.connect_text_notify({
+        let notified = notified.clone();
+        move |_| notified.set(notified.get() + 1)
+    });
+    clock.set_time(
+        Timestamp::from_second(START)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+    );
+    assert_eq!(notified.get(), 0);
+    assert_eq!(
+        wall_clock::format_of(None),
+        Format {
+            date: true,
+            ..Format::default()
+        }
+    );
+    let interface = gio::Settings::new("org.gnome.desktop.interface");
+    interface
+        .set_string("clock-format", "12h")
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert!(wall_clock::format_of(Some(&interface)).twelve_hours);
+    interface.reset("clock-format");
+    // Before GLib's range, nothing is written.
+    assert!(wall_clock::local(Timestamp::MIN, &TimeZone::UTC).is_none());
+}
+
+fn the_system_clock_runs() {
+    let clock = WallClock::system(Format::default())
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_ne!(clock.text(), "");
+    let today = clock.date();
+    until("the zone read", || {
+        clock.zone() == TimeZone::try_system().unwrap_or(TimeZone::UTC)
+    });
+    assert!(clock.date() >= today);
+    clock.set_format(Format {
+        seconds: true,
+        ..Format::default()
+    });
+    let before = clock.text();
+    until("a second passed", || clock.text() != before);
+    // A system clock is not set by a test.
+    clock.set_time(Timestamp::UNIX_EPOCH);
+    assert_ne!(clock.timestamp(), Timestamp::UNIX_EPOCH);
+}
+
+fn started() {
+    let application = registered();
+    for window in application.windows() {
+        window.destroy();
+    }
+    let _state = application::start(&application, Role::Panel, None);
+    let shown: Vec<Panel> = application
+        .windows()
+        .into_iter()
+        .filter_map(|window| window.downcast::<Panel>().ok())
+        .collect();
+    assert_eq!(shown.len(), 1);
+    assert!(shown[0].is_visible());
+    assert_ne!(shown[0].clock().text(), "");
+    // The clock follows the desktop's settings.
+    let interface = gio::Settings::new("org.gnome.desktop.interface");
+    interface
+        .set_boolean("clock-show-seconds", true)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    until("the seconds shown", || shown[0].clock().format().seconds);
+    interface.reset("clock-show-seconds");
+    until("the seconds hidden", || !shown[0].clock().format().seconds);
+    for window in shown {
+        window.destroy();
+    }
+}
+
+fn a_refused_clock_ends_the_panel() {
+    let application = crate::quitting();
+    let state = State::new();
+    let refused = wall_clock::Error::Timer(std::io::Error::from_raw_os_error(24));
+    application::panel(&application, &state, None, Err(refused));
+    assert!(application.windows().is_empty(), "a panel without a clock");
+    // Without the desktop's calendar settings, weeks are not numbered.
+    let calendar = application::calendar_of(&clock(), None);
+    assert!(!calendar.show_weeks());
+    assert_eq!(calendar.date(), "March 5 2024");
+    // Without the desktop's settings, the clock keeps its format.
+    application::panel(&application, &state, None, Ok(clock()));
+    let windows = application.windows();
+    assert_eq!(windows.len(), 1);
+    for window in windows {
+        window.destroy();
+    }
+}
+
+fn a_cell_of_another_type_is_empty() {
+    let cell = atomos_shell::date_menu::cell(&glib::Object::with_type(glib::Object::static_type()));
+    assert!(cell.first_child().is_none());
+}

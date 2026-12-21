@@ -16,8 +16,6 @@
 //!   replace ([`conflict`]), the [`trash`], and the [`undo`] of each;
 //! - what Files keeps: the [`starred`] files;
 //! - which mounted [`drives`] the sidebar lists;
-//! - how a file is opened in an app: the bus name and object path D-Bus
-//!   activation reaches the app by ([`launch`]);
 //! - how a thumbnail is made: the [`thumbnail`]er's protocol, and the
 //!   helper started to decode an image Files must not trust.
 //!
@@ -31,7 +29,6 @@
 
 pub mod conflict;
 pub mod drives;
-pub mod launch;
 pub mod listing;
 pub mod location;
 pub mod messages;

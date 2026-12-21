@@ -7,7 +7,10 @@
 //! and the keyboards, mice and touchpads of its seat for it: it needs no
 //! right of its own to any of them, and runs as the person whose session
 //! it is. `--device PATH` names the DRM device; `--headless` draws on a
-//! 1920x1080 framebuffer at 60 Hz instead, with no seat. The keyboard's
+//! 1920x1080 framebuffer at 60 Hz instead, with no seat. `--shell PATH`
+//! starts the shell's components from the program at `PATH` --
+//! `/usr/lib/atomos/atomos-shell` on a desktop -- and keeps them running;
+//! without it the compositor shows windows alone, as a kiosk's does. The keyboard's
 //! layout is the machine's, as `/etc/default/keyboard` says it. It serves
 //! Wayland on the first
 //! free `wayland-N` under `$XDG_RUNTIME_DIR`, and names it in its line
@@ -29,28 +32,43 @@ use atomos_compositor::input::layout;
 use atomos_compositor::journal::say;
 use atomos_compositor::kms::{self, Kms};
 use atomos_compositor::logind::{self, Logind};
-use atomos_compositor::session::{self, Screen, Seat, Session};
+use atomos_compositor::session::{self, Seat, Session};
 use atomos_compositor::time::now_us;
 use atomos_event_loop::Signals;
 use atomos_journal::Priority;
 use atomos_wayland::socket::ListeningSocketSource;
 
-/// What the command line asked for.
+/// The screen the command line asked for.
 #[derive(Debug, PartialEq, Eq)]
-enum Asked {
+enum Screen {
     Headless,
     Device(PathBuf),
+}
+
+/// What the command line asked for: the screen, and the shell's program
+/// where it named one.
+#[derive(Debug, PartialEq, Eq)]
+struct Asked {
+    screen: Screen,
+    shell: Option<PathBuf>,
 }
 
 /// Why the compositor did not start or stopped.
 #[derive(Debug, thiserror::Error)]
 enum Error {
     /// An argument it does not know.
-    #[error("unknown argument {0:?}; known: --headless, --device PATH")]
+    #[error("unknown argument {0:?}; known: --headless, --device PATH, --shell PATH")]
     Unknown(String),
     /// `--device` without the path after it.
     #[error("--device needs the path of a DRM device")]
     NoDevicePath,
+    /// `--shell` without the path after it.
+    #[error("--shell needs the path of the shell's program")]
+    NoShellPath,
+    /// `--shell` with a path that is not absolute: the program is never
+    /// looked for along `PATH` (CONTRIBUTING.md §15.16).
+    #[error("--shell needs an absolute path, not {0:?}")]
+    RelativeShellPath(PathBuf),
     /// An argument after the one asked.
     #[error("unexpected argument {0:?}")]
     Unexpected(String),
@@ -92,21 +110,25 @@ fn run() -> Result<(), Error> {
     let asked = asked(std::env::args().skip(1))?;
     // Before the screen, whose driver starts threads of its own.
     let signals = session::stop_signals()?;
-    let keyboard = machine_keyboard()?;
-    match asked {
-        Asked::Headless => {
+    let serving = Serving {
+        signals,
+        keyboard: machine_keyboard()?,
+        shell: asked.shell,
+    };
+    match asked.screen {
+        Screen::Headless => {
             let size = atomos_graphics::Size {
                 width: 1920,
                 height: 1080,
             };
             let screen = Headless::new(size, FALLBACK_REFRESH_MILLIHERTZ, now_us()?)
                 .map_err(Error::Headless)?;
-            serve(screen, "HEADLESS-1", signals, keyboard, None)
+            serve(screen, "HEADLESS-1", serving, None)
         }
-        Asked::Device(path) => {
+        Screen::Device(path) => {
             let seat = Seat::new(Logind::connect(None)?)?;
             let card = seat.take_device(&path)?;
-            serve(Kms::new(card)?, "DISPLAY-1", signals, keyboard, Some(seat))
+            serve(Kms::new(card)?, "DISPLAY-1", serving, Some(seat))
         }
     }
 }
@@ -120,16 +142,32 @@ fn machine_keyboard() -> Result<Keyboard, Error> {
     Ok(keyboard)
 }
 
+/// What every screen is served with, whichever the command line asked for.
+struct Serving {
+    /// SIGTERM and SIGINT, blocked before the screen's driver starts its
+    /// threads.
+    signals: Signals,
+    /// The machine's keyboard layout.
+    keyboard: Keyboard,
+    /// The shell's program, where the command line named one.
+    shell: Option<PathBuf>,
+}
+
 /// Serves Wayland on `screen`, its output named `name`, its keys read by
-/// `keyboard` from `seat`'s devices where it has one, until SIGTERM or
-/// SIGINT; says the socket's name first.
-fn serve<S: Screen + 'static>(
+/// `serving`'s keyboard from `seat`'s devices where it has one, the shell's
+/// components started from `serving`'s shell where it names a program,
+/// until SIGTERM or SIGINT; says the socket's name first.
+fn serve<S: session::Screen + 'static>(
     screen: S,
     name: &str,
-    signals: Signals,
-    keyboard: Keyboard,
+    serving: Serving,
     seat: Option<Seat>,
 ) -> Result<(), Error> {
+    let Serving {
+        signals,
+        keyboard,
+        shell,
+    } = serving;
     let size = screen.size();
     let refresh = screen.refresh_millihertz();
     let mut session = Session::new(screen, name, keyboard, seat)?;
@@ -147,22 +185,43 @@ fn serve<S: Screen + 'static>(
             refresh % 1000
         ),
     );
+    // After the loop, which watches each component's pidfd from its first
+    // turn on.
+    if let Some(program) = shell {
+        session.start_shell(&program, now_us()?);
+    }
     session::serve(&mut session, &mut event_loop, say)?;
     Ok(())
 }
 
-/// The command line's arguments read.
-fn asked(mut arguments: impl Iterator<Item = String>) -> Result<Asked, Error> {
-    let asked = match arguments.next().as_deref() {
-        None => Asked::Device(PathBuf::from("/dev/dri/card0")),
-        Some("--headless") => Asked::Headless,
+/// The command line's arguments read: the screen first, where it names
+/// one, then the shell, where it names one.
+fn asked(arguments: impl Iterator<Item = String>) -> Result<Asked, Error> {
+    let mut arguments = arguments.peekable();
+    let screen = match arguments
+        .next_if(|argument| argument != "--shell")
+        .as_deref()
+    {
+        None => Screen::Device(PathBuf::from("/dev/dri/card0")),
+        Some("--headless") => Screen::Headless,
         Some("--device") => {
-            Asked::Device(PathBuf::from(arguments.next().ok_or(Error::NoDevicePath)?))
+            Screen::Device(PathBuf::from(arguments.next().ok_or(Error::NoDevicePath)?))
         }
         Some(other) => return Err(Error::Unknown(other.to_owned())),
     };
+    let shell = match arguments.next().as_deref() {
+        None => None,
+        Some("--shell") => {
+            let program = PathBuf::from(arguments.next().ok_or(Error::NoShellPath)?);
+            if !program.is_absolute() {
+                return Err(Error::RelativeShellPath(program));
+            }
+            Some(program)
+        }
+        Some(other) => return Err(Error::Unexpected(other.to_owned())),
+    };
     match arguments.next() {
-        None => Ok(asked),
+        None => Ok(Asked { screen, shell }),
         Some(extra) => Err(Error::Unexpected(extra)),
     }
 }
@@ -171,17 +230,84 @@ fn asked(mut arguments: impl Iterator<Item = String>) -> Result<Asked, Error> {
 mod tests {
     use std::path::PathBuf;
 
-    use super::{Asked, asked};
+    use super::{Asked, Error, Screen, asked};
+
+    fn read(arguments: &[&str]) -> Result<Asked, Error> {
+        asked(arguments.iter().map(|argument| (*argument).to_owned()))
+    }
 
     #[test]
     fn no_argument_draws_on_the_first_drm_device() {
+        let card = Screen::Device(PathBuf::from("/dev/dri/card0"));
         assert_eq!(
-            asked(std::iter::empty()).ok(),
-            Some(Asked::Device(PathBuf::from("/dev/dri/card0")))
+            read(&[]).ok(),
+            Some(Asked {
+                screen: card,
+                shell: None
+            })
         );
         assert_eq!(
-            asked(["--headless".to_owned()].into_iter()).ok(),
-            Some(Asked::Headless)
+            read(&["--headless"]).ok(),
+            Some(Asked {
+                screen: Screen::Headless,
+                shell: None
+            })
         );
+    }
+
+    #[test]
+    fn the_shell_s_program_follows_the_screen_or_stands_alone() {
+        let shell = Some(PathBuf::from("/usr/lib/atomos/atomos-shell"));
+        assert_eq!(
+            read(&[
+                "--device",
+                "/dev/dri/card1",
+                "--shell",
+                "/usr/lib/atomos/atomos-shell"
+            ])
+            .ok(),
+            Some(Asked {
+                screen: Screen::Device(PathBuf::from("/dev/dri/card1")),
+                shell: shell.clone()
+            })
+        );
+        assert_eq!(
+            read(&["--shell", "/usr/lib/atomos/atomos-shell"]).ok(),
+            Some(Asked {
+                screen: Screen::Device(PathBuf::from("/dev/dri/card0")),
+                shell
+            })
+        );
+        for (arguments, said) in [
+            (
+                &["--shell"][..],
+                "--shell needs the path of the shell's program",
+            ),
+            (
+                &["--shell", "atomos-shell"][..],
+                "--shell needs an absolute path, not \"atomos-shell\"",
+            ),
+            (&["--device"][..], "--device needs the path of a DRM device"),
+            (
+                &["--headless", "--headless"][..],
+                "unexpected argument \"--headless\"",
+            ),
+            (
+                &["--headless", "--shell", "/x", "more"][..],
+                "unexpected argument \"more\"",
+            ),
+            (
+                &["--window"][..],
+                "unknown argument \"--window\"; known: --headless, --device PATH, --shell PATH",
+            ),
+        ] {
+            assert_eq!(
+                read(arguments)
+                    .err()
+                    .map(|error| error.to_string())
+                    .as_deref(),
+                Some(said)
+            );
+        }
     }
 }

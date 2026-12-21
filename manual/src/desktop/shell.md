@@ -1,0 +1,135 @@
+---
+type: explanation
+area: desktop
+---
+
+# The shell
+
+The shell is what surrounds the apps: the bar along the top of the
+screen, the activities overview, the dock and the window switcher. It is
+GNOME Shell's layout, rewritten in Rust on GTK 4, with one part left out:
+the grid of all apps. The dock holds every app instead.
+
+## The top bar
+
+The bar runs along the top of every screen. At its left, **Activities**
+shows one dot for each workspace, the current one wider; clicking it, or
+the Super key, opens the overview. In its middle, the **clock** shows the
+day and the time, and follows the minute exactly, a change of the time or
+the time zone included. Clicking the clock opens the **date menu**: the month's calendar with today marked, a button for the months
+before and after, and the date written out in full.
+
+## The activities overview
+
+The Super key opens the overview and closes it again. Escape clears what
+is typed in the search, and with nothing typed closes the overview. In the
+overview:
+
+- **Every window** of the current workspace is shown side by side, scaled
+  down, each with its app's icon and its title under it, as GNOME arranges
+  them. A click takes you to that window.
+- **A search entry** sits on top. Type, and the apps whose names match are
+  shown; Enter starts the first. Typing right after Super goes into the
+  search, as in GNOME.
+- **The workspaces** are shown as a strip of small pictures once there are
+  more than two of them; a click switches to one.
+- **The dock** runs along the bottom: every app, a dot under each that
+  runs, and under an app that reports progress -- a download, a copy -- a
+  bar of how far it got, with a count where the app gives one. A click
+  starts the app, or brings its window to the front where it runs. The
+  dock is shown in the overview only; while you work in an app, it is out
+  of the way.
+
+## The window switcher
+
+Alt+Tab switches between apps, not between windows: a popup in the middle
+of the screen shows one icon for each running app, most recently used
+first. Hold Alt and press Tab again to move along, Shift+Tab to move back;
+let go of Alt to switch. An app with several windows brings the one you
+used last.
+
+## Notifications
+
+Apps send notifications to a daemon of their own, `atomos-notifications`,
+through either of the two standard ways: the freedesktop.org Desktop
+Notifications Specification, version 1.2, which most programs use, and
+GTK's own, which `GNotification` uses. The daemon keeps the list, the
+count of unread notifications and the **Do Not Disturb** switch, and
+writes them to disk within a second of a change -- at most once a second,
+so that an app sending without pause cannot wear the disk -- and before it
+stops. A restart of the shell or a log-out loses none of them; a crash of
+the daemon itself loses at most the last second.
+
+What the daemon keeps is bounded, so that a misbehaving app cannot fill
+the screen or the disk: a title of 512 bytes, a body of 4096, three
+buttons, 32 notifications for each app and 256 in all, the oldest going
+first. A notification's text may be bold, italic or underlined, as the
+specification allows; any other markup an app sends is removed before the
+shell sees it. An app can replace or withdraw only its own notifications,
+and only the shell may read the list or act on it. Notifications kept from
+an earlier session belong to no app any more: you dismiss them.
+
+## How the parts fit together
+
+Each part of the shell is a process of its own, so that one that fails
+does not take the others, or your apps, with it:
+
+```text
+  the compositor (draws the screen, owns every window)
+     |  starts, and starts again after a crash
+     +--> atomos-shell panel      the top bar and the date menu
+     +--> atomos-shell overview   the overview's search, workspaces,
+     |                            window titles and dock
+     +--> atomos-shell switcher   Alt+Tab's popup
+
+  the session bus
+     +--> atomos-notifications    the list, the unread count, Do Not Disturb
+```
+
+The compositor connects each part itself and hands it two connections: an
+ordinary one, for drawing its window, and a private one, over which it
+learns the windows' titles and apps, the workspaces, which window has the
+focus, and where in the overview each window is shown. No app can open
+that private connection, and the windows' pictures never leave the
+compositor: the overview's scaled-down windows are drawn by the compositor
+itself, with the shell's titles and dock drawn over them.
+
+A part that ends is started again after a tenth of a second, then after
+twice as long each time, up to five seconds; a part that ends six times
+within a minute is not started again, and the compositor's journal says
+so.
+
+The shell starts no app itself. A click in the dock or Enter in the
+search asks the app, on the session bus, to come up -- D-Bus activation,
+as the Desktop Entry Specification describes it -- and where the app does
+not run yet, the bus starts it as a service of its own, confined like
+every app. Files opens a file in its app the same way. So the shell
+passes nothing of its own to an app, and an app that crashes takes
+nothing of the shell with it. An app that cannot be reached this way --
+its desktop entry does not say `DBusActivatable=true` -- is shown neither
+in the dock nor in the search.
+
+```text
+  dock or search --Activate(token)--> the app's name on the session bus
+                                         |  not running?
+                                         v
+                    the bus starts the app's own service, confined
+```
+
+## What is still to come
+
+This is the shell's first part. Still to come:
+
+- the notifications' banners and their list in the date menu, and the
+  mark in the bar while Do Not Disturb is on;
+- Super+V for the date menu, and a close button on each window in the
+  overview;
+- quick settings: the network, sound, brightness, power and Do Not
+  Disturb in one menu at the right of the bar;
+- the screenshot tool, the on-screen keyboard, and the prompts for a
+  password the system asks;
+- the shell on a desktop machine of its own, started with the session.
+
+## Related
+
+- [The atomos Desktop](index.md)

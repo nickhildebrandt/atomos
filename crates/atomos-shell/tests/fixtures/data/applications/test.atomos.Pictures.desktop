@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Pictures
+Comment=View pictures
+Exec=/usr/bin/true
+DBusActivatable=true
+Icon=folder-pictures
+Keywords=photos;images;
