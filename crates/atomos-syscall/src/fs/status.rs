@@ -89,14 +89,26 @@ pub struct Statx {
     /// What the place and the length of I/O past the page cache are
     /// aligned to (`STATX_DIOALIGN`); zero where the file takes none.
     pub stx_dio_offset_align: u32,
+    /// What the file is, `STATX_ATTR_*` bits, each told only where
+    /// `stx_attributes_mask` holds it.
+    pub stx_attributes: u64,
+    /// The `STATX_ATTR_*` bits the file system tells.
+    pub stx_attributes_mask: u64,
+    /// The identifier of the mount the file was reached through
+    /// (`STATX_MNT_ID`).
+    pub stx_mnt_id: u64,
 }
 
 /// A file system's status as statfs(2) says it: its type, by its magic
-/// number.
+/// number, and its identifier.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct StatFs {
     /// The file system's magic number (`TMPFS_MAGIC`, `ZFS_SUPER_MAGIC`).
     pub f_type: i64,
+    /// The file system's identifier (`f_fsid`): what fanotify(7) names the
+    /// file system of an event by, beside a file's handle, which is unique
+    /// within its file system alone.
+    pub f_fsid: [i32; 2],
 }
 
 /// A file system's room as statvfs(3) says it.
@@ -176,6 +188,9 @@ pub fn statx(
         stx_mode: status.stx_mode,
         stx_dio_mem_align: status.stx_dio_mem_align,
         stx_dio_offset_align: status.stx_dio_offset_align,
+        stx_attributes: status.stx_attributes,
+        stx_attributes_mask: status.stx_attributes_mask,
+        stx_mnt_id: status.stx_mnt_id,
     })
 }
 
@@ -187,6 +202,7 @@ pub fn statx(
 pub fn statfs(path: impl Argument) -> Result<StatFs, Errno> {
     path.with_c_str(raw::fs::statfs).map(|status| StatFs {
         f_type: status.f_type,
+        f_fsid: raw::fs::fsid_words(status.f_fsid),
     })
 }
 
@@ -198,6 +214,7 @@ pub fn statfs(path: impl Argument) -> Result<StatFs, Errno> {
 pub fn fstatfs(file: impl AsFd) -> Result<StatFs, Errno> {
     raw::fs::fstatfs(file.as_fd()).map(|status| StatFs {
         f_type: status.f_type,
+        f_fsid: raw::fs::fsid_words(status.f_fsid),
     })
 }
 
@@ -221,11 +238,41 @@ pub fn fstatvfs(file: impl AsFd) -> Result<StatVfs, Errno> {
 
 #[cfg(test)]
 mod tests {
+    use std::os::fd::AsRawFd as _;
     use std::os::unix::fs::MetadataExt as _;
 
     use atomos_syscall_process::Errno;
 
-    use super::super::{AtFlags, CWD, FileType, Mode, OFlags, StatxFlags};
+    use super::super::{AtFlags, CWD, FileType, Mode, OFlags, StatxAttributes, StatxFlags};
+
+    #[test]
+    fn the_root_of_a_mount_says_so_and_names_its_mount() {
+        let root =
+            super::super::open("/", OFlags::PATH | OFlags::CLOEXEC, Mode::empty()).expect("opened");
+        let asked =
+            super::statx(&root, "", AtFlags::EMPTY_PATH, StatxFlags::MNT_ID).expect("asked");
+        assert_ne!(asked.stx_mask & StatxFlags::MNT_ID.bits(), 0);
+        let mount_root = StatxAttributes::MOUNT_ROOT.bits();
+        assert_ne!(asked.stx_attributes_mask & mount_root, 0);
+        assert_ne!(asked.stx_attributes & mount_root, 0, "/ is a mount's root");
+        // The identifier is the kernel's for the mount: what it says of
+        // the descriptor in fdinfo(5).
+        let said = std::fs::read_to_string(format!("/proc/self/fdinfo/{}", root.as_raw_fd()))
+            .expect("the descriptor's information");
+        assert!(
+            said.lines()
+                .any(|line| line == format!("mnt_id:\t{}", asked.stx_mnt_id)),
+            "{said}"
+        );
+        let directory = tempfile::tempdir().expect("a directory");
+        let inner = super::statx(CWD, directory.path(), AtFlags::empty(), StatxFlags::MNT_ID)
+            .expect("asked");
+        assert_eq!(
+            inner.stx_attributes & mount_root,
+            0,
+            "a directory inside one is not"
+        );
+    }
 
     #[test]
     fn statx_answers_as_stat_by_name_and_by_descriptor() {

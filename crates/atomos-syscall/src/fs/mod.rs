@@ -5,8 +5,8 @@
 
 //! Files by their names and by their descriptors: opened, made, linked,
 //! removed, renamed, asked about, their extended attributes, a directory's
-//! entries, symbolic links' targets, inotify(7), and the locks held on
-//! them ([`Locked`]).
+//! entries, their handles ([`FileHandle`]), inotify(7), fanotify(7), and
+//! the locks held on them ([`Locked`]).
 //!
 //! A `*at` call takes the directory a relative name is looked up in: an
 //! open descriptor, or [`CWD`], the working directory. `CWD` is no
@@ -14,7 +14,9 @@
 
 mod descriptor;
 mod directory;
+pub mod fanotify;
 mod flags;
+mod handle;
 pub mod inotify;
 mod locked;
 mod status;
@@ -38,8 +40,9 @@ pub use descriptor::{
 pub use directory::{Dir, DirEntry};
 pub use flags::{
     Access, Advice, AtFlags, FallocateFlags, FileType, MemfdFlags, Mode, OFlags, RenameFlags,
-    ResolveFlags, SealFlags, SeekFrom, StatxFlags,
+    ResolveFlags, SealFlags, SeekFrom, StatxAttributes, StatxFlags,
 };
+pub use handle::FileHandle;
 pub use locked::{Locked, Untaken};
 pub use status::{
     Stat, StatFs, StatVfs, Statx, fstat, fstatfs, fstatvfs, stat, statat, statfs, statvfs, statx,

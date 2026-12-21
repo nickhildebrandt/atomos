@@ -30,10 +30,11 @@
 //! new process every thousand runs, which bounds what a process leaks.
 
 use atomos_clocks_model::Timestamp;
-use atomos_clocks_model::locations::{Kind, Name, Table, folded};
+use atomos_clocks_model::locations::{Kind, Name, Table};
 use atomos_clocks_model::moment::Moment;
 use atomos_clocks_model::record::{self, Value};
 use atomos_clocks_model::stopwatch::{LAP_LIMIT, State};
+use atomos_matching::{Candidate, Pattern};
 
 /// The keys an entry's first byte chooses from: every key of the three
 /// records, and one of none (`colour`, kept at its index so that the
@@ -209,15 +210,26 @@ fn search(rest: &[u8]) {
         .chars()
         .take(atomos_clocks_model::locations::QUERY_LIMIT)
         .collect();
-    let folded_query = folded(&cut);
-    let folded_query = folded_query.trim();
+    let pattern = Pattern::new(&cut);
+    assert!(
+        pattern.is_some() || found.is_empty(),
+        "a query with no word finds nothing"
+    );
     for place in found {
+        let Some(pattern) = pattern.as_ref() else {
+            break;
+        };
         let by_country = place.kind == Kind::City
-            && place
-                .country
-                .is_some_and(|country| folded(country.english).contains(folded_query));
+            && place.country.is_some_and(|country| {
+                pattern
+                    .contained(&Candidate::new(country.english))
+                    .is_some()
+            });
         assert!(
-            folded(place.name.english).contains(folded_query) || by_country,
+            pattern
+                .contained(&Candidate::new(place.name.english))
+                .is_some()
+                || by_country,
             "{} matches {query:?}",
             place.identifier
         );

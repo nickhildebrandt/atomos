@@ -136,7 +136,9 @@ mod tests {
 
     fn mount(device: &str, point: &str, kind: &str) -> Mount {
         Mount {
+            id: 1,
             device: device.to_owned(),
+            root: PathBuf::from("/"),
             point: PathBuf::from(point),
             options: Vec::new(),
             kind: kind.to_owned(),

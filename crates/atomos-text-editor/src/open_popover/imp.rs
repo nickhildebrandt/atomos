@@ -32,8 +32,8 @@ pub struct OpenPopover {
     /// The session's recent documents, in its order.
     #[property(get, set = Self::set_model, explicit_notify, nullable)]
     pub(super) model: RefCell<Option<gio::ListModel>>,
-    /// The search, folded as the model folds it; empty for none. Every
-    /// row follows it, to highlight its matches.
+    /// The search as it was typed; empty for none. Every row follows it,
+    /// to highlight its matches.
     #[property(get)]
     pub(super) query: RefCell<String>,
     /// The documents the list shows: the model's that match the search,

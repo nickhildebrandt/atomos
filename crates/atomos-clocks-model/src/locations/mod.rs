@@ -25,11 +25,10 @@ mod search;
 
 use std::sync::OnceLock;
 
+use atomos_matching::Candidate;
 use jiff::tz::TimeZone;
 
 use crate::sun::Coordinates;
-
-pub use search::folded;
 
 /// The catalogue domain a place's names are translated in: libgweather's.
 pub const DOMAIN: &str = "libgweather-4.0-locations";
@@ -222,9 +221,9 @@ pub struct Table {
     places: Vec<Place>,
     /// The places' positions, in the order of their identifiers.
     index: Vec<usize>,
-    /// The places' English names folded ([`folded`]), made at the first
-    /// search.
-    english: OnceLock<Vec<String>>,
+    /// The places' English names as the search matches them, made at the
+    /// first search.
+    english: OnceLock<Vec<Candidate>>,
 }
 
 impl Table {

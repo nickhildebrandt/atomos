@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `atomos-search-feed`, the central search's one privileged step (decision
+//! 0205): a socket-activated service (`Accept=yes`, the connection its
+//! standard input) that holds `CAP_SYS_ADMIN` alone, answers the person's
+//! search service's `org.atomos.SearchFeed.Grant`, and, where the home's
+//! file system is the person's alone, gives up every capability and passes
+//! on the events of a fanotify group marking it and the datasets beneath it
+//! whole ([`atomos_search_feed::service`]) for as long as the connection
+//! lasts; what it refused it says to the journal and to the peer.
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+use std::os::fd::AsFd as _;
+use std::os::unix::net::UnixStream;
+use std::process::ExitCode;
+
+use atomos_journal::Priority;
+use atomos_search_feed::service::{self, Scope};
+
+/// What the program is asked, where it is asked anything else.
+const USAGE: &str =
+    "usage: atomos-search-feed (its socket unit runs it, a connection on standard input)";
+
+/// Says `text` to the journal at `priority`, on standard error, which
+/// journald reads: the one place the program writes a line (§5d rule 27).
+fn say(priority: Priority, text: impl std::fmt::Display) {
+    eprintln!("{priority}atomos-search-feed: {text}");
+}
+
+fn main() -> ExitCode {
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    if atomos_version::asked(&arguments) {
+        println!("{}", atomos_version::Identity::of(env!("CARGO_BIN_NAME")));
+        return ExitCode::SUCCESS;
+    }
+    if !arguments.is_empty() {
+        say(Priority::Error, USAGE);
+        return ExitCode::from(2);
+    }
+    match served() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            say(Priority::Warning, atomos_error::said(&error));
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Why the connection was not served.
+#[derive(Debug, thiserror::Error)]
+enum Error {
+    /// Standard input, the connection, could not be taken.
+    #[error("standard input, the connection, could not be taken")]
+    Connection(#[source] std::io::Error),
+    /// The connection was not served.
+    #[error(transparent)]
+    Served(#[from] atomos_search_feed::Error),
+}
+
+/// The connection on standard input served.
+fn served() -> Result<(), Error> {
+    let connection = std::io::stdin()
+        .as_fd()
+        .try_clone_to_owned()
+        .map_err(Error::Connection)?;
+    service::serve(
+        UnixStream::from(connection),
+        atomos_mounts::table,
+        Scope::FileSystem,
+    )?;
+    Ok(())
+}

@@ -8,9 +8,9 @@
 //! The item is a `ViewModel` (R4.2): the session makes one per document and
 //! keeps them in its list, in its order; the item derives what a row shows
 //! -- the directory written short, how long ago the document was used, the
-//! key the row's remove button forgets -- and folds its title and directory
-//! once for the search, which the model crate scores
-//! ([`atomos_text_editor_model::fuzzy`]).
+//! key the row's remove button forgets -- and makes its title and directory
+//! into the search's keywords once, which the model crate ranks
+//! ([`atomos_text_editor_model::search`]).
 //!
 //! Upstream asked the file system for a file's time of change each time an
 //! item was made and showed nothing of it: the row's age was hidden. Here
@@ -26,8 +26,8 @@
 mod imp;
 
 use atomos_gettext::Message;
-use atomos_text_editor_model::fuzzy::Keywords;
 use atomos_text_editor_model::path;
+use atomos_text_editor_model::search::Keywords;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 
@@ -68,8 +68,8 @@ impl Recent {
         recent
     }
 
-    /// The document's title and directory, folded for the search: made
-    /// once, and again after the title changed.
+    /// The document's title and directory as the search matches them:
+    /// made once, and again after the title changed.
     #[must_use]
     pub fn keywords(&self) -> Keywords {
         let imp = self.imp();

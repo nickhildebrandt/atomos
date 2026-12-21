@@ -231,14 +231,18 @@ mod tests {
     fn the_esp_and_another_mounted() -> [atomos_mounts::Mount; 2] {
         [
             atomos_mounts::Mount {
+                id: 1,
                 device: "8:1".to_owned(),
+                root: std::path::PathBuf::from("/"),
                 point: PathBuf::from("/boot/efi"),
                 options: Vec::new(),
                 kind: "vfat".to_owned(),
                 source: "/dev/sda1".to_owned(),
             },
             atomos_mounts::Mount {
+                id: 1,
                 device: "8:2".to_owned(),
+                root: std::path::PathBuf::from("/"),
                 point: PathBuf::from("/srv/work"),
                 options: Vec::new(),
                 kind: "btrfs".to_owned(),

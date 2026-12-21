@@ -22,19 +22,20 @@ Held against three lists:
   varies, which is said and not failed; where they did not, `host`, it is
   excepted -- and one the host's tests cover whole is taken off.
 - the gaps, `<path>\t<lines>` and, for a file a test reaches by its timing,
-  `\tvaries: <why>`: what each file was measured short by when the rule came
-  in. More uncovered lines fail; fewer fail too, as the list is lowered with
-  them -- but where the file varies, which is said and not failed, and where
-  the machines ran, whose lines the host's tests that the list is held to do
-  not reach.
+  `\tvaries: <why>`, or for lines a later row of the roadmap is to cover,
+  `\topen: <the row, what covers them>`: what each file was measured short
+  by when the rule came in. More uncovered lines fail; fewer fail too, as the
+  list is lowered with them -- but where the file varies, which is said and
+  not failed, and where the machines ran, whose lines the host's tests that
+  the list is held to do not reach.
 
 Before anything is read, the marking is held to FIXED, the shapes that misled
 it once, and the judging to JUDGED, a run of each kind it fails or lets
 pass, on exports made up for it. A test item that ends at no brace, `;` or
 `,` fails, as it would mark the code after it. A core path is on no list, and a file on one list alone.
 Each line it says is `FAIL\t...` or `NOTE\t...`. `write` as its seventh
-argument writes the gaps as measured, keeping what varies -- from the host's
-tests alone, which the list is held to.
+argument writes the gaps as measured, keeping what varies and what is open -- from
+the host's tests alone, which the list is held to.
 """
 
 import os
@@ -396,16 +397,19 @@ def judged(lcov_paths, root, gaps_path, exceptions_path, machines_path, ran, wri
             out.write(
                 "# Each file measured short of 100 % line coverage, and the uncovered\n"
                 "# lines it may keep -- only ever fewer (CONTRIBUTING.md 7, M0.8). A third\n"
-                "# column, `varies: <why>`, for a file a test reaches by its timing.\n"
+                "# column, `varies: <why>`, for a file a test reaches by its timing, or\n"
+                "# `open: <row>`, for lines a later row of the roadmap is to cover.\n"
                 "# Written by ATOMOS_COVERAGE_GAPS=write cargo xtask ci coverage.\n"
             )
             for name in sorted(uncovered):
                 if uncovered[name] and name not in exceptions and name not in machines and name not in core:
-                    varies = [part for part in gaps.get(name, [])[1:] if part.startswith("varies:")]
+                    kept = [part for part in gaps.get(name, [])[1:]
+                            if part.startswith(("varies:", "open:"))]
+                    varies = any(part.startswith("varies:") for part in kept)
                     lines = uncovered[name]
                     if varies and gaps[name][0].isdigit():
                         lines = max(lines, int(gaps[name][0]))
-                    out.write("\t".join([name, str(lines), *varies]) + "\n")
+                    out.write("\t".join([name, str(lines), *kept]) + "\n")
         gaps = listed(gaps_path, says)
 
     for name in sorted(core & (set(gaps) | set(exceptions) | set(machines))):

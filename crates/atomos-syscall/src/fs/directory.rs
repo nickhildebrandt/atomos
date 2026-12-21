@@ -9,7 +9,8 @@
 //! The kernel writes the entries as records, `struct linux_dirent64`: an
 //! inode number and an offset of eight bytes each, the record's length in
 //! two, the entry's type in one, and its name ending with a NUL, the record
-//! padded to eight bytes. They are read from the bytes by safe code
+//! padded to eight bytes. The type is the file system's word, `DT_*`, which
+//! a file system that keeps none says as `DT_UNKNOWN`. They are read from the bytes by safe code
 //! ([`DirEntry::read`]), which takes no record further than the bytes the
 //! kernel said it wrote, rather than through a C structure.
 
@@ -18,13 +19,14 @@ use std::os::fd::{AsFd, OwnedFd};
 
 use atomos_syscall_process::Errno;
 
-use super::{Mode, OFlags};
+use super::{FileType, Mode, OFlags};
 use crate::raw;
 
-/// Where a record's length is, and how long the fixed part before the name
-/// is: `d_ino` and `d_off` of eight bytes each, `d_reclen` of two, `d_type`
-/// of one.
+/// Where a record's length is, where its type is, and how long the fixed
+/// part before the name is: `d_ino` and `d_off` of eight bytes each,
+/// `d_reclen` of two, `d_type` of one.
 const LENGTH_AT: usize = 16;
+const TYPE_AT: usize = 18;
 const NAME_AT: usize = 19;
 
 /// The buffer the kernel writes a batch of records into.
@@ -38,10 +40,12 @@ pub struct Dir {
     finished: bool,
 }
 
-/// One entry of a directory: its name.
+/// One entry of a directory: its name, and its type where the file
+/// system keeps it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DirEntry {
     name: CString,
+    kind: u8,
 }
 
 impl DirEntry {
@@ -49,6 +53,25 @@ impl DirEntry {
     #[must_use]
     pub fn file_name(&self) -> &CStr {
         &self.name
+    }
+
+    /// The entry's type, as the file system wrote it beside the name:
+    /// none where it keeps none (`DT_UNKNOWN`), and the entry has to be
+    /// asked about ([`statx`](super::statx)). A type no file has is
+    /// [`FileType::Unknown`].
+    #[must_use]
+    pub const fn file_type(&self) -> Option<FileType> {
+        match self.kind {
+            libc::DT_UNKNOWN => None,
+            libc::DT_REG => Some(FileType::RegularFile),
+            libc::DT_DIR => Some(FileType::Directory),
+            libc::DT_LNK => Some(FileType::Symlink),
+            libc::DT_FIFO => Some(FileType::Fifo),
+            libc::DT_SOCK => Some(FileType::Socket),
+            libc::DT_CHR => Some(FileType::CharacterDevice),
+            libc::DT_BLK => Some(FileType::BlockDevice),
+            _ => Some(FileType::Unknown),
+        }
     }
 
     /// The entries of the records in `bytes`, as getdents64(2) writes them,
@@ -70,6 +93,7 @@ impl DirEntry {
             };
             read.push(Self {
                 name: name.to_owned(),
+                kind: record[TYPE_AT],
             });
             rest = &rest[length..];
         }
@@ -131,8 +155,8 @@ mod tests {
     use atomos_syscall_process::Errno;
     use proptest::prelude::{any, prop, proptest};
 
-    use super::{BATCH, Dir, DirEntry, LENGTH_AT, NAME_AT};
-    use crate::fs::{Mode, OFlags};
+    use super::{BATCH, Dir, DirEntry, LENGTH_AT, NAME_AT, TYPE_AT};
+    use crate::fs::{FileType, Mode, OFlags};
 
     /// The names of the entries read from `bytes`.
     fn entries(bytes: &[u8]) -> Vec<CString> {
@@ -219,6 +243,59 @@ mod tests {
         std::fs::remove_dir(&inner).expect("removed");
         assert_eq!(reading.next(), Some(Err(Errno::NOENT)));
         assert_eq!(reading.next(), None);
+    }
+
+    #[test]
+    fn an_entry_s_type_is_the_one_the_file_system_wrote_beside_its_name() {
+        let directory = tempfile::tempdir().expect("a directory");
+        std::fs::write(directory.path().join("file"), b"").expect("made");
+        std::fs::create_dir(directory.path().join("inner")).expect("made");
+        std::os::unix::fs::symlink("file", directory.path().join("link")).expect("made");
+        let opened = crate::fs::open(
+            directory.path(),
+            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+            Mode::empty(),
+        )
+        .expect("opened");
+        let mut kinds: Vec<(String, Option<FileType>)> = Dir::read_from(&opened)
+            .expect("read")
+            .map(|entry| {
+                let entry = entry.expect("an entry");
+                (
+                    entry.file_name().to_string_lossy().into_owned(),
+                    entry.file_type(),
+                )
+            })
+            .filter(|(name, _)| !name.starts_with('.'))
+            .collect();
+        kinds.sort_by(|one, other| one.0.cmp(&other.0));
+        assert_eq!(
+            kinds,
+            [
+                ("file".to_owned(), Some(FileType::RegularFile)),
+                ("inner".to_owned(), Some(FileType::Directory)),
+                ("link".to_owned(), Some(FileType::Symlink)),
+            ]
+        );
+        // Each of the kernel's words, as a record carries it, and one no
+        // file has.
+        for (word, kind) in [
+            (libc::DT_UNKNOWN, None),
+            (libc::DT_REG, Some(FileType::RegularFile)),
+            (libc::DT_DIR, Some(FileType::Directory)),
+            (libc::DT_LNK, Some(FileType::Symlink)),
+            (libc::DT_FIFO, Some(FileType::Fifo)),
+            (libc::DT_SOCK, Some(FileType::Socket)),
+            (libc::DT_CHR, Some(FileType::CharacterDevice)),
+            (libc::DT_BLK, Some(FileType::BlockDevice)),
+            (13, Some(FileType::Unknown)),
+        ] {
+            let mut bytes = record(b"entry");
+            bytes[TYPE_AT] = word;
+            let read = DirEntry::read(&bytes);
+            assert_eq!(read.len(), 1);
+            assert_eq!(read[0].file_type(), kind, "{word}");
+        }
     }
 
     #[test]

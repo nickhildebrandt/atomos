@@ -30,9 +30,16 @@ pub const MOUNTINFO: &str = "/proc/self/mountinfo";
 /// One mount, as a line of the table says it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Mount {
+    /// Its identifier, unique among the mounts of the table while it is
+    /// mounted: what `statx(2)` says of a file as `stx_mnt_id`.
+    pub id: u64,
     /// Its device's numbers, `major:minor`, as the kernel writes them here
     /// and in `/sys/dev/block/*/dev`.
     pub device: String,
+    /// The directory of its file system it shows, unescaped: `/` where it
+    /// shows the whole file system, another where it is a bind mount of a
+    /// part.
+    pub root: PathBuf,
     /// Where it is mounted, unescaped.
     pub point: PathBuf,
     /// Its own options, the mount's rather than its file system's: `rw`,
@@ -120,13 +127,18 @@ fn mount(line: &[u8], number: usize) -> Result<Mount, Error> {
     let text = |field: &[u8], why| String::from_utf8(field.to_vec()).map_err(|_| malformed(why));
     let mut fields = line.split(|byte| *byte == b' ');
     let mut field = |what| fields.next().ok_or_else(|| malformed(what));
-    let _id = field("it ends before its device")?;
+    let id = std::str::from_utf8(field("it ends before its device")?)
+        .ok()
+        .and_then(|id| id.parse::<u64>().ok())
+        .ok_or_else(|| malformed("its identifier is no number"))?;
     let _parent = field("it ends before its device")?;
     let device = text(
         field("it ends before its device")?,
         "its device is not text",
     )?;
-    let _root = field("it ends before its mount point")?;
+    let root = PathBuf::from(std::ffi::OsString::from_vec(unescaped(field(
+        "it ends before its mount point",
+    )?)));
     let point = PathBuf::from(std::ffi::OsString::from_vec(unescaped(field(
         "it ends before its mount point",
     )?)));
@@ -141,11 +153,17 @@ fn mount(line: &[u8], number: usize) -> Result<Mount, Error> {
     )?;
     let source =
         String::from_utf8_lossy(&unescaped(field("it ends before its source")?)).into_owned();
-    if device.is_empty() || point.as_os_str().is_empty() || kind.is_empty() {
+    if device.is_empty()
+        || root.as_os_str().is_empty()
+        || point.as_os_str().is_empty()
+        || kind.is_empty()
+    {
         return Err(malformed("a field the kernel always fills is empty"));
     }
     Ok(Mount {
+        id,
         device,
+        root,
         point,
         options: options.split(',').map(str::to_owned).collect(),
         kind,
@@ -199,14 +217,18 @@ mod tests {
             read(written).expect("a table"),
             [
                 Mount {
+                    id: 22,
                     device: "259:2".to_owned(),
+                    root: PathBuf::from("/"),
                     point: PathBuf::from("/"),
                     options: vec!["rw".to_owned(), "relatime".to_owned()],
                     kind: "btrfs".to_owned(),
                     source: "/dev/nvme0n1p2".to_owned(),
                 },
                 Mount {
+                    id: 30,
                     device: "8:17".to_owned(),
+                    root: PathBuf::from("/"),
                     point: PathBuf::from("/media/stick"),
                     options: vec!["rw".to_owned(), "nosuid".to_owned()],
                     kind: "vfat".to_owned(),
@@ -234,8 +256,20 @@ mod tests {
     }
 
     #[test]
+    fn a_bind_mount_of_a_part_says_the_part_it_shows() {
+        let mounts = read(b"40 22 0:5 /home/a\\040b /srv/b rw - btrfs x rw\n").expect("a table");
+        assert_eq!(mounts[0].id, 40);
+        assert_eq!(mounts[0].root, Path::new("/home/a b"));
+        assert_eq!(mounts[0].point, Path::new("/srv/b"));
+    }
+
+    #[test]
     fn a_line_that_is_no_mount_is_refused_with_its_number() {
-        let refusals: [(&[u8], &str); 8] = [
+        let refusals: [(&[u8], &str); 10] = [
+            (
+                b"x 1 0:5 / / rw - btrfs x rw",
+                "its identifier is no number",
+            ),
             (b"22 1", "it ends before its device"),
             (b"22 1 0:5 /", "it ends before its mount point"),
             (b"22 1 0:5 / /", "it ends before its options"),
@@ -248,6 +282,10 @@ mod tests {
             (b"22 1 \xff / / rw - btrfs x rw", "its device is not text"),
             (
                 b"22 1  / / rw - btrfs x rw",
+                "a field the kernel always fills is empty",
+            ),
+            (
+                b"22 1 0:5  / rw - btrfs x rw",
                 "a field the kernel always fills is empty",
             ),
         ];

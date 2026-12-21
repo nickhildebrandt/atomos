@@ -59,7 +59,7 @@ reader a `read` with a fuzz target):
 | src/editor-document.c `editor_document_dup_title`, `_editor_document_suggest_filename` | title from the first words, suggested file name | `title` | ported; the Unicode script classifier is handed in by the program |
 | src/editor-session.c (state, drafts, recents), recently-used.xbel, editor-sidebar-model.c (order) | the session file, the drafts list, the recent documents | `session` (`mod`, `identifiers`, `drafts`, `history`, `windows`) | ported; one JSON file instead of GVariant, xbel and GVfs metadata (section 2) |
 | src/editor-document-statistics.c | lines, words, characters | `statistics` (`mod`, `categories`) | ported; the counting thread is the program's (`properties::statistics`) |
-| src/editor-sidebar-item.c (matching), editor-search-model.c (order), GtkSourceView's fuzzy match | fuzzy matching of recent documents | `fuzzy` (`mod`, `case`) | ported |
+| src/editor-sidebar-item.c (matching), editor-search-model.c (order), GtkSourceView's fuzzy match | fuzzy matching of recent documents | `search` | the two keywords and the stable order ported; the match and its score are the desktop's one matching (`atomos-matching`, decision 0205) in place of GLib's case folding and GtkSourceView's fuzzy match, so that the popover ranks as every list and the shell's search do, folds accents, and highlights exactly what matched (2026-12-21) |
 | src/editor-path.c | `~` collapsing and expansion | `path` | ported; portal host paths are not translated, as the program runs outside a sandbox and is handed host paths |
 | src/editor-recoloring.c (colours) | window colours from the style scheme | dropped | no app sets its own colours (section 9) |
 
@@ -83,7 +83,7 @@ per rules §4):
 | editor-source-view.c (1063), editor-source-iter.c (757) | the view: zoom, font CSS, word-extending selection, line actions | `source_view` (`mod`, `imp`) | ported; not `page::view` |
 | editor-source-map.c/.ui | the map beside the text | `source_map` (`mod`, `imp`) | ported; not `page::map` |
 | editor-search-bar.c (969), .ui (183), editor-search-entry.c (260), .ui, editor-focus-chain.c (101) | search and replace | `search_bar` (`mod`, `imp`, `entry`) | ported; the focus chain is not ported, GTK's own focus order and the entry's keys (`keys::SEARCH_ENTRY`) take its place |
-| editor-open-popover.c (429), .ui, editor-search-model.c (299), editor-sidebar-item.c (681), editor-sidebar-model.c (684), editor-sidebar-row.c (351), .ui | the open popover with recent documents | `open_popover` (`mod`, `imp`), `recent` (the item ViewModel), `recent_row` | ported; ranking and order are the model's (`fuzzy`, `session::State::items`) |
+| editor-open-popover.c (429), .ui, editor-search-model.c (299), editor-sidebar-item.c (681), editor-sidebar-model.c (684), editor-sidebar-row.c (351), .ui | the open popover with recent documents | `open_popover` (`mod`, `imp`), `recent` (the item ViewModel), `recent_row` | ported; ranking and order are the model's (`search`, `session::State::items`); the highlight is the match's own ranges, set bold, in place of GtkSourceView's `fuzzy_highlight` |
 | editor-preferences-dialog.c (798), .ui (243), editor-preferences-font.c, -radio.c, -row.c, -spin.c, -switch.c | preferences | `preferences` (`mod`, `imp`) | ported; the row helpers are replaced by libadwaita's rows bound to the settings |
 | editor-theme-selector.c (210), .ui | follow/light/dark selector in the menu | dropped | section 9 |
 | editor-properties.c (845), editor-properties-panel.c (223), .ui (220), editor-indent-model.c, editor-newline-model.c | the document properties panel and its ViewModel | `properties` (`mod`, `imp`, `panel`, `statistics`) | ported |
@@ -342,12 +342,12 @@ Upstream has none beyond validating the desktop entry and metainfo. The
 port's:
 
 - model: unit tests per module and the targets `tests/defaults.rs`,
-  `editorconfig.rs`, `fuzzy.rs`, `modeline.rs`, `path.rs`, `session.rs`,
+  `editorconfig.rs`, `modeline.rs`, `path.rs`, `session.rs`,
   `settings.rs` and `statistics.rs`, with table fixtures under
   `tests/fixtures/`; `editorconfig` against the EditorConfig core test
   suite (`editorconfig-core-test` commit `895b3a65`, BSD-2-Clause) as the
   197 rows of `tests/fixtures/editorconfig/core.tsv`; Python oracles
-  (`oracle.py`, `make-fixtures.py`) for `fuzzy`, `path` and `statistics`;
+  (`oracle.py`, `make-fixtures.py`) for `path` and `statistics`;
   property tests in every target but `defaults`; fuzz targets
   `scan_modeline`, `read_editorconfig`, `read_session` and `read_position`
   (`fuzz/Cargo.toml`);

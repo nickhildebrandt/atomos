@@ -163,6 +163,22 @@ bitflags! {
         /// `STATX_DIOALIGN`: how I/O past the page cache is aligned,
         /// `stx_dio_mem_align` and `stx_dio_offset_align`; from Linux 6.1.
         const DIOALIGN = libc::STATX_DIOALIGN;
+        /// `STATX_MNT_ID`: the identifier of the mount the file was
+        /// reached through, `stx_mnt_id`, as the mount table's first field
+        /// says it; from Linux 5.8.
+        const MNT_ID = libc::STATX_MNT_ID;
+    }
+}
+
+bitflags! {
+    /// `STATX_ATTR_*`: what [`statx`](super::statx) says a file is, in
+    /// `stx_attributes`, each bit told only where `stx_attributes_mask`
+    /// holds it.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub struct StatxAttributes: u64 {
+        /// `STATX_ATTR_MOUNT_ROOT`: the file is the root of the mount it
+        /// was reached through; from Linux 5.8.
+        const MOUNT_ROOT = libc::STATX_ATTR_MOUNT_ROOT as u64;
     }
 }
 
@@ -178,6 +194,9 @@ bitflags! {
         const BENEATH = libc::RESOLVE_BENEATH;
         /// `RESOLVE_IN_ROOT`: the directory is the root for the walk.
         const IN_ROOT = libc::RESOLVE_IN_ROOT;
+        /// `RESOLVE_NO_XDEV`: no mount point is crossed, the directory's
+        /// own file system alone is walked (`EXDEV` where one would be).
+        const NO_XDEV = libc::RESOLVE_NO_XDEV;
     }
 }
 
@@ -271,7 +290,7 @@ pub enum SeekFrom {
 mod tests {
     use super::{
         Access, AtFlags, FallocateFlags, FileType, MemfdFlags, Mode, OFlags, RenameFlags,
-        ResolveFlags, SealFlags, StatxFlags,
+        ResolveFlags, SealFlags, StatxAttributes, StatxFlags,
     };
 
     #[test]
@@ -302,6 +321,7 @@ mod tests {
             (AtFlags::EMPTY_PATH.bits(), kernel::AT_EMPTY_PATH),
             (StatxFlags::TYPE.bits(), kernel::STATX_TYPE),
             (StatxFlags::DIOALIGN.bits(), kernel::STATX_DIOALIGN),
+            (StatxFlags::MNT_ID.bits(), kernel::STATX_MNT_ID),
             (RenameFlags::NOREPLACE.bits(), kernel::RENAME_NOREPLACE),
             (Access::WRITE_OK.bits(), kernel::W_OK),
             (MemfdFlags::CLOEXEC.bits(), kernel::MFD_CLOEXEC),
@@ -328,9 +348,14 @@ mod tests {
             (ResolveFlags::NO_SYMLINKS, kernel::RESOLVE_NO_SYMLINKS),
             (ResolveFlags::BENEATH, kernel::RESOLVE_BENEATH),
             (ResolveFlags::IN_ROOT, kernel::RESOLVE_IN_ROOT),
+            (ResolveFlags::NO_XDEV, kernel::RESOLVE_NO_XDEV),
         ] {
             assert_eq!(ours.bits(), u64::from(theirs));
         }
+        assert_eq!(
+            StatxAttributes::MOUNT_ROOT.bits(),
+            u64::from(linux_raw_sys::general::STATX_ATTR_MOUNT_ROOT)
+        );
     }
 
     #[test]

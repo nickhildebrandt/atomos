@@ -23,8 +23,8 @@ pub struct RecentRow {
     /// The recent document the row shows.
     #[property(get, set = Self::set_item, explicit_notify, nullable)]
     pub(super) item: RefCell<Option<Recent>>,
-    /// The search, folded, whose matches the row highlights; empty for
-    /// none.
+    /// The search as it was typed, whose matches the row highlights;
+    /// empty for none.
     #[property(get, set = Self::set_query, explicit_notify)]
     pub(super) query: RefCell<String>,
     /// The handler that highlights the title again when it changes.

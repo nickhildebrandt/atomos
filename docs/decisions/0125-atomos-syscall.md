@@ -104,7 +104,11 @@ that makes a system call depends on it, PID 1 among them.
      flag set holding a bit the crate does not name -- `from_bits_retain` --
      is refused with `EINVAL` before any call, never masked);
    - SC-9, `execv`'s vector ends with a null pointer, each entry before it
-     a string of SC-1.
+     a string of SC-1;
+   - SC-10, a message header points only at buffers borrowed for the call
+     -- its parts, and a control buffer laid out as the `CMSG_*` macros lay
+     one out, told its length (added 2026-12-21 with `SCM_RIGHTS`, for the
+     central search's change feed, decision 0205).
 3. **Safer shapes than rustix's, where rustix's invited mistakes.**
    - A directory argument is a sealed trait, `Directory`: a borrowed
      descriptor, `&File`, `&OwnedFd`, or `CWD`, a value of its own type --

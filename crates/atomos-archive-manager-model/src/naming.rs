@@ -7,6 +7,8 @@
 
 use std::cmp::Ordering;
 
+use atomos_matching::{Candidate, Pattern};
+
 use crate::path::Refusal;
 
 /// The order of two names for a list: case and accents of letters aside
@@ -63,10 +65,14 @@ fn value_order(one: &str, other: &str) -> Ordering {
     one.len().cmp(&other.len()).then_with(|| one.cmp(other))
 }
 
-/// Whether `name` holds what the person searches for, case aside.
+/// Whether `name` holds what the person searches for: every word of
+/// `query` contained in it, by the desktop's one matching (decision 0205)
+/// -- case, accents and compatibility forms aside, so that `strasse` finds
+/// `Stra\u{DF}e.txt` and `cafe` finds `Caf\u{E9}.odt`. A query with no
+/// word, empty or blank, holds back no name.
 #[must_use]
 pub fn matches(name: &str, query: &str) -> bool {
-    name.to_lowercase().contains(&query.to_lowercase())
+    Pattern::new(query).is_none_or(|pattern| pattern.contained(&Candidate::new(name)).is_some())
 }
 
 /// Whether `name` matches one of `patterns`, the "Files:" field of the
@@ -150,9 +156,17 @@ mod tests {
     }
 
     #[test]
-    fn a_search_matches_case_aside() {
+    fn a_search_matches_case_accents_and_words_aside() {
         assert!(matches("Report.PDF", "report.p"));
         assert!(!matches("Report.PDF", "summary"));
+        assert!(matches("Stra\u{DF}e.txt", "STRASSE"));
+        assert!(matches("Caf\u{E9} menu.odt", "menu cafe"));
+        assert!(!matches("Caf\u{E9} menu.odt", "menu tea"));
+        // Scattered letters are no match: a word is contained whole.
+        assert!(!matches("Report.PDF", "rpt"));
+        // A query with no word holds back nothing.
+        assert!(matches("Report.PDF", ""));
+        assert!(matches("Report.PDF", "  "));
     }
 
     #[test]

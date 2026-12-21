@@ -169,6 +169,16 @@ mod tests {
             "set_child_subreaper",
             "set_parent_death_signal",
         ];
-        assert_eq!(unsafe_sites(), 211 + added.len());
+        // And since the move, each by name and the decision that added it:
+        let since = [
+            // the central search's (decision 0205): a file system's
+            // identifier read as its two words, fanotify's group made and
+            // marked, and a file's handle asked for.
+            "fsid_words",
+            "fanotify_init",
+            "fanotify_mark",
+            "name_to_handle_at",
+        ];
+        assert_eq!(unsafe_sites(), 211 + added.len() + since.len());
     }
 }

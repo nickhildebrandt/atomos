@@ -133,9 +133,12 @@ Debian 13 is what every image is made of, and its versions are the ceiling:
   | `atomos-<app>-model` | The engine: no GTK, no GLib, no C library lookup of a translation. Its numbers, language, state machines and file formats; its messages as identifiers, filled by `atomos_gettext::filled`. |
   | `atomos-<app>` | The program: `src/main.rs`, its windows, actions and settings. |
 
-  The model depends on `atomos-gettext` alone of this project. The program
-  depends on its model, on `atomos-gettext`, on `atomos-desktop-kit`, on
-  `atomos-version` and on `atomos-journal`; no app depends on another app.
+  The model depends on `atomos-gettext` and `atomos-matching` alone of
+  this project -- the latter the one way every list and search of the
+  desktop matches what is typed (decision 0205). The program depends on
+  its model, on `atomos-gettext`, on `atomos-matching`, on
+  `atomos-desktop-kit`, on `atomos-version` and on `atomos-journal`; no app
+  depends on another app.
   The direction table in `ci/legacy.sh` and CONTRIBUTING §5 say it, and
   the `contract` stage holds it.
 - **R3.2** A model crate is a library tested like every atomos library:

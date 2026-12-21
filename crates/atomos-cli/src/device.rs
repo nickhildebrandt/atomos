@@ -1462,7 +1462,9 @@ pub(crate) mod tests {
             std::fs::write(at.join("dev"), "8:1\n").expect("written");
         }
         let mount = |device: &str, point: &str| atomos_mounts::Mount {
+            id: 1,
             device: device.to_owned(),
+            root: std::path::PathBuf::from("/"),
             point: std::path::PathBuf::from(point),
             options: Vec::new(),
             kind: "vfat".to_owned(),

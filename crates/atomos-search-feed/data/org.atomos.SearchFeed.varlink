@@ -1,0 +1,36 @@
+# The change feed of a person's home (atomos decision 0205): a fanotify(7)
+# group this service makes and keeps, marking the file system of the home
+# and each file system mounted beneath it that is the person's alone, its
+# events passed on and never the group itself.
+interface org.atomos.SearchFeed
+
+# The home, passed as the call's one descriptor, granted a feed: the reply
+# names the file systems beneath the home that are marked with it, each by
+# its path beneath the home. Asked with upgrade: from the reply on, the
+# connection carries the feed. A "?" from the client is answered with every
+# event that waits, 256 reads of the group at most -- each read a
+# frame, its length in four bytes, little-endian, then the events, each
+# one's process cleared -- and an empty frame last; after the first "?",
+# events are passed on as they are read.
+method Grant() -> (datasets: []string)
+
+# The call passed no descriptor, or more than one.
+error NoHome (passed: int)
+# The call did not ask to upgrade the connection to the feed.
+error ExpectedUpgrade ()
+# What was passed is no directory.
+error NoDirectory ()
+# The directory belongs to another user than the caller.
+error Foreign (owner: int, peer: int)
+# The directory is no mount's root: its file system holds more.
+error NoMountRoot ()
+# The directory's mount is not one of the service's mounts.
+error Unmounted (id: int)
+# The mount shows a part of its file system, which holds more.
+error Part (root: string)
+# The mount's place is another directory than the one passed.
+error Elsewhere (point: string)
+# The service could not read its mount table.
+error MountsUnreadable ()
+# The kernel refused to tell or to mark, by its error's number.
+error Kernel (errno: int)

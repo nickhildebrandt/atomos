@@ -111,6 +111,9 @@ members = [
     "crates/atomos-camera",
     "crates/atomos-syscall-process",
     "crates/atomos-frametrace",
+    "crates/atomos-matching",
+    "crates/atomos-search",
+    "crates/atomos-search-feed",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built by the fuzz stage.
@@ -213,6 +216,9 @@ linux-raw-sys = { version = "0.12.1", default-features = false, features = ["err
 mdbook-driver = { version = "0.5.4", features = ["search"] }
 mdbook-markdown = "0.5.4"
 mdbook-preprocessor = "0.5.4"
+# The scan of the central search's names for a query's longest word
+# (decision 0205): vectorised, and already in the lock beneath others.
+memchr = { version = "2.8.3", default-features = false, features = ["std"] }
 openssl = "0.10.81"
 # PNG decoded in Rust, the decoder glycin uses: the thumbnailer's (decisions
 # 0139 and 0235). It has no default features to drop.
@@ -247,8 +253,8 @@ tracing-subscriber = { version = "0.3.23", default-features = false }
 # linked dynamically through pkg-config (decision 0039); the terminal
 # emulation, its escape sequences and its PTY reading are VTE's.
 vte4 = { version = "0.10.0", features = ["v0_80"] }
-# Unicode's canonical decomposition, which the Clocks' search folds a
-# place's name with (decision 0108).
+# Unicode's decompositions and marks, which the one folding of every
+# search and list of the desktop is made of (decisions 0108 and 0205).
 unicode-normalization = { version = "0.1.26", default-features = false, features = ["std"] }
 ureq = { version = "3.4.2", default-features = false }
 # A Wayland client, for the compositor's tests alone (decision 0112).
@@ -324,6 +330,8 @@ atomos-journal = { path = "crates/atomos-journal", version = "0.1.0" }
 atomos-keyring = { path = "crates/atomos-keyring", version = "0.1.0" }
 atomos-mdns = { path = "crates/atomos-mdns", version = "0.1.0" }
 atomos-login = { path = "crates/atomos-login", version = "0.1.0" }
+atomos-matching = { path = "crates/atomos-matching", version = "0.1.0" }
+atomos-search-feed = { path = "crates/atomos-search-feed", version = "0.1.0" }
 atomos-modulekit = { path = "crates/atomos-modulekit", version = "0.1.0" }
 atomos-modules = { path = "crates/atomos-modules", version = "0.1.0" }
 atomos-multiprecision = { path = "crates/atomos-multiprecision", version = "0.1.0" }

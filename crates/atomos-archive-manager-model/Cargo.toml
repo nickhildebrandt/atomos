@@ -12,6 +12,9 @@ description = "The Archive Manager's engine, without a screen: archives read, li
 # tar and ZIP, read and written: atomos's own (decision 0135), in place of
 # the `tar` and `zip` crates decision 0114 took.
 atomos-archive = { workspace = true }
+# The desktop's one matching, which the search over an archive's members
+# finds names by (decision 0205).
+atomos-matching = { workspace = true }
 # The system calls extraction stays beneath its destination with:
 # openat2(2)'s RESOLVE_BENEATH and the *at(2) calls on one name (decision
 # 0114).

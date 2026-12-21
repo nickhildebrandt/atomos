@@ -126,6 +126,14 @@ impl Client {
         }
     }
 
+    /// The connection after the reply to a call that asked to `upgrade`:
+    /// the socket, and the bytes read past that reply, the first of the
+    /// protocol it carries from then on ([`Connection::upgraded`]).
+    #[must_use]
+    pub fn upgraded(self) -> (UnixStream, Vec<u8>) {
+        self.connection.upgraded()
+    }
+
     /// `call` sent with `descriptors`, and its first reply, each `within`
     /// at most.
     ///

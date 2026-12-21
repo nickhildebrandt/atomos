@@ -1,0 +1,45 @@
+[package]
+name = "atomos-search-feed"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The central search's one privileged step: a fanotify group marking a person's home and the datasets beneath it, granted over Varlink where they are the person's alone, its events relayed after every capability is given up"
+
+[dependencies]
+# A refusal and a failure said whole, each cause under it once (§5d rule
+# 39).
+atomos-error = { workspace = true }
+# The priority of the program's lines (§5d rule 27).
+atomos-journal = { workspace = true }
+# The mount table, which a home's mount and the datasets beneath it are
+# judged against before they are granted a feed (decision 0205).
+atomos-mounts = { workspace = true }
+# fanotify, statx, openat2, capabilities and no_new_privs (decision 0125).
+atomos-syscall = { workspace = true }
+# The error number a call fails with (decision 0200).
+atomos-syscall-process = { workspace = true }
+# The protocol the person's search service asks it over, a descriptor
+# beside the call and the connection upgraded to the feed (decision 0136).
+atomos-varlink = { workspace = true }
+# What the program says to `--version` and to `GetInfo`, as every atomos
+# program says it (decision 0068).
+atomos-version = { workspace = true }
+# A reply's parameters, as atomos-varlink carries them.
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# What the program is linked against (tests/linked.rs, decision 0039), and
+# a test's timeouts.
+atomos-testkit = { workspace = true }
+# Property tests over a frame and a refusal read (§7: every parser
+# boundary); the afl target is fuzz/targets/read_feed_answers.rs.
+proptest = { workspace = true }
+# A test's home, removed when the test ends (§5d rule 31, decision 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

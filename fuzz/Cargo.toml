@@ -78,6 +78,10 @@ atomos-hardware = { path = "../crates/atomos-hardware" }
 atomos-image = { path = "../crates/atomos-image" }
 atomos-init = { path = "../crates/atomos-init" }
 atomos-jinja = { path = "../crates/atomos-jinja" }
+# The desktop's one matching, which a search for a place is held to
+# (`read_clocks_records`), and which matches any text (`match_text`,
+# decision 0205).
+atomos-matching = { path = "../crates/atomos-matching" }
 # A journal file's header as the format reads it, which the shipper's reader
 # must refuse exactly where it does (`read_journal_entries`).
 atomos-journal = { path = "../crates/atomos-journal" }
@@ -89,6 +93,13 @@ atomos-modulekit = { path = "../crates/atomos-modulekit" }
 # the image's kernel for (`read_modinfo`).
 atomos-modules = { path = "../crates/atomos-modules" }
 atomos-mounts = { path = "../crates/atomos-mounts" }
+# The central search's names index as it is kept (`read_search_names`), and
+# a result's identifier the shell hands back (`read_result_id`).
+atomos-search = { path = "../crates/atomos-search" }
+# What the central search's feed service answers the person's service: a
+# grant's reply or its refusal, and the frames of events after it
+# (`read_feed_answers`).
+atomos-search-feed = { path = "../crates/atomos-search-feed" }
 # A machine's network plan, read (`read_plan`), and the intended
 # state and comparison the Network Manager makes of it; the kernel's route
 # netlink answers, read (`read_route_netlink`); the calls on its socket
@@ -136,8 +147,9 @@ atomos-revision = { path = "../crates/atomos-revision" }
 atomos-scan = { path = "../crates/atomos-scan" }
 atomos-settings = { path = "../crates/atomos-settings" }
 # A directory's entries as getdents64(2) writes them, a socket's address as
-# the kernel writes it, and the events a read of a DRM device returns
-# (`read_directory_entries`, `read_socket_address`, `read_drm_events`).
+# the kernel writes it, the events a read of a DRM device returns, and
+# fanotify(7)'s events (`read_directory_entries`, `read_socket_address`,
+# `read_drm_events`, `read_fanotify_events`).
 atomos-syscall = { path = "../crates/atomos-syscall" }
 atomos-template = { path = "../crates/atomos-template" }
 # The world file the prober is handed, as both its readers read it
@@ -963,3 +975,23 @@ path = "targets/read_frame_trace.rs"
 [[bin]]
 name = "read_frame_records"
 path = "targets/read_frame_records.rs"
+
+[[bin]]
+name = "read_fanotify_events"
+path = "targets/read_fanotify_events.rs"
+
+[[bin]]
+name = "read_search_names"
+path = "targets/read_search_names.rs"
+
+[[bin]]
+name = "read_feed_answers"
+path = "targets/read_feed_answers.rs"
+
+[[bin]]
+name = "read_result_id"
+path = "targets/read_result_id.rs"
+
+[[bin]]
+name = "match_text"
+path = "targets/match_text.rs"

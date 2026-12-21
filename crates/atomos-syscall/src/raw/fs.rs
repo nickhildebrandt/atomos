@@ -236,6 +236,15 @@ pub(crate) fn fstatfs(file: BorrowedFd<'_>) -> Result<libc::statfs, Errno> {
     Ok(status)
 }
 
+/// The two words of a file system's identifier (`fsid_t`), which `libc`
+/// declares with its field private.
+pub(crate) fn fsid_words(fsid: libc::fsid_t) -> [libc::c_int; 2] {
+    // SAFETY: SC-4 -- `fsid_t` is the C library's `struct { int __val[2]; }`:
+    // two `int`s and nothing else, the size of `[c_int; 2]`, which
+    // `transmute` checks; every pair of integers is a value of both.
+    unsafe { std::mem::transmute::<libc::fsid_t, [libc::c_int; 2]>(fsid) }
+}
+
 /// `statvfs(3)`.
 pub(crate) fn statvfs(path: &CStr) -> Result<libc::statvfs, Errno> {
     let mut status: libc::statvfs = zeroed();
@@ -465,6 +474,80 @@ pub(crate) fn inotify_add_watch(
 ) -> Result<i32, Errno> {
     // SAFETY: SC-2, SC-1.
     checked(unsafe { libc::inotify_add_watch(inotify.as_raw_fd(), path.as_ptr(), mask) })
+}
+
+/// `fanotify_init(2)`.
+pub(crate) fn fanotify_init(flags: u32, event_flags: u32) -> Result<OwnedFd, Errno> {
+    // SAFETY: integers only; SC-5 for what it returns.
+    owned(unsafe { libc::fanotify_init(flags, event_flags) })
+}
+
+/// `fanotify_mark(2)` of the file `target` is open on: the name is null,
+/// which the call takes as "the descriptor's own file".
+pub(crate) fn fanotify_mark(
+    fanotify: BorrowedFd<'_>,
+    flags: u32,
+    mask: u64,
+    target: BorrowedFd<'_>,
+) -> Result<(), Errno> {
+    // SAFETY: SC-2 for both descriptors; the name is a null pointer, which
+    // the call documents as "mark `target` itself" and never reads; the
+    // flags and the mask are integers the kernel checks.
+    checked(unsafe {
+        libc::fanotify_mark(
+            fanotify.as_raw_fd(),
+            flags,
+            mask,
+            target.as_raw_fd(),
+            std::ptr::null(),
+        )
+    })
+    .map(drop)
+}
+
+/// The most bytes a file handle has (`MAX_HANDLE_SZ`).
+pub(crate) const HANDLE_BYTES: usize = 128;
+
+/// `struct file_handle` with room for the longest handle: the header the C
+/// library declares, then [`HANDLE_BYTES`] bytes for `f_handle`, its
+/// flexible array.
+#[repr(C)]
+pub(crate) struct Handle {
+    /// `handle_bytes`: told the room before the call, the handle's length
+    /// after it.
+    pub(crate) length: u32,
+    /// `handle_type`.
+    pub(crate) kind: i32,
+    /// `f_handle`.
+    pub(crate) bytes: [u8; HANDLE_BYTES],
+}
+
+/// `name_to_handle_at(2)` of the file `file` is open on (`AT_EMPTY_PATH`,
+/// the name empty): its handle, and the identifier of the mount it was
+/// reached through. `flags` are `AT_*` beside `AT_EMPTY_PATH`.
+pub(crate) fn name_to_handle_at(file: BorrowedFd<'_>, flags: u32) -> Result<(Handle, i32), Errno> {
+    let mut handle = Handle {
+        length: u32::try_from(HANDLE_BYTES).map_err(|_| Errno::INVAL)?,
+        kind: 0,
+        bytes: [0; HANDLE_BYTES],
+    };
+    let mut mount: libc::c_int = 0;
+    // SAFETY: SC-2; SC-1 -- the empty name, which `AT_EMPTY_PATH` takes as
+    // the descriptor's own file; SC-4 -- `Handle` is `struct file_handle`'s
+    // header, as `repr(C)` lays it out (`fs::handle`'s tests hold the
+    // offsets to the C library's), followed by the room its
+    // `handle_bytes` tells the kernel, which writes no further; the mount's
+    // identifier is an integer the call writes.
+    checked(unsafe {
+        libc::name_to_handle_at(
+            file.as_raw_fd(),
+            c"".as_ptr(),
+            (&raw mut handle).cast::<libc::file_handle>(),
+            &raw mut mount,
+            (flags | libc::AT_EMPTY_PATH.cast_unsigned()).cast_signed(),
+        )
+    })?;
+    Ok((handle, mount))
 }
 
 /// `getdents64(2)`, through `syscall(2)`: the directory's next entries, as

@@ -1,0 +1,354 @@
+# 0205 -- The central search's names index, and one matching for the desktop
+
+**Date:** 2026-12-21 · **Status:** accepted; built in part (roadmap
+M22.46 and M22.47 built; M22.48 to M22.55 open) · **Amends:**
+[decision 0108](0108-the-clocks-places-are-libgweather-s.md) (the Clocks'
+search folds through `atomos-matching`), [decision
+0125](0125-atomos-syscall.md) (SC-10, a descriptor passed over a socket);
+the records' "no indexer" (decided.md, roadmap M22.23) is reversed by the
+owner · **Measurement:** [0151](../measurements/0151-the-names-index-s-memory-and-speed.md)
+· **Paragraphs:** §4, §5, §7, §13a
+
+## Context
+
+The owner, voice, 2026-12-20 from about 22:00: the overview's search
+becomes as useful as Spotlight -- programs, files, calculations, places,
+settings -- and as fast, from one engine, with no matching written twice
+across the shell, Files and the apps. The research
+(`research/central-search.md` of the coordination) proposed it; the owner
+then decided, between about 23:20 and 23:47:
+
+- **The layout stays GNOME's**: Super opens the overview, its search field
+  on top; only the app grid goes (the dock replaces it).
+- **Our own indexer (F2)**: names always, in memory; contents on mains
+  power and idle, through tantivy and a sandboxed extractor, in the
+  person's encrypted home. This reverses the indexer the records dropped
+  (M22.23's "no ... indexer"). No OCR; no live web suggestions.
+- **Apps are search providers over the standard D-Bus
+  `org.gnome.Shell.SearchProvider2`**, the shell's side improved:
+  per-provider deadlines, cancellation of stale queries, no fixed debounce,
+  prefix routing, results streamed. The research had proposed a Varlink
+  service of atomos's own and no SearchProvider2; the owner's rule of one
+  protocol per layer -- D-Bus between the desktop and its apps, Varlink in
+  the system layer -- decides it.
+
+Three apps of the desktop each matched what a person types in their own
+way: the Clocks folded with `unicode-normalization` and compared prefixes
+(decision 0108), the Archive Manager compared lower case, and the Text
+Editor ported GLib's fuzzy matcher with a GLib oracle. A person who types
+"cafe" was found `Caf\u{E9}` in one app and not in the next.
+
+This decision records the first slice: the one matching, the names index
+and the privileged step its change feed needs. The content index, the
+person's service on the session bus, the shell's side and the apps as
+providers are the rows after it.
+
+## Decision
+
+### One matching: `atomos-matching`
+
+A crate of its own, a leaf every list, filter and search of the desktop
+depends on -- a model crate may (R3.1 amended).
+
+1. **One folding**: Unicode's compatibility caseless match (Unicode §3.13,
+   D146: `NFKD(toCasefold(NFKD(toCasefold(NFD(X)))))`), then every mark
+   that stacks on its base removed -- a character of a canonical combining
+   class other than 0, save the nukta (7) and the virama (9) -- so that
+   `caf\u{E9}`, `CAFE` and the fullwidth `\u{FF43}\u{FF41}\u{FF46}\u{FF45}`
+   fold alike, `Stra\u{DF}e` folds to `strasse` and `\u{FB01}le` to
+   `file`. A mark of class 0 is part of a letter, not an accent: the vowel
+   signs of Devanagari, Tamil or Thai tell words apart (Hindi
+   `\u{915}\u{93F}\u{924}\u{93E}\u{92C}`, a book, and
+   `\u{915}\u{93E}\u{924}\u{93F}\u{92C}`, a scribe, differ by them
+   alone), as the nukta and the virama do; removing every mark of the
+   General_Category Mark would make such words one, and is not done.
+   The full case-folding (`C` and `F` of `CaseFolding.txt`) is a table
+   that `ci/case-folding.py` writes from the Unicode Character Database's
+   own `CaseFolding.txt` of the very version `unicode-normalization`'s
+   decompositions and combining classes are of (18.0.0, the file's SHA-256
+   pinned in the script), so that one folding is of one Unicode version; a
+   compile-time assertion holds the table's version to the crate's. An
+   oracle test holds the whole folding to CPython's for every code point
+   Python's Unicode (15.1 in Debian 13) assigns -- Unicode's stability
+   policy keeps case folding, normalization and combining classes of an
+   assigned character -- with zero differences; it is ignored in the
+   commit tier and run by the mechanism stage, which has Python. ASCII
+   takes a fast path. Each character is folded on its own, so a text is
+   not put in canonical order first: of the marks kept, only a nukta
+   written after a virama -- an order no keyboard of the scripts of India
+   types, and normalization would turn round -- folds otherwise than D146.
+2. **One score**, the shape of fzf's version 2 (its constants and its bonus
+   for a word's start, a delimiter, camel case; Gotoh's affine gaps),
+   written anew: an exact dynamic programme over the folding, held by a
+   property test to the best of every alignment of small texts, and a
+   *contained* match -- every term a substring -- scored on the same scale,
+   never above the fuzzy one. A term's first character after another
+   matched earns the greater of its bonus and the run's, where fzf carries
+   the run's first bonus along; that keeps the programme exactly optimal,
+   which the property test asserts. Ties go to the earlier start, then the
+   shorter text, then an order of the caller's (a name, an identifier), so
+   that a list is the same every time.
+3. **What is typed**: words split at white space, at most 8 of 128
+   characters each; a text is matched by its first 1024 folded characters.
+   A match says the parts of the *written* text it matched, merged, for
+   highlighting.
+4. **The apps moved onto it**: the Clocks' place search (every word
+   contained, ranked by the match within the reader's name, then the
+   English name, then the country -- decision 0108 amended), the Archive
+   Manager's filter, and the Text Editor's open and recent lists (its port
+   of GLib's matcher, its GLib oracle and its fixtures gone; the bold parts
+   of a row are the match's). The Calculator stays apart: a unit's symbol
+   and a function's name are identifiers to look up, not text to search,
+   and folding would make `\u{C5}`, the angstrom, and `A`, the ampere, one
+   key.
+
+### The names index: `atomos-search`
+
+1. **In memory, one scan.** Every name of the home is a node: its
+   directory, its kind (a file, a directory, or a directory *closed* --
+   held without its contents), its name. The foldings lie one after
+   another in one arena of bytes, each followed by a NUL and its node's
+   number in five bytes of 0x80 to 0xBF -- bytes that only continue a UTF-8
+   character -- so that a query's longest word is found by one `memmem`
+   scan of the arena, a hit can never start inside a number, and the NUL
+   after it leads to its node. A name renamed or removed leaves its folding
+   behind, recognised as stale where it is met, until half the arena is
+   stale and it is written anew. A directory keeps its children in the
+   order of their names and its handle.
+2. **The search**: each name found is ranked by the contained match of
+   every word (an ASCII name without making a candidate:
+   `Pattern::contained_rank`, held equal to the general path by a property
+   test), then not hidden before hidden, then shallower; the best `limit`
+   are taken with every one that ranks as the last of them, sorted by path,
+   and only those are matched whole for their highlighted parts. The arena
+   is scanned in parts of at least 256 KiB on up to eight threads. The
+   index searches names, not paths: "atlas map" does not find
+   `atlas/map.svg`; the path is shown beside the name.
+3. **The walk** opens every directory by its path from the home's
+   descriptor with `openat2(2)` beneath it, following no link
+   (`RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS`), and keeps it only where it
+   lies on the home's own mount or a granted dataset's (6.), as `statx(2)`
+   names its mount: a dataset is walked into, any other mount point is
+   held closed, as `RESOLVE_NO_XDEV` would hold it. A dataset is known by
+   its mount, not its path, so a directory above it renamed -- the mount
+   moves with it -- leaves it a dataset where it went. Its entries come from getdents64 with their types
+   (statx where the file system writes none) and its identity from
+   `fstatfs(2)` and `name_to_handle_at(2)`: the file system's identifier
+   beside the handle, since a handle names a directory on its own file
+   system alone. Several threads list; the caller's thread alone
+   changes the index, each listing sorted, so the index is the same however
+   many threads walked it (a test holds the written index equal for 1 to 16
+   threads).
+4. **What is left out**: `.git`, `.hg`, `.svn`, `.bzr`, `.jj` and
+   `node_modules` anywhere; `.cache` at the home's root;
+   `.local/share/Trash`; and every directory tagged by the Cache Directory
+   Tagging Specification (a regular file `CACHEDIR.TAG` beginning with its
+   signature) is held closed. The Settings page of F6 will add the
+   person's own exclusions (M22.54).
+5. **The change feed**: a fanotify(7) group reporting a change by the
+   directory's handle, the name and the target's own handle
+   (`FAN_REPORT_DIR_FID | FAN_REPORT_NAME | FAN_REPORT_TARGET_FID`) for
+   names made, removed and renamed, directories too. A change is applied as
+   what it is -- made, removed, moved -- whatever the index held, so a
+   change told twice, or already seen by the walk, changes nothing; a
+   directory made is walked, which finds what was made in it before its
+   handle was known; a directory moved is walked where it went when the
+   index knows it by another handle than the event's; a cache's tag made
+   or removed walks its directory again; a directory the index does not
+   know is passed over. **The kernel merges the events of one name that
+   wait together**, across other events between them, and then says no
+   more of their order than `FAN_CREATE | FAN_DELETE`; so after each batch
+   every name it touched is *settled*: asked of the file system once, in a
+   directory reached by its path and proven by its handle to be the one
+   the index knows -- otherwise the path leads elsewhere now, and the
+   directory is walked by its handle instead, keeping what it held where
+   it cannot be listed. A walk clears a directory only once its listing
+   succeeded. Events lost (`FAN_Q_OVERFLOW`) walk the whole home again.
+   A directory whose cache tag is a regular file without the signature
+   yet is listed, and asked again after each batch until the tag is
+   signed or gone. At a session's start the feed is asked for *before*
+   the walk, so nothing changed in between is lost. An event names its
+   directory by its file system's identifier and its handle, so a change
+   in a dataset beneath the home is found as one in the home itself.
+6. **The one privileged step** is a program of its own,
+   `atomos-search-feed`, apart from the person's service, which shares
+   nothing with it but a protocol: a socket-activated service
+   (`Accept=yes`, the connection its standard input) holding
+   `CAP_SYS_ADMIN` alone, because only that capability may mark a whole
+   file system (`FAN_MARK_FILESYSTEM`) -- inotify instead would pin an inode
+   for every directory of the home -- and the kernel grants that mark in
+   the first user namespace alone. **It speaks Varlink** (decision 0136,
+   `atomos-varlink`), interface `org.atomos.SearchFeed`: one method,
+   `Grant() -> (datasets: []string)`, the home passed as the call's one
+   descriptor, never a path, and the call made with `upgrade`; a refusal is
+   one of the interface's typed errors (`NoHome`, `ExpectedUpgrade`,
+   `NoDirectory`, `Foreign`, `NoMountRoot`, `Unmounted`, `Part`,
+   `Elsewhere`, `MountsUnreadable`, `Kernel`), said to the journal too, and
+   only a reply that names the datasets is a grant. The service answers
+   `org.varlink.service` as every atomos Varlink service does. The peer is
+   the kernel's `SO_PEERCRED`; the service reads its mount table only
+   after the descriptor came, and grants a feed only where the home's file
+   system is the peer's alone: a directory the peer owns, the root of a
+   mount (`STATX_ATTR_MOUNT_ROOT`), a mount of the table whose root is
+   `/` -- the whole file system, no bind mount of a part -- and whose mount
+   point, opened as the table names it without following a symbolic link
+   (`openat2(2)`, `RESOLVE_NO_SYMLINKS`), is the home's very directory
+   (device and inode), so that a mount identifier reused since cannot grant
+   another file system. A person's home in atomos is a ZFS dataset of its
+   own; a home inside a shared file system is refused, since its mark would
+   tell the names of everyone's files (a Btrfs subvolume shows its part,
+   `/@`, and is refused so).
+   **The datasets beneath the home** -- a child dataset of the home's, as
+   a rule, mounted inside it -- are the person's files too, and marked with
+   it: each mount of the table that lies beneath the home's mount point,
+   is a file system of the home's own kind (a child dataset of a ZFS home
+   is ZFS), shows its file system whole, is reached there beneath the home
+   without a link as that very mount's root, and is the peer's directory.
+   One that is not -- a bind mount of a part, another's, a stick or a FUSE
+   mount, which is not even opened, so that no file system of another kind
+   can stall the service -- is left out, and the index holds its place
+   closed. The reply names each by its path beneath
+   the home.
+   **Nothing is held after the grant.** The group is made and marked with
+   the capability; then the reply is sent, the service gives up every
+   capability -- effective, permitted, inheritable, and so the ambient
+   set -- and sets `no_new_privs`, before a byte of the feed is read: the
+   relay, which lasts a session, runs as a process that may do nothing its
+   user may not -- which is why the unit is to run it as a user of its
+   own, never root, the capability an ambient one (M22.48): a root without
+   capabilities still owns root's files. The bounding set is left, since dropping it needs
+   `CAP_SETPCAP`, and `no_new_privs` already keeps an executed program from
+   gaining. The service has one thread, whose sets these are.
+   **The group never leaves the service.** A group made with privilege
+   reports every process's identifier, and a peer holding it could mark
+   further file systems at the service's expense; so the service relays on
+   the upgraded connection: asked with `?`, it passes on every event
+   waiting, 256 reads of the group at most -- 16 MiB, more than the
+   kernel's queue of 16384 events holds when full, so that an answer takes
+   a full queue whole, its overflow last, and still ends however fast the
+   home changes -- as frames (a 32-bit little-endian length, then the bytes of one
+   read), each event's process cleared to 0 as the kernel clears them for a
+   group made without privilege, then an empty frame; after the first ask
+   it passes on what becomes readable, so the kernel's queue drains into
+   the connection, and before it nothing, so that no frame races the
+   reply. Bytes the session sent past its call are its first asks
+   (`atomos-varlink`'s connection is handed over upgraded with what it read
+   ahead). It ends when the peer closes or says anything else. The grant's
+   call must come within 10 s of the connection, whatever the peer asked
+   before it, so that no peer keeps a privileged process by asking what it
+   is; the person's service waits for each part of an answer no longer; each wait is bounded by `poll(2)` and made again
+   with what is left where a signal breaks it off, never by a socket's
+   timeout, which a signal turns into a failed read (§5d rule 38). A peer
+   granted a feed holds its service for as long as it keeps the
+   connection, which is the design: how many one person may hold is the
+   socket unit's to bound (`MaxConnectionsPerSource=`, with the units,
+   M22.48). The events report by handle, which opens nothing without
+   `CAP_DAC_READ_SEARCH`.
+7. **Kept between sessions** in `~/.cache/atomos/search/names`: after
+   `atomos-search names\n`, one record a name -- the record number of its
+   directory (four bytes, little-endian, 0 the home), its kind, its
+   length, its name -- every directory before what it holds. No version
+   (§13a); anything malformed is refused whole and the home walked, as it
+   is at every start anyway. Written beside, synced, renamed over, the
+   directory synced.
+8. **The provider's semantics**, without a transport yet: a result's
+   identifier is its file's URI (RFC 8089), percent-encoded but for the
+   unreserved characters and `/`, read back strictly -- the scheme, the
+   home's own path, names beneath it, and only the spelling the provider
+   writes, a home spelt with a trailing `/` alike; a result shows its name
+   and its folder as `~/...`; at most 64 results, a narrower query searched
+   again, exact, not filtered.
+
+### `atomos-syscall` and `atomos-mounts`
+
+`atomos-syscall` gains `fanotify_init`, `fanotify_mark`, a strict reader
+of the events and the clearing of their processes (fuzzed),
+`name_to_handle_at` as `FileHandle`, a file system's identifier from
+`statfs(2)`, statx's attributes and mount id, `RESOLVE_NO_XDEV`, a
+directory entry's type, `EPIPE` and `ETIMEDOUT`; a descriptor passed over a
+socket is the crate's `net::message`, which the Varlink connection uses.
+`atomos-varlink` hands a connection over *upgraded*, with the bytes it read
+past the reply, on either side.
+`atomos-mounts` reads each mount's identifier and root -- what `statx`
+names a mount by, and the part of its file system it shows.
+
+### Dependencies
+
+- **`unicode-normalization`** 0.1.26 (MIT or Apache-2.0, `tinyvec` alone)
+  moves from the Clocks' model to `atomos-matching`: the canonical and
+  compatibility decompositions and the canonical combining classes. The
+  alternative, generating those tables too, is the same work as the
+  case-folding table three times over, for nothing a maintained crate does
+  not already do; dropping it would cost exactly that. Its Unicode version
+  (18.0.0) is the case-folding table's, which is generated anew from that
+  version's `CaseFolding.txt` whenever the crate moves to another (the
+  compile-time assertion fails until it is). The table is derived from the
+  Unicode Character Database under the Unicode License v3, whose notice
+  `atomos-matching`'s ATTRIBUTION.md carries.
+- **`memchr`** 2.8.3 (MIT or Unlicense; already in the lock beneath
+  `regex` among others): the vectorised `memmem` the scan of the arena is,
+  and `memchr` for a record's end. The alternative, the standard library's
+  `windows().position()`, compares a position at a time where `memmem`
+  rules out sixteen or thirty-two at once (SSE2, AVX2); dropping it costs
+  the scan that difference, at every keystroke.
+
+- **`hex`** (MIT or Apache-2.0, no dependencies; already the workspace's,
+  decision 0053): the two digits of a percent-encoded byte, written and
+  read. The alternative is digits written by hand, which the contract
+  forbids beside a crate that has them.
+
+## Alternatives
+
+- **inotify** for the feed: unprivileged, but one watch per directory,
+  each pinning an inode -- tens of thousands for a home, against the
+  per-user limit -- and a race at every new directory. Rejected.
+- **fanotify marks per directory**: unprivileged since Linux 5.13 with a
+  FID report, but again one mark per directory. Rejected; the tests use
+  them, since a test may not mark a whole file system.
+- **plocate or a database on disk**: an index refreshed on a timer, stale
+  in between. Rejected: the index is current within a keystroke.
+- **Tracker**: an indexer GNOME ships, a SPARQL store, and the reasons the
+  records dropped it (memory, wake-ups, its extractors outside a sandbox).
+  Rejected by the owner's F2 for atomos's own.
+- **A trigram index** beside the arena: about four times the memory, for a
+  scan that takes 5 ms at a million names (measurement 0151). Not now.
+- **`nucleo-matcher`** (Helix's fzf-class matcher): a differential test
+  against it was the research's plan; the exhaustive property test over
+  every alignment and the CPython oracle hold the score and the folding
+  more tightly, so the dependency was not taken.
+
+## Consequences
+
+- Three `cargo` crates more -- the matching, the search and the feed's
+  service; CONTRIBUTING §5 counts and directs them. The privileged step
+  and the person's service are two programs (`atomos-search-feed` now,
+  the service with M22.41), each with its own link test; the feed's crate
+  is a library too, the protocol both sides speak.
+- A grant served whole -- the home a file system of its own, a dataset
+  beneath it, the capabilities shed, the index walked into the dataset
+  and following it -- is tested in a user and mount namespace of the
+  test's own, with marks per directory, since the kernel refuses the mark
+  of a file system there (the test asserts that refusal too). The
+  program's success, which needs that mark, runs only on the image:
+  `ci/coverage-gaps.tsv` lists its line, and the VM tier is to claim it
+  (M22.55).
+- The D-Bus side waits for `atomos-dbus` to serve calls (M22.41 builds its
+  client); the provider's semantics are built and tested without it.
+- Open: the grant takes the owner of a file system's root for the owner
+  of the file system. That holds for a home atomos makes, a ZFS dataset
+  that is the person's whole, and for the datasets beneath it; a file
+  system an administrator hands a person by its root, with others'
+  directories in it, would tell that person the names made in them. The
+  units (M22.48) are to grant only the homes atomos makes -- the datasets
+  the home module creates -- and the image's claims (M22.55) to show a
+  shared one refused.
+- Open: a burst of changes beneath a part left out (a build in
+  `node_modules`, say) still fills the kernel's queue, since a mark of a
+  whole file system sees them, and every overflow walks the home again.
+  Ignore marks on the closed directories (`FAN_MARK_IGNORE`) are the way
+  out; they need the relay to take requests to mark, and come with the
+  person's service (M22.48).
+- Memory is about 66 bytes a name resident, twice the research's guess
+  (measurement 0151); a single-character query at a million names takes
+  60 to 75 ms, longer words about 5 ms.
+
