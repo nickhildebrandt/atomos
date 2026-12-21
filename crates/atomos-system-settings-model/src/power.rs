@@ -366,7 +366,7 @@ mod tests {
     use crate::view::Kind;
 
     fn state(json: &str) -> State {
-        read(json.as_bytes()).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        read(json.as_bytes()).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
     const LAPTOP: &str = r#"{"state": {"defaults": false, "profile": "balanced",

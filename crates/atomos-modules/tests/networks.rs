@@ -484,7 +484,7 @@ fn a_served_network_s_step_without_the_domain_is_refused_rather_than_guessed_at(
         assert!(
             error.to_string().contains(&format!("no {missing} in it")),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }
@@ -522,7 +522,7 @@ fn a_pooled_network_s_step_without_its_subdomain_is_refused_rather_than_named_un
     assert!(
         error.to_string().contains("no domain in it"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -562,7 +562,7 @@ fn a_neighbour_without_its_card_s_field_is_refused_rather_than_named_for_anybody
             .to_string()
             .contains("\"desk -\" is no neighbour as a step holds one"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -587,7 +587,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         assert!(
             error.to_string().contains(saying),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     };
 
@@ -704,12 +704,12 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
         assert!(
             error.to_string().contains("contributes none"),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert!(
             error.to_string().contains(named),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }
@@ -1061,9 +1061,9 @@ fn a_resolver_that_cannot_be_installed_is_not_a_resolver() {
         panic!("a resolver that could not be installed is not a resolver");
     };
     assert!(
-        atomos_journal::said(&error).contains("verified no index of the archive"),
+        atomos_error::said(&error).contains("verified no index of the archive"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert!(!image.exists(RESOLVER), "and nothing was written for it");
 }
@@ -1105,9 +1105,9 @@ fn a_tree_that_will_not_take_what_the_resolver_reads_says_which_file() {
             panic!("a directory where {path} goes is not that file");
         };
         assert!(
-            atomos_journal::said(&error).contains(path),
+            atomos_error::said(&error).contains(path),
             "{path}: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }
@@ -1136,7 +1136,7 @@ fn a_server_asked_for_what_the_check_step_refuses_says_so_and_writes_nothing() {
     assert!(
         error.to_string().contains("is not an interface's name"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     let Err(error) = atomos_modules::kea::pool(
         &mut build,
@@ -1155,7 +1155,7 @@ fn a_server_asked_for_what_the_check_step_refuses_says_so_and_writes_nothing() {
     assert!(
         error.to_string().contains("which is no network"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert!(
         !image.exists(&atomos_config::expectations::kea_subnet_file("lan")),
@@ -1179,9 +1179,9 @@ fn a_server_asked_for_what_the_check_step_refuses_says_so_and_writes_nothing() {
         panic!("a directory where the program goes is not that program");
     };
     assert!(
-        atomos_journal::said(&error).contains(atomos_modules::kea::PROGRAM),
+        atomos_error::said(&error).contains(atomos_modules::kea::PROGRAM),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -2388,7 +2388,7 @@ fn a_machine_with_no_network_is_bound_to_nothing_and_built() {
         &common::sandboxes::Nothing,
         &Cache::none(),
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }
 
 /// The gateway, bound to a machine whose wiring the build is given (Q-052):
@@ -2440,7 +2440,7 @@ fn bound() -> Rootfs {
         &common::sandboxes::Nothing,
         &Cache::none(),
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     image
 }
 
@@ -2509,7 +2509,7 @@ fn a_binding_step_the_planner_did_not_make_is_refused_naming_the_file() {
                     written: &atomos_modulekit::written::Written::default(),
                 },
             )
-            .map_err(|error| atomos_journal::said(&error))
+            .map_err(|error| atomos_error::said(&error))
     };
     let why = run("profile:etc/x.link", "no mode here").expect_err("no mode");
     assert!(why.contains("etc/x.link"), "{why}");

@@ -15,13 +15,14 @@ use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 
-use atomos_journal::said;
+use atomos_error::said;
 use atomos_peer::{
     InSession, Refusal, Roots, SessionKind, UserUnit, group_of, judged, judged_pidfd,
     judged_process, judged_session, judged_session_process, user_of,
 };
 use atomos_syscall::net::{AddressFamily, SocketAddrUnix, SocketType};
-use atomos_syscall::process::{Pid, PidfdFlags};
+use atomos_syscall::process::PidfdFlags;
+use atomos_syscall_process::process::Pid;
 use atomos_testkit::peers::{connected_and_ended, own_uid, waiting, written};
 use atomos_testkit::run::{ended, test_started};
 use atomos_testkit::timeout::Timeout;

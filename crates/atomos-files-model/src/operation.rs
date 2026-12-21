@@ -70,9 +70,9 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use atomos_gettext::Message;
-use atomos_syscall::Errno;
 use atomos_syscall::fs::{AtFlags, Dir, FileType, Mode, OFlags, RenameFlags, Stat, Timestamps};
 use atomos_syscall::time::Timespec;
+use atomos_syscall_process::Errno;
 
 use crate::conflict::{self, Appendix};
 use crate::messages::Text;
@@ -394,7 +394,7 @@ impl Error {
     }
 
     /// What the system said, where it said something.
-    // SEAM: atomos_journal::said -- the system's words are said whole once
+    // SEAM: atomos_error::said -- the system's words are said whole once
     // atomos-journal is a dependency of the model; an error of std::io's
     // has no cause under it meanwhile.
     fn system(&self) -> Option<&io::Error> {
@@ -1697,8 +1697,8 @@ mod tests {
     use std::path::Path;
     use std::sync::atomic::AtomicBool;
 
-    use atomos_syscall::Errno;
     use atomos_syscall::fs::RenameFlags;
+    use atomos_syscall_process::Errno;
 
     use super::{
         Bounds, Error, Item, Naming, Place, Run, Staged, folder_at, renamed_into,
@@ -1712,14 +1712,13 @@ mod tests {
         // The system's temporary folder: cargo sets CARGO_TARGET_TMPDIR for
         // integration tests only, and these trees hold a few bytes.
         let folder =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         for name in names {
             std::fs::write(folder.path().join(name), name)
-                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         }
-        let opened = folder_at(folder.path()).unwrap_or_else(|error| {
-            panic!("{}", atomos_journal::said(&std::io::Error::from(error)))
-        });
+        let opened = folder_at(folder.path())
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&std::io::Error::from(error))));
         (folder, opened)
     }
 
@@ -1752,7 +1751,7 @@ mod tests {
         };
         let named = staged
             .named(&Appendix::ENGLISH, &racing(folder.path()))
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(named, folder.path().join("a (2)"));
         assert_eq!(
             std::fs::read(folder.path().join("a")).ok(),
@@ -1777,7 +1776,7 @@ mod tests {
             path: &item.source,
         };
         let renamed = renamed_into(&from, &opened, &item, false, &racing(folder.path()))
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(renamed, Some(folder.path().join("a (2)")));
     }
 
@@ -1805,10 +1804,9 @@ mod tests {
         // itself is EINVAL to the flag and to the plain rename alike.
         let (folder, opened) = folder_of(&[]);
         std::fs::create_dir(folder.path().join("d"))
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
-        let inside = folder_at(&folder.path().join("d")).unwrap_or_else(|error| {
-            panic!("{}", atomos_journal::said(&std::io::Error::from(error)))
-        });
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let inside = folder_at(&folder.path().join("d"))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&std::io::Error::from(error))));
         let refused = renamed_without_replacing(&opened, OsStr::new("d"), &inside, OsStr::new("x"));
         assert_eq!(refused, Err(Errno::INVAL));
     }
@@ -1817,7 +1815,7 @@ mod tests {
     fn a_copy_checks_its_bounds_and_what_it_opened_as_it_goes() {
         let (folder, opened) = folder_of(&["a"]);
         std::fs::create_dir(folder.path().join("d"))
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let cancel = AtomicBool::new(false);
         let mut progress = |_: &super::Progress| {};
         let none = Bounds {
@@ -1870,7 +1868,7 @@ mod tests {
             path: &fresh_path,
         };
         run.copy_file(&from, &fresh)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(std::fs::read(&fresh_path).ok(), Some(b"a".to_vec()));
     }
 
@@ -1883,30 +1881,30 @@ mod tests {
         let mut run = Run::new(&bounds, &cancel, &mut progress);
         // A pipe, which copy_file_range(2) refuses.
         let (reader, mut writer) =
-            std::io::pipe().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            std::io::pipe().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         writer
             .write_all(b"piped")
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         drop(writer);
         let source = File::from(OwnedFd::from(reader));
         let target = File::create(folder.path().join("target"))
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         run.copy_data(
             &source,
             &target,
             Path::new("pipe"),
             &folder.path().join("target"),
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(
             std::fs::read(folder.path().join("target")).ok(),
             Some(b"piped".to_vec())
         );
         // A target open only for reading refuses the copy, and says so.
         let source = File::open(folder.path().join("target"))
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let read_only = File::open(folder.path().join("target"))
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let refused = run.copy_data(&source, &read_only, Path::new("from"), Path::new("to"));
         assert!(matches!(refused, Err(Error::Write { .. })), "{refused:?}");
     }

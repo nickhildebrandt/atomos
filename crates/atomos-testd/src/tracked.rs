@@ -22,7 +22,7 @@ pub(crate) fn read(netfilter: &str) -> Result<Tracked, String> {
     let number = |name: &str| {
         let path = Path::new(netfilter).join(name);
         let written = std::fs::read_to_string(&path)
-            .map_err(|error| format!("{}: {}", path.display(), atomos_journal::said(&error)))?;
+            .map_err(|error| format!("{}: {}", path.display(), atomos_error::said(&error)))?;
         written.trim().parse().map_err(|_| {
             format!(
                 "{} says {:?}, which is no count",

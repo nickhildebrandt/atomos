@@ -704,7 +704,7 @@ mod tests {
         assert!(
             error.to_string().contains("not a number"),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 
@@ -757,12 +757,12 @@ mod tests {
             assert!(
                 error.to_string().contains(expected),
                 "for {written} expected {expected:?}, got: {}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
             assert!(
                 error.to_string().contains("such as 80%"),
                 "the message must show what a good value looks like: {}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
         }
     }

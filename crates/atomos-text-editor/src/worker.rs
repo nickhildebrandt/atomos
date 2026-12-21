@@ -32,7 +32,7 @@ mod tests {
         );
         let panicked = joined::<()>(Err(Box::new("lost")));
         assert_eq!(
-            panicked.err().map(|error| atomos_journal::said(&error)),
+            panicked.err().map(|error| atomos_error::said(&error)),
             Some("the worker panicked".to_owned())
         );
     }

@@ -37,10 +37,11 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use atomos_cryptography::tls::{self, Fingerprint};
+use atomos_error::said;
 use atomos_escl::capabilities::{Capabilities, Input, Source};
 use atomos_escl::choice::{self, Request as Chosen};
 use atomos_escl::client::{self, Patience};
-use atomos_journal::{Priority, said};
+use atomos_journal::Priority;
 use atomos_mdns::browse::Instance;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::io::retry_on_intr;

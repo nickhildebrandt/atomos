@@ -365,7 +365,7 @@ mod tests {
             "the call is refused: org.varlink.service.ExpectedMore"
         );
         assert!(
-            atomos_journal::said(&read(b"{").expect_err("refused"))
+            atomos_error::said(&read(b"{").expect_err("refused"))
                 .starts_with("the message is no Varlink message: ")
         );
     }

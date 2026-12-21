@@ -41,7 +41,7 @@ fn only_tcp_and_udp_ports_exist() {
         assert!(
             error.to_string().contains("port"),
             "for {bad:?}: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }
@@ -65,7 +65,7 @@ fn rates_have_a_count_and_a_unit_of_time() {
         assert!(
             error.to_string().contains("rate"),
             "for {bad:?}: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
     // What the firewall cannot count, refused where the reason is readable
@@ -131,7 +131,7 @@ fn a_rate_both_ways_and_one_way_apart_is_two_answers() {
     assert!(
         matches!(error, Error::Parse { .. }),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -165,9 +165,8 @@ fn the_three_units_of_time_are_accepted() {
         "500KiB/min",
         "4096B/s",
     ] {
-        on(SERVED, &rated(&format!("{good:?}"))).unwrap_or_else(|error| {
-            panic!("{good} should parse: {}", atomos_journal::said(&error))
-        });
+        on(SERVED, &rated(&format!("{good:?}")))
+            .unwrap_or_else(|error| panic!("{good} should parse: {}", atomos_error::said(&error)));
     }
 }
 

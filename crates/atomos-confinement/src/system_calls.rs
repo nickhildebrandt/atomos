@@ -484,7 +484,7 @@ mod tests {
                 call: call("write"),
             },
         ] {
-            let said = atomos_journal::said(&error);
+            let said = atomos_error::said(&error);
             assert!(said.starts_with("line "), "{said}");
         }
         assert_eq!(AllowList::read(""), Ok(AllowList::of([])));

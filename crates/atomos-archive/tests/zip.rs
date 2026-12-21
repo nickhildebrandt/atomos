@@ -239,7 +239,7 @@ fn an_entry_copied_as_it_is_stored_reads_as_it_did_encrypted_or_not() {
     ] {
         let bytes = common::fixture("zip", archive);
         let read = listed_with(&bytes, &Limits::default())
-            .unwrap_or_else(|error| panic!("{archive}: {}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{archive}: {}", atomos_error::said(&error)));
         let mut input = Cursor::new(&bytes);
         let mut writer = Writer::new(Cursor::new(Vec::new())).expect("a writer");
         for entry in &read.entries {
@@ -248,7 +248,7 @@ fn an_entry_copied_as_it_is_stored_reads_as_it_did_encrypted_or_not() {
         }
         let copied = writer.finish().expect("finished").into_inner();
         let again = listed_with(&copied, &Limits::default())
-            .unwrap_or_else(|error| panic!("{archive} copied: {}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{archive} copied: {}", atomos_error::said(&error)));
         assert_eq!(again.entries.len(), read.entries.len(), "{archive}");
         let mut copied_input = Cursor::new(&copied);
         for (before, after) in read.entries.iter().zip(&again.entries) {

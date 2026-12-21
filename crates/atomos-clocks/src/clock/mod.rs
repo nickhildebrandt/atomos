@@ -308,7 +308,7 @@ mod tests {
         );
         let _schedule = clock
             .schedule(Duration::from_secs(7), Box::new(|| ()))
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let said = format!("{:?}", clock.imp());
         assert!(
             said.contains("Pending { identifier: 0, at: 7s, .. }"),

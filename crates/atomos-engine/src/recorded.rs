@@ -154,7 +154,7 @@ impl Recorded {
         let unread = |error: serde_json::Error| {
             Refusal(format!(
                 "it is not the record of a build: {}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             ))
         };
         let recorded = Self::from(serde_json::from_str::<Whole>(text).map_err(unread)?);
@@ -459,7 +459,7 @@ impl Origin {
             Self::Pinned(taken) => fetch(url).or_else(|missing| {
                 tracing::debug!(
                     "{url}: {}; from snapshot.debian.org",
-                    atomos_journal::said(&missing)
+                    atomos_error::said(&missing)
                 );
                 snapshot(taken)
             }),
@@ -503,7 +503,7 @@ pub fn heard(
         )),
         (Some((state, releases)), true) => {
             let (heard, snapshot) = upstream::recall(registry, (&state, releases), fetch, patience)
-                .map_err(|error| Refusal(atomos_journal::said(&error)))?;
+                .map_err(|error| Refusal(atomos_error::said(&error)))?;
             Ok((heard, Origin::Snapshot(snapshot)))
         }
     }
@@ -768,7 +768,7 @@ mod tests {
             refused.0.starts_with("it is not the record of a build: ")
                 && refused.0.contains("unknown field `base`"),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
         assert_eq!(Recorded::earlier(&based), None);
         let without = written(|value| {
@@ -778,7 +778,7 @@ mod tests {
         assert!(
             refused.0.contains("missing field `tooling`"),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
     }
 
@@ -844,12 +844,12 @@ mod tests {
         assert!(
             none.0.starts_with("it is not the record of a build: "),
             "{}",
-            atomos_journal::said(&none)
+            atomos_error::said(&none)
         );
         assert!(
             none.to_string().starts_with("not as recorded: it is not"),
             "{}",
-            atomos_journal::said(&none)
+            atomos_error::said(&none)
         );
     }
 
@@ -1209,9 +1209,9 @@ mod tests {
         let refused = crate::pool::Fetcher::have(&taken, &wanted(vim, directory.path()))
             .expect_err("no place has it");
         assert!(
-            atomos_journal::said(&refused).contains(vim),
+            atomos_error::said(&refused).contains(vim),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
         crate::pool::Fetcher::ahead(&taken, vec![wanted(vim, directory.path())]);
         assert_eq!(

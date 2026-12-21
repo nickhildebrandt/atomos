@@ -8,8 +8,9 @@
 
 use std::os::fd::{AsRawFd as _, BorrowedFd, OwnedFd};
 
+use atomos_syscall_process::Errno;
+
 use super::{checked, owned};
-use crate::Errno;
 
 /// `ppoll(2)`, with no signal mask: `None` waits for as long as it takes.
 pub(crate) fn ppoll(

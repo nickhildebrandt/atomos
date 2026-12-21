@@ -1451,7 +1451,7 @@ mod tests {
                 .to_string()
                 .contains("taking /usr/share/lintian/overrides/sed away"),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 

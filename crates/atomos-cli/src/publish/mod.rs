@@ -532,10 +532,7 @@ impl Waiting<'_> {
                 }
                 Err(error) => {
                     away = true;
-                    format!(
-                        "it was not reached: {}",
-                        atomos_journal::said(error.as_ref())
-                    )
+                    format!("it was not reached: {}", atomos_error::said(error.as_ref()))
                 }
             };
             anyhow::ensure!(
@@ -724,7 +721,7 @@ mod tests {
             );
             if let Err(refused) = judged {
                 return Ok(Verdict::Refused {
-                    said: atomos_journal::said(&refused),
+                    said: atomos_error::said(&refused),
                 });
             }
             let manifest = &signed.manifest;
@@ -1327,7 +1324,7 @@ mod tests {
             &Output::new(false),
         )
         .expect_err("failed");
-        let said = atomos_journal::said(failed.as_ref());
+        let said = atomos_error::said(failed.as_ref());
         assert!(
             said.contains("gw could not write 20240201T0000Z: the slot is gone"),
             "{said}"
@@ -1349,7 +1346,7 @@ mod tests {
             &Output::new(false),
         )
         .expect_err("another");
-        let said = atomos_journal::said(failed.as_ref());
+        let said = atomos_error::said(failed.as_ref());
         assert!(
             said.contains("gw says it wrote 20991231T0000Z, and 20240201T0000Z was pushed"),
             "{said}"
@@ -1365,7 +1362,7 @@ mod tests {
         let refused = project
             .published(&image, &machine)
             .expect_err("past its days");
-        let said = atomos_journal::said(refused.as_ref());
+        let said = atomos_error::said(refused.as_ref());
         assert!(said.starts_with("nick's key"), "{said}");
         assert_eq!(machine.written(), []);
     }
@@ -1391,7 +1388,7 @@ mod tests {
             &Output::new(false),
         )
         .expect_err("no project");
-        let said = atomos_journal::said(refused.as_ref());
+        let said = atomos_error::said(refused.as_ref());
         assert_eq!(
             said,
             "a version is published to a machine of a project: name the machine's file"
@@ -1433,11 +1430,11 @@ mod tests {
             let machine = Machine::running(project.administrators.clone(), "20230101T0000Z");
             let image = project.built("20240101T0000Z", "trixie", 1);
             let refused = project.published(&image, &machine).expect_err("refused");
-            assert_eq!(atomos_journal::said(refused.as_ref()), said);
+            assert_eq!(atomos_error::said(refused.as_ref()), said);
             let unaccepted = super::pinned(&project.at.join("atomos.project.yaml"), "gw")
                 .map(|_| ())
                 .expect_err("none");
-            assert_eq!(atomos_journal::said(unaccepted.as_ref()), said);
+            assert_eq!(atomos_error::said(unaccepted.as_ref()), said);
             assert_eq!(machine.written(), []);
         }
         // A class: its devices would share the key, and none is pushed to.
@@ -1453,10 +1450,10 @@ mod tests {
         atomos_config::recommended::write(&project.at).expect("its choices written");
         let refused = super::pinned(&file, "gw").map(|_| ()).expect_err("none");
         assert!(
-            atomos_journal::said(refused.as_ref())
+            atomos_error::said(refused.as_ref())
                 .starts_with("gw is a class, whose devices would answer with one key between them"),
             "{}",
-            atomos_journal::said(refused.as_ref())
+            atomos_error::said(refused.as_ref())
         );
     }
 
@@ -1469,14 +1466,14 @@ mod tests {
         // Not made yet: said, with what makes it.
         let unmade = super::pinned(&file, "gw").map(|_| ()).expect_err("unmade");
         assert!(
-            atomos_journal::said(unmade.as_ref()).starts_with(&format!(
+            atomos_error::said(unmade.as_ref()).starts_with(&format!(
                 "reading {}, the public half of the key {} made for gw's receiver, which it is \
                  taken by alone: `atomos build` of gw makes it",
                 public.display(),
                 file.display()
             )),
             "{}",
-            atomos_journal::said(unmade.as_ref())
+            atomos_error::said(unmade.as_ref())
         );
         std::fs::create_dir_all(&keys).expect("the project's keys");
         let (_, made) = atomos_cryptography::tls::Identity::generated().expect("a key");
@@ -1490,13 +1487,13 @@ mod tests {
             .map(|_| ())
             .expect_err("another kind");
         assert!(
-            atomos_journal::said(other.as_ref()).starts_with(&format!(
+            atomos_error::said(other.as_ref()).starts_with(&format!(
                 "{} is not the one public key the build writes: `atomos vault rotate \
                  receiver_gw` makes the key anew",
                 public.display()
             )),
             "{}",
-            atomos_journal::said(other.as_ref())
+            atomos_error::said(other.as_ref())
         );
     }
 
@@ -1544,7 +1541,7 @@ mod tests {
             &Output::new(false),
         )
         .expect_err("no settings");
-        let said = atomos_journal::said(refused.as_ref());
+        let said = atomos_error::said(refused.as_ref());
         assert!(said.contains("nowhere.settings.yaml"), "{said}");
         assert_eq!(machine.written(), []);
     }

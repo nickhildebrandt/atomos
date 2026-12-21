@@ -4,7 +4,7 @@
 //! subset holds with its exact events and the bytes each covers, and each
 //! refusal with the place and the words it is said in.
 
-use atomos_journal::said;
+use atomos_error::said;
 use atomos_yaml::events::{self, Event, Notation, Style};
 use atomos_yaml::{Construct, Kind, LONGEST_KEY, MOST_BYTES, MOST_DEPTH, MOST_VALUES};
 

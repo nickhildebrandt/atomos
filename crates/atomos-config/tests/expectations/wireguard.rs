@@ -14,7 +14,7 @@ use super::{argv, check_of};
 /// The machine `gw` of a project whose file writes `blocks` first, from its
 /// file `source`.
 fn with_its_tunnel(blocks: &str, source: &str) -> atomos_config::schema::Config {
-    on(blocks, source).unwrap_or_else(|error| panic!("accepted:\n{}", atomos_journal::said(&error)))
+    on(blocks, source).unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)))
 }
 
 #[test]

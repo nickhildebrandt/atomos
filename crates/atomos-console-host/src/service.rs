@@ -186,7 +186,7 @@ fn reconciled(connection: &mut Connection, shells: &mut Shells) -> Result<(), Er
                     Priority::Warning,
                     &format!(
                         "the manager could not say whether {unit} ended: {}",
-                        atomos_journal::said(&error)
+                        atomos_error::said(&error)
                     ),
                 );
                 continue;
@@ -296,8 +296,7 @@ fn open(
     let caller = caller::identify(connection, call).map_err(|refusal| denied(&refusal))?;
     let body = call.body().map_err(|error| invalid(&error))?;
     let request = Request::read(body.first()).map_err(|error| invalid(&error))?;
-    let terminal =
-        atomos_syscall::termios::open_pseudo_terminal().map_err(|error| failed(&error))?;
+    let terminal = atomos_syscall::pseudo_terminal::open().map_err(|error| failed(&error))?;
     if !request.flow_control {
         without_flow_control(&terminal.controller).map_err(|error| failed(&error))?;
     }
@@ -349,8 +348,8 @@ fn inspect(
 
 /// The terminal on `controller` with software flow control off: Ctrl+S and
 /// Ctrl+Q reach its programs.
-fn without_flow_control(controller: &OwnedFd) -> Result<(), atomos_syscall::Errno> {
-    use atomos_syscall::termios::{self, InputModes, OptionalActions};
+fn without_flow_control(controller: &OwnedFd) -> Result<(), atomos_syscall_process::Errno> {
+    use atomos_syscall_process::termios::{self, InputModes, OptionalActions};
     let settings = termios::tcgetattr(controller)?;
     let without =
         settings.with_input_modes(settings.input_modes() - InputModes::IXON - InputModes::IXOFF);
@@ -359,17 +358,17 @@ fn without_flow_control(controller: &OwnedFd) -> Result<(), atomos_syscall::Errn
 
 /// A refused caller's error.
 fn denied(refusal: &caller::Refusal) -> Refused {
-    (interface::ACCESS_DENIED, atomos_journal::said(refusal))
+    (interface::ACCESS_DENIED, atomos_error::said(refusal))
 }
 
 /// An invalid call's error.
 fn invalid(error: &dyn std::error::Error) -> Refused {
-    (interface::INVALID_ARGS, atomos_journal::said(error))
+    (interface::INVALID_ARGS, atomos_error::said(error))
 }
 
 /// A failed call's error.
 fn failed(error: &dyn std::error::Error) -> Refused {
-    (interface::FAILED, atomos_journal::said(error))
+    (interface::FAILED, atomos_error::said(error))
 }
 
 /// A line for the journal, on standard error, which journald reads (§5d

@@ -294,7 +294,7 @@ fn a_step_that_is_not_ours_is_refused_rather_than_guessed_at() {
     assert!(
         error.to_string().contains("own_the_interfaces"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 

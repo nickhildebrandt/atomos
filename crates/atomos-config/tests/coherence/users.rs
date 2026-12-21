@@ -170,12 +170,12 @@ fn a_service_user_with_a_shell_is_refused() {
     assert!(
         error.to_string().contains("no shell at all"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert!(
         error.to_string().contains("users.service"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -217,7 +217,7 @@ fn a_service_user_granted_ssh_access_is_refused() {
     assert!(
         error.to_string().contains("granted SSH access"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 

@@ -65,6 +65,6 @@ dependency	jobserver/getrandom	normal	non-security	a Windows semaphore's name, a
 dependency	proptest/rand	normal	non-security	the cases a property test is run on
 dependency	proptest/chacha20	normal	non-security	the generator a property test's cases come from
 dependency	rand_xorshift/rand_core	normal	non-security	proptest's fast generator
-dependency	mdbook-html/sha2	normal	non-security	the manual's files fingerprinted for a browser's cache (atomos-xtask, never shipped)
+dependency	mdbook-html/sha2	normal	non-security	the manual's files fingerprinted for a browser's cache (atomos-manual-build, never shipped)
 dependency	phf_generator/fastrand	normal	non-security	the seed a perfect hash is searched from, at compile time
 dependency	phf_shared/siphasher	normal	non-security	the perfect hash of a table built at compile time

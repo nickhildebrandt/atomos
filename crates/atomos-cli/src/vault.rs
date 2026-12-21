@@ -1488,9 +1488,9 @@ mod tests {
             .map(|_| ())
             .expect_err("refused");
         assert!(
-            atomos_journal::said(error.as_ref()).contains("no longer holds"),
+            atomos_error::said(error.as_ref()).contains("no longer holds"),
             "{}",
-            atomos_journal::said(error.as_ref())
+            atomos_error::said(error.as_ref())
         );
         assert!(
             !the_project_s(&project, &key).holds(&passphrase_of("gw")),
@@ -1579,9 +1579,9 @@ mod tests {
             .map(|_| ())
             .expect_err("not held");
         assert!(
-            atomos_journal::said(error.as_ref()).contains("holds no entry called \"absent\""),
+            atomos_error::said(error.as_ref()).contains("holds no entry called \"absent\""),
             "{}",
-            atomos_journal::said(error.as_ref())
+            atomos_error::said(error.as_ref())
         );
     }
 
@@ -1636,7 +1636,7 @@ mod tests {
                 .to_string()
                 .starts_with(&format!("cannot read the vault at {}", missing.display())),
             "{}",
-            atomos_journal::said(refused.as_ref())
+            atomos_error::said(refused.as_ref())
         );
     }
 }

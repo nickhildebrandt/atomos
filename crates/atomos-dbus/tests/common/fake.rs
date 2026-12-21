@@ -72,7 +72,7 @@ impl Peer {
             {
                 let bytes: Vec<u8> = self.incoming.drain(..length).collect();
                 return Message::read(&bytes)
-                    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             }
             let more = self.read_some();
             assert!(!more.is_empty(), "the client closed the connection");
@@ -85,7 +85,7 @@ impl Peer {
         self.serial += 1;
         let bytes = message
             .encode(NonZeroU32::new(self.serial).expect("counted from 1"))
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         self.stream.write_all(&bytes).expect("sent");
     }
 

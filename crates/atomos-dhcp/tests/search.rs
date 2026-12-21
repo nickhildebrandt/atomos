@@ -106,7 +106,7 @@ fn every_way_bytes_are_no_list_is_refused_and_said() {
     let error = search::read(&[3, b'l', b'_', b'n', 0]).expect_err("no name a machine takes");
     assert_eq!(error, Error::Name(name::Error::Label));
     assert_eq!(
-        atomos_journal::said(&error),
+        atomos_error::said(&error),
         "a name that is none a machine takes: a label that is not one to 63 letters, digits and \
          hyphens, beginning and ending with no hyphen"
     );

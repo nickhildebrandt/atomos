@@ -486,13 +486,13 @@ mod tests {
             assert!(
                 error.to_string().starts_with("line "),
                 "{}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
             assert!(
                 std::error::Error::source(&error)
                     .is_some_and(|source| source.to_string().contains(cause)),
                 "{}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
         }
     }

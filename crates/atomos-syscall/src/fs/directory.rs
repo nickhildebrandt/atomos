@@ -16,8 +16,10 @@
 use std::ffi::{CStr, CString};
 use std::os::fd::{AsFd, OwnedFd};
 
+use atomos_syscall_process::Errno;
+
 use super::{Mode, OFlags};
-use crate::{Errno, raw};
+use crate::raw;
 
 /// Where a record's length is, and how long the fixed part before the name
 /// is: `d_ino` and `d_off` of eight bytes each, `d_reclen` of two, `d_type`
@@ -126,10 +128,10 @@ mod tests {
     use std::collections::BTreeSet;
     use std::ffi::CString;
 
+    use atomos_syscall_process::Errno;
     use proptest::prelude::{any, prop, proptest};
 
     use super::{BATCH, Dir, DirEntry, LENGTH_AT, NAME_AT};
-    use crate::Errno;
     use crate::fs::{Mode, OFlags};
 
     /// The names of the entries read from `bytes`.

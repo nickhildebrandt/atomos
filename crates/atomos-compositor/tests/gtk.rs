@@ -844,11 +844,11 @@ fn a_window_s_and_a_popover_s_shadows_are_drawn_as_mutter_draws_them() {
             let file = shadows_reference(backdrop, part);
             if reference.is_some() {
                 atomos_testkit::screen::held_to(&drawn, &file, 0)
-                    .unwrap_or_else(|why| panic!("{}", atomos_journal::said(&why)));
+                    .unwrap_or_else(|why| panic!("{}", atomos_error::said(&why)));
                 continue;
             }
             let mutter = atomos_testkit::screen::reference(&file, MUTTER_REFERENCE)
-                .unwrap_or_else(|why| panic!("{}", atomos_journal::said(&why)));
+                .unwrap_or_else(|why| panic!("{}", atomos_error::said(&why)));
             let (largest, mean) = difference(&drawn, &mutter);
             println!("{backdrop} {part}: largest {largest}, mean {mean:.3}");
             if drawn.differing(&mutter, SHADOW_SLACK) != Some(0) {

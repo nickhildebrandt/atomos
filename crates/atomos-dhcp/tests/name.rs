@@ -9,7 +9,7 @@ use proptest::prelude::*;
 /// `text` as a name, which it must be.
 fn named(text: &str) -> DomainName {
     text.parse()
-        .unwrap_or_else(|error: Error| panic!("{text:?}: {}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error: Error| panic!("{text:?}: {}", atomos_error::said(&error)))
 }
 
 #[test]

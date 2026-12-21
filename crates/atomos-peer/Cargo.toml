@@ -12,11 +12,13 @@ description = "A peer judged by its pidfd (decision 0216): whether the process a
 # The kernel: a socket's peer as a pidfd, and whether its process is still
 # there (decision 0125).
 atomos-syscall = { workspace = true }
+# The error number a call fails with, and a process's id (decision 0200).
+atomos-syscall-process = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
 # A refusal said whole, as a service reports it (§5d rule 39).
-atomos-journal = { workspace = true }
+atomos-error = { workspace = true }
 # Every wait of a test bounded by its category (§7, §5d rule 35).
 atomos-testkit = { workspace = true }
 # The readers of a control group, a descriptor's information and logind's

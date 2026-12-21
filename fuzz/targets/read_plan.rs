@@ -18,7 +18,9 @@ fn exercise(data: &[u8]) {
         return;
     };
     assert_eq!(
-        atomos_network_plan::read(plan.json().as_bytes()).ok().as_ref(),
+        atomos_network_plan::read(plan.json().as_bytes())
+            .ok()
+            .as_ref(),
         Some(&plan)
     );
     let wanted = intended(&plan, &Facts::default());

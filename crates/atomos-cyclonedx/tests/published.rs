@@ -194,10 +194,10 @@ const DEFECTS: [(&str, &str, &str); 29] = [
 fn examples() -> Vec<(String, serde_json::Value)> {
     let pinned = sums(include_str!("fixtures/examples/SHA256SUMS"));
     let mut names: Vec<String> = std::fs::read_dir(EXAMPLES)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
         .map(|entry| {
             entry
-                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
                 .file_name()
                 .to_string_lossy()
                 .into_owned()
@@ -218,7 +218,7 @@ fn examples() -> Vec<(String, serde_json::Value)> {
         .into_iter()
         .map(|name| {
             let bytes = std::fs::read(Path::new(EXAMPLES).join(&name))
-                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             let hash = pinned
                 .iter()
                 .find(|(pinned, _)| *pinned == name)
@@ -232,7 +232,7 @@ fn examples() -> Vec<(String, serde_json::Value)> {
                 "{name} is not the example CycloneDX published"
             );
             let document = serde_json::from_slice(&bytes)
-                .unwrap_or_else(|error| panic!("{name}: {}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)));
             (name, document)
         })
         .collect()
@@ -241,13 +241,13 @@ fn examples() -> Vec<(String, serde_json::Value)> {
 #[test]
 fn every_example_cyclonedx_calls_valid_holds_and_every_invalid_one_does_not() {
     let schema = atomos_cyclonedx::published()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let mut wrong = Vec::new();
     let (mut valid, mut invalid) = (0, 0);
     for (name, document) in examples() {
         let violations = schema
             .violations(&document)
-            .unwrap_or_else(|error| panic!("{name}: {}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)));
         if name.starts_with("valid-") {
             valid += 1;
             if !violations.is_empty() {

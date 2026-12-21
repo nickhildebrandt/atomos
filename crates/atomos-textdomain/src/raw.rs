@@ -121,9 +121,9 @@ mod tests {
             .map(|thread| {
                 std::thread::spawn(move || {
                     let domain = CString::new(format!("atomos-textdomain-thread-{thread}"))
-                        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
                     let directory = CString::new(format!("/var/lib/atomos-test/{thread}"))
-                        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
                     for _ in 0..1_000 {
                         assert!(bind_directory(&domain, &directory));
                     }

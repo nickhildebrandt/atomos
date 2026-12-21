@@ -834,7 +834,7 @@ mod tests {
     }
 
     fn said(error: &Error) -> String {
-        atomos_journal::said(error)
+        atomos_error::said(error)
     }
 
     #[test]

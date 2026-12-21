@@ -89,7 +89,7 @@ fn main() -> ExitCode {
         .schemas(fixture("settings"))
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
         .run()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// A fixture directory of this target's.
@@ -109,7 +109,7 @@ fn golden(topic: &str, file: &str) -> PathBuf {
 
 /// An error said whole.
 fn said(error: &dyn std::error::Error) -> String {
-    atomos_journal::said(error)
+    atomos_error::said(error)
 }
 
 thread_local! {
@@ -124,7 +124,7 @@ thread_local! {
 fn registered() -> adw::Application {
     // the session manager's and the notification server's fakes, before GTK looks for the
     // session manager as the application starts up.
-    let _ = Services::get().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let _ = Services::get().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let application = APPLICATION.with(Clone::clone);
     application
         .register(gio::Cancellable::NONE)
@@ -407,7 +407,9 @@ fn laid_out(root: &Path) -> PathBuf {
             .unwrap_or_else(|error| panic!("{}", said(&error)));
     }
     // The folders too, deepest first, so that every archive of the
-    // project is the same, byte for byte.
+    // project is the same, byte for byte -- their times, and every mode,
+    // which the mask of whoever runs the tests would choose otherwise: the
+    // CI runs them under 022 (decision 0200), a person's shell often 002.
     for folder in ["docs/guide", "docs", "src", ""] {
         std::fs::File::open(project.join(folder))
             .and_then(|opened| {
@@ -925,7 +927,7 @@ fn misindented(text: &str) -> Vec<usize> {
 fn indented() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/ui");
     let mut templates: Vec<PathBuf> = std::fs::read_dir(&folder)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
         .flatten()
         .map(|entry| entry.path())
         .filter(|path| path.extension().is_some_and(|extension| extension == "ui"))
@@ -934,7 +936,7 @@ fn indented() {
     assert!(templates.len() >= 5, "{templates:?}");
     for template in &templates {
         let text = std::fs::read_to_string(template)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(
             misindented(&text),
             Vec::<usize>::new(),
@@ -956,7 +958,7 @@ fn wide_documentation(folder: &Path) -> Vec<String> {
     let mut folders = vec![folder.to_owned()];
     while let Some(folder) = folders.pop() {
         let mut entries: Vec<PathBuf> = std::fs::read_dir(&folder)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
             .flatten()
             .map(|entry| entry.path())
             .collect();
@@ -966,7 +968,7 @@ fn wide_documentation(folder: &Path) -> Vec<String> {
                 folders.push(path);
             } else if path.extension().is_some_and(|extension| extension == "rs") {
                 let text = std::fs::read_to_string(&path)
-                    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
                 found.extend(
                     text.lines()
                         .enumerate()
@@ -998,7 +1000,7 @@ fn documentation_wrapped() {
         scratch.path().join("wide.rs"),
         format!("/// {}\n// {}\n", "x".repeat(80), "y".repeat(90)),
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         wide_documentation(scratch.path()),
         [format!("{}:1", scratch.path().join("wide.rs").display())]

@@ -104,7 +104,7 @@ pub(super) fn parsed<T, E: std::error::Error>(
     }
     parsed.map_err(|error| {
         if form == Form::Json || unpacks(store, kept) {
-            unread(atomos_journal::said(&error))
+            unread(atomos_error::said(&error))
         } else {
             unread("it does not unpack".to_owned())
         }
@@ -148,14 +148,14 @@ pub(super) fn records(
     // Read again from its start, by a reader of its own.
     let mut archive = BufReader::new(self::payload(store, kept)?);
     let read = atomos_archive::zip::read(&mut archive, &osv::bounds())
-        .map_err(|error| unread(atomos_journal::said(&error)))?;
+        .map_err(|error| unread(atomos_error::said(&error)))?;
     let mut records = Vec::new();
     for entry in &read.entries {
         let contents = entry
             .contents(&mut archive)
-            .map_err(|error| unread(atomos_journal::said(&error)))?;
+            .map_err(|error| unread(atomos_error::said(&error)))?;
         let record = osv::read(&contents)
-            .map_err(|error| unread(format!("{}: {}", entry.name, atomos_journal::said(&error))))?;
+            .map_err(|error| unread(format!("{}: {}", entry.name, atomos_error::said(&error))))?;
         if record.affected.iter().any(|affected| {
             affected.package.ecosystem == ecosystem && wanted.contains(&affected.package.name)
         }) {

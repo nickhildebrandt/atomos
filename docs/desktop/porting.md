@@ -54,11 +54,11 @@ worked example for every step.
 
 1. **Add the crates.** Add both members to the root `Cargo.toml` and to
    CONTRIBUTING §5's table, each with its sentence, which is its
-   `description`. Add both to the direction table in `ci/run-all.sh`:
+   `description`. Add both to the direction table in `ci/legacy.sh`:
    - `atomos-<app>-model: atomos-gettext`;
    - `atomos-<app>: atomos-<app>-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version`.
 
-   Add both to `GPL_CRATES` in `ci/run-all.sh`, and give each
+   Add both to `GPL_CRATES` in `ci/legacy.sh`, and give each
    `license = "GPL-3.0-or-later"` and an `ATTRIBUTION.md`.
 2. **Grant the licences.** Each crate's `deny.toml` exception grants
    GPL-3.0-or-later. A copyleft dependency of the model is granted with
@@ -213,7 +213,7 @@ icons the about dialog shows:
 1. **Measure start-up and memory** against the upstream program, on the
    same machine and in the same way (rules R16.1). Record it in
    `docs/measurements/`.
-2. **Run the gates** and read their exit codes: `ci/run-all.sh --tier
+2. **Run the gates** and read their exit codes: `cargo xtask ci --tier
    feature`, all of it, as CONTRIBUTING §9 and §10 require before
    `develop` moves -- `format`, `lint`, `contract`, `deps`, `docs`,
    `docbuild`, `coverage`, `affected` and `secrets` among its stages --

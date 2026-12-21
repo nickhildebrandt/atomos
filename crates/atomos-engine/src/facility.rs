@@ -117,7 +117,7 @@ impl<'a> Recipes<'a> {
     pub fn sign_module(&self, module: &[u8]) -> Result<Vec<u8>, Refusal> {
         self.signer
             .sign_module(module)
-            .map_err(|error| Refusal(atomos_journal::said(&error)))
+            .map_err(|error| Refusal(atomos_error::said(&error)))
     }
 
     /// What signs this build's modules, as a result's name in the store
@@ -211,7 +211,7 @@ pub fn source(
         Refusal(format!(
             "the pinned SHA-256 of {}: {}",
             pinned.url,
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         ))
     })?;
     if let Some(kept) = cache.blob(&digest) {
@@ -225,7 +225,7 @@ pub fn source(
         .filter(|name| !name.is_empty())
         .ok_or_else(|| Refusal(format!("{} names no file", pinned.url)))?;
     let checksums = download(pinned.checksums, LARGEST_CHECKSUMS)
-        .map_err(|error| Refusal(atomos_journal::said(&error)))?;
+        .map_err(|error| Refusal(atomos_error::said(&error)))?;
     signed_for(pinned, name, &checksums, now)?;
     fetched(
         cache,
@@ -265,7 +265,7 @@ pub(crate) fn fetched(
         need: 0,
     };
     let mut file = files.have(&wanted).map_err(|error| {
-        let said = atomos_journal::said(&error);
+        let said = atomos_error::said(&error);
         if matches!(&error, crate::upstream::Unfetched::Archive(fetch) if fetch.absent()) {
             Refusal(format!("{url}, pinned and kept no more: {said}"))
         } else {
@@ -279,7 +279,7 @@ pub(crate) fn fetched(
         Refusal(format!(
             "{}: {}",
             wanted.into.display(),
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         ))
     })?;
     kept(cache, (url, sha256, size), digest, bytes)
@@ -305,7 +305,7 @@ pub(crate) fn kept(
     if let Err(error) = cache.keep_blob(digest, &bytes) {
         tracing::info!(
             "{url}: not kept, so fetched again next time: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
     Ok(bytes)
@@ -327,7 +327,7 @@ pub fn signed_for(
     keyring.read(pinned.key).map_err(|error| {
         Refusal(format!(
             "the release key atomos carries: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         ))
     })?;
     if !keyring.anchor(pinned.key_sha256) {
@@ -340,7 +340,7 @@ pub fn signed_for(
         Refusal(format!(
             "{}, the signed list of checksums: {}",
             pinned.checksums,
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         ))
     })?;
     let named = verified.text.lines().any(|line| {
@@ -374,7 +374,7 @@ pub fn built(cache: &Cache, key: &[u8; 32]) -> Option<Rootfs> {
             let key = hex::encode(key);
             tracing::info!(
                 "a result kept under {key}: unread, built again: {}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
             None
         }
@@ -389,7 +389,7 @@ pub fn keep(cache: &Cache, key: &[u8; 32], result: &Rootfs) {
         let key = hex::encode(key);
         tracing::info!(
             "a result built under {key}: not kept, built again next time: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }
@@ -592,7 +592,7 @@ mod tests {
             &format!(
                 "a result kept under {}: unread, built again: {}",
                 hex::encode([4; 32]),
-                atomos_journal::said(&unread)
+                atomos_error::said(&unread)
             )
         );
         for place in ["blobs", "recipes"] {

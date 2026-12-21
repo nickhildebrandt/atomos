@@ -143,7 +143,7 @@ fn a_value_cannot_write_a_line_of_its_own() {
         panic!("a serial with a newline in it is no disk there is");
     };
     let Error::Unusable { field, value, .. } = &error.error else {
-        panic!("{}", atomos_journal::said(&error));
+        panic!("{}", atomos_error::said(&error));
     };
     assert_eq!(
         (*field, value.as_str()),
@@ -183,7 +183,7 @@ fn who_names_the_machine_is_its_image_s_to_say() {
         refused.position,
         Some((2, 11)),
         "{}",
-        atomos_journal::said(&refused)
+        atomos_error::said(&refused)
     );
     assert_eq!(
         refused.error,
@@ -258,14 +258,14 @@ fn an_empty_name_serial_or_layout_is_refused_where_it_was_written() {
             panic!("{named} empty is not a {named}");
         };
         let Error::Unusable { field, .. } = &error.error else {
-            panic!("{}", atomos_journal::said(&error));
+            panic!("{}", atomos_error::said(&error));
         };
         assert_eq!(*field, named);
         assert_eq!(
             error.position.map(|(at, _)| at),
             Some(line),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }
@@ -278,7 +278,7 @@ fn something_that_is_not_a_settings_file_says_so() {
     assert!(
         matches!(error.error, Error::Unreadable { .. }),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -323,7 +323,7 @@ fn a_file_that_does_not_parse_says_where_and_nothing_more() {
         error.position,
         Some((2, 1)),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     let said = error.to_string();
     assert!(said.starts_with("2:1: "), "{said}");
@@ -342,7 +342,7 @@ fn a_name_the_kernel_would_not_take_is_refused() {
         assert!(
             error.to_string().contains("hostname"),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
     // Said where the name was written.
@@ -353,7 +353,7 @@ fn a_name_the_kernel_would_not_take_is_refused() {
         error.position,
         Some((2, 11)),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     // Sixty-three is the label limit, and the limit is the last name that works.
     let source = format!("hostname: {}\n", "a".repeat(63));
@@ -371,7 +371,7 @@ fn a_socket_is_named_by_its_hardware_address_or_its_pci_slot() {
             "networks:\n  - network: wan\n    socket: \"{socket}\"\n    tagged: false\n"
         ));
         Settings::read(&source)
-            .unwrap_or_else(|error| panic!("{socket}: {}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{socket}: {}", atomos_error::said(&error)));
         assert!(Settings::is_a_socket(socket), "{socket}");
     }
     assert!(!Settings::is_a_socket("trunk"), "a bond is no socket");
@@ -402,7 +402,7 @@ fn a_socket_that_is_not_a_socket_is_refused() {
         assert!(
             error.to_string().contains("networks.socket"),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }
@@ -422,7 +422,7 @@ fn two_networks_untagged_on_one_socket_are_refused() {
     assert!(
         error.to_string().contains("both untagged"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     // At the second of the two, which is the one that cannot be.
     let line = source
@@ -433,7 +433,7 @@ fn two_networks_untagged_on_one_socket_are_refused() {
         error.position.map(|(at, _)| at),
         Some(line as u64 + 1),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -476,7 +476,7 @@ fn a_socket_with_only_tagged_networks_is_refused_unless_they_are_sessions() {
     assert!(
         error.to_string().contains("exactly one untagged"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     read.check_with(&[declared_network("guests", true)])
         .expect("a socket only a PPPoE session uses");
@@ -499,7 +499,7 @@ fn settings_put_together_without_a_file_are_held_to_the_same_rules() {
     assert!(
         error.to_string().contains("both untagged"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     let only_tagged = Settings {
         networks: vec![Wiring {
@@ -529,7 +529,7 @@ fn one_network_bound_twice_is_refused() {
     assert!(
         error.to_string().contains("appears twice"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -543,7 +543,7 @@ fn a_network_with_no_name_is_refused() {
     assert!(
         error.to_string().contains("networks.network"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -567,13 +567,13 @@ fn a_name_no_image_could_have_given_is_refused() {
             panic!("{rest:?} names nothing an image has");
         };
         let Error::Unusable { field: named, .. } = &error.error else {
-            panic!("{}", atomos_journal::said(&error));
+            panic!("{}", atomos_error::said(&error));
         };
         assert_eq!(*named, field);
         assert!(
             error.to_string().contains("a letter first"),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
     // Digits and hyphens after the letter are an image's too.
@@ -598,14 +598,14 @@ fn a_control_character_is_refused_rather_than_printed_back() {
             panic!("{rest:?} has a control character in it");
         };
         let Error::Unusable { field: named, .. } = &error.error else {
-            panic!("{}", atomos_journal::said(&error));
+            panic!("{}", atomos_error::said(&error));
         };
         assert_eq!(*named, field);
         // And the refusal itself shows it escaped.
         assert!(
             !error.to_string().chars().any(char::is_control),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }
@@ -624,12 +624,12 @@ fn one_disk_in_two_pools_is_refused() {
     assert!(
         error.to_string().contains("\"SERIAL2\""),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert!(
         error.to_string().contains("data"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -644,7 +644,7 @@ fn one_pool_declared_twice_is_refused() {
     assert!(
         error.to_string().contains("the pool"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -657,7 +657,7 @@ fn a_pool_made_of_no_disks_is_refused() {
     assert!(
         error.to_string().contains("not a pool"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -684,7 +684,7 @@ fn a_field_nobody_knows_is_refused_rather_than_ignored() {
         assert!(
             error.to_string().contains(misspelled),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }
@@ -718,7 +718,7 @@ fn a_bond_is_lacp_unless_it_says_otherwise_and_every_mode_comes_back() {
     assert_eq!(read.bond("wan"), None, "a network is no bond");
     for mode in Mode::ALL {
         let read = Settings::read(&bond_in_mode(&format!("    mode: {}\n", mode.word())))
-            .unwrap_or_else(|error| panic!("{}: {}", mode.word(), atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}: {}", mode.word(), atomos_error::said(&error)));
         assert_eq!(read.bonds[0].mode, mode);
         assert_eq!(Settings::read(&read.written()).expect("again"), read);
     }
@@ -744,18 +744,18 @@ fn a_mode_nobody_knows_is_refused_where_it_was_written() {
     assert!(
         error.to_string().contains("bonds.mode"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert!(
         error.to_string().contains("lacp, active-backup"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert_eq!(
         error.position,
         Some((4, 11)),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 

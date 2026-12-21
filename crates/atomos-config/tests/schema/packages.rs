@@ -27,9 +27,8 @@ fn real_package_names_are_accepted() {
         "ca-certificates",
         "7zip",
     ] {
-        alone(&format!("packages:\n  - {good:?}\n")).unwrap_or_else(|error| {
-            panic!("{good} should parse: {}", atomos_journal::said(&error))
-        });
+        alone(&format!("packages:\n  - {good:?}\n"))
+            .unwrap_or_else(|error| panic!("{good} should parse: {}", atomos_error::said(&error)));
     }
 }
 

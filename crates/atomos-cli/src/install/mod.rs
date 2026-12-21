@@ -384,7 +384,7 @@ fn not_written(error: &anyhow::Error, failed: &[String]) -> String {
     };
     format!(
         "writing them failed ({}), {undone}",
-        atomos_journal::said(error.as_ref())
+        atomos_error::said(error.as_ref())
     )
 }
 
@@ -1203,7 +1203,7 @@ mod tests {
                 (destination, (machine, crate::doctor::tests::processor())),
                 &output,
             )
-            .map_err(|error| atomos_journal::said(error.as_ref()))
+            .map_err(|error| atomos_error::said(error.as_ref()))
         };
         // No record, and one of no requirements: refused, nothing written,
         // whatever machine it is for.
@@ -1373,7 +1373,7 @@ mod tests {
                 .to_string()
                 .contains("give the pool data 1 disk(s), and its configuration says 2"),
             "{}",
-            atomos_journal::said(refused.as_ref())
+            atomos_error::said(refused.as_ref())
         );
     }
 
@@ -1460,7 +1460,7 @@ mod tests {
                  keeps its members on the machine's own disks, as the machine would hold it to: \
                  install it on a disk fixed in the machine, or say external: true of the pool"
             ),
-            "{}", atomos_journal::said(refused.as_ref())
+            "{}", atomos_error::said(refused.as_ref())
         );
         let listed = super::listed(
             &config("    external: true\n"),
@@ -1800,13 +1800,13 @@ mod tests {
         // None beside it: refused, naming where it was looked for.
         let missing = super::proof_beside(&config, &built, &uki, slot(None)).expect_err("none");
         assert!(
-            atomos_journal::said(missing.as_ref()).starts_with(&format!(
+            atomos_error::said(missing.as_ref()).starts_with(&format!(
                 "no {} lies beside {}: the manifest that proves its version",
                 directory.path().join("gw.update-manifest").display(),
                 built.display()
             )),
             "{}",
-            atomos_journal::said(missing.as_ref())
+            atomos_error::said(missing.as_ref())
         );
         let held = |bytes: &[u8]| atomos_update::manifest::Held {
             bytes: bytes.len() as u64,
@@ -1835,13 +1835,13 @@ mod tests {
         let other =
             super::proof_beside(&config, &built, b"MZ, another", proven).expect_err("another UKI");
         assert!(
-            atomos_journal::said(other.as_ref()).starts_with(&format!(
+            atomos_error::said(other.as_ref()).starts_with(&format!(
                 "{} does not prove the version of {}, and nothing has been written: the UKI",
                 directory.path().join("gw.update-manifest").display(),
                 built.display()
             )),
             "{}",
-            atomos_journal::said(other.as_ref())
+            atomos_error::said(other.as_ref())
         );
     }
 
@@ -1886,7 +1886,7 @@ mod tests {
                  project's machine"
             ),
             "{}",
-            atomos_journal::said(refused.as_ref())
+            atomos_error::said(refused.as_ref())
         );
         // A virtual machine of a project: its disk is the installer's to
         // write into a file, and nothing is built (decision 0141).
@@ -1896,7 +1896,7 @@ mod tests {
             unreachable!("an installation asked");
         };
         *config = Some(at.join("gw.atomos.yaml"));
-        let refused = atomos_journal::said(
+        let refused = atomos_error::said(
             super::command(&asked, true, &atomos_output::Output::new(false))
                 .expect_err("a virtual machine")
                 .as_ref(),
@@ -1951,7 +1951,7 @@ mod tests {
         assert!(
             other.to_string().contains("does not start what was built"),
             "{}",
-            atomos_journal::said(other.as_ref())
+            atomos_error::said(other.as_ref())
         );
     }
 
@@ -1999,7 +1999,7 @@ mod tests {
         assert!(
             refused.to_string().contains("is not there"),
             "{}",
-            atomos_journal::said(refused.as_ref())
+            atomos_error::said(refused.as_ref())
         );
     }
 
@@ -2083,7 +2083,7 @@ mod tests {
         let output = atomos_output::Output::new(false);
         let installed = |name: &str, image, disks| {
             super::command(&asked(name, image, disks), true, &output)
-                .map_err(|error| atomos_journal::said(error.as_ref()))
+                .map_err(|error| atomos_error::said(error.as_ref()))
         };
         let gw = super::finished::tests::a_build(
             at,
@@ -2211,7 +2211,7 @@ mod tests {
         assert!(
             twice.to_string().contains("twice"),
             "{}",
-            atomos_journal::said(twice.as_ref())
+            atomos_error::said(twice.as_ref())
         );
     }
 
@@ -2274,15 +2274,15 @@ mod tests {
         std::fs::create_dir(at.join("install-S3.raw")).expect("a directory");
         let directory = raw_at(&at.join("install-S3.raw"), &laid, true).expect_err("a directory");
         assert!(
-            atomos_journal::said(directory.as_ref()).starts_with("removing "),
+            atomos_error::said(directory.as_ref()).starts_with("removing "),
             "{}",
-            atomos_journal::said(directory.as_ref())
+            atomos_error::said(directory.as_ref())
         );
         let nowhere = raw_at(&at.join("gone/disk.raw"), &laid, false).expect_err("no directory");
         assert!(
-            atomos_journal::said(nowhere.as_ref()).starts_with("cannot write "),
+            atomos_error::said(nowhere.as_ref()).starts_with("cannot write "),
             "{}",
-            atomos_journal::said(nowhere.as_ref())
+            atomos_error::said(nowhere.as_ref())
         );
     }
 

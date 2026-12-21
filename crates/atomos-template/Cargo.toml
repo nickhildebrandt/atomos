@@ -9,9 +9,9 @@ rust-version.workspace = true
 description = "Rendering a template with a set of values: the pure half, with no process and no filesystem"
 
 [dependencies]
-atomos-jinja = { workspace = true }
 # An error made text, said with every cause under it (§5d rule 39).
-atomos-journal = { workspace = true }
+atomos-error = { workspace = true }
+atomos-jinja = { workspace = true }
 # The reader the configuration is read with, so that one grammar says where
 # each printed value landed and reads the result back (Q-101, decisions 0021
 # and 0126): where this crate thinks a value is and where the configuration's

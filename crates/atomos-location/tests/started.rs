@@ -14,7 +14,7 @@ fn started(arguments: &[&str]) -> (Option<i32>, String) {
         .env_remove("LISTEN_PID")
         .env_remove("LISTEN_FDS")
         .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(String::from_utf8_lossy(&out.stdout), "");
     (
         out.status.code(),

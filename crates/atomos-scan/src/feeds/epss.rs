@@ -70,7 +70,7 @@ pub fn read(input: impl BufRead) -> Result<Scores, Error> {
         lines
             .next()
             .transpose()
-            .map_err(|error| Error::Read(atomos_journal::said(&error)))
+            .map_err(|error| Error::Read(atomos_error::said(&error)))
     };
     let first = next()?;
     let comment = first

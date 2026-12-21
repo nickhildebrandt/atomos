@@ -88,9 +88,9 @@ fn answer(stream: &mut Uninterrupted<UnixStream>, keeper: &Keeper) {
             say!(
                 Priority::Warning,
                 "something was not kept: {}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
-            format!("refused: {}\n", atomos_journal::said(&error))
+            format!("refused: {}\n", atomos_error::said(&error))
         }
     };
     // A unit that left before the answer is told nothing.
@@ -161,7 +161,7 @@ enum Error {
         entry: String,
     },
     /// The runtime vault did not take it; said with every cause under it.
-    #[error("{}", atomos_journal::said(why))]
+    #[error("{}", atomos_error::said(why))]
     Unkept {
         /// What the runtime vault said.
         why: crate::runtime::Failure,

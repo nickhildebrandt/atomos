@@ -71,7 +71,7 @@ fn ask_editor_path(operation: &str, pairs: &[(String, String)]) -> Vec<String> {
     let request = serde_json::json!({ "op": operation, "items": pairs });
     let answers = ask(ORACLE, &[request]).remove(0);
     serde_json::from_value(answers)
-        .unwrap_or_else(|error| panic!("the oracle's answer: {}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("the oracle's answer: {}", atomos_error::said(&error)))
 }
 
 #[test]

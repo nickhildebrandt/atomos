@@ -42,7 +42,7 @@ use std::fmt;
 use std::io::{Read, Write};
 use std::path::Path;
 
-use atomos_journal::said;
+use atomos_error::said;
 use openssl::ssl::{SslConnector, SslConnectorBuilder, SslMethod, SslStream, SslVersion};
 use openssl::x509::X509;
 use openssl::x509::store::{X509Store, X509StoreBuilder};
@@ -679,13 +679,13 @@ pub(crate) mod tests {
             Some(root) => Client::trusting_only(&std::fs::read(root).expect("the root")),
             None => Client::machine(),
         }
-        .map_err(|error| atomos_journal::said(&error))?;
+        .map_err(|error| atomos_error::said(&error))?;
         let mut stream = client
             .connect(name, connected(port))
-            .map_err(|error| atomos_journal::said(&error))?;
+            .map_err(|error| atomos_error::said(&error))?;
         stream
             .write_all(format!("GET / HTTP/1.0\r\nHost: {name}\r\n\r\n").as_bytes())
-            .map_err(|error| atomos_journal::said(&error))?;
+            .map_err(|error| atomos_error::said(&error))?;
         let mut page = String::new();
         // `s_server` closes without a close_notify: what came before is the
         // page.
@@ -787,7 +787,7 @@ pub(crate) mod tests {
         assert!(
             client.to_string().starts_with("OpenSSL's TLS client: "),
             "{}",
-            atomos_journal::said(&client)
+            atomos_error::said(&client)
         );
         let temporary = directory("said");
         let at = temporary.path();
@@ -921,12 +921,12 @@ pub(crate) mod tests {
         assert!(
             matches!(error, Error::Untrusted(_)),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert!(
             error.to_string().contains("no trust store on this machine"),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 

@@ -19,7 +19,7 @@ thiserror = { workspace = true }
 # frozen (tests/corpus.rs), by the one crate that chooses cryptography.
 atomos-cryptography = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
-atomos-journal = { workspace = true }
+atomos-error = { workspace = true }
 # That SHA-256 written as hexadecimal, as the fixture keeps it (decision
 # 0053).
 hex = { workspace = true }

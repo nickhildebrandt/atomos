@@ -717,10 +717,12 @@ impl Exchange<'_> {
 
 /// `call` made again for as long as a signal interrupts it (`EINTR`): a
 /// wait on the channel that a stop and a continue interrupt is no failure.
-fn again<T>(mut call: impl FnMut() -> Result<T, atomos_syscall::Errno>) -> Result<T, io::Error> {
+fn again<T>(
+    mut call: impl FnMut() -> Result<T, atomos_syscall_process::Errno>,
+) -> Result<T, io::Error> {
     loop {
         match call() {
-            Err(atomos_syscall::Errno::INTR) => {}
+            Err(atomos_syscall_process::Errno::INTR) => {}
             answered => return answered.map_err(io::Error::from),
         }
     }
@@ -728,7 +730,7 @@ fn again<T>(mut call: impl FnMut() -> Result<T, atomos_syscall::Errno>) -> Resul
 
 #[cfg(test)]
 mod tests {
-    use atomos_syscall::Errno;
+    use atomos_syscall_process::Errno;
 
     use super::again;
 

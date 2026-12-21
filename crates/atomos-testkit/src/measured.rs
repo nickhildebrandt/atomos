@@ -113,7 +113,7 @@ fn made_by(maker: &str, shares: &Path) -> Measurement {
         panic!(
             "{}, where the measured machines' shares are made: {}",
             shares.display(),
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         )
     });
     let file = named_anew(shares);
@@ -129,7 +129,7 @@ fn made_by(maker: &str, shares: &Path) -> Measurement {
             panic!(
                 "{maker} did not make a measured machine's share; the coverage stage checks \
                  for e2fsprogs: {}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             )
         });
     assert!(
@@ -162,7 +162,7 @@ fn named_anew(shares: &Path) -> PathBuf {
             Err(error) => panic!(
                 "{}, a measured machine's share, cannot be made: {}",
                 file.display(),
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             ),
         }
     }

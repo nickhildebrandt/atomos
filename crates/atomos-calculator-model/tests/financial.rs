@@ -31,7 +31,7 @@ fn budget() -> Budget {
 
 /// A calculation that must succeed.
 fn computed(result: Result<Number, Error>) -> Number {
-    result.unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+    result.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// Whether a result is the expected value to fourteen digits.

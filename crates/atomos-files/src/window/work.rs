@@ -773,7 +773,7 @@ fn starring_failure(
         Ok(Ok(())) => None,
         Ok(Err(error)) => Some(said(&Text::with(
             atomos_files_model::messages::UNHANDLED_ERROR,
-            &[&atomos_journal::said(&error)],
+            &[&atomos_error::said(&error)],
         ))),
         Err(_) => Some(translated(messages::WORK_FAILED)),
     }

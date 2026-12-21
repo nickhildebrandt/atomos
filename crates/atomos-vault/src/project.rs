@@ -907,7 +907,7 @@ mod tests {
             assert!(
                 matches!(&refused, Error::Damaged { what } if what.contains(said)),
                 "{said}: {}",
-                atomos_journal::said(&refused)
+                atomos_error::said(&refused)
             );
         }
         assert!(matches!(
@@ -931,7 +931,7 @@ mod tests {
         let written = machine.written().expect("written");
         let refused = read(&written).expect_err("not a project's vault");
         assert!(matches!(refused, Error::PassphraseForm), "{refused:?}");
-        let said = atomos_journal::said(&refused);
+        let said = atomos_error::said(&refused);
         assert!(
             said.contains("decision 0082")
                 && said.contains("move it away")
@@ -1093,7 +1093,7 @@ mod tests {
             assert!(
                 error.to_string().contains(said),
                 "{said}: {}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
         }
     }
@@ -1192,7 +1192,7 @@ mod tests {
         assert!(
             error.to_string().contains("not text"),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         vault.anchor = Some(
             atomos_cryptography::seal::seal(&vault.key, b"nobody\n", super::ANCHORED)

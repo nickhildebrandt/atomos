@@ -16,7 +16,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use atomos_journal::said;
+use atomos_error::said;
 use atomos_mounts::Mount;
 
 /// What each place is filled with, a mebibyte at a time: drawn once from the

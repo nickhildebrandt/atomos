@@ -611,7 +611,7 @@ mod tests {
         assert!(
             error.to_string().contains("--administrator"),
             "{}",
-            atomos_journal::said(error.as_ref())
+            atomos_error::said(error.as_ref())
         );
     }
 

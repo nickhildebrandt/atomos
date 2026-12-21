@@ -233,20 +233,18 @@ mod tests {
             Compression::Zstd,
         ] {
             let mut encoder = Encoder::new(compression, Level::Fast, Vec::new())
-                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             encoder
                 .write_all(b"the same words")
                 .and_then(|()| encoder.flush())
-                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             let written = encoder
                 .finish()
-                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             let mut read = String::new();
             decoder(compression, &written[..])
                 .read_to_string(&mut read)
-                .unwrap_or_else(|error| {
-                    panic!("{compression:?}: {}", atomos_journal::said(&error))
-                });
+                .unwrap_or_else(|error| panic!("{compression:?}: {}", atomos_error::said(&error)));
             assert_eq!(read, "the same words", "{compression:?}");
         }
     }

@@ -300,7 +300,7 @@ fn answer(state: &Mutex<State>, call: &Message) -> Message {
                 .directory
                 .clone()
                 .unwrap_or_else(|| state.home.clone());
-            let terminal = atomos_syscall::termios::open_pseudo_terminal().expect("a terminal");
+            let terminal = atomos_syscall::pseudo_terminal::open().expect("a terminal");
             let mut child = shell(&terminal.path(), &directory, &request.command, &state.home);
             if state.fault == Fault::AnswerAfterEnd {
                 // Read below, by the look that sends `Exited`.

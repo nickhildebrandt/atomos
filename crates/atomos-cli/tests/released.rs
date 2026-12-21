@@ -54,7 +54,8 @@ fn release_programs(root: &Path) -> (bool, Vec<(String, String)>, String) {
 #[test]
 fn the_desktop_is_gathered_by_the_target_directory_alone() {
     // release_desktop takes where the release's programs are built, and
-    // nothing else: the checkout is the one its atomos-xtask was built from.
+    // nothing else: the checkout is the one its atomos-manual-build was built
+    // from.
     // A target directory without that build is refused, named.
     let target = tempfile::Builder::new()
         .prefix("atomos-released-")
@@ -73,8 +74,8 @@ fn the_desktop_is_gathered_by_the_target_directory_alone() {
     assert_eq!(
         said,
         format!(
-            "release_desktop: {}/release/atomos-xtask is not built: the effect stage builds it \
-             with the programs\n",
+            "release_desktop: {}/release/atomos-manual-build is not built: the effect stage \
+             builds it with the programs\n",
             target.path().display()
         )
     );

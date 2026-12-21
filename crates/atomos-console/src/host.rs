@@ -408,7 +408,7 @@ mod tests {
             .arg("30")
             .spawn()
             .expect("a process");
-        let pid = atomos_syscall::process::Pid::from_raw(
+        let pid = atomos_syscall_process::process::Pid::from_raw(
             i32::try_from(child.id()).expect("a process ID"),
         )
         .expect("a process ID");

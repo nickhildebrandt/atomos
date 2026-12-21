@@ -1,0 +1,132 @@
+<!-- Written by `cargo xtask` from ci/tools.tsv (decision 0200); not edited by hand: ATOMOS_BLESS=1 cargo test -p atomos-ci --test tools writes it again. -->
+
+# The host's tools
+
+Everything a machine needs to develop and test atomos, from the one list [`ci/tools.tsv`](../ci/tools.tsv). On a Debian 13 machine, with Git, a C compiler and rustup:
+
+```sh
+sudo apt install git build-essential rustup
+cargo xtask setup
+```
+
+`cargo xtask setup` installs what the machine lacks: the packages, Vale, the devices' access and the settings through `ci/host-setup.sh`, as root, the one part that needs it, and the programs cargo installs as the person, at the versions pinned below. `cargo xtask setup --check` only says what is missing. `--for` names the stages or groups to set up for -- `--for package` what building and packaging atomos needs, as the README does -- and none, every stage. Every run of `cargo xtask ci` looks first at what its stages need, and starts no job on a machine that lacks any of it. A device only the machine can offer is said by the setup, and the stages that need it do not start without it.
+
+The stages are named as `cargo xtask ci --list` names them, or by a group: `all`, every stage; `compile`, every stage that compiles; `workspace`, those that compile every crate, the atomos Desktop's among them -- clippy, docbuild, affected, mechanism, coverage, fuzz and mutation; `tests`, those that run the crates' tests -- affected, mechanism and coverage.
+
+## Debian's packages
+
+| Name | Version | Stages | Why |
+| --- | --- | --- | --- |
+| `git` | Debian 13's | all | the tree, its index and its history are read through Git |
+| `python3` | Debian 13's | all | the stages not yet ported run their checks in Python (ci/*.py) |
+| `curl` | Debian 13's | all | Vale and the toolchain's release are fetched with it |
+| `build-essential` | Debian 13's | all | the C compiler and linker every Rust program is linked by, the driver's own among them |
+| `pkg-config` | Debian 13's | compile | every -sys crate asks it for Debian's library (CONTRIBUTING section 3) |
+| `libssl-dev` | Debian 13's | compile | OpenSSL, the one cryptography library (section 4), which atomos-cryptography links |
+| `libgtk-4-dev` | Debian 13's | workspace | GTK 4, which the atomos Desktop is built on (decision 0104) |
+| `libadwaita-1-dev` | Debian 13's | workspace | libadwaita, the GNOME widgets the atomos Desktop is built of (decision 0104) |
+| `libgtksourceview-5-dev` | Debian 13's | workspace | GtkSourceView, the Calculator's display (decision 0104) |
+| `libvte-2.91-gtk4-dev` | Debian 13's | workspace | VTE, the Console's terminal (roadmap M22.24) |
+| `libpam0g-dev` | Debian 13's | workspace | Linux-PAM, which the login daemon authenticates through (DQ-12) |
+| `libmpfr-dev` | Debian 13's | workspace | MPFR, the Calculator's floating-point numbers (decision 0131) |
+| `libmpc-dev` | Debian 13's | workspace | MPC, the Calculator's complex numbers (decision 0131) |
+| `libgmp-dev` | Debian 13's | workspace | GMP, the Calculator's integers and fractions (decision 0131) |
+| `libegl-dev` | Debian 13's | workspace | EGL, which the compositor draws through (decision 0113) |
+| `libgles-dev` | Debian 13's | workspace | GLES, which the compositor draws with (decision 0113) |
+| `libgbm-dev` | Debian 13's | workspace | GBM, the compositor's scanout buffers (decision 0113) |
+| `libinput-dev` | Debian 13's | workspace | libinput, the compositor's keyboards, mice and touchpads (block D-3) |
+| `libudev-dev` | Debian 13's | workspace | libudev, the seat's devices the compositor reads through libinput (block D-3) |
+| `libxkbcommon-dev` | Debian 13's | workspace | xkbcommon, the compositor's keymaps (block D-3) |
+| `liblzma-dev` | Debian 13's | compile | liblzma, the one LZMA (decision 0039) |
+| `libzstd-dev` | Debian 13's | compile | libzstd, which images and the cache are compressed with (decision 0039) |
+| `zlib1g-dev` | Debian 13's | compile | zlib, deflate for DB-IP's database and the Archive Manager (decision 0039) |
+| `libbz2-dev` | Debian 13's | workspace | libbz2, the Archive Manager's .bz2 (decision 0114) |
+| `libjemalloc-dev` | Debian 13's | compile | jemalloc, the allocator atomos links (decision 0039) |
+| `libgstreamer1.0-dev` | Debian 13's | workspace | GStreamer, the Sound Recorder's capture, playback and decoding (decision 0111) |
+| `libgstreamer-plugins-base1.0-dev` | Debian 13's | workspace | GStreamer's encoding profiles and discoverer, the Sound Recorder's (decision 0111) |
+| `uidmap` | Debian 13's | tests, effect | newuidmap and newgidmap, which map the build sandbox's subordinate IDs (section 15.4) |
+| `libegl-mesa0` | Debian 13's | tests | Mesa's EGL, which the compositor's tests draw with where there is no GPU (decision 0113) |
+| `libgl1-mesa-dri` | Debian 13's | tests | Mesa's drivers, llvmpipe among them (decision 0113) |
+| `valgrind` | Debian 13's | tests | memcheck, which the graphics crate's foreign calls run under (decision 0113) |
+| `xkb-data` | Debian 13's | tests | XKB's data, which the compositor's keymaps are compiled from (block D-3) |
+| `weston` | Debian 13's | tests | the headless compositor the atomos Desktop's UI tests draw on (decision 0104) |
+| `dbus-daemon` | Debian 13's | tests | the bus the atomos Desktop's UI tests register on (decision 0104) |
+| `fonts-dejavu-core` | Debian 13's | tests | the one font family the UI tests' reference pictures are drawn in (decision 0104) |
+| `adwaita-icon-theme` | Debian 13's | tests | the icons the UI tests' reference pictures show (decision 0104) |
+| `gettext` | Debian 13's | tests | msgfmt, the oracle of atomos-gettext (decision 0105) |
+| `libglib2.0-bin` | Debian 13's | tests | glib-compile-schemas, the oracle of a compiled schema fixture (decision 0104) |
+| `libxml2-utils` | Debian 13's | tests | xmllint, libxml2's reader: the oracle of the JUnit report atomos test writes, and what strips the Clocks' icons in their oracle (decision 0156) |
+| `linux-libc-dev` | Debian 13's | tests | the kernel's UAPI headers, which atomos-syscall's DRM layout tests hold its declarations to (decision 0157) |
+| `gnome-calculator` | Debian 13's | tests | GNOME Calculator, the Calculator's oracle and the measure its start-up is compared with (decision 0106) |
+| `gstreamer1.0-plugins-base` | Debian 13's | tests | Vorbis, Opus, encodebin and playbin3, which the Sound Recorder's tests record and play with (decision 0111) |
+| `gstreamer1.0-plugins-good` | Debian 13's | tests | FLAC, MP3 and level, which the Sound Recorder's tests record and measure with (decision 0111) |
+| `gstreamer1.0-pulseaudio` | Debian 13's | tests | the PulseAudio protocol's source, which records on the image as on the host (decision 0111) |
+| `gstreamer1.0-gtk4` | Debian 13's | tests | GTK's paintable sink, which every viewfinder of the Camera draws through (decision 0223) |
+| `gstreamer1.0-pipewire` | Debian 13's | tests | PipeWire's GStreamer elements, the device provider and the source the Camera reaches its cameras by (decision 0223) |
+| `pipewire` | Debian 13's | tests | PipeWire's daemon and pw-link, which the Camera's window test of the PipeWire path starts on a runtime directory of its own; where the setup brings it, its user units are masked (decision 0223) |
+| `dosfstools` | Debian 13's | tests | mkfs.fat and fsck.fat, the oracles of atomos's own FAT32 (atomos-init) |
+| `fdisk` | Debian 13's | tests | sfdisk, the oracle of the partition tables atomos writes (atomos-image) |
+| `mtools` | Debian 13's | tests | mdir and mtype, which read back the ESP atomos writes (atomos-image) |
+| `efibootmgr` | Debian 13's | tests | efibootdump, which reads back the firmware's boot entry atomos writes beside another system (decision 0061) |
+| `iperf3` | Debian 13's | tests | the network's throughput, measured by the network oracles |
+| `netsniff-ng` | Debian 13's | tests | trafgen, the floods the firewall's oracles send |
+| `conntrack` | Debian 13's | tests | the kernel's connection tracker, read by the threat feeds' oracles (decision 0092) |
+| `tcpdump` | Debian 13's | tests | the packets the network oracles capture |
+| `tshark` | Debian 13's | tests | the packets the network oracles dissect |
+| `nghttp2-client` | Debian 13's | tests | nghttp, the HTTP/2 client of the ingress oracles |
+| `hyperfine` | Debian 13's | tests | the start-up times the desktop's measurements compare |
+| `linux-perf` | Debian 13's | tests | perf, which the measurements profile with |
+| `ssh-audit` | Debian 13's | tests | the SSH server's algorithms, held to the policy by an oracle |
+| `bind9-utils` | Debian 13's | tests | dig and delv, the resolver's oracles |
+| `wireguard-tools` | Debian 13's | tests | wg, the WireGuard oracles' peer |
+| `python3-virt-firmware` | Debian 13's | tests | the reader of OVMF's variable stores atomos's writer is held to (roadmap M0.47) |
+| `protobuf-compiler` | Debian 13's | tests | protoc, the oracle of the OpenTelemetry requests atomos-node writes (decision 0122) |
+| `ovmf` | Debian 13's | tests, effect, readme | the firmware built for Secure Boot every machine a test starts boots on (decision 0063) |
+| `chromium` | Debian 13's | tests, docbuild | the kiosk's browser, the kiosk module's oracle (Q-109), and the browser the manual's width, colours and diagrams are checked in (Q-503) |
+| `swtpm` | Debian 13's | tests, effect, readme | the TPM of every machine a test starts, which atomos-testkit's unit tests start too (decision 0063) |
+| `swtpm-tools` | Debian 13's | tests, effect, readme | swtpm_setup, which manufactures a machine's TPM as a PC's (decision 0063, Q-343) |
+| `tpm2-tools` | Debian 13's | tests | the TPM's oracle for the signed PCR policy of an image (decision 0065) |
+| `systemd-boot-efi` | Debian 13's | tests | Debian's stub, which the signed PCR policy is held to (decision 0065) |
+| `socat` | Debian 13's | tests, effect | the dyndns oracle's TLS client, and the relay of a machine's connection to the test's update server (decision 0067) |
+| `busybox-static` | Debian 13's | tests | the root the build sandbox's tests and the policy's run in (atomos-engine's tests/sandbox.rs, atomos-modules' tests/policy.rs), which holds no library: this package's /usr/bin/busybox is linked statically, as the preflight checks; Debian's busybox, linked dynamically, would replace it |
+| `publicsuffix` | Debian 13's | tests | the Public Suffix List, whose suffixes atomos-dhcp refuses as search domains, read by its tests as an image reads it (decision 0137) |
+| `mandoc` | Debian 13's | tests | reads the manual pages atomos writes (decision 0071) |
+| `groff` | Debian 13's | tests | reads the manual pages atomos writes (decision 0071) |
+| `acl` | Debian 13's | effect | setfacl, which gives the person vhost-net in ci/host-setup.sh |
+| `qemu-system-x86` | Debian 13's | effect, readme | the hypervisor every acceptance test starts its machines on (section 15.9) |
+| `graphviz` | Debian 13's | docbuild, package | dot, which draws the manual's diagrams, in docbuild and in the manual the package carries (decision 0087) |
+| `dpkg-dev` | Debian 13's | package | dpkg-shlibdeps, which reads the release package's dependencies from the command line's ELF (decision 0069) |
+| `mmdebstrap` | Debian 13's | package | the new Debian 13 the release package is installed on and lintian runs in (decision 0069) |
+| `xz-utils` | Debian 13's | package | xz, which ci/package-check.sh reads the package's members with (decision 0069) |
+
+## Programs cargo installs
+
+| Name | Version | Stages | Why |
+| --- | --- | --- | --- |
+| `cargo-deny` | 0.20.2 | deps | licences, bans, duplicates and advisories (CONTRIBUTING section 4) |
+| `cargo-audit` | 0.22.2 | deps | known vulnerabilities (CONTRIBUTING section 4) |
+| `cargo-machete` | 0.9.2 | deps | unused dependencies (CONTRIBUTING section 4) |
+| `cargo-llvm-cov` | 0.9.1 | coverage | every line's coverage (CONTRIBUTING section 7) |
+| `cargo-afl` | 0.18.2 | fuzz | the fuzz targets, built with AFL's instrumentation (decision 0059) |
+| `cargo-mutants` | 27.1.0 | mutation | the mutants of the code, the router VM's, installed as the person there, who has no root (decision 0059) |
+| `cargo-deb` | 3.8.0 | package | the release's Debian package (decision 0069) |
+
+## Programs a script installs
+
+| Name | Version | Stages | Why |
+| --- | --- | --- | --- |
+| `vale` | 3.31.0 | docs, docbuild | the manual's style (decision 0073), installed by ci/install-vale.sh, which Debian does not package |
+
+## Devices
+
+| Name | Version | Stages | Why |
+| --- | --- | --- | --- |
+| `/dev/kvm` | -- | effect, readme | every acceptance test's machines run under KVM (section 15.9) |
+| `/dev/vhost-net` | -- | effect | the virtual 10 GbE links between test machines are fast only with vhost-net |
+
+## Settings
+
+| Name | Version | Stages | Why |
+| --- | --- | --- | --- |
+| `subordinate-ids` | -- | tests, effect | a range of 65536 subordinate IDs the build sandbox maps (decision 0055) |
+| `perf-events` | -- | tests | perf may profile the person's own processes, the kernel's own default; Debian's 3 forbids it |

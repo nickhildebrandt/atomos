@@ -76,15 +76,15 @@ impl Daemon {
         // daemon binds its socket by its path, which deep in a checkout's
         // build directory is longer than a socket's address holds.
         let directory = atomos_testkit::shallow::directory("camera-pipewire")
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let configuration = directory.path().join("pipewire.conf");
         std::fs::write(&configuration, CONFIGURATION)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let log = std::fs::File::create(directory.path().join("daemon.log"))
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let errors = log
             .try_clone()
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let child = Command::new("pipewire")
             .arg("-c")
             .arg(&configuration)
@@ -98,7 +98,7 @@ impl Daemon {
             .unwrap_or_else(|error| {
                 panic!(
                     "pipewire, which ci/host-setup.sh installs: {}",
-                    atomos_journal::said(&error)
+                    atomos_error::said(&error)
                 )
             });
         let daemon = Self {
@@ -123,13 +123,13 @@ impl Daemon {
     pub(crate) fn with_camera(mut self) -> Self {
         super::provider::registered();
         let connection = UnixStream::connect(self.socket())
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let pipeline = gstreamer::Pipeline::with_name("camera-node");
         let pattern = gstreamer::ElementFactory::make("videotestsrc")
             .property("is-live", true)
             .property_from_str("pattern", "colors")
             .build()
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let caps = gstreamer::Caps::builder("video/x-raw")
             .field("format", "I420")
             .field("width", 640)
@@ -139,7 +139,7 @@ impl Daemon {
         let filter = gstreamer::ElementFactory::make("capsfilter")
             .property("caps", &caps)
             .build()
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let properties = gstreamer::Structure::builder("props")
             .field("media.class", "Video/Source")
             .field("media.role", "Camera")
@@ -155,17 +155,17 @@ impl Daemon {
             .unwrap_or_else(|error| {
                 panic!(
                     "pipewiresink, of gstreamer1.0-pipewire, which ci/host-setup.sh installs: {}",
-                    atomos_journal::said(&error)
+                    atomos_error::said(&error)
                 )
             });
         pipeline
             .add_many([&pattern, &filter, &sink])
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         gstreamer::Element::link_many([&pattern, &filter, &sink])
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         pipeline
             .set_state(gstreamer::State::Playing)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         self.camera = Some((pipeline, connection));
         let port = format!("{CAMERA}:");
         self.until("the camera's port is listed", || {
@@ -202,7 +202,7 @@ impl Daemon {
             let linked = linker(&directory)
                 .args([output.as_str(), input.as_str()])
                 .output()
-                .map_err(|error| atomos_journal::said(&error))?;
+                .map_err(|error| atomos_error::said(&error))?;
             if linked.status.success() {
                 Ok(())
             } else {
@@ -256,7 +256,7 @@ fn ports(directory: &Path, which: &str) -> Vec<String> {
     let listed = linker(directory)
         .args([which])
         .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     String::from_utf8_lossy(&listed.stdout)
         .lines()
         .map(str::trim)

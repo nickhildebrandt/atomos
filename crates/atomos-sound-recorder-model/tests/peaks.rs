@@ -15,7 +15,7 @@ fn three() -> Cache {
         modified: -5,
     };
     Cache::new(origin, &[0.0, 0.5, 1.0])
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 #[test]
@@ -39,7 +39,7 @@ fn a_cache_is_written_and_read_back() {
     assert_eq!(bytes.len(), 16 + 1 + 8 + 8 + 4 + 3);
     assert_eq!(&bytes[37..], &[0, 128, 255]);
     let again =
-        peaks::read(&bytes).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        peaks::read(&bytes).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(again, cache);
     assert_eq!(
         again.origin(),
@@ -56,7 +56,7 @@ fn a_cache_is_written_and_read_back() {
 #[test]
 fn a_peak_out_of_range_is_clamped() {
     let cache = Cache::new(Origin::default(), &[-1.0, 2.0, f32::NAN])
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(&cache.bytes()[37..], &[0, 255, 0]);
 }
 
@@ -107,7 +107,7 @@ fn every_malformed_file_is_refused_with_its_reason() {
 fn a_cache_holds_at_most_its_longest() {
     let longest = vec![0.25; LONGEST];
     let cache = Cache::new(Origin::default(), &longest)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         peaks::read(&cache.bytes()).map(|read| read.peaks().len()),
         Ok(LONGEST)
@@ -126,7 +126,7 @@ proptest! {
         peaks in proptest::collection::vec(0.0_f32..=1.0, 0..200),
     ) {
         let cache = Cache::new(Origin { size, modified }, &peaks)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let read = peaks::read(&cache.bytes());
         prop_assert_eq!(read.as_ref(), Ok(&cache));
         for (written, back) in peaks.iter().zip(cache.peaks()) {

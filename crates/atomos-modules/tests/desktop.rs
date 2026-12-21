@@ -354,7 +354,7 @@ fn a_session_whose_start_cannot_be_linked_is_refused_saying_so() {
             },
         )
         .expect_err("the link's place is taken");
-    let said = atomos_journal::said(&error);
+    let said = atomos_error::said(&error);
     assert!(
         said.contains("starting atomos-desktop.path with default.target"),
         "{said}"

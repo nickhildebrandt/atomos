@@ -68,7 +68,7 @@ struct Outcome {
 fn unread_table(error: &atomos_mounts::Error) -> String {
     format!(
         "the kernel's table of mounts could not be read: {}",
-        atomos_journal::said(error)
+        atomos_error::said(error)
     )
 }
 
@@ -96,7 +96,7 @@ fn asked(run: &Path, mounting: Mounting<'_>, table: Table<'_>) -> Answer {
             format!(
                 "{} could not be written: {}",
                 disc.display(),
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             )
         })
         .map_or_else(Answer::Failed, |()| mounted(&disc, &at, mounting, table));
@@ -112,7 +112,7 @@ fn asked(run: &Path, mounting: Mounting<'_>, table: Table<'_>) -> Answer {
         Err(error) if error.kind() != std::io::ErrorKind::NotFound => Some(format!(
             "{} could not be taken away: {}",
             path.display(),
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         )),
         _ => None,
     })
@@ -277,7 +277,7 @@ fn unread(path: &Path, error: &std::io::Error) -> String {
     format!(
         "{} could not be read: {}",
         path.display(),
-        atomos_journal::said(error)
+        atomos_error::said(error)
     )
 }
 

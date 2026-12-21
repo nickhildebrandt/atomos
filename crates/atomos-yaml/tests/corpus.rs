@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use atomos_journal::said;
+use atomos_error::said;
 use serde::Deserialize;
 use serde_json::Value;
 

@@ -28,10 +28,10 @@ fn every_row_is_labelled_as_upstream_labels_it() {
             row[1].split(',').map(|day| number(line, day)).collect()
         };
         let days = Weekdays::from_iso_numbers(&numbers)
-            .unwrap_or_else(|error| panic!("line {line}: {}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("line {line}: {}", atomos_error::said(&error)));
         let mut words = Words::english();
         words.first_weekday = Weekday::from_monday_one_offset(number(line, row[2]))
-            .unwrap_or_else(|error| panic!("line {line}: {}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("line {line}: {}", atomos_error::said(&error)));
         let expected = (row[3] != "-").then_some(row[3]);
         assert_eq!(
             days.label(&words).map(|text| text.to_string()).as_deref(),

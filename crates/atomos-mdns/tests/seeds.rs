@@ -12,7 +12,7 @@ mod common;
 use std::net::{Ipv4Addr, Ipv6Addr};
 use std::path::Path;
 
-use atomos_journal::said;
+use atomos_error::said;
 use atomos_mdns::browse::{instances, missing};
 use atomos_mdns::message::{self, Data, Message, TYPE_PTR};
 

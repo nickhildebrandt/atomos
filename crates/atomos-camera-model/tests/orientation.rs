@@ -26,7 +26,7 @@ fn a_rotation_is_read_as_libcamera_writes_it() {
     }
     let error = "45".parse::<Rotation>().expect_err("45 is no rotation");
     assert_eq!(
-        atomos_journal::said(&error),
+        atomos_error::said(&error),
         "45 is no rotation of a camera: libcamera writes 0, 90, 180 or 270"
     );
 }

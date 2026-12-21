@@ -30,7 +30,7 @@ fn said(run: Run, program: &str, arguments: &[&str]) -> String {
         .env("LC_ALL", "C")
         .args(arguments)
         .output()
-        .unwrap_or_else(|error| panic!("{program}: {}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{program}: {}", atomos_error::said(&error)));
     let said = String::from_utf8(stdout).expect("UTF-8");
     assert!(
         status.success(),

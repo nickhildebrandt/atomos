@@ -25,6 +25,9 @@ harness = false
 # epoll(7), signalfd(2) and the thread's signal mask, safe to call
 # (decision 0125): the crate itself says no `unsafe`.
 atomos-syscall = { workspace = true }
+# The error number a call fails with, and a process's ID and signals
+# (decision 0200).
+atomos-syscall-process = { workspace = true }
 # Its error type (CONTRIBUTING.md 5d, rule 22).
 thiserror = { workspace = true }
 

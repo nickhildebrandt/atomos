@@ -31,7 +31,11 @@ fn exercise(data: &[u8]) {
     let precision = u32::from(*precision) + 1;
     if let Ok(integer) = Integer::read(text, radix) {
         let written = integer.to_string_radix(radix);
-        assert_eq!(Integer::read(&written, radix).ok(), Some(integer), "{written}");
+        assert_eq!(
+            Integer::read(&written, radix).ok(),
+            Some(integer),
+            "{written}"
+        );
     }
     if let Ok(fraction) = Rational::read(text) {
         assert!(!fraction.denominator().is_negative() && !fraction.denominator().is_zero());

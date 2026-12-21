@@ -1,7 +1,7 @@
 # Each file measured short of 100 % line coverage, and the uncovered
 # lines it may keep -- only ever fewer (CONTRIBUTING.md 7, M0.8). A third
 # column, `varies: <why>`, for a file a test reaches by its timing.
-# Written by ATOMOS_COVERAGE_GAPS=write ci/run-all.sh coverage.
+# Written by ATOMOS_COVERAGE_GAPS=write cargo xtask ci coverage.
 crates/atomos-cli/src/build.rs	112
 crates/atomos-cli/src/device.rs	80
 crates/atomos-cli/src/init.rs	3
@@ -90,7 +90,7 @@ crates/atomos-modules/src/storage.rs	5
 crates/atomos-modules/src/trust.rs	1
 crates/atomos-output/src/board.rs	7
 crates/atomos-output/src/lib.rs	10
-crates/atomos-output/src/route.rs	12
+crates/atomos-output/src/route.rs	11
 crates/atomos-output/src/summary.rs	2
 crates/atomos-provider-simulator/src/lib.rs	3
 crates/atomos-qemu/src/monitor.rs	5

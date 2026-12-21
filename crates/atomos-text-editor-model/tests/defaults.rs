@@ -25,11 +25,11 @@ fn initialiser(text: &str) -> Defaults {
     let number = |field: &str| -> i64 {
         field
             .parse()
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     };
     let unsigned = |field: &str| -> u32 {
         u32::try_from(number(field))
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     };
     let language = DEFAULTS
         .iter()
@@ -41,7 +41,7 @@ fn initialiser(text: &str) -> Defaults {
         right_margin_position: unsigned(fields[1]),
         tab_width: unsigned(fields[2]),
         indent_width: i32::try_from(number(fields[3]))
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error))),
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
         insert_spaces_instead_of_tabs: fields[4] == "TRUE",
     }
 }

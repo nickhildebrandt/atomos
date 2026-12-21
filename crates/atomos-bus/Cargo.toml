@@ -13,10 +13,13 @@ description = "atomos's own D-Bus broker, its core: one bus's connections, names
 # names, match rules and SASL's server side (decision 0150).
 atomos-dbus = { workspace = true }
 # A refusal's text, said with every cause under it.
-atomos-journal = { workspace = true }
+atomos-error = { workspace = true }
 # The sockets, their peers' credentials and the wait on them (decision
 # 0125).
 atomos-syscall = { workspace = true }
+# The error number a call fails with, and a process's id and signals
+# (decision 0200).
+atomos-syscall-process = { workspace = true }
 # A request's flags, as atomos-dbus's messages take theirs.
 bitflags = { workspace = true }
 thiserror = { workspace = true }

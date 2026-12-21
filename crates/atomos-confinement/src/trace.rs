@@ -42,12 +42,12 @@ use std::sync::{Arc, OnceLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use atomos_syscall::Errno;
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::seccomp::{
     self, Action, Instruction, SystemCall, seccomp_notify_continue, seccomp_notify_receive,
 };
 use atomos_syscall::time::Timespec;
+use atomos_syscall_process::Errno;
 
 use crate::launch::{self, Helper, Owned, Program};
 
@@ -385,8 +385,8 @@ impl Trace {
 
 #[cfg(test)]
 mod tests {
-    use atomos_syscall::Errno;
     use atomos_syscall::seccomp::SystemCall;
+    use atomos_syscall_process::Errno;
 
     use super::{Error, Trace, kept, panicked, unless};
 

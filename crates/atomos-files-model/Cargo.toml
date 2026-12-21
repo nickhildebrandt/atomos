@@ -21,6 +21,9 @@ atomos-mounts = { workspace = true }
 # A name given without replacing what is there (renameat2(2)'s
 # RENAME_NOREPLACE), and the descriptors the thumbnailer is handed.
 atomos-syscall = { workspace = true }
+# The error number a call fails with, and a process's ID and signals
+# (decision 0200).
+atomos-syscall-process = { workspace = true }
 # The local time a file was put in the trash, as the trash specification
 # writes it.
 jiff = { workspace = true }
@@ -34,8 +37,8 @@ thiserror = { workspace = true }
 unicode-normalization = { workspace = true }
 
 [dev-dependencies]
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-journal = { workspace = true }
+# An error said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
 # How long a test waits for a listing read on a thread of its own: the
 # categories every test of atomos waits by (§5d rule 35).
 atomos-testkit = { workspace = true }

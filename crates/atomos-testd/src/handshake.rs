@@ -534,7 +534,7 @@ mod tests {
         assert!(
             matches!(refused, super::Error::Unanswered { .. }),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
     }
 

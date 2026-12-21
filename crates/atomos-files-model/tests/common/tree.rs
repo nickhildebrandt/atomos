@@ -19,12 +19,12 @@ pub(crate) fn scratch() -> tempfile::TempDir {
     tempfile::Builder::new()
         .prefix("files-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// What a test's failure says of an error: all of it.
 pub(crate) fn said(error: &dyn std::error::Error) -> String {
-    atomos_journal::said(error)
+    atomos_error::said(error)
 }
 
 /// What `result` holds, or the test fails saying why, all of it.

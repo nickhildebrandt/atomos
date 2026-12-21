@@ -24,7 +24,8 @@ use atomos_files_model::thumbnail::{
     self, Answer, Error, MAXIMUM_IMAGE_BYTES, Malformed, Refusal, Request, Thumbnail, make,
 };
 use atomos_files_thumbnailer::{SYSTEM_CALLS, decode, fitted, orientation, serve, system_calls};
-use atomos_syscall::process::{ChildStatus, Signal};
+use atomos_syscall::process::ChildStatus;
+use atomos_syscall_process::process::Signal;
 use atomos_testkit::timeout::Timeout;
 use tempfile::TempDir;
 
@@ -84,7 +85,7 @@ fn summary(made: &Result<Thumbnail, Error>) -> String {
             thumbnail.stride,
             thumbnail.pixels.len()
         ),
-        Err(error) => atomos_journal::said(error),
+        Err(error) => atomos_error::said(error),
     }
 }
 
@@ -405,7 +406,7 @@ fn a_helper_whose_parent_closes_its_channel_without_ending_it_ends() {
         descriptors: &[(image.as_fd(), 0), (theirs.as_fd(), 1)],
         environment: &environment,
     })
-    .unwrap_or_else(|error| panic!("the thumbnailer: {}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("the thumbnailer: {}", atomos_error::said(&error)));
     drop(theirs);
     channel
         .write_all(&Request::new(32).expect("a size").bytes())

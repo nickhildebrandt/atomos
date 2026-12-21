@@ -233,7 +233,7 @@ mod tests {
             Lock::taken(&path)
                 .map(|_| ())
                 .map_err(|error| error.raw_os_error()),
-            Err(Some(atomos_syscall::Errno::LOOP.raw_os_error())),
+            Err(Some(atomos_syscall_process::Errno::LOOP.raw_os_error())),
             "refused as a link (ELOOP)"
         );
         assert!(!elsewhere.exists(), "nothing made through the link");

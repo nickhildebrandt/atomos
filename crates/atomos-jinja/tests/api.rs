@@ -23,7 +23,7 @@ fn render_with(
     let template = environment.template_from_named_str("api", template)?;
     let mut out = Vec::new();
     template.render_to_write(context, &mut out)?;
-    Ok(String::from_utf8(out).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error))))
+    Ok(String::from_utf8(out).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))))
 }
 
 fn render(template: &str, context: Value) -> Result<String, Error> {
@@ -32,7 +32,7 @@ fn render(template: &str, context: Value) -> Result<String, Error> {
 
 fn rendered(template: &str, context: Value) -> String {
     render(template, context)
-        .unwrap_or_else(|error| panic!("{template}: {}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{template}: {}", atomos_error::said(&error)))
 }
 
 fn refused(template: &str, context: Value) -> Error {
@@ -172,7 +172,7 @@ fn runs_out(rows: &[(&str, String)]) {
             error.kind(),
             ErrorKind::OutOfFuel,
             "{what}: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }
@@ -327,7 +327,7 @@ fn a_render_that_runs_out_inside_a_value_says_so_and_nothing_else() {
                     error.kind(),
                     ErrorKind::OutOfFuel,
                     "{template} at {fuel} fuel: {}",
-                    atomos_journal::said(&error)
+                    atomos_error::said(&error)
                 ),
             }
             fuel += 1;
@@ -377,7 +377,7 @@ fn a_source_past_sixteen_mebibytes_is_refused() {
     assert!(
         error.to_string().contains("16 MiB"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     let fits = "x".repeat(16 << 20);
     assert!(environment.template_from_named_str("fits", &fits).is_ok());
@@ -400,7 +400,7 @@ fn a_power_past_what_an_integer_holds_is_refused() {
     assert!(
         error.to_string().contains("**"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -421,7 +421,7 @@ fn text_a_filter_makes_past_sixteen_mebibytes_is_refused() {
         assert!(
             error.to_string().contains("16 MiB"),
             "{template}: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }
@@ -431,7 +431,7 @@ fn a_template_shows_its_name() {
     let environment = Environment::new();
     let template = environment
         .template_from_named_str("shown.j2", "x")
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(format!("{template:?}").contains("shown.j2"));
 }
 
@@ -508,7 +508,7 @@ fn a_formatter_writing_past_sixteen_mebibytes_is_told_why() {
     assert!(
         error.to_string().contains("16 MiB"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -553,7 +553,7 @@ fn a_writer_that_fails_is_a_write_failure_with_its_cause() {
     let environment = Environment::new();
     let template = environment
         .template_from_named_str("w", "text{{ 1 }}")
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let error = template
         .render_to_write(Value::from(()), Refusing)
         .expect_err("refused");
@@ -619,7 +619,7 @@ fn a_syntax_error_says_where() {
     assert!(
         error.to_string().ends_with("(in place.j2:2)"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     let shown = format!("{error:?}");
     assert!(
@@ -778,7 +778,7 @@ fn values_are_asked_as_a_template_asks_them() {
     assert_eq!(Value::from(5).as_str(), None);
     let iter = Value::from("ab")
         .try_iter()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(format!("{iter:?}").contains("ValueIter"));
 }
 
@@ -1109,7 +1109,7 @@ fn a_loop_nested_past_five_hundred_is_refused() {
     assert!(
         error.to_string().contains("recursion limit"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -1207,13 +1207,13 @@ fn printing_a_value_writes_it_as_it_streams() {
     assert!(
         error.to_string().contains("16 MiB"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     let error = refused("{{ v|string }}", context(&[("v", outer)]));
     assert!(
         error.to_string().contains("16 MiB"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -1230,7 +1230,7 @@ impl fmt::Write for Counting {
 fn a_value_displays_without_a_render() {
     let mut counted = Counting(0);
     fmt::write(&mut counted, format_args!("{}", Value::from(vec![1, 2, 3])))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(counted.0, "[1, 2, 3]".len());
 }
 
@@ -1381,7 +1381,7 @@ fn a_namespace_cannot_hold_itself() {
         assert!(
             error.to_string().contains("cannot hold itself"),
             "{template}: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
     // One namespace inside another prints, both of them.
@@ -1445,7 +1445,7 @@ fn batches_and_slices_make_no_list_past_the_bound() {
         assert!(
             error.to_string().contains("more than 100000 items"),
             "{template}: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }
@@ -1466,7 +1466,7 @@ fn what_going_through_an_object_makes_is_never_taken_for_what_was_walked() {
     assert!(
         error.to_string().contains("nested more than 100 deep"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert_eq!(rendered("{{ [shallow, middling]|length }}", vars), "2");
 }
@@ -1490,7 +1490,7 @@ fn a_value_nested_past_a_hundred_is_refused() {
         assert!(
             error.to_string().contains("nested more than 100 deep"),
             "{template}: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
     // An empty list wrapped ninety-nine times is a hundred deep, allowed;
@@ -1529,7 +1529,7 @@ fn a_target_in_brackets_past_the_parser_s_bound_is_a_syntax_error() {
                 error.kind(),
                 ErrorKind::SyntaxError,
                 "{depth}: {}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
         }
     }
@@ -1564,12 +1564,12 @@ fn a_chain_past_a_thousand_links_is_a_syntax_error() {
             error.kind(),
             ErrorKind::SyntaxError,
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert!(
             error.to_string().contains("recursion limits"),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }
@@ -1605,7 +1605,7 @@ fn what_is_reversed_is_gathered_within_the_bound_on_a_list() {
         assert!(
             error.to_string().contains("100000 items"),
             "{template}: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }

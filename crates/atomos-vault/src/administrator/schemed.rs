@@ -145,7 +145,7 @@ mod tests {
         let text = signed("one").replace("signature ed25519", "signature rsa");
         match Schemed::read(&text, 4) {
             Err(error @ Malformed::Scheme { line: 4 }) => {
-                let said = atomos_journal::said(&error);
+                let said = atomos_error::said(&error);
                 assert!(said.contains("line 4"), "{said}");
             }
             other => panic!("read as {other:?}"),
@@ -160,12 +160,12 @@ mod tests {
         assert!(
             matches!(error, Malformed::Signature(_)),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert!(
-            atomos_journal::said(&error).contains("base64"),
+            atomos_error::said(&error).contains("base64"),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }

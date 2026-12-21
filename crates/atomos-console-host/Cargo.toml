@@ -16,11 +16,16 @@ atomos-console-model = { workspace = true }
 # manager on it (decision 0150: atomos-dbus in every atomos process that
 # links no GLib).
 atomos-dbus = { workspace = true }
+# An error said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
 # A failure said whole, with every cause under it (§5d rule 39).
 atomos-journal = { workspace = true }
 # The pseudo-terminal's multiplexer, its unlocking and its number, and the
 # caller's process by descriptor (decision 0125).
 atomos-syscall = { workspace = true }
+# The error number a call fails with, and a process's ID and signals
+# (decision 0200).
+atomos-syscall-process = { workspace = true }
 # A shell's unit named by random bytes written as hexadecimal (decision
 # 0053).
 hex = { workspace = true }

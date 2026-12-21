@@ -340,7 +340,7 @@ mod tests {
                 .to_string()
                 .contains("and a socket's address holds 107"),
             "{}",
-            atomos_journal::said(&unaddressed)
+            atomos_error::said(&unaddressed)
         );
     }
 }

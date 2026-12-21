@@ -22,6 +22,7 @@ atomos-calculator-model = { workspace = true }
 # The application's skeleton, translations, settings, about and shortcuts
 # dialogs every app of the atomos Desktop is built on.
 atomos-desktop-kit = { workspace = true }
+atomos-error = { workspace = true }
 # The desktop's one way of filling a translated message's placeholders,
 # upstream's printf style (`%s`, `%d`, `%N$s`), so that every translation
 # taken over from GNOME Calculator fills as it was written.

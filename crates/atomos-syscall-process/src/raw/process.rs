@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// The calls follow rustix 1.1.6's libc backend (`backend/libc/process`) by
+// Dan Gohman and the rustix contributors, under the Apache License 2.0
+// (ATTRIBUTION.md).
+
+//! A process's own calls: the signals it sends and notes, the children it
+//! waits for, the parent whose end it hears, and its mask of permissions.
+
+use std::sync::atomic::{AtomicI32, AtomicU64, Ordering};
+
+use super::{checked, zeroed};
+use crate::Errno;
+
+/// `kill(2)`: a process by its ID, or a group by the negated ID.
+pub(crate) fn kill(target: i32, signal: i32) -> Result<(), Errno> {
+    // SAFETY: integers only; the signal goes to another process, or to
+    // this one, whose handlers the standard library and the caller own.
+    checked(unsafe { libc::kill(target, signal) }).map(drop)
+}
+
+/// `sigemptyset(3)`: a set of signals with none in it. atomos's own, as
+/// the handler after it is: rustix makes signals' calls only under its
+/// unstable `runtime` feature.
+pub(crate) fn sigemptyset() -> libc::sigset_t {
+    let mut set = zeroed::<libc::sigset_t>();
+    // SAFETY: SC-4, a `sigset_t` of our own, borrowed for the call, which
+    // cannot fail on a valid pointer.
+    unsafe { libc::sigemptyset(&raw mut set) };
+    set
+}
+
+/// The number of the signal [`noted`] last took; nought before any.
+pub(crate) static NOTED: AtomicI32 = AtomicI32::new(0);
+
+/// How many signals [`noted`] has taken.
+pub(crate) static TIMES_NOTED: AtomicU64 = AtomicU64::new(0);
+
+/// The handler of [`note_signal`]: the signal's number stored and counted,
+/// which is all it does -- atomic operations, which a handler may make.
+extern "C" fn noted(signal: libc::c_int) {
+    NOTED.store(signal, Ordering::SeqCst);
+    TIMES_NOTED.fetch_add(1, Ordering::SeqCst);
+}
+
+/// `sigaction(2)`: `signal` caught by [`noted`], the calls it interrupts
+/// restarted (`SA_RESTART`), no other signal blocked while it runs.
+pub(crate) fn note_signal(signal: i32) -> Result<(), Errno> {
+    let mut action = zeroed::<libc::sigaction>();
+    action.sa_sigaction = noted as extern "C" fn(libc::c_int) as libc::sighandler_t;
+    action.sa_mask = sigemptyset();
+    action.sa_flags = libc::SA_RESTART;
+    // SAFETY: SC-4, the action ours and borrowed for the call, the old one
+    // not asked for, a null pointer the call takes; the handler is a plain
+    // `extern "C" fn` that only stores into and adds to atomics, which is
+    // async-signal-safe. A number that is no signal, or one that cannot be
+    // caught, fails with EINVAL and changes nothing.
+    checked(unsafe { libc::sigaction(signal, &raw const action, std::ptr::null_mut()) }).map(drop)
+}
+
+/// `waitid(2)`: the child of `kind` and `id` that ended, by its ID; `None`
+/// where `WNOHANG` found none yet.
+pub(crate) fn waitid(kind: libc::idtype_t, id: u32, options: i32) -> Result<Option<i32>, Errno> {
+    let mut information: libc::siginfo_t = zeroed();
+    // SAFETY: SC-4 -- a `siginfo_t` the call writes, read below only after
+    // it succeeded.
+    checked(unsafe { libc::waitid(kind, id, &raw mut information, options) })?;
+    // SAFETY: SC-4 -- the call succeeded, so it wrote the child's ID, or
+    // left the nought `WNOHANG` finds no child by, which the zeroed value
+    // holds.
+    let pid = unsafe { information.si_pid() };
+    Ok((pid != 0).then_some(pid))
+}
+
+/// `umask(2)`.
+pub(crate) fn umask(mask: u32) -> u32 {
+    // SAFETY: an integer; it cannot fail.
+    unsafe { libc::umask(mask) }
+}
+
+/// `prctl(PR_SET_CHILD_SUBREAPER)`: whether this process takes in the
+/// orphans among its descendants.
+pub(crate) fn set_child_subreaper(set: bool) -> Result<(), Errno> {
+    // SAFETY: integers only, the option's fixed argument and the three it
+    // ignores nought; it changes this process's attribute alone.
+    checked(unsafe {
+        libc::prctl(
+            libc::PR_SET_CHILD_SUBREAPER,
+            libc::c_ulong::from(set),
+            0_u64,
+            0_u64,
+            0_u64,
+        )
+    })
+    .map(drop)
+}
+
+/// `prctl(PR_SET_PDEATHSIG)`: the signal this process is sent when the
+/// thread that started it ends, nought for none.
+pub(crate) fn set_parent_death_signal(signal: i32) -> Result<(), Errno> {
+    let signal = libc::c_ulong::try_from(signal).map_err(|_| Errno::INVAL)?;
+    // SAFETY: integers only, the option's one argument and the three it
+    // ignores nought; it changes this process's attribute alone.
+    checked(unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, signal, 0_u64, 0_u64, 0_u64) }).map(drop)
+}
+
+/// `prctl(PR_GET_PDEATHSIG)`: the signal the end of the thread that
+/// started this process sends it, nought for none.
+pub(crate) fn parent_death_signal() -> Result<libc::c_int, Errno> {
+    let mut signal: libc::c_int = 0;
+    // SAFETY: SC-4 -- the kernel writes one `int` through the pointer, to a
+    // local that outlives the call.
+    checked(unsafe { libc::prctl(libc::PR_GET_PDEATHSIG, &raw mut signal, 0_u64, 0_u64, 0_u64) })?;
+    Ok(signal)
+}

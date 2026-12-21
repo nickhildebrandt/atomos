@@ -8,9 +8,10 @@
 
 use std::os::fd::{AsFd, OwnedFd};
 
+use atomos_syscall_process::Errno;
 use bitflags::bitflags;
 
-use crate::{Errno, raw};
+use crate::raw;
 
 /// A moment or a length of time, `struct timespec`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -173,8 +174,9 @@ pub fn timerfd_settime(
 mod tests {
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+    use atomos_syscall_process::Errno;
+
     use super::{ClockId, Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec};
-    use crate::Errno;
 
     #[test]
     fn the_wall_clock_is_the_standard_library_s_and_the_boot_clock_runs() {

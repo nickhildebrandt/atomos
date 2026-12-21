@@ -8,7 +8,7 @@
 
 use std::io;
 
-use atomos_syscall::Errno;
+use atomos_syscall_process::Errno;
 
 /// Why the event loop, or a source in it, failed.
 #[derive(Debug, thiserror::Error)]
@@ -57,7 +57,7 @@ impl Error {
 mod tests {
     use std::io;
 
-    use atomos_syscall::Errno;
+    use atomos_syscall_process::Errno;
 
     use super::Error;
 

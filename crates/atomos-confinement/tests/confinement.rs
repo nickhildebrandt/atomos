@@ -31,9 +31,10 @@ use atomos_confinement::layers::{
 };
 use atomos_confinement::system_calls::{AllowList, Entry, REFUSED};
 use atomos_confinement::trace;
-use atomos_syscall::process::{ChildStatus, Resource, Signal};
+use atomos_syscall::process::{ChildStatus, Resource};
 use atomos_syscall::seccomp::SystemCall;
 use atomos_syscall::time::{ClockId, clock_gettime};
+use atomos_syscall_process::process::Signal;
 use atomos_testkit::timeout::Timeout;
 use libtest_mimic::{Arguments, Failed, Trial};
 
@@ -192,7 +193,7 @@ fn probe(arguments: &[String]) -> ! {
     let took = started.elapsed();
     let said = match laid {
         Ok(()) => attack(&mut channel, &arguments[1..], took.as_nanos()),
-        Err(error) => format!("layer {}", atomos_journal::said(&error)),
+        Err(error) => format!("layer {}", atomos_error::said(&error)),
     };
     let _ = channel.write_all(format!("{said}\n").as_bytes());
     // A helper waits for its parent's end of it.
@@ -224,7 +225,7 @@ fn parent(layers: &[String]) -> ! {
         descriptors: &[(theirs.as_fd(), 0), (ours.as_fd(), 3)],
         environment: &environment,
     })
-    .unwrap_or_else(|error| panic!("the probe: {}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("the probe: {}", atomos_error::said(&error)));
     drop(theirs);
     // Its first word, read by a thread of its own and waited for within
     // the strictest timeout; nothing said is said as nothing.
@@ -359,10 +360,10 @@ fn attack(channel: &mut UnixStream, arguments: &[String], took: u128) -> String 
             )
         }
         "signal" => outcome(
-            atomos_syscall::process::Pid::from_child(parent())
+            atomos_syscall_process::process::Pid::from_child(parent())
                 .ok_or_else(|| std::io::Error::from_raw_os_error(3))
                 .and_then(|pid| {
-                    atomos_syscall::process::kill_process(pid, Signal::CONT)
+                    atomos_syscall_process::process::kill_process(pid, Signal::CONT)
                         .map_err(std::io::Error::from)
                 })
                 .map(|()| String::new()),
@@ -384,7 +385,7 @@ fn attack(channel: &mut UnixStream, arguments: &[String], took: u128) -> String 
                     Ok(used) if used.tv_sec >= seconds => break "ok".to_owned(),
                     Ok(_) => {}
                     Err(errno) => {
-                        break format!("the profiling clock: {}", atomos_journal::said(&errno));
+                        break format!("the profiling clock: {}", atomos_error::said(&errno));
                     }
                 }
             }
@@ -409,7 +410,7 @@ fn attack(channel: &mut UnixStream, arguments: &[String], took: u128) -> String 
                     Err(error) => break error,
                 }
                 if copies.len() > 64 {
-                    break atomos_syscall::Errno::INVAL;
+                    break atomos_syscall_process::Errno::INVAL;
                 }
             };
             format!("ok {} {}", copies.len(), refused.raw_os_error())
@@ -469,7 +470,7 @@ fn environment() -> Vec<OsString> {
 /// This binary, as the helper's program.
 fn this_binary() -> PathBuf {
     std::env::current_exe()
-        .unwrap_or_else(|error| panic!("this test's binary: {}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("this test's binary: {}", atomos_error::said(&error)))
 }
 
 /// A probe started with `layers` and `attack`, its channel the test's, and
@@ -496,7 +497,7 @@ impl Probe {
             descriptors: &given,
             environment: &environment,
         })
-        .unwrap_or_else(|error| panic!("the probe: {}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("the probe: {}", atomos_error::said(&error)));
         Self { helper, channel }
     }
 
@@ -531,7 +532,7 @@ impl Probe {
         match ended {
             Ok(Some(status)) => status,
             Ok(None) => self.helper.end().expect("ended"),
-            Err(error) => panic!("the probe: {}", atomos_journal::said(&error)),
+            Err(error) => panic!("the probe: {}", atomos_error::said(&error)),
         }
     }
 }
@@ -616,7 +617,7 @@ fn the_list_is_the_trace_of_the_work() -> Result<(), Failed> {
         descriptors: &[(theirs.as_fd(), 0)],
         environment: &environment,
     })
-    .map_err(|error| atomos_journal::said(&error))?;
+    .map_err(|error| atomos_error::said(&error))?;
     drop(theirs);
     let mut channel = channel;
     channel.write_all(&[7; REQUEST]).expect("the request");
@@ -628,10 +629,10 @@ fn the_list_is_the_trace_of_the_work() -> Result<(), Failed> {
     let _ = traced.helper().end();
     let trace = traced
         .finish(Timeout::Answer.duration())
-        .map_err(|error| atomos_journal::said(&error))?;
+        .map_err(|error| atomos_error::said(&error))?;
     let after = trace
         .after_confinement()
-        .map_err(|error| atomos_journal::said(&error))?;
+        .map_err(|error| atomos_error::said(&error))?;
     if after.is_empty() || trace.numbers().len() <= after.len() {
         return Err(format!("no confinement in the trace: {:?}", trace.numbers()).into());
     }
@@ -686,7 +687,7 @@ fn the_list_is_the_trace_of_the_work() -> Result<(), Failed> {
     if laid != order {
         return Err(format!("the layers not in their order: {names:?}").into());
     }
-    let list = AllowList::read(LIST).map_err(|error| atomos_journal::said(&error))?;
+    let list = AllowList::read(LIST).map_err(|error| atomos_error::said(&error))?;
     let comparison = list.compared(&after);
     if comparison.agrees() {
         return Ok(());
@@ -917,7 +918,7 @@ fn a_trace_a_process_outlives_its_helper_in_is_refused() -> Result<(), Failed> {
         descriptors: &[(theirs.as_fd(), 1)],
         environment: &[],
     })
-    .map_err(|error| atomos_journal::said(&error))?;
+    .map_err(|error| atomos_error::said(&error))?;
     drop(theirs);
     let mut said = String::new();
     channel.read_to_string(&mut said).expect("its word");
@@ -925,7 +926,7 @@ fn a_trace_a_process_outlives_its_helper_in_is_refused() -> Result<(), Failed> {
         .trim()
         .parse()
         .ok()
-        .and_then(atomos_syscall::process::Pid::from_raw)
+        .and_then(atomos_syscall_process::process::Pid::from_raw)
         .and_then(|pid| {
             atomos_syscall::process::pidfd_open(pid, atomos_syscall::process::PidfdFlags::empty())
                 .ok()
@@ -953,7 +954,7 @@ fn a_trace_a_process_outlives_its_helper_in_is_refused() -> Result<(), Failed> {
         descriptors: &[],
         environment: &[],
     })
-    .map_err(|error| atomos_journal::said(&error))?;
+    .map_err(|error| atomos_error::said(&error))?;
     let ended = traced.helper().wait_within(Timeout::Answer.duration());
     if !matches!(ended, Ok(Some(ChildStatus::Exited(0)))) {
         return Err(format!("the control's shell ended as {ended:?}").into());
@@ -1156,7 +1157,7 @@ fn a_helper_outlives_the_thread_that_asked_for_it_and_ends_with_its_parent_and_w
             return Err(format!("the probe under {layers} said {word}").into());
         }
         let raw: i32 = process.parse().expect("a process ID");
-        let pid = atomos_syscall::process::Pid::from_raw(raw).expect("a process ID");
+        let pid = atomos_syscall_process::process::Pid::from_raw(raw).expect("a process ID");
         // Gone, or a zombie its new parent has yet to wait for.
         let ended = || {
             std::fs::read_to_string(format!("/proc/{raw}/stat")).map_or(true, |stat| {
@@ -1170,7 +1171,7 @@ fn a_helper_outlives_the_thread_that_asked_for_it_and_ends_with_its_parent_and_w
         }
         let gone = ended();
         if !gone {
-            let _ = atomos_syscall::process::kill_process(pid, Signal::KILL);
+            let _ = atomos_syscall_process::process::kill_process(pid, Signal::KILL);
         }
         if gone != ends {
             return Err(format!("under {layers}, its parent gone, it ended: {gone}").into());
@@ -1240,7 +1241,7 @@ fn a_tracer_that_cannot_trace_says_why() -> Result<(), Failed> {
     .join()
     .expect("the thread ended");
     match refused {
-        Err(trace::Error::Filter(atomos_syscall::Errno::BUSY)) => Ok(()),
+        Err(trace::Error::Filter(atomos_syscall_process::Errno::BUSY)) => Ok(()),
         other => Err(format!("a tracer under another's listener: {other:?}").into()),
     }
 }

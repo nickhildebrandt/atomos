@@ -60,7 +60,7 @@ fn read(directory: &Path, variant: &atomos_testkit::variants::Variant) -> Result
             format!(
                 "{}: atomos validate did not run to its end: {}",
                 variant.name,
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             )
         })?;
     if validated.status.success() {

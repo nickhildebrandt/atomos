@@ -127,14 +127,14 @@ fn a_second_writer_is_refused_whether_or_not_the_first_came_from_the_cache() {
     assert!(
         matches!(cold, run::Error::Overwrites { .. }),
         "{}",
-        atomos_journal::said(&cold)
+        atomos_error::said(&cold)
     );
     // And it says where the configuration asked for the step it refused (§6).
     assert!(
         cold.to_string()
             .contains("/etc/one, declared as `second` at line 3, column 5, which first wrote"),
         "{}",
-        atomos_journal::said(&cold)
+        atomos_error::said(&cold)
     );
 
     // The first step kept, the second not: a warm build of the same plan.
@@ -163,7 +163,7 @@ fn a_second_writer_is_refused_whether_or_not_the_first_came_from_the_cache() {
     assert!(
         matches!(warm, run::Error::Overwrites { .. }),
         "{}",
-        atomos_journal::said(&warm)
+        atomos_error::said(&warm)
     );
 }
 
@@ -221,7 +221,7 @@ fn a_file_its_writer_says_may_be_replaced_is_written_over_without_a_refusal() {
     ])
     .expect("registers");
     run_on(&registry, &Cache::none())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }
 
 #[test]
@@ -292,7 +292,7 @@ fn a_step_whose_configuration_says_it_takes_a_file_over_may() {
     // -- a copy that says `replaces_atomos` -- carried as the step's own
     // declaration of the path.
     let report = run_on(&two_on_one_path(Touch::TakeOver), &Cache::none())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(report.ran.len(), 2, "{report:?}");
 }
 
@@ -300,7 +300,7 @@ fn a_step_whose_configuration_says_it_takes_a_file_over_may() {
 fn a_module_may_write_its_own_file_again() {
     let registry = Registry::new(vec![Box::new(Twice)]).expect("registers");
     run_on(&registry, &Cache::none())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }
 
 #[test]
@@ -355,8 +355,8 @@ fn two_modules_putting_things_into_one_directory_are_both_accepted() {
         )
         .expect("kept");
 
-    let ran = run_on(&registry, &cache)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let ran =
+        run_on(&registry, &cache).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(ran.reused, ["touch /etc/shared/two"], "{ran:?}");
 }
 
@@ -439,7 +439,7 @@ fn what_a_module_wrote_is_its_own_even_in_a_step_that_ran_the_sandbox() {
             }
         ),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 
     // What a package brought is nobody's to guard here.
@@ -447,7 +447,7 @@ fn what_a_module_wrote_is_its_own_even_in_a_step_that_ran_the_sandbox() {
         &after_the_installing_one("/etc/from-a-package"),
         &Cache::none(),
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }
 
 #[test]
@@ -491,7 +491,7 @@ fn and_a_step_from_the_cache_says_the_same() {
             }
         ),
         "{}",
-        atomos_journal::said(&warm)
+        atomos_error::said(&warm)
     );
 }
 
@@ -515,7 +515,7 @@ fn two_modules_making_one_directory_are_both_accepted() {
     ])
     .expect("registers");
     run_on(&registry, &Cache::none())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }
 
 /// A module that takes a file away and puts a directory in its place.
@@ -575,7 +575,7 @@ fn a_file_another_module_wrote_is_not_turned_into_a_directory_either() {
     assert!(
         matches!(error, run::Error::Overwrites { .. }),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 

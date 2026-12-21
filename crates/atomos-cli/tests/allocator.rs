@@ -14,7 +14,7 @@ fn the_program_allocates_through_debian_s_jemalloc() {
         .args(["--version"])
         .env("LD_DEBUG", "bindings")
         .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(out.status.success());
     let said = String::from_utf8_lossy(&out.stderr);
     for symbol in ["malloc", "free"] {

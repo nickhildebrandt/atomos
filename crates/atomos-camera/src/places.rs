@@ -164,7 +164,7 @@ mod tests {
     #[test]
     fn a_capture_s_directory_is_made_and_its_file_new() {
         let root =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let places = places(root.path());
         let path = places
             .reserved(
@@ -172,7 +172,7 @@ mod tests {
                 "Recording from {date}",
                 "2026-12-21 09-00-00.000001",
             )
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(
             path,
             root.path()
@@ -184,17 +184,17 @@ mod tests {
     #[test]
     fn a_taken_name_is_numbered_and_never_written_over() {
         let root =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let places = places(root.path());
         let stamp = "2026-12-21 09-00-00.000001";
         let first = places
             .reserved(Kind::Picture, "Photo from {date}", stamp)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         std::fs::write(&first, b"kept")
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let second = places
             .reserved(Kind::Picture, "Photo from {date}", stamp)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(
             second.file_name().and_then(|name| name.to_str()),
             Some("Photo from 2026-12-21 09-00-00.000001 (2).jpeg")
@@ -205,14 +205,14 @@ mod tests {
     #[test]
     fn every_name_taken_is_said() {
         let root =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let places = places(root.path());
         let stamp = "2026-12-21 09-00-00.000001";
         for attempt in 1..=ATTEMPTS {
             let name = naming::file_name(Kind::Picture, "Photo from {date}", stamp, attempt);
             std::fs::create_dir_all(root.path().join("Pictures"))
                 .and_then(|()| std::fs::write(root.path().join("Pictures").join(name), b""))
-                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         }
         let refused = places.reserved(Kind::Picture, "Photo from {date}", stamp);
         assert!(matches!(refused, Err(Error::Taken { .. })), "{refused:?}");
@@ -221,9 +221,9 @@ mod tests {
     #[test]
     fn a_directory_that_cannot_be_made_is_said() {
         let root =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         std::fs::write(root.path().join("Pictures"), b"a file")
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let refused = places(root.path()).reserved(Kind::Picture, "Photo from {date}", "stamp");
         assert!(
             matches!(refused, Err(Error::Directory { .. })),
@@ -234,7 +234,7 @@ mod tests {
     #[test]
     fn a_file_that_cannot_be_made_is_said() {
         let root =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let places = Places::new(root.path().join("Pictures"), root.path().join("Videos"));
         // A name longer than a file system takes is refused, not taken.
         let long = "x".repeat(300);
@@ -245,13 +245,13 @@ mod tests {
     #[test]
     fn a_released_file_is_removed_only_where_nothing_was_written() {
         let root =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let empty = root.path().join("empty.jpeg");
         let written = root.path().join("written.webm");
         std::fs::write(&empty, b"")
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         std::fs::write(&written, b"part")
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         released(&empty);
         released(&written);
         released(&root.path().join("gone.jpeg"));
@@ -267,16 +267,16 @@ mod tests {
     #[test]
     fn a_discarded_picture_is_removed_however_much_was_written() {
         let root =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let written = root.path().join("cut.jpeg");
         std::fs::write(&written, b"part of a picture")
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let kept = root.path().join("kept.jpeg");
         std::fs::write(&kept, b"a picture of the person's own")
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let link = root.path().join("link.jpeg");
         std::os::unix::fs::symlink(&kept, &link)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         discarded(&written);
         discarded(&link);
         discarded(&root.path().join("gone.jpeg"));

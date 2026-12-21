@@ -156,7 +156,7 @@ fn main() -> ExitCode {
     ];
     Harness::new(tests)
         .run()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 thread_local! {
@@ -169,11 +169,11 @@ thread_local! {
 /// The test app, registered after the fakes started: GTK looks for the
 /// session manager as the application starts up.
 fn test_app() -> adw::Application {
-    let _ = Services::get().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let _ = Services::get().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let application = APPLICATION.with(Clone::clone);
     application
         .register(gio::Cancellable::NONE)
-        .unwrap_or_else(|error| panic!("not registered: {}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("not registered: {}", atomos_error::said(&error)));
     application
 }
 
@@ -236,7 +236,7 @@ fn window_with(indicator: &Indicator, width: i32) -> adw::ApplicationWindow {
         .height_request(294)
         .content(&view)
         .build();
-    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     window
 }
 
@@ -260,7 +260,7 @@ fn sidebar_window(indicator: &Indicator, width: i32) -> adw::ApplicationWindow {
         .default_height(400)
         .content(&split)
         .build();
-    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     window
 }
 
@@ -376,8 +376,7 @@ fn writing_inhibition() -> Inhibition {
 }
 
 fn held_and_inhibited() {
-    let services =
-        Services::get().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let services = Services::get().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let operations = operations();
     services.forget();
     // Work under a second is held for, but never asks the session to wait.
@@ -431,8 +430,7 @@ fn held_and_inhibited() {
 }
 
 fn notified() {
-    let services =
-        Services::get().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let services = Services::get().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let operations = operations();
     services.forget();
     // One operation ended with no window: its title and result are told.
@@ -501,8 +499,7 @@ fn orphaned() {
     let weak = application.downgrade();
     drop(application);
     assert!(weak.upgrade().is_none(), "the application lives on");
-    let services =
-        Services::get().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let services = Services::get().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     services.forget();
     let operation = operations.start("Alone", Scope::Write);
     assert!(!operations.holds());
@@ -609,7 +606,7 @@ fn sidebar_indicator() {
         })
         .collect();
     awaited("four shown", || operations.model().n_items() == 4);
-    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let drawn: Vec<String> = all::<gtk::Label>(&indicator)
         .iter()
         .filter(|label| label.is_drawable())
@@ -629,7 +626,7 @@ fn sidebar_indicator() {
     assert_eq!(ellipsis, [gtk::AccessibleRole::Presentation]);
     started[3].finish();
     awaited("one left out", || operations.model().n_items() == 3);
-    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(
         !all::<gtk::Label>(&indicator)
             .iter()
@@ -684,7 +681,7 @@ fn row_cancelled() {
 fn outside() {
     let indicator = Indicator::default();
     let window = gtk::Window::builder().child(&indicator).build();
-    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(indicator.operations(), None);
     assert!(!indicator.is_visible());
     let button = all::<gtk::MenuButton>(&indicator)
@@ -700,9 +697,9 @@ fn german() {
         PROGRAM.domain,
         Path::new(env!("CARGO_TARGET_TMPDIR")),
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     translation::bind(PROGRAM.domain, german.path())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let operations = operations();
     let indicator = Indicator::new(Placement::Header);
     let window = window_with(&indicator, 600);
@@ -727,7 +724,7 @@ fn german() {
     // Bound back to where the image keeps it -- no catalogue there -- so
     // that the tests after this one read English.
     translation::bind(PROGRAM.domain, Path::new(program::LOCALE_DIRECTORY))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(read.0.as_deref(), Some("Aufgaben"));
     assert_eq!(read.1, "Abgebrochen");
     assert_eq!(cancel.as_deref(), Some("Abbrechen"));
@@ -773,10 +770,10 @@ fn late_application() {
 /// `widget` drawn as it is now, held to `golden(topic, picture)`.
 #[track_caller]
 fn drawn(widget: &impl IsA<gtk::Widget>, topic: &str, picture: &str) {
-    let drawn = picture::rendered(widget)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let drawn =
+        picture::rendered(widget).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     picture::compare(&drawn, &golden(topic, picture))
-        .unwrap_or_else(|error| panic!("{topic} {picture}: {}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{topic} {picture}: {}", atomos_error::said(&error)));
 }
 
 fn pictures() {
@@ -810,7 +807,7 @@ fn pictures() {
         &accessibility::tree(&popover),
         &golden("operations-header", "tree.txt"),
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(accessibility::unnamed(&popover), Vec::<String>::new());
     popover.popdown();
     narrow.destroy();
@@ -819,15 +816,15 @@ fn pictures() {
     drawn(&wide, "operations-sidebar", "window.png");
     let styles = adw::StyleManager::default();
     styles.set_color_scheme(adw::ColorScheme::ForceDark);
-    picture::presented(&wide).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    picture::presented(&wide).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     drawn(&wide, "operations-sidebar", "dark.png");
     styles.set_color_scheme(adw::ColorScheme::Default);
     let contrast = gio::Settings::new("org.gnome.desktop.a11y.interface");
     contrast
         .set_boolean("high-contrast", true)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     awaited("high contrast", || styles.is_high_contrast());
-    picture::presented(&wide).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    picture::presented(&wide).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     drawn(&wide, "operations-sidebar", "high-contrast.png");
     contrast.reset("high-contrast");
     awaited("normal contrast", || !styles.is_high_contrast());
@@ -889,7 +886,7 @@ type Told = std::rc::Rc<std::cell::RefCell<Vec<(String, String, f64, bool)>>>;
 /// `Update`.
 fn listening_dock() -> (gio::SignalSubscription, Told) {
     let address = gio::dbus_address_get_for_bus_sync(gio::BusType::Session, gio::Cancellable::NONE)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let connection = gio::DBusConnection::for_address_sync(
         &address,
         gio::DBusConnectionFlags::AUTHENTICATION_CLIENT
@@ -897,7 +894,7 @@ fn listening_dock() -> (gio::SignalSubscription, Told) {
         None,
         gio::Cancellable::NONE,
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let told: Told = Told::default();
     let held = told.clone();
     let subscription =
@@ -945,7 +942,7 @@ fn listening_dock() -> (gio::SignalSubscription, Told) {
             -1,
             gio::Cancellable::NONE,
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     (subscription, told)
 }
 
@@ -1140,8 +1137,7 @@ fn faded() {
 }
 
 fn kept_running() {
-    let services =
-        Services::get().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let services = Services::get().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     services.forget();
     let operations = operations();
     let window = window_with(&Indicator::default(), 600);
@@ -1396,9 +1392,9 @@ fn question_german() {
         PROGRAM.domain,
         Path::new(env!("CARGO_TARGET_TMPDIR")),
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     translation::bind(PROGRAM.domain, german.path())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let operations = operations();
     let window = window_with(&Indicator::default(), 600);
     let first = operations.start("Entpacken", Scope::Write);
@@ -1419,7 +1415,7 @@ fn question_german() {
     awaited("the window closed", || !window.is_visible());
     emptied(&operations);
     translation::bind(PROGRAM.domain, Path::new(program::LOCALE_DIRECTORY))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(several.0.0, "Aufgaben noch aktiv");
     assert_eq!(
         several.0.1,
@@ -1454,14 +1450,14 @@ fn question_drawn() {
         window.close();
         let asked = question(&operations);
         picture::presented(&window)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(layout::fits(&window, width, height), Vec::<String>::new());
         if width == 600 {
             accessibility::compare(
                 &accessibility::tree(&asked),
                 &golden("closing-question", "tree.txt"),
             )
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             assert_eq!(accessibility::unnamed(&asked), Vec::<String>::new());
         }
         drawn(&window, "closing-question", picture);

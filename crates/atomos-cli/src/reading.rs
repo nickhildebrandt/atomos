@@ -922,7 +922,7 @@ pub(crate) fn restoring(
                 "line {} of {} is no restore order: {}; `atomos restore` writes it",
                 index + 1,
                 file.display(),
-                atomos_journal::said(&unordered)
+                atomos_error::said(&unordered)
             )
         })?;
         let pool = order.pool().to_owned();
@@ -1358,7 +1358,7 @@ mod tests {
         let id = key.identity().expect("a write's name");
         journal_of(&key, (&directory, &id), ("name: other\n", "name: new\n"));
         let refused = hand_written(&project).expect_err("refused");
-        let said = atomos_journal::said(refused.as_ref());
+        let said = atomos_error::said(refused.as_ref());
         assert!(
             said.contains(&format!(".atomos-edit.{id}.journal records a write")),
             "{said}"
@@ -1493,7 +1493,7 @@ mod tests {
         std::fs::write(&single, "target: vm\n").expect("a configuration");
         let alone = places(Some(&image)).expect("an image alone");
         assert!(matches!(alone.as_slice(), [Place::File(file)] if *file == image));
-        let refused = places(Some(&single)).map_err(|error| atomos_journal::said(error.as_ref()));
+        let refused = places(Some(&single)).map_err(|error| atomos_error::said(error.as_ref()));
         assert!(
             refused.as_ref().is_err_and(|error| error.contains("Q-271")),
             "{refused:?}"
@@ -1519,7 +1519,7 @@ mod tests {
         let path = file.path();
         std::fs::write(path, b"name: x\ndescription: caf\xe9\n").expect("written");
         let why = hand_written(path)
-            .map_err(|error| atomos_journal::said(error.as_ref()))
+            .map_err(|error| atomos_error::said(error.as_ref()))
             .expect_err("Latin-1 is not UTF-8");
         assert!(
             why.starts_with(&format!("{}:2:17: not UTF-8", path.display())),

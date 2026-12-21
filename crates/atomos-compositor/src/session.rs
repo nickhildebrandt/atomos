@@ -42,7 +42,7 @@ use std::time::Duration;
 
 use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction, Signals};
 use atomos_journal::Priority;
-use atomos_syscall::process::Signal;
+use atomos_syscall_process::process::Signal;
 use atomos_wayland::geometry::{Point, Size, Transform};
 use atomos_wayland::output::{Identity, Mode, Output, State};
 use atomos_wayland::seat::KeymapFile;
@@ -152,7 +152,7 @@ pub enum Error {
     Away,
     /// The monotonic clock, which every frame is timed by, did not read.
     #[error("the monotonic clock could not be read")]
-    Clock(#[from] atomos_syscall::Errno),
+    Clock(#[from] atomos_syscall_process::Errno),
 }
 
 /// A frame on its way to the screen, or a frame that drew nothing waiting
@@ -393,7 +393,7 @@ impl<S: Screen> Session<S> {
                         Priority::Warning,
                         format!(
                             "a client could not be served: {}",
-                            atomos_journal::said(&error)
+                            atomos_error::said(&error)
                         ),
                     ));
                 }
@@ -578,7 +578,7 @@ impl<S: Screen> Session<S> {
                         Priority::Warning,
                         format!(
                             "no switch to virtual terminal {terminal}: {}",
-                            atomos_journal::said(&error)
+                            atomos_error::said(&error)
                         ),
                     )),
                     None => self.said.push((

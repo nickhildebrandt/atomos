@@ -415,7 +415,7 @@ pub(crate) mod tests {
             [1, 0, 0, 0]
         );
         // What is no store, and a boot order that is no list, refused.
-        let said = |error: anyhow::Error| atomos_journal::said(error.as_ref());
+        let said = |error: anyhow::Error| atomos_error::said(error.as_ref());
         assert!(
             said(super::with_entry(b"no store", &entry).expect_err("no store"))
                 .starts_with("reading the firmware's variables")
@@ -509,7 +509,7 @@ pub(crate) mod tests {
             let told = told(Some(&path), ("gw", &carried), &output);
             assert_eq!(told.is_ok(), holds, "signed with {}", keys.display());
             if let Err(error) = told {
-                let said = atomos_journal::said(error.as_ref());
+                let said = atomos_error::said(error.as_ref());
                 assert!(
                     said.starts_with(&format!(
                         "gw: its boot loader, systemd-boot, is not one the db key of {} signed",

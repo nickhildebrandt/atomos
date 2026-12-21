@@ -129,7 +129,7 @@ fn not_found_is_an_answer_and_a_service_without_a_key_is_asked_without_one() {
 
 #[test]
 fn every_failure_is_said_with_the_host_and_never_with_the_key() {
-    let said = |error: &Error| atomos_journal::said(error);
+    let said = |error: &Error| atomos_error::said(error);
     // Another status than an answer's.
     let (url, service) = answering("403 Forbidden", b"{}".to_vec());
     let error = Asker::new(agent(), &url, Some("secret"))

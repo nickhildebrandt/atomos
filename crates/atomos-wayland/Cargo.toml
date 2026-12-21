@@ -9,6 +9,7 @@ rust-version.workspace = true
 description = "The Wayland protocol as the atomos compositor serves it: Smithay's protocol frontend, adopted and trimmed"
 
 [dependencies]
+atomos-error = { workspace = true }
 # The event loop the listening socket is a source of: its descriptor, and
 # the timer a refused connection pauses it for (decision 0149).
 atomos-event-loop = { workspace = true }
@@ -20,6 +21,7 @@ atomos-journal = { workspace = true }
 # lowered so that accept(2) fails as a client that filled the
 # compositor's descriptors makes it fail.
 atomos-syscall = { workspace = true }
+atomos-syscall-process = { workspace = true }
 thiserror = { workspace = true }
 wayland-protocols = { workspace = true }
 wayland-server = { workspace = true }

@@ -113,7 +113,7 @@
 
 use std::os::fd::{FromRawFd as _, OwnedFd};
 
-use crate::Errno;
+use atomos_syscall_process::Errno;
 
 pub(crate) mod drm;
 pub(crate) mod event;
@@ -124,12 +124,12 @@ pub(crate) mod mount;
 pub(crate) mod net;
 pub(crate) mod pam;
 pub(crate) mod process;
+pub(crate) mod pseudo_terminal;
 pub(crate) mod random;
 pub(crate) mod seccomp;
 pub(crate) mod signal;
 pub(crate) mod spawn;
 pub(crate) mod system;
-pub(crate) mod termios;
 pub(crate) mod thread;
 pub(crate) mod time;
 
@@ -215,10 +215,6 @@ unsafe impl Zeroable for libc::statfs {}
 unsafe impl Zeroable for libc::utsname {}
 // SAFETY: as above, integers alone.
 unsafe impl Zeroable for libc::statvfs {}
-// SAFETY: as above, integers and an array of `cc_t`.
-unsafe impl Zeroable for libc::termios {}
-// SAFETY: as above, four `unsigned short`.
-unsafe impl Zeroable for libc::winsize {}
 // SAFETY: as above, two integers.
 unsafe impl Zeroable for libc::timespec {}
 // SAFETY: as above, two `timespec`.
@@ -251,8 +247,9 @@ unsafe impl Zeroable for libc::sigset_t {}
 
 #[cfg(test)]
 mod tests {
+    use atomos_syscall_process::Errno;
+
     use super::{checked, checked_long, counted, owned_long, returned};
-    use crate::Errno;
 
     #[test]
     fn a_failed_result_is_the_errno_the_call_set() {

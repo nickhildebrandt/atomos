@@ -305,7 +305,7 @@ impl Tab {
         journal::failed(Priority::Warning, "a shell could not be started", error);
         // A tab that never ran its shell stays to say why, as upstream's.
         self.imp().closes_on_exit.set(false);
-        let reason = atomos_journal::said(error);
+        let reason = atomos_error::said(error);
         self.end(&translated(
             messages::FAILED_TO_START,
             &[glib::markup_escape_text(&reason).as_str()],

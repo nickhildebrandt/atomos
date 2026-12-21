@@ -1,0 +1,1047 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `cargo xtask` end to end: the driver's program run on repositories of
+//! the tests' own, whose pipeline is a shell script of the test's that does
+//! what each test asks of it -- passes, skips, fails, or sleeps until it is
+//! ended -- and whose list of the host's tools names what the test needs
+//! (decision 0200). Each run's exit code is the one CONTRIBUTING.md §10
+//! promises, its times are kept where the run is told, under the tier that
+//! ran, and a signal to the driver ends every job's process group.
+//!
+//! `ATOMOS_BLESS=1 cargo test -p atomos-xtask --test ci` writes the golden
+//! plan under `tests/golden/plan/` again.
+
+use std::fmt::Write as _;
+use std::os::unix::net::UnixListener;
+use std::os::unix::process::CommandExt as _;
+use std::path::PathBuf;
+use std::process::Output;
+use std::time::{Duration, Instant};
+
+use atomos_testkit::run::Run;
+use atomos_testkit::timeout::Timeout;
+
+/// `SIGTERM`'s number, as signal(7) gives it on Linux.
+const SIGTERM: u32 = 15;
+
+/// The driver's program, as cargo built it for these tests.
+const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-xtask");
+
+/// The pipeline of the tests' repositories: each stage says what it was
+/// handed, then does what the test asked of it by its environment.
+const LEGACY: &str = r#"#!/bin/bash
+if [ "$1" = --sweep ]; then
+    [ -n "$ATOMOS_FIXTURE_SWEEP_SLEEP" ] && : > "$ATOMOS_FIXTURE_SWEEP_SLEEP" && exec sleep 600
+    echo "swept the build directories"; exit 0
+fi
+if [ -z "$ATOMOS_CI_DRIVER" ]; then echo "legacy: run through cargo xtask ci" >&2; exit 3; fi
+stage=$1; shift
+echo "== $stage$([ $# -gt 0 ] && printf ' %s' "$@") tier=$ATOMOS_CI_TIER kept=$ATOMOS_CI_KEPT strict=$ATOMOS_CI_STRICT revision=${ATOMOS_FIXTURE_REVISION:-none}"
+printf 'a line not ended yet'; sleep 0.1; echo ', and ended'
+case " $ATOMOS_FIXTURE_SLEEP " in *" $stage "*)
+    [ -n "$ATOMOS_FIXTURE_DEAF" ] && trap '' TERM
+    sleep 600 &
+    # The mask the job's program runs with, read once it is sleep: the
+    # forked shell before its exec holds bash's own for a moment.
+    for _ in $(seq 1000); do [ "$(cat "/proc/$!/comm")" = sleep ] && break; sleep 0.01; done
+    grep '^SigBlk:' "/proc/$!/status" > "$ATOMOS_FIXTURE_PIDS.blocked"
+    echo "$$ $!" > "$ATOMOS_FIXTURE_PIDS.part" && mv "$ATOMOS_FIXTURE_PIDS.part" "$ATOMOS_FIXTURE_PIDS"
+    wait; wait; exit 0 ;;
+esac
+case " $ATOMOS_FIXTURE_LEAK " in *" $stage "*)
+    # A daemon: a session of its own, which the job's group does not hold
+    # -- once setsid made it, which the job waits for: sleep runs then.
+    setsid sleep 600 </dev/null >/dev/null 2>&1 &
+    for _ in $(seq 1000); do [ "$(cat "/proc/$!/comm")" = sleep ] && break; sleep 0.01; done
+    echo "$!" > "$ATOMOS_FIXTURE_PIDS" ;;
+esac
+case " $ATOMOS_FIXTURE_BUS " in *" $stage "*)
+    # The system bus asked as libdbus asks it: a connection to the socket
+    # its variable names.
+    python3 -c 'import os, socket
+address = os.environ.get("DBUS_SYSTEM_BUS_ADDRESS", "")
+bus = socket.socket(socket.AF_UNIX)
+try:
+    bus.connect(address.removeprefix("unix:path="))
+    print("system bus: reached at " + address)
+except OSError as error:
+    print("system bus: refused at " + address + ": " + error.strerror)' ;;
+esac
+case " $ATOMOS_FIXTURE_FAIL " in *" $stage "*) echo "  FAIL  $stage: as the test asked"; exit 1 ;; esac
+case " $ATOMOS_FIXTURE_SKIP " in *" $stage "*) echo "no tool for $stage" >> "$ATOMOS_CI_SKIPS"; exit 2 ;; esac
+exit 0
+"#;
+
+/// The build directories' holder: `HELD` once it holds them, and held
+/// while the driver lives.
+const SWEEP: &str = r#"import os, sys, time
+if sys.argv[1] != "hold":
+    sys.exit(3)
+if os.environ.get("ATOMOS_FIXTURE_SILENT"):
+    sys.exit(1)
+if os.environ.get("ATOMOS_FIXTURE_UNHELD"):
+    print("the lock is someone else's", flush=True)
+    sys.exit(1)
+if os.environ.get("ATOMOS_FIXTURE_HOLD_SLEEP"):
+    open(os.environ["ATOMOS_FIXTURE_HOLD_SLEEP"], "w").close()
+    time.sleep(600)
+print("HELD", flush=True)
+while os.path.exists("/proc/" + sys.argv[3]):
+    time.sleep(0.05)
+"#;
+
+/// The revision a run builds, stated as two variables.
+const REVISION: &str = r#"import os, sys
+if os.environ.get("ATOMOS_FIXTURE_NO_REVISION"):
+    print("no commit to state", file=sys.stderr)
+    sys.exit(1)
+print("ATOMOS_FIXTURE_REVISION=0123abc")
+print("ATOMOS_FIXTURE_DIRTY=0")
+"#;
+
+/// A list of the host's tools every machine has: `/dev/null`.
+const TOOLS: &str =
+    "# kind\tname\tversion\tstages\twhy\ndevice\t/dev/null\t-\tall\tthe tests' one need\n";
+
+/// A repository of a test's own, its history and its build directory
+/// beside it, in a directory removed when the test ends.
+struct Fixture {
+    directory: tempfile::TempDir,
+}
+
+impl Fixture {
+    /// A repository whose list of tools is `tools`, its files staged.
+    fn new(tools: &str) -> Self {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let fixture = Self { directory };
+        for (path, text) in [
+            ("ci/legacy.sh", LEGACY),
+            ("ci/build-sweep.py", SWEEP),
+            ("ci/revision.py", REVISION),
+            ("ci/tools.tsv", tools),
+            ("crates/atomos-xtask/src/main.rs", "fn main() {}\n"),
+        ] {
+            fixture.write(path, text);
+        }
+        fixture.git(&["init", "-q"]);
+        fixture.git(&["add", "."]);
+        fixture
+    }
+
+    /// The repository.
+    fn root(&self) -> PathBuf {
+        self.directory.path().join("repository")
+    }
+
+    /// Where its times are kept.
+    fn history(&self) -> PathBuf {
+        self.directory.path().join("history")
+    }
+
+    /// `text` written to `path` in the repository.
+    fn write(&self, path: &str, text: &str) {
+        let path = self.root().join(path);
+        std::fs::create_dir_all(path.parent().expect("a file in a directory")).expect("made");
+        std::fs::write(path, text).expect("written");
+    }
+
+    /// Git asked in the repository.
+    fn git(&self, arguments: &[&str]) {
+        let said = Run::new("git")
+            .args(arguments)
+            .current_dir(self.root())
+            .output()
+            .expect("git ran");
+        assert!(said.status.success(), "git {arguments:?}: {said:?}");
+    }
+
+    /// The driver run in the repository with `arguments` and `environment`.
+    fn xtask(&self, arguments: &[&str], environment: &[(&str, &str)]) -> Said {
+        let mut run = self.command(arguments).current_dir(self.root());
+        for (name, value) in environment {
+            run = run.env(name, value);
+        }
+        Said::from(run.output().expect("the driver ran"))
+    }
+
+    /// The driver's command, told where to keep what it keeps.
+    fn command(&self, arguments: &[&str]) -> Run {
+        Run::new(PROGRAM)
+            .args(arguments)
+            .env("ATOMOS_CI_HISTORY", self.history())
+            .env("CARGO_TARGET_DIR", self.directory.path().join("target"))
+            .env("ATOMOS_CI_CORES", "4")
+            .timeout(Timeout::Start)
+    }
+
+    /// The rows kept in the history's `stages.tsv`: tier, result, name.
+    fn kept(&self) -> Vec<(String, String, String)> {
+        std::fs::read_to_string(self.history().join("stages.tsv"))
+            .unwrap_or_default()
+            .lines()
+            .map(|line| {
+                let fields: Vec<&str> = line.split('\t').collect();
+                assert_eq!(fields.len(), 6, "{line}");
+                (
+                    fields[1].to_owned(),
+                    fields[4].to_owned(),
+                    fields[5].to_owned(),
+                )
+            })
+            .collect()
+    }
+}
+
+/// What a run of the driver came to.
+#[derive(Debug)]
+struct Said {
+    code: Option<i32>,
+    output: String,
+    errors: String,
+}
+
+impl From<Output> for Said {
+    fn from(output: Output) -> Self {
+        Self {
+            code: output.status.code(),
+            output: String::from_utf8_lossy(&output.stdout).into_owned(),
+            errors: String::from_utf8_lossy(&output.stderr).into_owned(),
+        }
+    }
+}
+
+impl Said {
+    /// Everything it said, both streams.
+    fn all(&self) -> String {
+        format!("{}{}", self.output, self.errors)
+    }
+}
+
+/// A row of the history: tier, result, name.
+fn row(tier: &str, result: &str, name: &str) -> (String, String, String) {
+    (tier.to_owned(), result.to_owned(), name.to_owned())
+}
+
+#[test]
+fn a_job_reaches_no_system_bus_of_the_machine() {
+    let fixture = Fixture::new(TOOLS);
+    // The machine's system bus, stood in for by a socket that listens, and
+    // named to the driver as a desktop's shell names the real one.
+    let machine = atomos_testkit::shallow::directory("system-bus").expect("a directory");
+    let socket = machine.path().join("bus");
+    let listening = UnixListener::bind(&socket).expect("bound");
+    listening.set_nonblocking(true).expect("set");
+    let address = format!("unix:path={}", socket.display());
+    let said = fixture.xtask(
+        &["ci", "format"],
+        &[
+            ("DBUS_SYSTEM_BUS_ADDRESS", &address),
+            ("ATOMOS_FIXTURE_BUS", "format"),
+        ],
+    );
+    assert_eq!(said.code, Some(0), "{said:?}");
+    let all = said.all();
+    assert!(
+        all.contains(&format!(
+            "system bus: refused at {}: No such file or directory",
+            atomos_ci::task::NO_SYSTEM_BUS
+        )),
+        "{all}"
+    );
+    // Nothing came to the machine's bus.
+    assert_eq!(
+        listening.accept().map(|_| ()).map_err(|error| error.kind()),
+        Err(std::io::ErrorKind::WouldBlock)
+    );
+}
+
+#[test]
+fn stages_that_pass_end_in_nought_and_are_kept_under_the_tier_that_runs_them() {
+    let fixture = Fixture::new(TOOLS);
+    let said = fixture.xtask(&["ci", "format", "secrets"], &[]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    let all = said.all();
+    assert!(all.contains("every job ran and passed"), "{all}");
+    // The holder of the build directories is ended with the run, not left
+    // to the reaper.
+    assert!(!said.errors.contains("process(es)"), "{said:?}");
+    assert!(
+        all.contains("== format tier=commit kept=commit strict=0 revision=0123abc"),
+        "the stage is handed the run's tier and revision: {all}"
+    );
+    assert!(all.contains("a line not ended yet, and ended"), "{all}");
+    assert_eq!(
+        fixture.kept(),
+        [
+            row("commit", "ok", "format"),
+            row("commit", "ok", "secrets")
+        ]
+    );
+    // Each run leaves its plan, its events and each job's log.
+    let runs: Vec<PathBuf> = std::fs::read_dir(fixture.directory.path().join("target/ci"))
+        .expect("the runs' directory")
+        .map(|entry| entry.expect("an entry").path())
+        .collect();
+    assert_eq!(runs.len(), 1);
+    for file in [
+        "plan.txt",
+        "events.jsonl",
+        "format-legacy.log",
+        "secrets-legacy.log",
+    ] {
+        assert!(runs[0].join(file).is_file(), "{file}");
+    }
+    let events = std::fs::read_to_string(runs[0].join("events.jsonl")).expect("read");
+    assert_eq!(events.lines().count(), 4, "{events}");
+    assert!(events.contains(r#""outcome":"passed""#), "{events}");
+}
+
+#[test]
+fn a_run_s_times_name_the_commit_it_ran_on() {
+    let fixture = Fixture::new(TOOLS);
+    fixture.git(&[
+        "-c",
+        "user.name=atomos",
+        "-c",
+        "user.email=",
+        "commit",
+        "-q",
+        "-m",
+        "a fixture",
+    ]);
+    assert_eq!(fixture.xtask(&["ci", "format"], &[]).code, Some(0));
+    let stages = std::fs::read_to_string(fixture.history().join("stages.tsv")).expect("kept");
+    let commit = stages.split('\t').nth(2).expect("a commit");
+    assert!(
+        commit.len() >= 7 && commit.chars().all(|c| c.is_ascii_hexdigit()),
+        "{stages}"
+    );
+}
+
+#[test]
+fn a_stage_of_stage_2_named_alone_is_kept_under_stage_2() {
+    let fixture = Fixture::new(TOOLS);
+    let said = fixture.xtask(&["ci", "contract"], &[]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert!(
+        said.all().contains("== contract tier=commit kept=feature"),
+        "{said:?}"
+    );
+    assert_eq!(fixture.kept(), [row("feature", "ok", "contract")]);
+}
+
+#[test]
+fn a_whole_tier_sweeps_first_runs_the_rules_and_keeps_its_own_time() {
+    let fixture = Fixture::new(TOOLS);
+    let said = fixture.xtask(&["ci"], &[]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    let all = said.all();
+    assert!(all.contains("swept the build directories"), "{all}");
+    assert!(
+        all.contains("rule(s) over 1 file(s) of the index: 0 finding(s)"),
+        "{all}"
+    );
+    let kept = fixture.kept();
+    assert_eq!(kept.len(), 8, "{kept:?}");
+    assert!(
+        kept.iter()
+            .all(|(tier, result, _)| tier == "commit" && result == "ok")
+    );
+    assert_eq!(kept.last(), Some(&row("commit", "ok", "the commit tier")));
+}
+
+#[test]
+fn the_repository_s_rules_fail_a_staged_file_that_breaks_them_and_an_index_with_none() {
+    let fixture = Fixture::new(TOOLS);
+    fixture.write(
+        "crates/atomos-xtask/src/lib.rs",
+        "use std::process::Command;\npub fn f() { Command::new(\"git\"); }\n",
+    );
+    fixture.git(&["add", "."]);
+    let said = fixture.xtask(&["ci", "lint"], &[]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    let all = said.all();
+    assert!(
+        all.contains("crates/atomos-xtask/src/lib.rs:1:5: names std::process::Command"),
+        "{all}"
+    );
+    assert!(all.contains("the pipeline failed at lint/rules"), "{all}");
+    // Nothing under the rules' places: no pass.
+    fixture.git(&["rm", "-q", "--cached", "-r", "crates"]);
+    let said = fixture.xtask(&["ci", "lint"], &[]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(said.all().contains("the rules read no file"), "{said:?}");
+}
+
+#[test]
+fn a_skip_ends_in_two_and_in_one_where_the_run_is_strict() {
+    let fixture = Fixture::new(TOOLS);
+    let skipping = [("ATOMOS_FIXTURE_SKIP", "secrets")];
+    let said = fixture.xtask(&["ci", "format", "secrets"], &skipping);
+    assert_eq!(said.code, Some(2), "{said:?}");
+    let all = said.all();
+    assert!(all.contains("1 check(s) did not run"), "{all}");
+    assert!(all.contains("secrets: no tool for secrets"), "{all}");
+    assert!(all.contains("rerun with --strict"), "{all}");
+    let said = fixture.xtask(&["ci", "--strict", "format", "secrets"], &skipping);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(said.all().contains("strict=1"), "{said:?}");
+    assert!(
+        said.all()
+            .contains("the run is strict, and 1 check(s) did not run"),
+        "{said:?}"
+    );
+}
+
+#[test]
+fn a_failure_ends_in_one_and_names_how_to_run_it_again_alone() {
+    let fixture = Fixture::new(TOOLS);
+    let said = fixture.xtask(
+        &["ci", "format", "secrets"],
+        &[("ATOMOS_FIXTURE_FAIL", "format")],
+    );
+    assert_eq!(said.code, Some(1), "{said:?}");
+    let all = said.all();
+    assert!(all.contains("FAIL  format: as the test asked"), "{all}");
+    assert!(
+        all.contains("the pipeline failed at format/legacy: it ended with status 1"),
+        "{all}"
+    );
+    assert!(
+        all.contains("rerun it alone with: cargo xtask ci format"),
+        "{all}"
+    );
+    assert!(fixture.kept().contains(&row("commit", "failed", "format")));
+}
+
+#[test]
+fn the_commit_hook_s_message_is_the_commit_stage_s_and_no_revision_is_stated() {
+    let fixture = Fixture::new(TOOLS);
+    let said = fixture.xtask(&["ci", "commit", ".git/COMMIT_EDITMSG"], &[]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert!(
+        said.all()
+            .contains("== commit .git/COMMIT_EDITMSG tier=commit"),
+        "{said:?}"
+    );
+    assert!(said.all().contains("revision=none"), "{said:?}");
+}
+
+#[test]
+fn a_misused_command_line_ends_in_three() {
+    let fixture = Fixture::new(TOOLS);
+    for arguments in [
+        &["ci", "lnt"][..],
+        &["ci", "--fast"],
+        &["ci", "format", "secrts"],
+        &["ci", "--tier"],
+        &[],
+        &["deploy"],
+        &["judge"],
+        &["setup", "--now"],
+    ] {
+        let said = fixture.xtask(arguments, &[]);
+        assert_eq!(said.code, Some(3), "{arguments:?}: {said:?}");
+        assert!(
+            said.errors.contains("usage: cargo xtask <task>"),
+            "{said:?}"
+        );
+    }
+    let said = fixture.xtask(&["help"], &[]);
+    assert_eq!(said.code, Some(0));
+    assert!(
+        said.output.contains("exit: 0 all ran and passed"),
+        "{said:?}"
+    );
+}
+
+#[test]
+fn the_list_says_each_stage_and_its_tiers() {
+    let fixture = Fixture::new(TOOLS);
+    let said = fixture.xtask(&["ci", "--list"], &[]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert!(
+        said.output
+            .starts_with("stages, in execution order, and the tiers that run them:\n")
+    );
+    assert!(
+        said.output.contains("  contract     feature release\n"),
+        "{}",
+        said.output
+    );
+    assert!(
+        said.output
+            .contains("  fuzz         none: the router's VM runs it, by its name\n")
+    );
+}
+
+#[test]
+fn the_plan_is_said_and_nothing_started() {
+    let fixture = Fixture::new(TOOLS);
+    let said = fixture.xtask(
+        &["ci", "--plan", "--strict", "--tier", "feature"],
+        &[("ATOMOS_CI_CORES", "8")],
+    );
+    assert_eq!(said.code, Some(0), "{said:?}");
+    // The memory is the machine's that runs the test: said, and left out
+    // of the golden file. The planner's own tests hold the sizes on 8 and
+    // 64 cores (crates/atomos-ci/tests/plan.rs).
+    let mut lines: Vec<String> = said.output.lines().map(str::to_owned).collect();
+    assert!(
+        lines[1].starts_with("on 8 cores and ") && lines[1].ends_with(" kept for the machine"),
+        "{}",
+        lines[1]
+    );
+    lines[1] = "on 8 cores and the machine's memory".to_owned();
+    let said = lines.join("\n") + "\n";
+    let path =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/golden/plan/feature-strict.txt");
+    if std::env::var_os("ATOMOS_BLESS").is_some() {
+        std::fs::write(&path, &said).expect("the golden file written");
+    }
+    let kept = std::fs::read_to_string(&path).unwrap_or_default();
+    assert!(
+        kept == said,
+        "{} is not what --plan says; write it with ATOMOS_BLESS=1:\n{said}",
+        path.display()
+    );
+    assert!(
+        !fixture.directory.path().join("target/ci").exists(),
+        "nothing ran"
+    );
+    assert_eq!(fixture.kept(), []);
+}
+
+#[test]
+fn a_machine_that_lacks_a_tool_starts_no_job_and_names_it() {
+    let fixture = Fixture::new(&format!(
+        "{TOOLS}cargo\tatomos-no-such-tool\t1.0.0\tsecrets\tnothing\n"
+    ));
+    let said = fixture.xtask(&["ci", "format", "secrets"], &[]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    let all = said.all();
+    assert!(
+        all.contains("this machine lacks 1 thing(s) the run needs, so it starts no job"),
+        "{all}"
+    );
+    assert!(
+        all.contains("cargo atomos-no-such-tool 1.0.0: not found along PATH"),
+        "{all}"
+    );
+    assert!(all.contains("cargo xtask setup"), "{all}");
+    assert!(!all.contains("== "), "no stage ran: {all}");
+    // A stage that needs nothing of it runs.
+    assert_eq!(fixture.xtask(&["ci", "format"], &[]).code, Some(0));
+    // The setup says the same, and with --check installs nothing.
+    let said = fixture.xtask(&["setup", "--check"], &[]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(said.all().contains("atomos-no-such-tool"), "{said:?}");
+    let ready = Fixture::new(TOOLS);
+    for arguments in [&["setup", "--check"][..], &["setup"]] {
+        let said = ready.xtask(arguments, &[]);
+        assert_eq!(said.code, Some(0), "{said:?}");
+        assert!(
+            said.all()
+                .contains("this machine has everything of ci/tools.tsv a setup can give"),
+            "{said:?}"
+        );
+    }
+}
+
+#[test]
+fn what_the_run_cannot_stand_on_ends_it_before_any_job() {
+    let fixture = Fixture::new(TOOLS);
+    let cases: [(&[(&str, &str)], &str); 5] = [
+        (
+            &[("ATOMOS_FIXTURE_SILENT", "1")],
+            "could not be held for the run: no answer from ci/build-sweep.py hold",
+        ),
+        (
+            &[("ATOMOS_FIXTURE_UNHELD", "1")],
+            "could not be held for the run: the lock is someone else's",
+        ),
+        (
+            &[("ATOMOS_FIXTURE_NO_REVISION", "1")],
+            "could not be stated (decision 0068): no commit to state",
+        ),
+        (
+            &[("ATOMOS_CI_CORES", "none")],
+            "ATOMOS_CI_CORES=none is no number of cores",
+        ),
+        (
+            &[("ATOMOS_CI_CORES", "0")],
+            "ATOMOS_CI_CORES=0 is no number of cores",
+        ),
+    ];
+    for (environment, why) in cases {
+        let said = fixture.xtask(&["ci", "format"], environment);
+        assert_eq!(said.code, Some(1), "{environment:?}: {said:?}");
+        assert!(said.errors.contains(why), "{environment:?}: {said:?}");
+        assert!(!said.all().contains("== "), "no stage ran: {said:?}");
+    }
+    let said = fixture.xtask(&["ci", "--plan"], &[("ATOMOS_CI_CORES", "x")]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    // No history named, and no home to keep it in.
+    let said = Said::from(
+        fixture
+            .command(&["ci", "format"])
+            .current_dir(fixture.root())
+            .env_remove("ATOMOS_CI_HISTORY")
+            .env_remove("XDG_STATE_HOME")
+            .env_remove("HOME")
+            .output()
+            .expect("ran"),
+    );
+    assert_eq!(said.code, Some(1), "{said:?}");
+    // A build directory that is a file: no run's directory in it.
+    let file = fixture.directory.path().join("a-file");
+    std::fs::write(&file, "").expect("written");
+    let said = Said::from(
+        fixture
+            .command(&["ci", "format"])
+            .current_dir(fixture.root())
+            .env("CARGO_TARGET_DIR", &file)
+            .output()
+            .expect("ran"),
+    );
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(said.errors.contains("Not a directory"), "{said:?}");
+    // A list of tools out of its form.
+    fixture.write("ci/tools.tsv", "package\tgit\n");
+    let said = fixture.xtask(&["ci", "format"], &[]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(said.errors.contains("ci/tools.tsv, line 1"), "{said:?}");
+}
+
+#[test]
+fn outside_a_repository_nothing_is_planned() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    for arguments in [
+        &["ci", "format"][..],
+        &["ci", "--plan"],
+        &["setup", "--check"],
+    ] {
+        let said = Said::from(
+            Run::new(PROGRAM)
+                .args(arguments)
+                .current_dir(directory.path())
+                .env("ATOMOS_CI_HISTORY", directory.path().join("history"))
+                .timeout(Timeout::Start)
+                .output()
+                .expect("ran"),
+        );
+        assert_eq!(said.code, Some(1), "{arguments:?}: {said:?}");
+        assert!(
+            said.errors.contains("Git could not be asked") || said.errors.contains("failed"),
+            "{said:?}"
+        );
+    }
+}
+
+#[test]
+fn the_judge_says_a_run_s_verdicts_and_replays_a_history() {
+    let fixture = Fixture::new(TOOLS);
+    let history = fixture.directory.path().join("times.tsv");
+    let rows = (0..6).fold(String::new(), |mut rows, when| {
+        let _ = writeln!(rows, "{when}\trelease\tc{when}\t100.0\tok\tt");
+        rows
+    }) + "6\trelease\tc6\t400.0\tok\tt\n";
+    std::fs::write(&history, rows).expect("written");
+    let path = history.display().to_string();
+    let said = fixture.xtask(&["judge", "--replay", &path, "release"], &[]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert!(said.output.contains("slow\tc6\tt\t400 s"), "{said:?}");
+    assert!(
+        said.output.ends_with("1 of 7 runs would have failed\n"),
+        "{said:?}"
+    );
+    let judged = |input: &[u8]| {
+        Said::from(
+            fixture
+                .command(&["judge", &path, "release"])
+                .current_dir(fixture.root())
+                .stdin(input)
+                .output()
+                .expect("ran"),
+        )
+    };
+    let said = judged(b"t 101 ok\n");
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert!(
+        said.output.starts_with("t\tok\tok\tits level 100.0 s of 7"),
+        "{said:?}"
+    );
+    let said = judged(b"t 101\n");
+    assert_eq!(said.code, Some(1), "{said:?}");
+    let said = judged(b"t \xff ok\n");
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        said.errors.contains("the results could not be read"),
+        "{said:?}"
+    );
+    // A history that cannot be read.
+    let directory = fixture.directory.path().display().to_string();
+    let said = fixture.xtask(&["judge", "--replay", &directory, "release"], &[]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(said.errors.contains("could not be read"), "{said:?}");
+}
+
+#[test]
+fn the_manual_s_tasks_are_handed_to_their_own_program() {
+    let fixture = Fixture::new(TOOLS);
+    // Outside the workspace cargo finds no such package: its status is the
+    // task's.
+    let said = fixture.xtask(&["manual", "check"], &[]);
+    assert_eq!(said.code, Some(101), "{said:?}");
+    let said = fixture.xtask(&["oracles"], &[("CARGO", "/nonexistent/cargo")]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(said.errors.contains("/nonexistent/cargo"), "{said:?}");
+}
+
+/// The process `pid`, where it still runs: none, or a zombie no longer.
+fn alive(pid: &str) -> bool {
+    std::fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|stat| {
+        stat.rsplit_once(") ")
+            .is_some_and(|(_, rest)| !rest.starts_with('Z'))
+    })
+}
+
+/// Until `holds`, within [`Timeout::Start`].
+fn until(what: &str, holds: impl Fn() -> bool) {
+    let deadline = Instant::now() + Timeout::Start.duration();
+    while !holds() {
+        assert!(
+            Instant::now() < deadline,
+            "{what}, not within Timeout::Start"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// The driver started on `fixture` with a stage that sleeps until it is
+/// ended, deaf to `SIGTERM` where `deaf`, what it says written to
+/// `said`: the reaper started, once the stage runs, and the stage's process
+/// and its child.
+fn sleeping(
+    fixture: &Fixture,
+    deaf: bool,
+    said: &std::path::Path,
+) -> (std::process::Child, [String; 2]) {
+    let pids = fixture.directory.path().join("pids");
+    let mut command = std::process::Command::new(PROGRAM);
+    command
+        .args(["ci", "format", "docs"])
+        .current_dir(fixture.root())
+        .env("ATOMOS_CI_HISTORY", fixture.history())
+        .env("CARGO_TARGET_DIR", fixture.directory.path().join("target"))
+        .env("ATOMOS_CI_CORES", "4")
+        .env("ATOMOS_FIXTURE_SLEEP", "docs")
+        .env("ATOMOS_FIXTURE_PIDS", &pids)
+        // A group of the reaper's own, as a shell's job has: what a test
+        // sends that group reaches nothing of the test's.
+        .process_group(0)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::fs::File::create(said).expect("made"))
+        .stderr(std::fs::File::create(said.with_extension("errors")).expect("made"));
+    if deaf {
+        command.env("ATOMOS_FIXTURE_DEAF", "1");
+    }
+    let driver = command.spawn().expect("the driver started");
+    until("the stage sleeps", || pids.is_file());
+    let read = std::fs::read_to_string(&pids).expect("read");
+    let [stage, child]: [String; 2] = read
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect::<Vec<_>>()
+        .try_into()
+        .expect("two process IDs");
+    // The job's program has no signal blocked that the driver noted: a
+    // blocked signal is passed on to every child, and `SIGTERM` would
+    // never reach the job.
+    let blocked = std::fs::read_to_string(format!("{}.blocked", pids.display())).expect("read");
+    let mask =
+        u64::from_str_radix(blocked.trim_start_matches("SigBlk:").trim(), 16).expect("a mask");
+    assert_eq!(mask & (1 << (SIGTERM - 1)), 0, "{blocked}");
+    (driver, [stage, child])
+}
+
+/// `signal` sent to the process `pid`.
+fn send(signal: &str, pid: &str) {
+    let killed = std::process::Command::new("kill")
+        .args([signal, pid])
+        .status()
+        .expect("kill ran");
+    assert!(killed.success(), "kill {signal} {pid}");
+}
+
+/// The reaper's status, its end waited for on its own time and it killed
+/// where it overran (§5d rule 35): driven while it runs, so no Run.
+fn status_of(mut reaper: std::process::Child) -> std::process::ExitStatus {
+    let ended = atomos_testkit::run::ended(&reaper, Timeout::Answer).expect("waited for");
+    assert!(ended, "the reaper did not end within Timeout::Answer");
+    reaper.wait().expect("its status")
+}
+
+/// The driver started on `fixture` with a stage that sleeps until it is
+/// ended, deaf to `SIGTERM` where `deaf`; ended by `SIGTERM` to the process
+/// a person started once the stage runs. Its status, and the stage's
+/// process and its child.
+fn ended_while_running(fixture: &Fixture, deaf: bool) -> (std::process::ExitStatus, [String; 2]) {
+    let said = fixture.directory.path().join("said");
+    let (reaper, pids) = sleeping(fixture, deaf, &said);
+    send("-TERM", &reaper.id().to_string());
+    (status_of(reaper), pids)
+}
+
+/// The children of the process `pid`, as the kernel lists them.
+fn children(pid: u32) -> Vec<String> {
+    std::fs::read_to_string(format!("/proc/{pid}/task/{pid}/children"))
+        .unwrap_or_default()
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect()
+}
+
+#[test]
+fn a_driver_killed_outright_leaves_no_job_behind() {
+    for deaf in [false, true] {
+        let fixture = Fixture::new(TOOLS);
+        let said = fixture.directory.path().join("said");
+        let (reaper, pids) = sleeping(&fixture, deaf, &said);
+        // The reaper's one child is the driver.
+        let driver = children(reaper.id());
+        assert_eq!(driver.len(), 1, "{driver:?}");
+        send("-KILL", &driver[0]);
+        let status = status_of(reaper);
+        assert_eq!(status.code(), Some(128 + 9), "deaf: {deaf}");
+        for pid in &pids {
+            until("the stage's group is gone", || !alive(pid));
+        }
+        let errors = std::fs::read_to_string(said.with_extension("errors")).expect("read");
+        // The stage's shell at least, and the holder of the build
+        // directories where it had not seen the driver end yet.
+        assert!(
+            errors.contains("the driver was ended by signal 9; ")
+                && errors.contains(" process(es) it left were ended")
+                && !errors.contains("; 0 process(es)"),
+            "deaf: {deaf}: {errors}"
+        );
+    }
+}
+
+#[test]
+fn a_reaper_killed_outright_ends_the_run_through_its_driver() {
+    let fixture = Fixture::new(TOOLS);
+    let said = fixture.directory.path().join("said");
+    let (reaper, pids) = sleeping(&fixture, false, &said);
+    let driver = children(reaper.id());
+    assert_eq!(driver.len(), 1, "{driver:?}");
+    send("-KILL", &reaper.id().to_string());
+    assert_eq!(status_of(reaper).code(), None, "killed");
+    // The driver heard its reaper's end as SIGTERM, and ended its jobs
+    // and itself.
+    for pid in pids.iter().chain(&driver) {
+        until("the run is gone", || !alive(pid));
+    }
+}
+
+#[test]
+fn what_a_passing_run_left_is_ended_and_said() {
+    let fixture = Fixture::new(TOOLS);
+    let pids = fixture.directory.path().join("pids");
+    let pids_said = pids.display().to_string();
+    let said = fixture.xtask(
+        &["ci", "docs"],
+        &[
+            ("ATOMOS_FIXTURE_LEAK", "docs"),
+            ("ATOMOS_FIXTURE_PIDS", &pids_said),
+        ],
+    );
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert!(
+        said.errors
+            .contains("1 process(es) the driver left were ended: sleep ("),
+        "{said:?}"
+    );
+    let daemon = std::fs::read_to_string(&pids).expect("read");
+    assert!(
+        said.errors
+            .contains(&format!("sleep ({}: sleep 600)", daemon.trim())),
+        "named by its ID: {said:?}"
+    );
+    until("the daemon is gone", || !alive(daemon.trim()));
+}
+
+#[test]
+fn a_kill_to_the_reaper_s_group_ends_the_run_through_its_driver() {
+    for deaf in [false, true] {
+        let fixture = Fixture::new(TOOLS);
+        let said = fixture.directory.path().join("said");
+        let (reaper, pids) = sleeping(&fixture, deaf, &said);
+        let driver = children(reaper.id());
+        assert_eq!(driver.len(), 1, "{driver:?}");
+        // As `timeout -k` or a shell's `kill -9 -<group>` ends a run: the
+        // reaper's whole group at once.
+        let group = format!("-{}", reaper.id());
+        let killed = std::process::Command::new("kill")
+            .args(["-KILL", "--", &group])
+            .status()
+            .expect("kill ran");
+        assert!(killed.success(), "kill -KILL -- {group}");
+        assert_eq!(status_of(reaper).code(), None, "killed");
+        // The driver leads a group of its own, which the signal did not
+        // reach: it heard its reaper's end, and ended its jobs and itself.
+        for pid in pids.iter().chain(&driver) {
+            until("the run is gone", || !alive(pid));
+        }
+    }
+}
+
+#[test]
+fn a_job_ended_by_a_signal_the_driver_did_not_send_fails_the_run() {
+    for signal in ["-KILL", "-TERM"] {
+        let fixture = Fixture::new(TOOLS);
+        let said = fixture.directory.path().join("said");
+        let (reaper, [stage, _]) = sleeping(&fixture, false, &said);
+        send(signal, &stage);
+        assert_eq!(status_of(reaper).code(), Some(1), "{signal}");
+        let errors = std::fs::read_to_string(said.with_extension("errors")).expect("read");
+        let number = if signal == "-KILL" { 9 } else { 15 };
+        assert!(
+            errors.contains(&format!(
+                "the pipeline failed at docs/legacy: it was ended by signal {number}, which the driver did not send"
+            )),
+            "{signal}: {errors}"
+        );
+        assert!(
+            fixture.kept().contains(&row("commit", "failed", "docs")),
+            "{signal}: {:?}",
+            fixture.kept()
+        );
+    }
+}
+
+#[test]
+fn a_signal_in_the_sweep_or_the_hold_ends_the_run_at_once() {
+    for (stages, variable) in [
+        (&[][..], "ATOMOS_FIXTURE_SWEEP_SLEEP"),
+        (&["format"][..], "ATOMOS_FIXTURE_HOLD_SLEEP"),
+    ] {
+        let fixture = Fixture::new(TOOLS);
+        let marker = fixture.directory.path().join("waiting");
+        let mut command = std::process::Command::new(PROGRAM);
+        command
+            .arg("ci")
+            .args(stages)
+            .current_dir(fixture.root())
+            .env("ATOMOS_CI_HISTORY", fixture.history())
+            .env("CARGO_TARGET_DIR", fixture.directory.path().join("target"))
+            .env("ATOMOS_CI_CORES", "4")
+            .env(variable, &marker)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped());
+        let mut reaper = command.spawn().expect("the driver started");
+        until("the sweep or the hold waits", || marker.is_file());
+        let asked = Instant::now();
+        send("-TERM", &reaper.id().to_string());
+        let errors = reaper.stderr.take().expect("its errors");
+        let status = status_of(reaper);
+        assert_eq!(status.code(), Some(128 + 15), "{variable}");
+        // At once: within the grace the program of the driver's own is
+        // given, not after the ten minutes it would have slept.
+        assert!(
+            asked.elapsed() < atomos_ci::process::GRACE,
+            "{variable}: {:?}",
+            asked.elapsed()
+        );
+        let mut said = String::new();
+        std::io::Read::read_to_string(&mut { errors }, &mut said).expect("read");
+        assert!(said.contains("signal 15"), "{variable}: {said}");
+    }
+}
+
+#[test]
+fn a_signal_to_the_driver_ends_every_job_s_group_and_its_status_says_it() {
+    for deaf in [false, true] {
+        let fixture = Fixture::new(TOOLS);
+        let began = Instant::now();
+        let (status, pids) = ended_while_running(&fixture, deaf);
+        assert_eq!(status.code(), Some(128 + 15), "deaf: {deaf}");
+        for pid in &pids {
+            until("the stage's group is gone", || !alive(pid));
+        }
+        assert!(
+            began.elapsed() < Timeout::Start.duration(),
+            "{:?}",
+            began.elapsed()
+        );
+        // A stage that was ended is no time to keep; one that had passed
+        // before the signal is.
+        let kept = fixture.kept();
+        assert!(
+            kept.is_empty() || kept == [row("commit", "ok", "format")],
+            "deaf: {deaf}: {kept:?}"
+        );
+    }
+}
+
+#[test]
+fn a_driver_not_beneath_the_reaper_it_is_told_of_does_not_run() {
+    let fixture = Fixture::new(TOOLS);
+    // The init process is no driver's reaper.
+    let said = fixture.xtask(&["ci", "format"], &[("ATOMOS_CI_REAPER", "1")]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        said.errors
+            .contains("the run's reaper 1 ended before its driver started; it is not run"),
+        "{said:?}"
+    );
+    assert!(!said.output.contains("== format"), "no job ran: {said:?}");
+}
+
+#[test]
+fn a_reaper_that_cannot_find_its_own_program_says_so() {
+    let fixture = Fixture::new(TOOLS);
+    // In a mount namespace of the test's own, /proc covered: the reaper
+    // cannot read which program it is, and so which to start as the driver.
+    let said: Said = Run::new("unshare")
+        .args([
+            "--user",
+            "--map-root-user",
+            "--mount",
+            "sh",
+            "-c",
+            "mount -t tmpfs none /proc && exec \"$0\" ci format",
+            PROGRAM,
+        ])
+        .current_dir(fixture.root())
+        .env("ATOMOS_CI_HISTORY", fixture.history())
+        .env("CARGO_TARGET_DIR", fixture.directory.path().join("target"))
+        .timeout(Timeout::Start)
+        .output()
+        .expect("ran")
+        .into();
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        said.errors
+            .contains("the driver's own program could not be found: "),
+        "{said:?}"
+    );
+    assert!(!said.output.contains("== format"), "no job ran: {said:?}");
+}
+
+#[test]
+fn a_run_whose_directory_cannot_be_made_starts_no_job() {
+    let fixture = Fixture::new(TOOLS);
+    let target = fixture.directory.path().join("target");
+    std::fs::create_dir_all(&target).expect("made");
+    // The runs' directory a link to nothing: no run in it to prune, and
+    // none to be made in it.
+    std::os::unix::fs::symlink(fixture.directory.path().join("nowhere"), target.join("ci"))
+        .expect("linked");
+    let said = fixture.xtask(&["ci", "format"], &[]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(said.errors.contains("could not be made"), "{said:?}");
+    assert!(!said.output.contains("== format"), "no job ran: {said:?}");
+}

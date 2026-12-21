@@ -301,7 +301,7 @@ fn given(program: &[u8]) -> String {
 fn outcome(built: &Result<Built, programs::Error>) -> String {
     built
         .as_ref()
-        .map_or_else(|error| atomos_journal::said(error), |_| "built".to_owned())
+        .map_or_else(|error| atomos_error::said(error), |_| "built".to_owned())
 }
 
 /// A lock list kept, as a first build makes one.
@@ -318,7 +318,7 @@ fn built_and_built_again(work: &Path) {
     let first = work.join("first");
     let workspace = workspace(work, true);
     let (built, told) = compiled((&first, &workspace), &served, &kept(Lock::default()), None);
-    let built = built.unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let built = built.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let every: Vec<String> = (0..STAGES.len())
         .flat_map(|stage| [format!("began {stage}"), format!("ended {stage}")])
         .collect();
@@ -385,7 +385,7 @@ fn built_and_built_again(work: &Path) {
         ..kept(lock)
     };
     let (again, _) = compiled((&work.join("second"), &workspace), &served, &held, None);
-    let again = again.unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let again = again.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         again.programs, built.programs,
         "the same inputs given to the compile, and the same programs made of them"

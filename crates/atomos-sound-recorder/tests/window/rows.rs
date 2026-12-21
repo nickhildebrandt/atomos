@@ -137,8 +137,7 @@ fn played() {
 /// -- and lets go too.
 fn played_inhibited() {
     let (_root, window, row) = opened("Lecture");
-    let services =
-        Services::get().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let services = Services::get().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     services.forget();
     let held = session::Inhibition {
         application: application::PROGRAM.identifier.to_owned(),

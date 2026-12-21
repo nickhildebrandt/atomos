@@ -12,16 +12,21 @@ description = "The location service of the atomos Desktop (decision 0201): where
 # The machine's private randomness, which the offset is drawn from
 # (decision 0074).
 atomos-cryptography = { workspace = true }
+# An error said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
 # A lookup over HTTPS, as every atomos program asks, on the machine's own
 # trust store (Q-237).
 atomos-https = { workspace = true }
-# A line for the journal, and an error said with every cause under it.
+# A line for the journal, at its priority, and a failure to accept a
+# connection waited out.
 atomos-journal = { workspace = true }
 # Who may call, judged by the peer's pidfd: a logged-in person's process in
 # a unit the settings name (rulebook R22.35, decision 0216).
 atomos-peer = { workspace = true }
 # The socket systemd hands it, and the wait in poll(2) (decision 0125).
 atomos-syscall = { workspace = true }
+# The error number the wait fails with (decision 0200).
+atomos-syscall-process = { workspace = true }
 # Its interface, org.atomos.Location, on atomos's own Varlink (one protocol
 # for the system layer, the owner, 2026-12-20).
 atomos-varlink = { workspace = true }

@@ -363,7 +363,7 @@ mod tests {
             source: std::io::Error::from(std::io::ErrorKind::ResourceBusy),
         });
         assert_eq!(
-            atomos_journal::said(&left),
+            atomos_error::said(&left),
             "the headless display could not be ended: the display's runtime directory \
              /tmp/atomos-display-left could not be removed: resource busy"
         );
@@ -466,14 +466,14 @@ mod tests {
         let mut child = Command::new("/usr/bin/sh")
             .args(["-c", "exit 3"])
             .spawn()
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let status = waited(
             &mut child,
             atomos_testkit::timeout::Timeout::Start.duration(),
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let code =
-            exit_code(status).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            exit_code(status).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(format!("{code:?}"), format!("{:?}", ExitCode::from(3)));
     }
 
@@ -482,14 +482,14 @@ mod tests {
         let mut child = Command::new("/usr/bin/sleep")
             .arg("600")
             .spawn()
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let late = waited(&mut child, Duration::ZERO)
             .map(|_| ())
             .expect_err("no time to end in");
         assert!(matches!(late, Error::Late { .. }), "{late:?}");
         let status = child
             .wait()
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let signalled = exit_code(status)
             .map(|_| ())
             .expect_err("ended by a signal");
@@ -498,7 +498,7 @@ mod tests {
             "{signalled:?}"
         );
         assert_eq!(
-            atomos_journal::said(&signalled),
+            atomos_error::said(&signalled),
             "the tests' process ended by signal: 9 (SIGKILL)"
         );
     }

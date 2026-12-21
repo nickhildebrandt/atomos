@@ -20,11 +20,14 @@ atomos-mounts = { workspace = true }
 # the process's directory, a file system's usage, and a signal sent through
 # a pidfd, so that a process ID reused meanwhile is never signalled.
 atomos-syscall = { workspace = true }
+# The error number a call fails with, and a process's id and signals
+# (decision 0200).
+atomos-syscall-process = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).
-atomos-journal = { workspace = true }
+atomos-error = { workspace = true }
 # The bounds of the tests' waits for a signalled process (§5d rule 35).
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }

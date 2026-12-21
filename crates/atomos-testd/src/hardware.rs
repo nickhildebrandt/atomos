@@ -101,7 +101,7 @@ fn seen(unit: &str, record: &Path, asking: &Asking<'_>) -> Answer {
         Err(error) => {
             return Answer::Failed(format!(
                 "the machine was not read here: {}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             ));
         }
     };

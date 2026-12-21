@@ -26,8 +26,9 @@ use std::os::fd::AsFd;
 use std::str::FromStr;
 
 use atomos_gettext::Message;
-use atomos_syscall::Errno;
-use atomos_syscall::process::{Pid, PidfdFlags, Signal};
+use atomos_syscall::process::PidfdFlags;
+use atomos_syscall_process::Errno;
+use atomos_syscall_process::process::{Pid, Signal};
 
 use crate::processes::Process;
 use crate::text::Text;
@@ -331,8 +332,8 @@ pub(crate) fn note(message: Message) -> Option<&'static str> {
 
 #[cfg(test)]
 mod tests {
-    use atomos_syscall::Errno;
-    use atomos_syscall::process::Signal;
+    use atomos_syscall_process::Errno;
+    use atomos_syscall_process::process::Signal;
 
     use super::{
         Action, Confirmation, END_BUTTON, END_WARNING, Error, PAUSE_WARNING, Target, note,
@@ -444,7 +445,7 @@ mod tests {
         );
         assert_eq!(Error::Gone.to_string(), "the process has ended");
         assert_eq!(
-            atomos_journal::said(&Error::Failed {
+            atomos_error::said(&Error::Failed {
                 source: Errno::INVAL
             }),
             format!("the signal could not be sent: {}", Errno::INVAL)

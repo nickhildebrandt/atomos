@@ -21,6 +21,7 @@ atomos-clocks-interface = { workspace = true }
 # The engine: the alarms, the timers, their records and the schedule that
 # says what a reading of the clocks brings about (decision 0138).
 atomos-clocks-model = { workspace = true }
+atomos-error = { workspace = true }
 # The desktop's one message type, which the service names its
 # notifications' texts by (§5d rule 28).
 atomos-gettext = { workspace = true }
@@ -30,6 +31,7 @@ atomos-journal = { workspace = true }
 # The kernel's clocks: the wall clock's timer that a setting of the time
 # cancels, the boot clock's, and the socket the wake is asked over.
 atomos-syscall = { workspace = true }
+atomos-syscall-process = { workspace = true }
 # The C library's binding of the Clocks' message domain, which the
 # notifications are translated in (decision 0120).
 atomos-textdomain = { workspace = true }

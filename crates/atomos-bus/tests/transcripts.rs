@@ -27,7 +27,7 @@ fn every_client_s_transcript_is_written_back_byte_for_byte() {
             panic!(
                 "{} is not there: an oracle writes it with ATOMOS_BLESS=1: {}",
                 path.display(),
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             )
         });
         let transcript = Transcript::read(&text);

@@ -716,7 +716,7 @@ mod tests {
         assert!(
             matches!(refused, ureq::Error::RequireHttpsOnly(_)),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
         // The archive's is let out over HTTP, and finds nobody there.
         let unanswered = configured(false)
@@ -726,7 +726,7 @@ mod tests {
         assert!(
             !matches!(unanswered, ureq::Error::RequireHttpsOnly(_)),
             "{}",
-            atomos_journal::said(&unanswered)
+            atomos_error::said(&unanswered)
         );
     }
 
@@ -1128,7 +1128,7 @@ mod tests {
             assert!(
                 matches!(&error, Error::Status { status: 404, detail, .. } if detail.contains("NOT_FOUND")),
                 "{}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
         }
 

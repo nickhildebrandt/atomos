@@ -13,7 +13,7 @@ description = "The settings file: the machine's own bindings, with a parser and 
 # policy's (decision 0074).
 atomos-cryptography = { workspace = true }
 # The network plan's refusal said with every cause under it (§5d rule 39).
-atomos-journal = { workspace = true }
+atomos-error = { workspace = true }
 # The network plan's entities, which the networks bound here become for the
 # atomos Network Manager's reconciler (roadmap M21.1).
 atomos-network-plan = { workspace = true }

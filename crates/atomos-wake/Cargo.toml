@@ -9,6 +9,7 @@ rust-version.workspace = true
 description = "The one process that holds CAP_WAKE_ALARM (decision 0138): a suspended machine woken at the instant a logged-in person's alarm service asks for, one instant on the boot clock per person, kept as long as the service's connection, and asked by nobody else"
 
 [dependencies]
+atomos-error = { workspace = true }
 # Its journal lines' priorities, and an error said whole (§5d rules 27, 39).
 atomos-journal = { workspace = true }
 # Who connected judged by its pidfd, the one way every system service
@@ -17,6 +18,7 @@ atomos-peer = { workspace = true }
 # The kernel: its socket's peer's user, the timers that wake the machine,
 # and the wait on all of them (decision 0125).
 atomos-syscall = { workspace = true }
+atomos-syscall-process = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
 thiserror = { workspace = true }

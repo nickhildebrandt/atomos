@@ -19,15 +19,15 @@ atomos-archive = { workspace = true }
 atomos-cache = { workspace = true }
 # Every blob is held to its SHA-256 digest: the policy's (decision 0074).
 atomos-cryptography = { workspace = true }
+# An error reported or made text is said whole, every cause under it (§5d
+# rule 39): the fetcher's words for a transfer that went wrong.
+atomos-error = { workspace = true }
 # The one place in the project with network load (§14): HTTP over the one
 # HTTPS client, OpenSSL with the machine's own trust store and no bundled
 # list of roots (Q-237). A vendored bundle is a second trust store that ages
 # on its own schedule, while the machine's own is what its operator maintains
 # and what every other tool on it already honours.
 atomos-https = { workspace = true }
-# An error reported or made text is said whole, every cause under it (§5d
-# rule 39): the fetcher's words for a transfer that went wrong.
-atomos-journal = { workspace = true }
 # A file of the cache is opened as itself, never through a link
 # (`O_NOFOLLOW`), as the pool opens it (decision 0011).
 atomos-syscall = { workspace = true }
@@ -47,6 +47,7 @@ tracing = { workspace = true }
 ureq = { workspace = true }
 
 [dev-dependencies]
+atomos-journal = { workspace = true }
 # How long a test waits before it fails: the harness's categories (§7);
 # and a port held where nothing listens.
 atomos-testkit = { workspace = true }

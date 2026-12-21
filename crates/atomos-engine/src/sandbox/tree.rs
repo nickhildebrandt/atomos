@@ -443,7 +443,7 @@ fn whiteout(metadata: &fs::Metadata) -> bool {
 fn opaque(path: &Path) -> io::Result<bool> {
     match atomos_syscall::fs::lgetxattr(path, OPAQUE) {
         Ok(value) => Ok(value == b"y"),
-        Err(atomos_syscall::Errno::NODATA) => Ok(false),
+        Err(atomos_syscall_process::Errno::NODATA) => Ok(false),
         Err(error) => Err(error.into()),
     }
 }
@@ -532,7 +532,7 @@ pub(super) fn at(path: &str) -> impl Fn(io::Error) -> io::Error + '_ {
     move |error| {
         io::Error::new(
             error.kind(),
-            format!("/{path}: {}", atomos_journal::said(&error)),
+            format!("/{path}: {}", atomos_error::said(&error)),
         )
     }
 }

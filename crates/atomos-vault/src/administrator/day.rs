@@ -188,7 +188,7 @@ mod tests {
         assert!(
             refused.to_string().contains("2026-02-30"),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
     }
 

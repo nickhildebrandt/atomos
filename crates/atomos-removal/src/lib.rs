@@ -253,10 +253,9 @@ mod tests {
         let refused = taken_away(&at).expect_err("still held");
         assert_eq!(refused.path(), gone);
         assert!(
-            atomos_journal::said(&refused)
-                .starts_with(&format!("taking away {}: ", gone.display())),
+            atomos_error::said(&refused).starts_with(&format!("taking away {}: ", gone.display())),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
         assert_eq!(
             listed(directory.path()),

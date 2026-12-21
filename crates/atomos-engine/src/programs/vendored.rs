@@ -376,7 +376,7 @@ mod tests {
         assert!(
             why.to_string().contains("has the SHA-256"),
             "{}",
-            atomos_journal::said(&why)
+            atomos_error::said(&why)
         );
         assert!(
             matches!(
@@ -384,7 +384,7 @@ mod tests {
                 super::Unlaid::Unheld(crate::programs::Unheld::Mismatched { .. })
             ),
             "{}",
-            atomos_journal::said(&why)
+            atomos_error::said(&why)
         );
         let broken = Locked {
             checksum: hex::encode(atomos_cryptography::digest::sha256(b"not gzip")),
@@ -404,7 +404,7 @@ mod tests {
         assert!(
             why.to_string().starts_with("it does not read"),
             "{}",
-            atomos_journal::said(&why)
+            atomos_error::said(&why)
         );
         assert!(
             matches!(
@@ -412,7 +412,7 @@ mod tests {
                 super::Unlaid::Unpacked(crate::programs::Unpacked::Unreadable(_))
             ),
             "{}",
-            atomos_journal::said(&why)
+            atomos_error::said(&why)
         );
     }
 
@@ -483,7 +483,7 @@ mod tests {
             assert!(
                 refused.to_string().contains("no version"),
                 "{}",
-                atomos_journal::said(&refused)
+                atomos_error::said(&refused)
             );
         }
         for (text, line) in [

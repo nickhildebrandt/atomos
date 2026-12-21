@@ -37,7 +37,8 @@ use atomos_login::say;
 use atomos_login::server::{self, Daemon};
 use atomos_login::session::Systemd as Sessions;
 use atomos_peer::Roots;
-use atomos_syscall::process::{self, Signal, SignalSet};
+use atomos_syscall::process::{self, SignalSet};
+use atomos_syscall_process::process::Signal;
 
 /// The accounts.
 const PASSWD: &str = "/etc/passwd";
@@ -65,7 +66,7 @@ enum Error {
     Usage,
     /// The signals could not be blocked or waited for.
     #[error("the signals that end the daemon could not be blocked")]
-    Signals(#[source] atomos_syscall::Errno),
+    Signals(#[source] atomos_syscall_process::Errno),
     /// The thread that serves the socket could not be made.
     #[error("the thread that serves the socket could not be made")]
     Spawn(#[source] std::io::Error),
@@ -137,7 +138,7 @@ fn run(asked: &Asked) -> Result<(), Error> {
             Priority::Error,
             "the failed attempts in {} could not be read: locked out for the window; {}",
             asked.failures.display(),
-            atomos_journal::said(&unkept)
+            atomos_error::said(&unkept)
         ),
     }
     let hush = server::Hush::default();
@@ -183,7 +184,7 @@ fn main() -> ExitCode {
     match asked(&arguments).and_then(|asked| run(&asked)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            say!(Priority::Error, "{}", atomos_journal::said(&error));
+            say!(Priority::Error, "{}", atomos_error::said(&error));
             ExitCode::FAILURE
         }
     }

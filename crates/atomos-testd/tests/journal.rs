@@ -48,7 +48,7 @@ impl Journal {
             .args(arguments)
             .env("PATH", &self.path)
             .output()
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         (
             out.status.success(),
             String::from_utf8_lossy(&out.stdout).into_owned(),

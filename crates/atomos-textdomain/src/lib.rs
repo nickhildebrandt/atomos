@@ -141,7 +141,7 @@ mod tests {
             assert!(
                 matches!(&error, Error::Domain { domain: named } if named == domain),
                 "{}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
         }
         assert_eq!(
@@ -164,7 +164,7 @@ mod tests {
     fn a_domain_is_bound_and_bound_again() {
         for directory in ["/usr/share/locale", "/nonexistent/but/fine"] {
             bind("atomos-textdomain-rebound", Path::new(directory))
-                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         }
     }
 

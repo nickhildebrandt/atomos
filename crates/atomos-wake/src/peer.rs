@@ -31,7 +31,7 @@ pub const UNIT: UserUnit<'static> = UserUnit {
 mod tests {
     use std::path::Path;
 
-    use atomos_journal::said;
+    use atomos_error::said;
     use atomos_peer::{Roots, group_of, judged_process};
     use atomos_testkit::peers::written;
 

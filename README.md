@@ -133,8 +133,8 @@ file must report `OK`; otherwise do not install it. Each release's
 
 ## Build from source
 
-On a Debian 13 machine, install Git, a C toolchain and rustup, and fetch the
-source:
+On a Debian 13 machine, install Git, a C toolchain, rustup and OpenSSL's
+headers -- the tasks of the checkout link it -- and fetch the source:
 
 <!-- debian-13: source -->
 ```sh
@@ -144,13 +144,16 @@ git clone https://github.com/nickhildebrandt/atomos.git
 cd atomos
 ```
 
-Install what the build machine needs beyond Debian's defaults -- the C
-libraries atomos links against, the build sandbox's subordinate ids, and the
-tools of the tests and the package. The script explains each line:
+Install what building and packaging atomos needs beyond Debian's
+defaults -- the C libraries atomos links against and the tools of the
+package -- from the one list `ci/tools.tsv`, which says why each is there;
+`cargo xtask setup` alone adds what the checks and the tests need. It asks
+for root through `sudo` only for what needs it, and only where something is
+missing:
 
 <!-- debian-13: host -->
 ```sh
-sudo bash ci/host-setup.sh
+cargo xtask setup --for package
 ```
 
 Build the command line and the programs it places into images. The first
@@ -253,13 +256,13 @@ enforces it.
 | [The manual's style](manual/STYLE.md) | How the manual is written |
 | [The API Standard](docs/api/standard.md) | The rules every atomos API follows |
 
-The pipeline is one script, run locally:
+The pipeline is one program of the workspace's own, run locally ([the CI](docs/ci.md)):
 
 ```sh
-ci/run-all.sh                  # stage 1: every commit, nothing compiled
-ci/run-all.sh --tier feature   # stage 2: a finished block
-ci/run-all.sh --tier release   # stage 3: everything, the machines booted
-ci/run-all.sh --list           # the stages, in execution order
+cargo xtask ci                 # stage 1: every commit, nothing compiled
+cargo xtask ci --tier feature  # stage 2: a finished block
+cargo xtask ci --tier release  # stage 3: everything, the machines booted
+cargo xtask ci --list          # the stages, in execution order
 ```
 
 It exits 0 when everything ran and passed, 2 when a stage was skipped, and

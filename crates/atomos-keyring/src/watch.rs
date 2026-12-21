@@ -179,7 +179,7 @@ impl Watch {
                         format!(
                             "{unit} was not restarted to take the new intermediate ({}): it \
                              serves {} until it is, and is asked for again tomorrow",
-                            atomos_journal::said(&error),
+                            atomos_error::said(&error),
                             serving.map_or_else(
                                 || "the certificate kept from before".to_owned(),
                                 |ends| format!("the one that ends on {}", written(ends))
@@ -220,7 +220,7 @@ impl Watch {
                             "a router pair member's certificate was issued again and could not \
                              be kept, and an older one is given where a later one cannot be \
                              issued: {}",
-                            atomos_journal::said(&failure)
+                            atomos_error::said(&failure)
                         ),
                     ));
                 }

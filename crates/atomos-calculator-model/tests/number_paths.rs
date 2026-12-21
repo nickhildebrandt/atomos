@@ -184,7 +184,7 @@ fn roots_are_bounded_principal_and_real_for_any_order() {
     );
     let fourth = Number::integer(PATH_PRECISION, -16)
         .root(4, &mut limitless())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let component = Float::from(2).square_root(PATH_PRECISION);
     assert!(
         near(&fourth.real_component(), &component)
@@ -194,7 +194,7 @@ fn roots_are_bounded_principal_and_real_for_any_order() {
     let order = 1i64 << 33;
     let tiny_root = eight
         .root(order, &mut limitless())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let expected = Float::from(8).rounded(PATH_PRECISION).power(
         &Float::from(order)
             .rounded(PATH_PRECISION)
@@ -205,11 +205,11 @@ fn roots_are_bounded_principal_and_real_for_any_order() {
     let negative_root = eight
         .negate()
         .root(order + 1, &mut limitless())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(negative_root.is_negative(), "an odd root keeps the sign");
     let halved = Number::integer(PATH_PRECISION, 9)
         .power(&inexact(0.5), &mut limitless())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         halved.to_integer(),
         3,
@@ -217,7 +217,7 @@ fn roots_are_bounded_principal_and_real_for_any_order() {
     );
     let three_halves = Number::integer(PATH_PRECISION, 4)
         .power(&inexact(1.5), &mut limitless())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(
         near(&three_halves, &Float::from(8)),
         "a power whose reciprocal is no integer is no root"
@@ -256,7 +256,7 @@ fn a_modulus_rounded_to_the_wrong_side_takes_the_divisors_sign() {
     let divisor = Number::of_real(Float::from(23).rounded(8).quotient(&Float::from(256), 8));
     let remainder = dividend
         .modulus(&divisor)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         remainder.real(),
         &Float::from(15).rounded(8).quotient(&Float::from(256), 8),
@@ -349,7 +349,7 @@ fn signs_and_combinatorics_beyond_exact_arithmetic() {
     let binomial = Integer::from(1_000_000u32).binomial(300_000);
     let combination = total
         .combination(&chosen, &mut limitless())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(near(
         &combination,
         &Float::with_integer(PATH_PRECISION, &binomial)
@@ -357,7 +357,7 @@ fn signs_and_combinatorics_beyond_exact_arithmetic() {
     let ordered = &binomial * Integer::factorial(300_000);
     let permutation = total
         .permutation(&chosen, &mut limitless())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(near(
         &permutation,
         &Float::with_integer(PATH_PRECISION, &ordered)
@@ -384,7 +384,7 @@ fn modular_powers_are_bounded_floored_and_defined_for_fractions() {
             &Number::integer(PATH_PRECISION, -5),
             &mut limitless(),
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(floored.to_integer(), -2, "3 mod -5 has the modulus' sign");
     let seven = Number::integer(PATH_PRECISION, 7);
     let squared = Number::fraction(PATH_PRECISION, 5, 2)
@@ -393,14 +393,14 @@ fn modular_powers_are_bounded_floored_and_defined_for_fractions() {
             &seven,
             &mut limitless(),
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(
         near(&squared, &Float::from(6.25)),
         "an even exponent squares before it multiplies"
     );
     let fraction = Number::fraction(PATH_PRECISION, 5, 2)
         .modular_exponentiation(&three, &seven, &mut limitless())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(
         near(&fraction, &Float::from(1.625)),
         "2.5^3 = 15.625, and 15.625 mod 7 = 1.625"
@@ -411,7 +411,7 @@ fn modular_powers_are_bounded_floored_and_defined_for_fractions() {
             &seven,
             &mut limitless(),
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(near(&inverse, &Float::from(0.4).rounded(PATH_PRECISION)));
 }
 
@@ -420,7 +420,7 @@ fn factorisation_splits_large_semiprimes_and_keeps_the_sign() {
     let factors = |value: i64| {
         Number::integer(PATH_PRECISION, value)
             .factorise(&mut limitless())
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
             .iter()
             .map(Number::to_integer)
             .collect::<Vec<i64>>()
@@ -469,7 +469,7 @@ fn inverse_trigonometry_of_complex_and_out_of_domain_values() {
     }
     let complex = Number::gaussian(PATH_PRECISION, 0, 1)
         .inverse_sine(AngleUnit::Degrees)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let expected = Float::from(2)
         .square_root(PATH_PRECISION)
         .sum(&Float::from(1), PATH_PRECISION);
@@ -555,7 +555,7 @@ fn a_factorisation_takes_multiplicities_at_once_and_bounds_what_is_written() {
     let power = Number::of_rational(PATH_PRECISION, Rational::from(Integer::from(1) << 8000));
     let factors = power
         .factorise(&mut interactive())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(factors.len(), 8000);
     assert!(factors.iter().all(|factor| factor.to_integer() == 2));
     let mut search = Budget::new(Limits::search());
@@ -568,7 +568,7 @@ fn a_factorisation_takes_multiplicities_at_once_and_bounds_what_is_written() {
     let square = Number::of_rational(PATH_PRECISION, Rational::from(1_000_003i64 * 1_000_003));
     let factors: Vec<i64> = square
         .factorise(&mut interactive())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
         .iter()
         .map(Number::to_integer)
         .collect();
@@ -669,7 +669,7 @@ fn a_reciprocal_exponent_beyond_the_roots_is_a_power() {
     let exponent = Number::of_real(Float::power_of_two(precision, -70));
     let found = Number::integer(precision, 2)
         .power(&exponent, &mut interactive())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let excess = found.real().difference(&Float::from(1), precision);
     let expected = Float::power_of_two(precision, -70)
         .product(&Float::from(2).natural_logarithm(precision), precision);
@@ -684,7 +684,7 @@ fn a_reciprocal_exponent_beyond_the_roots_is_a_power() {
     let huge_degree = Number::of_real(Float::power_of_two(precision, -40));
     let root_beyond_bound = Number::integer(precision, 8)
         .power(&huge_degree, &mut interactive())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(
         root_beyond_bound.real() > &Float::from(1),
         "a degree of 2^40, beyond the interactive root bound, is a power and no refusal"

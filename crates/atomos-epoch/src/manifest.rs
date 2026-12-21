@@ -176,7 +176,7 @@ mod tests {
     use super::{Error, Manifest, read};
 
     fn read_whole(text: &str) -> Manifest {
-        read(text).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        read(text).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
     #[test]

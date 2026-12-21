@@ -640,7 +640,7 @@ mod tests {
                 .to_string()
                 .contains("and a socket's address holds 107"),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
         // Its state a file: not a directory to remove.
         let tpm = Tpm::named(temporary.path(), "file").expect("a name");

@@ -319,7 +319,7 @@ TQuHWb5gMfWYqsXTHcgQs=
             assert!(
                 matches!(&refused, Error::Signature { why } if why.contains(said)),
                 "{said}: {}",
-                atomos_journal::said(&refused)
+                atomos_error::said(&refused)
             );
         }
     }
@@ -354,7 +354,7 @@ TQuHWb5gMfWYqsXTHcgQs=
             assert!(
                 matches!(&refused, Error::Signature { why } if why.contains(said)),
                 "{said}: {}",
-                atomos_journal::said(&refused)
+                atomos_error::said(&refused)
             );
         }
         // Over SHA-256, a digest ssh-keygen may be asked for: read, and

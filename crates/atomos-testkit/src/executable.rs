@@ -255,7 +255,7 @@ fn held(path: &Path, how: Held, waited: std::time::Duration) -> Option<Locked> {
             Err(error) => panic!(
                 "{} not held {how:?} within {waited:?}: {}",
                 path.display(),
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             ),
         }
     };
@@ -411,7 +411,7 @@ mod tests {
             refused.kind(),
             ErrorKind::ExecutableFileBusy,
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
         // A rename moves the name, not the file: still busy.
         let renamed = temporary.path().join("renamed");
@@ -421,7 +421,7 @@ mod tests {
             refused.kind(),
             ErrorKind::ExecutableFileBusy,
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
         drop(holder.stdin.take());
         assert!(holder.wait().expect("cat ends").success());
@@ -472,7 +472,7 @@ mod tests {
                 let path = temporary.path().join(format!("program-{round}"));
                 write(&path, SCRIPT, 0o755);
                 started(&path).unwrap_or_else(|error| {
-                    panic!("round {round}: {}", atomos_journal::said(&error))
+                    panic!("round {round}: {}", atomos_error::said(&error))
                 });
             }
         });

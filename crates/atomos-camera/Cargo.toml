@@ -25,6 +25,8 @@ atomos-camera-model = { workspace = true }
 # and the about and shortcuts dialogs every app of the atomos Desktop is
 # built on.
 atomos-desktop-kit = { workspace = true }
+# An error said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
 # The desktop's one message type and its one way of filling a translated
 # message's placeholders.
 atomos-gettext = { workspace = true }

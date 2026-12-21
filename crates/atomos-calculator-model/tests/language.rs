@@ -57,7 +57,7 @@ fn language_outcome(
             serialiser.representation_base = evaluation.representation_base;
             let written = serialiser.write(&evaluation.value, &mut budget);
             (
-                written.unwrap_or_else(|error| atomos_journal::said(&error)),
+                written.unwrap_or_else(|error| atomos_error::said(&error)),
                 String::new(),
             )
         }
@@ -66,7 +66,7 @@ fn language_outcome(
                 format!(" at {}..{}", span.start, span.end)
             });
             (
-                atomos_journal::said(&error),
+                atomos_error::said(&error),
                 format!("{}{span}", error.kind.word()),
             )
         }
@@ -88,10 +88,10 @@ fn every_path_of_the_language_comes_out_as_upstream_has_it() {
         let settings = Settings {
             base: fields[1]
                 .parse()
-                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error))),
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
             word_size: fields[2]
                 .parse()
-                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error))),
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
             angle,
             precision: LANGUAGE_PRECISION,
         };
@@ -183,7 +183,7 @@ fn an_assignment_comes_back_as_its_effect() {
         None,
         &mut Budget::new(Limits::interactive()),
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let Some(Effect::Assignment { name, value }) = evaluation.effect else {
         panic!("an assignment")
     };
@@ -198,7 +198,7 @@ fn an_assignment_comes_back_as_its_effect() {
         None,
         &mut Budget::new(Limits::interactive()),
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let last = evaluation
         .last_operation
         .map(|last| (last.operator, last.operand.to_integer()));
@@ -209,7 +209,7 @@ fn an_assignment_comes_back_as_its_effect() {
         None,
         &mut Budget::new(Limits::interactive()),
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(
         implied.last_operation.is_none(),
         "an implied product is not repeated"
@@ -234,7 +234,7 @@ fn the_tokens_of_an_expression_are_given_to_the_editor() {
         &environment,
         &mut Budget::new(Limits::interactive()),
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let kinds: Vec<TokenKind> = lexed.tokens.iter().map(|token| token.kind).collect();
     assert_eq!(
         kinds,

@@ -32,7 +32,8 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::net::UnixListener;
 use std::path::Path;
 
-use atomos_journal::{Priority, said};
+use atomos_error::said;
+use atomos_journal::Priority;
 use atomos_syscall::event::PollFlags;
 use atomos_varlink::connection::{Connection, Descriptors, Filled};
 use atomos_varlink::message::{Message, Reply};

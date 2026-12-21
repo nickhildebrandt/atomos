@@ -440,13 +440,13 @@ impl Machine {
         let path = self.path(atomos_brake::clock::SENSED.trim_start_matches('/'));
         let sensed = std::fs::read_to_string(&path)
             .map_err(|source| {
-                atomos_journal::said(&Error::Read {
+                atomos_error::said(&Error::Read {
                     path: path.clone(),
                     source,
                 })
             })
             .and_then(|text| {
-                atomos_brake::clock::read(&text).map_err(|error| atomos_journal::said(&error))
+                atomos_brake::clock::read(&text).map_err(|error| atomos_error::said(&error))
             });
         let synchronised = self.synchronised();
         match sensed {
@@ -1041,7 +1041,7 @@ impl Machine {
             .map_err(|source| Error::Slotless {
                 why: format!(
                     "the kernel does not say the sectors of {disk}: {}",
-                    atomos_journal::said(&source)
+                    atomos_error::said(&source)
                 ),
             })?;
         let sector = size

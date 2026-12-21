@@ -93,7 +93,7 @@ pub(crate) fn golden(topic: &str, file: &str) -> PathBuf {
 
 /// An error said whole.
 pub(crate) fn said(error: &dyn std::error::Error) -> String {
-    atomos_journal::said(error)
+    atomos_error::said(error)
 }
 
 thread_local! {
@@ -109,7 +109,7 @@ pub(crate) fn registered() -> adw::Application {
     provider::registered();
     // the session manager's and the notification server's fakes, before GTK looks for the
     // session manager as the application starts up.
-    let _ = Services::get().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let _ = Services::get().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let application = APPLICATION.with(Clone::clone);
     application
         .register(gio::Cancellable::NONE)

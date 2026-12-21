@@ -41,13 +41,14 @@ use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use atomos_error::said;
+use atomos_journal::Priority;
 use atomos_journal::notify::Supervisor;
-use atomos_journal::{Priority, said};
-use atomos_syscall::Errno;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::netlink::{self, SocketAddrNetlink};
 use atomos_syscall::net::{RecvFlags, Waiting as Blocking};
 use atomos_syscall::time::Timespec;
+use atomos_syscall_process::Errno;
 
 use crate::interface::State;
 use crate::machine::{self, Machine};
@@ -733,7 +734,7 @@ pub fn serve(
 
 #[cfg(test)]
 mod tests {
-    use atomos_syscall::Errno;
+    use atomos_syscall_process::Errno;
 
     use super::{Error, heard};
 

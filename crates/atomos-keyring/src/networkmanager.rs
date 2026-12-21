@@ -367,7 +367,7 @@ fn register(connection: &mut Connection, known: &dyn Fn()) -> Result<(), Error> 
         Err(error @ (Error::Refused { .. } | Error::TimedOut(_))) => say!(
             Priority::Error,
             "NetworkManager did not take the keyring: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         ),
         Err(error) => return Err(error),
     }

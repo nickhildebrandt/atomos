@@ -139,7 +139,7 @@ fn golden(topic: &str, file: &str) -> PathBuf {
 
 /// An error said whole.
 fn said(error: &dyn std::error::Error) -> String {
-    atomos_journal::said(error)
+    atomos_error::said(error)
 }
 
 thread_local! {

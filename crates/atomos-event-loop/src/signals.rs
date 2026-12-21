@@ -12,9 +12,9 @@
 use std::io;
 use std::os::fd::OwnedFd;
 
-use atomos_syscall::Errno;
-use atomos_syscall::process::Signal;
 use atomos_syscall::signal::{self, Masking, SignalSet, SignalfdFlags};
+use atomos_syscall_process::Errno;
+use atomos_syscall_process::process::Signal;
 
 use crate::token::{Token, TokenFactory};
 use crate::{Error, EventSource, Generic, Poll, PostAction};
@@ -114,9 +114,9 @@ mod tests {
     use std::io::Write as _;
     use std::os::fd::OwnedFd;
 
-    use atomos_syscall::Errno;
-    use atomos_syscall::process::Signal;
     use atomos_syscall::signal::SignalSet;
+    use atomos_syscall_process::Errno;
+    use atomos_syscall_process::process::Signal;
 
     use super::Signals;
     use crate::token::Token;

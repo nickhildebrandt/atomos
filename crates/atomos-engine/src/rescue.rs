@@ -379,7 +379,7 @@ mod tests {
             let refused = shell(catalogue, &Cache::none(), &|_: &str| Ok(served.to_vec()))
                 .map(|_| ())
                 .unwrap_err();
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         };
         assert_eq!(
             refused(&Catalogue::default(), &deb),

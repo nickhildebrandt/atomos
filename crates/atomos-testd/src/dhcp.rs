@@ -19,7 +19,7 @@ use std::net::{Ipv4Addr, SocketAddrV4, UdpSocket};
 
 use atomos_dhcp::message::{self, CLIENT_PORT, Kind, Message, Op, SERVER_PORT};
 use atomos_dhcp::option;
-use atomos_journal::said;
+use atomos_error::said;
 
 /// How long an address is handed out for: a minute, which a client renews
 /// every half of -- so that a server gone for longer, as a disturbance
@@ -197,7 +197,7 @@ mod tests {
     fn answered(asked: &Message) -> Option<Message> {
         answer(&asked.bytes(), OFFERED).map(|reply| {
             message::read(&reply.bytes()).unwrap_or_else(|error| {
-                panic!("the server's own answer: {}", atomos_journal::said(&error))
+                panic!("the server's own answer: {}", atomos_error::said(&error))
             })
         })
     }

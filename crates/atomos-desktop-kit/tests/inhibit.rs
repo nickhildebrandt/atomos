@@ -74,7 +74,7 @@ fn main() -> ExitCode {
     ];
     Harness::new(tests)
         .run()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 thread_local! {
@@ -88,19 +88,18 @@ thread_local! {
 /// session manager as the application starts up -- with what the fakes
 /// were asked before forgotten.
 fn registered_afresh() -> adw::Application {
-    let services =
-        Services::get().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let services = Services::get().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     services.forget();
     let application = APPLICATION.with(Clone::clone);
     application
         .register(gio::Cancellable::NONE)
-        .unwrap_or_else(|error| panic!("not registered: {}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("not registered: {}", atomos_error::said(&error)));
     application
 }
 
 /// The fakes of the process.
 fn services() -> Services {
-    Services::get().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+    Services::get().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// The inhibition the session manager holds for `reason`, said `why`, of

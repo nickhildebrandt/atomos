@@ -508,7 +508,7 @@ fn a_generated_public_key_is_the_one_the_account_gets() {
         &OpensshPackaging::default(),
         &Cache::none(),
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 
     assert_eq!(
         text(&image, "/etc/atomos/ssh/nick").trim(),
@@ -548,7 +548,7 @@ fn root_logs_in_by_the_key_the_build_made_it_and_only_where_the_block_names_it()
         &OpensshPackaging::default(),
         &Cache::none(),
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let written = text(&image, CONFIGURATION);
     for line in [
         "PermitRootLogin prohibit-password\n",
@@ -601,7 +601,7 @@ fn root_logs_in_by_a_key_of_the_operator_s_own_or_by_both() {
             &OpensshPackaging::default(),
             &Cache::none(),
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(
             text(&image, "/etc/atomos/ssh/root")
                 .lines()
@@ -651,14 +651,14 @@ fn a_build_that_produced_no_key_for_a_generated_account_says_so() {
         panic!("an account whose key this build did not make is not something to build");
     };
     assert!(
-        atomos_journal::said(&error).contains("nick"),
+        atomos_error::said(&error).contains("nick"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert!(
-        atomos_journal::said(&error).contains("ssh-nick"),
+        atomos_error::said(&error).contains("ssh-nick"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -703,7 +703,7 @@ fn the_server_is_a_step_of_its_own_and_lets_nobody_in_by_itself() {
                 written: &atomos_modulekit::written::Written::default(),
             },
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(
         image.exists("/etc/systemd/system/multi-user.target.wants/ssh.service"),
         "installed and started"
@@ -1006,7 +1006,7 @@ fn no_unit_given_the_host_key_is_root_able_to_ask_the_keyring_for_it_again() {
             "Debian's unit is there to be asked"
         );
         atomos_engine::audit::who_the_services_run_as(&image)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         // Its counterpart: sshd given the key by the keyring, as it was
         // before the agent, is what the audit refuses.
         image
@@ -1394,7 +1394,7 @@ fn shown_by_sshd(
     let Ok((mut sshd, port)) = sshd else {
         stopped(pid, socket);
         let error = sshd.expect_err("not listening");
-        panic!("{}", atomos_journal::said(&error));
+        panic!("{}", atomos_error::said(&error));
     };
     let seen = scanned(port);
     // Broken twice: the agent holds no key, and then it is not there.
@@ -1799,7 +1799,7 @@ fn a_directory_where_the_principal_s_file_goes_fails_the_build_by_that_file_s_na
             &Cache::none(),
         )
         .expect_err("a directory is not replaced");
-        let said = atomos_journal::said(&error);
+        let said = atomos_error::said(&error);
         assert!(said.contains(named), "{path}: {said}");
     }
 }

@@ -28,7 +28,7 @@ fn ran(arguments: &[&str]) -> Output {
             concat!(env!("CARGO_TARGET_TMPDIR"), "/says-administrator/id_atomos"),
         )
         .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 fn stderr(out: &Output) -> String {
@@ -237,7 +237,7 @@ fn manual_pages(
             |run, (key, value)| run.env(key, value),
         )
         .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(out.status.success(), "{}", stderr(&out));
     assert!(out.stdout.is_empty(), "the pages go into their files alone");
     std::fs::read_dir(&*pages)
@@ -473,9 +473,9 @@ fn unattended(at: &std::path::Path, arguments: &[&str]) -> (Option<bool>, String
             ),
         ),
         Err(error @ atomos_testkit::run::Error::TimedOut { .. }) => {
-            (None, atomos_journal::said(&error))
+            (None, atomos_error::said(&error))
         }
-        Err(error) => panic!("atomos could not be run: {}", atomos_journal::said(&error)),
+        Err(error) => panic!("atomos could not be run: {}", atomos_error::said(&error)),
     }
 }
 

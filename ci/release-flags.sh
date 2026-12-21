@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # How the programs a release ships are built: the effect stage builds them so
-# (ci/run-all.sh), and the release step asks cargo for them again the same
+# (ci/legacy.sh), and the release step asks cargo for them again the same
 # way, which must find nothing to build -- so both take the flags from here.
 #
 #   . ci/release-flags.sh; release_build_config <checkout>
@@ -125,9 +125,10 @@ PYTHON
 # The tools a release is made with and never ships, one a line: built by the
 # effect stage with the programs a release ships, with the same flags, and
 # asked for again by the release step, which finds them built as it finds the
-# programs. atomos-xtask builds the manual (release_manual).
+# programs. atomos-manual-build builds the manual (release_manual) and
+# gathers the desktop (release_desktop).
 release_tools() {
-    printf '%s\n' atomos-xtask
+    printf '%s\n' atomos-manual-build
 }
 
 # The atomos Manual's HTML, with its offline search, built into
@@ -135,7 +136,7 @@ release_tools() {
 # to lay it into every image whose configuration has a desktop session, and
 # where the release step takes it into the Debian package from (M14.22). The
 # diagrams first, drawn by Graphviz (ci/manual-diagrams.sh, decision 0087);
-# then the pages, by the atomos-xtask the effect stage built -- nothing is
+# then the pages, by the atomos-manual-build the effect stage built -- nothing is
 # compiled here. The two hidden files a build leaves are no part of the
 # manual and go: mdBook's .nojekyll, a word to GitHub Pages, and the mark
 # that tells the next build it may empty the directory, which it may in the
@@ -148,12 +149,12 @@ release_tools() {
 release_manual() {
     local checkout="$1" target="$2"
     "$checkout/ci/manual-diagrams.sh" "$target" >&2 || return 1
-    [ -x "$target/release/atomos-xtask" ] || {
-        echo "release_manual: $target/release/atomos-xtask is not built: the effect stage builds it with the programs" >&2
+    [ -x "$target/release/atomos-manual-build" ] || {
+        echo "release_manual: $target/release/atomos-manual-build is not built: the effect stage builds it with the programs" >&2
         return 1
     }
     rm -rf "$target/release/manual"
-    CARGO_TARGET_DIR="$target" "$target/release/atomos-xtask" manual build \
+    CARGO_TARGET_DIR="$target" "$target/release/atomos-manual-build" manual build \
         --into "$target/release/manual" >&2 || return 1
     rm -f "$target/release/manual/.nojekyll" "$target/release/manual/.atomos-manual-build"
 }
@@ -164,8 +165,8 @@ release_manual() {
 # broker that wakes the machine and the Clocks' alarm service -- in
 # usr/lib/atomos, and every app of the kit in usr/bin, as
 # atomos_config::schema::desktop's INTERNAL_PROGRAMS and APPS place them
-# (atomos-xtask's tests hold this list to them). Built by the effect stage
-# and asked for again by the release step with the programs a release
+# (atomos-manual-build's tests hold this list to them). Built by the effect
+# stage and asked for again by the release step with the programs a release
 # ships, with the same flags; never programs of /usr/lib/atomos on the
 # machine that builds, but what release_desktop gathers for the images.
 release_desktop_programs() {
@@ -185,14 +186,14 @@ release_desktop_programs() {
 # into <target>/release/desktop: a tree rooted as the image is, beside the
 # programs, where `atomos` looks for it to lay it into the image, and where
 # the release step takes it into the Debian package from (M12.1). The
-# atomos-xtask the effect stage built gathers the programs release_desktop_
+# atomos-manual-build the effect stage built gathers the programs release_desktop_
 # programs names from <target>/release -- refusing, said, where one is not
 # built -- with each app's desktop entry, message catalogues, icons and
 # settings schema; then GLib's compiler compiles the schemas, the one
 # program the tree needs (§3), into the directory GLib is told of by
 # GSETTINGS_SCHEMA_DIR on the machine (atomos_config::schema::desktop::
-# SCHEMAS, held to this path by atomos-xtask's tests). Nothing is compiled
-# here. The checkout is the one atomos-xtask was built from, which it reads
+# SCHEMAS, held to this path by atomos-manual-build's tests). Nothing is
+# compiled here. The checkout is the one atomos-manual-build was built from, which it reads
 # the apps' data from; the function takes only where that build is.
 #
 #   . ci/release-flags.sh; release_desktop <target directory>
@@ -201,11 +202,11 @@ release_desktop_programs() {
 # is said above.
 release_desktop() {
     local target="$1" into="$1/release/desktop" schemas
-    [ -x "$target/release/atomos-xtask" ] || {
-        echo "release_desktop: $target/release/atomos-xtask is not built: the effect stage builds it with the programs" >&2
+    [ -x "$target/release/atomos-manual-build" ] || {
+        echo "release_desktop: $target/release/atomos-manual-build is not built: the effect stage builds it with the programs" >&2
         return 1
     }
-    CARGO_TARGET_DIR="$target" "$target/release/atomos-xtask" desktop build \
+    CARGO_TARGET_DIR="$target" "$target/release/atomos-manual-build" desktop build \
         --into "$into" >&2 || return 1
     schemas="$into/usr/share/atomos/desktop/schemas"
     glib-compile-schemas --strict --targetdir "$schemas" "$schemas" >&2 || {

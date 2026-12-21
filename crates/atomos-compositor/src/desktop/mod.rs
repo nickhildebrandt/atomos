@@ -303,7 +303,7 @@ impl Desktop {
                     Priority::Warning,
                     format!(
                         "the pointer has no image of its own: {}",
-                        atomos_journal::said(&error)
+                        atomos_error::said(&error)
                     ),
                 ));
             })

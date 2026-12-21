@@ -745,7 +745,7 @@ fn a_network_nobody_of_the_project_provides_is_refused_until_it_says_what_the_in
             &with_hall(&format!("    internet: {said}\n")),
             &[ROUTER, &on_hall, DESK],
         )
-        .unwrap_or_else(|error| panic!("internet: {said}: {}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("internet: {said}: {}", atomos_error::said(&error)));
         let hall = machines[1]
             .networks
             .iter()

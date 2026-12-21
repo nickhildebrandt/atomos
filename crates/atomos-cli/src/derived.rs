@@ -932,7 +932,7 @@ mod tests {
             "domain: office.example.com\n"
         };
         atomos_config::recommended::on(blocks, source)
-            .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_journal::said(&error)))
+            .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_error::said(&error)))
     }
 
     /// The entries of `keys`, in their order.
@@ -980,7 +980,7 @@ mod tests {
                        https://telemetry.office.example.com:4318\nname: office\nmachines:\n  - \
                        name: gw\n    instances: one\n  - name: desk\n    instances: many\n";
         let every = atomos_config::recommended::every(project, &["", ""])
-            .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_error::said(&error)));
         let desk = every
             .iter()
             .find(|config| config.name.value == "desk")
@@ -1037,7 +1037,7 @@ mod tests {
     fn a_telemetry_certificate_is_not_issued_without_the_root_in_the_vault() {
         let (_at, project, passphrase, _) = a_project();
         let refused = renewed(&project, &[Key::telemetry("gw")], &passphrase).expect_err("refused");
-        let said = atomos_journal::said(refused.as_ref());
+        let said = atomos_error::said(refused.as_ref());
         assert!(
             said.contains("the internal CA's root, which issues it, is not in the vault"),
             "{said}"
@@ -1100,7 +1100,7 @@ mod tests {
         let file = keys.join("telemetry-gw.crt");
         std::fs::write(&file, "not a certificate\n").expect("written");
         let refused = missing(&vault, &keys, wanted).expect_err("refused");
-        let said = atomos_journal::said(refused.as_ref());
+        let said = atomos_error::said(refused.as_ref());
         assert!(
             said.contains(&format!("reading when {} ends", file.display()))
                 && said.contains("reading a certificate"),
@@ -1172,7 +1172,7 @@ mod tests {
             &atomos_output::Output::new(false),
         )
         .expect_err("refused");
-        let said = atomos_journal::said(refused.as_ref());
+        let said = atomos_error::said(refused.as_ref());
         assert!(said.contains("roadmap M21.11"), "{said}");
         assert!(!crate::vault::beside(&project).exists());
     }

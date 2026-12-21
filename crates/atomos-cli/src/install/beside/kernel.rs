@@ -46,7 +46,7 @@ pub(super) fn esp_device(numbers: Option<&str>, nodes: &Path) -> Result<Option<(
 /// Why the ESP's partition at `node` could not be opened for this alone:
 /// held, where the kernel says it is busy.
 fn held(node: &Path, error: std::io::Error) -> anyhow::Error {
-    if error.raw_os_error() == Some(atomos_syscall::Errno::BUSY.raw_os_error()) {
+    if error.raw_os_error() == Some(atomos_syscall_process::Errno::BUSY.raw_os_error()) {
         return anyhow::anyhow!(
             "the ESP, {}, is mounted or held by another program, and nothing has been written: \
              what is written beneath a filesystem in use its driver writes over again -- \
@@ -168,7 +168,7 @@ mod tests {
         assert!(
             partition.to_string().contains("is a partition"),
             "{}",
-            atomos_journal::said(partition.as_ref())
+            atomos_error::said(partition.as_ref())
         );
         // The disk's partitions under its numbers, as /sys/dev/block links
         // a device's numbers to its directory -- whatever the path it was
@@ -202,7 +202,7 @@ mod tests {
         assert!(
             mounted.to_string().contains("mounted at /boot/efi"),
             "{}",
-            atomos_journal::said(mounted.as_ref())
+            atomos_error::said(mounted.as_ref())
         );
         // A partition the kernel still knows where the slots go.
         partition("sda3", (plan.beside.slots[2].0, 8), "8:3");
@@ -212,7 +212,7 @@ mod tests {
                 .to_string()
                 .starts_with("the kernel knows a partition, sda3, from its mebibyte"),
             "{}",
-            atomos_journal::said(stale.as_ref())
+            atomos_error::said(stale.as_ref())
         );
     }
 
@@ -280,7 +280,7 @@ mod tests {
         assert!(
             mounted.to_string().contains("mounted at /boot/efi"),
             "{}",
-            atomos_journal::said(mounted.as_ref())
+            atomos_error::said(mounted.as_ref())
         );
         as_the_kernel_knows_it(&block, "sda3", (plan.beside.slots[2].0 * 8, 64), "8:3");
         assert!(
@@ -313,7 +313,7 @@ mod tests {
         assert!(esp_device(Some("8:2"), nodes).is_err());
         let busy = held(
             &nodes.join("8:1"),
-            std::io::Error::from_raw_os_error(atomos_syscall::Errno::BUSY.raw_os_error()),
+            std::io::Error::from_raw_os_error(atomos_syscall_process::Errno::BUSY.raw_os_error()),
         );
         assert!(
             busy.to_string()

@@ -72,7 +72,7 @@ fn places(root: &Path, run: &Path) -> Places {
 /// The user the test runs as.
 fn uid(root: &Path) -> u32 {
     std::fs::metadata(root)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
         .uid()
 }
 
@@ -101,7 +101,7 @@ fn paced(make: impl FnOnce(&Path), pace: Pace) -> Service {
     // only 107 bytes of: a shallow directory, wherever the checkout lies
     // (§5d rule 31).
     let run = atomos_testkit::shallow::directory("power")
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     make(&root.path().join("sys"));
     let user = uid(root.path());
     common::write(
@@ -110,10 +110,10 @@ fn paced(make: impl FnOnce(&Path), pace: Pace) -> Service {
         &format!("IS_SEAT0=1\nACTIVE_UID={user}\n"),
     );
     std::fs::create_dir_all(root.path().join("state"))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let places = places(root.path(), run.path());
     let (announce, heard) =
-        UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let (sender, told) = channel();
     let running = std::thread::spawn(move || {
         let mut journal = Vec::new();
@@ -123,9 +123,7 @@ fn paced(make: impl FnOnce(&Path), pace: Pace) -> Service {
     });
     let ready = told
         .recv_timeout(Timeout::Start.duration())
-        .unwrap_or_else(|error| {
-            panic!("the service said nothing: {}", atomos_journal::said(&error))
-        });
+        .unwrap_or_else(|error| panic!("the service said nothing: {}", atomos_error::said(&error)));
     assert_eq!(ready, "READY=1");
     Service {
         root,
@@ -140,7 +138,7 @@ impl Service {
     /// A client of the service.
     fn client(&self) -> Client {
         Client::connect(&self.run.path().join("org.atomos.Power"), LONGEST * 16)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
     /// The machine's sysfs.
@@ -155,7 +153,7 @@ impl Service {
                 b"change@/devices/LNXSYSTM:00/ACPI0003:00/power_supply/AC\0ACTION=change\0\
                   SUBSYSTEM=power_supply\0POWER_SUPPLY_NAME=AC\0",
             )
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     }
 
     /// The service ended, as the kernel's announcements end: its status and
@@ -185,7 +183,7 @@ fn call(method: &str, parameters: &Value, more: bool) -> Call {
 fn received(client: &mut Client) -> Reply {
     client
         .receive(Timeout::Answer.duration())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
         .reply
 }
 
@@ -193,7 +191,7 @@ fn received(client: &mut Client) -> Reply {
 fn asked(client: &mut Client, call: &Call) -> Reply {
     client
         .call(call, Vec::new(), Timeout::Answer.duration())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
         .reply
 }
 
@@ -530,14 +528,13 @@ fn a_setting_the_hardware_does_not_take_is_said_and_carried() {
     // profile that cannot be written at all.
     let preference = sysfs.join("devices/system/cpu/cpufreq/policy0/energy_performance_preference");
     std::fs::remove_file(&preference)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     std::os::unix::fs::symlink("/dev/null", &preference)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let platform = sysfs.join("firmware/acpi/platform_profile");
     std::fs::remove_file(&platform)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
-    std::fs::create_dir(&platform)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    std::fs::create_dir(&platform).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let mut client = service.client();
     asked(
         &mut client,
@@ -577,7 +574,7 @@ fn a_kept_profile_that_cannot_be_read_or_kept_is_said() {
             // The kept profile a directory: it can be neither read nor
             // replaced.
             std::fs::create_dir_all(root.join("state/profile/x"))
-                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         },
         Timeout::Answer.duration(),
     );
@@ -668,13 +665,13 @@ fn calls_the_interface_refuses_are_answered_or_said() {
     oneway.oneway = true;
     client
         .send(&oneway, Vec::new(), Timeout::Answer.duration())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     // A choice that wants no reply is made.
     let mut chosen = call("SetProfile", &json!({"profile": "power-saver"}), false);
     chosen.oneway = true;
     client
         .send(&chosen, Vec::new(), Timeout::Answer.duration())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let read = asked(&mut client, &call("GetState", &json!({}), false));
     assert_eq!(state(&read)["profile"], "power-saver");
     // A subscription without more is the state once.
@@ -683,10 +680,10 @@ fn calls_the_interface_refuses_are_answered_or_said() {
     asked(&mut client, &call("GetState", &json!({}), false));
     // A reply where calls are answered ends the connection.
     let mut wrong = UnixStream::connect(service.run.path().join("org.atomos.Power"))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     wrong
         .write_all(b"{\"parameters\":{}}\0")
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let mut wrong = Client::over(wrong, LONGEST);
     assert!(wrong.receive(Timeout::Answer.duration()).is_err());
     let (_, journal) = service.stopped();
@@ -777,10 +774,10 @@ fn a_hold_whose_connection_cannot_be_answered_ends() {
     let mut subscriber = service.client();
     asked(&mut subscriber, &call("Subscribe", &json!({}), true));
     let mut deaf = UnixStream::connect(service.run.path().join("org.atomos.Power"))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     // It reads nothing more: what is sent to it fails.
     deaf.shutdown(std::net::Shutdown::Read)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let mut bytes = call(
         "HoldProfile",
         &json!({"profile": "performance", "application": "a", "reason": "b"}),
@@ -789,7 +786,7 @@ fn a_hold_whose_connection_cannot_be_answered_ends() {
     .json();
     bytes.push(0);
     deaf.write_all(&bytes)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     // The hold is placed, and ended once its reply cannot be sent.
     let mut seen = Vec::new();
     loop {
@@ -813,11 +810,11 @@ fn a_socket_that_cannot_be_bound_ends_the_service() {
     // Its directory missing, in a shallow one: not too long a path (§5d
     // rule 31), so that what fails is the directory.
     let run = atomos_testkit::shallow::directory("power-absent")
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let mut places = places(root.path(), run.path());
     places.socket = run.path().join("absent/org.atomos.Power");
     let (_announce, heard) =
-        UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let (sender, told) = channel();
     let mut journal = Vec::new();
     let code = serve(
@@ -850,7 +847,7 @@ fn a_machine_whose_announcements_cannot_be_heard_keeps_its_boot_row() {
     let code = serve(
         &places,
         &mut Told(sender),
-        Err::<Kernel, _>(Error::Listen(atomos_syscall::Errno::ACCESS)),
+        Err::<Kernel, _>(Error::Listen(atomos_syscall_process::Errno::ACCESS)),
         &mut journal,
         slow(Timeout::Answer.duration()),
     );
@@ -870,10 +867,10 @@ fn a_machine_whose_announcements_cannot_be_heard_keeps_its_boot_row() {
 #[test]
 fn a_listener_that_cannot_accept_is_said() {
     let (stream, _peer) =
-        UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let listener = std::os::unix::net::UnixListener::from(OwnedFd::from(stream));
     let mut server = Server::listening(listener)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let mut policy = Policy::new(Profile::Balanced, Profile::ALL.to_vec(), Supply::MAINS);
     let state = State::of(&policy, &[], &[], false);
     server.serve(&mut policy, &state, &Seat::at(Path::new("/nonexistent")));
@@ -891,27 +888,27 @@ fn a_listener_that_cannot_accept_is_said() {
 #[test]
 fn the_kernel_s_announcements_are_listened_to_and_their_failure_said() {
     let mut kernel =
-        Kernel::open().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        Kernel::open().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     // Nothing waited for: told at once, whether or not this machine
     // announced a supply's change just now.
     let heard = kernel.wait(&[], Some(Duration::ZERO));
     assert!(heard.is_ok(), "{heard:?}");
     // What is no socket cannot be read as one.
     let (reader, mut writer) =
-        std::io::pipe().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        std::io::pipe().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     writer
         .write_all(b"x")
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let mut piped = Kernel::over(OwnedFd::from(reader));
     let failed = piped.wait(&[], None);
     assert!(matches!(failed, Err(Error::Wait(_))), "{failed:?}");
     assert_eq!(
-        failed.map_or_else(|error| atomos_journal::said(&error), |_| String::new()),
+        failed.map_or_else(|error| atomos_error::said(&error), |_| String::new()),
         "the kernel's announcements could not be waited for: Socket operation on non-socket (os \
          error 88)"
     );
     assert_eq!(
-        atomos_journal::said(&Error::Listen(atomos_syscall::Errno::ACCESS)),
+        atomos_error::said(&Error::Listen(atomos_syscall_process::Errno::ACCESS)),
         "the kernel's announcements of power supplies could not be listened to: Permission \
          denied (os error 13)"
     );
@@ -1034,7 +1031,7 @@ fn switched(sysfs: &Path, choice: &str) {
         sysfs.join("firmware/acpi/platform_profile"),
         format!("{choice}\n"),
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }
 
 #[test]
@@ -1153,8 +1150,8 @@ fn a_setting_not_taken_is_written_again_ever_later_until_it_is() {
     let place = service
         .sysfs()
         .join("devices/system/cpu/cpufreq/policy0/energy_performance_preference");
-    std::fs::remove_file(&place).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
-    std::fs::create_dir(&place).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    std::fs::remove_file(&place).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    std::fs::create_dir(&place).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let mut subscriber = service.client();
     asked(&mut subscriber, &call("Subscribe", &json!({}), true));
     let mut client = service.client();
@@ -1173,9 +1170,9 @@ fn a_setting_not_taken_is_written_again_ever_later_until_it_is() {
     );
     // Written again after 10 ms, 20 ms, 20 ms and on, quietly.
     std::thread::sleep(Duration::from_millis(100));
-    std::fs::remove_dir(&place).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    std::fs::remove_dir(&place).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     std::fs::write(&place, "balance_performance\n")
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let taken = received(&mut subscriber);
     assert_eq!(state(&taken)["unmet"], json!([]));
     assert_eq!(preference(&service.sysfs()), "performance");

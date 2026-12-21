@@ -9,7 +9,9 @@
 //! (decision 0074), as `ci/cryptography-crates.tsv` says of the kernel's
 //! randomness through the `getrandom` crate.
 
-use crate::{Errno, io, raw};
+use atomos_syscall_process::Errno;
+
+use crate::{io, raw};
 
 /// `buffer` filled to its last byte from the kernel's randomness
 /// (`getrandom(2)` without flags): waits, at a machine's start, until the

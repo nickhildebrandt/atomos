@@ -694,7 +694,7 @@ mod tests {
                       home\n    role: provider\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
         let said = |more: &str| -> Vec<String> {
             let config = crate::recommended::on(blocks, &format!("{uplink}{more}"))
-                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             super::derive(&config)
                 .into_iter()
                 .filter(|warning| warning.entry.id == "reached-from-the-internet")
@@ -738,7 +738,7 @@ mod tests {
                  keys:\n        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEx nick@x\n"
             ),
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert!(
             super::derive(&config)
                 .iter()

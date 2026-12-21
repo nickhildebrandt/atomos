@@ -9,8 +9,9 @@
 use std::time::Duration;
 
 use atomos_event_loop::{Error, EventLoop, Signals};
-use atomos_syscall::Errno;
-use atomos_syscall::process::{self, Resource, Rlimit, Signal};
+use atomos_syscall::process::{self, Resource, Rlimit};
+use atomos_syscall_process::Errno;
+use atomos_syscall_process::process::{Signal, kill_process};
 use atomos_testkit::timeout::Timeout;
 use libtest_mimic::{Arguments, Trial};
 
@@ -72,8 +73,8 @@ fn a_signal_sent_to_the_process_is_handed_to_the_callback_and_never_acted_on() {
         .expect("dispatched");
     assert_eq!(seen, []);
     let us = process::getpid().expect("our ID");
-    process::kill_process(us, Signal::TERM).expect("sent");
-    process::kill_process(us, Signal::INT).expect("sent");
+    kill_process(us, Signal::TERM).expect("sent");
+    kill_process(us, Signal::INT).expect("sent");
     // Both read in one dispatch, the lower number first.
     event_loop
         .dispatch(Some(Timeout::Answer.duration()), &mut seen)

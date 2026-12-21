@@ -41,7 +41,7 @@ fn serialiser_of(format: Format, base: u32) -> Serialiser {
 fn written(serialiser: &Serialiser, number: &Number) -> String {
     serialiser
         .write(number, &mut unbounded())
-        .unwrap_or_else(|error| atomos_journal::said(&error))
+        .unwrap_or_else(|error| atomos_error::said(&error))
 }
 
 #[test]
@@ -62,10 +62,10 @@ fn every_row_of_upstream_test_serializer_comes_out_as_upstream_expects() {
         };
         let base = fields[3]
             .parse()
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let representation_base = fields[4]
             .parse()
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let mut serialiser = serialiser_of(format, base);
         serialiser.representation_base = representation_base;
         serialiser.show_separators = true;
@@ -285,7 +285,7 @@ fn the_fixed_format_refuses_a_value_beyond_its_bound() {
         .err()
         .unwrap_or_else(|| panic!("2^70 exceeds 64 bits"));
     assert_eq!(error.kind, Kind::Mathematical);
-    assert!(atomos_journal::said(&error).starts_with("The result is too long"));
+    assert!(atomos_error::said(&error).starts_with("The result is too long"));
     serialiser.format = Format::Automatic;
     assert_eq!(
         written(&serialiser, &huge),
@@ -401,7 +401,7 @@ fn degrees_minutes_and_seconds_carry_at_sixty() {
     let dms = |text: &str| {
         serialiser
             .write_dms(&written_number(text, 10), &mut unbounded())
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     };
     assert_eq!(dms("1.5"), "1\u{b0}30\u{2032}0\u{2033}");
     assert_eq!(dms("10.2625"), "10\u{b0}15\u{2032}45\u{2033}");

@@ -112,9 +112,9 @@ mod tests {
         let missing = read(&at.join("nowhere")).expect_err("missing");
         assert!(matches!(missing, Unread::Io { .. }), "{missing:?}");
         assert!(
-            atomos_journal::said(&missing).starts_with("reading "),
+            atomos_error::said(&missing).starts_with("reading "),
             "{}",
-            atomos_journal::said(&missing)
+            atomos_error::said(&missing)
         );
 
         // A link that leads nowhere cannot be read.
@@ -144,7 +144,7 @@ mod tests {
                 .to_string()
                 .contains("is no file a release lays out"),
             "{}",
-            atomos_journal::said(&foreign)
+            atomos_error::said(&foreign)
         );
         drop(listening);
         std::fs::remove_file(&socket).expect("removed");

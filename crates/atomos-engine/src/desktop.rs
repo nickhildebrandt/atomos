@@ -313,7 +313,7 @@ mod tests {
             "usr/share/locale/de",
             "etc/passwd",
             // AppStream's metadata, which the bundle does not carry: there
-            // is no software centre to read it (atomos-xtask's desktop).
+            // is no software centre to read it (atomos-manual-build's desktop).
             "usr/share/metainfo/de.ts13.atomos.TextEditor.metainfo.xml",
         ] {
             assert_eq!(placed(elsewhere), None, "{elsewhere}");
@@ -330,9 +330,9 @@ mod tests {
             "{unread:?}"
         );
         assert!(
-            atomos_journal::said(&unread).starts_with("reading "),
+            atomos_error::said(&unread).starts_with("reading "),
             "{}",
-            atomos_journal::said(&unread)
+            atomos_error::said(&unread)
         );
 
         laid(at, b"program");
@@ -450,7 +450,7 @@ mod tests {
         assert!(
             refused.to_string().contains("the atomos Desktop"),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
     }
 }

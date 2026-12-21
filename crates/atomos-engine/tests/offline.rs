@@ -355,7 +355,7 @@ fn finished(outcome: &Outcome) -> &Built {
     outcome
         .built
         .as_ref()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(error)))
 }
 
 /// The ids of what a build said, but the end of its Debian's support, which
@@ -690,7 +690,7 @@ fn held_to_too_little(work: &Path) {
     let Err(error) = refused.built else {
         panic!("a build held to a list that pins nothing it installs went on");
     };
-    let said = atomos_journal::said(&error);
+    let said = atomos_error::said(&error);
     assert!(
         said.contains(&format!(
             "not as locked: the programs want {}/pool/main/",
@@ -794,7 +794,7 @@ fn acknowledged_in_vain(work: &Path) {
     assert!(
         matches!(error, build::Error::Held(_)),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     let said = error.to_string();
     assert!(
@@ -831,7 +831,7 @@ fn unknown_package(work: &Path) {
     assert!(
         matches!(error, build::Error::Unknown(_)),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     let said = error.to_string();
     assert!(
@@ -898,7 +898,7 @@ fn archive_never_answered(work: &Path) {
     assert!(
         matches!(error, build::Error::IndexesUnread(_)),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     let said = error.to_string();
     assert!(
@@ -1052,7 +1052,7 @@ fn a_vault_carried(work: &Path) {
     assert!(
         matches!(error, build::Error::Vaulting(true)),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert_eq!(
         error.to_string(),
@@ -1076,7 +1076,7 @@ fn a_vault_carried(work: &Path) {
     assert!(
         matches!(error, build::Error::Vaulting(false)),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 

@@ -6,9 +6,12 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "A line for the journal: its priority, named as sd-daemon(3) names them, and an error said with every cause under it; and the journal's files, read by one reader of their format, as systemd lays it out"
+description = "A line for the journal: its priority, named as sd-daemon(3) names them; and the journal's files, read by one reader of their format, as systemd lays it out"
 
 [dependencies]
+# An error said whole (§5d rule 39), in a leaf of its own since decision
+# 0200 and re-exported here, where every program finds it.
+atomos-error = { workspace = true }
 # Where a journal file is not as its format says, as an error of the
 # crate's own (§5d rule 22).
 thiserror = { workspace = true }

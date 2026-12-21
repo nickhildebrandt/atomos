@@ -125,7 +125,7 @@ impl Keyboard {
                 let keyboard = Self::new(&Layout::default())?;
                 let line = format!(
                     "{}, so the keyboard is {}",
-                    atomos_journal::said(&error),
+                    atomos_error::said(&error),
                     keyboard.layout
                 );
                 Ok((keyboard, Some(line)))

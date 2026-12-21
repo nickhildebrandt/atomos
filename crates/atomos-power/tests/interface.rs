@@ -119,18 +119,18 @@ fn every_other_message_is_refused_with_the_protocol_s_error() {
     let reply = read(br#"{"parameters":{}}"#);
     assert!(matches!(reply, Err(Error::Reply)));
     assert_eq!(
-        reply.map_or_else(|error| atomos_journal::said(&error), |_| String::new()),
+        reply.map_or_else(|error| atomos_error::said(&error), |_| String::new()),
         "a reply came where calls are answered"
     );
     let garbage = read(b"profile");
     assert!(matches!(garbage, Err(Error::Message(_))));
     assert!(
         garbage
-            .map_or_else(|error| atomos_journal::said(&error), |_| String::new())
+            .map_or_else(|error| atomos_error::said(&error), |_| String::new())
             .starts_with("the message could not be read: ")
     );
     assert_eq!(
-        atomos_journal::said(&Error::Refused(Failure::ExpectedMore)),
+        atomos_error::said(&Error::Refused(Failure::ExpectedMore)),
         "the call is refused: org.varlink.service.ExpectedMore"
     );
 }

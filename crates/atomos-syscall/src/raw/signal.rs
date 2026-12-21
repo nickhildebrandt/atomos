@@ -6,8 +6,9 @@
 
 use std::os::fd::{AsRawFd as _, BorrowedFd, OwnedFd};
 
+use atomos_syscall_process::Errno;
+
 use super::{checked, counted, owned, zeroed};
-use crate::Errno;
 
 /// A `sigset_t` of the signals `numbers`, made by `sigemptyset(3)` and
 /// `sigaddset(3)`: the C library's own layout, which is not the caller's
@@ -66,7 +67,7 @@ pub(crate) fn signalfd_read(signalfd: BorrowedFd<'_>) -> Result<libc::signalfd_s
 
 #[cfg(test)]
 mod tests {
-    use crate::Errno;
+    use atomos_syscall_process::Errno;
 
     #[test]
     fn what_the_c_library_refuses_is_its_error() {

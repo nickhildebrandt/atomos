@@ -18,8 +18,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread::JoinHandle;
 use std::time::{Duration, SystemTime};
 
+use atomos_error::said;
 use atomos_journal::accepting::FIRST_PAUSE;
-use atomos_journal::said;
 use atomos_location::access_point::AccessPoint;
 use atomos_location::asking;
 use atomos_location::coarsening::Offset;

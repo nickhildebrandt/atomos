@@ -29,35 +29,35 @@ fn listing_directory() -> TempDir {
     tempfile::Builder::new()
         .prefix("listing-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// Writes `text` to `path`.
 fn listing_write(path: &Path, text: &[u8]) {
-    fs::write(path, text).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    fs::write(path, text).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }
 
 /// Makes the folder `path`.
 fn listing_folder(path: &Path) {
-    fs::create_dir(path).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    fs::create_dir(path).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }
 
 /// Makes a link at `link` to `target`.
 fn listing_link(target: &str, link: &Path) {
     std::os::unix::fs::symlink(target, link)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }
 
 /// Gives `path` the permission bits `mode`.
 fn listing_mode(path: &Path, mode: u32) {
     fs::set_permissions(path, fs::Permissions::from_mode(mode))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }
 
 /// The listing of `folder`, which must read.
 fn listed(folder: &Path, bounds: Bounds) -> Vec<Entry> {
     read(folder, &bounds, &AtomicBool::new(false))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
         .entries
 }
 
@@ -74,7 +74,7 @@ fn every_kind_of_entry_is_read() {
     // It binds a socket: in a directory whose path does not depend on the
     // checkout's (§5d rule 31).
     let directory = atomos_testkit::shallow::directory("listing")
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let root = directory.path();
     listing_write(&root.join("notes.txt"), b"twelve bytes");
     listing_folder(&root.join("Music"));
@@ -82,7 +82,7 @@ fn every_kind_of_entry_is_read() {
     listing_link("notes.txt", &root.join("to-notes"));
     listing_link("nowhere", &root.join("broken"));
     let _socket = UnixListener::bind(root.join("socket"))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let entries = listed(root, Bounds::DEFAULT);
     let names: Vec<&OsStr> = entries.iter().map(|entry| entry.name.as_os_str()).collect();
     assert_eq!(
@@ -166,10 +166,10 @@ fn listed_promptly(folder: &Path, name: &str) -> (Vec<Entry>, Entry) {
     });
     let (entries, one) = receiver
         .recv_timeout(Timeout::Answer.duration())
-        .unwrap_or_else(|error| panic!("the listing waits: {}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("the listing waits: {}", atomos_error::said(&error)));
     (
-        entries.unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error))),
-        one.unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error))),
+        entries.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+        one.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
     )
 }
 
@@ -184,7 +184,7 @@ fn a_hidden_file_that_is_a_named_pipe_is_never_waited_on() {
         atomos_syscall::fs::Mode::from_raw_mode(0o644),
         0,
     );
-    made.unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    made.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     listing_write(&root.join("a"), b"");
     let (entries, a) = listed_promptly(root, "a");
     assert_eq!(named(&entries, ".hidden").kind, Kind::Special);
@@ -215,7 +215,7 @@ fn a_hidden_file_that_is_a_link_is_not_followed() {
 
 /// Removes the file `path`.
 fn sure_removed(path: &Path) {
-    fs::remove_file(path).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    fs::remove_file(path).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }
 
 #[test]
@@ -256,7 +256,7 @@ fn a_folder_past_its_bound_keeps_its_first_names() {
         listing_write(&root.join(name), b"");
     }
     let listing = read(root, &Bounds { entries: 3 }, &AtomicBool::new(false))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(listing.truncated);
     let names: Vec<&str> = listing
         .entries
@@ -265,7 +265,7 @@ fn a_folder_past_its_bound_keeps_its_first_names() {
         .collect();
     assert_eq!(names, ["a", "b", "c"]);
     let whole = read(root, &Bounds { entries: 5 }, &AtomicBool::new(false))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(!whole.truncated);
     assert_eq!(whole.entries.len(), 5);
 }
@@ -278,7 +278,7 @@ fn a_cancelled_listing_says_so() {
     assert!(matches!(result, Err(Error::Cancelled)));
     let empty = listing_directory();
     let listing = read(empty.path(), &Bounds::DEFAULT, &AtomicBool::new(true))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(
         listing.entries.is_empty(),
         "an empty folder has nothing to cancel"
@@ -324,7 +324,7 @@ fn every_failure_is_its_own_error_and_says_upstreams_words() {
     assert_eq!(said.message, messages::UNHANDLED_ERROR);
     assert!(std::error::Error::source(&error).is_some());
     assert_eq!(Error::Cancelled.text(), None);
-    assert_ne!(atomos_journal::said(&Error::Cancelled), "");
+    assert_ne!(atomos_error::said(&Error::Cancelled), "");
     let denied = Error::PermissionDenied {
         path: root.to_path_buf(),
     };
@@ -390,13 +390,13 @@ fn one_entry_is_read_with_its_folders_list() {
     listing_write(&root.join("secret"), b"1");
     listing_write(&root.join(".hidden"), b"secret\n");
     let secret = entry(&root.join("secret"))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         (secret.kind, secret.size, secret.hidden),
         (Kind::File, 1, true)
     );
     let top =
-        entry(Path::new("/")).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        entry(Path::new("/")).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         (top.name.as_os_str(), top.kind),
         (OsStr::new("/"), Kind::Folder)
@@ -421,7 +421,7 @@ proptest! {
             listing_write(&directory.path().join(name), name.as_bytes());
         }
         let listing = read(directory.path(), &Bounds { entries: bound }, &AtomicBool::new(false))
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let mut expected: Vec<&str> = names.clone();
         expected.sort_unstable();
         expected.truncate(bound);

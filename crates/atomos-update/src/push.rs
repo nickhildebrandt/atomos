@@ -695,7 +695,7 @@ mod tests {
                 &mut administrator,
             )
             .expect_err("refused");
-            let said = atomos_journal::said(&refused);
+            let said = atomos_error::said(&refused);
             assert!(said.contains(why), "{said}");
             assert_eq!(administrator.heard, b"");
         }

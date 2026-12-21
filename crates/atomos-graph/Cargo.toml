@@ -13,7 +13,7 @@ thiserror = { workspace = true }
 
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).
-atomos-journal = { workspace = true }
+atomos-error = { workspace = true }
 # Every analysis held to a plain fixed point over any graph, and to one
 # answer in whatever order the graph was given (§7, §5d rule 41).
 proptest = { workspace = true }

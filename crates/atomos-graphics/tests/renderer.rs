@@ -664,7 +664,7 @@ fn what_another_renderer_made_is_refused_and_never_reaches_gl_gr_3() {
         assert!(
             matches!(error, Error::Foreign { what } if what == named),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     };
     foreign(

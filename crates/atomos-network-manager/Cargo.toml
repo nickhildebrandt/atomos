@@ -9,6 +9,7 @@ rust-version.workspace = true
 description = "The atomos Network Manager (decision 0121): the one writer of a machine's links, their addresses, routes and rules, driving the kernel towards the network plan over route netlink, telling systemd when it holds it, and serving its model over Varlink -- a stream of whole objects, the facts agents tell and the enforcement they ask for, each made in one transaction (decision 0136)"
 
 [dependencies]
+atomos-error = { workspace = true }
 atomos-journal = { workspace = true }
 # The plan the reconciler drives the kernel towards: one definition, read
 # by one reader, beside its writer in atomos-settings.
@@ -16,6 +17,7 @@ atomos-network-plan = { workspace = true }
 # The route netlink socket and its poll, without unsafe code of its own
 # (§3, decision 0125).
 atomos-syscall = { workspace = true }
+atomos-syscall-process = { workspace = true }
 # The model's interface, org.atomos.NetworkManager: Varlink, atomos's own
 # (decision 0136).
 atomos-varlink = { workspace = true }

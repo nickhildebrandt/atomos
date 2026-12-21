@@ -16,7 +16,7 @@ pub(crate) fn place(name: &str) -> tempfile::TempDir {
     tempfile::Builder::new()
         .prefix(&format!("atomos-archive-{name}-"))
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// The bytes of the fixture `name` of `topic`: `tar` or `zip`.
@@ -26,5 +26,5 @@ pub(crate) fn fixture(topic: &str, name: &str) -> Vec<u8> {
         .join(topic)
         .join(name);
     std::fs::read(&path)
-        .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)))
 }

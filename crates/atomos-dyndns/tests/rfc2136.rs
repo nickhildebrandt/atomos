@@ -56,7 +56,7 @@ fn serve_dns(
                     assert!(Instant::now() < deadline, "nobody connected");
                     std::thread::sleep(Duration::from_millis(20));
                 }
-                Err(error) => panic!("accepting: {}", atomos_journal::said(&error)),
+                Err(error) => panic!("accepting: {}", atomos_error::said(&error)),
             }
         };
         stream.set_nonblocking(false).expect("blocking");

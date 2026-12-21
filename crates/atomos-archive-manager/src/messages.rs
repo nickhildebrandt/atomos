@@ -734,7 +734,7 @@ mod tests {
             ),
         ];
         for (error, words) in worded {
-            assert_eq!(failure(&error), words, "{}", atomos_journal::said(&error));
+            assert_eq!(failure(&error), words, "{}", atomos_error::said(&error));
         }
     }
 
@@ -772,7 +772,7 @@ mod tests {
             ),
         ];
         for (error, words) in worded {
-            assert_eq!(failure(&error), words, "{}", atomos_journal::said(&error));
+            assert_eq!(failure(&error), words, "{}", atomos_error::said(&error));
         }
     }
 

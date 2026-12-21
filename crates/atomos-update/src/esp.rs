@@ -1321,7 +1321,7 @@ mod tests {
         assert!(
             full.to_string().contains("nothing is written"),
             "{}",
-            atomos_journal::said(&full)
+            atomos_error::said(&full)
         );
         esp.settled().expect("synced");
     }
@@ -1349,7 +1349,7 @@ mod tests {
         assert!(
             matches!(refused, Error::Room { .. }),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
         // Asking took nothing away.
         assert!(linux.join("atomos_20261101T0800Z.efi").exists());
@@ -1366,7 +1366,7 @@ mod tests {
         assert!(
             unsynced.to_string().starts_with("syncing"),
             "{}",
-            atomos_journal::said(&unsynced)
+            atomos_error::said(&unsynced)
         );
     }
 
@@ -1437,12 +1437,12 @@ mod tests {
         assert!(
             matches!(twice, Error::Twice { .. }),
             "{}",
-            atomos_journal::said(&twice)
+            atomos_error::said(&twice)
         );
         assert!(
             twice.to_string().contains("a rename cut short"),
             "{}",
-            atomos_journal::said(&twice)
+            atomos_error::said(&twice)
         );
         esp.unranked("20261201T0800Z").expect("left");
         assert_eq!(
@@ -1466,7 +1466,7 @@ mod tests {
         assert!(
             refused.to_string().starts_with("counting the boots of"),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
         std::fs::rename(
             linux.join("atomos_20261110T0800Z.efi"),
@@ -1480,7 +1480,7 @@ mod tests {
         assert!(
             refused.to_string().starts_with("counting no boots of"),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
     }
 
@@ -1803,7 +1803,7 @@ mod tests {
         assert!(
             matches!(refused, Error::Unheld(Unheld::Hash { .. })),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
         assert!(!esp.staged("20261213T1200Z").exists());
         // Nothing staged, nothing put in place.
@@ -1813,7 +1813,7 @@ mod tests {
         assert!(
             missing.to_string().contains("putting the UKI in place"),
             "{}",
-            atomos_journal::said(&missing)
+            atomos_error::said(&missing)
         );
         esp.unstaged("20261213T1200Z");
         // An ESP whose directory of UKIs cannot be listed.

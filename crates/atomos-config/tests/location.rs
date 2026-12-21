@@ -44,14 +44,14 @@ fn assembled_gw(blocks: &str, machine: &str) -> Result<Config, Error> {
 /// `assembled_gw`, which must take it.
 fn taken(blocks: &str, machine: &str) -> Config {
     assembled_gw(blocks, machine)
-        .unwrap_or_else(|error| panic!("refused: {}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("refused: {}", atomos_error::said(&error)))
 }
 
 /// `assembled_gw`, which must refuse one field: its name, line and problem.
 fn refusal_of_gw(blocks: &str, machine: &str) -> (String, u64, String) {
     match assembled_gw(blocks, machine) {
         Err(Error::Invalid(invalid)) => (invalid.field, invalid.location.line, invalid.problem),
-        Err(other) => panic!("refused otherwise: {}", atomos_journal::said(&other)),
+        Err(other) => panic!("refused otherwise: {}", atomos_error::said(&other)),
         Ok(_) => panic!("taken"),
     }
 }
@@ -113,7 +113,7 @@ fn a_key_written_without_its_lookup_is_proposed_google() {
     );
     // Written as recommended, the block keeps its key.
     let config = atomos_config::recommended::on(&blocks, VAULTED)
-        .unwrap_or_else(|error| panic!("refused: {}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("refused: {}", atomos_error::said(&error)));
     let location = config.location.expect("the block");
     assert_eq!(
         location.value.lookup.map(|lookup| lookup.value),
@@ -138,11 +138,11 @@ fn a_machine_read_without_the_desktop_takes_the_block_its_lookup_unwritten() {
         site("")
     );
     let read = project::read(project::FILE, &source)
-        .unwrap_or_else(|error| panic!("refused: {}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("refused: {}", atomos_error::said(&error)));
     let entry = &read.machines[0];
     let file = project::machine(&entry.file(), CHOSEN).expect("the file reads");
     let config = project::assemble_every(&read, project::FILE, vec![(entry, entry.file(), file)])
-        .unwrap_or_else(|error| panic!("refused: {}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("refused: {}", atomos_error::said(&error)))
         .remove(0)
         .2;
     let location = config.location.expect("the block");

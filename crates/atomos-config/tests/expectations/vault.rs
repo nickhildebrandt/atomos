@@ -18,7 +18,7 @@ fn vaulted(target: &str, unlock: &str) -> atomos_config::schema::Config {
              password: vault:isp\nvault:\n  unlock: {unlock}\n"
         ),
     )
-    .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_journal::said(&error)))
+    .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)))
 }
 
 #[test]

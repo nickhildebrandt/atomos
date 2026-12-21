@@ -315,7 +315,7 @@ mod tests {
     #[test]
     fn every_call_is_a_method_of_the_introspection_and_reads_back_whole() {
         let node = gio::DBusNodeInfo::for_xml(XML)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let interface = node
             .lookup_interface(INTERFACE)
             .unwrap_or_else(|| panic!("the introspection names {INTERFACE}"));
@@ -340,7 +340,7 @@ mod tests {
                 call.method()
             );
             let read = Call::parse_call("/", Some(INTERFACE), call.method(), parameters)
-                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             assert_eq!(read, call);
         }
         assert!(interface.lookup_signal("Changed").is_some());

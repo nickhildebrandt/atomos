@@ -123,7 +123,7 @@ fn outcome_text(result: &Result<Number, Error>) -> String {
         Err(error) => format!(
             "refused ({}): {}",
             error.kind.word(),
-            atomos_journal::said(error)
+            atomos_error::said(error)
         ),
     }
 }
@@ -135,7 +135,7 @@ fn integer_outcome(result: &Result<Number, Error>) -> String {
         Err(error) => format!(
             "refused ({}): {}",
             error.kind.word(),
-            atomos_journal::said(error)
+            atomos_error::said(error)
         ),
     }
 }
@@ -391,7 +391,7 @@ fn decimal_literals_read_as_their_integers() {
     for value in integer_axis() {
         let written = value.to_string();
         let found = literal::read(&written, 10, NUMBER_PRECISION).map_or_else(
-            |error| format!("refused: {}", atomos_journal::said(&error)),
+            |error| format!("refused: {}", atomos_error::said(&error)),
             |number| number.to_integer().to_string(),
         );
         tally.compare(
@@ -1233,7 +1233,7 @@ fn factorisation_matches_trial_division() {
         let found = integer_number(value)
             .factorise(&mut number_budget())
             .map_or_else(
-                |error| format!("refused: {}", atomos_journal::said(&error)),
+                |error| format!("refused: {}", atomos_error::said(&error)),
                 |factors| listed(factors.iter().map(Number::to_integer)),
             );
         let expected = listed(reference_factors(value));
@@ -1255,7 +1255,7 @@ fn small_fraction() -> impl Strategy<Value = (i64, i64)> {
 /// The result of an operation the property expects to succeed, its error
 /// failing the case.
 fn succeeded<T>(result: Result<T, Error>) -> Result<T, TestCaseError> {
-    result.map_err(|error| TestCaseError::fail(atomos_journal::said(&error)))
+    result.map_err(|error| TestCaseError::fail(atomos_error::said(&error)))
 }
 
 proptest! {

@@ -60,24 +60,24 @@ fn shown(expression: &str, functions: &Functions, variables: &Variables) -> (Str
             let written =
                 serialiser.write(&evaluation.value, &mut Budget::new(Limits::interactive()));
             (
-                written.unwrap_or_else(|error| atomos_journal::said(&error)),
+                written.unwrap_or_else(|error| atomos_error::said(&error)),
                 String::new(),
             )
         }
-        Err(error) => (atomos_journal::said(&error), error.kind.word().to_owned()),
+        Err(error) => (atomos_error::said(&error), error.kind.word().to_owned()),
     }
 }
 
 /// Defines a function as a person types it, and keeps it.
 fn typed_definition(text: &str, functions: &mut Functions) -> Change {
     let evaluation = evaluated(text, functions, &Variables::new())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let Some(Effect::Definition(function)) = evaluation.effect else {
         panic!("{text:?} defines a function")
     };
     functions
         .define(function)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 #[test]
@@ -197,7 +197,7 @@ fn a_built_in_name_is_never_redefined() {
     let refused = store.define(body).err();
     assert_eq!(
         refused
-            .map(|refused| atomos_journal::said(&refused))
+            .map(|refused| atomos_error::said(&refused))
             .as_deref(),
         Some("Sin is a built-in function")
     );
@@ -242,13 +242,13 @@ fn a_function_body_names_what_was_defined_when_it_was_written() {
     variables.set("q", Number::integer(64, 10));
     let mut with_variable = Functions::new();
     let evaluation = evaluated("scaled(x)=q\u{d7}x", &with_variable, &variables)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let Some(Effect::Definition(function)) = evaluation.effect else {
         panic!("a definition")
     };
     with_variable
         .define(function)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(shown("scaled(3)", &with_variable, &variables).0, "30");
     assert_eq!(
         shown("scaled(3)", &with_variable, &Variables::new()).1,
@@ -256,7 +256,7 @@ fn a_function_body_names_what_was_defined_when_it_was_written() {
     );
     variables.set("z", Number::integer(64, 2));
     let evaluation = evaluated("cubed(x)=qz\u{b3}x", &with_variable, &variables)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let Some(Effect::Definition(function)) = evaluation.effect else {
         panic!("a definition")
     };
@@ -267,7 +267,7 @@ fn a_function_body_names_what_was_defined_when_it_was_written() {
     );
     with_variable
         .define(function)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(shown("cubed(1)", &with_variable, &variables).0, "80");
     let mut without_z = Variables::new();
     without_z.set("q", Number::integer(64, 10));
@@ -284,11 +284,11 @@ fn assignments_and_definitions_inside_a_body_change_nothing() {
     typed_definition("set(x)=y=x", &mut functions);
     typed_definition("make(x)=g(y)=y", &mut functions);
     let evaluation = evaluated("set(4)", &functions, &Variables::new())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(evaluation.effect.is_none());
     assert_eq!(evaluation.value.to_integer(), 4);
     let evaluation = evaluated("make(4)", &functions, &Variables::new())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(evaluation.effect.is_none() && evaluation.value.is_zero());
 }
 
@@ -319,11 +319,11 @@ fn a_definition_beyond_the_budget_reports_the_budget() {
         &environment,
         &mut Budget::new(Limits::interactive()),
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let mut defined = Functions::new();
     defined
         .define(function)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         shown("h(1)", &defined, &Variables::new()).0,
         "11",
@@ -528,7 +528,7 @@ fn a_precision_of_zero_bits_evaluates_at_the_least_one() {
         None,
         &mut Budget::new(Limits::interactive()),
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         (evaluation.value.precision(), evaluation.value.to_integer()),
         (1, 2)

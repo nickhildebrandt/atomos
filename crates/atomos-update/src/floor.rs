@@ -444,12 +444,12 @@ mod tests {
         assert!(
             matches!(ahead, Error::Future { .. }),
             "{}",
-            atomos_journal::said(&ahead)
+            atomos_error::said(&ahead)
         );
         assert!(
             ahead.to_string().contains("built after 2026-12-15"),
             "{}",
-            atomos_journal::said(&ahead)
+            atomos_error::said(&ahead)
         );
         assert_eq!(
             target(Floor { count: 1 }, "TODAY", today),
@@ -537,7 +537,7 @@ mod tests {
                 .to_string()
                 .contains("one started on trial falls back"),
             "{}",
-            atomos_journal::said(&below)
+            atomos_error::said(&below)
         );
         // Below a minimum after tomorrow: ahead, never a trial failed --
         // held to the record of its own day.

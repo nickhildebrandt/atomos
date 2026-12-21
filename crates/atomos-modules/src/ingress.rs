@@ -351,8 +351,7 @@ fn attachments_of(step: &Step) -> Result<Vec<Attachment>, Error> {
     };
     said.split(' ')
         .map(|word| {
-            atomos_ingress::xdp::read(word)
-                .map_err(|error| unsupported(atomos_journal::said(&error)))
+            atomos_ingress::xdp::read(word).map_err(|error| unsupported(atomos_error::said(&error)))
         })
         .collect()
 }
@@ -925,7 +924,7 @@ mod tests {
     }
 
     fn said(result: Result<(), Error>) -> String {
-        atomos_journal::said(&result.expect_err("refused"))
+        atomos_error::said(&result.expect_err("refused"))
     }
 
     #[test]
@@ -1209,7 +1208,7 @@ mod tests {
             &step(Some("1:lan=early")),
             Some(&digest(&changed)),
         );
-        let refused = atomos_journal::said(&done.expect_err("refused"));
+        let refused = atomos_error::said(&done.expect_err("refused"));
         assert!(refused.contains(&digest(COMPILED_BYTES)), "{refused}");
         assert!(refused.contains(&digest(&changed)), "{refused}");
     }

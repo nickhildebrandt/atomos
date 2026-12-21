@@ -113,7 +113,7 @@ fn a_missing_required_field_is_a_parse_error() {
     assert!(
         matches!(error, Error::Parse { .. }),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     let error = project::read(
         project::FILE,
@@ -123,7 +123,7 @@ fn a_missing_required_field_is_a_parse_error() {
     assert!(
         matches!(error, Error::Parse { .. }),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -133,7 +133,7 @@ fn an_unknown_top_level_field_is_rejected() {
     assert!(
         matches!(error, Error::Parse { .. }),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -148,7 +148,7 @@ fn an_unknown_field_inside_a_block_is_rejected() {
     assert!(
         matches!(error, Error::Parse { .. }),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     // The file, the line and the column, once; and none of the lines around
     // it, which is where a secret would be.
@@ -165,7 +165,7 @@ fn a_wrong_type_is_a_parse_error() {
     assert!(
         matches!(error, Error::Parse { .. }),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -200,13 +200,13 @@ fn a_parse_error_names_the_file() {
     assert!(
         error.to_string().contains("somewhere/gw.atomos.yaml"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     let error = project::read("somewhere/atomos.project.yaml", "").expect_err("rejected");
     assert!(
         error.to_string().contains("somewhere/atomos.project.yaml"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 

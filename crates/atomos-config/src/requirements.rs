@@ -507,7 +507,7 @@ mod tests {
 
     fn config(text: &str) -> Config {
         crate::recommended::alone("gw.atomos.yaml", "gw", text)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
     fn image() -> Image {
@@ -591,11 +591,11 @@ mod tests {
              false\n  - network: lan\n    socket: pci-0000:02:00.0\n    tagged: false\n  - \
              network: guests\n    socket: pci-0000:02:00.0\n    tagged: true\n",
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(derived(&wired, &image()).minimum.ports, 3);
         // A wired network whose socket the settings name: one port at least.
         let unnamed = crate::recommended::on(lans, "networks:\n  - network: lan\n")
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(derived(&unnamed, &image()).minimum.ports, 1);
     }
 

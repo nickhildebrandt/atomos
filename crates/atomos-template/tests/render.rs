@@ -12,7 +12,7 @@ use atomos_testkit::timeout::Timeout;
 
 fn rendered(template: &str, context: &Context) -> String {
     render("a.j2", template, context)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 // --- what an operator can write ---------------------------------------
@@ -305,7 +305,7 @@ fn a_mistake_whose_place_the_engine_cannot_draw_is_still_said() {
     assert!(
         error.to_string().starts_with("users.j2:2: "),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -323,7 +323,7 @@ fn a_template_that_works_without_end_is_stopped() {
     assert!(
         error.to_string().contains("fuel"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -337,7 +337,7 @@ fn what_a_template_renders_to_is_bounded() {
     assert!(
         error.to_string().contains("16 MiB"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -349,7 +349,7 @@ fn within_half_a_minute(template: &'static str) -> Result<String, String> {
     std::thread::spawn(move || {
         let _ = said.send(
             render("repeat.j2", template, &Context::new())
-                .map_err(|error| atomos_journal::said(&error)),
+                .map_err(|error| atomos_error::said(&error)),
         );
     });
     heard

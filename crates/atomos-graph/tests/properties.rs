@@ -94,7 +94,7 @@ impl Plain {
         }
         builder
             .build()
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
     fn count(&self) -> usize {
@@ -264,7 +264,7 @@ fn made((nodes, groups, edges): &Given) -> String {
     }
     match builder.build() {
         Ok(graph) => format!("{graph:?}"),
-        Err(error) => atomos_journal::said(&error),
+        Err(error) => atomos_error::said(&error),
     }
 }
 
@@ -416,7 +416,7 @@ proptest! {
         let (one, two) = (plain.graph(), other.graph());
         let ordered = |graph: &Graph<u8>| match graph.order(Relation::orders) {
             Ok(order) => format!("{order:?}"),
-            Err(error) => atomos_journal::said(&error),
+            Err(error) => atomos_error::said(&error),
         };
         prop_assert_eq!(ordered(&one), ordered(&two));
         let all: Vec<Node> = one.nodes().collect();

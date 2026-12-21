@@ -259,7 +259,7 @@ fn a_listener_that_fails_ends_the_loop_with_its_reason() {
         Err("the bus's listening socket failed".to_owned())
     );
     assert_eq!(
-        event_loop::Error::Wait(atomos_syscall::Errno::INVAL).to_string(),
+        event_loop::Error::Wait(atomos_syscall_process::Errno::INVAL).to_string(),
         "waiting on the bus's sockets failed"
     );
 }

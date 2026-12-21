@@ -24,7 +24,7 @@ impl Engine {
             Err(error) => {
                 let why = format!(
                     "the server's message does not read: {}",
-                    atomos_journal::said(&error)
+                    atomos_error::said(&error)
                 );
                 self.server_broke(server_id, &why);
                 return None;

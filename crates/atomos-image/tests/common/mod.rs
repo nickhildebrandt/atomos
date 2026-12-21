@@ -85,10 +85,7 @@ pub(crate) fn ran(program: &str, arguments: &[&str]) -> Vec<u8> {
         .env("MTOOLS_SKIP_CHECK", "1")
         .output()
         .unwrap_or_else(|error| {
-            panic!(
-                "{program} could not be run: {}",
-                atomos_journal::said(&error)
-            )
+            panic!("{program} could not be run: {}", atomos_error::said(&error))
         });
     assert!(
         produced.status.success(),

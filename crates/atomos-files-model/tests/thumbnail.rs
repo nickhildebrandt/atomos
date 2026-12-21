@@ -16,7 +16,8 @@ use atomos_files_model::thumbnail::{
     REQUEST_LENGTH, Refusal, Request, Thumbnail, answer_length, decodes, make, read, shown_at,
     size_for_scale, thumbnailed,
 };
-use atomos_syscall::process::{ChildStatus, Signal};
+use atomos_syscall::process::ChildStatus;
+use atomos_syscall_process::process::Signal;
 use proptest::prelude::{any, prop, prop_assert, prop_assert_eq, proptest};
 use proptest::strategy::Strategy as _;
 

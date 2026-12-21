@@ -16,14 +16,14 @@ fn a_desktop_session_is_for_declared_people() {
     assert!(
         error.to_string().contains("no account declares"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert!(
         error
             .to_string()
             .contains("declare the person under `users`"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert_eq!(error.primary.field, "desktop.users");
     let error = expect_contradiction(&desktop(
@@ -33,7 +33,7 @@ fn a_desktop_session_is_for_declared_people() {
     assert!(
         error.to_string().contains("the people declared are: ben."),
         "only the people are offered: {}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 
     // A service's account is nobody who sits at a screen.
@@ -41,7 +41,7 @@ fn a_desktop_session_is_for_declared_people() {
     assert!(
         error.to_string().contains("a service's account"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert_eq!(error.related[0].field, "users.name");
 }
@@ -58,7 +58,7 @@ fn a_desktop_session_shares_no_screen_with_a_kiosk() {
             .to_string()
             .contains("a desktop session beside a kiosk"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert_eq!(error.primary.field, "desktop");
     assert_eq!(error.related[0].field, "kiosk");
@@ -75,12 +75,12 @@ fn a_desktop_session_is_for_one_person_until_the_login_screen_exists() {
             .to_string()
             .contains("a desktop session for more than one person, which has no login screen yet"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert!(
         error.to_string().contains("roadmap M22.17"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert_eq!(error.primary.field, "desktop.users");
     assert_eq!(error.related.len(), 0, "{:?}", error.related);

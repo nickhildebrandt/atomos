@@ -214,7 +214,7 @@ fn a_refused_record_says_which_key() {
         refused
             .as_ref()
             .err()
-            .map(|error| atomos_journal::said(error))
+            .map(|error| atomos_error::said(error))
             .as_deref(),
         Some("the duration of the record is of the type s, not x")
     );

@@ -23,9 +23,10 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use atomos_error::said;
+use atomos_journal::Priority;
 use atomos_journal::accepting::Backoff;
 use atomos_journal::notify::Supervisor;
-use atomos_journal::{Priority, said};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::time::Timespec;
@@ -106,7 +107,7 @@ pub enum Ended {
 /// failed: systemd told where it stops of itself, the failure said; its
 /// exit status.
 pub fn ended(
-    ended: &Result<Ended, atomos_syscall::Errno>,
+    ended: &Result<Ended, atomos_syscall_process::Errno>,
     journal: &mut dyn Write,
     systemd: &mut dyn Supervisor,
 ) -> u8 {
@@ -205,7 +206,7 @@ pub fn serve<D: Discovery + 'static>(
     listener: &UnixListener,
     service: &Arc<Service<D>>,
     idle: Duration,
-) -> Result<Ended, atomos_syscall::Errno> {
+) -> Result<Ended, atomos_syscall_process::Errno> {
     let open = Arc::new(Mutex::new(Open {
         by_user: BTreeMap::new(),
         ended: Instant::now(),
@@ -288,7 +289,7 @@ pub fn serve<D: Discovery + 'static>(
 pub(crate) fn polled(
     waited: &mut [PollFd<'_>],
     within: Duration,
-) -> Result<usize, atomos_syscall::Errno> {
+) -> Result<usize, atomos_syscall_process::Errno> {
     let deadline = Instant::now() + within;
     retry_on_intr(|| {
         let left = deadline.saturating_duration_since(Instant::now());
@@ -450,7 +451,11 @@ mod tests {
         assert_eq!(told.watchdog(), None);
         assert_eq!(ended(&Ok(Ended::Closed), &mut journal, &mut told), 1);
         assert_eq!(
-            ended(&Err(atomos_syscall::Errno::BADF), &mut journal, &mut told),
+            ended(
+                &Err(atomos_syscall_process::Errno::BADF),
+                &mut journal,
+                &mut told
+            ),
             1
         );
         assert_eq!(told.0.len(), 1, "a failure tells systemd nothing");

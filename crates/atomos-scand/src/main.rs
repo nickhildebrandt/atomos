@@ -45,7 +45,7 @@ fn main() -> ExitCode {
                 Priority::Error,
                 format_args!(
                     "systemd's socket is not there: {}",
-                    atomos_journal::said(&error)
+                    atomos_error::said(&error)
                 ),
             );
             return ExitCode::FAILURE;

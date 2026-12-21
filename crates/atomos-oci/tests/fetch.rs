@@ -97,7 +97,7 @@ fn listed(cache: &Path) -> Vec<(String, Vec<u8>)> {
 fn had(fetcher: &Fetcher, wanted: &Wanted) -> Vec<u8> {
     let mut file = fetcher
         .have(wanted)
-        .unwrap_or_else(|error| panic!("{}: {}", wanted.sources[0], atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}: {}", wanted.sources[0], atomos_error::said(&error)));
     let mut read = Vec::new();
     std::io::Read::read_to_end(&mut file, &mut read).expect("read");
     read
@@ -331,9 +331,9 @@ fn a_byte_changed_on_the_way_keeps_nothing_and_says_where() {
     assert!(
         matches!(&error, Error::NotNamed { url, .. } if url.ends_with("/pool/changed.deb")),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
-    assert!(atomos_journal::said(&error).contains("is not the file asked for"));
+    assert!(atomos_error::said(&error).contains("is not the file asked for"));
     assert_eq!(
         held(cache.path()),
         Vec::new(),
@@ -494,7 +494,7 @@ fn a_place_without_the_file_hands_it_to_the_next_and_a_refusal_is_asked_again() 
     assert!(
         matches!(&error, Error::Refused { status: 404, url } if url.ends_with("/pool/gone.deb")),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     // At none of several places: each named, with what it answered.
     let nowhere = wanted(
@@ -529,7 +529,7 @@ fn a_place_without_the_file_hands_it_to_the_next_and_a_refusal_is_asked_again() 
     assert!(
         matches!(&error, Error::Unfetched { why, .. } if why == "answered 503"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert_eq!(
         archive
@@ -564,7 +564,7 @@ fn a_file_asked_for_ahead_that_cannot_be_had_stops_every_transfer() {
     assert!(
         matches!(&error, Error::Stopped { why } if why.contains("/pool/missing.deb answered 404")),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     // Long before the slow file could have arrived: a hundred seconds at
     // its rate.
@@ -1371,7 +1371,7 @@ fn a_file_that_moved_is_followed_a_few_times_and_never_more() {
     assert!(
         matches!(&refused, Error::Unfetched { why, .. } if why.contains("at most 5 redirects")),
         "{}",
-        atomos_journal::said(&refused)
+        atomos_error::said(&refused)
     );
     let asked = host
         .heard()
@@ -1415,7 +1415,7 @@ fn a_file_one_build_asked_for_ahead_stops_that_build_alone() {
     assert!(
         matches!(&stopped, Error::Stopped { why } if why.contains("/pool/missing.deb answered 404")),
         "{}",
-        atomos_journal::said(&stopped)
+        atomos_error::said(&stopped)
     );
     assert!(matches!(stopping.have(&other), Err(Error::Stopped { .. })));
     assert!(matches!(

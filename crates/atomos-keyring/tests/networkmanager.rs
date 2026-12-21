@@ -262,7 +262,7 @@ fn ask(asker: &mut Connection, agent: &str, uuid: &str, setting: &str) -> Result
 fn called(asker: &mut Connection, call: &Message) -> Result<Message, String> {
     asker.call(call, PATIENCE).map_err(|error| match error {
         Error::Refused { name, .. } => name,
-        other => panic!("an answer: {}", atomos_journal::said(&other)),
+        other => panic!("an answer: {}", atomos_error::said(&other)),
     })
 }
 
@@ -632,6 +632,6 @@ fn the_bus_going_while_network_manager_is_asked_ends_the_answering() {
     assert!(
         matches!(ended, Error::Closed | Error::Socket(_)),
         "{}",
-        atomos_journal::said(&ended)
+        atomos_error::said(&ended)
     );
 }

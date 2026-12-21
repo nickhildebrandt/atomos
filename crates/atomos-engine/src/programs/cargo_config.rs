@@ -355,12 +355,12 @@ mod tests {
             assert!(
                 matches!(&refused, Malformed::Unpassed { line: at, .. } if *at == line),
                 "{text}: {}",
-                atomos_journal::said(&refused)
+                atomos_error::said(&refused)
             );
             assert!(
                 refused.to_string().contains("no setting atomos passes"),
                 "{}",
-                atomos_journal::said(&refused)
+                atomos_error::said(&refused)
             );
         }
     }
@@ -418,7 +418,7 @@ mod tests {
             assert!(
                 refused.to_string().contains("chooses the processor"),
                 "{}",
-                atomos_journal::said(&refused)
+                atomos_error::said(&refused)
             );
         }
     }
@@ -441,7 +441,7 @@ mod tests {
                 matches!(refused, Malformed::Unpassed { line: at, .. } if at == line)
                     || refused == Malformed::Twice(line),
                 "{text}: {}",
-                atomos_journal::said(&refused)
+                atomos_error::said(&refused)
             );
         }
     }

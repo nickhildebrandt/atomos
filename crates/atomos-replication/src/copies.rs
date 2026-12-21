@@ -572,7 +572,7 @@ mod tests {
                     prop_assert!(tail > 0);
                     prop_assert!(common.is_none_or(|common| listed.contains(&common)));
                 }
-                Err(refused) => prop_assert!(false, "refused: {}", atomos_journal::said(&refused)),
+                Err(refused) => prop_assert!(false, "refused: {}", atomos_error::said(&refused)),
             }
         }
 

@@ -38,7 +38,7 @@ pub fn failed(priority: Priority, what: &str, error: &dyn std::error::Error) {
 
 /// What [`failed`] says: `what`, and the error with every cause under it.
 fn failure(what: &str, error: &dyn std::error::Error) -> String {
-    format!("{what}: {}", atomos_journal::said(error))
+    format!("{what}: {}", atomos_error::said(error))
 }
 
 #[cfg(test)]
@@ -56,7 +56,7 @@ mod tests {
         assert_eq!(lines(Priority::Notice, ""), "");
         let mut out = Vec::new();
         written(&mut out, Priority::Info, "started\nand ready")
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(
             String::from_utf8_lossy(&out),
             format!("{0}started\n{0}and ready\n", Priority::Info)

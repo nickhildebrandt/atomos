@@ -8,8 +8,9 @@
 
 use std::os::fd::{AsRawFd as _, BorrowedFd, OwnedFd};
 
+use atomos_syscall_process::Errno;
+
 use super::{checked, owned, zeroed};
-use crate::Errno;
 
 /// `clock_gettime(2)`, through glibc's vDSO.
 pub(crate) fn clock_gettime(clock: libc::clockid_t) -> Result<libc::timespec, Errno> {

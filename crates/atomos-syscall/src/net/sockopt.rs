@@ -9,9 +9,12 @@
 use std::os::fd::{AsFd, OwnedFd};
 use std::time::Duration;
 
+use atomos_syscall_process::Errno;
+use atomos_syscall_process::process::Pid;
+
 use super::AddressFamily;
-use crate::process::{Gid, Pid, Uid};
-use crate::{Errno, raw};
+use crate::process::{Gid, Uid};
+use crate::raw;
 
 /// Which of a socket's two timeouts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -395,8 +398,9 @@ mod tests {
     use std::os::unix::net::UnixStream;
     use std::time::Duration;
 
+    use atomos_syscall_process::Errno;
+
     use super::Timeout;
-    use crate::Errno;
     use crate::event::{PollFd, PollFlags};
     use crate::net::{AddressFamily, RecvFlags, SocketType};
     use crate::time::Timespec;

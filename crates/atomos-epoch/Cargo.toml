@@ -13,7 +13,7 @@ thiserror = { workspace = true }
 
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).
-atomos-journal = { workspace = true }
+atomos-error = { workspace = true }
 # The readings of a manifest and of the lock held to every list of crates
 # and to any text (§7).
 proptest = { workspace = true }

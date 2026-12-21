@@ -25,8 +25,16 @@ use atomos_wake::protocol::{self, REQUEST_LENGTH};
 fn request(rest: &[u8]) {
     match protocol::read(rest) {
         Ok(request) => {
-            assert_eq!(rest.len(), REQUEST_LENGTH, "a request read from another length");
-            assert_eq!(request.encoded().as_slice(), rest, "a request written again differs");
+            assert_eq!(
+                rest.len(),
+                REQUEST_LENGTH,
+                "a request read from another length"
+            );
+            assert_eq!(
+                request.encoded().as_slice(),
+                rest,
+                "a request written again differs"
+            );
         }
         Err(error) => assert_eq!(error.length, rest.len()),
     }
@@ -44,20 +52,28 @@ fn files(selector: u8, rest: &[u8]) {
                 let lines: Vec<&str> = text.lines().collect();
                 assert_eq!(lines.len(), pids.len(), "a process read for each line");
                 for (line, pid) in lines.iter().zip(&pids) {
-                    assert_eq!(*line, pid.to_string(), "a process read that its line does not say");
+                    assert_eq!(
+                        *line,
+                        pid.to_string(),
+                        "a process read that its line does not say"
+                    );
                 }
             }
         }
         2 => {
             if let Ok(pid) = fdinfo::read(text) {
                 assert!(pid > 0, "process nought read");
-                assert!(text.contains(&pid.to_string()), "a process read that the text does not say");
+                assert!(
+                    text.contains(&pid.to_string()),
+                    "a process read that the text does not say"
+                );
             }
         }
         _ => {
             if let Ok(state) = logind::read(text) {
                 assert!(
-                    text.lines().any(|line| line == format!("STATE={}", state.word())),
+                    text.lines()
+                        .any(|line| line == format!("STATE={}", state.word())),
                     "a state read that no line says"
                 );
             }

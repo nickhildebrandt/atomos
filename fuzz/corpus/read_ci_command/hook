@@ -1,0 +1,6 @@
+ci
+--strict
+--tier
+feature
+commit
+.git/COMMIT_EDITMSG

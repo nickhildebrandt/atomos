@@ -367,13 +367,10 @@ pub fn braked(
         ran: trusting.ran,
     };
     let kept = Kept {
-        unread: unread.map(|error| atomos_journal::said(&error)),
+        unread: unread.map(|error| atomos_error::said(&error)),
         epochs: epochs(&mut ledger, &sensing, keeping.anchor, trusting.ran)?,
         unsensed: sensing.unsensed.clone(),
-        unanchored: anchor
-            .as_ref()
-            .err()
-            .map(|error| atomos_journal::said(error)),
+        unanchored: anchor.as_ref().err().map(|error| atomos_error::said(error)),
     };
     let acts = acts(trusting.running, &publish, &ledger.blocked(&now));
     let decided: Vec<Option<Outcome>> = acts
@@ -695,7 +692,7 @@ fn offered(
         Offered::Unapproved(format!(
             "{}: {}",
             request.file(),
-            atomos_journal::said(refusal)
+            atomos_error::said(refusal)
         ))
     };
     let signed = match approval::read(&bytes) {
@@ -704,7 +701,7 @@ fn offered(
             return Offered::Unapproved(format!(
                 "{}: {}",
                 request.file(),
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             ));
         }
     };
@@ -733,7 +730,7 @@ fn offered(
     match approvers.consent(wants, publish.signer, running.administrators.len(), granted) {
         Ok(()) => Offered::Approved(approvers),
         Err(refusal) => {
-            let mut why = format!("{}: {}", request.file(), atomos_journal::said(&refusal));
+            let mut why = format!("{}: {}", request.file(), atomos_error::said(&refusal));
             for passed_over in &approvers.passed_over {
                 let _ = write!(why, "; {passed_over}");
             }

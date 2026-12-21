@@ -29,7 +29,7 @@ fn decided_on(blocks: &str, source: &str) -> Vec<Decision> {
 /// machines' files are `files`, each by its machine's name.
 fn decided_in(project_source: &str, files: &[(&str, &str)], name: &str) -> Vec<Decision> {
     let config = atomos_config::recommended::by_name(project_source, files)
-        .unwrap_or_else(|error| panic!("the project assembles:\n{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("the project assembles:\n{}", atomos_error::said(&error)))
         .into_iter()
         .find(|config| config.name.value == name)
         .unwrap_or_else(|| panic!("no machine {name}"));

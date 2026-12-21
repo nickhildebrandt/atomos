@@ -233,7 +233,7 @@ mod tests {
             refused.kind(),
             std::io::ErrorKind::NotFound,
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
     }
 

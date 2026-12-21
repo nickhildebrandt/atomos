@@ -1479,7 +1479,7 @@ mod tests {
         assert!(
             refused.to_string().contains("writes its updates"),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
     }
 }

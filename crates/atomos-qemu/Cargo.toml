@@ -17,7 +17,7 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # An error a test reports, said with every cause under it
 # (§5d rule 39).
-atomos-journal = { workspace = true }
+atomos-error = { workspace = true }
 # Stores of any variables, read back as they were laid out.
 proptest = { workspace = true }
 # A directory of a test's own, for a TPM's state and socket.

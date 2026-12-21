@@ -55,9 +55,9 @@ pub mod session;
 use std::os::fd::{AsFd, AsRawFd as _};
 use std::path::{Path, PathBuf};
 
-use atomos_syscall::Errno;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
+use atomos_syscall_process::Errno;
 
 use logind::State;
 
@@ -498,7 +498,7 @@ fn untold(errno: Errno) -> Refusal {
 mod tests {
     use std::path::Path;
 
-    use atomos_journal::said;
+    use atomos_error::said;
     use atomos_testkit::peers::written;
 
     use super::logind::State;

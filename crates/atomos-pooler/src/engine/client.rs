@@ -105,7 +105,7 @@ impl Engine {
             Err(error) => {
                 let message = format!(
                     "the client's message does not read: {}",
-                    atomos_journal::said(&error)
+                    atomos_error::said(&error)
                 );
                 self.end(id, "08P01", &message);
                 return None;

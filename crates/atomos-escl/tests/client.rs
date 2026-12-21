@@ -125,7 +125,7 @@ fn settings(input: Input) -> Settings {
 }
 
 fn said<T>(result: Result<T, Error>) -> T {
-    result.unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+    result.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// `simulated` with `faults`, a job started on it, and the client that
@@ -170,7 +170,7 @@ fn a_pinned_scanner_is_read_over_tls_and_an_impostor_is_not() {
     let pinned = simulated.certificate().to_owned();
     let trusting = || {
         atomos_https::agent_trusting_only(ureq::Agent::config_builder(), &pinned)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     };
     let scanner = Scanner::new(trusting(), &simulated.base());
     assert!(simulated.base().starts_with("https://localhost:"));
@@ -181,7 +181,7 @@ fn a_pinned_scanner_is_read_over_tls_and_an_impostor_is_not() {
     assert!(
         matches!(error, Error::Unreachable(_)),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert_eq!(simulated.requests(), ["GET /eSCL/ScannerCapabilities"]);
 }
@@ -217,10 +217,10 @@ fn a_document_that_cannot_be_used_is_refused_and_said() {
             })
         ),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert_eq!(
-        atomos_journal::said(&error),
+        atomos_error::said(&error),
         "the scanner's answer could not be read: the document is no scan:ScannerCapabilities"
     );
     let (_held, refusing) = atomos_testkit::listening::refusing();
@@ -288,7 +288,7 @@ fn a_scanner_that_never_says_a_word_is_left_at_the_bound() {
                 ureq::Agent::config_builder(),
                 simulated.certificate(),
             )
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
         } else {
             agent()
         };
@@ -298,7 +298,7 @@ fn a_scanner_that_never_says_a_word_is_left_at_the_bound() {
         assert!(
             matches!(error, Error::Unreachable(_)),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert!(
             started.elapsed() < bound * 10,
@@ -381,7 +381,7 @@ fn a_busy_scanner_is_said_as_the_condition_its_status_shows() {
         .expect_err("busy");
     assert!(matches!(error, Error::Condition(Condition::Busy)));
     assert_eq!(
-        atomos_journal::said(&error),
+        atomos_error::said(&error),
         "the scanner is busy with another scan; wait until it is done, then scan again"
     );
     assert_eq!(
@@ -574,7 +574,7 @@ fn a_page_cut_off_is_said_truncated() {
         assert!(
             matches!(error, Error::Truncated),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert!(sink.bytes.len() < 100_000);
     }
@@ -599,7 +599,7 @@ fn a_page_the_scanner_failed_or_the_sink_refused_is_said() {
     let error = scanner.next(&job, &mut Full, &endless()).expect_err("full");
     assert!(matches!(error, Error::Sink(_)));
     assert_eq!(
-        atomos_journal::said(&error),
+        atomos_error::said(&error),
         "the page could not be written: the disk is full"
     );
 }
@@ -686,7 +686,7 @@ fn a_page_in_flight_is_ended_by_a_cancel_from_another_thread() {
     said(scanner.cancel(&job));
     match scanning.join().expect("the scan's thread") {
         Err(Error::Truncated) => {}
-        Err(error) => panic!("{}", atomos_journal::said(&error)),
+        Err(error) => panic!("{}", atomos_error::said(&error)),
         Ok(page) => panic!("a page whole: {page:?}"),
     }
     assert_eq!(simulated.deleted(), 1);
@@ -714,8 +714,8 @@ fn every_error_says_what_went_wrong() {
     }
     let unreachable = Error::Unreachable(ureq::Error::ConnectionFailed);
     assert!(
-        atomos_journal::said(&unreachable).starts_with("the scanner could not be reached: "),
+        atomos_error::said(&unreachable).starts_with("the scanner could not be reached: "),
         "{}",
-        atomos_journal::said(&unreachable)
+        atomos_error::said(&unreachable)
     );
 }

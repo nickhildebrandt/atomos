@@ -20,12 +20,12 @@ fn starred_directory() -> TempDir {
     tempfile::Builder::new()
         .prefix("starred-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// The list `text` holds, which must read.
 fn starred_of(text: &str) -> Starred {
-    Starred::read(text).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+    Starred::read(text).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// The starred paths of `list`.
@@ -55,7 +55,7 @@ fn a_line_that_names_no_file_is_refused_with_its_number() {
     };
     assert!(matches!(error, Error::Line { line: 2, .. }));
     assert!(std::error::Error::source(&error).is_some());
-    assert!(atomos_journal::said(&error).contains("line 2"));
+    assert!(atomos_error::said(&error).contains("line 2"));
     let long = format!("file:///{}", "a".repeat(LONGEST_LINE));
     assert!(matches!(
         Starred::read(&format!("file:///a\n{long}")),
@@ -190,21 +190,21 @@ fn a_saved_list_loads_back_and_a_missing_one_is_empty() {
     let directory = starred_directory();
     let file = directory.path().join("starred");
     let loaded =
-        Starred::load(&file).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        Starred::load(&file).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(loaded.is_empty());
     let list = starred_of("file:///home/ann/a\nfile:///home/ann/%C3%A9\n");
     list.save(&file)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     starred_of("file:///other\n")
         .save(&file)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     list.save(&file)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let back =
-        Starred::load(&file).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        Starred::load(&file).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(back, list);
     let left: Vec<_> = fs::read_dir(directory.path())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
         .collect();
     assert_eq!(left.len(), 1, "no file is left beside the list");
 }
@@ -218,27 +218,27 @@ fn a_list_that_cannot_be_loaded_says_why() {
         "a folder"
     );
     fs::write(root.join("file"), b"")
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(matches!(
         Starred::load(&root.join("file/below")),
         Err(Error::Io { .. })
     ));
     fs::write(root.join("binary"), b"file:///\xff\n")
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(matches!(
         Starred::load(&root.join("binary")),
         Err(Error::NotText)
     ));
     fs::write(root.join("wrong"), b"nothing\n")
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(matches!(
         Starred::load(&root.join("wrong")),
         Err(Error::Line { line: 1, .. })
     ));
     let huge = fs::File::create(root.join("huge"))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     huge.set_len(u64::try_from(LONGEST_TEXT).unwrap_or(u64::MAX) + 1)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(matches!(
         Starred::load(&root.join("huge")),
         Err(Error::TooLong)
@@ -252,29 +252,29 @@ fn a_list_that_cannot_be_saved_says_why() {
     // A folder not there yet is made, the person's alone.
     let into_missing = directory.path().join("missing/starred");
     list.save(&into_missing)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         Starred::load(&into_missing).ok().map(|kept| kept.len()),
         Some(1)
     );
     let made = fs::metadata(directory.path().join("missing"))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         std::os::unix::fs::PermissionsExt::mode(&made.permissions()) & 0o777,
         0o700
     );
     // One that cannot be made, below a file, is said.
     fs::write(directory.path().join("plain"), b"")
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let below_a_file = list.save(&directory.path().join("plain/starred"));
     assert!(matches!(below_a_file, Err(Error::Io { .. })));
     fs::create_dir(directory.path().join("taken"))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let over_a_folder = list.save(&directory.path().join("taken"));
     let Err(error @ Error::Io { .. }) = over_a_folder else {
         panic!("a list is not saved over a folder");
     };
-    assert!(atomos_journal::said(&error).contains("could not be read or written"));
+    assert!(atomos_error::said(&error).contains("could not be read or written"));
     for nowhere in ["/", "relative", ""] {
         assert!(
             matches!(list.save(Path::new(nowhere)), Err(Error::NoFolder { .. })),
@@ -296,19 +296,18 @@ fn changes_at_once_are_each_kept_and_an_unchanged_list_is_not_written() {
                 Starred::change(kept, |list| {
                     list.star(&PathBuf::from(format!("/home/ann/{index:02}")));
                 })
-                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             });
         }
     });
-    let all =
-        Starred::load(&kept).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let all = Starred::load(&kept).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(all.len(), 32);
     // A change that changes nothing writes nothing: a list in a folder
     // that cannot be written, read as empty, is left without a word.
     let closed = directory.path().join("closed");
-    fs::create_dir(&closed).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    fs::create_dir(&closed).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     fs::set_permissions(&closed, std::os::unix::fs::PermissionsExt::from_mode(0o500))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let unwritable = closed.join("starred");
     assert!(
         Starred::change(&unwritable, |list| {
@@ -325,7 +324,7 @@ fn changes_at_once_are_each_kept_and_an_unchanged_list_is_not_written() {
     ));
     // One whose list cannot be read says so, and changes nothing.
     fs::write(&kept, b"not a uri\n")
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(matches!(
         Starred::change(&kept, |list| {
             list.star(Path::new("/home/ann/new"));

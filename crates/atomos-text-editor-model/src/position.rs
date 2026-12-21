@@ -162,7 +162,7 @@ mod tests {
     #[test]
     fn a_line_and_column_are_read_and_written_back() {
         let position =
-            read("12:4").unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            read("12:4").unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(position.to_string(), "12:4");
         assert_eq!(position.line_index(), 11);
         assert_eq!(position.column_index(), Some(3));
@@ -182,8 +182,7 @@ mod tests {
 
     #[test]
     fn line_and_column_zero_mean_the_first() {
-        let position =
-            read("0:0").unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let position = read("0:0").unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(
             (position.line_index(), position.column_index()),
             (0, Some(0))

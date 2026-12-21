@@ -374,7 +374,7 @@ mod tests {
         let (mut lockout, _) = Lockout::open(&missing, NOW);
         let unkept = lockout.begin(NOW).expect_err("no directory");
         assert_eq!(unkept.path(), missing);
-        let said = atomos_journal::said(&unkept);
+        let said = atomos_error::said(&unkept);
         assert!(
             said.starts_with("the failed attempts could not be written to "),
             "{said}"

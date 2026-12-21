@@ -467,10 +467,10 @@ pub(crate) mod tests {
      {
         let directory = tempfile::tempdir().expect("directory");
         let uki = directory.path().join("machine.efi");
-        let why = atomos_journal::said(required(&uki).expect_err("no record").as_ref());
+        let why = atomos_error::said(required(&uki).expect_err("no record").as_ref());
         assert!(why.starts_with("reading "), "{why}");
         a_build(&uki, None, None);
-        let why = atomos_journal::said(required(&uki).expect_err("no requirements").as_ref());
+        let why = atomos_error::said(required(&uki).expect_err("no requirements").as_ref());
         assert!(
             why.ends_with("build the machine again with this atomos"),
             "{why}"
@@ -481,7 +481,7 @@ pub(crate) mod tests {
         let why =
             found(&told(Some(uki), false), (&root, processor())).expect_err("no acknowledgements");
         assert!(
-            atomos_journal::said(why.as_ref())
+            atomos_error::said(why.as_ref())
                 .contains("says nothing of what the configuration acknowledges of the hardware"),
             "{why}"
         );

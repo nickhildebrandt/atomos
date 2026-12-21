@@ -48,10 +48,10 @@ fn equation_rows() -> Vec<Row<'static>> {
             let settings = Settings {
                 base: fields[1]
                     .parse()
-                    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error))),
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
                 word_size: fields[2]
                     .parse()
-                    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error))),
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
                 angle,
                 precision: TEST_PRECISION,
             };
@@ -98,11 +98,11 @@ fn outcome_of(row: &Row<'_>, functions: &mut Functions, units: &Units) -> String
             if let Some(Effect::Definition(function)) = evaluation.effect {
                 functions
                     .define(function)
-                    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             }
-            written.unwrap_or_else(|error| format!("unwritable: {}", atomos_journal::said(&error)))
+            written.unwrap_or_else(|error| format!("unwritable: {}", atomos_error::said(&error)))
         }
-        Err(error) => format!("{} {}", error.kind.word(), atomos_journal::said(&error)),
+        Err(error) => format!("{} {}", error.kind.word(), atomos_error::said(&error)),
     }
 }
 
@@ -188,9 +188,9 @@ fn every_row_carried_over_from_the_gcalc_tests_comes_out_as_expected() {
                     variables.set(&name, value);
                 }
                 written
-                    .unwrap_or_else(|error| format!("unwritable: {}", atomos_journal::said(&error)))
+                    .unwrap_or_else(|error| format!("unwritable: {}", atomos_error::said(&error)))
             }
-            Err(error) => format!("{} {}", error.kind.word(), atomos_journal::said(&error)),
+            Err(error) => format!("{} {}", error.kind.word(), atomos_error::said(&error)),
         };
         count += 1;
         let passed = if kind.is_empty() {

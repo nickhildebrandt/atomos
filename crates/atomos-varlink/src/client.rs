@@ -13,10 +13,10 @@ use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use atomos_syscall::Errno;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::time::Timespec;
+use atomos_syscall_process::Errno;
 
 use crate::connection::{Connection, Descriptors, Error, Filled};
 use crate::message::{Call, Message, Reply};

@@ -20,7 +20,10 @@ fn exercise(data: &[u8]) {
     let header = Header::read(data, data.len() as u64);
     match File::open(data) {
         Ok(mut file) => {
-            assert!(header.is_ok(), "opened a file whose header the format refuses");
+            assert!(
+                header.is_ok(),
+                "opened a file whose header the format refuses"
+            );
             let _ = (file.id(), file.written(), file.header().state().word());
             for index in 0..file.entries().min(ENTRIES) {
                 // When it was received, which orders it among the files' --
@@ -46,14 +49,17 @@ fn exercise(data: &[u8]) {
                         assert_eq!(shipped.entry, entry, "selected and whole differ");
                     }
                     Err(error) => {
-                        let _ = atomos_journal::said(&error);
+                        let _ = atomos_error::said(&error);
                     }
                 }
             }
         }
         Err(error) => {
-            assert!(header.is_err(), "refused a file whose header the format reads");
-            let _ = atomos_journal::said(&error);
+            assert!(
+                header.is_err(),
+                "refused a file whose header the format reads"
+            );
+            let _ = atomos_error::said(&error);
         }
     }
 }

@@ -295,7 +295,7 @@ fn judged(verifier: &Verifier, file: &Path) -> Judgement {
 fn read_regular(path: &Path, most: u64) -> std::result::Result<Vec<u8>, String> {
     use atomos_syscall::fs::{Mode, OFlags};
 
-    let said = |error: std::io::Error| atomos_journal::said(&error);
+    let said = |error: std::io::Error| atomos_error::said(&error);
     let refused = || {
         "it is a link or no regular file, and a copy of a machine's journal holds only files"
             .to_owned()
@@ -309,7 +309,7 @@ fn read_regular(path: &Path, most: u64) -> std::result::Result<Vec<u8>, String> 
         Mode::empty(),
     ) {
         Ok(descriptor) => std::fs::File::from(descriptor),
-        Err(atomos_syscall::Errno::LOOP) => return Err(refused()),
+        Err(atomos_syscall_process::Errno::LOOP) => return Err(refused()),
         Err(error) => return Err(said(std::io::Error::from(error))),
     };
     let found = file.metadata().map_err(said)?;
@@ -438,7 +438,7 @@ fn told(output: &Output, file: &Path, judgement: &Judgement) {
             ),
         ),
         Ok(Verdict::Unverified(why)) => {
-            output.outcome(Outcome::Failed, &what, &escaped(&atomos_journal::said(why)));
+            output.outcome(Outcome::Failed, &what, &escaped(&atomos_error::said(why)));
         }
         Err(why) => output.outcome(
             Outcome::Failed,

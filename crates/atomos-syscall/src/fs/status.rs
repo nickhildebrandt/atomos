@@ -8,9 +8,11 @@
 
 use std::os::fd::AsFd;
 
+use atomos_syscall_process::Errno;
+
 use super::{AtFlags, Directory, StatxFlags};
 use crate::path::Argument;
-use crate::{Errno, raw};
+use crate::raw;
 
 /// A file's status, `struct stat`, its fields named as stat(2) names them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -221,8 +223,9 @@ pub fn fstatvfs(file: impl AsFd) -> Result<StatVfs, Errno> {
 mod tests {
     use std::os::unix::fs::MetadataExt as _;
 
+    use atomos_syscall_process::Errno;
+
     use super::super::{AtFlags, CWD, FileType, Mode, OFlags, StatxFlags};
-    use crate::Errno;
 
     #[test]
     fn statx_answers_as_stat_by_name_and_by_descriptor() {

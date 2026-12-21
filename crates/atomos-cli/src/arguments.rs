@@ -1400,7 +1400,7 @@ pub fn a_cache_size(text: &str) -> Result<u64, String> {
     use atomos_config::schema::units::Size;
     text.parse::<Size>()
         .map(|size| size.bytes())
-        .map_err(|error| atomos_journal::said(&error))
+        .map_err(|error| atomos_error::said(&error))
 }
 
 /// A logical sector size, in bytes, as `--sector-size` takes it: 512 or
@@ -1414,7 +1414,7 @@ pub fn a_sector_size(text: &str) -> Result<atomos_image::sector::Size, String> {
     let bytes: u64 = text
         .parse()
         .map_err(|_| format!("{text:?} is no number of bytes: 512 or 4096"))?;
-    atomos_image::sector::Size::try_from(bytes).map_err(|error| atomos_journal::said(&error))
+    atomos_image::sector::Size::try_from(bytes).map_err(|error| atomos_error::said(&error))
 }
 
 /// What can be done with an installer medium.

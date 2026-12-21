@@ -9,7 +9,7 @@ mod common;
 use std::collections::BTreeSet;
 use std::time::Instant;
 
-use atomos_journal::said;
+use atomos_error::said;
 use atomos_mdns::browse::{Browse, QUERIES_A_SECOND, WINDOW};
 use atomos_mdns::message::{Data, Question};
 

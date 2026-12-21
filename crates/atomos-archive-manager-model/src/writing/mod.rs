@@ -657,10 +657,9 @@ mod tests {
     #[test]
     fn a_link_to_a_replaced_file_becomes_a_copy_where_links_are_not_held() {
         let folder =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let source = folder.path().join("data");
-        fs::write(&source, "new")
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        fs::write(&source, "new").unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let addition = Addition {
             source,
             path: entry_path("data"),
@@ -670,23 +669,23 @@ mod tests {
             identity: (0, 0),
         };
         let target = folder.path().join("links.zip");
-        let file = File::create(&target)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let file =
+            File::create(&target).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let control = Control::new();
         let mut zip = sink::sink(Holder::Zip, Level::Fast, file, &target, &Utc, &control)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let meta = Meta {
             mode: 0o644,
             modified: 0,
         };
         relink(zip.as_mut(), &[(entry_path("again"), meta, &addition)])
             .and_then(|()| zip.finish())
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let mut input =
-            File::open(&target).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            File::open(&target).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let archive =
             atomos_archive::zip::read(&mut input, &atomos_archive::limits::Limits::default())
-                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let again = archive
             .entries
             .iter()
@@ -695,9 +694,9 @@ mod tests {
         let mut copied = String::new();
         again
             .data(&mut input)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
             .read_to_string(&mut copied)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(copied, "new");
     }
 
@@ -727,7 +726,7 @@ mod tests {
                 whose,
                 Some((expected, new)),
                 "{}",
-                atomos_journal::said(&said)
+                atomos_error::said(&said)
             );
         }
         control.cancel();
@@ -740,33 +739,33 @@ mod tests {
         assert!(
             matches!(stopped, Error::Cancelled),
             "{}",
-            atomos_journal::said(&stopped)
+            atomos_error::said(&stopped)
         );
     }
 
     #[test]
     fn a_zip_archive_copied_into_a_file_that_cannot_be_written_is_said_as_the_new_one_s() {
         let folder =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let old = folder.path().join("old.zip");
         let mut writer = zip::Writer::new(
-            File::create(&old).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error))),
+            File::create(&old).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         writer
             .put(&zip::Header::file("a"), &mut &b"a"[..], 1)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         writer
             .finish()
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let archive = reading::open(&old, &Limits::default(), &Control::new())
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let entry = &archive.listing.entries()[0];
         // The new archive's file, opened for reading alone.
         let target = folder.path().join("new.zip");
-        fs::write(&target, b"").unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        fs::write(&target, b"").unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let file =
-            File::open(&target).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            File::open(&target).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let result = copy_zip(
             &archive,
             file,
@@ -786,12 +785,12 @@ mod tests {
     #[test]
     fn a_new_archive_s_folder_is_recorded_before_its_file_is_made() {
         let folder =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let ledger = folder.path().join("ledger");
         let control = Control::new().recorded_in(Ledger::at(&ledger));
         let target = folder.path().join("new.tar");
         let (file, partial) = beside(&target, &control)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         drop(file);
         let token = fs::read_dir(&ledger)
             .into_iter()
@@ -814,7 +813,7 @@ mod tests {
         );
         let written = partial.path().to_path_buf();
         settle(partial, &target, None)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert!(target.is_file());
         assert!(!written.exists());
         // With no ledger, or one that cannot be written, the file is made
@@ -824,7 +823,7 @@ mod tests {
             Control::new().recorded_in(Ledger::at(&target)),
         ] {
             let (_, partial) = beside(&target, &control)
-                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             let name = partial
                 .path()
                 .file_name()
@@ -839,14 +838,14 @@ mod tests {
         let ledger = Ledger::at(folder.path().join("kept"));
         let kept = Control::new().recorded_in(ledger);
         let shut = folder.path().join("shut");
-        fs::create_dir(&shut).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        fs::create_dir(&shut).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let (_, partial) = beside(&shut.join("new.tar"), &kept)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let left = partial.path().to_path_buf();
         let permitted = |mode| {
             use std::os::unix::fs::PermissionsExt;
             fs::set_permissions(&shut, fs::Permissions::from_mode(mode))
-                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         };
         permitted(0o555);
         drop(partial);
@@ -861,7 +860,7 @@ mod tests {
         // itself, and a folder that is not there cannot be.
         for synced in ["new.tar", "/"] {
             synced_folder(Path::new(synced))
-                .unwrap_or_else(|error| panic!("{synced}: {}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("{synced}: {}", atomos_error::said(&error)));
         }
         assert!(synced_folder(&folder.path().join("absent/new.tar")).is_err());
     }

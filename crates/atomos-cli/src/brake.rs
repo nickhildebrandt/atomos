@@ -384,10 +384,7 @@ pub(crate) fn alerts(project: &Path, now: &Reading) -> Vec<String> {
                     .into_iter()
                     .map(|alert| format!("{machine}: {alert} -- `atomos brake show`")),
             ),
-            Err(error) => said.push(format!(
-                "{machine}: {}",
-                atomos_journal::said(error.as_ref())
-            )),
+            Err(error) => said.push(format!("{machine}: {}", atomos_error::said(error.as_ref()))),
         }
     }
     said
@@ -431,7 +428,7 @@ pub(crate) fn shown(project: &Path, now: &Reading) -> Result<String> {
                 text.push_str(&atomos_update::braked::overview(&ledger, &limits, now));
             }
             Err(error) => {
-                let _ = writeln!(text, "ALERT: {}", atomos_journal::said(error.as_ref()));
+                let _ = writeln!(text, "ALERT: {}", atomos_error::said(error.as_ref()));
             }
         }
     }

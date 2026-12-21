@@ -15,6 +15,8 @@ atomos-cryptography = { workspace = true }
 # systemd asked over the system bus to start a person's session: atomos's
 # own client, synchronous (decision 0150).
 atomos-dbus = { workspace = true }
+# An error said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
 # A failure said whole, with every cause under it (§5d rule 39).
 atomos-journal = { workspace = true }
 # Who is at the other end of the socket: the process by its pidfd, judged
@@ -22,6 +24,9 @@ atomos-journal = { workspace = true }
 atomos-peer = { workspace = true }
 # PAM's transactions (DQ-12), and the clock the lockout counts by.
 atomos-syscall = { workspace = true }
+# The error number a call fails with, and a process's ID and signals
+# (decision 0200).
+atomos-syscall-process = { workspace = true }
 # Varlink (decision 0136): the messages read and written, and
 # `org.varlink.service` answered.
 atomos-varlink = { workspace = true }

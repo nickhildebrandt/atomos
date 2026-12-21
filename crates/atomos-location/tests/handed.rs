@@ -58,7 +58,7 @@ fn only_what_systemd_handed_this_process_is_taken() {
         .env(CHILD, "1")
         .env("LISTEN_FDS", "1")
         .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let said = String::from_utf8_lossy(&out.stdout);
     assert!(
         out.status.success(),

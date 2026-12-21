@@ -25,7 +25,7 @@ use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use atomos_journal::said;
+use atomos_error::said;
 
 use crate::answer::{self, Answer};
 use crate::claim::{Claim, unescape};

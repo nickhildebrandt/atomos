@@ -617,7 +617,7 @@ mod tests {
                         .to_string()
                         .starts_with("something that is not a directory is on the way"),
                     "{through}: {}",
-                    atomos_journal::said(&error)
+                    atomos_error::said(&error)
                 );
             }
             // Nor taken away: below a link the tree has nothing.

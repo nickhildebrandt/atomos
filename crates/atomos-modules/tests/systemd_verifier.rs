@@ -61,7 +61,7 @@ fn systemd_verifies_a_unit_atomos_writes_and_says_its_every_flaw() {
         &mut rootfs,
         &Service::new("thing", "Do the thing").running(&["/usr/bin/true"]),
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let written = String::from_utf8(
         rootfs
             .read("/etc/systemd/system/thing.service")

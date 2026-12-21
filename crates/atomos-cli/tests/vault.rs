@@ -1138,7 +1138,7 @@ fn revealed(at: &Path, entry: &str, phrase: &str) -> (bool, String) {
         .stdin(format!("{phrase}\n"))
         .timeout(Timeout::Start)
         .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     (
         output.status.success(),
         String::from_utf8_lossy(&output.stdout).into_owned(),

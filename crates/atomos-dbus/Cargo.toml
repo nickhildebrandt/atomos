@@ -12,6 +12,7 @@ description = "The D-Bus protocol as atomos speaks it: types and signatures, mar
 # The connection's socket, its descriptors sent and received beside the
 # bytes (SCM_RIGHTS), and the waits on it (decision 0125).
 atomos-syscall = { workspace = true }
+atomos-syscall-process = { workspace = true }
 # A message's flags, as atomos-syscall's calls take theirs.
 bitflags = { workspace = true }
 # A GUID, SASL's data and an address's escaped bytes, written and read as
@@ -21,7 +22,7 @@ thiserror = { workspace = true }
 
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).
-atomos-journal = { workspace = true }
+atomos-error = { workspace = true }
 # The timeouts a test waits by (§5d rule 35).
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }

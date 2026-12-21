@@ -224,7 +224,7 @@ mod tests {
                 (at, &certificate),
             )
         };
-        let said = |refused: anyhow::Error| atomos_journal::said(refused.as_ref());
+        let said = |refused: anyhow::Error| atomos_error::said(refused.as_ref());
         let file = asked(&needed, false, &uefi(&efivars)).expect("a file");
         let Some(Entry::Elsewhere(option, why)) = &file.entry else {
             panic!("a file's entry written here: {file:?}");

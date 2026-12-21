@@ -1388,7 +1388,7 @@ fn logind_leaving_the_bus_ends_the_session_and_a_forged_word_of_it_does_not() {
         );
     };
     assert_eq!(
-        atomos_journal::said(&error),
+        atomos_error::said(&error),
         "logind left the bus, and the session can no longer follow its seat"
     );
 }

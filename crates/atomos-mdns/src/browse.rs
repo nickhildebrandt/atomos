@@ -64,12 +64,12 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::random;
-use atomos_syscall::Errno;
 use atomos_syscall::event::{self, PollFd, PollFlags};
 use atomos_syscall::fs::{self, OFlags};
 use atomos_syscall::net::netdevice::{self, InterfaceFlags};
 use atomos_syscall::net::{self, AddressFamily, SocketType, sockopt};
 use atomos_syscall::time::Timespec;
+use atomos_syscall_process::Errno;
 
 use crate::message::{
     self, CLASS_IN, Data, Malformed, Message, Name, Question, TYPE_A, TYPE_AAAA, TYPE_PTR,
@@ -1325,9 +1325,9 @@ mod tests {
         use std::collections::BTreeSet;
         use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
-        use atomos_syscall::Errno;
         use atomos_syscall::net::AddressFamily;
         use atomos_syscall::net::netdevice::{self, InterfaceFlags};
+        use atomos_syscall_process::Errno;
 
         use super::{
             ANSWERS_KEPT, Asked, Asking, Browse, Destination, LONGEST_DATAGRAM, MULTICAST,

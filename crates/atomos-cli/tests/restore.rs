@@ -49,7 +49,7 @@ fn the_restore_transcript_says_what_atomos_restore_says_and_writes_the_order_the
             .args(&command.command[1..])
             .timeout(Timeout::Start)
             .output()
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         wrong.extend(held(&transcript.at, command, &ran));
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));

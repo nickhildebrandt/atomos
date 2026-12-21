@@ -11,6 +11,7 @@ description = "The members of a pool the machine creates at its first start (Q-3
 [dependencies]
 # A label's checksum is a SHA-256: the policy's (decision 0074).
 atomos-cryptography = { workspace = true }
+atomos-error = { workspace = true }
 # What carries a member's disk: the one definition the installer and the
 # machine's inventory share (Q-370, decision 0099).
 atomos-hardware = { workspace = true }

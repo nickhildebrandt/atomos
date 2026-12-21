@@ -46,7 +46,7 @@ fn a_copy_to_a_file_of_keys_in_a_home_is_refused_naming_ssh_users() {
         "/home/ada/.ssh",
     ] {
         alone(&format!("files:\n  - from: ./x\n    to: {to}\n"))
-            .unwrap_or_else(|error| panic!("{to}: {}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{to}: {}", atomos_error::said(&error)));
     }
 }
 
@@ -113,7 +113,7 @@ fn a_copy_where_the_hardening_lives_is_refused_naming_what_to_use_instead() {
         alone(&format!("files:\n  - from: ./x\n    to: {to}\n")).unwrap_or_else(|error| {
             panic!(
                 "{to} is not where the hardening lives: {}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             )
         });
     }
@@ -328,7 +328,7 @@ fn a_mode_is_octal_and_never_symbolic() {
     ] {
         let source = format!("files:\n  - from: ./m\n    to: /etc/motd\n    mode: {octal:?}\n");
         let config = alone(&source)
-            .unwrap_or_else(|error| panic!("{octal}: {}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{octal}: {}", atomos_error::said(&error)));
         assert_eq!(config.files[0].declared_mode(), Some(bits), "for {octal}");
     }
     for symbolic in ["rw-r--r--", "rwsr-xr-x", "---------"] {

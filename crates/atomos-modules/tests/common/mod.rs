@@ -201,7 +201,7 @@ pub(crate) fn assembled(example: &str) -> (atomos_config::schema::Config, Source
         })
         .collect();
     let config = project::assemble_every(&read_project, &shown, machines)
-        .unwrap_or_else(|error| panic!("{example} assembles: {}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{example} assembles: {}", atomos_error::said(&error)))
         .into_iter()
         .find_map(|(_, path, config)| (std::path::Path::new(&path) == file).then_some(config))
         .unwrap_or_else(|| panic!("{example} is none of its project's machines"));
@@ -214,7 +214,7 @@ pub(crate) fn assembled(example: &str) -> (atomos_config::schema::Config, Source
 /// written as the two files it is.
 pub(crate) fn of_a_project(project: &str, machine: &str) -> atomos_config::schema::Config {
     let read = atomos_config::project::read(atomos_config::project::FILE, project)
-        .unwrap_or_else(|error| panic!("the project reads: {}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("the project reads: {}", atomos_error::said(&error)));
     let name = &read
         .machines
         .first()
@@ -222,21 +222,21 @@ pub(crate) fn of_a_project(project: &str, machine: &str) -> atomos_config::schem
         .name
         .value;
     projects::machine(project, name, machine)
-        .unwrap_or_else(|error| panic!("the machine assembles: {}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("the machine assembles: {}", atomos_error::said(&error)))
 }
 
 /// `gw`'s file `source`, read as the one machine of a project that
 /// declares nothing else.
 pub(crate) fn alone(source: &str) -> atomos_config::schema::Config {
     projects::alone(source)
-        .unwrap_or_else(|error| panic!("the case reads: {}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("the case reads: {}", atomos_error::said(&error)))
 }
 
 /// `gw`'s file `source` in the project whose blocks are `blocks`
 /// ([`projects::on`]).
 pub(crate) fn on(blocks: &str, source: &str) -> atomos_config::schema::Config {
     projects::on(blocks, source)
-        .unwrap_or_else(|error| panic!("the case reads: {}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("the case reads: {}", atomos_error::said(&error)))
 }
 
 /// One of the examples, built in process: what the modules write, without
@@ -261,7 +261,7 @@ pub(crate) fn example(example: &str) -> (atomos_config::schema::Config, Rootfs) 
         &Nothing,
         &atomos_engine::store::Cache::none(),
     )
-    .unwrap_or_else(|error| panic!("{example}: {}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{example}: {}", atomos_error::said(&error)));
     (config, image)
 }
 
@@ -326,7 +326,7 @@ pub(crate) fn build_into(
         sandbox,
         &atomos_engine::store::Cache::none(),
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }
 
 /// A configuration built in process against the stand-in image: its plan, the
@@ -573,7 +573,7 @@ pub(crate) fn built_config(config: atomos_config::schema::Config, sources: &Sour
         &atomos_engine::store::Cache::none(),
         &atomos_engine::progress::Silent,
     )
-    .unwrap_or_else(|error| panic!("the case builds: {}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("the case builds: {}", atomos_error::said(&error)));
     let asked = sandbox.commands();
     Built {
         config,

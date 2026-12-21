@@ -130,7 +130,7 @@ impl Named {
                 "the directory {} the files of `--output {text}` go in is not there ({}): \
                  make it first",
                 directory.display(),
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             ),
         }
         for target in [
@@ -322,7 +322,7 @@ mod tests {
         let several = config("target: vm\n");
         let said = Named::new(Some(&directory.join("gw")), &several)
             .can_go(&several)
-            .map_err(|error| atomos_journal::said(error.as_ref()));
+            .map_err(|error| atomos_error::said(error.as_ref()));
         let other = Named::new(Some(&directory.join("other")), &several).can_go(&several);
         assert!(said.expect_err("refused").contains("is a directory"));
         assert!(other.is_ok());
@@ -342,7 +342,7 @@ mod tests {
         ] {
             let why = Named::new(Some(Path::new(output)), &one)
                 .can_go(&one)
-                .map_err(|error| atomos_journal::said(error.as_ref()))
+                .map_err(|error| atomos_error::said(error.as_ref()))
                 .expect_err("refused");
             assert!(why.contains(instead), "for {output}: {why}");
         }
@@ -369,7 +369,7 @@ mod tests {
         let missing = directory.join("out");
         let why = Named::new(Some(&missing.join("ci")), &one)
             .can_go(&one)
-            .map_err(|error| atomos_journal::said(error.as_ref()))
+            .map_err(|error| atomos_error::said(error.as_ref()))
             .expect_err("refused");
         assert!(
             why.contains(&format!("the directory {} ", missing.display()))
@@ -380,7 +380,7 @@ mod tests {
         std::fs::write(&missing, b"a file").expect("written");
         let why = Named::new(Some(&missing.join("ci")), &one)
             .can_go(&one)
-            .map_err(|error| atomos_journal::said(error.as_ref()))
+            .map_err(|error| atomos_error::said(error.as_ref()))
             .expect_err("refused");
         assert!(
             why.starts_with(&format!("{} is not a directory", missing.display())),
@@ -472,7 +472,7 @@ mod tests {
         placing.absent(stale.clone());
         let why = placing
             .place()
-            .map_err(|error| atomos_journal::said(error.as_ref()))
+            .map_err(|error| atomos_error::said(error.as_ref()))
             .expect_err("refused");
         assert!(
             why.starts_with(&format!(

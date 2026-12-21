@@ -72,7 +72,7 @@ fn build_in_order(source: &str, sandbox: &Watching) -> (Rootfs, Vec<&'static str
         sandbox,
         &Cache::none(),
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     (image, order)
 }
 

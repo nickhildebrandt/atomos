@@ -314,9 +314,9 @@ mod tests {
             .expect_err("nowhere to write");
         assert!(matches!(error, Error::File { .. }));
         assert!(
-            atomos_journal::said(&error).contains("the scanners' keys at"),
+            atomos_error::said(&error).contains("the scanners' keys at"),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 

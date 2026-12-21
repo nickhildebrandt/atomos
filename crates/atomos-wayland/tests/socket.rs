@@ -157,7 +157,7 @@ impl Exhausted {
                         error.raw_os_error(),
                         Some(EMFILE),
                         "{}",
-                        atomos_journal::said(&error)
+                        atomos_error::said(&error)
                     );
                     break;
                 }

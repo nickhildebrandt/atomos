@@ -57,7 +57,7 @@ fn on_the_engine_stack(check: impl FnOnce() + Send + 'static) {
     let thread = std::thread::Builder::new()
         .stack_size(STACK_BYTES)
         .spawn(check)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     if let Err(panic) = thread.join() {
         std::panic::resume_unwind(panic);
     }
@@ -147,7 +147,7 @@ fn a_cancelled_evaluation_times_out() {
     let error = bounded("1+1", &Functions::new(), &mut budget).err();
     assert_eq!(error.as_ref().map(|error| error.kind), Some(Kind::TimedOut));
     assert_eq!(
-        error.map(|error| atomos_journal::said(&error)).as_deref(),
+        error.map(|error| atomos_error::said(&error)).as_deref(),
         Some("Evaluation timed out")
     );
 }
@@ -194,7 +194,7 @@ fn brackets_nested_beyond_the_bound_are_too_complex() {
             Some(Kind::ResourceLimit)
         );
         assert_eq!(
-            error.map(|error| atomos_journal::said(&error)).as_deref(),
+            error.map(|error| atomos_error::said(&error)).as_deref(),
             Some("Expression is too complex")
         );
     });
@@ -256,13 +256,13 @@ fn functions_calling_each_other_endlessly_stop_at_the_call_depth() {
     let mut functions = Functions::new();
     let define = |text: &str, functions: &mut Functions| {
         let evaluation = bounded(text, functions, &mut Budget::new(Limits::interactive()))
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let Some(Effect::Definition(function)) = evaluation.effect else {
             panic!("{text:?} defines a function")
         };
         functions
             .define(function)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     };
     define("f(x)=x+1", &mut functions);
     define("g(x)=f(x)", &mut functions);
@@ -272,7 +272,7 @@ fn functions_calling_each_other_endlessly_stop_at_the_call_depth() {
         error.as_ref().map(|error| error.kind),
         Some(Kind::ResourceLimit)
     );
-    let said = error.map_or_else(String::new, |error| atomos_journal::said(&error));
+    let said = error.map_or_else(String::new, |error| atomos_error::said(&error));
     assert!(said.contains("recursion is too deep"), "{said}");
 }
 
@@ -295,7 +295,7 @@ fn interactive_failure(expression: &str) -> Option<(Kind, String)> {
     let mut budget = Budget::new(Limits::interactive());
     bounded(expression, &Functions::new(), &mut budget)
         .err()
-        .map(|error| (error.kind, atomos_journal::said(&error)))
+        .map(|error| (error.kind, atomos_error::said(&error)))
 }
 
 #[test]
@@ -443,7 +443,7 @@ proptest! {
                 "{steps} steps ended in {kind:?}"
             ),
             Ok(Err(panic)) => std::panic::resume_unwind(panic),
-            Err(error) => panic!("{}", atomos_journal::said(&error)),
+            Err(error) => panic!("{}", atomos_error::said(&error)),
         }
     }
 }

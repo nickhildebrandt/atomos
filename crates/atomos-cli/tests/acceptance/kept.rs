@@ -47,7 +47,7 @@ pub(crate) fn vault_secret(project: &Path, entry: &str) -> String {
         .stdin(format!("{PASSPHRASE}\n"))
         .timeout(Timeout::Start)
         .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(
         out.status.success(),
         "{}",

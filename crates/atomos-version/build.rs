@@ -28,7 +28,7 @@ fn main() {
             .unwrap_or_else(|error| {
                 panic!(
                     "no build says the revision stated: {} (decision 0068)",
-                    atomos_journal::said(&error)
+                    atomos_error::said(&error)
                 )
             });
     for line in built_from.directives(env!("CARGO_PKG_VERSION")) {

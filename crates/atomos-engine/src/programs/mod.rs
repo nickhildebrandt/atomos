@@ -835,7 +835,7 @@ pub(crate) fn held(
     if let Err(error) = cache.keep_blob(&digest, &bytes) {
         tracing::info!(
             "{url}: not kept, so fetched again next time: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
     Ok(bytes)
@@ -1008,7 +1008,7 @@ mod tests {
                 map: named,
                 mapped: mapped.clone(),
             };
-            let said = atomos_journal::said(&refused);
+            let said = atomos_error::said(&refused);
             assert!(said.contains(&format!("{map}: ")), "{said}");
             assert!(said.contains("/etc/subgid"), "{said}");
         }
@@ -1063,7 +1063,7 @@ mod tests {
         assert!(
             refused.to_string().starts_with("atomos runs as root"),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
         assert!(not_as_root(false).is_ok());
     }
@@ -1268,7 +1268,7 @@ mod tests {
             assert!(
                 matches!(&refused, Unpacked::Outside { name, outer } if name == outside && outer == "a-1"),
                 "{}",
-                atomos_journal::said(&refused)
+                atomos_error::said(&refused)
             );
         }
         let device = tar(&[("a-1/dev", b'3', b"", "")]);
@@ -1277,7 +1277,7 @@ mod tests {
         assert!(
             matches!(&refused, Unpacked::Kind { name } if name == "a-1/dev"),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
         let large = tar(&[("a-1/large", b'0', b"0123456789", "")]);
         let refused = tarball(large.as_slice(), "a-1", &mut 4).expect_err("too large");
@@ -1288,7 +1288,7 @@ mod tests {
         assert!(
             matches!(&refused, Unpacked::Oversized { name } if name == "a-1/large"),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
         let unread = tarball(
             &b"not a tar, and not empty either: five hundred and twelve"[..],
@@ -1299,12 +1299,12 @@ mod tests {
         assert!(
             unread.to_string().starts_with("it does not read"),
             "{}",
-            atomos_journal::said(&unread)
+            atomos_error::said(&unread)
         );
         assert!(
             matches!(unread, Unpacked::Unreadable(_)),
             "{}",
-            atomos_journal::said(&unread)
+            atomos_error::said(&unread)
         );
     }
 
@@ -1335,7 +1335,7 @@ mod tests {
         assert!(
             matches!(refused, Unpacked::NameNotText),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
         let linked = unnamed(tar(&[("a-1/l", b'2', b"", "x")]), 157);
         let refused = tarball(linked.as_slice(), "a-1", &mut 4).expect_err("not UTF-8");
@@ -1346,7 +1346,7 @@ mod tests {
         assert!(
             matches!(&refused, Unpacked::LinkNotText { name } if name == "a-1/l"),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
         let mut cut = tar(&[("a-1/x", b'0', b"0123456789", "")]);
         cut.truncate(516);
@@ -1354,12 +1354,12 @@ mod tests {
         assert!(
             cut.to_string().starts_with("a-1/x does not read"),
             "{}",
-            atomos_journal::said(&cut)
+            atomos_error::said(&cut)
         );
         assert!(
             matches!(&cut, Unpacked::Member { name, .. } if name == "a-1/x"),
             "{}",
-            atomos_journal::said(&cut)
+            atomos_error::said(&cut)
         );
     }
 
@@ -1402,18 +1402,18 @@ mod tests {
                     if url == "https://c/other" && *found == hex::encode(atomos_cryptography::digest::sha256(b"other")) && *named == other
             ),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
         let unfetched = held(&cache, &download, "https://c/none", &other, 64).expect_err("none");
         assert!(
             matches!(unfetched, Unheld::Unfetched(_)),
             "{}",
-            atomos_journal::said(&unfetched)
+            atomos_error::said(&unfetched)
         );
         assert!(
             unfetched.to_string().contains("https://c/none"),
             "{}",
-            atomos_journal::said(&unfetched)
+            atomos_error::said(&unfetched)
         );
         let unnamed = held(&cache, &download, "https://c/crate", "abc", 64).expect_err("no hash");
         assert!(
@@ -1421,12 +1421,12 @@ mod tests {
                 .to_string()
                 .starts_with("the SHA-256 of https://c/crate"),
             "{}",
-            atomos_journal::said(&unnamed)
+            atomos_error::said(&unnamed)
         );
         assert!(
             matches!(unnamed, Unheld::Unnamed { .. }),
             "{}",
-            atomos_journal::said(&unnamed)
+            atomos_error::said(&unnamed)
         );
         assert!(held(&Cache::none(), &download, "https://c/crate", &sha256, 64).is_ok());
         let unkeeping = tempfile::TempDir::new().expect("a directory");
@@ -1579,7 +1579,7 @@ mod tests {
                 Error::Configured(super::cargo_config::Malformed::Unpassed { line: 1, .. })
             ),
             "{}",
-            atomos_journal::said(&configured)
+            atomos_error::said(&configured)
         );
         assert!(
             configured
@@ -1600,7 +1600,7 @@ mod tests {
         assert!(
             error.to_string().contains("names no state"),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 

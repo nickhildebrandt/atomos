@@ -617,7 +617,7 @@ fn read_starred(file: &Path, cancel: &AtomicBool) -> Result<Vec<Read>, Unread> {
     let starred = Starred::load(file).map_err(|error| {
         said(&Text::with(
             atomos_files_model::messages::UNHANDLED_ERROR,
-            &[&atomos_journal::said(&error)],
+            &[&atomos_error::said(&error)],
         ))
     })?;
     let paths: Vec<PathBuf> = starred.iter().map(Path::to_path_buf).collect();

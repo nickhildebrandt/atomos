@@ -43,7 +43,7 @@ fn unescaped(text: &str) -> String {
                     .take_while(|character| *character != '}')
                     .collect();
                 let value = u32::from_str_radix(&code, 16)
-                    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
                 result.push(
                     char::from_u32(value).unwrap_or_else(|| panic!("U+{code} is a character")),
                 );

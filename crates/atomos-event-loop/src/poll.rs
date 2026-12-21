@@ -13,11 +13,11 @@ use std::os::fd::{AsFd, OwnedFd};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use atomos_syscall::Errno;
 use atomos_syscall::event::epoll::{self, Event, EventFlags, Events};
 use atomos_syscall::time::{
     self, Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec,
 };
+use atomos_syscall_process::Errno;
 
 use crate::Error;
 use crate::timer::TimerWheel;
@@ -223,8 +223,8 @@ mod tests {
     use std::rc::Rc;
     use std::time::{Duration, Instant};
 
-    use atomos_syscall::Errno;
     use atomos_syscall::time::Timespec;
+    use atomos_syscall_process::Errno;
 
     use super::Poll;
     use crate::Error;

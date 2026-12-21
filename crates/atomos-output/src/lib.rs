@@ -269,6 +269,21 @@ impl Output {
         self.labelled(&self.shared.look.bad("ALERT:"), text);
     }
 
+    /// Lines another program wrote, relayed as it wrote them, above whatever
+    /// is drawn: what a job of the CI's driver said (decision 0200). A
+    /// control character but the tab is taken out of each line -- an escape
+    /// that would move the cursor or clear the screen among them -- so that
+    /// a relayed program cannot break what is drawn.
+    pub fn relayed(&self, text: &str) {
+        for line in text.lines() {
+            let line: String = line
+                .chars()
+                .filter(|character| *character == '\t' || !character.is_control())
+                .collect();
+            self.emit(&line);
+        }
+    }
+
     /// Why the command failed: the last thing it says.
     pub fn error(&self, text: &str) {
         self.labelled(&self.shared.look.bad("error:"), text);
@@ -429,7 +444,7 @@ fn coloured() -> bool {
 /// it does not say, the width a terminal has by default -- and never less than
 /// the narrowest a line is laid out for.
 fn terminal_width(stream: &impl std::os::fd::AsFd) -> usize {
-    atomos_syscall::termios::tcgetwinsize(stream)
+    atomos_syscall_process::termios::tcgetwinsize(stream)
         .ok()
         .map(|size| usize::from(size.ws_col))
         .filter(|columns| *columns > 0)
@@ -571,6 +586,13 @@ mod tests {
         route.plan();
         route.plan();
         assert_eq!(said(&kept), "Check \u{b7} 1 step\n", "and planned once");
+    }
+
+    #[test]
+    fn a_relayed_program_s_lines_are_said_as_written_without_what_moves_the_cursor() {
+        let (output, kept) = Output::kept(false);
+        output.relayed("== lint\n  ok\tlint (0.4 s)\n\u{1b}[2Jcleared\r\n");
+        assert_eq!(said(&kept), "== lint\n  ok\tlint (0.4 s)\n[2Jcleared\n");
     }
 
     #[test]

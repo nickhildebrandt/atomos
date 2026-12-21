@@ -14,7 +14,7 @@ use proptest::prelude::*;
 /// The table compiled in.
 fn table() -> &'static Table {
     Table::embedded()
-        .unwrap_or_else(|error| panic!("the table reads: {}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("the table reads: {}", atomos_error::said(&error)))
 }
 
 /// A name in English: the catalogue of a reader without a translation.

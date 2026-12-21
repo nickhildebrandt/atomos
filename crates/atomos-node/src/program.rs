@@ -35,7 +35,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::{secret, tls};
-use atomos_journal::{Priority, said};
+use atomos_error::said;
+use atomos_journal::Priority;
 use zeroize::Zeroizing;
 
 use crate::journal::Journal;
@@ -118,7 +119,7 @@ pub enum Error {
     Unidentified,
     /// The kernel did not say the machine's name.
     #[error("the kernel does not say the machine's name")]
-    Unnamed(#[source] atomos_syscall::Errno),
+    Unnamed(#[source] atomos_syscall_process::Errno),
     /// No client could be made to show the certificate with.
     #[error("no client to ship with")]
     Unagented(#[source] tls::Error),
@@ -1548,7 +1549,7 @@ mod tests {
     fn refused(context: &Context) -> String {
         started(context)
             .map(drop)
-            .map_err(|error| atomos_journal::said(&error))
+            .map_err(|error| atomos_error::said(&error))
             .expect_err("refused")
     }
 
@@ -1645,7 +1646,7 @@ mod tests {
             Err(atomos_cryptography::tls::Error::Uncertified)
         })
         .map(drop)
-        .map_err(|error| atomos_journal::said(&error))
+        .map_err(|error| atomos_error::said(&error))
         .expect_err("refused");
         assert!(why.starts_with("no client to ship with: "), "{why}");
         assert!(String::from_utf8_lossy(&out).ends_with(&format!("<3>atomos-node: {why}\n")));

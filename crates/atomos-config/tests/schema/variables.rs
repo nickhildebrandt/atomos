@@ -123,11 +123,11 @@ fn a_variable_is_named_as_a_template_tag_can_hold_it() {
                 .to_string()
                 .contains("not a name a template tag can hold"),
             "{refused}: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
     for name in ["release", "r2", "a_b", &"a".repeat(64)] {
-        named(name).unwrap_or_else(|error| panic!("{name}: {}", atomos_journal::said(&error)));
+        named(name).unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)));
     }
 }
 
@@ -168,7 +168,7 @@ fn a_time_limit_without_a_command_is_refused() {
     assert!(
         error.expected.contains("beside `command`"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -240,7 +240,7 @@ fn a_value_no_variable_can_hold_is_said_in_the_files_terms() {
     // What another reader of YAML takes for a number that is no finite one
     // is refused where a value of any kind goes, to be quoted (Q-525); in
     // quotes, it is the text it says, and printed as written.
-    let said = atomos_journal::said(
+    let said = atomos_error::said(
         &block_of(FILE, "variables:\n  v:\n    value: .nan\n").expect_err("typed"),
     );
     assert!(
@@ -260,7 +260,7 @@ fn a_value_no_variable_can_hold_is_said_in_the_files_terms() {
     assert!(
         error.to_string().contains("text, a number, true or false"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 
     // And the largest there is, either way, is held as it was written.
@@ -311,7 +311,7 @@ fn a_message_about_a_variable_points_into_it_even_when_it_has_nothing() {
                 error.location.line,
                 line,
                 "{block}: {}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
         }
     }
@@ -319,7 +319,7 @@ fn a_message_about_a_variable_points_into_it_even_when_it_has_nothing() {
     // And a working directory for something that does not run is its own line.
     let error = expect_invalid("variables:\n  a:\n    value: one\n    working_directory: src\n");
     assert_eq!(error.field, "variables.a.working_directory");
-    assert_eq!(error.location.line, 4, "{}", atomos_journal::said(&error));
+    assert_eq!(error.location.line, 4, "{}", atomos_error::said(&error));
 }
 
 #[test]
@@ -399,7 +399,7 @@ fn a_statement_inside_the_variables_block_is_refused_like_a_reference() {
     assert!(
         error.to_string().contains("resolved once"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -427,7 +427,7 @@ fn a_command_s_structured_output_is_read_by_the_configuration_s_own_rules() {
     for printed in ["yes", "on", "y", "no", "off"] {
         let refused = structured(printed).expect_err("typed by YAML 1.1");
         assert!(
-            atomos_journal::said(&refused).contains(&format!(
+            atomos_error::said(&refused).contains(&format!(
                 "`{printed}` is text to atomos, but YAML 1.1 reads it as a truth value"
             )),
             "{printed}: {refused:?}"

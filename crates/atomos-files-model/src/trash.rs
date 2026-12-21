@@ -48,8 +48,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
 use atomos_gettext::Message;
-use atomos_syscall::Errno;
 use atomos_syscall::fs::{AtFlags, Mode, OFlags};
+use atomos_syscall_process::Errno;
 use jiff::civil::DateTime;
 
 use crate::conflict::{NAME_MAX, TRIES};
@@ -926,7 +926,7 @@ fn failed<E: Into<io::Error>>(step: Step, path: &Path) -> impl FnOnce(E) -> Erro
 mod tests {
     use std::path::Path;
 
-    use atomos_syscall::Errno;
+    use atomos_syscall_process::Errno;
 
     use super::{Error, Step, contents, written};
     use crate::operation;
@@ -945,10 +945,10 @@ mod tests {
         // The system's temporary folder: cargo sets CARGO_TARGET_TMPDIR for
         // integration tests only, and this file stays empty.
         let file =
-            tempfile::tempfile().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            tempfile::tempfile().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let path = format!("/proc/self/fd/{}", std::os::fd::AsRawFd::as_raw_fd(&file));
         let read_only = std::fs::File::open(path)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(written(&read_only, "[Trash Info]\n"), Err(Errno::BADF));
     }
 }

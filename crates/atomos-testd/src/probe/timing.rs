@@ -139,7 +139,7 @@ fn middle_of(at: std::net::SocketAddrV4) -> Result<u128, String> {
             .map_err(|error| {
                 format!(
                     "no connection is made to {at}: {}",
-                    atomos_journal::said(&error)
+                    atomos_error::said(&error)
                 )
             })?;
         times.push(started.elapsed().as_micros());

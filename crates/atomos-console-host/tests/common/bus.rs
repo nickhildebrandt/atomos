@@ -65,12 +65,12 @@ impl Bus {
             .unwrap_or_else(|error| {
                 panic!(
                     "a directory of the test's own: {}",
-                    atomos_journal::said(&error)
+                    atomos_error::said(&error)
                 )
             });
         let configuration = directory.path().join("bus.conf");
         std::fs::write(&configuration, CONFIGURATION).unwrap_or_else(|error| {
-            panic!("the bus's configuration: {}", atomos_journal::said(&error))
+            panic!("the bus's configuration: {}", atomos_error::said(&error))
         });
         let mut daemon = Command::new("dbus-daemon")
             .arg(format!("--config-file={}", configuration.display()))
@@ -85,7 +85,7 @@ impl Bus {
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
-            .unwrap_or_else(|error| panic!("dbus-daemon: {}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("dbus-daemon: {}", atomos_error::said(&error)));
         let said = daemon.stdout.take();
         let (sender, received) = mpsc::channel();
         std::thread::spawn(move || {

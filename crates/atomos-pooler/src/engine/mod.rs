@@ -332,7 +332,7 @@ impl Engine {
                         }
                         None
                     }
-                    Err(why) => Some(("0A000", atomos_journal::said(&why))),
+                    Err(why) => Some(("0A000", atomos_error::said(&why))),
                 },
                 _ if name.starts_with("_pq_.") => {
                     unknown.push(name.as_str());
@@ -395,7 +395,7 @@ impl Engine {
                 Err(error) => {
                     let message = format!(
                         "the client's message does not read: {}",
-                        atomos_journal::said(&error)
+                        atomos_error::said(&error)
                     );
                     self.end(id, "08P01", &message);
                     return;
@@ -492,7 +492,7 @@ impl Engine {
                 Err(error) => {
                     let why = format!(
                         "the server's message does not read: {}",
-                        atomos_journal::said(&error)
+                        atomos_error::said(&error)
                     );
                     self.server_broke(id, &why);
                     return;

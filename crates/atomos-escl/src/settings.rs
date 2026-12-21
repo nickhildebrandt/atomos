@@ -102,8 +102,7 @@ mod tests {
     /// the two formats, the two resolutions, the region and its units, and
     /// the compression where written.
     fn read_back(xml: &[u8]) -> Vec<Option<String>> {
-        let root =
-            xml::read(xml).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let root = xml::read(xml).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(
             (root.space, root.name.as_str()),
             (Space::Scan, "ScanSettings")

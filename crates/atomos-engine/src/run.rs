@@ -666,13 +666,13 @@ impl Sandbox for Supplied<'_> {
             refused(format!(
                 "{}: {}",
                 archives.display(),
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             ))
         })?;
         let started = std::time::Instant::now();
         let handed = crate::pool::Pool::at(kept.join(crate::pool::DIRECTORY))
             .hand_over(&packages, supplies.fetch, &archives)
-            .map_err(|error| refused(atomos_journal::said(&error)))?;
+            .map_err(|error| refused(atomos_error::said(&error)))?;
         for package in &packages {
             supplies.usage.note(
                 crate::store::POOL,
@@ -715,13 +715,13 @@ impl Supplied<'_> {
 impl Packages for Supplied<'_> {
     fn root(&self) -> Result<Root, Refusal> {
         crate::resolve::root(self.supplied()?.universe)
-            .map_err(|error| Refusal(atomos_journal::said(&error)))
+            .map_err(|error| Refusal(atomos_error::said(&error)))
     }
 
     fn resolve(&self, held: &Rootfs, names: &[String]) -> Result<Vec<Vec<Chosen>>, Refusal> {
         let held = crate::resolve::Held::of(held);
         crate::resolve::install(self.supplied()?.universe, &held, names)
-            .map_err(|error| Refusal(atomos_journal::said(&error)))
+            .map_err(|error| Refusal(atomos_error::said(&error)))
     }
 
     /// Each package read from where [`Supplied::fetch`] handed it over and
@@ -742,7 +742,7 @@ impl Packages for Supplied<'_> {
                     Refusal(format!(
                         "{}: {}",
                         path.display(),
-                        atomos_journal::said(&error)
+                        atomos_error::said(&error)
                     ))
                 })?;
                 let entry = supplies
@@ -763,8 +763,7 @@ impl Packages for Supplied<'_> {
                 Ok((chosen.file.file.clone(), bytes))
             })
             .collect::<Result<Vec<_>, Refusal>>()?;
-        crate::bootstrap::extract(image, &read)
-            .map_err(|error| Refusal(atomos_journal::said(&error)))
+        crate::bootstrap::extract(image, &read).map_err(|error| Refusal(atomos_error::said(&error)))
     }
 }
 
@@ -1559,7 +1558,7 @@ mod tests {
                 supplies: Some(&supplies),
             }
             .fetch(&[wanted()])
-            .map_err(|refused| atomos_journal::said(&refused))
+            .map_err(|refused| atomos_error::said(&refused))
         };
         let handed_over = at.join("archives/libc6_2.41-12+deb13u4_amd64.deb");
         // Another package pinned for the image, and not this one: refused
@@ -1780,7 +1779,7 @@ mod tests {
         assert!(
             unknown.to_string().contains("emacs"),
             "{}",
-            atomos_journal::said(&unknown)
+            atomos_error::said(&unknown)
         );
 
         // An environment's sandbox chooses as the image's does.

@@ -346,10 +346,10 @@ mod tests {
     /// `block_on` there could have dispatched a player's watch on its own
     /// thread, or taken the message a test waits for.
     fn on_a_context_of_its_own(test: impl FnOnce()) {
-        gstreamer::init().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        gstreamer::init().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         glib::MainContext::new()
             .with_thread_default(test)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     }
 
     /// A sink that plays nothing, for a player no test hears.

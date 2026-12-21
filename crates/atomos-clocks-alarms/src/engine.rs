@@ -248,7 +248,7 @@ impl Engine {
             };
             (refusal, error.to_string())
         };
-        let malformed = |error: record::Error| (Refusal::Malformed, atomos_journal::said(&error));
+        let malformed = |error: record::Error| (Refusal::Malformed, atomos_error::said(&error));
         {
             let mut schedule = self.schedule.borrow_mut();
             match call {

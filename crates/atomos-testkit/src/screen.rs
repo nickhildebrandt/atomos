@@ -494,7 +494,7 @@ mod tests {
         assert!(
             matches!(&nowhere, super::Error::Reference { file, .. } if file.as_os_str().is_empty()),
             "{}",
-            atomos_journal::said(&nowhere)
+            atomos_error::said(&nowhere)
         );
         // Its directory where a file is.
         let directory = tempfile::tempdir().expect("a directory");
@@ -506,7 +506,7 @@ mod tests {
         assert!(
             matches!(&blocked, super::Error::Reference { file: said, .. } if *said == file),
             "{}",
-            atomos_journal::said(&blocked)
+            atomos_error::said(&blocked)
         );
     }
 
@@ -523,7 +523,7 @@ mod tests {
         assert!(
             unread.to_string().contains("write it with ATOMOS_BLESS=1"),
             "{}",
-            atomos_journal::said(&unread)
+            atomos_error::said(&unread)
         );
         assert_eq!(
             super::held_or_blessed(&picture, &file, 0, true).expect("blessed"),

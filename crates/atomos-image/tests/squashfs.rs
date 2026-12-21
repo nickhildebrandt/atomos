@@ -25,7 +25,7 @@
 //! a test that fails on a machine without it would make the tools a dependency
 //! of the test suite — which is what §3 moved them out of. The pipeline runs
 //! them when the tools are there and reports a skip when they are not
-//! (`ci/run-all.sh mechanism`), so the absence is visible rather than silent.
+//! (`cargo xtask ci mechanism`), so the absence is visible rather than silent.
 //!
 //! §3 permits this: a test runs on our machines and may consult a reference
 //! implementation. A build runs on the operator's and may not.
@@ -771,7 +771,7 @@ fn a_compressor_that_panics_ends_the_write_instead_of_the_image() {
     let Error::Stopped = error else {
         panic!(
             "a panicking compressor should read as a stopped thread: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     };
     let why = error.to_string();
@@ -799,7 +799,7 @@ fn a_path_an_image_cannot_carry_is_refused_with_the_reason() {
         assert!(
             error.to_string().contains(expected),
             "for {path:?} expected {expected:?}, got: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }
@@ -820,7 +820,7 @@ fn a_name_the_kernel_reads_and_a_link_target_linux_holds_are_the_limits() {
     assert!(
         error.to_string().contains("4095"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     // And written, both are there to read.
     let found = walk(&tree);
@@ -898,7 +898,7 @@ fn a_hard_link_to_something_that_cannot_be_linked_says_which_and_why() {
         assert!(
             error.to_string().contains(expected),
             "for {name} expected {expected:?}, got: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }
@@ -929,12 +929,12 @@ fn an_attribute_with_a_prefix_the_format_cannot_number_is_refused() {
     assert!(
         error.to_string().contains("user., trusted. and security."),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert!(
         error.to_string().contains("file:"),
         "and it says which file carries it: {}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 

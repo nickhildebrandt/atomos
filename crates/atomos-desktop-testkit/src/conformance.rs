@@ -2,7 +2,7 @@
 
 //! An app held to the rulebook's interaction patterns (§23) in one call,
 //! which every app's window tests make -- the contract stage of
-//! `ci/run-all.sh` fails an app whose tests do not -- so that no app picks
+//! `ci/legacy.sh` fails an app whose tests do not -- so that no app picks
 //! the checks it passes:
 //!
 //! - its main window's primary [`menu`];

@@ -124,7 +124,7 @@ fn an_rfc2136_server_is_a_name_or_an_address_and_a_port_where_not_53() {
         let body = dyndns(&RFC2136.replace("ns1.example.net\n", &format!("{server}\n")));
         if fine {
             on(UPLINK, &body)
-                .unwrap_or_else(|error| panic!("{server}: {}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("{server}: {}", atomos_error::said(&error)));
         } else {
             assert_eq!(
                 expect_invalid_on(UPLINK, &body).field,
@@ -180,7 +180,7 @@ fn address_from_is_asked_over_https_alone() {
             "{DYNDNS2}  address_from: https://checkip.example.net\n"
         )),
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let plain = expect_invalid_on(
         UPLINK,
         &dyndns(&format!(

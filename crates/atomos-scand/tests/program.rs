@@ -15,7 +15,8 @@ use std::sync::mpsc;
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_syscall::net::{AddressFamily, SocketType};
-use atomos_syscall::process::{Pid, Resource, Rlimit};
+use atomos_syscall::process::{Resource, Rlimit};
+use atomos_syscall_process::process::Pid;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::client::Client;
 use atomos_varlink::message::Call;
@@ -112,7 +113,7 @@ fn the_program_serves_its_socket_until_it_is_shut_down() {
             Vec::new(),
             Timeout::Answer.duration(),
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(answer.reply.parameters["product"], "atomos-scand");
     drop(client);
     // The first line the program says that `matches`, skipping others: a
@@ -149,7 +150,7 @@ fn the_program_serves_its_socket_until_it_is_shut_down() {
             Vec::new(),
             Timeout::Answer.duration(),
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(answer.reply.parameters["product"], "atomos-scand");
     drop(waiting);
     UnixStream::from(std::os::fd::OwnedFd::from(ours))

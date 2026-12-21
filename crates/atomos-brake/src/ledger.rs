@@ -1003,7 +1003,7 @@ mod tests {
                 .append(at(4_000), Record::Carried(acted.clone()))
                 .expect_err("refused");
             assert!(
-                atomos_journal::said(&refused).contains("would not read back"),
+                atomos_error::said(&refused).contains("would not read back"),
                 "{acted:?}"
             );
             assert_eq!(ledger, before, "{acted:?}");
@@ -1095,9 +1095,9 @@ mod tests {
         assert!(
             matches!(error, Error::Chain { line: 2 }),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
-        assert!(atomos_journal::said(&error).contains("changed, taken out or put in"));
+        assert!(atomos_error::said(&error).contains("changed, taken out or put in"));
     }
 
     #[test]

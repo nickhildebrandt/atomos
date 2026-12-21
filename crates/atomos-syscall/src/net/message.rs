@@ -21,10 +21,11 @@
 
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd, RawFd};
 
+use atomos_syscall_process::Errno;
 use bitflags::bitflags;
 
 use super::{RecvFlags, SocketAddress};
-use crate::{Errno, raw};
+use crate::raw;
 
 /// The most descriptors one message carries (`SCM_MAX_FD`): the kernel
 /// refuses a message with more ([`Errno::INVAL`]).
@@ -211,6 +212,7 @@ mod tests {
     use std::io::{Read as _, Seek as _, Write as _};
     use std::os::fd::{AsFd as _, AsRawFd as _, BorrowedFd, OwnedFd};
 
+    use atomos_syscall_process::Errno;
     use proptest::prelude::{any, prop_assert, prop_assert_eq, proptest};
 
     use super::super::{AddressFamily, RecvFlags, SocketAddrUnix, SocketType};
@@ -218,7 +220,6 @@ mod tests {
         CONTROL, HEADER, MAX_DESCRIPTORS, NUMBER, SendFlags, rights, rights_in, sendmsg,
         sendmsg_to, space,
     };
-    use crate::Errno;
 
     /// A connected pair of Unix sockets of `kind`.
     fn pair(kind: SocketType) -> (OwnedFd, OwnedFd) {

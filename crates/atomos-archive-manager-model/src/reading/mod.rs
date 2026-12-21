@@ -414,11 +414,11 @@ mod tests {
         for (name, size) in [(&b"large.bin"[..], size), (b"after.txt", 0)] {
             writer
                 .put(&Header::file(name, size), &mut io::repeat(0).take(size))
-                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         }
         writer
             .finish()
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
     #[test]
@@ -468,7 +468,7 @@ mod tests {
         assert!(
             matches!(outcome, Error::AddedToItself),
             "{}",
-            atomos_journal::said(&outcome)
+            atomos_error::said(&outcome)
         );
     }
 }

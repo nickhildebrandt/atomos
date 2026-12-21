@@ -214,7 +214,7 @@ pub(super) fn measured(parts: &Parts, fs: &mut Initramfs, line: &str) -> String 
         writeln!(dependencies, "{}: {}", path_of(name), needs.join(" ")).unwrap();
     }
     let order = measured::ordered(&dependencies)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let mut names = Vec::new();
     for path in &order {
         let relative = path.trim_start_matches("kernel/");

@@ -21,11 +21,13 @@ adw = { workspace = true }
 # and the about and shortcuts dialogs every app of the atomos Desktop is
 # built on.
 atomos-desktop-kit = { workspace = true }
+# A failure said whole, with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
 # The desktop's one message type, and its one way of filling a translated
 # message's placeholders, upstream's printf style (`%s`, `%d`), so that every
 # translation taken over from GNOME System Monitor fills as it was written.
 atomos-gettext = { workspace = true }
-# A failure said whole, with every cause under it (§5d rule 39).
+# What it says to the journal.
 atomos-journal = { workspace = true }
 # The model: the processes, the resources and the file systems, read from
 # the kernel and signalled, without a screen.
@@ -40,8 +42,9 @@ gtk = { workspace = true }
 # The headless display, the harness, the reference pictures and the
 # accessibility trees of the UI tests (decision 0104).
 atomos-desktop-testkit = { workspace = true }
-# The error numbers the tests' own source answers with.
-atomos-syscall = { workspace = true }
+# The error numbers and process IDs the tests' own source answers with
+# (decision 0200).
+atomos-syscall-process = { workspace = true }
 # The bounds of the tests' waits (§5d rule 35).
 atomos-testkit = { workspace = true }
 # The directories the tests write into (§5d rule 31).

@@ -14,7 +14,9 @@
 
 use std::os::fd::AsFd;
 
-use crate::{Errno, raw};
+use atomos_syscall_process::Errno;
+
+use crate::raw;
 
 /// `struct dm_ioctl`'s size: what every request begins with.
 pub const HEADER: usize = 312;
@@ -69,8 +71,9 @@ pub fn request(control: impl AsFd, command: Command, buffer: &mut [u8]) -> Resul
 
 #[cfg(test)]
 mod tests {
+    use atomos_syscall_process::Errno;
+
     use super::{Command, HEADER, LENGTH_AT};
-    use crate::Errno;
 
     /// A request whose header says `said` as its length, in a buffer of
     /// `length`.

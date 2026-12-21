@@ -2593,7 +2593,7 @@ mod tests {
                 .to_string()
                 .ends_with("108 bytes, and a socket's address holds 107"),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
         // Every other path where it lies: no socket.
         let anywhere = Machine {

@@ -112,7 +112,7 @@ fn inside() {
             if let Err(error) = served(kind, port) {
                 failed.push(format!(
                     "{transport} {port}: {}",
-                    atomos_journal::said(&error)
+                    atomos_error::said(&error)
                 ));
             }
         }

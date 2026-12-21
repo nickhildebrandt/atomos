@@ -48,7 +48,7 @@ fn isolated(acknowledge: &str) -> String {
 /// The gateway of [`ISOLATING`], its file `source`, accepted.
 fn isolating(source: &str) -> Config {
     on(ISOLATING, source)
-        .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)))
 }
 
 #[test]
@@ -459,7 +459,7 @@ fn a_written_weakening_holds_the_build_on_every_machine_until_acknowledged() {
         ),
     ] {
         let config = on(blocks, &source)
-            .unwrap_or_else(|error| panic!("{id}: {}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{id}: {}", atomos_error::said(&error)));
         let Err(Error::Unacknowledged(refused)) = warnings::acknowledged(FILE, &config) else {
             panic!("{id} builds unacknowledged");
         };
@@ -526,14 +526,14 @@ fn a_pool_without_redundancy_is_a_finding_only_where_the_risk_analysis_requires_
     // others depend on does.
     let pool = "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    datasets:\n      - \
                 name: srv\n        path: /srv\n";
-    let office = alone(pool).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let office = alone(pool).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(
         atomos_config::caveats::derive(&office)
             .iter()
             .all(|warning| warning.id() != "pool-without-integrity")
     );
     let serving = on(LAN_AND_WAN, &format!("{GATEWAY}{PUBLIC}{pool}"))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let raised = atomos_config::caveats::derive(&serving);
     let unrepaired = raised
         .iter()
@@ -554,7 +554,7 @@ fn a_pool_without_redundancy_is_a_finding_only_where_the_risk_analysis_requires_
         "vault:\n  unlock: passphrase\n{}",
         pool.replace("mirrored: false\n", "mirrored: false\n    holds: backups\n")
     ))
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let unrepaired = atomos_config::caveats::derive(&hub)
         .into_iter()
         .find(|warning| warning.id() == "pool-without-integrity")
@@ -572,7 +572,7 @@ fn a_pool_without_redundancy_is_a_finding_only_where_the_risk_analysis_requires_
 fn data_nothing_backs_up_and_backups_held_once_are_findings_of_their_own() {
     let pool = "pools:\n  - name: data\n    disks: 2\n    datasets:\n      - name: srv\n        \
                 path: /srv\n";
-    let office = alone(pool).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let office = alone(pool).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let raised = atomos_config::caveats::derive(&office);
     let lost = raised
         .iter()
@@ -602,7 +602,7 @@ fn data_nothing_backs_up_and_backups_held_once_are_findings_of_their_own() {
         "vault:\n  unlock: passphrase\n{}",
         pool.replace("disks: 2\n", "disks: 2\n    holds: backups\n")
     ))
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let raised = atomos_config::caveats::derive(&hub);
     assert!(
         raised
@@ -797,7 +797,7 @@ fn the_project_s_acknowledgements_are_held_to_a_machine_s_rules() {
         assert!(
             error.to_string().starts_with("atomos.project.yaml:"),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         (common::refusals::refused_at(&error), error.to_string())
     };

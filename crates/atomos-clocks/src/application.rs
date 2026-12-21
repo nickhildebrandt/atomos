@@ -157,7 +157,7 @@ fn local_options(options: &glib::VariantDict) -> ControlFlow<glib::ExitCode, gio
     match settings::open(SCHEMA) {
         Ok(opened) => ControlFlow::Continue(opened),
         Err(error) => {
-            glib::g_printerr!("{}\n", atomos_journal::said(&error));
+            glib::g_printerr!("{}\n", atomos_error::said(&error));
             ControlFlow::Break(glib::ExitCode::FAILURE)
         }
     }

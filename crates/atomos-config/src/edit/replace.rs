@@ -537,7 +537,7 @@ fn restored(
             left.push(format!(
                 "{}: {}",
                 replacement.path.display(),
-                atomos_journal::said(&failed)
+                atomos_error::said(&failed)
             ));
         }
     }
@@ -681,7 +681,7 @@ mod tests {
         assert!(
             matches!(error, Error::Restored { .. }),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert_eq!(
             std::fs::read_to_string(&project).expect("read"),
@@ -701,7 +701,7 @@ mod tests {
         assert!(
             matches!(&error, Error::Linked { path } if path.ends_with("/link")),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert_eq!(std::fs::read_to_string(&target).expect("read"), "a: 1\n");
         assert!(
@@ -734,10 +734,10 @@ mod tests {
         assert_eq!(refused.is_some(), own.uid() != 0);
         assert!(
             refused.as_ref().is_none_or(
-                |error| atomos_journal::said(error).contains("belongs to user 0 and group 0")
+                |error| atomos_error::said(error).contains("belongs to user 0 and group 0")
             ),
             "{:?}",
-            refused.as_ref().map(|error| atomos_journal::said(error))
+            refused.as_ref().map(|error| atomos_error::said(error))
         );
         assert_eq!(names(at.path()).len(), 1 + usize::from(own.uid() == 0));
         let metadata = std::fs::metadata(at.path().join("own")).expect("there");
@@ -752,9 +752,9 @@ mod tests {
         assert!(
             matches!(&error, Error::Foreign { uid: 1000, .. }),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
-        assert!(atomos_journal::said(&error).contains("belongs to user 1000"));
+        assert!(atomos_error::said(&error).contains("belongs to user 1000"));
         // The writer's own private file loses its group's and others' bits.
         let own = kept(path, 0o600, 0o100_640, (1000, 1000), 1000).expect("own");
         assert_eq!((own.mode, own.owner), (0o600, Some((1000, 1000))));
@@ -777,7 +777,7 @@ mod tests {
         assert!(
             matches!(&error, Error::Changed { path } if path.ends_with("/b")),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert_eq!(names(at.path()), ["b"]);
         assert_eq!(std::fs::read_to_string(&second).expect("read"), "meanwhile");
@@ -800,7 +800,7 @@ mod tests {
             assert!(
                 matches!(error, Error::Unwritten { .. }),
                 "{}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
             assert_eq!(names(at.path()), Vec::<String>::new());
         }
@@ -808,7 +808,7 @@ mod tests {
         assert!(
             matches!(unreadable, Error::Unwritten { .. }),
             "{}",
-            atomos_journal::said(&unreadable)
+            atomos_error::said(&unreadable)
         );
     }
 
@@ -886,7 +886,7 @@ mod tests {
         assert!(
             matches!(&error, Error::Restored { path, .. } if path.ends_with("/c")),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert_eq!(
             std::fs::read_to_string(at.path().join("a")).expect("read"),
@@ -903,7 +903,7 @@ mod tests {
         assert!(
             matches!(&error, Error::Unwritten { path, .. } if path.ends_with(".journal")),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert_eq!(names(at.path()), ["a"]);
         // Nor a journal that cannot be written.
@@ -916,7 +916,7 @@ mod tests {
         assert!(
             matches!(&error, Error::Unwritten { path, .. } if path.ends_with(".journal.partial")),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert_eq!(names(at.path()), ["a"]);
     }
@@ -937,7 +937,7 @@ mod tests {
             matches!(&error, Error::Unrestored { path, why, .. }
                 if path.ends_with("/c") && why.contains("/a: call 5 fails")),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert_eq!(
             std::fs::read_to_string(at.path().join("a")).expect("read"),
@@ -956,7 +956,7 @@ mod tests {
         assert!(
             matches!(error, Error::Unrestored { .. }),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 
@@ -975,7 +975,7 @@ mod tests {
         assert!(
             matches!(error, Error::Restored { .. }),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert_eq!(std::fs::read_to_string(&first).expect("read"), "before");
         assert_eq!(names(at.path()), ["a"]);
@@ -986,7 +986,7 @@ mod tests {
         assert!(
             matches!(error, Error::Undurable { .. }),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         let left = names(at.path());
         assert_eq!(left.len(), 2, "{left:?}");
@@ -1026,7 +1026,7 @@ mod tests {
         assert!(
             matches!(error, Error::Journal { .. }),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert_eq!(names(at.path()), [name]);
     }
@@ -1160,7 +1160,7 @@ mod tests {
             assert!(
                 matches!(error, Error::Unrecovered { .. }),
                 "{failing:?}: {}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
         }
         user.recovered(at.path()).expect("finished");
@@ -1194,7 +1194,7 @@ mod tests {
             refused
                 .as_ref()
                 .err()
-                .map(|error| atomos_journal::said(error))
+                .map(|error| atomos_error::said(error))
         );
         assert_eq!(names(&closed), Vec::<String>::new());
     }

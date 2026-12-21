@@ -21,7 +21,7 @@ use super::key::PrivateKey;
 pub fn issued(authority: &PrivateKey, asked: &Asked<'_>) -> Result<Credential, Error> {
     let seed = authority.seed()?;
     admission::issued(&seed, asked).map_err(|why| Error::Unusable {
-        what: atomos_journal::said(&why),
+        what: atomos_error::said(&why),
     })
 }
 
@@ -72,10 +72,10 @@ mod tests {
         )
         .expect_err("refused");
         assert!(
-            atomos_journal::said(&unissued)
+            atomos_error::said(&unissued)
                 .contains("the connection's certificate could not be issued"),
             "{}",
-            atomos_journal::said(&unissued)
+            atomos_error::said(&unissued)
         );
     }
 }

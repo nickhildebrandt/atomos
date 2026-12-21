@@ -174,7 +174,7 @@ fn commanded(
     let window = match window(application, sources) {
         Ok(window) => window,
         Err(error) => {
-            line.printerr_literal(&format!("{}\n", atomos_journal::said(&error)));
+            line.printerr_literal(&format!("{}\n", atomos_error::said(&error)));
             return glib::ExitCode::FAILURE;
         }
     };

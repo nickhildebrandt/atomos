@@ -1481,9 +1481,9 @@ mod tests {
         let missing = std::path::PathBuf::from("/nonexistent/atomos-pools");
         let error = super::pools_program(&pooled, Some(&missing)).expect_err("missing");
         assert!(
-            atomos_journal::said(error.as_ref()).contains("/nonexistent/atomos-pools"),
+            atomos_error::said(error.as_ref()).contains("/nonexistent/atomos-pools"),
             "{}",
-            atomos_journal::said(error.as_ref())
+            atomos_error::said(error.as_ref())
         );
         let bare = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("parses");
         assert_eq!(
@@ -1502,7 +1502,7 @@ mod tests {
             (crate::NODE, "--node"),
         ] {
             let error = crate::shipped_program(None, program).expect_err("not beside a test");
-            let said = atomos_journal::said(error.as_ref());
+            let said = atomos_error::said(error.as_ref());
             assert!(
                 said.contains(&format!("cannot read {program} at "))
                     && said.contains(&format!("or {option} says where it is")),
@@ -1512,7 +1512,7 @@ mod tests {
         // A program no command takes an option for: no option named.
         let error =
             crate::shipped_program(None, "atomos-elsewhere").expect_err("not beside a test");
-        let said = atomos_journal::said(error.as_ref());
+        let said = atomos_error::said(error.as_ref());
         assert!(
             said.contains("--release`") && !said.contains("says where it is"),
             "{said}"
@@ -1540,9 +1540,9 @@ mod tests {
         let missing = std::path::PathBuf::from("/nonexistent/atomos-update");
         let said = super::update_program(&published, Some(&missing)).expect_err("missing");
         assert!(
-            atomos_journal::said(said.as_ref()).contains("/nonexistent/atomos-update"),
+            atomos_error::said(said.as_ref()).contains("/nonexistent/atomos-update"),
             "{}",
-            atomos_journal::said(said.as_ref())
+            atomos_error::said(said.as_ref())
         );
         assert_eq!(
             super::update_program(&bare, Some(&missing)).expect("none"),
@@ -1570,9 +1570,9 @@ mod tests {
         let missing = std::path::PathBuf::from("/nonexistent/atomos-feeds");
         let said = super::threats_program(&asking, Some(&missing)).expect_err("missing");
         assert!(
-            atomos_journal::said(said.as_ref()).contains("/nonexistent/atomos-feeds"),
+            atomos_error::said(said.as_ref()).contains("/nonexistent/atomos-feeds"),
             "{}",
-            atomos_journal::said(said.as_ref())
+            atomos_error::said(said.as_ref())
         );
         assert_eq!(
             super::threats_program(&bare, Some(&missing)).expect("none"),
@@ -1628,9 +1628,9 @@ mod tests {
         let missing = std::path::PathBuf::from("/nonexistent/atomos-ingress");
         let said = super::ingress_program(&attaching, Some(&missing)).expect_err("missing");
         assert!(
-            atomos_journal::said(said.as_ref()).contains("/nonexistent/atomos-ingress"),
+            atomos_error::said(said.as_ref()).contains("/nonexistent/atomos-ingress"),
             "{}",
-            atomos_journal::said(said.as_ref())
+            atomos_error::said(said.as_ref())
         );
         assert_eq!(
             super::ingress_program(&bare, Some(&missing)).expect("none"),
@@ -1663,7 +1663,7 @@ mod tests {
         // Not there: said, naming where it was looked for and how to make it.
         let missing = std::path::PathBuf::from("/nonexistent/manual");
         let said = super::manual_tree(&desktop, Some(&missing)).expect_err("missing");
-        let said = atomos_journal::said(said.as_ref());
+        let said = atomos_error::said(said.as_ref());
         assert!(
             said.contains("cannot read the atomos Manual at /nonexistent/manual")
                 && said.contains("--manual says where it is"),
@@ -1672,9 +1672,9 @@ mod tests {
         // Beside this program, the test binary, where no release is.
         let said = crate::shipped_manual(None).expect_err("not beside a test");
         assert!(
-            atomos_journal::said(said.as_ref()).contains("cannot read the atomos Manual at "),
+            atomos_error::said(said.as_ref()).contains("cannot read the atomos Manual at "),
             "{}",
-            atomos_journal::said(said.as_ref())
+            atomos_error::said(said.as_ref())
         );
         // A machine without a desktop session reads nothing.
         assert!(
@@ -1723,7 +1723,7 @@ mod tests {
         // Not there: said, naming where it was looked for and how to make it.
         let missing = std::path::PathBuf::from("/nonexistent/desktop");
         let said = super::desktop_tree(&desktop, Some(&missing)).expect_err("missing");
-        let said = atomos_journal::said(said.as_ref());
+        let said = atomos_error::said(said.as_ref());
         assert!(
             said.contains("cannot read the atomos Desktop at /nonexistent/desktop")
                 && said.contains("--desktop says where it is"),
@@ -1732,9 +1732,9 @@ mod tests {
         // Beside this program, the test binary, where no release is.
         let said = crate::shipped_desktop(None).expect_err("not beside a test");
         assert!(
-            atomos_journal::said(said.as_ref()).contains("cannot read the atomos Desktop at "),
+            atomos_error::said(said.as_ref()).contains("cannot read the atomos Desktop at "),
             "{}",
-            atomos_journal::said(said.as_ref())
+            atomos_error::said(said.as_ref())
         );
         // A machine without a desktop session reads nothing.
         assert!(
@@ -1773,9 +1773,9 @@ mod tests {
             panic!("a program that is not there was read");
         };
         assert!(
-            atomos_journal::said(said.as_ref()).contains("/nonexistent/atomos-node"),
+            atomos_error::said(said.as_ref()).contains("/nonexistent/atomos-node"),
             "{}",
-            atomos_journal::said(said.as_ref())
+            atomos_error::said(said.as_ref())
         );
         // A machine of a project that names no receiver, whose vault opens
         // for its PPPoE password, ships nothing, and carries nothing of it.

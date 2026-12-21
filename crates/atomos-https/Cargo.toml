@@ -21,7 +21,7 @@ ureq = { workspace = true }
 
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).
-atomos-journal = { workspace = true }
+atomos-error = { workspace = true }
 # How long a test waits before it fails: the harness's categories (§7); and
 # a root, a server certificate and `openssl s_server`, the server the agent
 # is asked against.

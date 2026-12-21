@@ -261,7 +261,7 @@ mod tests {
             "the service refused with 403: no"
         );
         assert_eq!(
-            atomos_journal::said(&Error::NoPlace(position::Error::Radius(0.0))),
+            atomos_error::said(&Error::NoPlace(position::Error::Radius(0.0))),
             "the answer's position is no place on the Earth: the radius 0 m is not a distance on the Earth"
         );
         assert_eq!(

@@ -105,7 +105,7 @@ mod tests {
         assert_eq!(zone_or_utc(read), TimeZone::UTC);
         let berlin = jiff::tz::db()
             .get("Europe/Berlin")
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(zone_or_utc(Ok(berlin.clone())), berlin);
     }
 

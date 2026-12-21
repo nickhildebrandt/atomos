@@ -93,7 +93,7 @@ fn what_is_not_a_root_is_refused_with_what_is_wrong() {
         assert!(
             error.to_string().contains(says),
             "{what}: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }
@@ -335,7 +335,7 @@ fn a_server_s_certificate_is_its_chain_and_ends_with_its_intermediate() {
     assert!(
         nobody.to_string().contains("names no server"),
         "{}",
-        atomos_journal::said(&nobody)
+        atomos_error::said(&nobody)
     );
 }
 
@@ -482,7 +482,7 @@ fn a_pair_member_s_certificate_is_its_chain_from_the_peers_intermediate() {
     assert!(
         nobody.to_string().contains("names no server"),
         "{}",
-        atomos_journal::said(&nobody)
+        atomos_error::said(&nobody)
     );
 }
 
@@ -635,6 +635,6 @@ fn a_certificate_s_end_is_read_from_the_first_of_its_chain() {
             .to_string()
             .starts_with("the internal CA: reading a certificate: "),
         "{}",
-        atomos_journal::said(&refused)
+        atomos_error::said(&refused)
     );
 }

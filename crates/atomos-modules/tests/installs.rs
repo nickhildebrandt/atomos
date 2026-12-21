@@ -84,7 +84,7 @@ fn declared_and_asked(
         &sandbox,
         &atomos_engine::store::Cache::none(),
     )
-    .unwrap_or_else(|error| panic!("{name}: {}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)));
 
     // As the extractor is asked for them: sorted, each once.
     let declared = plan

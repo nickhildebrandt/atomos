@@ -34,7 +34,7 @@ pub(crate) fn compare(id: &str, name: &str, picture: &Picture) {
         panic!(
             "golden {} unread: {}",
             path.display(),
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         )
     }));
     assert_eq!(

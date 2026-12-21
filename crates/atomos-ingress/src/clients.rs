@@ -37,8 +37,9 @@ use std::os::fd::{AsFd as _, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_error::said;
+use atomos_journal::Priority;
 use atomos_journal::notify::Supervisor;
-use atomos_journal::{Priority, said};
 
 use crate::program::{Asked, Context, say};
 use crate::xdp::leases::{self, Held};
@@ -352,7 +353,9 @@ impl Inotify {
                 self.watching = true;
                 Ok(true)
             }
-            Err(atomos_syscall::Errno::NOENT | atomos_syscall::Errno::ACCESS) => Ok(false),
+            Err(atomos_syscall_process::Errno::NOENT | atomos_syscall_process::Errno::ACCESS) => {
+                Ok(false)
+            }
             Err(error) => Err(error.into()),
         }
     }

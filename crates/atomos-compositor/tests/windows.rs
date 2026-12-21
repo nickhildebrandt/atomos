@@ -164,7 +164,7 @@ fn golden(world: &mut World, name: &str) {
         .join("tests/golden/windows")
         .join(format!("{name}.png"));
     atomos_desktop_testkit::picture::compare(texture.upcast_ref(), &path)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }
 
 #[test]

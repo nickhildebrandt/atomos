@@ -527,7 +527,7 @@ mod tests {
     fn a_panic_of_work_on_the_file_system_is_an_error() {
         let done = glib::MainContext::new()
             .block_on(probe_io(|| -> std::io::Result<()> { panic!("on purpose") }));
-        assert!(done.is_err_and(|error| atomos_journal::said(&error) == UNPROBED));
+        assert!(done.is_err_and(|error| atomos_error::said(&error) == UNPROBED));
     }
 
     /// A session outside an app the kit made runs its work all the same,

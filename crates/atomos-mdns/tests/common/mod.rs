@@ -11,7 +11,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
 use std::thread::JoinHandle;
 
 use atomos_cryptography::tls::Uninterrupted;
-use atomos_journal::said;
+use atomos_error::said;
 use atomos_mdns::message::{self, CLASS_IN, Data, Message, Name, Question, Record};
 use atomos_syscall::net::{self, AddressFamily, SocketType, sockopt};
 use atomos_testkit::timeout::Timeout;

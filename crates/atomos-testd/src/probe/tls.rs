@@ -7,7 +7,7 @@
 use std::path::Path;
 
 use atomos_cryptography::tls::GROUPS;
-use atomos_journal::said;
+use atomos_error::said;
 
 use super::{PATIENCE, Prober, RUN};
 use crate::answer::{Answer, output_within};

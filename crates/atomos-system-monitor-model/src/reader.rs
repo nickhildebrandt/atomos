@@ -38,8 +38,8 @@ use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use atomos_syscall::Errno;
 use atomos_syscall::fs::{AtFlags, Dir, Mode, OFlags};
+use atomos_syscall_process::Errno;
 
 use crate::accounts::{self, Accounts};
 use crate::file_systems::{self, FileSystem, Usage};

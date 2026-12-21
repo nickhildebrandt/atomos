@@ -15,8 +15,10 @@
 //! stopped taking it as the question (atomos-engine's sandbox, 2026-12-16).
 //! Here no caller sizes a buffer.
 
+use atomos_syscall_process::Errno;
+
 use crate::path::Argument;
-use crate::{Errno, raw};
+use crate::raw;
 
 /// How often an answer that keeps growing is asked again before
 /// [`Errno::RANGE`] is handed on: a value grows only by another writer,
@@ -139,8 +141,9 @@ pub fn lremovexattr(path: impl Argument, name: impl Argument) -> Result<(), Errn
 mod tests {
     use std::cell::Cell;
 
+    use atomos_syscall_process::Errno;
+
     use super::{ATTEMPTS, names, whole};
-    use crate::Errno;
 
     /// A directory whose file system keeps user attributes: the target
     /// directory's, under `CARGO_TARGET_TMPDIR`'s parent, where the

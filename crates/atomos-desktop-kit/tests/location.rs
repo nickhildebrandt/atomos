@@ -123,7 +123,7 @@ fn main() -> ExitCode {
     ];
     Harness::new(tests)
         .run()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 thread_local! {
@@ -141,7 +141,7 @@ fn location_app() -> adw::Application {
         .unwrap_or_else(|error| {
             panic!(
                 "the test app could not be registered: {}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             )
         });
     application
@@ -297,7 +297,7 @@ fn header_window(width: i32) -> Header {
         .default_height(HEIGHT)
         .content(&view)
         .build();
-    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     Header {
         window,
         bar,
@@ -308,11 +308,11 @@ fn header_window(width: i32) -> Header {
 /// `window` drawn as it is now, held to the reference `name`.
 #[track_caller]
 fn compared_with(window: &adw::ApplicationWindow, name: &str) {
-    picture::presented(window).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
-    let drawn = picture::rendered(window)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    picture::presented(window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let drawn =
+        picture::rendered(window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     picture::compare(&drawn, &golden(REFERENCES, &format!("{name}.png")))
-        .unwrap_or_else(|error| panic!("{name}: {}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)));
 }
 
 /// Puts the bar in `mode` as a person does: by its methods, a search with
@@ -428,7 +428,7 @@ fn long_names() {
 fn long_location() {
     let Header { window, bar, .. } = header_window(WIDTHS[0]);
     bar.set_location("/one/two/three/four/five/six/seven/eight");
-    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let adjustment = one_in::<gtk::ScrolledWindow>(&bar).hadjustment();
     assert!(
         adjustment.upper() > adjustment.page_size(),
@@ -462,7 +462,7 @@ fn long_location() {
     // Short again, the crumbs are in view from the root.
     bar.set_root_label("a");
     bar.set_location("/");
-    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(
         adjustment.value().abs() < 0.5,
         "the crumbs are scrolled to {} of {} in {}",
@@ -743,9 +743,9 @@ fn texts_translated() {
         PROGRAM.domain,
         Path::new(env!("CARGO_TARGET_TMPDIR")),
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     translation::bind(PROGRAM.domain, german.path())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     // In no app's window, the kit's English.
     let (lone, lone_options) = (PathBar::new(), ViewOptions::new());
     let holder = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -784,7 +784,7 @@ fn texts_translated() {
     // Bound back to where the image keeps it -- no catalogue there -- so
     // that the tests after this one read English.
     translation::bind(PROGRAM.domain, Path::new(program::LOCALE_DIRECTORY))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     window.destroy();
     plain.destroy();
     assert_eq!(english, ["Search", "Search", "View Options"]);
@@ -793,7 +793,7 @@ fn texts_translated() {
     assert_eq!(before, english);
     assert_eq!(after, in_app);
     accessibility::compare(&tree, &golden(REFERENCES, "tree-de.txt"))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }
 
 fn view_options_menu() {
@@ -816,7 +816,7 @@ fn view_options_menu() {
     assert_eq!(options.menu_model(), button.menu_model());
     assert!(options.menu_model().is_some());
     options.popup();
-    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let popover = button
         .popover()
         .unwrap_or_else(|| panic!("the view options show no menu"));
@@ -885,7 +885,7 @@ fn header_named() {
         let Header { window, bar, .. } = header_window(WIDTHS[1]);
         entered(&bar, mode);
         picture::presented(&window)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(
             accessibility::unnamed(&window),
             Vec::<String>::new(),
@@ -897,7 +897,7 @@ fn header_named() {
             format!("tree-{word}.txt")
         };
         accessibility::compare(&accessibility::tree(&window), &golden(REFERENCES, &name))
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         window.destroy();
     }
 }
@@ -953,7 +953,7 @@ fn high_contrast_drawn() {
     let settings = gio::Settings::new("org.gnome.desktop.a11y.interface");
     settings
         .set_boolean("high-contrast", true)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     settled_loop();
     assert!(adw::StyleManager::default().is_high_contrast());
     let Header { window, .. } = header_window(WIDTHS[0]);

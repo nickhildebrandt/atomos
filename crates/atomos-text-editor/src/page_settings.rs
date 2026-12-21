@@ -630,7 +630,7 @@ fn editorconfig_text(path: &std::path::Path) -> std::io::Result<Option<String>> 
     let flags = OFlags::RDONLY | OFlags::NONBLOCK | OFlags::NOCTTY | OFlags::CLOEXEC;
     let file = match atomos_syscall::fs::open(path, flags, Mode::empty()) {
         Ok(opened) => std::fs::File::from(opened),
-        Err(atomos_syscall::Errno::NOENT) => return Ok(None),
+        Err(atomos_syscall_process::Errno::NOENT) => return Ok(None),
         Err(errno) => return Err(errno.into()),
     };
     if !file.metadata()?.is_file() {
@@ -718,8 +718,7 @@ mod tests {
 
     /// Writes `text` to `path`, in a directory there already.
     fn written(path: &Path, text: &[u8]) {
-        std::fs::write(path, text)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        std::fs::write(path, text).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     }
 
     /// What the worker read is the layer, the files it passed over said to
@@ -756,11 +755,11 @@ mod tests {
     #[test]
     fn each_editorconfig_file_passed_over_is_named_with_why() {
         let scratch =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let root = scratch.path();
         let deepest = root.join("a/b/c/d/e");
         std::fs::create_dir_all(&deepest)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         written(
             &root.join(".editorconfig"),
             b"root = true\n[*]\nindent_size = 5\n",
@@ -768,7 +767,7 @@ mod tests {
         let denied = root.join("a/.editorconfig");
         written(&denied, b"[*]\ntab_width = 3\n");
         std::fs::set_permissions(&denied, std::fs::Permissions::from_mode(0o000))
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         // A process that may read any file -- root's, or one holding
         // CAP_DAC_OVERRIDE -- reads the denied one too: no refusal then.
         let refused = std::fs::File::open(&denied).is_err();
@@ -776,7 +775,7 @@ mod tests {
         written(&root.join("a/b/c/.editorconfig"), b"no pair here\n");
         let looped = root.join("a/b/c/d/.editorconfig");
         std::os::unix::fs::symlink(&looped, &looped)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         atomos_syscall::fs::mknodat(
             atomos_syscall::fs::CWD,
             deepest.join(".editorconfig"),
@@ -784,11 +783,11 @@ mod tests {
             atomos_syscall::fs::Mode::from_raw_mode(0o600),
             0,
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let read = editorconfig_read(&deepest.join("notes.txt"))
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         std::fs::set_permissions(&denied, std::fs::Permissions::from_mode(0o600))
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(read.layer.indent_width, IndentWidth::new(5));
         // The root's indent size is its tab width too; the denied file's
         // 3 is not read where it is refused.
@@ -797,7 +796,7 @@ mod tests {
             Width::new(if refused { 5 } else { 3 }),
             "a file passed over was read"
         );
-        let errno = |errno: atomos_syscall::Errno| {
+        let errno = |errno: atomos_syscall_process::Errno| {
             let error = std::io::Error::from(errno);
             Why::Io(error.raw_os_error(), error.kind())
         };
@@ -815,7 +814,7 @@ mod tests {
         let malformed = root.join("a/b/c/.editorconfig");
         let not_utf8 = root.join("a/b/.editorconfig");
         let expected: Vec<(&Path, Why)> = [
-            (looped.as_path(), errno(atomos_syscall::Errno::LOOP)),
+            (looped.as_path(), errno(atomos_syscall_process::Errno::LOOP)),
             (
                 malformed.as_path(),
                 Why::Parse(editorconfig::Error::Malformed { line: 1 }),
@@ -824,7 +823,10 @@ mod tests {
                 not_utf8.as_path(),
                 Why::Io(None, std::io::ErrorKind::InvalidData),
             ),
-            (denied.as_path(), errno(atomos_syscall::Errno::ACCESS)),
+            (
+                denied.as_path(),
+                errno(atomos_syscall_process::Errno::ACCESS),
+            ),
         ]
         .into_iter()
         .filter(|(path, _)| refused || *path != denied.as_path())
@@ -833,7 +835,7 @@ mod tests {
         let nearest = read
             .passed_over
             .first()
-            .map_or_else(String::new, |unread| atomos_journal::said(unread));
+            .map_or_else(String::new, |unread| atomos_error::said(unread));
         assert!(
             nearest.starts_with(&format!("{} could not be read: ", looped.display())),
             "{nearest}"

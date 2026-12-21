@@ -284,7 +284,7 @@ fn the_fuzzer_s_seeds_are_the_calls_the_console_sends() {
             panic!(
                 "{}: {}; write it with ATOMOS_BLESS=1",
                 path.display(),
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             )
         });
         assert_eq!(

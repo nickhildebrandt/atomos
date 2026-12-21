@@ -810,7 +810,7 @@ mod tests {
             assert!(
                 matches!(&error, Error::Unverified { path, operation: "remove" } if path == "a"),
                 "{}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
             assert_eq!(document.text(), "a: 1\n");
         }

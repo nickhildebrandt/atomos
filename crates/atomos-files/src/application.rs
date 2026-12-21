@@ -202,7 +202,7 @@ fn local_options(options: &glib::VariantDict, launch: &mut Launch) -> ControlFlo
     match settings::open(SCHEMA) {
         Ok(opened) => launch.settings = Some(opened),
         Err(error) => {
-            glib::g_printerr!("{}\n", atomos_journal::said(&error));
+            glib::g_printerr!("{}\n", atomos_error::said(&error));
             return ControlFlow::Break(glib::ExitCode::FAILURE);
         }
     }

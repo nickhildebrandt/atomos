@@ -1,0 +1,1100 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `cargo xtask`: the workspace's own tasks, as a person types them
+//! (decision 0200).
+//!
+//! - `cargo xtask ci [--strict] [--tier commit|feature|release] [--plan]
+//!   [--list] [stage ...]` -- the pipeline, as `ci/run-all.sh` always took
+//!   it, with the same stages, tiers and exit codes: 0 everything ran and
+//!   passed, 2 every job passed but something was skipped, 1 a job failed,
+//!   3 a usage error;
+//! - `cargo xtask judge <history> <tier>` and `judge --replay <history>
+//!   <tier>` -- the judge of times ([`crate::judge`]);
+//! - `cargo xtask setup [--check] [--for <stage>[,...]]` -- the host's
+//!   tools, from `ci/tools.tsv`, of the stages named or of every stage
+//!   ([`crate::tools`]);
+//! - `cargo xtask manual ...` and `oracles ...` -- handed to
+//!   `atomos-manual-build`, which links the product the driver does not.
+
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicI32, Ordering};
+use std::time::{Duration, SystemTime};
+
+use atomos_output::{Output, Summary};
+
+use crate::history::{self, Places, Row};
+use crate::machine::{self, Told};
+use crate::model::{Stage, Tier, kept_word};
+use crate::plan::{self, Asked, Plan};
+use crate::process::{self, Program};
+use crate::run::{self, Done, Outcome, Setting};
+use crate::tools;
+
+/// A usage error's status.
+pub const USAGE: u8 = 3;
+
+/// CONTRIBUTING §7: no test reaches the services of the machine it runs on.
+/// Every program a job runs -- cargo, each test, what a test starts, the
+/// acceptance tests' programs -- is given the system bus at an address where
+/// nothing listens, over whatever the shell's says. A test that asks the
+/// machine's systemd or another system service as an unprivileged user --
+/// `systemctl start`, `busctl`, `systemd-run` without `--user`, libdbus,
+/// sd-bus or GIO -- is refused at once with "No such file or directory",
+/// rather than changing a developer's machine or putting polkit's password
+/// prompt on their desktop (a set-user-ID program and root's systemctl pass
+/// it by: CONTRIBUTING says what keeps them out). The session bus, and so
+/// `systemd-run --user`, is untouched. Set once, in the environment every
+/// job is started with: each job is a stage of `ci/legacy.sh`, which runs
+/// only as one, or the rules, which start no program.
+pub const NO_SYSTEM_BUS: &str = "unix:path=/nonexistent/atomos-tests-reach-no-system-bus";
+
+/// What the commit tier is meant to take, whole (F11): a run past it is
+/// said, and kept with its time, and is not failed.
+pub const COMMIT_TARGET: Duration = Duration::from_secs(180);
+
+/// The task `arguments` name, run: what the process exits with.
+pub fn main(arguments: Vec<OsString>) -> ExitCode {
+    let arguments: Vec<String> = arguments
+        .into_iter()
+        .skip(1)
+        .map(|argument| argument.to_string_lossy().into_owned())
+        .collect();
+    let Some((task, rest)) = arguments.split_first() else {
+        usage_error("no task named");
+        return ExitCode::from(USAGE);
+    };
+    match task.as_str() {
+        "ci" => ci(rest),
+        "judge" => judge(rest),
+        "setup" => setup(rest),
+        "manual" | "desktop" | "site" | "oracles" => manual(&arguments),
+        "help" | "--help" | "-h" => {
+            atomos_output::answer(&usage());
+            ExitCode::SUCCESS
+        }
+        other => {
+            usage_error(&format!("unknown task: {other}"));
+            ExitCode::from(USAGE)
+        }
+    }
+}
+
+/// What `cargo xtask help` says.
+fn usage() -> String {
+    format!(
+        "usage: cargo xtask <task>\n\n\
+         tasks:\n\
+         \x20 ci [--strict] [--tier commit|feature|release] [--plan] [--list] [stage ...]\n\
+         \x20                    the pipeline (CONTRIBUTING.md \u{a7}10)\n\
+         \x20 judge <history> <tier>, judge --replay <history> <tier>\n\
+         \x20                    a run's times judged against a machine's history\n\
+         \x20 setup [--check] [--for <stage>[,...]]\n\
+         \x20                    the host's tools, as ci/tools.tsv lists them: those of the stages\n\
+         \x20                    or groups named (all, compile, workspace, tests), or of every stage\n\
+         \x20 manual ..., desktop ..., site ..., oracles ...\n\
+         \x20                    the manual, the desktop's tree, the website and the oracles'\n\
+         \x20                    packages (atomos-manual-build)\n\n\
+         {}\n\
+         ATOMOS_AFFECTED_BASE: what the commit and feature tiers compare with\n\
+         ATOMOS_FLAKES_BASE, ATOMOS_FLAKES_ROUNDS, ATOMOS_FLAKES_ROWS: what the flakes stage\n\
+         \x20 compares with (default: main), how many rounds it runs (default: 42), and the rows\n\
+         \x20 of ci/flakes.py its rounds take, by number (default: all six)\n\
+         ATOMOS_CI_CORES: the cores a run may use (default: the machine's, at most CARGO_BUILD_JOBS)\n\
+         ATOMOS_CI_HISTORY: where the times are kept (default: $XDG_STATE_HOME/atomos/ci/<machine>)\n\n\
+         exit: 0 all ran and passed, 2 passed with skips, 1 failed, 3 usage\n",
+        plan::listed()
+    )
+}
+
+/// A usage error said, and the usage after it.
+fn usage_error(why: &str) {
+    let output = Output::new(false);
+    output.error(why);
+    output.relayed(&usage());
+}
+
+/// A command line of `ci` read: what was asked, or what `--list` and
+/// `--plan` ask instead.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Command {
+    /// A run.
+    Run(Asked),
+    /// The plan, said and not run.
+    Plan(Asked),
+    /// The stages and their tiers.
+    List,
+}
+
+/// Why a run could not start, or not go on.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The directory the driver was started in could not be read.
+    #[error("the working directory could not be read")]
+    Unplaced(#[source] std::io::Error),
+    /// The repository could not be read.
+    #[error(transparent)]
+    Repository(#[from] crate::repository::Error),
+    /// The machine could not be measured.
+    #[error(transparent)]
+    Machine(#[from] machine::Error),
+    /// The list of the host's tools could not be read.
+    #[error(transparent)]
+    Tools(#[from] tools::Error),
+    /// The history could not be found or kept.
+    #[error(transparent)]
+    History(#[from] history::Error),
+    /// A program of the run's own could not be started or waited for: the
+    /// sweep, the hold, the revision's statement.
+    #[error(transparent)]
+    Program(#[from] process::Error),
+    /// A directory or file of the run could not be made.
+    #[error("{} could not be made", path.display())]
+    Unmade {
+        /// It.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
+    /// The hold of the build directories could not be followed.
+    #[error("the hold of the build directories could not be followed")]
+    Unfollowed(#[source] std::io::Error),
+    /// The build directories could not be held.
+    #[error("the build directories could not be held for the run: {why}")]
+    Unheld {
+        /// What the holder said, or that it said nothing.
+        why: String,
+    },
+    /// The revision the run builds could not be stated.
+    #[error("the revision this run builds could not be stated (decision 0068): {why}")]
+    Unstated {
+        /// What `ci/revision.py` said.
+        why: String,
+    },
+    /// No jobserver could be made.
+    #[error("no jobserver could be made for the run")]
+    Jobserver(#[source] std::io::Error),
+    /// The run's jobs could not be started, followed or written down.
+    #[error("the run could not go on")]
+    Run(#[source] std::io::Error),
+    /// The directories of the runs before could not be pruned.
+    #[error("the runs' directories under {} could not be pruned", path.display())]
+    Unpruned {
+        /// Where they are.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
+    /// The driver was asked to end before its jobs started: in the sweep,
+    /// the hold or the statement of the revision.
+    #[error("the run was ended by signal {0} before its jobs started")]
+    Interrupted(i32),
+}
+
+impl Error {
+    /// The signal the run was asked to end by, where that is what ended it.
+    fn signal(&self) -> Option<i32> {
+        match self {
+            Self::Interrupted(signal)
+            | Self::Program(process::Error::Interrupted { signal, .. }) => Some(*signal),
+            _ => None,
+        }
+    }
+}
+
+/// A usage error of `ci`.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Misused {
+    /// A tier that is none.
+    #[error(transparent)]
+    Tier(#[from] crate::model::Untiered),
+    /// `--tier` with nothing after it.
+    #[error("--tier names no tier (expected commit, feature or release)")]
+    NoTier,
+    /// An option that is none.
+    #[error("unknown option: {0}")]
+    Option(String),
+    /// A stage that is none.
+    #[error(transparent)]
+    Stage(#[from] crate::model::Unstaged),
+    /// `setup --for` with nothing after it.
+    #[error("--for names no stage (a stage, or all, compile, workspace or tests)")]
+    NoScope,
+    /// A word `setup` does not take, or takes once.
+    #[error("setup takes [--check] [--for <stage>[,...]], not {0}")]
+    Setup(String),
+}
+
+/// `ci`'s command line read, as `ci/run-all.sh` read it: the options, then
+/// the stages; the commit stage named first and followed by a word that is
+/// no stage takes the rest as its arguments (`commit <file>`).
+///
+/// # Errors
+///
+/// A usage error, named.
+pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
+    let mut asked = Asked::default();
+    let mut planned = false;
+    let mut words = arguments.iter().peekable();
+    while let Some(word) = words.peek() {
+        match word.as_str() {
+            "--strict" => asked.strict = true,
+            "--plan" => planned = true,
+            "--tier" => {
+                words.next();
+                asked.tier = Some(words.peek().ok_or(Misused::NoTier)?.parse::<Tier>()?);
+            }
+            "--list" | "-l" | "--help" | "-h" => return Ok(Command::List),
+            option if option.starts_with("--") => return Err(Misused::Option(option.to_owned())),
+            _ => break,
+        }
+        words.next();
+    }
+    let rest: Vec<&String> = words.collect();
+    if let [first, second, ..] = rest.as_slice() {
+        // Only the commit stage takes arguments, a message's file or a
+        // range: a typo in a second stage's name is a usage error, never an
+        // argument that runs a shorter pipeline.
+        if first.as_str() == Stage::Commit.word() && second.parse::<Stage>().is_err() {
+            asked.stages = vec![Stage::Commit];
+            asked.arguments = rest[1..].iter().map(|word| (*word).clone()).collect();
+            return Ok(if planned {
+                Command::Plan(asked)
+            } else {
+                Command::Run(asked)
+            });
+        }
+    }
+    for word in rest {
+        asked.stages.push(word.parse::<Stage>()?);
+    }
+    Ok(if planned {
+        Command::Plan(asked)
+    } else {
+        Command::Run(asked)
+    })
+}
+
+/// `cargo xtask ci`.
+fn ci(arguments: &[String]) -> ExitCode {
+    process::fixed_mask();
+    let command = match read_command(arguments) {
+        Ok(command) => command,
+        Err(error) => {
+            usage_error(&atomos_error::said(&error));
+            return ExitCode::from(USAGE);
+        }
+    };
+    let output = Output::new(false);
+    match command {
+        Command::List => {
+            atomos_output::answer(&plan::listed());
+            ExitCode::SUCCESS
+        }
+        Command::Plan(asked) => match planned(&asked) {
+            Ok((plan, _)) => {
+                atomos_output::answer(&plan.said());
+                ExitCode::SUCCESS
+            }
+            Err(error) => failed(&output, &atomos_error::said(&error)),
+        },
+        Command::Run(asked) => {
+            // A run is the reaper's, which starts the driver beneath it
+            // (crate::reaper); the driver is the one it started.
+            let Some(reaper) = std::env::var_os(process::REAPER) else {
+                return crate::reaper::reaped(arguments);
+            };
+            if let Err(error) = crate::reaper::bound(&reaper.to_string_lossy()) {
+                return failed(&output, &atomos_error::said(&error));
+            }
+            let interrupted = noted();
+            match pipeline(&asked, &output, &interrupted) {
+                Ok(code) => code,
+                Err(error) => match error.signal() {
+                    Some(signal) => {
+                        output.error(&atomos_error::said(&error));
+                        ExitCode::from(u8::try_from(128 + signal).unwrap_or(u8::MAX))
+                    }
+                    None => failed(&output, &atomos_error::said(&error)),
+                },
+            }
+        }
+    }
+}
+
+/// The run's ending signals noted rather than ending the driver, so that
+/// it ends its jobs first: the signal, once one came, nought before. One
+/// thread hands what was noted to the run; a wait for a program of the
+/// driver's own sees it itself ([`process::Waited::Interrupted`]). Noted,
+/// never blocked: a blocked signal is every child's too, and a job could
+/// not be asked to end. Where the kernel would not take the handlers, a
+/// signal ends the driver as it ends any program, and the reaper ends
+/// what it left.
+fn noted() -> Arc<AtomicI32> {
+    let interrupted = Arc::new(AtomicI32::new(0));
+    let noting = atomos_syscall_process::process::note_signals(&crate::reaper::HANDED_ON);
+    let taken = Arc::clone(&interrupted);
+    std::thread::spawn(move || {
+        while noting.is_ok() {
+            if let Some(signal) = atomos_syscall_process::process::noted_signal() {
+                taken.store(signal.as_raw(), Ordering::SeqCst);
+                return;
+            }
+            std::thread::sleep(run::LOOK);
+        }
+    });
+    interrupted
+}
+
+/// The failure of the driver itself said, and its status.
+fn failed(output: &Output, why: &str) -> ExitCode {
+    output.error(why);
+    ExitCode::FAILURE
+}
+
+/// The plan of `asked` on this machine, and the repository's root.
+fn planned(asked: &Asked) -> Result<(Plan, PathBuf), Error> {
+    let here = std::env::current_dir().map_err(Error::Unplaced)?;
+    let root = crate::repository::root(&here)?;
+    let machine = machine::measured(&Told::from_environment())?;
+    Ok((plan::plan(asked, &machine), root))
+}
+
+/// A run of the pipeline: its status.
+fn pipeline(
+    asked: &Asked,
+    output: &Output,
+    interrupted: &Arc<AtomicI32>,
+) -> Result<ExitCode, Error> {
+    let (plan, root) = planned(asked)?;
+    // Every tool the planned jobs need, before any job: never a missing
+    // tool found halfway through a run.
+    let listed = tools::read_file(&root.join(tools::LIST))?;
+    let missing = tools::missing(
+        &listed,
+        &plan.jobs.iter().map(|job| job.stage).collect::<Vec<_>>(),
+    );
+    if !missing.is_empty() {
+        output.error(&tools::said_missing(&missing));
+        return Ok(ExitCode::FAILURE);
+    }
+    let history = Places::from_environment().directory(&plan.machine.key)?;
+    let target = std::env::var_os("CARGO_TARGET_DIR")
+        .filter(|directory| !directory.is_empty())
+        .map_or_else(|| root.join("target"), PathBuf::from);
+    let runs = target.join("ci");
+    run::pruned(&runs, run::KEPT_RUNS - 1).map_err(|source| Error::Unpruned {
+        path: runs.clone(),
+        source,
+    })?;
+    let directory = runs.join(run_name());
+    let hook = asked.stages == [Stage::Commit] && !asked.arguments.is_empty();
+    if plan.whole {
+        swept(&root, output)?;
+    }
+    // Ended when it is dropped, however the run ends, rather than left to
+    // the reaper (process::Started).
+    let holder = held(&root, &directory)?;
+    let mut environment = vec![
+        ("ATOMOS_CI_TIER".to_owned(), plan.tier.word().to_owned()),
+        ("ATOMOS_CI_KEPT".to_owned(), kept_word(plan.kept).to_owned()),
+        (
+            "ATOMOS_CI_HISTORY".to_owned(),
+            history.display().to_string(),
+        ),
+        (
+            "ATOMOS_CI_STRICT".to_owned(),
+            if plan.strict { "1" } else { "0" }.to_owned(),
+        ),
+        ("ATOMOS_CI_RUN".to_owned(), directory.display().to_string()),
+        (
+            "DBUS_SYSTEM_BUS_ADDRESS".to_owned(),
+            NO_SYSTEM_BUS.to_owned(),
+        ),
+    ];
+    // The driver's own program, which a stage asks to judge its times; a
+    // stage told none refuses to run, as it does outside the driver.
+    let driver = std::env::current_exe().unwrap_or_default();
+    environment.push(("ATOMOS_CI_DRIVER".to_owned(), driver.display().to_string()));
+    if !hook {
+        environment.extend(revision(&root)?);
+    }
+    let jobserver = jobserver::Client::new(plan.machine.cores).map_err(Error::Jobserver)?;
+    let began = std::time::Instant::now();
+    let done = run::execute(
+        &plan,
+        &Setting {
+            root: &root,
+            directory: &directory,
+            environment: &environment,
+            jobserver: &jobserver,
+            output,
+            interrupted,
+            keep_going: false,
+        },
+    )
+    .map_err(Error::Run)?;
+    drop(holder);
+    let took = began.elapsed();
+    let commit = short_commit(&root);
+    kept(&plan, &done, &history, &commit, took)?;
+    let signal = interrupted.load(Ordering::SeqCst);
+    Ok(summarised(&plan, &done, output, (took, signal), &directory))
+}
+
+/// The error of `path`, which could not be made.
+fn unmade(path: &Path) -> impl FnOnce(std::io::Error) -> Error + '_ {
+    move |source| Error::Unmade {
+        path: path.to_owned(),
+        source,
+    }
+}
+
+/// The name of a run's directory: when it started, and the driver's ID.
+fn run_name() -> String {
+    let seconds = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs());
+    format!("{seconds}-{}", std::process::id())
+}
+
+/// The commit `HEAD` names, short, as the history keeps it: `-` where
+/// there is none yet.
+fn short_commit(root: &Path) -> String {
+    Program::new("git")
+        .args(["rev-parse", "--short", "HEAD"])
+        .current_dir(root)
+        .output(Duration::from_secs(60))
+        .ok()
+        .filter(|said| said.exit.success())
+        .map_or_else(
+            || "-".to_owned(),
+            |said| String::from_utf8_lossy(&said.output).trim().to_owned(),
+        )
+}
+
+/// The build directories swept, as every whole run starts.
+fn swept(root: &Path, output: &Output) -> Result<(), Error> {
+    let said = Program::new("bash")
+        .arg(root.join("ci/legacy.sh"))
+        .arg("--sweep")
+        .current_dir(root)
+        .output(Duration::from_mins(20))?;
+    output.relayed(&String::from_utf8_lossy(&said.output));
+    output.relayed(&String::from_utf8_lossy(&said.errors));
+    Ok(())
+}
+
+/// The build directories held for the run: `ci/build-sweep.py hold` holds
+/// the run lock shared while the driver lives, and says `HELD` once it
+/// does; a run that cannot hold it does not start, since a sweep could
+/// then take away the programs it runs.
+fn held(root: &Path, directory: &Path) -> Result<process::Started, Error> {
+    std::fs::create_dir_all(directory).map_err(unmade(directory))?;
+    let log_path = directory.join("hold.log");
+    let log = std::fs::File::create(&log_path).map_err(unmade(&log_path))?;
+    let mut holder = Program::new("python3")
+        .arg("-I")
+        .arg(root.join("ci/build-sweep.py"))
+        .arg("hold")
+        .arg(root)
+        .arg(std::process::id().to_string())
+        .current_dir(root)
+        .start(&log, None)?;
+    let deadline = std::time::Instant::now() + Duration::from_mins(13);
+    loop {
+        if let Some(signal) = atomos_syscall_process::process::noted_signal() {
+            holder.stop().map_err(Error::Unfollowed)?;
+            return Err(Error::Interrupted(signal.as_raw()));
+        }
+        let (said, _) = process::grown(&log_path, 0).map_err(Error::Unfollowed)?;
+        let said = String::from_utf8_lossy(&said);
+        if said.lines().any(|line| line == "HELD") {
+            return Ok(holder);
+        }
+        let ended = holder.ended().map_err(Error::Unfollowed)?;
+        if ended || std::time::Instant::now() >= deadline {
+            holder.stop().map_err(Error::Unfollowed)?;
+            return Err(Error::Unheld {
+                why: if said.trim().is_empty() {
+                    "no answer from ci/build-sweep.py hold".to_owned()
+                } else {
+                    said.trim().to_owned()
+                },
+            });
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// The revision the run builds (decision 0068): `ci/revision.py` computes
+/// it with Git itself, and every cargo the run starts compiles it in.
+fn revision(root: &Path) -> Result<Vec<(String, String)>, Error> {
+    let said = Program::new("python3")
+        .arg("-I")
+        .arg(root.join("ci/revision.py"))
+        .arg(root)
+        .current_dir(root)
+        .output(Duration::from_secs(300))?;
+    let text = String::from_utf8_lossy(&said.output);
+    let pairs: Vec<(String, String)> = text
+        .lines()
+        .filter_map(|line| line.split_once('='))
+        .map(|(name, value)| (name.to_owned(), value.to_owned()))
+        .collect();
+    if !said.exit.success() || pairs.len() != 2 {
+        return Err(Error::Unstated {
+            why: String::from_utf8_lossy(&said.errors).trim().to_owned(),
+        });
+    }
+    Ok(pairs)
+}
+
+/// The run's times kept: each stage whose jobs all ended, by the time from
+/// its first job's start to its last's end, and a whole run's own.
+fn kept(
+    plan: &Plan,
+    done: &[Done],
+    history: &Path,
+    commit: &str,
+    took: Duration,
+) -> Result<(), history::Error> {
+    let when = |at: SystemTime| {
+        at.duration_since(SystemTime::UNIX_EPOCH)
+            .map_or(0, |since| since.as_secs())
+            .to_string()
+    };
+    let tier = kept_word(plan.kept).to_owned();
+    let stages = history.join("stages.tsv");
+    let mut seen: Vec<Stage> = Vec::new();
+    for job in &plan.jobs {
+        if seen.contains(&job.stage) {
+            continue;
+        }
+        seen.push(job.stage);
+        let of_stage: Vec<&Done> = plan
+            .jobs
+            .iter()
+            .zip(done)
+            .filter(|(other, _)| other.stage == job.stage)
+            .map(|(_, done)| done)
+            .collect();
+        let finished = of_stage.iter().all(|done| {
+            matches!(
+                done.outcome,
+                Outcome::Passed | Outcome::Skipped(_) | Outcome::Failed(_)
+            )
+        });
+        if !finished {
+            continue;
+        }
+        let ran: Vec<(SystemTime, Duration)> =
+            of_stage.iter().filter_map(|done| done.ran).collect();
+        let first = ran
+            .iter()
+            .map(|(at, _)| *at)
+            .min()
+            .unwrap_or(SystemTime::UNIX_EPOCH);
+        let last = ran
+            .iter()
+            .map(|(at, took)| *at + *took)
+            .max()
+            .unwrap_or(SystemTime::UNIX_EPOCH);
+        let failed = of_stage
+            .iter()
+            .any(|done| matches!(done.outcome, Outcome::Failed(_)));
+        history::append(
+            &stages,
+            &Row {
+                when: when(last),
+                tier: tier.clone(),
+                commit: commit.to_owned(),
+                seconds: last.duration_since(first).unwrap_or_default().as_secs_f64(),
+                result: if failed { "failed" } else { "ok" }.to_owned(),
+                name: job.stage.word().to_owned(),
+            },
+        )?;
+    }
+    let passed = done
+        .iter()
+        .all(|done| matches!(done.outcome, Outcome::Passed | Outcome::Skipped(_)));
+    if plan.whole && passed {
+        history::append(
+            &stages,
+            &Row {
+                when: when(SystemTime::now()),
+                tier: tier.clone(),
+                commit: commit.to_owned(),
+                seconds: took.as_secs_f64(),
+                result: "ok".to_owned(),
+                name: format!("the {tier} tier"),
+            },
+        )?;
+    }
+    Ok(())
+}
+
+/// The run's summary said, and its status.
+fn summarised(
+    plan: &Plan,
+    done: &[Done],
+    output: &Output,
+    (took, signal): (Duration, i32),
+    directory: &Path,
+) -> ExitCode {
+    let mut summary = Summary::new(if plan.whole {
+        format!("The {} tier", plan.tier.word())
+    } else {
+        "The stages named".to_owned()
+    });
+    for (job, done) in plan.jobs.iter().zip(done) {
+        let time = done
+            .ran
+            .map_or_else(String::new, |(_, took)| atomos_output::duration(took));
+        let how = match &done.outcome {
+            Outcome::Failed(why) => format!("failed: {why}"),
+            Outcome::Skipped(reasons) => format!("passed, {} skipped", reasons.len()),
+            other => other.word().to_owned(),
+        };
+        summary.row([job.id(), how, time]);
+    }
+    let skipped: Vec<String> = plan
+        .jobs
+        .iter()
+        .zip(done)
+        .flat_map(|(job, done)| match &done.outcome {
+            Outcome::Skipped(reasons) => reasons
+                .iter()
+                .map(|reason| format!("{}: {reason}", job.stage))
+                .collect(),
+            _ => Vec::new(),
+        })
+        .collect();
+    if !skipped.is_empty() {
+        summary.section(format!("{} check(s) did not run", skipped.len()));
+        for reason in &skipped {
+            summary.row([reason.as_str()]);
+        }
+    }
+    output.summary(&summary);
+    if plan.whole && plan.tier == Tier::Commit && took > COMMIT_TARGET {
+        output.note(&format!(
+            "the commit tier took {} s, more than the {} s it is meant to take at most; tell the owner",
+            took.as_secs(),
+            COMMIT_TARGET.as_secs()
+        ));
+    }
+    if signal != 0 {
+        output.error(&format!(
+            "the run was ended by signal {signal}; every job's group was ended with it"
+        ));
+        return ExitCode::from(u8::try_from(128 + signal).unwrap_or(u8::MAX));
+    }
+    let failed = plan
+        .jobs
+        .iter()
+        .zip(done)
+        .find_map(|(job, done)| match &done.outcome {
+            Outcome::Failed(why) => Some((job, why)),
+            _ => None,
+        });
+    if let Some((job, why)) = failed {
+        output.error(&format!(
+            "the pipeline failed at {}: {why}; its log is above, and in {}; rerun it alone with: cargo xtask ci {}",
+            job.id(),
+            directory.display(),
+            job.stage
+        ));
+        return ExitCode::FAILURE;
+    }
+    // No signal and no failure, and still a job that did not run to its
+    // end: no pass, whatever stopped it.
+    let unfinished: Vec<String> = plan
+        .jobs
+        .iter()
+        .zip(done)
+        .filter(|(_, done)| matches!(done.outcome, Outcome::Cancelled | Outcome::NotRun))
+        .map(|(job, done)| format!("{} {}", job.id(), done.outcome.word()))
+        .collect();
+    if !unfinished.is_empty() {
+        output.error(&format!(
+            "the run did not run every job to its end: {}",
+            unfinished.join(", ")
+        ));
+        return ExitCode::FAILURE;
+    }
+    if plan.strict && !skipped.is_empty() {
+        // A strict run fails where a check did not run, whichever job let
+        // it pass (CONTRIBUTING.md 10).
+        output.error(&format!(
+            "the run is strict, and {} check(s) did not run",
+            skipped.len()
+        ));
+        return ExitCode::FAILURE;
+    }
+    if skipped.is_empty() {
+        output.note("every job ran and passed");
+        ExitCode::SUCCESS
+    } else {
+        output.note("every job that ran passed, but the run is not complete: rerun with --strict to treat a skip as a failure");
+        ExitCode::from(2)
+    }
+}
+
+/// `cargo xtask judge`.
+fn judge(arguments: &[String]) -> ExitCode {
+    let output = Output::new(false);
+    let (replay, rest) = match arguments.split_first() {
+        Some((first, rest)) if first == "--replay" => (true, rest),
+        _ => (false, arguments),
+    };
+    let [path, tier] = rest else {
+        usage_error("judge takes a history and a tier: judge [--replay] <history> <tier>");
+        return ExitCode::from(USAGE);
+    };
+    let history = match history::read_file(Path::new(path)) {
+        Ok(history) => history,
+        Err(error) => return failed(&output, &atomos_error::said(&error)),
+    };
+    if replay {
+        atomos_output::answer(&crate::judge::replay(&history, tier));
+        return ExitCode::SUCCESS;
+    }
+    let mut results = String::new();
+    if let Err(error) = std::io::Read::read_to_string(&mut std::io::stdin(), &mut results) {
+        return failed(
+            &output,
+            &format!(
+                "the results could not be read: {}",
+                atomos_error::said(&error)
+            ),
+        );
+    }
+    match crate::judge::judge(&history, tier, &results) {
+        Ok(answer) => {
+            atomos_output::answer(&answer);
+            ExitCode::SUCCESS
+        }
+        Err(error) => failed(&output, &atomos_error::said(&error)),
+    }
+}
+
+/// `setup`'s command line read: whether only to look, and the stages to
+/// set up for -- every stage where `--for` names none.
+///
+/// # Errors
+///
+/// What is wrong with it, said.
+pub fn read_setup(arguments: &[String]) -> Result<(bool, Vec<Stage>), Misused> {
+    let mut check = false;
+    let mut stages: Option<Vec<Stage>> = None;
+    let mut words = arguments.iter();
+    while let Some(word) = words.next() {
+        match word.as_str() {
+            "--check" if !check => check = true,
+            "--for" if stages.is_none() => {
+                let named = words.next().ok_or(Misused::NoScope)?;
+                stages = Some(tools::scope(named)?);
+            }
+            other => return Err(Misused::Setup(other.to_owned())),
+        }
+    }
+    Ok((check, stages.unwrap_or_else(|| Stage::ALL.to_vec())))
+}
+
+/// `cargo xtask setup`.
+fn setup(arguments: &[String]) -> ExitCode {
+    let output = Output::new(false);
+    let (check, stages) = match read_setup(arguments) {
+        Ok(read) => read,
+        Err(error) => {
+            usage_error(&atomos_error::said(&error));
+            return ExitCode::from(USAGE);
+        }
+    };
+    let here = std::env::current_dir().unwrap_or_default();
+    let result = crate::repository::root(&here)
+        .map_err(Error::from)
+        .and_then(|root| {
+            Ok(tools::setup(
+                &root,
+                check,
+                &stages,
+                &output,
+                &tools::Host::this,
+            )?)
+        });
+    match result {
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::FAILURE,
+        Err(error) => failed(&output, &atomos_error::said(&error)),
+    }
+}
+
+/// `cargo xtask manual ...` and `oracles ...`, handed to their program in
+/// the product's own debug profile, beside the crates it links.
+fn manual(arguments: &[String]) -> ExitCode {
+    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| OsString::from("cargo"));
+    let ran = Program::new(cargo)
+        .args(["run", "--quiet", "--package", "atomos-manual-build", "--"])
+        .args(arguments)
+        .run_in_place();
+    match ran {
+        Ok(exit) => ExitCode::from(u8::try_from(exit.status()).unwrap_or(1)),
+        Err(error) => failed(&Output::new(false), &atomos_error::said(&error)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, SystemTime};
+
+    use atomos_output::Output;
+
+    use super::{COMMIT_TARGET, Command, Misused, kept, read_command, read_setup, summarised};
+    use crate::machine::Machine;
+    use crate::model::{Stage, Tier};
+    use crate::plan::{self, Asked, GIB};
+    use crate::run::{Done, Outcome};
+
+    /// The plan of `asked` on a machine of 4 cores and 8 GiB.
+    fn planned(asked: &Asked) -> plan::Plan {
+        plan::plan(
+            asked,
+            &Machine {
+                cores: 4,
+                memory: 8 * GIB,
+                key: "builder".to_owned(),
+            },
+        )
+    }
+
+    /// A job that ran as long as the commit tier is meant to, as `outcome`
+    /// says.
+    fn done(outcome: Outcome) -> Done {
+        Done {
+            outcome,
+            ran: Some((SystemTime::now(), COMMIT_TARGET)),
+        }
+    }
+
+    #[test]
+    fn a_run_s_status_is_its_signal_s_its_failure_s_or_its_skips() {
+        let output = Output::new(false);
+        let directory = std::path::Path::new("/run/ci");
+        let whole = planned(&Asked::default());
+        let passed: Vec<Done> = whole.jobs.iter().map(|_| done(Outcome::Passed)).collect();
+        let status = |plan: &plan::Plan, done: &[Done], took: Duration, signal: i32| {
+            format!(
+                "{:?}",
+                summarised(plan, done, &output, (took, signal), directory)
+            )
+        };
+        let code = |code: u8| format!("{:?}", std::process::ExitCode::from(code));
+        // A commit tier past its target is said, and passes.
+        assert_eq!(status(&whole, &passed, COMMIT_TARGET * 2, 0), code(0));
+        assert_eq!(status(&whole, &passed, Duration::ZERO, 15), code(143));
+        let mut ended = passed.clone();
+        ended[1] = done(Outcome::Cancelled);
+        ended[2] = Done {
+            outcome: Outcome::NotRun,
+            ran: None,
+        };
+        ended[3] = done(Outcome::Failed("it ended with status 1".to_owned()));
+        assert_eq!(status(&whole, &ended, Duration::ZERO, 0), code(1));
+        // A job cancelled, or never run, with no signal to the run and no
+        // failure: no pass, and no skip either.
+        ended[3] = done(Outcome::Skipped(vec!["no vale".to_owned()]));
+        assert_eq!(status(&whole, &ended, Duration::ZERO, 0), code(1));
+        ended[2] = done(Outcome::Passed);
+        assert_eq!(status(&whole, &ended, Duration::ZERO, 0), code(1));
+        ended[1] = done(Outcome::Passed);
+        assert_eq!(status(&whole, &ended, Duration::ZERO, 0), code(2));
+        let strict = planned(&Asked {
+            strict: true,
+            ..Asked::default()
+        });
+        assert_eq!(status(&strict, &ended, Duration::ZERO, 0), code(1));
+    }
+
+    #[test]
+    fn a_stage_is_kept_once_its_jobs_ended_and_a_whole_tier_once_it_passed() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let whole = planned(&Asked::default());
+        let read = || {
+            std::fs::read_to_string(directory.path().join("stages.tsv"))
+                .unwrap_or_default()
+                .lines()
+                .map(|line| line.split('\t').map(str::to_owned).collect::<Vec<_>>())
+                .collect::<Vec<_>>()
+        };
+        let mut ended: Vec<Done> = whole.jobs.iter().map(|_| done(Outcome::Passed)).collect();
+        // The lint stage's rules cancelled: lint is not kept, nor the tier.
+        let rules = whole
+            .jobs
+            .iter()
+            .position(|job| job.name == "rules")
+            .expect("the lint stage's rules");
+        ended[rules] = done(Outcome::Cancelled);
+        ended[0] = done(Outcome::Failed("it ended with status 1".to_owned()));
+        kept(&whole, &ended, directory.path(), "abc1234", COMMIT_TARGET).expect("kept");
+        let rows = read();
+        assert_eq!(rows.len(), whole.jobs.len() - 2, "{rows:?}");
+        assert_eq!(
+            (
+                rows[0][1].as_str(),
+                rows[0][4].as_str(),
+                rows[0][5].as_str()
+            ),
+            ("commit", "failed", "commit")
+        );
+        assert!(
+            rows.iter()
+                .all(|row| row[2] == "abc1234" && row[5] != "lint")
+        );
+        // Every job ended well: each stage kept, and the tier's own time.
+        let passed: Vec<Done> = whole.jobs.iter().map(|_| done(Outcome::Passed)).collect();
+        std::fs::remove_file(directory.path().join("stages.tsv")).expect("removed");
+        kept(&whole, &passed, directory.path(), "abc1234", COMMIT_TARGET).expect("kept");
+        let rows = read();
+        assert_eq!(
+            rows.last().map(|row| (row[3].as_str(), row[5].as_str())),
+            Some(("180.0", "the commit tier"))
+        );
+        // A job that never ran keeps no time of its own.
+        let never: Vec<Done> = whole
+            .jobs
+            .iter()
+            .map(|_| Done {
+                outcome: Outcome::Failed("never started".to_owned()),
+                ran: None,
+            })
+            .collect();
+        kept(
+            &whole,
+            &never,
+            &directory.path().join("other"),
+            "-",
+            Duration::ZERO,
+        )
+        .expect("kept");
+        let other =
+            std::fs::read_to_string(directory.path().join("other/stages.tsv")).expect("read");
+        assert!(
+            other.lines().all(|line| line.contains("\t0.0\tfailed\t")),
+            "{other}"
+        );
+        // A history that cannot be written fails.
+        let blocked = directory.path().join("stages.tsv");
+        assert!(kept(&whole, &passed, &blocked, "-", Duration::ZERO).is_err());
+    }
+
+    fn read(words: &[&str]) -> Result<Command, Misused> {
+        read_command(
+            &words
+                .iter()
+                .map(|word| (*word).to_owned())
+                .collect::<Vec<_>>(),
+        )
+    }
+
+    #[test]
+    fn the_command_line_reads_as_the_script_read_it() {
+        assert_eq!(read(&[]), Ok(Command::Run(Asked::default())));
+        assert_eq!(read(&["--list"]), Ok(Command::List));
+        assert_eq!(read(&["-h"]), Ok(Command::List));
+        assert_eq!(
+            read(&["--strict", "--tier", "feature"]),
+            Ok(Command::Run(Asked {
+                strict: true,
+                tier: Some(Tier::Feature),
+                ..Asked::default()
+            }))
+        );
+        assert_eq!(
+            read(&["--plan", "contract", "clippy"]),
+            Ok(Command::Plan(Asked {
+                stages: vec![Stage::Contract, Stage::Clippy],
+                ..Asked::default()
+            }))
+        );
+        assert_eq!(
+            read(&["--plan", "commit", "HEAD~2..HEAD"]),
+            Ok(Command::Plan(Asked {
+                stages: vec![Stage::Commit],
+                arguments: vec!["HEAD~2..HEAD".to_owned()],
+                ..Asked::default()
+            }))
+        );
+        assert_eq!(
+            read(&["commit", ".git/COMMIT_EDITMSG"]),
+            Ok(Command::Run(Asked {
+                stages: vec![Stage::Commit],
+                arguments: vec![".git/COMMIT_EDITMSG".to_owned()],
+                ..Asked::default()
+            }))
+        );
+    }
+
+    #[test]
+    fn setup_s_command_line_names_what_to_set_up_for() {
+        let words = |words: &[&str]| -> Vec<String> {
+            words.iter().map(|word| (*word).to_owned()).collect()
+        };
+        assert_eq!(read_setup(&[]), Ok((false, Stage::ALL.to_vec())));
+        assert_eq!(
+            read_setup(&words(&["--check", "--for", "package"])),
+            Ok((true, vec![Stage::Package]))
+        );
+        assert_eq!(
+            read_setup(&words(&["--for", "docs,docbuild"])),
+            Ok((false, vec![Stage::Docs, Stage::Docbuild]))
+        );
+        let refused = |arguments: &[&str]| {
+            read_setup(&words(arguments)).map_err(|error| atomos_error::said(&error))
+        };
+        assert_eq!(
+            refused(&["--for"]),
+            Err("--for names no stage (a stage, or all, compile, workspace or tests)".to_owned())
+        );
+        assert_eq!(
+            refused(&["--for", "pakage"]),
+            Err("unknown stage: pakage".to_owned())
+        );
+        for (twice, word) in [
+            (&["--check", "--check"][..], "--check"),
+            (&["--for", "docs", "--for", "docs"], "--for"),
+            (&["now"], "now"),
+        ] {
+            assert_eq!(
+                refused(twice),
+                Err(format!(
+                    "setup takes [--check] [--for <stage>[,...]], not {word}"
+                ))
+            );
+        }
+    }
+
+    #[test]
+    fn a_misused_command_line_is_named() {
+        let said = |words: &[&str]| read(words).map_err(|error| atomos_error::said(&error));
+        assert_eq!(
+            said(&["--tier"]),
+            Err("--tier names no tier (expected commit, feature or release)".to_owned())
+        );
+        assert_eq!(
+            said(&["--tier", "nightly"]),
+            Err("unknown tier: nightly (expected commit, feature or release)".to_owned())
+        );
+        assert_eq!(said(&["--fast"]), Err("unknown option: --fast".to_owned()));
+        assert_eq!(
+            said(&["lint", "dcos"]),
+            Err("unknown stage: dcos".to_owned())
+        );
+        assert_eq!(said(&["lnt"]), Err("unknown stage: lnt".to_owned()));
+    }
+}

@@ -15,7 +15,5 @@ use gstreamer::prelude::*;
 pub(crate) fn bin(description: &str) -> Result<gstreamer::Element, glib::BoolError> {
     gstreamer::parse::bin_from_description(description, true)
         .map(Cast::upcast)
-        .map_err(|error| {
-            glib::BoolError::new(atomos_journal::said(&error), file!(), "bin", line!())
-        })
+        .map_err(|error| glib::BoolError::new(atomos_error::said(&error), file!(), "bin", line!()))
 }

@@ -535,7 +535,7 @@ fn printing(
         let printed = yaml::printed(value, &mut tally).map_err(|error| {
             atomos_jinja::Error::new(
                 atomos_jinja::ErrorKind::InvalidOperation,
-                atomos_journal::said(&error),
+                atomos_error::said(&error),
             )
         })?;
         if tally.held > LARGEST {

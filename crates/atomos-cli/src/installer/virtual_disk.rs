@@ -402,7 +402,7 @@ mod tests {
 
     /// `result`'s error, said with its causes.
     fn refused(result: anyhow::Result<()>) -> String {
-        atomos_journal::said(result.expect_err("refused").as_ref())
+        atomos_error::said(result.expect_err("refused").as_ref())
     }
 
     #[test]
@@ -608,7 +608,7 @@ mod tests {
             (b"a uki", b""),
         )
         .expect_err("refused");
-        let said = atomos_journal::said(refused.as_ref());
+        let said = atomos_error::said(refused.as_ref());
         assert!(
             said.contains("writing the qcow2 disk image")
                 && said.contains("what it holds is no disk to start"),
@@ -618,7 +618,7 @@ mod tests {
         let (reader, _writer) = std::io::pipe().expect("a pipe");
         let pipe = std::fs::File::from(std::os::fd::OwnedFd::from(reader));
         let refused = super::read_back(&pipe, &at, (b"a uki", b"")).expect_err("refused");
-        let said = atomos_journal::said(refused.as_ref());
+        let said = atomos_error::said(refused.as_ref());
         assert!(said.contains("back"), "{said}");
     }
 

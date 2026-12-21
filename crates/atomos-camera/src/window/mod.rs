@@ -187,10 +187,10 @@ impl Window {
             async move {
                 let started = gio::spawn_blocking(move || {
                     let started = gstreamer::init()
-                        .map_err(|error| atomos_journal::said(&error))
+                        .map_err(|error| atomos_error::said(&error))
                         .and_then(|()| {
                             devices::started(devices, &remote)
-                                .map_err(|error| atomos_journal::said(&error))
+                                .map_err(|error| atomos_error::said(&error))
                         });
                     (started, remote)
                 })
@@ -460,7 +460,7 @@ impl Window {
         let path = match self.reserved(kind) {
             Ok(path) => path,
             Err(error) => {
-                self.capture_failed(message, &atomos_journal::said(&error));
+                self.capture_failed(message, &atomos_error::said(&error));
                 return false;
             }
         };
@@ -468,7 +468,7 @@ impl Window {
             Ok(()) => true,
             Err(error) => {
                 places::released(&path);
-                self.capture_failed(message, &atomos_journal::said(&error));
+                self.capture_failed(message, &atomos_error::said(&error));
                 false
             }
         }
@@ -544,12 +544,12 @@ impl Window {
             Happened::Photographed(_) | Happened::Recorded(_) => self.happen(Event::Written),
             Happened::Unphotographed(path, error) => {
                 places::discarded(&path);
-                self.capture_failed(messages::PICTURE_FAILED, &atomos_journal::said(&error));
+                self.capture_failed(messages::PICTURE_FAILED, &atomos_error::said(&error));
                 self.happen(Event::Written);
             }
             Happened::Unrecorded(path, error) => {
                 places::released(&path);
-                self.capture_failed(messages::VIDEO_FAILED, &atomos_journal::said(&error));
+                self.capture_failed(messages::VIDEO_FAILED, &atomos_error::said(&error));
                 self.happen(Event::Written);
             }
             Happened::Failed(error) => {

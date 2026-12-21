@@ -54,7 +54,7 @@ fn mtools(arguments: &[&str]) -> String {
             panic!(
                 "{} could not be run: {}",
                 arguments[0],
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             )
         });
     let mut said = String::from_utf8_lossy(&produced.stdout).into_owned();
@@ -88,7 +88,7 @@ fn esp(uki: &[u8]) -> Vec<u8> {
         }],
         SECTORS,
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 // --- what this writer means -------------------------------------------
@@ -251,7 +251,7 @@ fn every_entry_is_dated_as_firmware_takes_a_date_and_the_same_on_every_volume() 
         ],
         SECTORS,
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let reading = Reading::of(&image);
     let mut directories = vec![reading.root];
     let mut dated = 0;
@@ -311,7 +311,7 @@ fn a_volume_too_small_to_be_fat32_is_refused_rather_than_written() {
     assert!(
         error.to_string().contains("65525"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -334,12 +334,12 @@ fn a_volume_that_cannot_hold_what_is_on_it_says_so() {
     assert!(
         matches!(error, Error::Full { .. }),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert!(
         !error.to_string().contains("FAT32 needs"),
         "a full volume is not one below FAT32's floor, and the message says which: {}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -366,7 +366,7 @@ fn a_name_firmware_would_not_find_is_refused() {
         assert!(
             matches!(error, Error::Name { .. }),
             "{path:?}: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }
@@ -393,7 +393,7 @@ fn two_names_that_differ_only_in_case_are_one_name_asked_for_twice() {
         assert!(
             matches!(error, Error::Twice { .. }),
             "{second}: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }
@@ -423,7 +423,7 @@ fn mtools_reads_long_names_beside_their_aliases() {
         ],
         SECTORS,
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let at = image_file("long", &image);
     let path = at.to_string_lossy().into_owned();
     let listing = mtools(&["mdir", "-i", &path, "::/EFI/Linux"]);
@@ -475,7 +475,7 @@ fn a_file_where_a_directory_has_to_be_is_refused() {
     assert!(
         matches!(error, Error::Twice { .. }),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -487,7 +487,7 @@ fn a_volume_of_no_sectors_at_all_is_refused_rather_than_divided_by() {
     assert!(
         matches!(error, Error::BelowFat32 { .. }),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -511,7 +511,7 @@ fn one_path_asked_for_twice_is_refused() {
     assert!(
         matches!(error, Error::Twice { .. }),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -561,7 +561,7 @@ fn mtools_reads_a_volume_whose_last_cluster_once_had_no_table_entry() {
         }],
         507 * 1024 * 2,
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let at = image_file("odd", &image);
     let path = at.to_string_lossy().into_owned();
     let information = mtools(&["minfo", "-i", &path]);
@@ -936,7 +936,7 @@ fn a_volume_holds_exactly_as_much_as_it_has_clusters_for() {
             panic!("three hundred megabytes do not fit");
         };
         let fits = (clusters as usize - 3 - theirs) * 4096;
-        written(&probe[..fits]).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        written(&probe[..fits]).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let Err(Error::Full { needed, .. }) = written(&probe[..=fits]) else {
             panic!("a byte more does not fit");
         };
@@ -959,7 +959,7 @@ fn large_esp(uki: &[u8]) -> Vec<u8> {
         LARGE_SECTORS,
         Size::Bytes4096,
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 #[test]
@@ -1130,7 +1130,7 @@ fn a_volume_of_4096_byte_sectors_below_fat32_s_floor_is_refused() {
         contents: b"MZ",
     }];
     write_in(&files, smallest, Size::Bytes4096)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(matches!(
         write_in(&files, smallest - 1, Size::Bytes4096),
         Err(Error::BelowFat32 { .. })

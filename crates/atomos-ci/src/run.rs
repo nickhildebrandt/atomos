@@ -1,0 +1,646 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A plan run: its jobs started the cheapest first as the machine has room
+//! for them, each supervised to its end, what each said relayed in the
+//! order of the plan, and a failure or a signal ending the rest (decision
+//! 0200).
+//!
+//! What each job does, when it starts and ends, what it holds and how it
+//! comes out is written as it happens to the run's directory,
+//! `target/ci/<run>/`: `events.jsonl`, a line of JSON each, the plan as
+//! `--plan` says it, and each job's log, whole; the last [`KEPT_RUNS`]
+//! runs' directories are kept, the older removed as a run starts
+//! ([`pruned`]). A job that failed is started again alone by `cargo xtask ci
+//! <stage>`.
+
+use std::fs::File;
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicI32, Ordering};
+use std::time::{Duration, Instant, SystemTime};
+
+use atomos_output::{Ended, Output};
+
+use crate::ledger::{Bank, Ledger, Tokens};
+use crate::plan::{Job, Plan, Work};
+use crate::process::{Exit, Program, Started};
+
+/// How often the run looks at its jobs.
+pub const LOOK: Duration = Duration::from_millis(25);
+
+/// How long a job asked to end has before its group is ended: a second,
+/// within the two `vm-gate.sh` gives the whole run between its `SIGTERM`
+/// and its `SIGKILL`, which reaches the driver's group and not the jobs'.
+pub const ENDING: Duration = Duration::from_secs(1);
+
+/// How many runs' directories are kept: each is the run's plan, events and
+/// logs, 16 to 60 KiB on build5 for the commit and feature tiers
+/// (2026-12-21), so that fifty -- a few days' runs on one worktree -- are
+/// 3 MiB at most beside the gigabytes of the target directory they sit in.
+pub const KEPT_RUNS: usize = 50;
+
+/// How a job came out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Outcome {
+    /// It ran and passed.
+    Passed,
+    /// It ran and passed, but something in it could not run: each said.
+    Skipped(Vec<String>),
+    /// It failed: how. A job ended by a signal the driver did not send --
+    /// the kernel's, a person's, another program's -- failed.
+    Failed(String),
+    /// The driver ended it before its end: on a signal to the run, or on
+    /// another job's failure.
+    Cancelled,
+    /// It never started.
+    NotRun,
+}
+
+impl Outcome {
+    /// The word the outcome is written with in the events and the summary.
+    #[must_use]
+    pub fn word(&self) -> &'static str {
+        match self {
+            Self::Passed => "passed",
+            Self::Skipped(_) => "skipped",
+            Self::Failed(_) => "failed",
+            Self::Cancelled => "cancelled",
+            Self::NotRun => "not run",
+        }
+    }
+}
+
+/// What a job did.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Done {
+    /// How it came out.
+    pub outcome: Outcome,
+    /// When it started and how long it took; none where it never started.
+    pub ran: Option<(SystemTime, Duration)>,
+}
+
+/// Where a run is, and what its jobs are given.
+#[derive(Debug)]
+pub struct Setting<'a> {
+    /// The repository's root.
+    pub root: &'a Path,
+    /// The run's directory.
+    pub directory: &'a Path,
+    /// What every job's environment holds besides the caller's.
+    pub environment: &'a [(String, String)],
+    /// The jobserver every job's cargo draws its cores from.
+    pub jobserver: &'a jobserver::Client,
+    /// Where the driver shows what it does.
+    pub output: &'a Output,
+    /// The signal the run was asked to end by, once one came: nought
+    /// before.
+    pub interrupted: &'a Arc<AtomicI32>,
+    /// Whether one job's failure leaves the others to their end, rather
+    /// than end them.
+    pub keep_going: bool,
+}
+
+/// A job while it runs.
+enum Running {
+    /// A program, in a group of its own.
+    Program(Started),
+    /// Work of the driver's own, on a thread.
+    Thread(std::thread::JoinHandle<Outcome>),
+}
+
+/// The state of one job of the run.
+struct Slot {
+    log: PathBuf,
+    skips: PathBuf,
+    running: Option<(Running, Tokens, Instant, SystemTime)>,
+    done: Option<Done>,
+    relayed: u64,
+}
+
+/// Every job of `plan` run as `setting` says: what each did, in the order
+/// of the plan.
+///
+/// # Errors
+///
+/// What the file system or the kernel answered where the run could not
+/// write its directory, start a job or wait for one.
+pub fn execute(plan: &Plan, setting: &Setting<'_>) -> std::io::Result<Vec<Done>> {
+    std::fs::create_dir_all(setting.directory)?;
+    std::fs::write(setting.directory.join("plan.txt"), plan.said())?;
+    let mut events = File::create(setting.directory.join("events.jsonl"))?;
+    let route = setting.output.route(if plan.whole {
+        format!("The {} tier", plan.tier.word())
+    } else {
+        "The stages named".to_owned()
+    });
+    let steps: Vec<usize> = plan.jobs.iter().map(|job| route.add(job.id())).collect();
+    route.plan();
+    let mut slots: Vec<Slot> = plan
+        .jobs
+        .iter()
+        .map(|job| Slot {
+            log: setting
+                .directory
+                .join(format!("{}.log", job.id().replace('/', "-"))),
+            skips: setting
+                .directory
+                .join(format!("{}.skips", job.id().replace('/', "-"))),
+            running: None,
+            done: None,
+            relayed: 0,
+        })
+        .collect();
+    let mut ledger = Ledger::new(plan.machine.cores, plan.machine.memory);
+    let mut bank = Bank::new(setting.jobserver)?;
+    let mut ending: Option<Instant> = None;
+    let mut head = 0;
+    loop {
+        if setting.interrupted.load(Ordering::SeqCst) != 0 && ending.is_none() {
+            ending = Some(Instant::now());
+        }
+        // Each running job that ended, accounted for.
+        for (index, job) in plan.jobs.iter().enumerate() {
+            let slot = &mut slots[index];
+            let Some(done) = ended(slot)? else { continue };
+            ledger.give(&job.need);
+            let failed = matches!(done.outcome, Outcome::Failed(_));
+            event(&mut events, job, "ended", Some(&done))?;
+            match done.outcome {
+                Outcome::Failed(_) | Outcome::Cancelled => route.fail(steps[index]),
+                _ => route.end(steps[index], Ended::Done),
+            }
+            slot.done = Some(done);
+            if failed && !setting.keep_going && ending.is_none() {
+                ending = Some(Instant::now());
+            }
+        }
+        if ending.is_some() {
+            for slot in &mut slots {
+                if let Some((Running::Program(started), ..)) = &mut slot.running {
+                    started.end();
+                }
+            }
+        }
+        // The next jobs that fit, in the plan's order.
+        if ending.is_none() {
+            for (index, job) in plan.jobs.iter().enumerate() {
+                let slot = &mut slots[index];
+                if slot.running.is_some() || slot.done.is_some() || !ledger.fits(&job.need) {
+                    continue;
+                }
+                // The first that fits waits for its token; none after it
+                // takes one first.
+                let Some(tokens) = bank.take(1)? else {
+                    break;
+                };
+                let running = start(job, slot, setting)?;
+                ledger.take(&job.need);
+                route.begin(steps[index]);
+                event(&mut events, job, "started", None)?;
+                slot.running = Some((running, tokens, Instant::now(), SystemTime::now()));
+            }
+        }
+        head = relay(&mut slots, head, setting.output, false)?;
+        let running = slots.iter().any(|slot| slot.running.is_some());
+        if !running && (ending.is_some() || slots.iter().all(|slot| slot.done.is_some())) {
+            break;
+        }
+        if let Some(asked) = ending {
+            stop_overdue(&mut slots, asked);
+        }
+        std::thread::sleep(LOOK);
+    }
+    relay(&mut slots, head, setting.output, true)?;
+    Ok(slots
+        .into_iter()
+        .map(|slot| {
+            slot.done.unwrap_or(Done {
+                outcome: Outcome::NotRun,
+                ran: None,
+            })
+        })
+        .collect())
+}
+
+/// A job started.
+fn start(job: &Job, slot: &Slot, setting: &Setting<'_>) -> std::io::Result<Running> {
+    let log = File::create(&slot.log)?;
+    match &job.work {
+        Work::Legacy { arguments } => {
+            let mut program = Program::new("bash")
+                .arg(setting.root.join("ci/legacy.sh"))
+                .arg(job.stage.word())
+                .args(arguments)
+                .current_dir(setting.root)
+                .env("ATOMOS_CI_SKIPS", &slot.skips)
+                // The cores the ledger granted it, which a stage whose
+                // checks run side by side runs them on (decision 0144).
+                .env("ATOMOS_CI_JOB_CORES", job.need.cores.to_string());
+            for (name, value) in setting.environment {
+                program = program.env(name, value);
+            }
+            program
+                .start(&log, Some(setting.jobserver))
+                .map(Running::Program)
+                .map_err(std::io::Error::other)
+        }
+        Work::Rules => {
+            let root = setting.root.to_owned();
+            Ok(Running::Thread(std::thread::spawn(move || {
+                crate::rules::run(&root, log)
+            })))
+        }
+    }
+}
+
+/// How the job of `slot` ended, where it has since the last look.
+fn ended(slot: &mut Slot) -> std::io::Result<Option<Done>> {
+    let finished = match &mut slot.running {
+        None => false,
+        Some((Running::Program(started), ..)) => started.ended()?,
+        Some((Running::Thread(thread), ..)) => thread.is_finished(),
+    };
+    let Some((running, tokens, began, at)) = slot.running.take_if(|_| finished) else {
+        return Ok(None);
+    };
+    drop(tokens);
+    let outcome = match running {
+        Running::Program(mut started) => {
+            // What it started may outlive it in its group: ended too, while
+            // it is unreaped and its ID is its group's alone.
+            started.kill();
+            let asked = started.asked();
+            outcome_of(started.waited()?, &slot.skips, asked)
+        }
+        Running::Thread(thread) => joined(thread.join()),
+    };
+    Ok(Some(Done {
+        outcome,
+        ran: Some((at, began.elapsed())),
+    }))
+}
+
+/// The outcome of the driver's own work, as its thread ended: a panic is
+/// the job's failure, never the run's end.
+fn joined(ended: std::thread::Result<Outcome>) -> Outcome {
+    ended.unwrap_or_else(|_| Outcome::Failed("the driver's own work panicked".to_owned()))
+}
+
+/// The outcome of a stage of the shell script that ended with `exit`, its
+/// skips said in `skips`, `asked` where the driver ended it before it had
+/// ended of its own: then any end but a pass is the driver's, and
+/// cancelled; otherwise a signal is a failure, whoever sent it.
+fn outcome_of(exit: Exit, skips: &Path, asked: bool) -> Outcome {
+    match exit {
+        Exit::Code(0) => Outcome::Passed,
+        _ if asked => Outcome::Cancelled,
+        Exit::Code(2) => Outcome::Skipped(
+            std::fs::read_to_string(skips)
+                .unwrap_or_default()
+                .lines()
+                .filter(|line| !line.is_empty())
+                .map(str::to_owned)
+                .collect(),
+        ),
+        Exit::Code(code) => Outcome::Failed(format!("it ended with status {code}")),
+        Exit::Signal(signal) => Outcome::Failed(format!(
+            "it was ended by signal {signal}, which the driver did not send"
+        )),
+    }
+}
+
+/// Every job still running [`ENDING`] after the run asked it to end, ended
+/// at once.
+fn stop_overdue(slots: &mut [Slot], asked: Instant) {
+    if asked.elapsed() < ENDING {
+        return;
+    }
+    for slot in slots {
+        if let Some((Running::Program(started), ..)) = &mut slot.running {
+            started.kill();
+        }
+    }
+}
+
+/// What the jobs said since the last look, relayed in the order of the
+/// plan: the first job not yet relayed whole is followed as it writes, and
+/// those after it once it ended. At the run's `last` look a job that never
+/// started is passed over, so that every job that ran is relayed whole --
+/// a failed one's log among them, whatever never started before it. The
+/// next job to follow.
+fn relay(
+    slots: &mut [Slot],
+    mut head: usize,
+    output: &Output,
+    last: bool,
+) -> std::io::Result<usize> {
+    while let Some(slot) = slots.get_mut(head) {
+        if slot.running.is_none() && slot.done.is_none() {
+            if last {
+                head += 1;
+                continue;
+            }
+            return Ok(head);
+        }
+        let finished = slot.running.is_none();
+        let (bytes, end) = match crate::process::grown(&slot.log, slot.relayed) {
+            Ok(grown) => grown,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                (Vec::new(), slot.relayed)
+            }
+            Err(error) => return Err(error),
+        };
+        // Whole lines only while it writes; the rest once it ended.
+        let text = String::from_utf8_lossy(&bytes);
+        let upto = if finished {
+            text.len()
+        } else {
+            text.rfind('\n').map_or(0, |at| at + 1)
+        };
+        if upto > 0 {
+            output.relayed(&text[..upto]);
+        }
+        slot.relayed = if finished {
+            end
+        } else {
+            slot.relayed + upto as u64
+        };
+        if !finished {
+            return Ok(head);
+        }
+        head += 1;
+    }
+    Ok(head)
+}
+
+/// The runs' directories in `runs` past the newest `keep`, removed: each a
+/// directory named as a run names its own, `<seconds>-<process>`, ordered
+/// by when it started; anything else there is left alone. The directories
+/// removed.
+///
+/// # Errors
+///
+/// What the file system answered, but a directory that is gone already.
+pub fn pruned(runs: &Path, keep: usize) -> std::io::Result<Vec<PathBuf>> {
+    let entries = match std::fs::read_dir(runs) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(error),
+    };
+    let number = |text: &str| {
+        if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
+            return None;
+        }
+        text.parse::<u64>().ok()
+    };
+    let mut named: Vec<((u64, u64), PathBuf)> = Vec::new();
+    for entry in entries {
+        let entry = entry?;
+        let name = entry.file_name();
+        let started = name
+            .to_str()
+            .and_then(|name| name.split_once('-'))
+            .and_then(|(seconds, process)| Some((number(seconds)?, number(process)?)));
+        if let Some(started) = started
+            && entry.file_type()?.is_dir()
+        {
+            named.push((started, entry.path()));
+        }
+    }
+    named.sort();
+    let past = named.len().saturating_sub(keep);
+    let mut removed = Vec::new();
+    for (_, directory) in named.into_iter().take(past) {
+        match std::fs::remove_dir_all(&directory) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),
+            _ => removed.push(directory),
+        }
+    }
+    Ok(removed)
+}
+
+/// One line of the run's events: a job started or ended.
+#[derive(serde::Serialize)]
+struct Event<'a> {
+    #[serde(rename = "event")]
+    what: &'a str,
+    job: String,
+    at: f64,
+    cores: usize,
+    memory: u64,
+    tests: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    outcome: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    seconds: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    why: Option<&'a str>,
+}
+
+/// A line of the run's events written.
+fn event(events: &mut File, job: &Job, what: &str, done: Option<&Done>) -> std::io::Result<()> {
+    let at = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0.0, |since| since.as_secs_f64());
+    let why = done.and_then(|done| match &done.outcome {
+        Outcome::Failed(why) => Some(why.as_str()),
+        _ => None,
+    });
+    let line = serde_json::to_string(&Event {
+        what,
+        job: job.id(),
+        at,
+        cores: job.need.cores,
+        memory: job.need.memory,
+        tests: job.need.tests,
+        outcome: done.map(|done| done.outcome.word()),
+        seconds: done
+            .and_then(|done| done.ran)
+            .map(|(_, took)| took.as_secs_f64()),
+        why,
+    })
+    .map_err(std::io::Error::other)?;
+    writeln!(events, "{line}")
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use atomos_output::Output;
+
+    use super::{Done, Outcome, Slot, joined, outcome_of, pruned, relay};
+    use crate::process::Exit;
+
+    #[test]
+    fn a_stage_s_status_is_its_outcome() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let skips = directory.path().join("skips");
+        assert_eq!(outcome_of(Exit::Code(0), &skips, false), Outcome::Passed);
+        assert_eq!(
+            outcome_of(Exit::Code(2), &skips, false),
+            Outcome::Skipped(Vec::new())
+        );
+        std::fs::write(&skips, "no vale\n\nno dot\n").expect("written");
+        assert_eq!(
+            outcome_of(Exit::Code(2), &skips, false),
+            Outcome::Skipped(vec!["no vale".to_owned(), "no dot".to_owned()])
+        );
+        assert_eq!(
+            outcome_of(Exit::Code(1), Path::new("/none"), false),
+            Outcome::Failed("it ended with status 1".to_owned())
+        );
+        assert_eq!(joined(Ok(Outcome::Passed)), Outcome::Passed);
+        assert_eq!(
+            joined(Err(Box::new("a bug"))),
+            Outcome::Failed("the driver's own work panicked".to_owned())
+        );
+        for outcome in [
+            Outcome::Passed,
+            Outcome::Skipped(Vec::new()),
+            Outcome::Failed(String::new()),
+            Outcome::Cancelled,
+            Outcome::NotRun,
+        ] {
+            assert_ne!(outcome.word(), "");
+        }
+    }
+
+    #[test]
+    fn a_job_is_cancelled_only_where_the_driver_ended_it() {
+        let skips = Path::new("/none");
+        // Ended by the driver: whatever it ended with but a pass.
+        for exit in [
+            Exit::Signal(15),
+            Exit::Signal(9),
+            Exit::Code(143),
+            Exit::Code(2),
+        ] {
+            assert_eq!(
+                outcome_of(exit, skips, true),
+                Outcome::Cancelled,
+                "{exit:?}"
+            );
+        }
+        assert_eq!(outcome_of(Exit::Code(0), skips, true), Outcome::Passed);
+        // Ended by a signal the driver did not send: the kernel's OOM
+        // killer, a person's kill, a stray TERM -- a failure.
+        for signal in [9, 15, 11] {
+            assert_eq!(
+                outcome_of(Exit::Signal(signal), skips, false),
+                Outcome::Failed(format!(
+                    "it was ended by signal {signal}, which the driver did not send"
+                ))
+            );
+        }
+    }
+
+    /// The slot of a job that ended, its log `log`.
+    fn ended(log: &Path) -> Slot {
+        Slot {
+            log: log.to_owned(),
+            skips: log.with_extension("skips"),
+            running: None,
+            done: Some(Done {
+                outcome: Outcome::Failed("it ended with status 1".to_owned()),
+                ran: None,
+            }),
+            relayed: 0,
+        }
+    }
+
+    #[test]
+    fn every_job_that_ran_is_relayed_whole_past_one_that_never_started() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let at = |name: &str| directory.path().join(name);
+        std::fs::write(at("first.log"), "first\n").expect("written");
+        std::fs::write(at("failed.log"), "the failure, said\n").expect("written");
+        let mut never = ended(&at("never.log"));
+        never.done = None;
+        let mut slots = vec![ended(&at("first.log")), never, ended(&at("failed.log"))];
+        let output = Output::new(false);
+        // While the run goes on, the order holds: the one that has not
+        // started yet is waited for.
+        assert_eq!(relay(&mut slots, 0, &output, false).expect("relayed"), 1);
+        assert_eq!(slots[2].relayed, 0);
+        // At the run's end it never will: passed over, and the failed job
+        // after it relayed whole.
+        assert_eq!(relay(&mut slots, 1, &output, true).expect("relayed"), 3);
+        assert_eq!(slots[1].relayed, 0);
+        assert_eq!(slots[2].relayed, 18);
+    }
+
+    #[test]
+    fn the_newest_runs_are_kept_and_nothing_else_is_touched() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let runs = directory.path().join("ci");
+        assert_eq!(
+            pruned(&runs, 2).expect("nothing to prune"),
+            Vec::<std::path::PathBuf>::new()
+        );
+        for name in [
+            "1797800000-9",
+            "1797800000-10",
+            "1797800100-3",
+            "1797900000-1",
+        ] {
+            std::fs::create_dir_all(runs.join(name)).expect("made");
+            std::fs::write(runs.join(name).join("events.jsonl"), "").expect("written");
+        }
+        // Not a run's: kept whatever their age.
+        std::fs::create_dir_all(runs.join("notes")).expect("made");
+        std::fs::create_dir_all(runs.join("-1")).expect("made");
+        std::fs::create_dir_all(runs.join("12-x")).expect("made");
+        std::fs::write(runs.join("1-1"), "a file").expect("written");
+        let removed = pruned(&runs, 2).expect("pruned");
+        // Ordered by when each started, then by its process: 10 after 9.
+        assert_eq!(
+            removed,
+            vec![runs.join("1797800000-9"), runs.join("1797800000-10")]
+        );
+        let mut left: Vec<String> = std::fs::read_dir(&runs)
+            .expect("read")
+            .map(|entry| {
+                entry
+                    .expect("an entry")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        left.sort();
+        assert_eq!(
+            left,
+            ["-1", "1-1", "12-x", "1797800100-3", "1797900000-1", "notes"]
+        );
+        assert_eq!(
+            pruned(&runs, 2).expect("pruned again"),
+            Vec::<std::path::PathBuf>::new()
+        );
+        // A directory that cannot be read is said.
+        assert!(pruned(&runs.join("1-1"), 2).is_err());
+    }
+
+    #[test]
+    fn a_run_that_cannot_be_taken_away_is_said() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let runs = directory.path().join("ci");
+        let locked = runs.join("1797800000-9").join("locked");
+        std::fs::create_dir_all(&locked).expect("made");
+        std::fs::write(locked.join("events.jsonl"), "").expect("written");
+        std::fs::create_dir_all(runs.join("1797900000-1")).expect("made");
+        // A file in a folder its owner may not write to cannot be taken
+        // out of it.
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o500)).expect("set");
+        let refused = pruned(&runs, 1);
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).expect("set");
+        assert_eq!(
+            refused.map_err(|error| error.kind()),
+            Err(std::io::ErrorKind::PermissionDenied)
+        );
+        assert!(runs.join("1797900000-1").is_dir(), "the newest is kept");
+    }
+}

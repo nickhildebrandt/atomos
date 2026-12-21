@@ -18,6 +18,8 @@ atomos-brake = { workspace = true }
 # asks the others with are held to (decision 0066): the policy's (decision
 # 0074).
 atomos-cryptography = { workspace = true }
+# An error made text, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
 # The DNS threat feeds' catalogue -- each feed's terms, its host, its zone --
 # and the reader of a name a feed lists, which an allowance is held to
 # (decision 0089): a leaf of the target's that reaches nothing of the build.
@@ -29,14 +31,13 @@ atomos-hardware = { workspace = true }
 # (decision 0086), which the attachments are derived as: a leaf of the
 # target's that reaches nothing of the build.
 atomos-ingress = { workspace = true }
-# An error made text, said with every cause under it (§5d rule 39).
-atomos-journal = { workspace = true }
 # Recovery opens a file a journal names -- which a planted journal may
 # choose -- never through a link and never waiting on a pipe or a device
 # (`O_NOFOLLOW`, `O_NONBLOCK`), and makes the journal key where nothing
 # is, so that two commands making it at once end with one
 # (`RENAME_NOREPLACE`; decision 0101, "Written whole").
 atomos-syscall = { workspace = true }
+atomos-syscall-process = { workspace = true }
 # The world file and the line every file a test image is handed is written
 # in: each kind of line and its fields, and a field's escaping, one
 # definition with the prober that reads them (§5d rule 28).

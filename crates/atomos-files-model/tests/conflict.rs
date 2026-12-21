@@ -216,7 +216,7 @@ fn no_free_name_is_found_where_every_one_is_taken() {
 /// A name of letters, dots, blanks, brackets and digits.
 fn name() -> impl Strategy<Value = String> {
     proptest::string::string_regex("[ab. ()0-9]{1,16}|[a-z]{200,255}|[a-c]{1,4}\\.[a-z]{240,250}")
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 proptest! {

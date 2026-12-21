@@ -179,7 +179,7 @@ fn tunnelled(
     let interface = format!("join{index}");
     let key = Path::new(RUN).join(format!("{namespace}.key"));
     std::fs::write(&key, format!("{}\n", device.private))
-        .map_err(|error| format!("{}: {}", key.display(), atomos_journal::said(&error)))?;
+        .map_err(|error| format!("{}: {}", key.display(), atomos_error::said(&error)))?;
     run(&["chmod", "0600", &key.to_string_lossy()])?;
     run(&["ip", "netns", "add", &namespace])?;
     run(&["ip", "-n", &namespace, "link", "set", "lo", "up"])?;

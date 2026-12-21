@@ -18,7 +18,7 @@ static DEBIAN_TEXT: LazyLock<String> = LazyLock::new(|| {
         panic!(
             "{}: {} (ci/host-setup.sh installs Debian's publicsuffix)",
             suffixes::DEBIAN,
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         )
     })
 });
@@ -26,13 +26,13 @@ static DEBIAN_TEXT: LazyLock<String> = LazyLock::new(|| {
 /// Debian's list, read.
 static DEBIAN_LIST: LazyLock<SuffixList> = LazyLock::new(|| {
     suffixes::read(&DEBIAN_TEXT)
-        .unwrap_or_else(|error| panic!("Debian's list: {}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("Debian's list: {}", atomos_error::said(&error)))
 });
 
 /// `text` as a name.
 fn listed_name(text: &str) -> DomainName {
     text.parse()
-        .unwrap_or_else(|error| panic!("{text}: {}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{text}: {}", atomos_error::said(&error)))
 }
 
 /// The rules of Debian's list, as its text writes them.
@@ -152,7 +152,7 @@ fn every_internationalised_rule_is_held_as_the_punycode_the_list_annotates_it_wi
             "{rule}, annotated {form}"
         );
         let alone = suffixes::read(rule)
-            .unwrap_or_else(|error| panic!("{rule}: {}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{rule}: {}", atomos_error::said(&error)));
         assert!(
             alone.is_public_suffix(&listed_name(&form)),
             "{rule} alone as {form}"

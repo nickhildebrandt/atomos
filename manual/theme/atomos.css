@@ -13,7 +13,7 @@
      the variable is one mdBook sets in that theme, mdBook's own value of it
      is below the ratio it needs, and this one is at or above it. A
      correction mdBook no longer needs, or one that no longer applies, fails
-     the check (`crates/atomos-xtask/src/manual/contrast.rs`).
+     the check (`crates/atomos-manual-build/src/manual/contrast.rs`).
    - `ci/manual-layout.py` opens the built pages in a browser and holds the
      width and the colours to what the browser computes.
 

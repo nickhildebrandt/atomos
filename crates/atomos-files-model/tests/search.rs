@@ -23,7 +23,7 @@ fn search_directory() -> TempDir {
     tempfile::Builder::new()
         .prefix("search-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// Makes the paths below `root`: a folder where a path ends in a slash, an
@@ -34,7 +34,7 @@ fn search_tree(root: &Path, paths: &[&str]) {
             Some(folder) => fs::create_dir_all(root.join(folder)),
             None => fs::write(root.join(path), b""),
         };
-        made.unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        made.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     }
 }
 
@@ -55,13 +55,13 @@ fn hits(root: &Path, text: &str, bounds: &SearchBounds) -> (Vec<String>, Outcome
             found.push(hit);
         },
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let relative = found
         .iter()
         .map(|hit| {
             hit.path
                 .strip_prefix(root)
-                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
                 .to_string_lossy()
                 .into_owned()
         })
@@ -191,7 +191,7 @@ fn a_link_is_found_but_never_followed() {
     let directory = search_directory();
     search_tree(directory.path(), &["real/", "real/target"]);
     std::os::unix::fs::symlink("real", directory.path().join("target-link"))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let (found, _) = hits(directory.path(), "target", &EVERYTHING);
     assert_eq!(found, ["target-link", "real/target"]);
 }
@@ -211,7 +211,7 @@ fn hidden_entries_are_neither_found_nor_walked_unless_asked() {
         ],
     );
     fs::write(directory.path().join(".hidden"), b"listed\n")
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let (found, _) = hits(directory.path(), "e", &SearchBounds::DEFAULT);
     assert_eq!(found, ["open", "open/note"]);
     let (all, _) = hits(directory.path(), "e", &EVERYTHING);
@@ -240,7 +240,7 @@ fn a_hit_carries_its_entry_rank_and_depth() {
         &AtomicBool::new(false),
         &mut |hit| found.push(hit),
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(outcome, Outcome::Complete);
     let [hit] = &found[..] else {
         panic!("one hit, not {}", found.len());
@@ -329,11 +329,11 @@ fn the_starting_folder_must_be_read_and_the_rest_may_not() {
     assert!(matches!(file, Err(Error::NotAFolder { .. })));
     let closed = directory.path().join("closed");
     fs::set_permissions(&closed, std::os::unix::fs::PermissionsExt::from_mode(0o000))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let readable = fs::read_dir(&closed).is_ok();
     let (found, outcome) = hits(directory.path(), "x", &SearchBounds::DEFAULT);
     fs::set_permissions(&closed, std::os::unix::fs::PermissionsExt::from_mode(0o755))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(outcome, Outcome::Complete);
     if !readable {
         assert_eq!(
@@ -350,11 +350,11 @@ fn an_entry_whose_information_may_not_be_read_is_passed_over() {
     search_tree(directory.path(), &["shut/", "shut/x-inside", "x-outside"]);
     let shut = directory.path().join("shut");
     fs::set_permissions(&shut, std::os::unix::fs::PermissionsExt::from_mode(0o444))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let closed = fs::symlink_metadata(shut.join("x-inside")).is_err();
     let (found, outcome) = hits(directory.path(), "x", &SearchBounds::DEFAULT);
     fs::set_permissions(&shut, std::os::unix::fs::PermissionsExt::from_mode(0o755))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(outcome, Outcome::Complete);
     if closed {
         assert_eq!(found, ["x-outside"]);

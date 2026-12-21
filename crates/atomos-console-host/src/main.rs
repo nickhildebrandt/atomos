@@ -36,7 +36,7 @@ fn main() -> ExitCode {
     match served {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            service::say(Priority::Error, &atomos_journal::said(&error));
+            service::say(Priority::Error, &atomos_error::said(&error));
             ExitCode::FAILURE
         }
     }

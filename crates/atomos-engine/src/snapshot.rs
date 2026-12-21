@@ -804,7 +804,7 @@ mod tests {
             matches!(&before, Error::Unimported { waited, .. } if *waited >= Duration::from_millis(40)),
             "{before:?}"
         );
-        let said = atomos_journal::said(&before);
+        let said = atomos_error::said(&before);
         assert!(
             said.starts_with("snapshot.debian.org did not catch up with Debian's archive in "),
             "{said}"
@@ -843,7 +843,7 @@ mod tests {
             &unwaited(),
         )
         .expect_err("none of this archive");
-        let other = atomos_journal::said(&other);
+        let other = atomos_error::said(&other);
         assert!(other.contains("no import of debian since"), "{other}");
     }
 
@@ -1044,7 +1044,7 @@ mod tests {
         let lacking = snapshot.fetch(url, &fetch).expect_err("not in the import");
         assert!(begun.elapsed() < Timeout::Start.duration(), "never waited");
         assert_eq!(asked.load(Ordering::Relaxed), 1, "asked once");
-        let said = atomos_journal::said(&lacking);
+        let said = atomos_error::said(&lacking);
         assert_eq!(
             said,
             format!(
@@ -1116,7 +1116,7 @@ mod tests {
             (4..=12).contains(&asked.load(Ordering::Relaxed)),
             "{asked:?}"
         );
-        let said = atomos_journal::said(&never);
+        let said = atomos_error::said(&never);
         assert!(
             said.starts_with("snapshot.debian.org did not catch up with Debian's archive in "),
             "{said}"

@@ -373,7 +373,7 @@ mod tests {
     use crate::{Catalogue, Entry};
 
     fn catalogue(written: &str) -> Catalogue {
-        read(written.as_bytes()).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        read(written.as_bytes()).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
     fn refused(written: &[u8]) -> Error {
@@ -694,7 +694,7 @@ msgstr ""
         fn any_text_quoted_with_its_escapes_reads_back_whole(text in "\\PC{0,40}") {
             let escaped = text.replace('\\', "\\\\").replace('"', "\\\"");
             let written = format!("msgid \"{escaped}\"\nmsgstr \"x\"\n");
-            let read = read(written.as_bytes()).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            let read = read(written.as_bytes()).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             proptest::prop_assert_eq!(&read.entries[0].identifier, &text);
         }
     }

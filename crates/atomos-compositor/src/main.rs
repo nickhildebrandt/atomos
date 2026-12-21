@@ -72,7 +72,7 @@ enum Error {
     /// The monotonic clock, which the headless screen's frames are timed
     /// by, did not read.
     #[error("the monotonic clock could not be read")]
-    Clock(#[from] atomos_syscall::Errno),
+    Clock(#[from] atomos_syscall_process::Errno),
     /// No socket could be bound.
     #[error("no Wayland socket could be bound")]
     Socket(#[source] wayland_server::BindError),
@@ -82,7 +82,7 @@ fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            say(Priority::Error, &atomos_journal::said(&error));
+            say(Priority::Error, &atomos_error::said(&error));
             ExitCode::FAILURE
         }
     }

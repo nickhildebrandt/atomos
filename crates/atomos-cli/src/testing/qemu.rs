@@ -40,7 +40,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Result, anyhow, bail};
 use atomos_cryptography::secret::SecretBox;
-use atomos_journal::said;
+use atomos_error::said;
 use atomos_qemu::directory::Directory;
 use atomos_qemu::machine::{
     self, Accelerator, BLOCK, Bus, Card, Credential, Disk, Display, Format, Handed, Identity, Port,
@@ -1082,9 +1082,9 @@ mod tests {
         };
         let refused = super::qemu(&elsewhere, log()).expect_err("outside");
         assert!(
-            atomos_journal::said(&refused).starts_with("the socket "),
+            atomos_error::said(&refused).starts_with("the socket "),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
     }
 
@@ -1100,7 +1100,7 @@ mod tests {
             running.reset(),
             running.reboots_in_place(true),
         ] {
-            let said = atomos_journal::said(refused.expect_err("no address").as_ref());
+            let said = atomos_error::said(refused.expect_err("no address").as_ref());
             assert!(said.starts_with("gw's hypervisor: "), "{said}");
             assert!(said.contains("/elsewhere/qmp.sock is not in"), "{said}");
         }
@@ -1119,7 +1119,7 @@ mod tests {
         )
         .expect("bound");
         let hanging_up = std::thread::spawn(move || drop(listener.accept()));
-        let said = atomos_journal::said(running.reset().expect_err("hung up on").as_ref());
+        let said = atomos_error::said(running.reset().expect_err("hung up on").as_ref());
         assert!(
             said.starts_with(&format!(
                 "gw's hypervisor at {}: QMP",
@@ -1372,7 +1372,7 @@ mod tests {
         // file, which is no directory to take away.
         std::fs::write(&state, b"").expect("written");
         let refused = machine.readied(at).expect_err("no TPM");
-        let said = atomos_journal::said(refused.as_ref());
+        let said = atomos_error::said(refused.as_ref());
         assert!(
             said.starts_with("starting gw's TPM: making its state in "),
             "{said}"
@@ -1381,7 +1381,7 @@ mod tests {
         // Where its variables cannot be written, nothing is started.
         let nowhere = at.join("missing");
         let refused = machine.readied(&nowhere).expect_err("no directory");
-        let said = atomos_journal::said(refused.as_ref());
+        let said = atomos_error::said(refused.as_ref());
         assert!(said.contains("writing the firmware's variables"), "{said}");
         // A machine whose name no TPM can take is refused, saying so.
         let refused = Machine {
@@ -1390,7 +1390,7 @@ mod tests {
         }
         .readied(at)
         .expect_err("no TPM can be called that");
-        let said = atomos_journal::said(refused.as_ref());
+        let said = atomos_error::said(refused.as_ref());
         assert!(
             said.contains("a TPM cannot be called \"g,w.tpm\""),
             "{said}"
@@ -1440,7 +1440,7 @@ mod tests {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let at = temporary.path();
         let tpm = || atomos_qemu::tpm::Tpm::named(at, "gw.tpm").expect("a name");
-        let said = |refused: anyhow::Error| atomos_journal::said(refused.as_ref());
+        let said = |refused: anyhow::Error| atomos_error::said(refused.as_ref());
         // Its state a file, which is no directory to take away.
         std::fs::write(at.join("gw.tpm"), b"").expect("written");
         let refused = super::emulated(tpm()).expect_err("no state");
@@ -1659,7 +1659,7 @@ mod tests {
         );
         // And one that never started: said so, with why.
         let never = std::process::Command::new(temporary.path().join("nothing")).spawn();
-        let refused = atomos_journal::said(
+        let refused = atomos_error::said(
             super::ended(never, &log, Timeout::Answer.duration())
                 .expect_err("not started")
                 .as_ref(),

@@ -142,8 +142,8 @@ fn memory(fd: &impl AsFd) -> Result<u64, Unheld> {
 /// it lies on tmpfs or hugetlbfs and is a regular file. The seals already
 /// promise both; this holds the promise to what the file says of itself.
 fn judged(
-    magic: Result<i128, atomos_syscall::Errno>,
-    status: Result<(FileType, u64), atomos_syscall::Errno>,
+    magic: Result<i128, atomos_syscall_process::Errno>,
+    status: Result<(FileType, u64), atomos_syscall_process::Errno>,
 ) -> Result<u64, Unheld> {
     let magic = magic.map_err(|error| Unheld::Unmeasured(error.into()))? & MAGIC_BITS;
     if magic != TMPFS_MAGIC && magic != HUGETLBFS_MAGIC {
@@ -396,7 +396,7 @@ where
                     }),
                 );
             }
-            Err(error) => shm.post_error(wl_shm::Error::InvalidFd, atomos_journal::said(&error)),
+            Err(error) => shm.post_error(wl_shm::Error::InvalidFd, atomos_error::said(&error)),
         }
     }
 }
@@ -447,7 +447,7 @@ where
                         );
                     }
                     Err(error) => {
-                        pool.post_error(wl_shm::Error::InvalidStride, atomos_journal::said(&error));
+                        pool.post_error(wl_shm::Error::InvalidStride, atomos_error::said(&error));
                     }
                 }
             }
@@ -467,7 +467,7 @@ where
                 match holds(length(&data.file), size) {
                     Ok(()) => *locked(&data.size) = size,
                     Err(error) => {
-                        pool.post_error(wl_shm::Error::InvalidFd, atomos_journal::said(&error));
+                        pool.post_error(wl_shm::Error::InvalidFd, atomos_error::said(&error));
                     }
                 }
             }
@@ -536,8 +536,8 @@ macro_rules! delegate_shm {
 
 #[cfg(test)]
 mod tests {
-    use atomos_syscall::Errno;
     use atomos_syscall::fs::FileType;
+    use atomos_syscall_process::Errno;
 
     use super::{HUGETLBFS_MAGIC, Malformed, TMPFS_MAGIC, Unheld, check, holds, judged};
     use crate::geometry::Size;
@@ -560,14 +560,14 @@ mod tests {
         // btrfs's magic, and FUSE's.
         for magic in [0x9123_683e, 0x6573_5546] {
             let error = judged(Ok(magic), Ok(REGULAR)).expect_err("not memory");
-            let said = atomos_journal::said(&error);
+            let said = atomos_error::said(&error);
             assert!(
                 matches!(error, Unheld::FileSystem(found) if found == magic),
                 "{said}"
             );
         }
         assert_eq!(
-            atomos_journal::said(&judged(Ok(0x6573_5546), Ok(REGULAR)).expect_err("FUSE")),
+            atomos_error::said(&judged(Ok(0x6573_5546), Ok(REGULAR)).expect_err("FUSE")),
             "the pool's file lies on a file system of magic 0x65735546, not tmpfs or hugetlbfs"
         );
     }
@@ -581,14 +581,14 @@ mod tests {
             FileType::Directory,
         ] {
             let error = judged(Ok(TMPFS_MAGIC), Ok((kind, 64))).expect_err("not a file");
-            let said = atomos_journal::said(&error);
+            let said = atomos_error::said(&error);
             assert!(
                 matches!(error, Unheld::NotRegular(found) if found == kind),
                 "{said}"
             );
         }
         assert_eq!(
-            atomos_journal::said(
+            atomos_error::said(
                 &judged(Ok(TMPFS_MAGIC), Ok((FileType::Fifo, 0))).expect_err("a FIFO")
             ),
             "the pool's file is a Fifo, not a regular file"
@@ -601,7 +601,7 @@ mod tests {
             judged(Err(Errno::IO), Ok(REGULAR)).expect_err("no file system"),
             judged(Ok(TMPFS_MAGIC), Err(Errno::IO)).expect_err("no status"),
         ] {
-            let said = atomos_journal::said(&error);
+            let said = atomos_error::said(&error);
             assert!(matches!(error, Unheld::Unmeasured(_)), "{said}");
             assert!(
                 said.starts_with("the pool's file could not be asked what it is: "),
@@ -661,9 +661,9 @@ mod tests {
     #[test]
     fn a_file_whose_length_is_unknown_holds_no_pool() {
         let unknown = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
-        let cause = atomos_journal::said(&unknown);
+        let cause = atomos_error::said(&unknown);
         let error = holds(Err(unknown), 1).expect_err("no length, no pool");
-        let said = atomos_journal::said(&error);
+        let said = atomos_error::said(&error);
         assert!(matches!(error, Unheld::Unmeasured(_)), "{said}");
         // Said whole, the cause is told with it.
         assert!(
@@ -673,7 +673,7 @@ mod tests {
         );
         assert!(holds(Ok(8), 8).is_ok());
         let error = holds(Ok(7), 8).expect_err("a file too short");
-        let said = atomos_journal::said(&error);
+        let said = atomos_error::said(&error);
         assert!(
             matches!(error, Unheld::Short { size: 8, length: 7 }),
             "{said}"

@@ -679,7 +679,7 @@ mod tests {
             .iter()
             .filter_map(|(text, said)| {
                 let refused =
-                    read(text).map_or_else(|error| atomos_journal::said(&error), |_| "read".into());
+                    read(text).map_or_else(|error| atomos_error::said(&error), |_| "read".into());
                 (refused != *said).then(|| format!("{text:?}: {refused}"))
             })
             .collect();

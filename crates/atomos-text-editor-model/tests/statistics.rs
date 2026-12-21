@@ -43,7 +43,7 @@ struct Sample {
 fn number(field: &str, line: usize) -> u64 {
     field
         .parse()
-        .unwrap_or_else(|error| panic!("line {line}: {}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("line {line}: {}", atomos_error::said(&error)))
 }
 
 /// The samples of the table.

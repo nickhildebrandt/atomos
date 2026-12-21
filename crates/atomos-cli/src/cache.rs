@@ -473,7 +473,7 @@ mod tests {
         );
         assert_eq!(cap_from(None, None).expect("unsaid"), None);
         let refused = cap_from(None, given("80GB")).expect_err("refused");
-        let said = atomos_journal::said(refused.as_ref());
+        let said = atomos_error::said(refused.as_ref());
         assert!(said.starts_with("ATOMOS_CACHE_SIZE=80GB: "), "{said}");
     }
 
@@ -622,7 +622,7 @@ mod tests {
             atomos_cache::roots::Registration::Replacing,
         )
         .expect_err("refused");
-        let said = atomos_journal::said(refused.as_ref());
+        let said = atomos_error::said(refused.as_ref());
         assert!(said.starts_with("keeping what "), "{said}");
         assert!(said.contains(&root.display().to_string()), "{said}");
     }
@@ -721,7 +721,7 @@ mod tests {
         std::fs::write(&stranger, b"neither").expect("written");
         let refused = kept(root, &stranger).expect_err("unknown");
         assert!(
-            atomos_journal::said(refused.as_ref()).contains("is no scan's report"),
+            atomos_error::said(refused.as_ref()).contains("is no scan's report"),
             "{refused:?}"
         );
     }

@@ -71,7 +71,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write as _;
 
 use atomos_config::schema::Config;
-use atomos_journal::said;
+use atomos_error::said;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::facility::{Facility, Package, Pinned};
 use atomos_modulekit::limit::Limit;
@@ -1360,7 +1360,7 @@ mod tests {
         let refused = |workshop: Option<&Workshop>, kernels: &[&str], said: &str| {
             let (done, _) = ran(workshop, &mut image_with(kernels));
             let error = done.expect_err("refused");
-            let whole = atomos_journal::said(&error);
+            let whole = atomos_error::said(&error);
             assert!(whole.contains(said), "{said}: {whole}");
         };
         refused(None, &[KERNEL], "gives no build facility");
@@ -1463,7 +1463,7 @@ mod tests {
             ),
         ] {
             let (done, _) = ran_refusing(Some(&workshop), Some(word), &mut image_with(&[KERNEL]));
-            let why = atomos_journal::said(&done.expect_err("refused"));
+            let why = atomos_error::said(&done.expect_err("refused"));
             assert!(why.contains(said), "{word}: {why}");
         }
     }
@@ -1561,7 +1561,7 @@ mod tests {
                 .to_string()
                 .contains("which atomos built, names no source it was built from"),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
         assert!(!image.exists("/var/cache/atomos"), "nothing laid");
         let mut occupied = image_with(&[KERNEL]);
@@ -1581,7 +1581,7 @@ mod tests {
         assert!(
             refused.to_string().contains("laying atomos-openzfs"),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
         // Nor one dpkg refused.
         let refusing = Machine {

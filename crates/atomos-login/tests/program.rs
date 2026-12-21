@@ -11,7 +11,7 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc;
 
 use atomos_cryptography::tls::Uninterrupted;
-use atomos_syscall::process::{Pid, Signal, kill_process};
+use atomos_syscall_process::process::{Pid, Signal, kill_process};
 use atomos_testkit::run::{self, Run};
 use atomos_testkit::timeout::Timeout;
 
@@ -152,7 +152,7 @@ fn a_command_line_not_as_it_is_to_be_is_refused() {
         let out = Run::new(PROGRAM)
             .args(arguments)
             .output()
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(out.status.code(), Some(1), "{arguments:?}");
         assert_eq!(
             String::from_utf8_lossy(&out.stderr),
@@ -180,7 +180,7 @@ fn a_socket_that_cannot_be_bound_is_said() {
                 directory.path().join("failures").as_os_str(),
             ])
             .output()
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(out.status.code(), Some(1));
         let said = String::from_utf8_lossy(&out.stderr);
         assert!(

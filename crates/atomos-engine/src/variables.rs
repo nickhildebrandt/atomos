@@ -556,14 +556,14 @@ fn ran_within(
         because: error.to_string(),
     };
     let mut child = command.spawn().map_err(unstartable)?;
-    let group = atomos_syscall::process::Pid::from_child(child.id());
+    let group = atomos_syscall_process::process::Pid::from_child(child.id());
     // Everything in its group, the command included; quietly, because a group
     // whose every member has ended is the ordinary case.
     let stop_the_group = || {
         let _ = group.map(|group| {
-            atomos_syscall::process::kill_process_group(
+            atomos_syscall_process::process::kill_process_group(
                 group,
-                atomos_syscall::process::Signal::KILL,
+                atomos_syscall_process::process::Signal::KILL,
             )
         });
     };
@@ -692,7 +692,7 @@ mod tests {
         assert!(
             matches!(&error, Error::Unreadable { because, .. } if because.contains("error")),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 
@@ -726,7 +726,7 @@ mod tests {
         assert!(
             matches!(error, Error::Slow { .. }),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert!(
             started.elapsed() < Duration::from_secs(10),
@@ -754,12 +754,12 @@ mod tests {
         assert!(
             matches!(error, Error::Slow { .. }),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert!(
             started.elapsed() < Duration::from_secs(10),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 

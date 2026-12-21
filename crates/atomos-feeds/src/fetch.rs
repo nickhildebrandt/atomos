@@ -140,7 +140,7 @@ pub fn fetched(
         },
         reached: true,
     };
-    let failed = |error: ureq::Error| refused(atomos_journal::said(&error));
+    let failed = |error: ureq::Error| refused(atomos_error::said(&error));
     // An error before any answer is the way's, never the publisher's.
     let unreached = |error: ureq::Error| Error {
         reached: false,
@@ -479,9 +479,9 @@ mod tests {
         )
         .expect_err("refused");
         assert!(
-            !atomos_journal::said(&error).contains("sesame"),
+            !atomos_error::said(&error).contains("sesame"),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         // Refused before anything was sent: nothing reached a publisher.
         assert!(!error.reached);
@@ -535,7 +535,7 @@ mod tests {
             0,
         )
         .expect_err("not reached");
-        assert!(!error.reached, "{}", atomos_journal::said(&error));
+        assert!(!error.reached, "{}", atomos_error::said(&error));
         assert!(
             error
                 .to_string()

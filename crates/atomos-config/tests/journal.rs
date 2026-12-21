@@ -47,7 +47,7 @@ fn sealable(
     recipients: Vec<atomos_vault::administrator::PublicKey>,
 ) -> atomos_config::schema::Config {
     let mut config = common::projects::on(SEALABLE_PROJECT, source)
-        .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
     config.recipients = recipients;
     config
 }
@@ -233,10 +233,7 @@ fn a_size_is_written_for_journald_in_the_largest_unit_it_is_whole_in() {
 fn unreadable_value(body: &str) -> String {
     match alone(body) {
         Err(Error::Parse { message, .. }) => message,
-        Err(other) => panic!(
-            "refused for something else: {}",
-            atomos_journal::said(&other)
-        ),
+        Err(other) => panic!("refused for something else: {}", atomos_error::said(&other)),
         Ok(_) => panic!("accepted:\n{body}"),
     }
 }
@@ -244,10 +241,7 @@ fn unreadable_value(body: &str) -> String {
 fn why_refused(body: &str) -> String {
     match alone(body) {
         Err(error @ (Error::Invalid(_) | Error::Contradiction(_))) => error.to_string(),
-        Err(other) => panic!(
-            "refused for something else: {}",
-            atomos_journal::said(&other)
-        ),
+        Err(other) => panic!("refused for something else: {}", atomos_error::said(&other)),
         Ok(_) => panic!("accepted:\n{body}"),
     }
 }
@@ -265,7 +259,7 @@ fn a_keep_that_is_not_days_is_refused_saying_how_to_write_it() {
     }
     for keep in ["1d", "90d", "3650d", "48h"] {
         alone(&format!("journal:\n  keep: {keep}\n"))
-            .unwrap_or_else(|error| panic!("{keep}: {}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{keep}: {}", atomos_error::said(&error)));
     }
 }
 
@@ -468,9 +462,9 @@ fn the_sealing_key_is_kept_in_a_dataset_of_its_own_that_nothing_snapshots_or_bac
     ))
     .expect_err("refused");
     assert!(
-        atomos_journal::said(&refused).contains("/var/lib/atomos-journal-sealing"),
+        atomos_error::said(&refused).contains("/var/lib/atomos-journal-sealing"),
         "{}",
-        atomos_journal::said(&refused)
+        atomos_error::said(&refused)
     );
 
     // A journal that is not sealed has no such dataset, and nothing to
@@ -635,7 +629,7 @@ fn the_administrators_a_project_admits_are_whom_its_machines_escrow_to() {
         ),
         "",
     )
-    .unwrap_or_else(|error| panic!("assembled:\n{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("assembled:\n{}", atomos_error::said(&error)));
     assert_eq!(config.recipients, [admitted.public().expect("public")]);
     assert_eq!(alone("").expect("accepted").recipients, []);
 }

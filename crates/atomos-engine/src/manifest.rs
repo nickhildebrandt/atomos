@@ -686,7 +686,7 @@ impl Finished {
     /// [`Unread`] for text that is no record.
     pub fn read(text: &str) -> Result<Self, Unread> {
         serde_json::from_str(text).map_err(|error| Unread {
-            why: atomos_journal::said(&error),
+            why: atomos_error::said(&error),
         })
     }
 
@@ -918,7 +918,7 @@ pub(crate) mod tests {
                 .to_string()
                 .starts_with("it is not the record of a build: missing field"),
             "{}",
-            atomos_journal::said(&unread)
+            atomos_error::said(&unread)
         );
         let large: Vec<u8> = (0..TOGETHER * 3).map(|at| at.to_le_bytes()[1]).collect();
         assert_eq!(

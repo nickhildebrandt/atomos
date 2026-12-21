@@ -36,7 +36,7 @@ pub fn conditions(directory: &Path, allowed: &[&str]) -> Vec<String> {
             return vec![format!(
                 "{} could not be read: {}",
                 directory.display(),
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             )];
         }
     };
@@ -57,7 +57,7 @@ pub fn conditions(directory: &Path, allowed: &[&str]) -> Vec<String> {
             ),
             Err(error) => found.push(format!(
                 "{name} could not be read: {}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             )),
         }
     }
@@ -107,7 +107,7 @@ pub fn coded(directory: &Path) -> Vec<String> {
             Err(error) => found.push(format!(
                 "{} could not be read: {}",
                 next.display(),
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             )),
         }
     }
@@ -132,7 +132,7 @@ pub fn coded(directory: &Path) -> Vec<String> {
             ),
             Err(error) => found.push(format!(
                 "{name} could not be read: {}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             )),
         }
     }
@@ -174,7 +174,7 @@ pub fn fits_within(
     if let Err(error) = settled {
         found.push(format!(
             "the window was not presented: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         ));
     }
     let (drawn_width, drawn_height) = (window.width(), window.height());

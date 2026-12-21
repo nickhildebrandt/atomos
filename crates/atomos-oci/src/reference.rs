@@ -177,8 +177,7 @@ mod tests {
     use super::{Reference, Version};
 
     fn read(reference: &str) -> Reference {
-        Reference::read(reference)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        Reference::read(reference).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
     #[test]
@@ -299,7 +298,7 @@ mod tests {
             assert!(
                 error.why.contains(expected),
                 "for {written:?} expected {expected:?}, got: {}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
         }
     }

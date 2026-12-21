@@ -242,7 +242,7 @@ impl Onto {
         .and_then(|found| atomos_syscall::fs::fstat(&found).map(|stat| (found, stat)))
         {
             Ok(found) => found,
-            Err(atomos_syscall::Errno::NOENT) => {
+            Err(atomos_syscall_process::Errno::NOENT) => {
                 let directory = at
                     .parent()
                     .filter(|parent| !parent.as_os_str().is_empty())
@@ -469,7 +469,7 @@ fn made_in(directory: &OwnedFd, name: &std::ffi::OsStr, at: &Path) -> Result<std
 fn reopened(
     found: &OwnedFd,
     flags: OFlags,
-) -> std::result::Result<std::fs::File, atomos_syscall::Errno> {
+) -> std::result::Result<std::fs::File, atomos_syscall_process::Errno> {
     atomos_syscall::fs::open(
         format!("/proc/self/fd/{}", found.as_raw_fd()),
         flags | OFlags::CLOEXEC,
@@ -868,7 +868,7 @@ fn alone(found: &OwnedFd, device: &Path) -> Result<std::fs::File> {
 /// Why the device at `device` was not opened, as `error` says: something
 /// holds it, or it cannot be opened at all.
 fn unopened(error: std::io::Error, device: &Path) -> anyhow::Error {
-    let why = if error.raw_os_error() == Some(atomos_syscall::Errno::BUSY.raw_os_error()) {
+    let why = if error.raw_os_error() == Some(atomos_syscall_process::Errno::BUSY.raw_os_error()) {
         format!(
             "{} could not be opened for this program alone -- something holds it, a swap, a \
              RAID or a volume group -- and nothing has been written",
@@ -1036,7 +1036,7 @@ fn copy(
         // nothing it holds is taken for a hole.
         let data = match atomos_syscall::fs::seek(&*image, atomos_syscall::fs::SeekFrom::Data(at)) {
             Ok(data) => data.min(size),
-            Err(atomos_syscall::Errno::NXIO) => size,
+            Err(atomos_syscall_process::Errno::NXIO) => size,
             Err(_) => at,
         };
         if data > at {
@@ -1189,7 +1189,7 @@ pub(crate) mod tests {
         let refused = IntoFile::There(read_only)
             .emptied(&at)
             .expect_err("refused");
-        let said = atomos_journal::said(refused.as_ref());
+        let said = atomos_error::said(refused.as_ref());
         assert!(
             said.contains(&format!("cannot write {}", at.display())),
             "{said}"
@@ -1217,7 +1217,7 @@ pub(crate) mod tests {
         );
         for block in [1024, 8192] {
             let refused = sector_said(device, block).expect_err("no such disk");
-            let said = atomos_journal::said(refused.as_ref());
+            let said = atomos_error::said(refused.as_ref());
             assert!(
                 said.starts_with(&format!(
                     "the kernel says /dev/sdx has sectors of {block} bytes, and nothing has been \
@@ -1237,7 +1237,7 @@ pub(crate) mod tests {
         std::fs::write(&path, [0u8; 512]).expect("written");
         let file = std::fs::File::open(&path).expect("opened");
         let refused = sector_of(&file, Path::new("/dev/sdx")).expect_err("not said");
-        let said = atomos_journal::said(refused.as_ref());
+        let said = atomos_error::said(refused.as_ref());
         assert!(
             said.starts_with(
                 "cannot ask the kernel how large the sectors of /dev/sdx are (ioctl, BLKSSZGET), \
@@ -1248,9 +1248,9 @@ pub(crate) mod tests {
         assert_eq!(
             refused
                 .root_cause()
-                .downcast_ref::<atomos_syscall::Errno>()
+                .downcast_ref::<atomos_syscall_process::Errno>()
                 .copied(),
-            Some(atomos_syscall::Errno::NOTTY),
+            Some(atomos_syscall_process::Errno::NOTTY),
             "{said}"
         );
     }
@@ -1313,7 +1313,7 @@ pub(crate) mod tests {
             (there.sector(), there.whole()),
             (sector::Size::Bytes4096, None)
         );
-        let directory_refused = atomos_journal::said(
+        let directory_refused = atomos_error::said(
             Onto::opened(directory.path(), None)
                 .expect_err("refused")
                 .as_ref(),
@@ -1323,7 +1323,7 @@ pub(crate) mod tests {
             "{directory_refused}"
         );
         // Under a file, which nothing is: what was asked said.
-        let under = atomos_journal::said(
+        let under = atomos_error::said(
             Onto::opened(&file.join("medium.img"), None)
                 .expect_err("not a directory")
                 .as_ref(),
@@ -1332,7 +1332,7 @@ pub(crate) mod tests {
         // A link whose end is gone: said as a link, with where it led.
         let link = directory.path().join("link.img");
         std::os::unix::fs::symlink(directory.path().join("gone"), &link).expect("a link");
-        let led = atomos_journal::said(Onto::opened(&link, None).expect_err("a link").as_ref());
+        let led = atomos_error::said(Onto::opened(&link, None).expect_err("a link").as_ref());
         assert!(led.contains("is a link to "), "{led}");
         // A device answers for itself, and is refused a size it is told.
         if let Some(device) = std::fs::read_dir("/sys/block")
@@ -1342,7 +1342,7 @@ pub(crate) mod tests {
             .map(|entry| Path::new("/dev").join(entry.file_name()))
             .find(|path| path.exists())
         {
-            let told = atomos_journal::said(
+            let told = atomos_error::said(
                 Onto::opened(&device, Some(sector::Size::Bytes512))
                     .expect_err("told")
                     .as_ref(),
@@ -1353,9 +1353,8 @@ pub(crate) mod tests {
             );
             // Not told: opened as a device, which only root does.
             if !atomos_syscall::process::geteuid().is_root() {
-                let root = atomos_journal::said(
-                    Onto::opened(&device, None).expect_err("not root").as_ref(),
-                );
+                let root =
+                    atomos_error::said(Onto::opened(&device, None).expect_err("not root").as_ref());
                 assert!(root.contains("needs root"), "{root}");
             }
         }
@@ -1373,7 +1372,7 @@ pub(crate) mod tests {
         device
             .confirmed((true, Some("sdx")), &output)
             .expect("its name");
-        let other = atomos_journal::said(
+        let other = atomos_error::said(
             device
                 .confirmed((true, Some("sdy")), &output)
                 .expect_err("another")
@@ -1386,7 +1385,7 @@ pub(crate) mod tests {
             )),
             "{other}"
         );
-        let none = atomos_journal::said(
+        let none = atomos_error::said(
             device
                 .confirmed((true, None), &output)
                 .expect_err("no name")
@@ -1398,7 +1397,7 @@ pub(crate) mod tests {
         );
         // Asked of a person, where there is one; never answered for one.
         if !atomos_tui::attended() {
-            let unattended = atomos_journal::said(
+            let unattended = atomos_error::said(
                 device
                     .confirmed((false, None), &output)
                     .expect_err("nobody there")
@@ -1492,7 +1491,7 @@ pub(crate) mod tests {
             sector_of_disk(&file, &path, (false, Some(sector::Size::Bytes4096))).expect("said"),
             sector::Size::Bytes4096
         );
-        let told = atomos_journal::said(
+        let told = atomos_error::said(
             sector_of_disk(&file, &path, (true, Some(sector::Size::Bytes512)))
                 .expect_err("a device answers itself")
                 .as_ref(),
@@ -1502,7 +1501,7 @@ pub(crate) mod tests {
             "{told}"
         );
         // A device the kernel says nothing of -- a file here -- is refused.
-        let unsaid = atomos_journal::said(
+        let unsaid = atomos_error::said(
             sector_of_disk(&file, &path, (true, None))
                 .expect_err("no")
                 .as_ref(),
@@ -1544,16 +1543,16 @@ pub(crate) mod tests {
         // A boot disk is larger than this device: refused as it is laid out.
         let refused = Laid::disk(&a_layout(large.sector(), large.whole())).expect_err("small");
         assert!(
-            atomos_journal::said(refused.as_ref()).contains("laying the disk out"),
+            atomos_error::said(refused.as_ref()).contains("laying the disk out"),
             "{}",
-            atomos_journal::said(refused.as_ref())
+            atomos_error::said(refused.as_ref())
         );
         // Laid out for a larger device than the one opened: the image laid
         // out first, refused before a byte of it reaches the device, and
         // taken away.
         let laid = Laid::disk(&a_layout(sector::Size::Bytes4096, Some(8 << 20))).expect("laid out");
         let beside = directory.path().join("beside");
-        let said = atomos_journal::said(
+        let said = atomos_error::said(
             large
                 .written(
                     &device,
@@ -1598,7 +1597,7 @@ pub(crate) mod tests {
         );
         // Made anew only: something put at the name meanwhile is refused.
         std::fs::write(&made_later, b"put there meanwhile").expect("written");
-        let refused = atomos_journal::said(
+        let refused = atomos_error::said(
             later
                 .written(
                     &made_later,
@@ -1667,7 +1666,7 @@ pub(crate) mod tests {
         std::fs::write(&into, b"there before").expect("written");
         let laid = Laid::disk(&a_layout(sector::Size::Bytes512, None)).expect("laid out");
         // A file that is not open for writing.
-        let said = atomos_journal::said(
+        let said = atomos_error::said(
             super::raw_into(
                 &mut std::fs::File::open(&into).expect("opened"),
                 &into,
@@ -1692,7 +1691,7 @@ pub(crate) mod tests {
             }],
             ..laid
         };
-        let said = atomos_journal::said(
+        let said = atomos_error::said(
             super::raw_into(
                 &mut std::fs::OpenOptions::new()
                     .write(true)
@@ -1717,7 +1716,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_destination_with_no_name_or_not_to_be_written_is_refused_before_it_is() {
-        let said = atomos_journal::said(
+        let said = atomos_error::said(
             Onto::opened(Path::new(""), None)
                 .map(drop)
                 .expect_err("no name")
@@ -1732,7 +1731,7 @@ pub(crate) mod tests {
             std::fs::write(&kept, b"kept").expect("written");
             std::fs::set_permissions(&kept, std::os::unix::fs::PermissionsExt::from_mode(0o444))
                 .expect("read only");
-            let said = atomos_journal::said(
+            let said = atomos_error::said(
                 Onto::opened(&kept, None)
                     .map(drop)
                     .expect_err("read only")
@@ -1814,7 +1813,7 @@ pub(crate) mod tests {
         let device = directory.path().join("device");
         let output = atomos_output::Output::new(false);
         let said = |result: anyhow::Result<std::fs::File>| {
-            atomos_journal::said(result.expect_err("refused").as_ref())
+            atomos_error::said(result.expect_err("refused").as_ref())
         };
         let other = said(
             stood_in(&device, 8 * 4096, sector::Size::Bytes4096).written(
@@ -1965,9 +1964,11 @@ pub(crate) mod tests {
             b'x',
             "what was found is what was written"
         );
-        let said = atomos_journal::said(
+        let said = atomos_error::said(
             unopened(
-                std::io::Error::from_raw_os_error(atomos_syscall::Errno::NOENT.raw_os_error()),
+                std::io::Error::from_raw_os_error(
+                    atomos_syscall_process::Errno::NOENT.raw_os_error(),
+                ),
                 &directory.path().join("missing"),
             )
             .as_ref(),
@@ -1981,10 +1982,10 @@ pub(crate) mod tests {
         );
         // What the kernel answers for a device something else holds.
         let held = unopened(
-            std::io::Error::from_raw_os_error(atomos_syscall::Errno::BUSY.raw_os_error()),
+            std::io::Error::from_raw_os_error(atomos_syscall_process::Errno::BUSY.raw_os_error()),
             Path::new("/dev/sdx"),
         );
-        let said = atomos_journal::said(held.as_ref());
+        let said = atomos_error::said(held.as_ref());
         assert!(
             said.starts_with(
                 "/dev/sdx could not be opened for this program alone -- something holds it, a \
@@ -2058,7 +2059,7 @@ pub(crate) mod tests {
         };
         // The one thing asked before any other: whether this is root.
         let why = Device::opened(&disk)
-            .map_err(|error| atomos_journal::said(error.as_ref()))
+            .map_err(|error| atomos_error::said(error.as_ref()))
             .expect_err("refused");
         assert!(
             why.contains("needs root") && why.contains("nothing has been written"),

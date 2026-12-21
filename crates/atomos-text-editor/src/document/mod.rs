@@ -1317,5 +1317,5 @@ pub(crate) async fn private_directory(directory: &Path) -> Result<(), glib::Erro
     })
     .await;
     crate::worker::joined(made)
-        .map_err(|error| glib::Error::new(gio::IOErrorEnum::Failed, &atomos_journal::said(&error)))
+        .map_err(|error| glib::Error::new(gio::IOErrorEnum::Failed, &atomos_error::said(&error)))
 }

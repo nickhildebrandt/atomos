@@ -332,7 +332,7 @@ pub fn tree(rootfs: &Rootfs) -> Result<squashfs::Tree<'_>, Error> {
             },
         };
         tree.add(path, node)
-            .map_err(|error| Error::Unpackable(atomos_journal::said(&error)))?;
+            .map_err(|error| Error::Unpackable(atomos_error::said(&error)))?;
     }
     Ok(tree)
 }

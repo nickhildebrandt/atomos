@@ -33,7 +33,7 @@ fn asked_of_atomos(arguments: &[&str]) -> Output {
         .args(arguments)
         .timeout(Timeout::Start)
         .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// What `atomos dns why` answered, held to have succeeded.

@@ -122,7 +122,7 @@ pub(crate) fn held() -> Held {
         .unwrap_or_else(|error| {
             panic!(
                 "no frame reached the source's pad: {}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             )
         });
     Held { pad, probe }
@@ -149,7 +149,7 @@ pub(crate) fn watched() -> gstreamer::bus::BusWatchGuard {
         .unwrap_or_else(|| panic!("the tests' provider is registered"))
         .bus()
         .add_watch_local(|_, _| glib::ControlFlow::Continue)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// Whether the provider is started.
@@ -165,7 +165,7 @@ pub(crate) fn descriptor() -> i32 {
 
 /// Registers the provider, once a process, `GStreamer` started.
 pub(crate) fn registered() {
-    gstreamer::init().unwrap_or_else(|error| panic!("GStreamer: {}", atomos_journal::said(&error)));
+    gstreamer::init().unwrap_or_else(|error| panic!("GStreamer: {}", atomos_error::said(&error)));
     if gstreamer::DeviceProviderFactory::find(NAME).is_none() {
         gstreamer::DeviceProvider::register(
             None,
@@ -173,7 +173,7 @@ pub(crate) fn registered() {
             gstreamer::Rank::NONE,
             Provider::static_type(),
         )
-        .unwrap_or_else(|error| panic!("the tests' provider: {}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("the tests' provider: {}", atomos_error::said(&error)));
     }
 }
 
@@ -500,7 +500,7 @@ mod imp {
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .clone();
             let element = super::source(&sends).map_err(|error| {
-                gstreamer::loggable_error!(gstreamer::CAT_RUST, "{}", atomos_journal::said(&error))
+                gstreamer::loggable_error!(gstreamer::CAT_RUST, "{}", atomos_error::said(&error))
             })?;
             if let Some(name) = name {
                 element.set_property("name", name);

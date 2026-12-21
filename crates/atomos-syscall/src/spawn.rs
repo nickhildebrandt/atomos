@@ -18,7 +18,8 @@
 use std::ffi::CStr;
 use std::os::fd::{AsRawFd as _, BorrowedFd, OwnedFd, RawFd};
 
-use crate::Errno;
+use atomos_syscall_process::Errno;
+
 use crate::raw::spawn::FileAction;
 
 /// One descriptor the child is given: the parent's `source`, borrowed for
@@ -114,11 +115,12 @@ mod tests {
     use std::io::Read as _;
     use std::os::fd::{AsFd as _, AsRawFd as _, RawFd};
 
+    use atomos_syscall_process::Errno;
+    use atomos_syscall_process::process::WaitIdOptions;
     use proptest::prelude::{Just, Strategy as _, any, prop, proptest};
 
     use super::{Descriptor, actions, pidfd_spawn};
-    use crate::Errno;
-    use crate::process::{ChildStatus, WaitIdOptions, waitid_pidfd};
+    use crate::process::{ChildStatus, waitid_pidfd};
     use crate::raw::spawn::FileAction;
 
     /// A table of descriptors after `actions`, as the kernel keeps one:

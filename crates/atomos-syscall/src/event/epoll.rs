@@ -17,10 +17,11 @@
 
 use std::os::fd::{AsFd, OwnedFd};
 
+use atomos_syscall_process::Errno;
 use bitflags::bitflags;
 
+use crate::raw;
 use crate::time::Timespec;
-use crate::{Errno, raw};
 
 bitflags! {
     /// `EPOLL*`: what a descriptor is watched for, and what it was ready
@@ -176,8 +177,9 @@ mod tests {
     use std::io::Write as _;
     use std::time::{Duration, Instant};
 
+    use atomos_syscall_process::Errno;
+
     use super::{Event, EventFlags, Events};
-    use crate::Errno;
     use crate::time::Timespec;
 
     /// No time at all: the wait only looks.

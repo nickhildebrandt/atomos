@@ -77,7 +77,7 @@ impl Bus {
     /// A connection to it, greeted.
     pub(crate) fn connect(&self) -> Connection {
         Connection::open(&self.address, PATIENCE)
-            .unwrap_or_else(|error| panic!("a connection: {}", atomos_journal::said(&error)))
+            .unwrap_or_else(|error| panic!("a connection: {}", atomos_error::said(&error)))
     }
 
     /// A socket connected to it, nothing said.

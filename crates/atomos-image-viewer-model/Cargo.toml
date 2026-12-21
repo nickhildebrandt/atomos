@@ -14,8 +14,8 @@ atomos-crc = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-journal = { workspace = true }
+# An error said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
 # The golden pictures are PNG files a person can look at (§5d rule 32);
 # their zlib stream is Debian's zlib through flate2, as everywhere else.
 flate2 = { workspace = true }

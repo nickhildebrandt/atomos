@@ -437,13 +437,12 @@ fn run(argv: &[&str]) -> Result<String, String> {
 pub(crate) fn itself() -> Result<String, String> {
     std::env::current_exe()
         .map(|path| path.to_string_lossy().into_owned())
-        .map_err(|error| format!("where this daemon is: {}", atomos_journal::said(&error)))
+        .map_err(|error| format!("where this daemon is: {}", atomos_error::said(&error)))
 }
 
 /// The name the kernel gives the card with this hardware address.
 fn card(mac: &str) -> Result<String, String> {
-    let cards =
-        std::fs::read_dir("/sys/class/net").map_err(|error| atomos_journal::said(&error))?;
+    let cards = std::fs::read_dir("/sys/class/net").map_err(|error| atomos_error::said(&error))?;
     for card in cards.flatten() {
         let address = std::fs::read_to_string(card.path().join("address")).unwrap_or_default();
         if address.trim().eq_ignore_ascii_case(mac) {

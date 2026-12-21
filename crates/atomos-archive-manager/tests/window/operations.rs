@@ -1378,8 +1378,7 @@ fn closed_with_work() {
     assert!(looking.running() && writing.running());
     // Kept running: the window closes, its views stop, its writes run on,
     // and the session's end and sleep are held off for them.
-    let services =
-        Services::get().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let services = Services::get().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let held = session::Inhibition {
         application: application::PROGRAM.identifier.to_owned(),
         why: "Operations are running".to_owned(),

@@ -113,7 +113,7 @@ checksum = "21e4227379beff4205943696e6c3e0cd809bacdf3f0edd6e3dd153e2269571a4"
 name = "atomos-archive"
 version = "0.1.0"
 dependencies = [
- "atomos-journal",
+ "atomos-error",
  "atomos-testkit",
  "flate2",
  "proptest",
@@ -128,6 +128,7 @@ dependencies = [
  "atomos-archive-manager-model",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
+ "atomos-error",
  "atomos-gettext",
  "atomos-journal",
  "atomos-testkit",
@@ -145,8 +146,9 @@ name = "atomos-archive-manager-model"
 version = "0.1.0"
 dependencies = [
  "atomos-archive",
- "atomos-journal",
+ "atomos-error",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-testkit",
  "bzip2",
  "flate2",
@@ -162,7 +164,7 @@ name = "atomos-brake"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
- "atomos-journal",
+ "atomos-error",
  "atomos-vault",
  "hex",
  "proptest",
@@ -175,8 +177,9 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-dbus",
- "atomos-journal",
+ "atomos-error",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-testkit",
  "bitflags",
  "hex",
@@ -190,8 +193,9 @@ name = "atomos-cache"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
- "atomos-journal",
+ "atomos-error",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-testkit",
  "hex",
  "proptest",
@@ -206,6 +210,7 @@ dependencies = [
  "atomos-calculator-model",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
+ "atomos-error",
  "atomos-gettext",
  "atomos-journal",
  "atomos-testkit",
@@ -223,8 +228,8 @@ dependencies = [
 name = "atomos-calculator-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-gettext",
- "atomos-journal",
  "atomos-multiprecision",
  "proptest",
  "tempfile",
@@ -238,6 +243,7 @@ dependencies = [
  "atomos-camera-model",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
+ "atomos-error",
  "atomos-gettext",
  "atomos-journal",
  "atomos-testkit",
@@ -256,9 +262,26 @@ dependencies = [
 name = "atomos-camera-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-gettext",
- "atomos-journal",
  "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-ci"
+version = "0.1.0"
+dependencies = [
+ "atomos-conformance",
+ "atomos-error",
+ "atomos-output",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "jobserver",
+ "proptest",
+ "serde",
+ "serde_json",
+ "tempfile",
  "thiserror",
 ]
 
@@ -272,12 +295,12 @@ dependencies = [
  "atomos-config",
  "atomos-cryptography",
  "atomos-engine",
+ "atomos-error",
  "atomos-feeds",
  "atomos-hardware",
  "atomos-https",
  "atomos-image",
  "atomos-init",
- "atomos-journal",
  "atomos-login",
  "atomos-modulekit",
  "atomos-modules",
@@ -293,6 +316,7 @@ dependencies = [
  "atomos-scan",
  "atomos-settings",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-test-world",
  "atomos-testkit",
  "atomos-tui",
@@ -323,9 +347,11 @@ dependencies = [
  "atomos-clocks-model",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
+ "atomos-error",
  "atomos-gettext",
  "atomos-journal",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-testkit",
  "atomos-version",
  "gio",
@@ -346,9 +372,11 @@ dependencies = [
  "atomos-clocks-model",
  "atomos-config",
  "atomos-desktop-testkit",
+ "atomos-error",
  "atomos-gettext",
  "atomos-journal",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-testkit",
  "atomos-textdomain",
  "atomos-version",
@@ -366,8 +394,8 @@ name = "atomos-clocks-interface"
 version = "0.1.0"
 dependencies = [
  "atomos-clocks-model",
+ "atomos-error",
  "atomos-gettext",
- "atomos-journal",
  "gio",
  "glib",
  "proptest",
@@ -377,8 +405,8 @@ dependencies = [
 name = "atomos-clocks-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-gettext",
- "atomos-journal",
  "jiff",
  "proptest",
  "thiserror",
@@ -391,10 +419,12 @@ version = "0.1.0"
 dependencies = [
  "atomos-dbus",
  "atomos-desktop-testkit",
+ "atomos-error",
  "atomos-event-loop",
  "atomos-graphics",
  "atomos-journal",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-testkit",
  "atomos-wayland",
  "gtk4",
@@ -417,11 +447,12 @@ dependencies = [
  "atomos-brake",
  "atomos-config",
  "atomos-cryptography",
+ "atomos-error",
  "atomos-feeds",
  "atomos-hardware",
  "atomos-ingress",
- "atomos-journal",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-test-world",
  "atomos-testkit",
  "atomos-vault",
@@ -439,13 +470,24 @@ dependencies = [
 name = "atomos-confinement"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-journal",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-testkit",
  "libtest-mimic",
  "proptest",
  "tempfile",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-conformance"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "proptest",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -457,9 +499,11 @@ dependencies = [
  "atomos-dbus",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
+ "atomos-error",
  "atomos-gettext",
  "atomos-journal",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-testkit",
  "atomos-version",
  "gio",
@@ -477,8 +521,10 @@ version = "0.1.0"
 dependencies = [
  "atomos-console-model",
  "atomos-dbus",
+ "atomos-error",
  "atomos-journal",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-testkit",
  "hex",
  "proptest",
@@ -506,7 +552,7 @@ dependencies = [
 name = "atomos-cryptography"
 version = "0.1.0"
 dependencies = [
- "atomos-journal",
+ "atomos-error",
  "atomos-testkit",
  "hex",
  "openssl",
@@ -521,7 +567,7 @@ name = "atomos-cyclonedx"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
- "atomos-journal",
+ "atomos-error",
  "hex",
  "proptest",
  "serde_json",
@@ -532,8 +578,9 @@ dependencies = [
 name = "atomos-dbus"
 version = "0.1.0"
 dependencies = [
- "atomos-journal",
+ "atomos-error",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-testkit",
  "bitflags",
  "hex",
@@ -547,6 +594,7 @@ name = "atomos-desktop-kit"
 version = "0.1.0"
 dependencies = [
  "atomos-desktop-testkit",
+ "atomos-error",
  "atomos-gettext",
  "atomos-journal",
  "atomos-testkit",
@@ -566,8 +614,8 @@ name = "atomos-desktop-testkit"
 version = "0.1.0"
 dependencies = [
  "atomos-desktop-kit",
+ "atomos-error",
  "atomos-gettext",
- "atomos-journal",
  "atomos-testkit",
  "gtk4",
  "libadwaita",
@@ -581,7 +629,7 @@ name = "atomos-dhcp"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
- "atomos-journal",
+ "atomos-error",
  "atomos-testkit",
  "proptest",
  "socket2",
@@ -593,9 +641,11 @@ name = "atomos-dyndns"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-error",
  "atomos-https",
  "atomos-journal",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-testkit",
  "atomos-version",
  "proptest",
@@ -615,6 +665,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-cyclonedx",
  "atomos-epoch",
+ "atomos-error",
  "atomos-hardware",
  "atomos-image",
  "atomos-ingress",
@@ -625,6 +676,7 @@ dependencies = [
  "atomos-oci",
  "atomos-pools",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-template",
  "atomos-test-world",
  "atomos-testkit",
@@ -646,9 +698,16 @@ dependencies = [
 name = "atomos-epoch"
 version = "0.1.0"
 dependencies = [
- "atomos-journal",
+ "atomos-error",
  "proptest",
  "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-error"
+version = "0.1.0"
+dependencies = [
  "thiserror",
 ]
 
@@ -656,8 +715,8 @@ dependencies = [
 name = "atomos-escl"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-https",
- "atomos-journal",
  "atomos-testkit",
  "proptest",
  "quick-xml",
@@ -670,6 +729,7 @@ name = "atomos-event-loop"
 version = "0.1.0"
 dependencies = [
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-testkit",
  "libtest-mimic",
  "proptest",
@@ -682,9 +742,11 @@ name = "atomos-feeds"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-error",
  "atomos-https",
  "atomos-journal",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-testkit",
  "atomos-version",
  "flate2",
@@ -700,6 +762,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
+ "atomos-error",
  "atomos-files-model",
  "atomos-files-thumbnailer",
  "atomos-gettext",
@@ -720,10 +783,11 @@ name = "atomos-files-model"
 version = "0.1.0"
 dependencies = [
  "atomos-confinement",
+ "atomos-error",
  "atomos-gettext",
- "atomos-journal",
  "atomos-mounts",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-testkit",
  "jiff",
  "proptest",
@@ -737,9 +801,10 @@ name = "atomos-files-thumbnailer"
 version = "0.1.0"
 dependencies = [
  "atomos-confinement",
+ "atomos-error",
  "atomos-files-model",
- "atomos-journal",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-testkit",
  "libtest-mimic",
  "png",
@@ -751,7 +816,7 @@ dependencies = [
 name = "atomos-gettext"
 version = "0.1.0"
 dependencies = [
- "atomos-journal",
+ "atomos-error",
  "proptest",
  "tempfile",
  "thiserror",
@@ -761,7 +826,7 @@ dependencies = [
 name = "atomos-graph"
 version = "0.1.0"
 dependencies = [
- "atomos-journal",
+ "atomos-error",
  "proptest",
  "thiserror",
 ]
@@ -770,7 +835,7 @@ dependencies = [
 name = "atomos-graphics"
 version = "0.1.0"
 dependencies = [
- "atomos-journal",
+ "atomos-error",
  "atomos-testkit",
  "gbm",
  "proptest",
@@ -781,7 +846,7 @@ dependencies = [
 name = "atomos-hardware"
 version = "0.1.0"
 dependencies = [
- "atomos-journal",
+ "atomos-error",
  "proptest",
  "serde",
  "serde_json",
@@ -794,7 +859,7 @@ name = "atomos-https"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
- "atomos-journal",
+ "atomos-error",
  "atomos-testkit",
  "proptest",
  "tempfile",
@@ -808,8 +873,8 @@ version = "0.1.0"
 dependencies = [
  "atomos-crc",
  "atomos-cryptography",
+ "atomos-error",
  "atomos-init",
- "atomos-journal",
  "atomos-pools",
  "flate2",
  "hex",
@@ -824,7 +889,7 @@ name = "atomos-image-viewer-model"
 version = "0.1.0"
 dependencies = [
  "atomos-crc",
- "atomos-journal",
+ "atomos-error",
  "flate2",
  "proptest",
  "thiserror",
@@ -835,8 +900,10 @@ name = "atomos-ingress"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-error",
  "atomos-journal",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-testkit",
  "atomos-version",
  "aya",
@@ -851,9 +918,11 @@ dependencies = [
 name = "atomos-init"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-image",
  "atomos-journal",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-testkit",
  "atomos-version",
  "hex",
@@ -866,7 +935,7 @@ dependencies = [
 name = "atomos-jinja"
 version = "0.1.0"
 dependencies = [
- "atomos-journal",
+ "atomos-error",
  "proptest",
  "serde_json",
 ]
@@ -875,6 +944,7 @@ dependencies = [
 name = "atomos-journal"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "tempfile",
  "thiserror",
 ]
@@ -886,8 +956,10 @@ dependencies = [
  "atomos-config",
  "atomos-cryptography",
  "atomos-dbus",
+ "atomos-error",
  "atomos-journal",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-testkit",
  "atomos-vault",
  "atomos-version",
@@ -903,10 +975,12 @@ name = "atomos-location"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-error",
  "atomos-https",
  "atomos-journal",
  "atomos-peer",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-testkit",
  "atomos-varlink",
  "atomos-version",
@@ -924,9 +998,11 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-dbus",
+ "atomos-error",
  "atomos-journal",
  "atomos-peer",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-testkit",
  "atomos-varlink",
  "atomos-version",
@@ -939,12 +1015,46 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-manual-build"
+version = "0.1.0"
+dependencies = [
+ "atomos-cli",
+ "atomos-config",
+ "atomos-cryptography",
+ "atomos-engine",
+ "atomos-error",
+ "atomos-gettext",
+ "atomos-jinja",
+ "atomos-modulekit",
+ "atomos-modules",
+ "atomos-oci",
+ "atomos-output",
+ "atomos-removal",
+ "atomos-testkit",
+ "atomos-yaml",
+ "brotli",
+ "clap",
+ "flate2",
+ "hex",
+ "html5ever",
+ "image-webp",
+ "mdbook-driver",
+ "mdbook-markdown",
+ "mdbook-preprocessor",
+ "proptest",
+ "serde",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-mdns"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
- "atomos-journal",
+ "atomos-error",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
  "thiserror",
@@ -955,8 +1065,8 @@ name = "atomos-modulekit"
 version = "0.1.0"
 dependencies = [
  "atomos-config",
+ "atomos-error",
  "atomos-graph",
- "atomos-journal",
  "tempfile",
  "thiserror",
 ]
@@ -972,6 +1082,7 @@ dependencies = [
  "atomos-dyndns",
  "atomos-engine",
  "atomos-epoch",
+ "atomos-error",
  "atomos-feeds",
  "atomos-graph",
  "atomos-ingress",
@@ -1002,7 +1113,7 @@ dependencies = [
 name = "atomos-mounts"
 version = "0.1.0"
 dependencies = [
- "atomos-journal",
+ "atomos-error",
  "proptest",
  "thiserror",
 ]
@@ -1019,9 +1130,11 @@ dependencies = [
 name = "atomos-network-manager"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-journal",
  "atomos-network-plan",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-testkit",
  "atomos-varlink",
  "atomos-version",
@@ -1065,9 +1178,11 @@ name = "atomos-node"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-error",
  "atomos-https",
  "atomos-journal",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-testkit",
  "atomos-vault",
  "atomos-version",
@@ -1088,6 +1203,7 @@ dependencies = [
  "atomos-archive",
  "atomos-cache",
  "atomos-cryptography",
+ "atomos-error",
  "atomos-https",
  "atomos-journal",
  "atomos-syscall",
@@ -1108,7 +1224,7 @@ dependencies = [
 name = "atomos-output"
 version = "0.1.0"
 dependencies = [
- "atomos-syscall",
+ "atomos-syscall-process",
  "proptest",
  "tracing",
  "tracing-subscriber",
@@ -1118,8 +1234,9 @@ dependencies = [
 name = "atomos-peer"
 version = "0.1.0"
 dependencies = [
- "atomos-journal",
+ "atomos-error",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
  "tempfile",
@@ -1139,7 +1256,7 @@ name = "atomos-pooler"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
- "atomos-journal",
+ "atomos-error",
  "atomos-pgwire",
  "atomos-testkit",
  "proptest",
@@ -1152,6 +1269,7 @@ name = "atomos-pools"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-error",
  "atomos-hardware",
  "atomos-init",
  "atomos-journal",
@@ -1167,8 +1285,10 @@ dependencies = [
 name = "atomos-power"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-journal",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-testkit",
  "atomos-varlink",
  "atomos-version",
@@ -1201,7 +1321,7 @@ dependencies = [
 name = "atomos-qemu"
 version = "0.1.0"
 dependencies = [
- "atomos-journal",
+ "atomos-error",
  "hex",
  "proptest",
  "tempfile",
@@ -1212,7 +1332,7 @@ dependencies = [
 name = "atomos-removal"
 version = "0.1.0"
 dependencies = [
- "atomos-journal",
+ "atomos-error",
  "proptest",
  "tempfile",
  "thiserror",
@@ -1222,7 +1342,7 @@ dependencies = [
 name = "atomos-replication"
 version = "0.1.0"
 dependencies = [
- "atomos-journal",
+ "atomos-error",
  "proptest",
  "thiserror",
 ]
@@ -1244,8 +1364,8 @@ dependencies = [
  "atomos-config",
  "atomos-cryptography",
  "atomos-engine",
+ "atomos-error",
  "atomos-https",
- "atomos-journal",
  "atomos-testkit",
  "flate2",
  "hex",
@@ -1262,11 +1382,13 @@ name = "atomos-scand"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-error",
  "atomos-escl",
  "atomos-https",
  "atomos-journal",
  "atomos-mdns",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-testkit",
  "atomos-varlink",
  "atomos-version",
@@ -1283,7 +1405,7 @@ name = "atomos-settings"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
- "atomos-journal",
+ "atomos-error",
  "atomos-network-plan",
  "atomos-testkit",
  "atomos-yaml",
@@ -1299,6 +1421,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
+ "atomos-error",
  "atomos-gettext",
  "atomos-journal",
  "atomos-sound-recorder-model",
@@ -1318,8 +1441,8 @@ dependencies = [
 name = "atomos-sound-recorder-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-gettext",
- "atomos-journal",
  "proptest",
  "thiserror",
 ]
@@ -1328,6 +1451,7 @@ dependencies = [
 name = "atomos-syscall"
 version = "0.1.0"
 dependencies = [
+ "atomos-syscall-process",
  "bitflags",
  "libc",
  "linux-raw-sys",
@@ -1338,14 +1462,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-syscall-process"
+version = "0.1.0"
+dependencies = [
+ "bitflags",
+ "libc",
+ "linux-raw-sys",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-system-monitor"
 version = "0.1.0"
 dependencies = [
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
+ "atomos-error",
  "atomos-gettext",
  "atomos-journal",
- "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-system-monitor-model",
  "atomos-testkit",
  "atomos-version",
@@ -1360,10 +1495,11 @@ dependencies = [
 name = "atomos-system-monitor-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-gettext",
- "atomos-journal",
  "atomos-mounts",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
  "tempfile",
@@ -1376,6 +1512,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
+ "atomos-error",
  "atomos-gettext",
  "atomos-journal",
  "atomos-system-settings-model",
@@ -1395,8 +1532,8 @@ dependencies = [
 name = "atomos-system-settings-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-gettext",
- "atomos-journal",
  "proptest",
  "serde",
  "serde_json",
@@ -1408,8 +1545,8 @@ dependencies = [
 name = "atomos-template"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-jinja",
- "atomos-journal",
  "atomos-testkit",
  "atomos-yaml",
  "proptest",
@@ -1436,6 +1573,7 @@ dependencies = [
  "atomos-dhcp",
  "atomos-dyndns",
  "atomos-engine",
+ "atomos-error",
  "atomos-hardware",
  "atomos-https",
  "atomos-ingress",
@@ -1443,6 +1581,7 @@ dependencies = [
  "atomos-modules",
  "atomos-mounts",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-test-world",
  "atomos-testkit",
  "atomos-version",
@@ -1463,6 +1602,7 @@ dependencies = [
  "atomos-config",
  "atomos-cryptography",
  "atomos-engine",
+ "atomos-error",
  "atomos-image",
  "atomos-init",
  "atomos-journal",
@@ -1470,6 +1610,7 @@ dependencies = [
  "atomos-oci",
  "atomos-qemu",
  "atomos-syscall",
+ "atomos-syscall-process",
  "flate2",
  "liblzma",
  "proptest",
@@ -1485,9 +1626,11 @@ version = "0.1.0"
 dependencies = [
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
+ "atomos-error",
  "atomos-gettext",
  "atomos-journal",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-testkit",
  "atomos-text-editor-model",
  "atomos-version",
@@ -1504,7 +1647,7 @@ dependencies = [
 name = "atomos-text-editor-model"
 version = "0.1.0"
 dependencies = [
- "atomos-journal",
+ "atomos-error",
  "proptest",
  "serde",
  "serde_json",
@@ -1515,7 +1658,7 @@ dependencies = [
 name = "atomos-textdomain"
 version = "0.1.0"
 dependencies = [
- "atomos-journal",
+ "atomos-error",
  "thiserror",
 ]
 
@@ -1525,6 +1668,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-syscall",
+ "atomos-syscall-process",
  "thiserror",
  "zeroize",
 ]
@@ -1535,12 +1679,14 @@ version = "0.1.0"
 dependencies = [
  "atomos-brake",
  "atomos-cryptography",
+ "atomos-error",
  "atomos-hardware",
  "atomos-https",
  "atomos-image",
  "atomos-init",
  "atomos-journal",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-testkit",
  "atomos-vault",
  "atomos-version",
@@ -1556,6 +1702,7 @@ name = "atomos-varlink"
 version = "0.1.0"
 dependencies = [
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
  "serde_json",
@@ -1568,6 +1715,7 @@ name = "atomos-vault"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-error",
  "atomos-journal",
  "atomos-testkit",
  "hex",
@@ -1582,7 +1730,7 @@ dependencies = [
 name = "atomos-version"
 version = "0.1.0"
 dependencies = [
- "atomos-journal",
+ "atomos-error",
  "atomos-revision",
 ]
 
@@ -1590,9 +1738,11 @@ dependencies = [
 name = "atomos-wake"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-journal",
  "atomos-peer",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-testkit",
  "atomos-version",
  "proptest",
@@ -1604,9 +1754,11 @@ dependencies = [
 name = "atomos-wayland"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-event-loop",
  "atomos-journal",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
  "tempfile",
@@ -1620,33 +1772,9 @@ dependencies = [
 name = "atomos-xtask"
 version = "0.1.0"
 dependencies = [
- "atomos-cli",
- "atomos-config",
- "atomos-cryptography",
- "atomos-engine",
- "atomos-gettext",
- "atomos-jinja",
- "atomos-journal",
- "atomos-modulekit",
- "atomos-modules",
- "atomos-oci",
- "atomos-output",
- "atomos-removal",
+ "atomos-ci",
  "atomos-testkit",
- "atomos-yaml",
- "brotli",
- "clap",
- "flate2",
- "hex",
- "html5ever",
- "image-webp",
- "mdbook-driver",
- "mdbook-markdown",
- "mdbook-preprocessor",
- "proptest",
- "serde",
  "tempfile",
- "thiserror",
 ]
 
 [[package]]
@@ -1654,7 +1782,7 @@ name = "atomos-yaml"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
- "atomos-journal",
+ "atomos-error",
  "hex",
  "proptest",
  "serde",

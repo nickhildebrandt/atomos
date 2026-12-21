@@ -64,7 +64,11 @@ fn decide(state: &State) {
     let names: Vec<String> = listed
         .iter()
         .cloned()
-        .chain([STRAY.to_owned(), ".goutputstream-x".to_owned(), "notes.txt".to_owned()])
+        .chain([
+            STRAY.to_owned(),
+            ".goutputstream-x".to_owned(),
+            "notes.txt".to_owned(),
+        ])
         .collect();
     let unused = state.unused_drafts(names.iter().map(String::as_str));
     let mut expected = Vec::new();

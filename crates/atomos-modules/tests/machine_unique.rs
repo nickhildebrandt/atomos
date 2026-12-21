@@ -39,7 +39,7 @@ fn main() -> ExitCode {
         return match atomos_engine::sandbox::inside(&work, &arguments[3..]) {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
-                eprintln!("{}", atomos_journal::said(&error));
+                eprintln!("{}", atomos_error::said(&error));
                 ExitCode::FAILURE
             }
         };
@@ -81,7 +81,7 @@ fn the_plain_package_builds() -> ExitCode {
         Err(error) => {
             println!(
                 "FAILED: the build of postgresql-17 as a plain package: {}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
             println!("test result: FAILED. 0 passed; 1 failed;");
             return ExitCode::FAILURE;

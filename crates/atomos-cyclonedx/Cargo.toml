@@ -18,7 +18,7 @@ thiserror = { workspace = true }
 # 0074).
 atomos-cryptography = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
-atomos-journal = { workspace = true }
+atomos-error = { workspace = true }
 hex = { workspace = true }
 proptest = { workspace = true }
 

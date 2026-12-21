@@ -9,10 +9,12 @@
 
 use std::ffi::CStr;
 
+use atomos_syscall_process::Errno;
+use atomos_syscall_process::process::Pid;
 use bitflags::bitflags;
 
-use crate::process::{Gid, Pid};
-use crate::{Errno, raw};
+use crate::process::Gid;
+use crate::raw;
 
 bitflags! {
     /// `CLONE_NEW*`: the namespaces [`unshare`] gives the thread its own of.
@@ -245,8 +247,9 @@ pub(crate) fn without_capabilities() -> bool {
 
 #[cfg(test)]
 mod tests {
+    use atomos_syscall_process::Errno;
+
     use super::{CapabilitySet, CapabilitySets, UnshareFlags};
-    use crate::Errno;
     use crate::raw::process::forked;
 
     #[test]

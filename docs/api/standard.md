@@ -617,7 +617,7 @@ no crate for them, and their place is written there before the first line of
 them is. Until they are built, the docs stage holds the form of this page:
 every rule row has an identifier used once, a level of BCP 14 or
 `withdrawn`, a source and a check of the five kinds, and every rule the page
-names is one of its rows (`check_api_standard` in `ci/run-all.sh`).
+names is one of its rows (`check_api_standard` in `ci/legacy.sh`).
 
 ## Conflicts between the sources, and how the precedence resolves each
 

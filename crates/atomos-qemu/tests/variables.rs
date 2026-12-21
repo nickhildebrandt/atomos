@@ -378,14 +378,14 @@ fn a_store_without_room_is_refused_and_left_as_it_was() {
     assert!(
         matches!(error, Error::Full { needed, room: 228 } if needed > 228),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert!(
         error
             .to_string()
             .starts_with("the variable store holds 228 bytes of variables"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert_eq!(store, before);
     assert_eq!(

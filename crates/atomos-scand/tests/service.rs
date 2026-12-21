@@ -148,7 +148,7 @@ fn ask(client: &mut Client, method: &str, parameters: &Value, more: bool) -> Ans
     call.more = more;
     client
         .send(&call, Vec::new(), Timeout::Answer.duration())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     next(client)
 }
 
@@ -156,7 +156,7 @@ fn ask(client: &mut Client, method: &str, parameters: &Value, more: bool) -> Ans
 fn next(client: &mut Client) -> Answer {
     client
         .receive(Timeout::Answer.duration())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// The error a reply names, and its parameters.

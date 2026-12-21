@@ -319,7 +319,7 @@ fn a_step_that_does_not_say_where_the_address_comes_from_is_refused() {
     assert!(
         refused.to_string().contains("nowhere"),
         "{}",
-        atomos_journal::said(&refused)
+        atomos_error::said(&refused)
     );
     let other = step.with("protocol", "dyndns3").with("interface", "uplink");
     let refused = atomos_modules::dyndns::Dyndns
@@ -328,7 +328,7 @@ fn a_step_that_does_not_say_where_the_address_comes_from_is_refused() {
     assert!(
         refused.to_string().contains("dyndns3"),
         "{}",
-        atomos_journal::said(&refused)
+        atomos_error::said(&refused)
     );
 }
 

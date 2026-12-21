@@ -246,7 +246,7 @@ pub(crate) mod tests {
                 .to_string()
                 .ends_with(", 108 bytes, and a socket's address holds 107"),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
     }
 
@@ -292,7 +292,7 @@ pub(crate) mod tests {
             refused.kind(),
             std::io::ErrorKind::InvalidInput,
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
     }
 
@@ -334,9 +334,9 @@ pub(crate) mod tests {
         });
         assert_eq!(refused.kind(), std::io::ErrorKind::InvalidInput);
         assert!(
-            atomos_journal::said(&refused).starts_with("the socket /run/other/s.sock is not in"),
+            atomos_error::said(&refused).starts_with("the socket /run/other/s.sock is not in"),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
     }
 

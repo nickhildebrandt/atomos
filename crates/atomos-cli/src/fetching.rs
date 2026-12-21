@@ -52,13 +52,13 @@ fn settings_from(variable: impl Fn(&str) -> Option<OsString>) -> Result<Settings
             return Ok(None);
         };
         let proxy = Proxy::read(&text)
-            .map_err(|error| anyhow!("{name}: {}", atomos_journal::said(&error)))?;
+            .map_err(|error| anyhow!("{name}: {}", atomos_error::said(&error)))?;
         let Some((exempting, list)) = &exempt else {
             return Ok(Some(proxy));
         };
         let proxy = proxy
             .sparing(list)
-            .map_err(|error| anyhow!("{exempting}: {}", atomos_journal::said(&error)))?;
+            .map_err(|error| anyhow!("{exempting}: {}", atomos_error::said(&error)))?;
         Ok(Some(proxy))
     };
     Ok(Settings {
@@ -181,7 +181,7 @@ mod tests {
     fn a_variable_naming_no_proxy_is_refused_by_its_name() {
         let error = settings_from(environment(&[("https_proxy", "socks5://elsewhere:1080")]))
             .expect_err("a SOCKS proxy is not taken");
-        let said = atomos_journal::said(error.as_ref());
+        let said = atomos_error::said(error.as_ref());
         assert!(said.starts_with("https_proxy: "), "{said}");
     }
 
@@ -197,7 +197,7 @@ mod tests {
                 (variable, &format!("inside.example, {entry}")),
             ]))
             .expect_err("refused");
-            let said = atomos_journal::said(error.as_ref());
+            let said = atomos_error::said(error.as_ref());
             assert!(
                 said.starts_with(&format!("{variable}: `{entry}` {form}")),
                 "{said}"

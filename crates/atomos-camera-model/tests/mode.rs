@@ -255,7 +255,7 @@ fn an_encoding_is_read_by_its_media_type_and_nothing_else() {
         .expect_err("H.264 is no encoding a mode is chosen from");
     assert_eq!(error.written, "video/x-h264");
     assert_eq!(
-        atomos_journal::said(&error),
+        atomos_error::said(&error),
         "video/x-h264 is no encoding a camera's mode is chosen from: only video/x-raw and image/jpeg are"
     );
 }

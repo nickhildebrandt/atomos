@@ -179,7 +179,7 @@ fn the_name_resolvers_atomos_knows_prove_follows_and_is_never_written() {
         ("[8.8.8.8, 8.8.4.4]", "dns.google"),
     ] {
         let config = asking(upstream, "")
-            .unwrap_or_else(|error| panic!("{upstream}: {}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{upstream}: {}", atomos_error::said(&error)));
         let dns = config.dns.expect("a block").value;
         let proven = dns.proven_name().expect("derived");
         assert_eq!(proven.value, name, "{upstream}");

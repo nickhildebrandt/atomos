@@ -52,7 +52,7 @@ fn asked(input: Input) -> Request {
 }
 
 fn chosen_well(capabilities: &Capabilities, request: &Request) -> Chosen {
-    chosen(capabilities, request).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+    chosen(capabilities, request).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 #[test]

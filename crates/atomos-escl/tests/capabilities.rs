@@ -48,7 +48,7 @@ fn platen(profile: &str) -> String {
 }
 
 fn capabilities_read(text: &str) -> Capabilities {
-    read(text.as_bytes()).unwrap_or_else(|error| panic!("{text}: {}", atomos_journal::said(&error)))
+    read(text.as_bytes()).unwrap_or_else(|error| panic!("{text}: {}", atomos_error::said(&error)))
 }
 
 fn refused(text: &str) -> Malformed {
@@ -58,7 +58,7 @@ fn refused(text: &str) -> Malformed {
 #[test]
 fn the_lide_400s_recording_is_read_whole() {
     let read = read(Device::lide_400().capabilities())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(read.version, "2.63");
     assert_eq!(read.make_and_model, "Canon LiDE 400");
     assert_eq!(read.serial_number.as_deref(), Some("NotAvailable"));
@@ -322,11 +322,11 @@ fn what_a_document_must_hold_and_does_not_is_refused_and_named() {
     };
     let missing = |text: &str| match refused(text) {
         Malformed::Missing { element } => element,
-        other => panic!("{text}: {}", atomos_journal::said(&other)),
+        other => panic!("{text}: {}", atomos_error::said(&other)),
     };
     let invalid = |text: &str| match refused(text) {
         Malformed::Invalid { element } => element,
-        other => panic!("{text}: {}", atomos_journal::said(&other)),
+        other => panic!("{text}: {}", atomos_error::said(&other)),
     };
     assert_eq!(
         missing(&headless("<pwg:MakeAndModel>a</pwg:MakeAndModel>")),
@@ -477,7 +477,7 @@ fn every_refusal_says_what_it_refuses() {
             .starts_with("no well-formed XML at byte "),
         "{syntax}"
     );
-    let whole = atomos_journal::said(&syntax);
+    let whole = atomos_error::said(&syntax);
     assert!(
         whole.len() > syntax.to_string().len(),
         "its cause said: {whole}"

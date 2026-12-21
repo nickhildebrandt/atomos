@@ -996,13 +996,13 @@ mod tests {
             recorded: said,
         } = &refused
         else {
-            panic!("{}", atomos_journal::said(&refused));
+            panic!("{}", atomos_error::said(&refused));
         };
         assert_eq!(
             (found.as_str(), said.as_str()),
             (digest(&replaced).as_str(), recorded.as_str())
         );
-        let said = atomos_journal::said(&refused);
+        let said = atomos_error::said(&refused);
         assert!(said.contains("not the escrow the machine wrote"), "{said}");
     }
 

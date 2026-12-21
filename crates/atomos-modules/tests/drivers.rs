@@ -270,7 +270,7 @@ fn a_step_that_names_something_that_is_not_a_category_is_refused() {
     assert!(
         error.to_string().contains("gpu"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -299,7 +299,7 @@ fn a_step_with_nothing_in_it_says_so() {
     assert!(
         error.to_string().contains("categories"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -361,7 +361,7 @@ fn a_tree_that_will_not_take_the_country_says_which_file() {
     assert!(
         error.to_string().contains("90-atomos-wireless.conf"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert!(
         image
@@ -400,7 +400,7 @@ fn a_tree_that_will_not_take_the_packages_says_so() {
     assert!(
         error.to_string().contains("/etc/dpkg/dpkg.cfg.d/99-atomos"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert!(!image.exists(MODULES_LOAD));
 }

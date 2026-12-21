@@ -378,7 +378,7 @@ fn wanted_once(
 ) -> Result<(), Error> {
     for wanted in step.downloads.iter().map(|download| download.wanted) {
         let flaw = match (wanted.checked(), downloads.get(wanted.name)) {
-            (Err(flaw), _) => Some(format!("which is {}", atomos_journal::said(&flaw))),
+            (Err(flaw), _) => Some(format!("which is {}", atomos_error::said(&flaw))),
             (Ok(()), Some((first, by))) if *first != wanted => Some(format!(
                 "which {by} wants as well, at {} of at most {} bytes: one name is one file",
                 first.template, first.most

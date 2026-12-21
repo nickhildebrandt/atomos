@@ -13,7 +13,7 @@ thiserror = { workspace = true }
 
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).
-atomos-journal = { workspace = true }
+atomos-error = { workspace = true }
 # Its decisions held to their laws over any input (§7); the afl target is
 # fuzz/targets/read_replication_generation.rs.
 proptest = { workspace = true }

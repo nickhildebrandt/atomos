@@ -1,0 +1,5 @@
+# kind	name	version	stages	why
+package	git	-	all	the tree is read through it
+cargo	cargo-deny	0.20.2	deps	licences and bans
+device	/dev/kvm	-	effect,readme	machines
+setting	perf-events	-	tests	profiles

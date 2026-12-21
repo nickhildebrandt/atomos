@@ -10,7 +10,7 @@ description = "The atomos pooler for PostgreSQL (decision 0158): sessions lent a
 
 [dependencies]
 # Its error said with every cause under it (§5d rule 39).
-atomos-journal = { workspace = true }
+atomos-error = { workspace = true }
 # The protocol, the lexer and the classifier.
 atomos-pgwire = { workspace = true }
 # A refused startup option's error (§5d rule 22).

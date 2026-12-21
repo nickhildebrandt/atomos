@@ -174,7 +174,7 @@ const PUBLIC: &str =
 /// `tests/fixtures/state/`; and [`DESK`] beside it.
 fn everything() -> (common::Built, common::Built) {
     let mut config = common::projects::every(PROJECT, &[EVERYTHING, KEEPER])
-        .unwrap_or_else(|error| panic!("assembled: {}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("assembled: {}", atomos_error::said(&error)))
         .swap_remove(0);
     let backup = config.backup.as_mut().expect("the machine is backed up");
     let hub = backup.to.as_mut().expect("to the keeper");
@@ -277,7 +277,7 @@ fn every_module_s_units_keep_state_only_where_the_state_model_knows_it() {
         atomos_engine::audit::every_state_is_classified(image).unwrap_or_else(|error| {
             panic!(
                 "{}\nthe units' state directories: {:?}",
-                atomos_journal::said(&error),
+                atomos_error::said(&error),
                 state_directories(image)
             )
         });

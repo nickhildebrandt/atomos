@@ -22,7 +22,7 @@ fn shown(points: &[(&str, &str)], user: &str) -> Vec<Drive> {
         .map(|(point, kind)| line(point, kind))
         .collect();
     let mounts = atomos_mounts::read(table.as_bytes())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     drives::shown(&mounts, user, Path::new("/home/user"))
 }
 
@@ -114,15 +114,15 @@ fn every_system_kind_is_left_out() {
 #[test]
 fn a_table_is_read_from_its_file_and_a_failure_is_said() {
     let folder =
-        tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let table = folder.path().join("mountinfo");
     std::fs::write(
         &table,
         "36 35 8:1 / /media/stick rw,relatime shared:1 - vfat /dev/sdb1 rw\n",
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let found = drives::listed(&table, "person", Path::new("/home/person"))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         found,
         [Drive {
@@ -140,7 +140,7 @@ fn a_table_is_read_from_its_file_and_a_failure_is_said() {
         "{missing:?}"
     );
     std::fs::write(&table, "no mount table\n")
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let malformed = drives::listed(&table, "person", Path::new("/home/person"));
     assert!(
         matches!(malformed, Err(atomos_mounts::Error::Malformed { .. })),
@@ -151,6 +151,6 @@ fn a_table_is_read_from_its_file_and_a_failure_is_said() {
         "nobody-of-this-machine",
         Path::new("/nonexistent-home"),
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(own.iter().all(|drive| !drive.root.starts_with("/proc")));
 }

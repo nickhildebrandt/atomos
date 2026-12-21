@@ -135,7 +135,7 @@ impl Journal {
                 said.push(format!(
                     "the journal's directory {} cannot be read: {}",
                     self.directory.display(),
-                    atomos_journal::said(&error)
+                    atomos_error::said(&error)
                 ));
                 Vec::new()
             }
@@ -161,7 +161,7 @@ impl Journal {
                 }
                 Err(error) => {
                     self.complete = false;
-                    said.push(format!("{name}: {}", atomos_journal::said(&error)));
+                    said.push(format!("{name}: {}", atomos_error::said(&error)));
                 }
             }
         }
@@ -371,7 +371,7 @@ impl Journal {
         batch.said.push(format!(
             "{}, entry {index}: {}, {}",
             open.name,
-            atomos_journal::said(error),
+            atomos_error::said(error),
             if waited {
                 "read again later"
             } else {

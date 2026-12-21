@@ -340,8 +340,11 @@ fn get_unit_by_pidfd(call: &Message, state: &mut State) -> Result<Message, messa
     if state.fault == Fault::EndsCaller {
         state.fault = Fault::None;
         // Placed in its unit, and ended before the answer is read; once.
-        atomos_syscall::process::pidfd_send_signal(process, atomos_syscall::process::Signal::KILL)
-            .expect("the caller ended");
+        atomos_syscall::process::pidfd_send_signal(
+            process,
+            atomos_syscall_process::process::Signal::KILL,
+        )
+        .expect("the caller ended");
         let started = std::time::Instant::now();
         while atomos_syscall::process::pidfd_ended(process) != Ok(true) {
             assert!(

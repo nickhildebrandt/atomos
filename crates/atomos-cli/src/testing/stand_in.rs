@@ -544,7 +544,7 @@ mod tests {
                 .to_string()
                 .starts_with(&format!("the disk for the label {long}: the label")),
             "{}",
-            atomos_journal::said(refused.as_ref())
+            atomos_error::said(refused.as_ref())
         );
         let nowhere = at.join("absent");
         let unmade = made(
@@ -635,13 +635,13 @@ mod tests {
         assert!(
             refused.to_string().starts_with("the disk 1 of the pool"),
             "{}",
-            atomos_journal::said(refused.as_ref())
+            atomos_error::said(refused.as_ref())
         );
         let unmade = members(&at.join("absent"), "files", &drawn).expect_err("no directory");
         assert!(
             unmade.to_string().starts_with("writing"),
             "{}",
-            atomos_journal::said(unmade.as_ref())
+            atomos_error::said(unmade.as_ref())
         );
     }
 
@@ -701,7 +701,7 @@ mod tests {
                 .to_string()
                 .contains("reserves more than a disk holds"),
             "{}",
-            atomos_journal::said(refused.as_ref())
+            atomos_error::said(refused.as_ref())
         );
     }
 }

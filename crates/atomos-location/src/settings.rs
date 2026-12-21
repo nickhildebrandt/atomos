@@ -412,7 +412,7 @@ fn position_of(line: usize, value: &str) -> Result<Position, Error> {
 
 #[cfg(test)]
 mod tests {
-    use atomos_journal::said;
+    use atomos_error::said;
 
     use super::{Caller, Error, Lookup, Method, Service, Settings, UnknownService};
     use crate::position::{self, Position};

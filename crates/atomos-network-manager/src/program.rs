@@ -48,8 +48,9 @@ use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use atomos_error::said;
+use atomos_journal::Priority;
 use atomos_journal::notify::Supervisor;
-use atomos_journal::{Priority, said};
 use atomos_network_plan::Plan;
 use atomos_syscall::event::PollFd;
 use atomos_varlink::message::Reply;
@@ -437,7 +438,7 @@ impl Looping {
                     Priority::Error,
                     format!(
                         "the kernel could not be read{count}: {}",
-                        atomos_journal::said(&error)
+                        atomos_error::said(&error)
                     ),
                 );
                 self.retry = self
@@ -474,7 +475,7 @@ impl Looping {
                 format!(
                     "the model of generation {} could not be kept for a restart: {}",
                     model.generation,
-                    atomos_journal::said(&error)
+                    atomos_error::said(&error)
                 ),
             );
             Self::renewed(model, around.keeper, journal);
@@ -642,7 +643,7 @@ pub fn run(
                 format!(
                     "the kernel's announcements cannot be waited for, and the network is no \
                      longer kept: {}",
-                    atomos_journal::said(&error)
+                    atomos_error::said(&error)
                 ),
             );
             return 1;
@@ -716,7 +717,7 @@ fn next_lineage(lineage: &str, keeper: &mut dyn Keeper, journal: &mut dyn Write)
             Priority::Error,
             format!(
                 "no new lineage can be drawn, so the one after {lineage} is taken: {}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             ),
         );
         lineage_after(lineage)

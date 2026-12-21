@@ -194,7 +194,7 @@ pub enum Error {
 /// argument wherever a call into it fails only with the machine.
 pub(crate) fn unusable(what: &'static str) -> impl FnOnce(openssl::error::ErrorStack) -> Error {
     move |error| Error::Unusable {
-        what: format!("{what}: {}", atomos_journal::said(&error)),
+        what: format!("{what}: {}", atomos_error::said(&error)),
     }
 }
 
@@ -639,7 +639,7 @@ mod tests {
         assert!(
             matches!(error, Error::Lapsed { .. }),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         let said = error.to_string();
         assert!(
@@ -695,12 +695,12 @@ mod tests {
         assert!(
             matches!(error, Error::Unbounded { .. }),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert!(
             error.to_string().contains("at most"),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         let mut long_before = previous.clone();
         long_before.expires = "2029-12-12".parse().expect("a day");

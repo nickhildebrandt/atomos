@@ -875,7 +875,7 @@ impl Session {
                 "writing a draft",
                 &error,
             );
-            return Some(told(&atomos_journal::said(&error)));
+            return Some(told(&atomos_error::said(&error)));
         }
         self.imp()
             .unlisted
@@ -1148,7 +1148,7 @@ impl Error {
     /// heading: why, in GIO's or the system's words, with every cause.
     #[must_use]
     pub fn told(&self) -> String {
-        std::error::Error::source(self).map_or_else(String::new, atomos_journal::said)
+        std::error::Error::source(self).map_or_else(String::new, atomos_error::said)
     }
 }
 
@@ -1314,7 +1314,7 @@ mod tests {
             None,
             true,
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let schema = source
             .lookup(crate::settings::SCHEMA, false)
             .unwrap_or_else(|| panic!("the fixture has no schema"));
@@ -1362,23 +1362,23 @@ mod tests {
 
     /// A scratch directory of the test's own.
     fn scratch() -> tempfile::TempDir {
-        tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
     /// Writes `contents` to the file `name` of `directory`, which is made
     /// first.
     fn written(directory: &Path, name: &str, contents: &[u8]) {
         std::fs::create_dir_all(directory)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         std::fs::write(directory.join(name), contents)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     }
 
     /// Writes `state` as the session file under `directory`.
     fn write_state(directory: &Path, state: &State) {
         let json = state
             .json()
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         written(directory, model::FILE_NAME, &json);
     }
 
@@ -1391,12 +1391,12 @@ mod tests {
 
     /// The draft identifier `word`.
     fn draft(word: &str) -> DraftId {
-        DraftId::from_str(word).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        DraftId::from_str(word).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
     /// The address `word`.
     fn uri(word: &str) -> Uri {
-        Uri::from_str(word).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        Uri::from_str(word).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
     /// A window of a session file, in front where `active`, of one page
@@ -1461,12 +1461,12 @@ mod tests {
                     session.imp().writing.set(false);
                     waiting
                         .await
-                        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
-                        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+                        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
                     let written = std::fs::read(&file)
-                        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
                     let state = model::read(&written)
-                        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
                     assert!(state.shutdown, "the later write is the one kept");
                     assert!(!session.imp().writing.get(), "the write gave its turn back");
                     session.imp().writing.set(true);
@@ -1491,7 +1491,7 @@ mod tests {
                     );
                 });
             })
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     }
 
     /// The session file decides, without a window, the windows to restore
@@ -1523,7 +1523,7 @@ mod tests {
                 uri: None,
                 stashed: 100,
             })
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         state.history.visit(&uri("file:///seen.txt"), 200);
         write_state(scratch.path(), &state);
         on_default_context(async {
@@ -1752,7 +1752,7 @@ mod tests {
         };
         let language = |id: &str| {
             Some(Language::Id(LanguageId::from_str(id).unwrap_or_else(
-                |error| panic!("{}", atomos_journal::said(&error)),
+                |error| panic!("{}", atomos_error::said(&error)),
             )))
         };
         for (name, chosen) in [
@@ -1798,7 +1798,7 @@ mod tests {
             None,
             false,
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(privacy_settings(Some(&fixture)), None);
         assert_eq!(privacy_settings(None), None);
     }

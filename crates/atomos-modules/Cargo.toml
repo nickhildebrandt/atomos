@@ -71,16 +71,16 @@ atomos-archive = { workspace = true }
 atomos-config = { workspace = true }
 # The key a recipe's result is kept under: the policy's (decision 0074).
 atomos-cryptography = { workspace = true }
+# An error made text, said with every cause under it (§5d rule 39); and,
+# in the tests, a failure to accept a connection, waited out, in the page
+# the kiosk's oracle serves.
+atomos-error = { workspace = true }
 # The response policy zones and the fetcher's settings the threats module
 # writes, each by the writer its program reads them with (decision 0089).
 atomos-feeds = { workspace = true }
 # The XDP program's sources, compiled by the ingress module, and the
 # names its units and its program share (decision 0086).
 atomos-ingress = { workspace = true }
-# An error made text, said with every cause under it (§5d rule 39); and,
-# in the tests, a failure to accept a connection, waited out, in the page
-# the kiosk's oracle serves.
-atomos-journal = { workspace = true }
 atomos-modulekit = { workspace = true }
 # The journal shipper's settings, written by the writer its program reads
 # them with, and the credential's name its unit is given: one format
@@ -128,6 +128,7 @@ atomos-engine = { workspace = true }
 # own reader reads what the module writes: the two held together, as the
 # dyndns module's are.
 atomos-init = { workspace = true }
+atomos-journal = { workspace = true }
 # The libraries the keyring is linked against, which the keyring module's
 # oracle asks Debian about: held in one place with the program's own test.
 atomos-keyring = { workspace = true }
@@ -158,12 +159,12 @@ tempfile = { workspace = true }
 
 [build-dependencies]
 atomos-epoch = { workspace = true }
+# An error the build script stops on, said with every cause under it (§5d
+# rule 39).
+atomos-error = { workspace = true }
 # The crates this one links and what each module's source reaches, closed
 # over by the one dependency model's engine (decision 0159).
 atomos-graph = { workspace = true }
-# An error the build script stops on, said with every cause under it (§5d
-# rule 39).
-atomos-journal = { workspace = true }
 
 [features]
 # Installing a package for real, which needs a Debian mirror. Off by default so

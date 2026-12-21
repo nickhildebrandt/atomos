@@ -58,7 +58,7 @@ fn main() -> ExitCode {
         .schemas(fixture("settings"))
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
         .run()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// The thumbnailer's `main`, as `atomos-files-thumbnailer` runs it.
@@ -118,7 +118,7 @@ fn golden(topic: &str, file: &str) -> PathBuf {
 
 /// An error said whole.
 fn said(error: &dyn std::error::Error) -> String {
-    atomos_journal::said(error)
+    atomos_error::said(error)
 }
 
 thread_local! {

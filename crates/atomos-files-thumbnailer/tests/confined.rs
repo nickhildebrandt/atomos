@@ -35,8 +35,9 @@ use atomos_confinement::system_calls::{AllowList, Entry, REFUSED};
 use atomos_confinement::trace;
 use atomos_files_model::thumbnail::{self, Answer, Refusal, Request};
 use atomos_files_thumbnailer::{LIMITS, given, serve, system_calls};
-use atomos_syscall::process::{ChildStatus, Signal};
+use atomos_syscall::process::ChildStatus;
 use atomos_syscall::seccomp::SystemCall;
+use atomos_syscall_process::process::Signal;
 use atomos_testkit::timeout::Timeout;
 use libtest_mimic::{Arguments, Failed, Trial};
 
@@ -93,7 +94,7 @@ fn probe(arguments: &[String]) -> ! {
         std::process::exit(90)
     };
     let said = match lay(argument(0)) {
-        Err(error) => Some(format!("layer {}", atomos_journal::said(&error))),
+        Err(error) => Some(format!("layer {}", atomos_error::said(&error))),
         Ok(()) => match argument(1) {
             "work" => {
                 serve(&mut given.image, &mut given.channel);
@@ -204,7 +205,7 @@ fn environment() -> Vec<OsString> {
 /// This binary, as the probe's program.
 fn this_binary() -> PathBuf {
     std::env::current_exe()
-        .unwrap_or_else(|error| panic!("this test's binary: {}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("this test's binary: {}", atomos_error::said(&error)))
 }
 
 /// The probe's arguments and descriptors: `arguments` after its first, its
@@ -261,7 +262,7 @@ impl Probe {
         let (channel, theirs) = UnixStream::pair().expect("a channel");
         let helper = Started::of(arguments, &theirs, None)
             .with(Helper::start)
-            .unwrap_or_else(|error| panic!("the probe: {}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("the probe: {}", atomos_error::said(&error)));
         Self { helper, channel }
     }
 
@@ -295,7 +296,7 @@ impl Probe {
         match self.helper.wait_within(Timeout::Answer.duration()) {
             Ok(Some(status)) => status,
             Ok(None) => self.helper.end().expect("ended"),
-            Err(error) => panic!("the probe: {}", atomos_journal::said(&error)),
+            Err(error) => panic!("the probe: {}", atomos_error::said(&error)),
         }
     }
 }
@@ -370,7 +371,7 @@ fn traced_work(image: &std::fs::File) -> Result<(Vec<SystemCall>, Vec<u8>), Fail
     let (mut channel, theirs) = UnixStream::pair().expect("a channel");
     let mut traced = Started::of(&["traced", "work"], &theirs, Some(image))
         .with(trace::traced)
-        .map_err(|error| atomos_journal::said(&error))?;
+        .map_err(|error| atomos_error::said(&error))?;
     drop(theirs);
     channel
         .write_all(&Request::new(SIZE).expect("a size").bytes())
@@ -379,10 +380,10 @@ fn traced_work(image: &std::fs::File) -> Result<(Vec<SystemCall>, Vec<u8>), Fail
     let _ = traced.helper().end();
     let trace = traced
         .finish(Timeout::Answer.duration())
-        .map_err(|error| atomos_journal::said(&error))?;
+        .map_err(|error| atomos_error::said(&error))?;
     let after = trace
         .after_confinement()
-        .map_err(|error| atomos_journal::said(&error))?;
+        .map_err(|error| atomos_error::said(&error))?;
     if after.is_empty() || trace.numbers().len() <= after.len() {
         return Err(format!("no confinement in the trace: {:?}", trace.numbers()).into());
     }
@@ -414,7 +415,7 @@ fn the_list_is_the_trace_of_the_work() -> Result<(), Failed> {
     }
     let made: Vec<SystemCall> = made.into_iter().collect();
     let list = AllowList::read(atomos_files_thumbnailer::SYSTEM_CALLS)
-        .map_err(|error| atomos_journal::said(&error))?;
+        .map_err(|error| atomos_error::said(&error))?;
     let comparison = list.compared(&made);
     if comparison.agrees() {
         return Ok(());

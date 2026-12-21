@@ -89,7 +89,7 @@ fn installed_after(
         },
         &Request::of(["something"]).expect("packages by name"),
     )
-    .map_err(|error| atomos_journal::said(&error))
+    .map_err(|error| atomos_error::said(&error))
 }
 
 /// A record in which one module wrote one path.

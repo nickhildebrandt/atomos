@@ -533,7 +533,7 @@ mod tests {
         let manifest = include_str!("../../../../Cargo.toml");
         assert!(manifest.matches("path = \"crates/").count() > 60);
         assert_eq!(
-            super::folders(manifest).map_err(|why| atomos_journal::said(&why)),
+            super::folders(manifest).map_err(|why| atomos_error::said(&why)),
             Ok(["crates".to_owned()].into())
         );
         // Members on one line, in two folders, and a path below each.
@@ -542,7 +542,7 @@ mod tests {
                 "[workspace]\nmembers = [\"crates/a\", \"tools/t\"]\n\n[workspace.dependencies]\n\
                  a = { path = \"crates/a\" }\nt = { path = \"tools/t\" } # a tool\n"
             )
-            .map_err(|why| atomos_journal::said(&why)),
+            .map_err(|why| atomos_error::said(&why)),
             Ok(["crates".to_owned(), "tools".to_owned()].into())
         );
         // What lies below no member's folder, or is no path below a folder,
@@ -603,17 +603,17 @@ mod tests {
             assert!(
                 matches!(why, Unread::Uncommitted(_)),
                 "{}",
-                atomos_journal::said(&why)
+                atomos_error::said(&why)
             );
             assert!(
                 why.to_string().contains(&said),
                 "{}",
-                atomos_journal::said(&why)
+                atomos_error::said(&why)
             );
             assert!(
                 why.to_string().contains("ci/revision.py"),
                 "{}",
-                atomos_journal::said(&why)
+                atomos_error::said(&why)
             );
         }
         let allowed = of(directory.path(), Some(&dirty), Uncommitted::Allowed).expect("allowed");
@@ -634,7 +634,7 @@ mod tests {
         assert!(
             matches!(why, Unread::NotAFile),
             "{}",
-            atomos_journal::said(&why)
+            atomos_error::said(&why)
         );
         std::fs::remove_file(&link).expect("gone");
         std::fs::remove_file(directory.path().join("Cargo.lock")).expect("gone");
@@ -670,7 +670,7 @@ mod tests {
             assert!(
                 matches!(why, Unread::NotAFile),
                 "{}",
-                atomos_journal::said(&why)
+                atomos_error::said(&why)
             );
         }
     }
@@ -715,7 +715,7 @@ mod tests {
         assert!(
             matches!(why, Unread::NameNotText),
             "{}",
-            atomos_journal::said(&why)
+            atomos_error::said(&why)
         );
     }
 
@@ -732,7 +732,7 @@ mod tests {
         assert!(
             matches!(why, Unread::Larger),
             "{}",
-            atomos_journal::said(&why)
+            atomos_error::said(&why)
         );
         let toolchain = directory.path().join("rust-toolchain.toml");
         std::fs::write(&toolchain, [0xff]).expect("no text");
@@ -774,7 +774,7 @@ mod tests {
         assert!(
             matches!(&why, Unread::Elsewhere(said) if said == "tools/b"),
             "{}",
-            atomos_journal::said(&why)
+            atomos_error::said(&why)
         );
         assert_eq!(
             workspace.text(directory.path(), "absent").expect("none"),

@@ -19,7 +19,7 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Uninterrupted;
-use atomos_journal::said;
+use atomos_error::said;
 use atomos_pgwire::backend::{self, Message};
 use atomos_pgwire::frame;
 use atomos_pgwire::frontend;

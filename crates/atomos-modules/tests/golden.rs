@@ -498,8 +498,8 @@ fn the_modules_run_in_levels_each_after_what_it_names() {
     // start from, worked out by the one dependency model's engine (decision
     // 0159). A module that names another, or names one no longer, moves a
     // line here: a reviewed diff.
-    let registry = atomos_modules::registry()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let registry =
+        atomos_modules::registry().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let mut written = String::new();
     for (level, modules) in registry.levels().iter().enumerate() {
         written.push_str(&(level + 1).to_string());

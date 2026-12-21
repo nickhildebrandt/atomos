@@ -423,7 +423,7 @@ mod tests {
     fn utc(text: &str) -> ZonedDateTime {
         let instant: Timestamp = text
             .parse()
-            .unwrap_or_else(|error| panic!("{text}: {}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{text}: {}", atomos_error::said(&error)));
         instant.to_zoned_datetime(TimeZone::UTC)
     }
 

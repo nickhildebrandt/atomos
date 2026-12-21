@@ -39,7 +39,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use atomos_cryptography::tls::Uninterrupted;
-use atomos_journal::said;
+use atomos_error::said;
 use openssl::asn1::Asn1Time;
 use openssl::nid::Nid;
 use openssl::pkey::Id;

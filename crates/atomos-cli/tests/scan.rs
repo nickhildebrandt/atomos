@@ -91,7 +91,7 @@ fn scanned(at: &Path, arguments: &[&str]) -> (Option<i32>, String, String) {
         .args(arguments)
         .current_dir(at)
         .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     (
         produced.status.code(),
         String::from_utf8_lossy(&produced.stdout).into_owned(),

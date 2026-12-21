@@ -30,7 +30,10 @@ fn exercise(data: &[u8]) {
     // Its body is read when it is asked for: one that breaks the rules is
     // refused then, and the message is not written again.
     if message.body().is_err() {
-        assert!(message.encode(serial).is_err(), "a body refused is not written");
+        assert!(
+            message.encode(serial).is_err(),
+            "a body refused is not written"
+        );
         return;
     }
     let written = message.encode(serial).expect("a message read is written");

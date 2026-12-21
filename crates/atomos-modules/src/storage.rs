@@ -1335,7 +1335,7 @@ mod tests {
     fn sleeps_none(bin: &Path) {
         match std::os::unix::fs::symlink("/bin/true", bin.join("sleep")) {
             Err(error) if error.kind() != std::io::ErrorKind::AlreadyExists => {
-                panic!("linked: {}", atomos_journal::said(&error))
+                panic!("linked: {}", atomos_error::said(&error))
             }
             _ => {}
         }

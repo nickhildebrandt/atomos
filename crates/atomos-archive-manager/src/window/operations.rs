@@ -329,10 +329,7 @@ async fn made(window: &Window, destination: &Path, force: bool) -> bool {
     alert(
         window,
         &translated(messages::EXTRACTION_NOT_PERFORMED),
-        &filled(
-            messages::DESTINATION_UNMADE,
-            &[&atomos_journal::said(&error)],
-        ),
+        &filled(messages::DESTINATION_UNMADE, &[&atomos_error::said(&error)]),
     );
     false
 }

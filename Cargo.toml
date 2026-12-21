@@ -9,6 +9,7 @@ members = [
     "crates/atomos-cli",
     "crates/atomos-config",
     "crates/atomos-engine",
+    "crates/atomos-error",
     "crates/atomos-modulekit",
     "crates/atomos-modules",
     "crates/atomos-cache",
@@ -41,6 +42,9 @@ members = [
     "crates/atomos-revision",
     "crates/atomos-version",
     "crates/atomos-xtask",
+    "crates/atomos-ci",
+    "crates/atomos-conformance",
+    "crates/atomos-manual-build",
     "crates/atomos-cryptography",
     "crates/atomos-scan",
     "crates/atomos-update",
@@ -105,6 +109,7 @@ members = [
     "crates/atomos-crc",
     "crates/atomos-camera-model",
     "crates/atomos-camera",
+    "crates/atomos-syscall-process",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built by the fuzz stage.
@@ -188,6 +193,9 @@ input = { version = "0.10.0", default-features = false, features = ["udev", "lib
 # Dates, times and time zones over the system's tz database, for the
 # Clocks' engine (decision 0107).
 jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
+# The GNU make jobserver the CI's driver owns, a token a core, which every
+# cargo it starts draws from (decision 0200).
+jobserver = "0.1.35"
 libc = "0.2.180"
 # The messages of the kernel's route netlink family and their framing, for
 # the atomos Network Manager's netlink layer (decision 0121); the socket
@@ -208,6 +216,9 @@ openssl = "0.10.81"
 # PNG decoded in Rust, the decoder glycin uses: the thumbnailer's (decisions
 # 0139 and 0235). It has no default features to drop.
 png = "0.18.1"
+# A syntax tree's places as lines and columns, which a rule of
+# atomos-conformance names a finding by (decision 0200).
+proc-macro2 = { version = "1.0.107", default-features = false, features = ["span-locations"] }
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 pulldown-cmark = { version = "0.13.6", default-features = false }
 # An eSCL scanner's documents, read by atomos-escl (roadmap M22.22): the
@@ -261,21 +272,25 @@ zstd = { version = "0.14.3", default-features = false, features = ["pkg-config"]
 zune-jpeg = "0.5.17"
 
 # The workspace's own crates that another depends on, by path. The programs
-# no crate links (atomos-testd, -xtask) are not here: Cargo warns
-# of a workspace dependency nobody uses. atomos-cli is, for the grammar of its
-# command line, which atomos-xtask renders the manual's reference from.
+# no crate links (atomos-testd, -xtask, -manual-build) are not here: Cargo
+# warns of a workspace dependency nobody uses. atomos-cli is, for the grammar
+# of its command line, which atomos-manual-build renders the manual's
+# reference from.
 atomos-archive = { path = "crates/atomos-archive", version = "0.1.0" }
 atomos-brake = { path = "crates/atomos-brake", version = "0.1.0" }
 atomos-cache = { path = "crates/atomos-cache", version = "0.1.0" }
+atomos-ci = { path = "crates/atomos-ci", version = "0.1.0" }
 atomos-cli = { path = "crates/atomos-cli", version = "0.1.0" }
 atomos-config = { path = "crates/atomos-config", version = "0.1.0" }
 atomos-confinement = { path = "crates/atomos-confinement", version = "0.1.0" }
+atomos-conformance = { path = "crates/atomos-conformance", version = "0.1.0" }
 atomos-cryptography = { path = "crates/atomos-cryptography", version = "0.1.0" }
 atomos-cyclonedx = { path = "crates/atomos-cyclonedx", version = "0.1.0" }
 atomos-dyndns = { path = "crates/atomos-dyndns", version = "0.1.0" }
 atomos-escl = { path = "crates/atomos-escl", version = "0.1.0" }
 atomos-engine = { path = "crates/atomos-engine", version = "0.1.0" }
 atomos-epoch = { path = "crates/atomos-epoch", version = "0.1.0" }
+atomos-error = { path = "crates/atomos-error", version = "0.1.0" }
 atomos-event-loop = { path = "crates/atomos-event-loop", version = "0.1.0" }
 atomos-calculator-model = { path = "crates/atomos-calculator-model", version = "0.1.0" }
 atomos-clocks-model = { path = "crates/atomos-clocks-model", version = "0.1.0" }
@@ -327,6 +342,7 @@ atomos-scan = { path = "crates/atomos-scan", version = "0.1.0" }
 atomos-settings = { path = "crates/atomos-settings", version = "0.1.0" }
 atomos-syscall = { path = "crates/atomos-syscall", version = "0.1.0" }
 atomos-system-monitor-model = { path = "crates/atomos-system-monitor-model", version = "0.1.0" }
+atomos-syscall-process = { path = "crates/atomos-syscall-process", version = "0.1.0" }
 atomos-template = { path = "crates/atomos-template", version = "0.1.0" }
 atomos-test-world = { path = "crates/atomos-test-world", version = "0.1.0" }
 atomos-testkit = { path = "crates/atomos-testkit", version = "0.1.0" }
@@ -403,6 +419,18 @@ opt-level = 3
 # and the build shares the files out among the cores.
 [profile.dev.package.brotli]
 opt-level = 3
+
+# The workspace's own tasks, `cargo xtask` and the CI's driver behind it
+# (decision 0200): built once per tree and started at every commit, so it is
+# compiled quickly and runs fast enough to read the whole tree. At opt-level 1
+# the syntax trees of every Rust file of the workspace are read in 0.39 s on 8
+# threads against 1.70 s unoptimised, and a cold build of its dependencies
+# takes 12.5 s (the CI research of 2026-12-20, appendix A). A profile of its
+# own, so that the product's debug build is not optimised for it, and its
+# programs land in target/tooling, beside no product program.
+[profile.tooling]
+inherits = "dev"
+opt-level = 1
 
 # What is compiled is what is optimised, not how long compiling takes. Fat LTO
 # rather than thin: no difference in speed measured, and `atomos` is seven per

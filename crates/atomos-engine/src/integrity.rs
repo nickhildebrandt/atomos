@@ -723,7 +723,7 @@ mod tests {
             let said = held(catalogue);
             assert!(
                 said.as_ref()
-                    .is_err_and(|said| atomos_journal::said(said).contains(why)),
+                    .is_err_and(|said| atomos_error::said(said).contains(why)),
                 "{said:?}"
             );
         };

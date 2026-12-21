@@ -90,7 +90,7 @@ fn escrowed(recipients: &Path, journal: &Path, sealing: &Path, input: &str) -> O
         ])
         .stdin(input)
         .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// A journal's directory with a sealing key in it, as `journalctl` left
@@ -217,7 +217,7 @@ fn an_escrow_short_of_its_directories_is_no_escrow_and_opens_no_vault() {
             journal.as_os_str(),
         ])
         .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let said = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success(), "{said}");
     assert!(

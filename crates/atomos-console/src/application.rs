@@ -85,7 +85,7 @@ pub fn run() -> glib::ExitCode {
     match settings::open(SCHEMA) {
         Ok(settings) => application(&settings).run_with_args(&arguments),
         Err(error) => {
-            glib::g_printerr!("{}\n", atomos_journal::said(&error));
+            glib::g_printerr!("{}\n", atomos_error::said(&error));
             glib::ExitCode::FAILURE
         }
     }

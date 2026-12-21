@@ -330,7 +330,7 @@ fn a_path_an_archive_cannot_carry_is_refused_with_the_reason() {
         assert!(
             error.to_string().contains(expected),
             "for {path:?} expected a message about {expected:?}, got: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }
@@ -357,7 +357,7 @@ fn the_same_path_twice_is_refused_rather_than_letting_the_second_win() {
     assert!(
         matches!(&error, Error::Duplicate(path) if path == "init"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 

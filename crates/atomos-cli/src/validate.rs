@@ -109,7 +109,7 @@ pub(crate) fn every(
 /// Each of `held`, the errors machines were held by, said as an error.
 fn said(held: &[anyhow::Error], output: &Output) {
     for error in held {
-        output.error(&atomos_journal::said(error.as_ref()));
+        output.error(&atomos_error::said(error.as_ref()));
     }
 }
 

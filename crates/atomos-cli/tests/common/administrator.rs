@@ -54,7 +54,7 @@ pub(crate) fn admitted_at(key: &Path, project: &std::ffi::OsStr, passphrase: &st
         .stdin(format!("{passphrase}\n{passphrase}\n"))
         .timeout(Timeout::Start)
         .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let said = format!(
         "{}{}",
         String::from_utf8_lossy(&out.stdout),
@@ -103,7 +103,7 @@ fn every_machine(file: &Path) -> Vec<(std::path::PathBuf, atomos_config::schema:
     let shown = file.display().to_string();
     let source = std::fs::read_to_string(file).expect("the project's file");
     let read = project::read(&shown, &source)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let directory = file.parent().expect("the project's directory");
     let machines = read
         .machines
@@ -113,12 +113,12 @@ fn every_machine(file: &Path) -> Vec<(std::path::PathBuf, atomos_config::schema:
             let source = std::fs::read_to_string(&path).expect("the machine's file");
             let display = path.display().to_string();
             let read = project::machine(&display, &source)
-                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             (machine, display, read)
         })
         .collect();
     project::assemble_every(&read, &shown, machines)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
         .into_iter()
         .map(|(_, display, config)| (std::path::PathBuf::from(display), config))
         .collect()
@@ -201,7 +201,7 @@ pub(crate) fn atomos_typed_within(
         )
         .timeout(within)
         .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let said = format!(
         "{}{}",
         String::from_utf8_lossy(&out.stdout),
@@ -246,13 +246,13 @@ fn held(key: &Path) -> atomos_syscall::fs::Locked {
         Ok(Err(error)) => panic!(
             "the lock beside {}: {}",
             key.display(),
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         ),
         Err(error) => panic!(
             "the lock beside {} was held past {longest:?}, the longest one `atomos admin init` \
              is waited for: {}",
             key.display(),
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         ),
     }
 }

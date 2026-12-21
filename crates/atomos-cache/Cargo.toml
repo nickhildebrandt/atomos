@@ -20,7 +20,8 @@ thiserror = { workspace = true }
 
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).
-atomos-journal = { workspace = true }
+atomos-error = { workspace = true }
+atomos-syscall-process = { workspace = true }
 # How long a test waits for the collection it kills to begin (§5d rule 35).
 atomos-testkit = { workspace = true }
 # The store held to any key, payload and damage (M0.17).

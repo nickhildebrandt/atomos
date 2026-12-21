@@ -11,9 +11,10 @@
 use std::ffi::CStr;
 use std::os::fd::AsFd;
 
+use atomos_syscall_process::Errno;
 use bitflags::bitflags;
 
-use crate::{Errno, raw};
+use crate::raw;
 
 bitflags! {
     /// `MODULE_INIT_*`: how [`finit_module`] reads the module.
@@ -103,8 +104,9 @@ pub fn reboot(command: RebootCommand) -> Errno {
 
 #[cfg(test)]
 mod tests {
+    use atomos_syscall_process::Errno;
+
     use super::{ModuleFlags, RebootCommand};
-    use crate::Errno;
     use crate::raw::process::forked;
     use crate::thread::UnshareFlags;
 

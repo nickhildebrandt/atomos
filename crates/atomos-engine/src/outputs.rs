@@ -143,7 +143,7 @@ mod tests {
         ] {
             let error = write(b"MZ uki", &mut Refusing(opens), &crate::progress::Silent)
                 .expect_err("refused");
-            let said = atomos_journal::said(&error);
+            let said = atomos_error::said(&error);
             assert!(said.starts_with(says), "{said}");
             assert_eq!(said.matches(cause).count(), 1, "{said}");
         }

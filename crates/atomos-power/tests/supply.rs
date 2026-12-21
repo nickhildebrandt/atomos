@@ -58,13 +58,13 @@ fn what_cannot_be_read_is_passed_over_and_said() {
         "POWER_SUPPLY_ONLINE=1\n",
     );
     std::fs::create_dir_all(root.path().join("class/power_supply/hollow"))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let (sources, mut unread) = listed(root.path());
     assert_eq!(sources, []);
     unread.sort_by_key(ToString::to_string);
     let said: Vec<String> = unread
         .iter()
-        .map(|unread| atomos_journal::said(unread))
+        .map(|unread| atomos_error::said(unread))
         .collect();
     assert_eq!(
         said,
@@ -242,7 +242,7 @@ proptest! {
              POWER_SUPPLY_ENERGY_NOW={now}\nPOWER_SUPPLY_ENERGY_FULL={full}\n",
             u8::from(online)
         );
-        let source = read(file.as_bytes()).map_err(|error| TestCaseError::fail(atomos_journal::said(&error)))?;
+        let source = read(file.as_bytes()).map_err(|error| TestCaseError::fail(atomos_error::said(&error)))?;
         prop_assert_eq!(source.online, Some(online));
         prop_assert_eq!(source.capacity, Some(capacity));
         prop_assert_eq!(source.energy, Some(Amount { now, full }));

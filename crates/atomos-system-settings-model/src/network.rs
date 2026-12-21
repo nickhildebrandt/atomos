@@ -269,8 +269,7 @@ mod tests {
 
     fn applied(networks: &mut Networks, json: &str) -> Applied {
         networks.apply(
-            read(json.as_bytes())
-                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error))),
+            read(json.as_bytes()).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
         )
     }
 

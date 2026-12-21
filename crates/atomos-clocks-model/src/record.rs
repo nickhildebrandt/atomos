@@ -665,7 +665,7 @@ fn nanoseconds(span: Duration) -> i64 {
 mod tests {
     use std::time::Duration;
 
-    use atomos_journal::said;
+    use atomos_error::said;
 
     use super::{
         Error, Value, alarm, alarm_record, nanoseconds, quoted, small, stopwatch, stopwatch_record,

@@ -135,7 +135,7 @@ pub fn refused(path: &Path, error: &logind::Error) -> String {
     format!(
         "the input device {} is not the session's: {}",
         path.display(),
-        atomos_journal::said(error)
+        atomos_error::said(error)
     )
 }
 
@@ -187,7 +187,7 @@ impl LibinputInterface for Opener {
             self.said
                 .borrow_mut()
                 .push((Priority::Warning, refused(path, &error)));
-            atomos_syscall::Errno::PERM.raw_os_error()
+            atomos_syscall_process::Errno::PERM.raw_os_error()
         })?;
         self.taken.insert(fd.as_raw_fd(), device);
         Ok(fd)

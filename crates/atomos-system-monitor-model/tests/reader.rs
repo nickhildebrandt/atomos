@@ -7,7 +7,7 @@
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
-use atomos_syscall::Errno;
+use atomos_syscall_process::Errno;
 use atomos_system_monitor_model::proc;
 use atomos_system_monitor_model::reader::{self, Error, Reader};
 use atomos_system_monitor_model::sample::Source as _;
@@ -275,7 +275,7 @@ fn processes_beyond_the_bound_are_counted_and_left_out() {
 
 /// `error` made text whole.
 fn said(error: &Error) -> String {
-    atomos_journal::said(error)
+    atomos_error::said(error)
 }
 
 #[test]

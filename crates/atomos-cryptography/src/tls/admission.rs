@@ -534,9 +534,9 @@ mod tests {
             why: openssl::error::ErrorStack::get().into(),
         });
         assert!(
-            atomos_journal::said(&unissued).contains("no serial could be drawn: "),
+            atomos_error::said(&unissued).contains("no serial could be drawn: "),
             "{}",
-            atomos_journal::said(&unissued)
+            atomos_error::said(&unissued)
         );
     }
 
@@ -577,10 +577,10 @@ mod tests {
         )
         .expect_err("refused");
         assert!(
-            atomos_journal::said(&unissued)
+            atomos_error::said(&unissued)
                 .starts_with("the connection's certificate could not be issued: "),
             "{}",
-            atomos_journal::said(&unissued)
+            atomos_error::said(&unissued)
         );
     }
 }

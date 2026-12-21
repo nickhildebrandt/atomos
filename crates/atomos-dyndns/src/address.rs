@@ -136,7 +136,7 @@ impl Watch {
     /// were lost (`ENOBUFS`) -- which says that something changed, and is
     /// answered as any announcement is: by asking again.
     pub fn wait(&self, patience: Duration) -> std::io::Result<()> {
-        use atomos_syscall::Errno;
+        use atomos_syscall_process::Errno;
         let mut buffer = vec![0u8; 16 * 1024];
         // A signal -- the unit frozen and thawed -- is no announcement: the
         // rest of the patience is waited, as the asked source's sleep waits
@@ -168,7 +168,7 @@ impl Watch {
 /// something changed.
 fn waited_out(error: &std::io::Error) -> bool {
     error.kind() == ErrorKind::TimedOut
-        || error.raw_os_error() == Some(atomos_syscall::Errno::NOBUFS.raw_os_error())
+        || error.raw_os_error() == Some(atomos_syscall_process::Errno::NOBUFS.raw_os_error())
 }
 
 /// The IPv4 addresses the interface `name` has now: none where it is not
@@ -187,7 +187,7 @@ pub fn of_interface(name: &str) -> std::io::Result<Vec<Ipv4Addr>> {
     // has, which need not be this one.
     let index = match atomos_syscall::net::netdevice::name_to_index(&socket, name) {
         Ok(index) => index,
-        Err(atomos_syscall::Errno::NODEV) => return Ok(Vec::new()),
+        Err(atomos_syscall_process::Errno::NODEV) => return Ok(Vec::new()),
         Err(error) => return Err(error.into()),
     };
     atomos_syscall::net::bind(&socket, &SocketAddrNetlink::new(0, 0))?;
@@ -359,7 +359,7 @@ mod tests {
     fn a_wait_ends_as_one_does_where_nothing_came_or_announcements_were_lost() {
         assert!(waited_out(&std::io::Error::from(ErrorKind::TimedOut)));
         assert!(waited_out(&std::io::Error::from_raw_os_error(
-            atomos_syscall::Errno::NOBUFS.raw_os_error()
+            atomos_syscall_process::Errno::NOBUFS.raw_os_error()
         )));
         assert!(!waited_out(&std::io::Error::from(
             ErrorKind::ConnectionReset

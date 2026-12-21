@@ -326,7 +326,7 @@ mod tests {
             |path| rehashed.iter().any(|place| Path::new(place) == path),
             false,
         )
-        .map_err(|error| atomos_journal::said(&error))
+        .map_err(|error| atomos_error::said(&error))
     }
 
     fn of(file: Option<Place>, directories: &[Place]) -> Store {
@@ -478,7 +478,7 @@ mod tests {
                 |_| false,
                 true,
             )
-            .map_err(|error| atomos_journal::said(&error))
+            .map_err(|error| atomos_error::said(&error))
         };
         // Both variables say `/root.pem`, which is there: the bundle is
         // taken all the same.

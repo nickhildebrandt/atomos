@@ -261,7 +261,7 @@ impl fmt::Display for Applied {
                 formatter,
                 "{} could not be set to {value}: {}",
                 place.display(),
-                atomos_journal::said(error)
+                atomos_error::said(error)
             ),
         }
     }

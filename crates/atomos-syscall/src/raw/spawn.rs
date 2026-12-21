@@ -9,8 +9,9 @@
 use std::ffi::CStr;
 use std::os::fd::{FromRawFd as _, OwnedFd};
 
+use atomos_syscall_process::Errno;
+
 use super::{Zeroable, zeroed};
-use crate::Errno;
 
 // SAFETY: SC-4 -- integers, padding and a pointer, null when zero, which
 // `posix_spawn_file_actions_init` sets before it is used (SC-13). Here, in
@@ -211,8 +212,9 @@ fn spawned(pidfd: libc::c_int) -> Result<OwnedFd, Errno> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_syscall_process::Errno;
+
     use super::{FileAction, answered, spawn, spawned};
-    use crate::Errno;
 
     #[test]
     fn a_pidfd_below_nought_is_refused_rather_than_owned() {

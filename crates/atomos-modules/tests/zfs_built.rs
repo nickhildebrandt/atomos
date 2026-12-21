@@ -106,7 +106,7 @@ fn built(at: &Path, downloads: &Path, signer: &Signer) -> Assembled {
         &atomos_engine::material::Given::new(),
         &atomos_engine::progress::Silent,
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// The one kernel's release, and the two modules it was given, decompressed.
@@ -178,7 +178,7 @@ fn main() -> ExitCode {
         return match atomos_engine::sandbox::inside(&work, &arguments[3..]) {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
-                eprintln!("{}", atomos_journal::said(&error));
+                eprintln!("{}", atomos_error::said(&error));
                 ExitCode::FAILURE
             }
         };

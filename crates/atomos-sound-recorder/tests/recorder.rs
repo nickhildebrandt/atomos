@@ -39,11 +39,11 @@ fn encoding(profile: Profile, channels: Channels) -> Encoding {
 
 /// Runs `body` on a main context of its own, `GStreamer` started.
 fn on_context(body: impl FnOnce(&glib::MainContext)) {
-    gstreamer::init().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    gstreamer::init().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let context = glib::MainContext::new();
     context
         .with_thread_default(|| body(&context))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }
 
 /// Runs `context` until `done` holds, within an answer's bound.
@@ -102,7 +102,7 @@ fn a_wait_for_the_provider_s_thread_leaves_the_processor_between_looks() {
 /// A scratch directory under the target's.
 fn recordings_place() -> tempfile::TempDir {
     tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// Records `peaks` peaks of the tone in `profile`, stops, and returns what
@@ -164,7 +164,7 @@ fn every_profile_records_a_file_of_its_type() {
                     gio::FileQueryInfoFlags::NONE,
                     gio::Cancellable::NONE,
                 )
-                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             assert!(info.size() > 0, "{profile:?}: the file is empty");
             assert_eq!(
                 info.content_type().as_deref(),
@@ -174,10 +174,10 @@ fn every_profile_records_a_file_of_its_type() {
             let discoverer = gstreamer_pbutils::Discoverer::new(
                 gstreamer::ClockTime::from_seconds(Timeout::Answer.duration().as_secs()),
             )
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             let info = discoverer
                 .discover_uri(&gio::File::for_path(&kept.path).uri())
-                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             assert!(
                 info.duration()
                     .is_some_and(|duration| duration.nseconds() > 0),
@@ -256,7 +256,7 @@ fn every_step_of_every_profile_reaches_its_encoder() {
                         .unwrap_or_else(|| panic!("{encoding:?}: nothing kept"));
                     assert!(kept.discarded);
                     std::fs::remove_file(&kept.path)
-                        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
                 }
             }
         }
@@ -393,13 +393,13 @@ fn every_failure_is_said_and_the_recorder_goes_idle() {
         assert!(
             matches!(error, Error::State { .. } | Error::Stream { .. }),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert_eq!(recorder.status(), Status::Idle);
         // A directory that cannot be made: a file stands in its way.
         let blocked = place.path().join("blocked");
         std::fs::write(&blocked, b"")
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         recorder.start(
             TONE,
             None,
@@ -413,7 +413,7 @@ fn every_failure_is_said_and_the_recorder_goes_idle() {
             .unwrap_or_else(|| panic!("no failure"));
         assert!(matches!(error, Error::Directory { .. }));
         assert_eq!(
-            atomos_journal::said(&error),
+            atomos_error::said(&error),
             format!(
                 "the recordings directory {} could not be made: Not a directory (os error 20)",
                 blocked.join("inner").display()
@@ -568,7 +568,7 @@ fn a_directory_that_takes_no_file_fails_the_start() {
 
 #[test]
 fn the_session_s_devices_are_gstreamer_s_own() {
-    gstreamer::init().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    gstreamer::init().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let pulse = gstreamer::ElementFactory::find("pulsesrc").is_some();
     for device in [None, Some("alsa_input.usb-test.mono-fallback")] {
         match atomos_sound_recorder::devices::microphone(device) {
@@ -586,7 +586,7 @@ fn the_session_s_devices_are_gstreamer_s_own() {
         }
     }
     let speakers = atomos_sound_recorder::devices::speakers()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(gstreamer::prelude::GstObjectExt::name(&speakers), "sink");
     let session = Devices::default();
     assert_eq!(session.provider, "pulsedeviceprovider");
@@ -853,7 +853,7 @@ fn followed(
         .post(gstreamer::message::Application::new(
             gstreamer::Structure::new_empty("atomos-test"),
         ))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     for _ in 0..20 {
         context.iteration(false);
     }

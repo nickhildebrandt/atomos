@@ -12,9 +12,10 @@ use std::ffi::{OsStr, OsString};
 use std::os::fd::AsFd;
 use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
 
+use atomos_syscall_process::Errno;
 use bitflags::bitflags;
 
-use crate::{Errno, raw};
+use crate::raw;
 
 bitflags! {
     /// `IFF_*`: what a network card is and how it is, as `SIOCGIFFLAGS`
@@ -102,8 +103,9 @@ pub fn name_to_index(socket: impl AsFd, name: &str) -> Result<u32, Errno> {
 mod tests {
     use std::ffi::OsStr;
 
+    use atomos_syscall_process::Errno;
+
     use super::InterfaceFlags;
-    use crate::Errno;
     use crate::net::{AddressFamily, SocketType};
     use crate::process::{Resource, Rlimit};
 

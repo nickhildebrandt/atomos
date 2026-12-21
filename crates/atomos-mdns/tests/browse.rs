@@ -16,13 +16,13 @@ use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use atomos_journal::said;
+use atomos_error::said;
 use atomos_mdns::browse::{
     ANSWERS_KEPT, Browse, Found, INSTANCES_KEPT, QUIET, Unasked, WINDOW, missing,
 };
 use atomos_mdns::message::{Data, Message, TYPE_PTR, TYPE_SRV, TYPE_TXT};
-use atomos_syscall::Errno;
 use atomos_syscall::process::{self, Resource, Rlimit};
+use atomos_syscall_process::Errno;
 use atomos_testkit::held;
 use atomos_testkit::listening::Transport;
 use atomos_testkit::sockets;

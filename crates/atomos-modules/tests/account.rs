@@ -19,7 +19,7 @@ use common::files::{line, text};
 
 fn install(rootfs: &mut Rootfs, account: &Account) -> Ids {
     account::install(rootfs, account)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 // --- what an account is ------------------------------------------------
@@ -289,7 +289,7 @@ fn keys_for_an_account_that_is_not_there_are_refused() {
     assert!(
         error.to_string().contains("no such account"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert!(
         !rootfs.exists("/etc/atomos/ssh/nobody-here"),
@@ -308,7 +308,7 @@ fn a_home_or_keys_the_tree_refuses_say_which_path() {
     assert!(
         error.to_string().contains("making /home/ada"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 
     // A link where the keys go: not followed.
@@ -321,7 +321,7 @@ fn a_home_or_keys_the_tree_refuses_say_which_path() {
     assert!(
         error.to_string().contains("writing /etc/atomos/ssh/ada"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -396,7 +396,7 @@ fn an_account_logged_in_at_by_keys_takes_a_program_atomos_writes_as_its_shell_an
             &Account::service("atomos-backup").restricted_to(elsewhere),
         )
         .expect_err(elsewhere);
-        let said = atomos_journal::said(&refused);
+        let said = atomos_error::said(&refused);
         assert!(
             said.contains("an account's one program is a program atomos writes, directly below /usr/lib/atomos/"),
             "{elsewhere}: {said}"
@@ -560,7 +560,7 @@ fn a_tree_that_refuses_the_write_says_which_file() {
     assert!(
         error.to_string().contains("/etc/group"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -590,11 +590,11 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
     assert!(
         error.to_string().contains("contributes none"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert!(
         error.to_string().contains("account::install"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }

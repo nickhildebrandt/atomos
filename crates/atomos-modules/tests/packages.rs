@@ -362,7 +362,7 @@ fn a_tree_that_will_not_take_that_decision_says_so() {
     assert!(
         error.to_string().contains("99-atomos"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert!(
         sandbox.asked.lock().expect("nothing holds it").is_empty(),
@@ -524,7 +524,7 @@ fn a_build_with_nothing_to_choose_packages_from_says_so_rather_than_installing_n
         panic!("a build with no sandbox cannot install packages");
     };
     // The root, the first step that installs anything, says it.
-    let rendered = atomos_journal::said(&error);
+    let rendered = atomos_error::said(&error);
     assert!(
         rendered.contains("verified no index of the archive to choose packages from"),
         "{rendered}"
@@ -621,12 +621,12 @@ fn the_base_module_refuses_a_step_that_is_not_its_root() {
     assert!(
         error.to_string().contains("not the root"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert!(
         error.to_string().contains("apt::install"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -782,9 +782,9 @@ fn a_root_of_no_essential_package_is_no_debian_and_is_refused() {
     })
     .expect_err("no essential package");
     assert!(
-        atomos_journal::said(&refused).contains("name no essential package"),
+        atomos_error::said(&refused).contains("name no essential package"),
         "{}",
-        atomos_journal::said(&refused)
+        atomos_error::said(&refused)
     );
 }
 
@@ -817,7 +817,7 @@ impl Packages for Laying {
         for (path, _) in SHIPPED {
             image
                 .write(&format!("/{path}"), b"shipped", 0o644)
-                .map_err(|error| Refusal(atomos_journal::said(&error)))?;
+                .map_err(|error| Refusal(atomos_error::said(&error)))?;
             laid.push(path.to_owned());
         }
         for directory in [
@@ -853,7 +853,7 @@ impl Sandbox for Laying {
         });
         image
             .write("/var/lib/dpkg/info/base-files.list", list.as_bytes(), 0o644)
-            .map_err(|error| Refusal(atomos_journal::said(&error)))
+            .map_err(|error| Refusal(atomos_error::said(&error)))
     }
 }
 

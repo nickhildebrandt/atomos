@@ -1952,7 +1952,7 @@ fn rescue_shell(
                 format!(
                     "the initramfs carries no rescue shell ({}): `atomos.rescue` on this \
                      image's command line would find nothing to start",
-                    atomos_journal::said(&error)
+                    atomos_error::said(&error)
                 ),
             )),
             None,
@@ -2016,7 +2016,7 @@ mod tests {
         assert!(
             matches!(refused, super::Error::Proving(false)),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
         assert_eq!(
             refused.to_string(),
@@ -2052,7 +2052,7 @@ mod tests {
         assert!(
             matches!(refused, super::Error::Proving(true)),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
         assert_eq!(
             refused.to_string(),
@@ -2061,7 +2061,7 @@ mod tests {
         );
         let refused = proven(&config, Some(&Refusing)).expect_err("unsigned");
         assert_eq!(
-            atomos_journal::said(&refused),
+            atomos_error::said(&refused),
             "signing the manifest that proves the version: the key expired"
         );
     }
@@ -2693,7 +2693,7 @@ mod tests {
             assert!(
                 refused.to_string().contains("creates its pools"),
                 "{}",
-                atomos_journal::said(&refused)
+                atomos_error::said(&refused)
             );
         }
     }

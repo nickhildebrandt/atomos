@@ -27,7 +27,7 @@ fn secret(bytes: &[u8]) -> SecretBox<Vec<u8>> {
 fn seen(vault: &Vault, name: &str) -> Vec<u8> {
     vault
         .get(name)
-        .unwrap_or_else(|error| panic!("{name}: {}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)))
         .expose_secret()
         .clone()
 }
@@ -84,12 +84,12 @@ fn another_passphrase_does_not_open_it() {
     assert!(
         matches!(error, Error::Passphrase),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert!(
         error.to_string().contains("cannot tell the difference"),
         "and it does not pretend to know which half is wrong: {}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -107,12 +107,12 @@ fn a_cheaper_derivation_in_the_header_is_refused_rather_than_used() {
     assert!(
         matches!(error, Error::Weak { .. }),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert!(
         error.to_string().contains("decision 0001"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -130,7 +130,7 @@ fn a_derivation_no_machine_finishes_is_refused_before_it_is_started() {
     assert!(
         matches!(error, Error::Excessive { .. }),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert!(started.elapsed() < std::time::Duration::from_secs(5));
 
@@ -147,7 +147,7 @@ fn a_derivation_no_machine_finishes_is_refused_before_it_is_started() {
     assert!(
         matches!(error, Error::Excessive { .. }),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -170,7 +170,7 @@ fn an_entry_written_twice_is_damage_rather_than_an_update() {
     assert!(
         error.to_string().contains("in it twice"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -200,7 +200,7 @@ fn a_header_that_was_edited_at_all_stops_the_vault_opening() {
     assert!(
         matches!(error, Error::Passphrase),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -220,7 +220,7 @@ fn an_entry_moved_to_another_name_does_not_open() {
     assert!(
         matches!(error, Error::Unsealed),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -239,7 +239,7 @@ fn a_secret_that_was_edited_stops_being_a_secret() {
     assert!(
         matches!(error, Error::Unsealed),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -270,12 +270,12 @@ fn an_entry_put_back_from_an_older_version_does_not_open() {
     assert!(
         matches!(error, Error::Unsealed),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert!(
         error.to_string().contains("put back"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -302,7 +302,7 @@ fn a_line_taken_away_or_added_stops_the_vault_opening() {
         assert!(
             matches!(error, Error::Unsealed),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 
@@ -353,7 +353,7 @@ fn an_entry_can_be_replaced_and_taken_out() {
     assert!(
         matches!(error, Error::Missing { .. }),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -366,12 +366,12 @@ fn a_name_a_vault_cannot_hold_is_refused_when_it_is_put_in() {
     assert!(
         matches!(error, Error::Name { .. }),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert!(
         error.to_string().contains("vault:<name>"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -386,7 +386,7 @@ fn a_vault_cannot_be_made_below_the_floor_either() {
     assert!(
         matches!(error, Error::Weak { .. }),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -435,7 +435,7 @@ fn what_the_default_cost_costs() {
 fn kept(runtime: &Runtime, name: &str) -> Vec<u8> {
     runtime
         .get(name)
-        .unwrap_or_else(|error| panic!("{name}: {}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)))
         .expose_secret()
         .clone()
 }
@@ -475,7 +475,7 @@ fn a_machine_s_runtime_vault_opens_with_the_vault_it_was_built_with() {
     assert!(
         matches!(error, Error::Foreign),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -521,7 +521,7 @@ fn a_runtime_vault_is_sealed_whole_as_the_vault_is() {
         assert!(
             matches!(error, Error::Unsealed),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
     let unsealed: String = second

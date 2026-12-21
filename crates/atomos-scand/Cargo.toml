@@ -12,6 +12,8 @@ description = "The atomos scan service (decision 0224): the one owner of every s
 # A scanner's key, judged by its fingerprint; and the hash an id is made of
 # where a device names no UUID.
 atomos-cryptography = { workspace = true }
+# An error said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
 # eSCL: a scanner's capabilities, status and jobs (decision 0224).
 atomos-escl = { workspace = true }
 # The one HTTPS client, its agent for a device taken by its key.
@@ -24,6 +26,9 @@ atomos-mdns = { workspace = true }
 # The kernel: the socket's family, and the waits on a connection and a
 # page's pipe (decision 0125).
 atomos-syscall = { workspace = true }
+# The error number a call fails with, and a process's ID and signals
+# (decision 0200).
+atomos-syscall-process = { workspace = true }
 # org.atomos.Scanner: Varlink, atomos's own (decision 0136).
 atomos-varlink = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).

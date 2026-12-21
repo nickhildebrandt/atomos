@@ -14,7 +14,8 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc;
 
 use atomos_syscall::net::{AddressFamily, SocketAddrUnix, SocketType};
-use atomos_syscall::process::{Pid, PidfdFlags, Resource, Rlimit};
+use atomos_syscall::process::{PidfdFlags, Resource, Rlimit};
+use atomos_syscall_process::process::Pid;
 use atomos_testkit::timeout::Timeout;
 
 #[test]

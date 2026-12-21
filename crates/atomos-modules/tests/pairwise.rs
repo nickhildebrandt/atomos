@@ -67,11 +67,11 @@ fn tried(variant: &variants::Variant) -> Result<Outcome, String> {
         Err(other) => {
             return Err(format!(
                 "a level the schema does not read: {}",
-                atomos_journal::said(&other)
+                atomos_error::said(&other)
             ));
         }
     };
-    let registry = atomos_modules::registry().map_err(|error| atomos_journal::said(&error))?;
+    let registry = atomos_modules::registry().map_err(|error| atomos_error::said(&error))?;
     let sources = common::nothing_to_read();
     let auxiliary = atomos_engine::plan::gather(
         &config,
@@ -79,9 +79,9 @@ fn tried(variant: &variants::Variant) -> Result<Outcome, String> {
         &sources,
         &atomos_modulekit::material::Generated::default(),
     )
-    .map_err(|error| format!("what the steps read: {}", atomos_journal::said(&error)))?;
+    .map_err(|error| format!("what the steps read: {}", atomos_error::said(&error)))?;
     let plan = atomos_engine::plan::derive(&config, &registry, &auxiliary)
-        .map_err(|error| format!("the plan: {}", atomos_journal::said(&error)))?;
+        .map_err(|error| format!("the plan: {}", atomos_error::said(&error)))?;
     let mut image = common::image();
     let sandbox = common::sandboxes::Recording::default();
     atomos_engine::run::watched(
@@ -93,12 +93,12 @@ fn tried(variant: &variants::Variant) -> Result<Outcome, String> {
         &atomos_engine::store::Cache::none(),
         &atomos_engine::progress::Silent,
     )
-    .map_err(|error| format!("the build: {}", atomos_journal::said(&error)))?;
+    .map_err(|error| format!("the build: {}", atomos_error::said(&error)))?;
     // What the image's audit asks of the units the modules wrote, before an
     // image: a state directory the state model does not know refused every
     // kiosk variant in stage 3 (decision 0094).
     atomos_engine::audit::every_state_is_classified(&image)
-        .map_err(|error| format!("the state model: {}", atomos_journal::said(&error)))?;
+        .map_err(|error| format!("the state model: {}", atomos_error::said(&error)))?;
     let claims = atomos_config::expectations::derive(&config);
     if claims != atomos_config::expectations::derive(&config) {
         return Err("its claims are not the same twice".to_owned());

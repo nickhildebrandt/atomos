@@ -1,0 +1,37 @@
+[package]
+name = "atomos-syscall-process"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its mask and its terminal; moved there so that the CI's driver builds while atomos-syscall does not (§3, decision 0200)"
+
+[[test]]
+# A process of its own (§5d rule 36): its signals' handlers, its mask, the
+# orphans it takes in and its parent's end are the whole process's, which
+# no test of a harness's threads may change.
+name = "own"
+path = "tests/own.rs"
+harness = false
+
+[dependencies]
+# The flag sets each call takes, as rustix declares them: `|`, `contains`
+# and the bits the kernel hands back kept whole (decision 0125).
+bitflags = { workspace = true }
+# The C library's declarations: every function, constant and structure a
+# call is made with, glibc's for the build that ships (§3, decision 0125).
+libc = { workspace = true }
+# Its errors' type (CONTRIBUTING.md 5d, rule 22): a derive, run when it is
+# built, and nothing in the program.
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The kernel's own constants and structures, generated from its UAPI
+# headers by bindgen: what every constant and layout of libc's this crate
+# hands the kernel is held to (decision 0125).
+linux-raw-sys = { workspace = true }
+
+[lints]
+workspace = true

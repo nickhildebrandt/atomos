@@ -779,7 +779,7 @@ mod tests {
         assert!(
             matches!(&error, Error::Unusable { path, .. } if path == "/etc/passwd"),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 
@@ -789,7 +789,7 @@ mod tests {
         assert!(
             matches!(error, Error::Unusable { .. }),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }

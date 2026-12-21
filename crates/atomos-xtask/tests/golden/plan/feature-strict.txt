@@ -1,0 +1,40 @@
+a whole run of the feature tier, strict, its times kept under feature
+on 8 cores and the machine's memory
+
+13 jobs, started in this order as they fit:
+   1  commit/legacy    1 core, 0.25 GiB; the feature tier runs it
+                       bash ci/legacy.sh commit
+   2  format/legacy    1 core, 0.25 GiB; the feature tier runs it
+                       bash ci/legacy.sh format
+   3  lint/legacy      1 core, 0.25 GiB; the feature tier runs it
+                       bash ci/legacy.sh lint
+   4  lint/rules       1 core, 0.50 GiB; the feature tier runs it
+                       the repository's rules over the index, in the driver
+   5  unsafe/legacy    1 core, 0.25 GiB; the feature tier runs it
+                       bash ci/legacy.sh unsafe
+   6  deps/legacy      1 core, 1 GiB; the feature tier runs it
+                       bash ci/legacy.sh deps
+   7  secrets/legacy   1 core, 0.25 GiB; the feature tier runs it
+                       bash ci/legacy.sh secrets
+   8  docs/legacy      1 core, 0.25 GiB; the feature tier runs it
+                       bash ci/legacy.sh docs
+   9  contract/legacy  2 cores, 4 GiB, builds in target; the feature tier runs it
+                       bash ci/legacy.sh contract
+  10  clippy/legacy    1 core, 8 GiB, builds in target; the feature tier runs it
+                       bash ci/legacy.sh clippy
+  11  docbuild/legacy  1 core, 8 GiB, builds in target; the feature tier runs it
+                       bash ci/legacy.sh docbuild
+  12  affected/legacy  1 core, 16 GiB, the tests' turn, builds in target; the feature tier runs it
+                       bash ci/legacy.sh affected
+  13  coverage/legacy  1 core, 16 GiB, the tests' turn, builds in target/llvm-cov-target; the feature tier runs it
+                       bash ci/legacy.sh coverage
+
+left out, not in the feature tier:
+  mechanism        run in: release
+  flakes           run in: release
+  fuzz             in no tier: the router's VM runs it, by its name
+  effect           run in: release
+  package          run in: release
+  readme           run in: release
+  outstanding      run in: release
+  mutation         in no tier: the router's VM runs it, by its name

@@ -54,8 +54,10 @@ seconds of one core, 177 s.
    directory -- `target/debug`, coverage's `llvm-cov-target` -- by its path,
    whose replacement by a step built beside it no step would see.
    `check_own_binaries` holds it in the contract stage; the one test that
-   names such a path, `atomos-xtask`'s, lays out a tree of its own from its
-   own crate's binary, and `ci/own-binaries.tsv` lists it with why. The
+   names such a path, `atomos-manual-build`'s, lays out a tree of its own
+   from its own crate's binary, and `ci/own-binaries.tsv` lists it with
+   why, as it lists the CI's planner, which names each stage's build
+   directory and starts nothing from it. The
    release build the effect stage's acceptance tests start is no test
    step's.
 3. **`ci/test-programs.py run` starts them**, every program of every step
@@ -68,7 +70,8 @@ seconds of one core, 177 s.
    there: a program not yet measured runs with no other started beside it,
    so that its first run is measured as it is. The order and the cores are
    the machine's, not a tree's:
-   `$XDG_STATE_HOME/atomos/test-times/<machine>/programs.tsv`, the XDG base
+   `$XDG_STATE_HOME/atomos/ci/<machine>/programs.tsv`, in the history of
+   the machine the CI's driver keeps (decision 0200), the XDG base
    directories' place for a history of what was done (a relative
    `XDG_STATE_HOME` none, as the specification says), written under an
    exclusive `flock` of `programs.tsv.lock` by the runs of every tree at
@@ -136,9 +139,11 @@ seconds of one core, 177 s.
    still measure it. A program's deadline is its own because its step's
    would let one program of a hundred hang for the whole step's three times.
 5. **The contract stage's checks run side by side** (`checks_side_by_side`):
-   each check a subshell of its own, as many at once as the machine has
-   cores, what each said -- its output and its errors in one, in the order
-   said, so that a failure stays beside the notes it came between -- shown
+   each check a subshell of its own, as many at once as the cores the CI's
+   driver granted the stage (`ATOMOS_CI_JOB_CORES`, decision 0200) -- one
+   budget, the driver's ledger, for the stages and their checks -- what
+   each said -- its output and its errors in one, in the order said, so
+   that a failure stays beside the notes it came between -- shown
    in the order of the stage, on standard error, where its failures always
    were, and its findings and skips counted as the stage's. The skip list's
    breaker, which the first skip of a run asks, is asked once before the
@@ -252,7 +257,7 @@ cores, and in the tree's, for the deadlines.
   note a step passes with says how many programs it had, their time
   together and the slowest's.
 - Each program's time is kept in the machine's history,
-  `$XDG_STATE_HOME/atomos/test-times/<machine>/programs.tsv`, shared by
+  `$XDG_STATE_HOME/atomos/ci/<machine>/programs.tsv`, shared by
   every tree gated on it, which orders and admits; and in the tree's
   `target/test-times/<machine>/programs.tsv`, beside the steps' and
   stages' times, which gives the deadlines.

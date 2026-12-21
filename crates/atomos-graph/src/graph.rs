@@ -421,7 +421,7 @@ mod tests {
             .edge("b", Relation::Requires(Strength::Hard), "a", "");
         builder
             .build()
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
     #[test]
@@ -451,7 +451,7 @@ mod tests {
     fn an_empty_graph_is_one() {
         let graph: Graph<u8> = Builder::new()
             .build()
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert!(graph.is_empty());
         assert_eq!(graph.nodes().len(), 0);
     }
@@ -465,7 +465,7 @@ mod tests {
             assert!(
                 matches!(&error, Error::Unknown { missing: named, .. } if *named == missing),
                 "{}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
             assert_eq!(
                 error.to_string(),
@@ -493,7 +493,7 @@ mod tests {
                 }
             ),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert_eq!(
             error.to_string(),
@@ -520,7 +520,7 @@ mod tests {
                     }
                 ),
                 "{}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
             assert_eq!(
                 error.to_string(),
@@ -551,7 +551,7 @@ mod tests {
                 }
             ),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert_eq!(
             error.to_string(),
@@ -566,7 +566,7 @@ mod tests {
             .edge("g", Relation::HasMember, "m", "");
         let graph = builder
             .build()
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(graph.needed(Node(0)), Some(1));
     }
 

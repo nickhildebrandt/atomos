@@ -352,7 +352,7 @@ mod tests {
              [[bin]]\n\
              list = [\n  \"x\", # one\n  \"y\",\n]\n",
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let header = |names: &[&str], array, line| Statement::Header {
             names: names.iter().map(|&name| name.to_owned()).collect(),
             array,

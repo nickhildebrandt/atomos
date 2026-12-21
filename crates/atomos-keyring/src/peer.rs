@@ -20,7 +20,7 @@ pub struct Peer {
 #[error("who asked could not be told: {why}")]
 pub struct Untold {
     /// What the kernel said.
-    pub why: atomos_syscall::Errno,
+    pub why: atomos_syscall_process::Errno,
 }
 
 /// The process on the other end of `stream`, as the kernel says.

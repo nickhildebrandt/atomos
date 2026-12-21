@@ -178,7 +178,7 @@ fn main() -> ExitCode {
     let Err(failure) = held;
     // To the console as well as the journal, as the unit sets it up: this is
     // the reason the machine stops, and the journal has it as critical.
-    say!(Priority::Critical, "{}", atomos_journal::said(&failure));
+    say!(Priority::Critical, "{}", atomos_error::said(&failure));
     ExitCode::FAILURE
 }
 
@@ -193,7 +193,7 @@ fn hand_over(socket: &Path, entry: &str, file: &Path) -> ExitCode {
                 Priority::Error,
                 "{} cannot be read: {}",
                 file.display(),
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
             return ExitCode::FAILURE;
         }
@@ -209,7 +209,7 @@ fn hand_over(socket: &Path, entry: &str, file: &Path) -> ExitCode {
                         Priority::Error,
                         "{entry} was kept, and {} could not be taken away: {}",
                         taken.display(),
-                        atomos_journal::said(&error)
+                        atomos_error::said(&error)
                     );
                     return ExitCode::FAILURE;
                 }
@@ -225,7 +225,7 @@ fn hand_over(socket: &Path, entry: &str, file: &Path) -> ExitCode {
             say!(
                 Priority::Error,
                 "{entry} was not kept: {}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
             ExitCode::FAILURE
         }
@@ -234,7 +234,7 @@ fn hand_over(socket: &Path, entry: &str, file: &Path) -> ExitCode {
                 Priority::Error,
                 "the keyring at {} did not answer: {}",
                 socket.display(),
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
             ExitCode::FAILURE
         }
@@ -271,13 +271,13 @@ fn escrowed(recipients: &Path, journal: &Path, sealing: &Path) -> ExitCode {
                 Err(withdrawing) => format!(
                     "and what was made could not all be taken away, so journald may seal with a \
                      key nobody can verify with: {}",
-                    atomos_journal::said(&withdrawing)
+                    atomos_error::said(&withdrawing)
                 ),
             };
             say!(
                 Priority::Critical,
                 "the journal is not sealed: {}; {withdrawn}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
             ExitCode::FAILURE
         }
@@ -391,7 +391,7 @@ fn early_unlocked(
     match given {
         Ok(()) => ExitCode::SUCCESS,
         Err(failure) => {
-            say!(Priority::Critical, "{}", atomos_journal::said(&failure));
+            say!(Priority::Critical, "{}", atomos_error::said(&failure));
             ExitCode::FAILURE
         }
     }
@@ -615,7 +615,7 @@ fn hold(
         say!(
             Priority::Warning,
             "the system bus: {}; asked again in a second",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         std::thread::sleep(std::time::Duration::from_secs(1));
     }

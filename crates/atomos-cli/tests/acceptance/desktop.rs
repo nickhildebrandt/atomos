@@ -108,7 +108,7 @@ fn settled(machine: &Machine, what: &str) -> Picture {
     loop {
         let now = machine
             .screen()
-            .unwrap_or_else(|error| panic!("{what}: {}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{what}: {}", atomos_error::said(&error)));
         if before
             .as_ref()
             .is_some_and(|before| before.differing(&now, 0) == Some(0))
@@ -261,14 +261,14 @@ pub(crate) fn every_app_draws(machine: &Machine, port: u16, key: &Path) {
             Some((_, keys)) => {
                 machine
                     .press_together(keys)
-                    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
                 settled(machine, app.program)
             }
             None => drawn,
         };
         let reference = references.join(format!("{}.ppm.gz", app.program));
         let differing = atomos_testkit::screen::held_to(&drawn, &reference, SLACK)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         println!(
             "{}: {differing:?} pixel(s) differ from its reference",
             app.program
@@ -456,13 +456,13 @@ pub(crate) fn two_apps_arranged(machine: &Machine, port: u16, key: &Path) {
         if !keys.is_empty() {
             machine
                 .press_together(keys)
-                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             drawn = settled(machine, identifier);
         }
         // QMP takes one client at a time: asked anew for each, as each
         // picture of the screen is.
         atomos_testkit::screen::drag(&mut machine.monitor().expect("QMP"), from, to, SCREEN)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let moved = settled(machine, identifier);
         // Compared by count, so that a failure names no million pixels.
         assert_ne!(
@@ -474,13 +474,13 @@ pub(crate) fn two_apps_arranged(machine: &Machine, port: u16, key: &Path) {
     }
     machine
         .press(&["6", "kp_multiply", "7", "kp_enter"])
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     atomos_testkit::screen::point(&mut machine.monitor().expect("QMP"), (1220, 760), SCREEN)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let arranged = settled(machine, "the two apps");
     let reference = Path::new(env!("CARGO_MANIFEST_DIR")).join(ARRANGED);
     let differing = atomos_testkit::screen::held_to(&arranged, &reference, SLACK)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     println!("the two apps arranged: {differing:?} pixel(s) differ from the reference");
     assert_eq!(
         differing,

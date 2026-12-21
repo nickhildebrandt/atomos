@@ -354,7 +354,7 @@ fn credentials_read_back(work: &Path) {
          su -s /bin/sh u -c '/busybox-sgid id' > /said/setgid
          true",
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let said = |name: &str| {
         String::from_utf8_lossy(produced.read(&format!("/said/{name}")).expect("written"))
             .into_owned()
@@ -427,7 +427,7 @@ fn goes_in(work: &Path) {
          test \"$(stat -c %a /etc/owned-by-somebody)\" = 600
          test \"$(id -u)\" = 0",
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 
     assert!(produced.exists("/etc/hostname"));
 }
@@ -443,7 +443,7 @@ fn whatever_the_umask(work: &Path) {
         "mkdir /made && touch /made/file && busybox stat -c %a / > /made/root",
     );
     let _set = atomos_syscall::process::umask(before);
-    let produced = produced.unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let produced = produced.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(produced.entry("/made").expect("the directory").mode, 0o755);
     assert_eq!(produced.entry("/made/file").expect("the file").mode, 0o644);
     // And the root itself, which is no path of the image and which an account
@@ -460,7 +460,7 @@ fn comes_back(work: &Path) {
          chown 42:42 /var/lib/thing
          rm /etc/hostname",
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 
     assert_eq!(
         produced.read("/etc/marker").expect("the file it wrote"),
@@ -523,7 +523,7 @@ fn somebody_else(work: &Path) {
          ! su -s /bin/sh u -c 'chown 0 /home/made' 2>/dev/null
          test \"$(id -u)\" = 0",
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 
     for made in [
         "/home/id",
@@ -583,7 +583,7 @@ fn before_and_after(work: &Path) {
          ! su -s /bin/sh u -c 'chown 0 /usr/bin/elevates' 2>/dev/null
          test \"$(stat -c %a /usr/bin/elevates)\" = 4755",
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 
     for (path, owner) in [
         ("/home/early", Owner::ROOT),
@@ -610,7 +610,7 @@ fn a_pipe_given_away(work: &Path) {
          test \"$(stat -c %u:%g /dev/shm/pipe)\" = 42:43
          rm /dev/shm/pipe",
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }
 
 /// What a package's maintainer script does when it makes a system account:
@@ -651,7 +651,7 @@ POSTINST
             ),
             &path_only(),
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 
     for (path, owner, mode) in [
         ("/var/lib/demo", Owner::user(105, 108), 0o750),
@@ -671,7 +671,7 @@ POSTINST
     };
     let host = |path: &str| {
         let metadata = std::fs::symlink_metadata(kept.join("root/base").join(path))
-            .unwrap_or_else(|error| panic!("{path}: {}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{path}: {}", atomos_error::said(&error)));
         (metadata.uid(), metadata.gid())
     };
     let me = (
@@ -722,7 +722,7 @@ fn past_the_range(work: &Path) {
     let Err(error) = sandbox_in(work).ran(tree, &shell("true"), &path_only()) else {
         panic!("a module's owner past the range was given");
     };
-    let said = atomos_journal::said(&error);
+    let said = atomos_error::said(&error);
     assert!(said.contains("stopped before it ran"), "{said}");
     assert!(said.contains("/etc/far: Invalid argument"), "{said}");
 }
@@ -750,7 +750,7 @@ fn under_no_new_privs(work: &Path) {
             .join()
             .expect("a thread")
     });
-    ready.unwrap_or_else(|refusal| panic!("{}", atomos_journal::said(&refusal)));
+    ready.unwrap_or_else(|refusal| panic!("{}", atomos_error::said(&refusal)));
     let error = ran.expect_err("refused");
     assert!(
         matches!(
@@ -758,7 +758,7 @@ fn under_no_new_privs(work: &Path) {
             sandbox::Error::Unready(sandbox::Unready::NoNewPrivileges)
         ),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     let said = error.to_string();
     assert!(
@@ -799,7 +799,7 @@ fn a_root_of_its_own(work: &Path) {
          test \"$(cat /jail/seen)\" = 7:8
          test \"$(stat -c %u:%g /x)\" = 0:0",
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 
     assert_eq!(
         produced.entry("/jail/x").map(|entry| entry.owner),
@@ -820,7 +820,7 @@ fn what_only_root_can_set(work: &Path) {
          test \"$(stat -c %a /usr/bin/elevates)\" = 4755
          test \"$(stat -c %u /usr/bin/elevates)\" = 0",
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 
     assert_eq!(
         produced
@@ -863,7 +863,7 @@ fn no_further_reach(work: &Path) {
          grep -E '^Cap(Inh|Prm|Eff)' /proc/$PPID/status > /said/starter
          busybox sh -c 'echo started' >/said/started & wait",
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 
     // Each refusal by a privilege check is EPERM where the bounding set
     // refuses, or EACCES where a Linux security module stands before it:
@@ -1047,7 +1047,7 @@ fn in_order(work: &Path) {
             &[step("echo one > /first"), step("cat /first > /second")],
             &environment,
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         produced.read("/second").expect("what the second one wrote"),
         b"one\n",
@@ -1131,7 +1131,7 @@ fn stopped_before_its_namespace(work: &Path) {
         let Err(error) = sandbox.ran(with_a_shell(), &shell("true"), &path_only()) else {
             panic!("{}: a sandbox with no namespace ran", helper.display());
         };
-        let refusal = atomos_journal::said(&error);
+        let refusal = atomos_error::said(&error);
         assert!(
             refusal.contains(expected),
             "{}: {refusal}",
@@ -1207,7 +1207,7 @@ fn seen_while_held(work: &Path, carried: &str) -> Seen {
         running.store(false, std::sync::atomic::Ordering::Release);
         let watched = watching.join();
         // How the run ended says most, then why the watcher failed, if it did.
-        let tree = ran.unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let tree = ran.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let seen = watched.unwrap_or_else(|failed| std::panic::resume_unwind(failed));
         assert_eq!(
             tree.read("/said"),
@@ -1264,8 +1264,9 @@ fn hold(directory: &str, carried: &str, running: &std::sync::atomic::AtomicBool)
                     return Seen { parts, carrying };
                 }
                 // Not made yet, or nobody reading it yet.
-                Err(atomos_syscall::Errno::NOENT | atomos_syscall::Errno::NXIO) => {}
-                Err(error) => panic!("the program's pipe: {}", atomos_journal::said(&error)),
+                Err(atomos_syscall_process::Errno::NOENT | atomos_syscall_process::Errno::NXIO) => {
+                }
+                Err(error) => panic!("the program's pipe: {}", atomos_error::said(&error)),
             }
         }
         std::thread::sleep(std::time::Duration::from_millis(10));
@@ -1311,7 +1312,7 @@ fn processes_of_its_own(work: &Path) {
             marker.display()
         ),
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 
     let text = |path| String::from_utf8_lossy(produced.read(path).expect("written")).into_owned();
     let processes: u32 = text("/processes").trim().parse().expect("a count");
@@ -1345,7 +1346,7 @@ fn devices_of_its_own(work: &Path) {
          then echo unbounded > /dev-bound; else echo bounded > /dev-bound; fi
          rm -f /dev/big",
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     // Neither is half the machine's memory (M15.11).
     let said = |path| String::from_utf8_lossy(produced.read(path).expect("written")).into_owned();
     assert_eq!(
@@ -1458,7 +1459,7 @@ fn answers(work: &Path) {
             ],
             &path_only(),
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         String::from_utf8_lossy(&said),
         "two words it's \"quoted\" $HOME\n"
@@ -1568,7 +1569,7 @@ fn handed_over_from_the_pool(work: &Path) {
                 ),
                 &path_only(),
             )
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(tree.read("/seen"), Some(DEB), "{build}");
         assert!(
             tree.read("/var/cache/atomos/packages/one_1_all.deb")
@@ -1596,7 +1597,7 @@ fn a_link_where_a_mount_goes(work: &Path) {
     assert!(
         error.to_string().contains("stopped before it ran"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -1683,10 +1684,10 @@ fn side_by_side(work: &Path) {
     });
     let one = one
         .expect("a thread")
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let other = other
         .expect("a thread")
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(
         one.exists("/one") && !one.exists("/other"),
         "each sees only its own work"
@@ -1777,10 +1778,10 @@ fn each_its_own(work: &Path) {
     });
     let one = one
         .expect("a thread")
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let other = other
         .expect("a thread")
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(one.read("/ran"), Some(&b"one\n"[..]));
     assert_eq!(other.read("/ran"), Some(&b"other\n"[..]));
     // The cache is the person building's alone, as the sandbox's own
@@ -1807,10 +1808,10 @@ fn downloads_nowhere(work: &Path) {
     let cached = sandbox_in(&work.join("cached"))
         .with_packages(&packages)
         .ran(with_a_shell(), &shell(script), &path_only())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let fresh = sandbox_in(&work.join("fresh"))
         .ran(with_a_shell(), &shell(script), &path_only())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 
     for tree in [&cached, &fresh] {
         let var: Vec<&String> = tree
@@ -1883,7 +1884,7 @@ fn replaced_while_it_runs(work: &Path) {
             ]],
             &path_only(),
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         produced.read("/etc/marker").expect("the file it wrote"),
         b"ran\n"
@@ -1920,7 +1921,7 @@ fn built_replaced(work: &Path) -> ExitCode {
             ExitCode::FAILURE
         }
         Err(error) => {
-            eprintln!("{}", atomos_journal::said(&error));
+            eprintln!("{}", atomos_error::said(&error));
             ExitCode::FAILURE
         }
     }
@@ -1966,7 +1967,7 @@ fn not_there(work: &Path) {
     ) else {
         panic!("a program that is not there cannot have run");
     };
-    let said = atomos_journal::said(&error);
+    let said = atomos_error::said(&error);
     assert!(said.contains("/usr/bin/not-in-this-image"), "{said}");
     assert!(said.contains("could not be started"), "{said}");
     assert!(!said.contains("stopped before"), "{said}");
@@ -1978,14 +1979,14 @@ fn ready(work: &Path) {
     use atomos_modulekit::sandbox::Sandbox as _;
     sandbox_in(work)
         .ready()
-        .unwrap_or_else(|refusal| panic!("{}", atomos_journal::said(&refusal)));
+        .unwrap_or_else(|refusal| panic!("{}", atomos_error::said(&refusal)));
     let refusal = atomos_modulekit::sandbox::Refusing
         .ready()
         .expect_err("no sandbox is not ready");
     assert!(
         refusal.0.contains("installs packages"),
         "{}",
-        atomos_journal::said(&refusal)
+        atomos_error::said(&refusal)
     );
 }
 
@@ -2041,7 +2042,7 @@ fn kept_is_the_image(work: &Path) {
             ),
             &path_only(),
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 
     // As the overlay showed the programs.
     assert_eq!(tree.read("/usr/lib/one").expect("a file"), b"old\nnew\n");
@@ -2087,13 +2088,13 @@ fn kept_is_the_image(work: &Path) {
 
     sandbox
         .run(&mut tree, &shell(LISTING), &path_only())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let kept = tree.read("/seen").expect("a listing").to_vec();
 
     let mut whole = Rootfs::seeded(tree.entries().clone()).expect("the same image");
     sandbox_in(&work.join("whole"))
         .run(&mut whole, &shell(LISTING), &path_only())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let seen = String::from_utf8_lossy(&kept);
     assert_eq!(
         seen,
@@ -2120,7 +2121,7 @@ fn only_what_changed(work: &Path) {
     // that has none, as a root filesystem needs; then it has.
     sandbox
         .run(&mut tree, &shell("true"), &path_only())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         tree.take_changes().into_iter().collect::<Vec<_>>(),
         ["dev", "proc", "sys"]
@@ -2131,7 +2132,7 @@ fn only_what_changed(work: &Path) {
             &shell("echo more >> /etc/hostname && cat /usr/bin/busybox > /dev/null"),
             &path_only(),
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         tree.take_changes().into_iter().collect::<Vec<_>>(),
         ["etc/hostname"]
@@ -2142,7 +2143,7 @@ fn only_what_changed(work: &Path) {
             &shell("cat /etc/hostname > /dev/null"),
             &path_only(),
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(tree.take_changes().is_empty());
 }
 
@@ -2159,12 +2160,12 @@ fn a_failed_run_changes_nothing(work: &Path) {
             &shell("echo one > /first && ln -s x /given && ln -s y /kept"),
             &path_only(),
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     tree.take_changes();
 
     sandbox
         .run(&mut tree, &shell("chown -h 42:43 /given"), &path_only())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         tree.entry("/given").map(|entry| entry.owner),
         Some(Owner::user(42, 43)),
@@ -2194,7 +2195,7 @@ fn a_failed_run_changes_nothing(work: &Path) {
             ),
             &path_only(),
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(tree.exists("/third"));
 }
 
@@ -2245,7 +2246,7 @@ fn no_link_leads_out(work: &Path) {
             &shell("rm /var-run && mkdir /var-run && touch /var-run/new"),
             &path_only(),
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     untouched(&outside);
     assert!(tree.exists("/var-run/new"));
 
@@ -2259,7 +2260,7 @@ fn no_link_leads_out(work: &Path) {
     tree.remove("/elsewhere/precious").expect("removed");
     sandbox
         .run(&mut tree, &shell("test -d /elsewhere"), &path_only())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     untouched(&outside);
 }
 
@@ -2291,7 +2292,7 @@ fn nothing_to_write_to_outside(work: &Path) {
          grep ' /sys' /proc/self/mounts | grep -v ' ro[, ]' > /writable || true
          if (echo x > /dev/tty) 2>/dev/null; then echo reached > /terminal; fi",
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let writable = String::from_utf8_lossy(produced.read("/writable").expect("written"));
     assert_eq!(writable, "", "writable under /sys");
     assert!(!produced.exists("/terminal"), "a terminal was reached");
@@ -2358,6 +2359,6 @@ fn ended_past_its_limit(work: &Path) {
     );
     sandbox
         .run(&mut image, &shell("touch /after"), &environment)
-        .unwrap_or_else(|error| panic!("the next run: {}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("the next run: {}", atomos_error::said(&error)));
     assert!(image.exists("/after"), "the next run runs");
 }

@@ -77,13 +77,13 @@ pub(crate) fn remote_at(socket: &std::path::Path) {
 /// The session bus.
 pub(crate) fn bus() -> gio::DBusConnection {
     gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// Serves the portal on `connection`, owning its name there.
 fn serve(connection: &gio::DBusConnection) -> (gio::RegistrationId, gio::OwnerId) {
     let node = gio::DBusNodeInfo::for_xml(INTROSPECTION)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let info = node
         .lookup_interface(INTERFACE)
         .unwrap_or_else(|| panic!("the interface"));
@@ -113,7 +113,7 @@ fn serve(connection: &gio::DBusConnection) -> (gio::RegistrationId, gio::OwnerId
         })
         .property(|_, _, _, _, _| 1_u32.to_variant())
         .build()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let owner = gio::bus_own_name_on_connection(
         connection,
         BUS_NAME,
@@ -149,7 +149,7 @@ fn access(
     }
     let path = request_path(request.sender, request.token);
     let handle = glib::variant::ObjectPath::try_from(path.clone())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let results = glib::VariantDict::new(None).end();
     if answers == Answers::Contradicting {
         connection
@@ -160,7 +160,7 @@ fn access(
                 "Response",
                 Some(&(2_u32, results).to_variant()),
             )
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         invocation.return_dbus_error("org.freedesktop.DBus.Error.Failed", "the test fails late");
         return;
     }
@@ -178,7 +178,7 @@ fn access(
             "Response",
             Some(&response),
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }
 
 /// Answers `OpenPipeWireRemote`: a connection to the daemon of
@@ -192,16 +192,16 @@ fn remote(answers: Answers, invocation: gio::DBusMethodInvocation) {
                 .with(|remote| remote.borrow().clone())
                 .unwrap_or_else(|| panic!("Answers::Remote without remote_at"));
             std::os::unix::net::UnixStream::connect(socket)
-                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
                 .into()
         } else {
             std::fs::File::open("/dev/null")
-                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
                 .into()
         };
         descriptors
             .append(&remote)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     }
     let index = if answers == Answers::Undescribed {
         3

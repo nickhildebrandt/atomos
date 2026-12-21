@@ -26,7 +26,7 @@ pub(crate) const A_SECRET: &str = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
 /// What the reader said, naming the variant.
 pub(crate) fn assembled(variant: &Variant) -> Result<atomos_config::schema::Config, String> {
     atomos_config::recommended::machine(&variant.project, &variant.name, &variant.machine)
-        .map_err(|error| refused(variant, &atomos_journal::said(&error)))
+        .map_err(|error| refused(variant, &atomos_error::said(&error)))
 }
 
 /// `variant` written into `directory` as `atomos test` is handed it, by
@@ -95,20 +95,19 @@ fn choices_written(variant: &Variant, configuration: &Path) -> Result<(), String
             variant,
             &format!(
                 "its choices could not be written: {}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             ),
         )
     })?;
     let read = |path: &Path| {
-        std::fs::read_to_string(path)
-            .map_err(|error| refused(variant, &atomos_journal::said(&error)))
+        std::fs::read_to_string(path).map_err(|error| refused(variant, &atomos_error::said(&error)))
     };
     let config = atomos_config::recommended::machine(
         &read(&configuration.with_file_name(atomos_config::project::FILE))?,
         &variant.name,
         &read(configuration)?,
     )
-    .map_err(|error| refused(variant, &atomos_journal::said(&error)))?;
+    .map_err(|error| refused(variant, &atomos_error::said(&error)))?;
     let project = configuration.with_file_name(atomos_config::project::FILE);
     let said = atomos_config::warnings::said(
         &config,

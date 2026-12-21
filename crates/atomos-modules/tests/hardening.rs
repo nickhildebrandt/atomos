@@ -179,7 +179,7 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
             // units the image holds.
             if rest == "root_in_its_own_pids" {
                 atomos_engine::audit::who_the_services_run_as(&image).unwrap_or_else(|error| {
-                    panic!("hardening:{rest}: {}", atomos_journal::said(&error))
+                    panic!("hardening:{rest}: {}", atomos_error::said(&error))
                 });
                 continue;
             }
@@ -425,7 +425,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     assert!(
         error.to_string().contains("forwarding"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -456,7 +456,7 @@ fn a_tree_that_refuses_the_write_says_which_file() {
     assert!(
         error.to_string().contains("sysctl.d"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -491,7 +491,7 @@ fn a_generator_whose_mask_cannot_be_linked_is_refused_saying_which_and_why() {
     ) else {
         panic!("a link cannot replace a directory");
     };
-    let said = atomos_journal::said(&error);
+    let said = atomos_error::said(&error);
     assert!(
         said.contains(
             "masking /etc/systemd/system-generators/systemd-ssh-generator, which binds sshd to \

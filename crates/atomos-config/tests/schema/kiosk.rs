@@ -19,8 +19,7 @@ fn a_kiosk_shows_an_absolute_web_address_written_as_one() {
         "http://10.0.2.2:8080/page.html?screen=1#top",
         "'https://example.com/a%20b'",
     ] {
-        alone(&kiosk(url))
-            .unwrap_or_else(|error| panic!("{url}: {}", atomos_journal::said(&error)));
+        alone(&kiosk(url)).unwrap_or_else(|error| panic!("{url}: {}", atomos_error::said(&error)));
     }
     for (url, why) in [
         ("file:///srv/page.html", "not an http or https address"),
@@ -49,7 +48,7 @@ fn the_entry_that_says_most_about_an_address_decides_it_and_a_tie_denies() {
             "users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  url: \
              https://intranet.example.com/lobby\n{rest}"
         ))
-        .unwrap_or_else(|error| panic!("{rest}: {}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{rest}: {}", atomos_error::said(&error)));
         Rules::of(&config.kiosk.expect("a kiosk").value).expect("a page")
     };
     let listed = rules(
@@ -106,7 +105,7 @@ fn a_kiosk_allows_and_denies_addresses_and_runs_a_command_as_written() {
         "  command: [/usr/bin/htop]\n  display: text\n",
     ] {
         alone(&kiosk(rest))
-            .unwrap_or_else(|error| panic!("{rest}: {}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{rest}: {}", atomos_error::said(&error)));
     }
     for (rest, field, why) in [
         (
@@ -202,7 +201,7 @@ fn a_command_is_a_list_its_program_handed_each_word_as_written() {
     ] {
         let error = alone(&kiosk(command)).expect_err("refused");
         let Error::Parse { message, .. } = &error else {
-            panic!("{command}: {}", atomos_journal::said(&error));
+            panic!("{command}: {}", atomos_error::said(&error));
         };
         assert!(message.contains(said), "{command}: {message}");
     }

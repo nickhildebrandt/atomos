@@ -17,8 +17,8 @@ use atomos_confinement::layers::{
     Error, Limits, forbid_privileges, limit_resources, restrict_access, restrict_system_calls,
 };
 use atomos_confinement::system_calls::AllowList;
-use atomos_syscall::Errno;
 use atomos_syscall::process::{Resource, Rlimit, getrlimit};
+use atomos_syscall_process::Errno;
 
 /// The calls a thread confined by its own filter makes from its last
 /// statement on, as a seccomp listener's trace of one showed them in fifty
@@ -66,10 +66,10 @@ fn the_limits_are_laid_soft_and_hard_and_a_dump_s_is_nought() {
     // Tied to the end of the thread that started the process, and untied
     // again: the test's starter is cargo's, which outlives it.
     assert_eq!(
-        atomos_syscall::process::parent_process_death_signal(),
-        Ok(Some(atomos_syscall::process::Signal::KILL))
+        atomos_syscall_process::process::parent_process_death_signal(),
+        Ok(Some(atomos_syscall_process::process::Signal::KILL))
     );
-    atomos_syscall::process::set_parent_process_death_signal(None).expect("untied");
+    atomos_syscall_process::process::set_parent_process_death_signal(None).expect("untied");
     let raised = Limits {
         descriptors: limits.descriptors + 1,
         ..limits

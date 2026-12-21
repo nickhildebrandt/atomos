@@ -226,7 +226,7 @@ mod tests {
 
     fn root(text: &str) -> Element {
         read(text.as_bytes())
-            .unwrap_or_else(|error| panic!("{text}: {}", atomos_journal::said(&error)))
+            .unwrap_or_else(|error| panic!("{text}: {}", atomos_error::said(&error)))
     }
 
     fn refused(text: &[u8]) -> Malformed {
@@ -294,9 +294,9 @@ mod tests {
         let unclosed = refused(b"<a><b></a>");
         assert!(matches!(unclosed, Malformed::Syntax { .. }), "{unclosed:?}");
         assert!(
-            atomos_journal::said(&unclosed).starts_with("no well-formed XML at byte "),
+            atomos_error::said(&unclosed).starts_with("no well-formed XML at byte "),
             "{}",
-            atomos_journal::said(&unclosed)
+            atomos_error::said(&unclosed)
         );
         assert!(matches!(refused(b"<a><b>"), Malformed::Unended));
         assert!(matches!(refused(b""), Malformed::Unended));

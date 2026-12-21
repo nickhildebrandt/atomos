@@ -73,7 +73,7 @@ impl Shipped {
         let registry = atomos_modules::registry().expect("it registers");
         let sources = Sources::new(self.path());
         let aux = plan::gather(config, &registry, &sources, &Generated::unknown())
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let plan = plan::derive(config, &registry, &aux).expect("a plan");
 
         run::run(
@@ -95,7 +95,7 @@ impl Shipped {
     /// Build `config`, which ships these files.
     fn build_config(&self, config: &Config) -> Rootfs {
         self.try_build_config(config)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 }
 
@@ -230,7 +230,7 @@ fn an_owner_is_resolved_against_the_image_rather_than_the_build_machine() {
                 written: &atomos_modulekit::written::Written::default(),
             },
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 
     assert_eq!(
         image.entry("/var/lib/thing").expect("the copy").owner,
@@ -301,7 +301,7 @@ files:
     let registry = atomos_modules::registry().expect("it registers");
     let sources = Sources::new(shipped.path());
     let aux = plan::gather(&config, &registry, &sources, &Generated::unknown())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let plan = plan::derive(&config, &registry, &aux).expect("a plan");
     let home_of = |to: &str| {
         plan.steps
@@ -369,7 +369,7 @@ files:
     let error = shipped
         .try_build_config_on(&config, image)
         .expect_err("a file is not made a directory");
-    let said = atomos_journal::said(&error);
+    let said = atomos_error::said(&error);
     assert!(said.contains("making /home/ada/.ssh"), "{said}");
 }
 
@@ -620,12 +620,12 @@ fn an_owner_the_image_does_not_have_is_refused_rather_than_guessed_at() {
     assert!(
         error.to_string().contains("nobody-here"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert!(
         error.to_string().contains("belong to nobody"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -667,7 +667,7 @@ fn an_owner_a_package_creates_names_the_package_when_it_did_not_come() {
             .to_string()
             .contains("`postgresql-common` creates it when it is installed"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -699,7 +699,7 @@ fn a_source_that_moved_since_the_check_says_which_one() {
     assert!(
         error.to_string().contains("motd"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -714,7 +714,7 @@ fn a_copy_onto_a_file_a_module_writes_stops_the_build() {
     else {
         panic!("two writers for one file is not a build");
     };
-    let said = atomos_journal::said(&error);
+    let said = atomos_error::said(&error);
     assert!(said.contains("/etc/atomos/target"), "{said}");
     assert!(
         said.contains("files") && said.contains("identity"),
@@ -764,7 +764,7 @@ fn copied_over(written: &str, step: &atomos_modulekit::step::Step) -> Result<Roo
             },
         )
         .map(|()| image)
-        .map_err(|error| atomos_journal::said(&error))
+        .map_err(|error| atomos_error::said(&error))
 }
 
 #[test]

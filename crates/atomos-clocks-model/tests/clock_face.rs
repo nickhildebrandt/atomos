@@ -39,7 +39,7 @@ fn every_row_is_written_as_upstream_writes_it() {
             number(line, row[3]),
             0,
         )
-        .unwrap_or_else(|error| panic!("line {line}: {}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("line {line}: {}", atomos_error::said(&error)));
         let format = if row[4] == "12" {
             Format::Twelve
         } else {

@@ -7,7 +7,7 @@
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
-use atomos_syscall::Errno;
+use atomos_syscall_process::Errno;
 use atomos_system_monitor::window::Window;
 use atomos_system_monitor_model::signal::{self, Action};
 

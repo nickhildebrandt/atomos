@@ -102,7 +102,7 @@ fn run(program: &str, args: &[&str]) -> String {
     let out = Command::new(program)
         .args(args)
         .output()
-        .unwrap_or_else(|error| panic!("{program}: {}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{program}: {}", atomos_error::said(&error)));
     assert!(
         out.status.success(),
         "{program} {args:?}: {}",

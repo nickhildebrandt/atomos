@@ -10,9 +10,10 @@
 use std::os::fd::{AsFd, AsRawFd as _, IntoRawFd as _, OwnedFd};
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use atomos_syscall_process::Errno;
 use bitflags::bitflags;
 
-use crate::{Errno, raw};
+use crate::raw;
 
 bitflags! {
     /// `FD_*`: a descriptor's own flags, as distinct from its file's.
@@ -189,8 +190,9 @@ mod tests {
     use std::io::Write as _;
     use std::os::fd::{AsFd as _, AsRawFd as _, OwnedFd};
 
+    use atomos_syscall_process::Errno;
+
     use super::FdFlags;
-    use crate::Errno;
 
     #[test]
     fn a_read_takes_what_is_there_and_nought_at_the_end() {

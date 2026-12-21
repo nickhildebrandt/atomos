@@ -293,8 +293,8 @@ fn unlinked(path: &Path) -> Result<Option<std::fs::File>> {
         Mode::empty(),
     ) {
         Ok(descriptor) => Ok(Some(std::fs::File::from(descriptor))),
-        Err(atomos_syscall::Errno::NOENT) => Ok(None),
-        Err(atomos_syscall::Errno::LOOP) => bail!(
+        Err(atomos_syscall_process::Errno::NOENT) => Ok(None),
+        Err(atomos_syscall_process::Errno::LOOP) => bail!(
             "{} is a link: a private key is kept as a file of its own, and a link would make \
              this build trust whatever it points at",
             path.display()
@@ -1161,7 +1161,7 @@ mod tests {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let file = temporary.path().join("file");
         std::fs::write(&file, "").expect("written");
-        let said = |refused: anyhow::Error| atomos_journal::said(refused.as_ref());
+        let said = |refused: anyhow::Error| atomos_error::said(refused.as_ref());
         let unmade = said(super::make(&file.join("keys")).expect_err("under a file"));
         assert!(
             unmade.starts_with(&format!("making {}", file.join("keys").display())),

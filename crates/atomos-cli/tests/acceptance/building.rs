@@ -280,7 +280,7 @@ fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &
     };
     let out = build
         .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let said = format!(
         "{}{}",
         String::from_utf8_lossy(&out.stdout),
@@ -411,7 +411,7 @@ pub(crate) fn installer_written(
     };
     let out = write
         .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let said = format!(
         "{}{}",
         String::from_utf8_lossy(&out.stdout),

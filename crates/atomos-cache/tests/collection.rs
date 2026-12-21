@@ -293,7 +293,7 @@ fn a_build_replaces_its_root_and_a_test_extends_it() {
     assert!(
         error.to_string().ends_with("never.manifest.json"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -423,7 +423,7 @@ fn a_record_touched_copied_back_or_kept_elsewhere_keeps_its_root() {
     assert!(
         error.to_string().ends_with("nowhere.json"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 

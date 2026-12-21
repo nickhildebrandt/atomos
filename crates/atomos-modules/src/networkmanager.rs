@@ -56,7 +56,7 @@
 //! [§5a]: ../../../CONTRIBUTING.md
 
 use atomos_config::schema::Config;
-use atomos_journal::said;
+use atomos_error::said;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
@@ -398,7 +398,7 @@ mod tests {
     fn a_slot_the_settings_do_not_fill_stops_the_build_saying_so() {
         let error = super::settings("{{ unset }}\n", &atomos_template::Context::new())
             .expect_err("a name nobody set");
-        let said = atomos_journal::said(&error);
+        let said = atomos_error::said(&error);
         assert!(
             said.contains("networkmanager")
                 && said.contains("the backend's own settings could not be rendered: ")

@@ -722,7 +722,7 @@ fn zones_of(protected: &Protected) -> Result<Vec<(String, String, Vec<String>)>,
                 module: ID,
                 problem: format!(
                     "a name the check step lets through: {}",
-                    atomos_journal::said(&error)
+                    atomos_error::said(&error)
                 ),
             })
     };

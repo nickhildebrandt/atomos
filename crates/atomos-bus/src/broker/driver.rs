@@ -675,7 +675,7 @@ fn rule(text: &str) -> Result<MatchRule, Refusal> {
     MatchRule::read(text).map_err(|error| {
         Refusal::new(
             "org.freedesktop.DBus.Error.MatchRuleInvalid",
-            atomos_journal::said(&error),
+            atomos_error::said(&error),
         )
     })
 }

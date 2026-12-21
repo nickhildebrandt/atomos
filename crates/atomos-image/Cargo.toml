@@ -38,7 +38,7 @@ zstd = { workspace = true }
 [dev-dependencies]
 # An error a test reports, said with every cause under it
 # (§5d rule 39).
-atomos-journal = { workspace = true }
+atomos-error = { workspace = true }
 # What reads the pools' members the disk writer marks (Q-370): one name and
 # one type on both sides.
 atomos-pools = { workspace = true }

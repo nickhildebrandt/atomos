@@ -302,14 +302,14 @@ mod tests {
         }
         builder
             .build()
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
     /// The order's levels, by name.
     fn levels(graph: &Graph<&'static str>) -> Vec<Vec<&'static str>> {
         let order = graph
             .order(Relation::orders)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let flat: Vec<&str> = order.iter().map(|node| graph[node]).collect();
         let levels: Vec<Vec<&'static str>> = order
             .levels()
@@ -441,15 +441,15 @@ mod tests {
         let acyclic = builder
             .clone()
             .build()
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let order = acyclic
             .order(Relation::orders)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(order.levels().len(), 200_000);
         builder.edge(0, Relation::OrderedAfter, LENGTH - 1, "");
         let cyclic = builder
             .build()
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let error = cyclic.order(Relation::orders).expect_err("one long cycle");
         assert_eq!(error.cycles[0].members.len(), 200_000);
         assert_eq!(error.cycles[0].path.len(), 200_000);

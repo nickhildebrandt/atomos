@@ -259,7 +259,7 @@ impl Inner {
                     return Err(Outcome::Lost {
                         why: format!(
                             "cut short after {arrived} bytes: {}",
-                            atomos_journal::said(&error)
+                            atomos_error::said(&error)
                         ),
                     });
                 }
@@ -481,7 +481,7 @@ fn said(error: &ureq::Error, budget: Duration) -> String {
             format!("no answer in {:?}", crate::client::ANSWER)
         }
         ureq::Error::Timeout(ureq::Timeout::RecvBody) => format!("not all of it in {budget:?}"),
-        other => atomos_journal::said(other),
+        other => atomos_error::said(other),
     }
 }
 

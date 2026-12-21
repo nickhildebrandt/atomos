@@ -16,7 +16,7 @@ fn a_vault_opens_one_of_three_ways_and_says_nothing_else() {
         assert!(
             matches!(error, Error::Parse { .. }),
             "{bad}: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }

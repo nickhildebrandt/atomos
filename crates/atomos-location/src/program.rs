@@ -44,8 +44,9 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender};
 use std::time::{Duration, Instant, SystemTime};
 
+use atomos_error::said;
+use atomos_journal::Priority;
 use atomos_journal::accepting::Backoff;
-use atomos_journal::{Priority, said};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::time::Timespec;
@@ -416,7 +417,7 @@ pub enum Stopped {
     Moved(#[source] std::io::Error),
     /// The wait for the socket, the pipe and the connections failed.
     #[error("the wait for its socket failed")]
-    Wait(#[source] atomos_syscall::Errno),
+    Wait(#[source] atomos_syscall_process::Errno),
 }
 
 /// Serve `listener` with `service` until nobody has asked for the idle
@@ -522,7 +523,7 @@ fn wait(
     wakes: &PipeReader,
     held: &BTreeMap<u64, Held>,
     timeout: Option<Duration>,
-) -> Result<(bool, bool, Vec<u64>), atomos_syscall::Errno> {
+) -> Result<(bool, bool, Vec<u64>), atomos_syscall_process::Errno> {
     let mut descriptors = vec![
         PollFd::new(listener, PollFlags::IN),
         PollFd::new(wakes, PollFlags::IN),

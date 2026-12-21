@@ -140,7 +140,7 @@ pub fn identified(
                 say!(
                     Priority::Info,
                     "a connection is not answered: {}{more}",
-                    atomos_journal::said(&refusal)
+                    atomos_error::said(&refusal)
                 );
             }
             Caller::Other
@@ -334,7 +334,7 @@ impl Connection<'_> {
     fn refund(&self, taken: u64) {
         let written = self.lockout().refund(taken);
         if let Err(error) = written {
-            say!(Priority::Error, "{}", atomos_journal::said(&error));
+            say!(Priority::Error, "{}", atomos_error::said(&error));
         }
     }
 
@@ -434,7 +434,7 @@ impl Connection<'_> {
             Ok(Place::Waits(seconds)) => return self.locked_out(&account, seconds),
             Err(unkept) => {
                 // A guess that could not be counted is not made.
-                say!(Priority::Error, "{}", atomos_journal::said(&unkept));
+                say!(Priority::Error, "{}", atomos_error::said(&unkept));
                 return Reply::Error(Error::Unavailable);
             }
         };
@@ -527,7 +527,7 @@ impl Connection<'_> {
                 say!(
                     Priority::Error,
                     "the session of {account} could not be started: {}",
-                    atomos_journal::said(&error)
+                    atomos_error::said(&error)
                 );
                 Reply::Error(Error::SessionFailed)
             }

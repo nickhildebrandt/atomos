@@ -266,7 +266,7 @@ mod tests {
     /// test connects to it by its path (§5d rule 31).
     fn shallow() -> tempfile::TempDir {
         atomos_testkit::shallow::directory("settings")
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
     /// A service that answers the one call it is sent with `bytes`, and
@@ -275,16 +275,16 @@ mod tests {
         let directory = shallow();
         let path = directory.path().join("socket");
         let listener = UnixListener::bind(&path)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let service = std::thread::spawn(move || {
             let (stream, _) = listener
                 .accept()
-                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             let mut call = Vec::new();
             let mut reader = std::io::BufReader::new(&stream);
             reader
                 .read_until(0, &mut call)
-                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             // A client that stops reading a reply too long ends the
             // connection: what is not written then is not the test's.
             let _ = (&stream).write_all(&bytes);
@@ -306,7 +306,7 @@ mod tests {
         let directory = shallow();
         let path = directory.path().join("socket");
         let listener = UnixListener::bind(&path)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let service = std::thread::spawn(move || {
             // Accepted and closed at once, before anything is read.
             drop(listener.accept());
@@ -374,7 +374,7 @@ mod tests {
         let directory = shallow();
         let path = directory.path().join("socket");
         let listener = UnixListener::bind(&path)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let (done, finished) = std::sync::mpsc::channel::<()>();
         let service = std::thread::spawn(move || {
             // Each call answered with one final reply, its connection then
@@ -383,14 +383,14 @@ mod tests {
             for _ in 0..2 {
                 let (stream, _) = listener
                     .accept()
-                    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
                 let mut call = Vec::new();
                 std::io::BufReader::new(&stream)
                     .read_until(0, &mut call)
-                    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
                 (&stream)
                     .write_all(b"{\"parameters\": {}}\0")
-                    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
                 held.push(stream);
             }
             let _ = finished.recv();
@@ -425,7 +425,7 @@ mod tests {
                 }
                 following.abort();
             })
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let _ = done.send(());
         service
             .join()

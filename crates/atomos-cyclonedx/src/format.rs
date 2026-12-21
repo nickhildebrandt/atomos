@@ -472,7 +472,7 @@ mod tests {
     /// Whether `text` holds to the format the schema names `word`.
     fn holds(word: &str, text: &str) -> bool {
         word.parse::<Format>()
-            .unwrap_or_else(|unknown| panic!("{}", atomos_journal::said(&unknown)))
+            .unwrap_or_else(|unknown| panic!("{}", atomos_error::said(&unknown)))
             .holds(text)
     }
 

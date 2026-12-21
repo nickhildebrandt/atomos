@@ -358,7 +358,7 @@ mod tests {
         assert!(
             matches!(closed, Error::Closed { .. } | Error::Unusable { .. }),
             "{}",
-            atomos_journal::said(&closed)
+            atomos_error::said(&closed)
         );
     }
 
@@ -444,7 +444,7 @@ mod tests {
             .awaited("WAKEUP", Duration::from_millis(200))
             .expect_err("not in time");
         assert!(matches!(unheard, Error::Unheard { .. }), "{unheard:?}");
-        let said = atomos_journal::said(&unheard);
+        let said = atomos_error::said(&unheard);
         assert!(said.starts_with("QMP, waiting for WAKEUP: "), "{said}");
         // No time at all: said so before anything is read.
         let none = qmp.awaited("WAKEUP", Duration::ZERO).expect_err("no time");

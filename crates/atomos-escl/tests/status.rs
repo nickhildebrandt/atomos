@@ -24,7 +24,7 @@ fn status_with(body: &str) -> String {
 }
 
 fn status_read(text: &str) -> Status {
-    read(text.as_bytes()).unwrap_or_else(|error| panic!("{text}: {}", atomos_journal::said(&error)))
+    read(text.as_bytes()).unwrap_or_else(|error| panic!("{text}: {}", atomos_error::said(&error)))
 }
 
 #[test]

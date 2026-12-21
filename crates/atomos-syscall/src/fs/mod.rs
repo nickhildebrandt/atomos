@@ -25,9 +25,11 @@ use std::os::fd::{AsFd, AsRawFd as _, BorrowedFd, OwnedFd, RawFd};
 use std::os::unix::ffi::OsStringExt as _;
 use std::path::PathBuf;
 
+use atomos_syscall_process::Errno;
+
 use crate::path::Argument;
+use crate::raw;
 use crate::time::Timespec;
-use crate::{Errno, raw};
 
 pub use descriptor::{
     copy_file_range, fadvise, fallocate, fcntl_add_seals, fcntl_get_seals, fcntl_getfl,
@@ -346,10 +348,11 @@ mod tests {
     use std::os::fd::{AsFd as _, AsRawFd as _};
     use std::os::unix::fs::MetadataExt as _;
 
+    use atomos_syscall_process::Errno;
+
     use super::{
         AtFlags, CWD, Directory as _, FileType, Mode, OFlags, RenameFlags, ResolveFlags, Timestamps,
     };
-    use crate::Errno;
     use crate::time::Timespec;
 
     #[test]

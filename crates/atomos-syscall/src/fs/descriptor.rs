@@ -11,9 +11,11 @@
 
 use std::os::fd::{AsFd, OwnedFd};
 
+use atomos_syscall_process::Errno;
+
 use super::{Advice, FallocateFlags, MemfdFlags, OFlags, SealFlags, SeekFrom};
 use crate::path::Argument;
-use crate::{Errno, raw};
+use crate::raw;
 
 /// `fcntl(F_GETFL)`: the status flags an open file has.
 ///
@@ -176,10 +178,11 @@ pub fn memfd_create(name: impl Argument, flags: MemfdFlags) -> Result<OwnedFd, E
 mod tests {
     use std::io::{Read as _, Seek as _, Write as _};
 
+    use atomos_syscall_process::Errno;
+
     use super::super::{
         Advice, CWD, FallocateFlags, MemfdFlags, Mode, OFlags, SealFlags, SeekFrom,
     };
-    use crate::Errno;
 
     fn temporary() -> (tempfile::TempDir, std::fs::File) {
         let directory = tempfile::tempdir().expect("a directory");

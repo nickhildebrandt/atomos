@@ -24,7 +24,7 @@ fn proof(machine: &Machine) -> String {
         .runs()
         .expect("asked")
         .proof
-        .unwrap_or_else(|unproven| panic!("unproven: {}", atomos_journal::said(&unproven)))
+        .unwrap_or_else(|unproven| panic!("unproven: {}", atomos_error::said(&unproven)))
         .administrator
 }
 
@@ -140,7 +140,7 @@ fn a_record_of_the_system_that_booted_that_does_not_read_is_said_and_proves_noth
                 .to_string()
                 .contains("holds no root hash as atomos-init writes it"),
             "{}",
-            atomos_journal::said(&unrooted)
+            atomos_error::said(&unrooted)
         );
     }
     // None recorded at all -- an image whose atomos-init records none, or
@@ -166,7 +166,7 @@ fn a_version_with_no_manifest_beside_it_is_refused_once_the_minimum_is_anchored(
         "{required:?}"
     );
     assert!(!required.absent());
-    let said = atomos_journal::said(&required);
+    let said = atomos_error::said(&required);
     assert!(
         said.starts_with(&format!(
             "no manifest an administrator signed for {RUNNING} lies beside its UKI, at "
@@ -188,7 +188,7 @@ fn a_version_with_no_manifest_beside_it_is_held_by_its_name_before_the_minimum_i
     machine.floor_count(1);
     let absent = unproven(&machine);
     assert!(absent.absent(), "{absent:?}");
-    let said = atomos_journal::said(&absent);
+    let said = atomos_error::said(&absent);
     assert!(
         said.starts_with(&format!(
             "no manifest an administrator signed for {RUNNING} lies beside its UKI, at "
@@ -223,7 +223,7 @@ fn a_manifest_that_does_not_read_proves_nothing() {
                 .to_string()
                 .starts_with(&format!("the manifest of {RUNNING} at ")),
             "{}",
-            atomos_journal::said(&malformed)
+            atomos_error::said(&malformed)
         );
     }
     // A directory in its place, and a file nobody may open.
@@ -249,7 +249,7 @@ fn a_manifest_that_does_not_read_proves_nothing() {
     assert!(
         unread.to_string().ends_with("does not read"),
         "{}",
-        atomos_journal::said(&unread)
+        atomos_error::said(&unread)
     );
 }
 
@@ -394,7 +394,7 @@ fn an_older_uki_renamed_newer_with_its_own_manifest_is_the_version_its_manifest_
              signed for {RUNNING}: a UKI renamed on the ESP"
         )),
         "{}",
-        atomos_journal::said(&misnamed)
+        atomos_error::said(&misnamed)
     );
 }
 
@@ -498,7 +498,7 @@ fn a_build_s_manifest_proves_its_version_for_good_and_is_no_update() {
         assert!(
             matches!(refused, atomos_update::judged::Refusal::Proof { .. }),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
     }
 }
@@ -605,9 +605,9 @@ fn a_manifest_declaring_other_than_its_image_carries_proves_nothing() {
         assert!(
             matches!(&refused, Unproven::OtherDeclared { .. }),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
-        atomos_journal::said(&refused)
+        atomos_error::said(&refused)
     };
     // One fewer: the image carries nick, the manifest declares another.
     let said = refused(&|manifest| {

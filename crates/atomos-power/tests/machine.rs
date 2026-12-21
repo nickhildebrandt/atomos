@@ -174,7 +174,7 @@ fn an_intel_processor_without_a_preference_is_governed_by_its_governor() {
         std::fs::remove_file(root.path().join(format!(
             "devices/system/cpu/cpufreq/policy{number}/energy_performance_preference"
         )))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     }
     let machine = Machine::found(root.path());
     assert!(machine.policies.iter().all(|policy| !policy.preference));
@@ -341,7 +341,7 @@ fn a_file_that_cannot_be_read_back_fails() {
     common::write(root.path(), "unreadable", "x");
     let file = root.path().join("unreadable");
     std::fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o200))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let applied = apply(
         root.path(),
         &[Setting {
@@ -429,7 +429,7 @@ fn the_machine_s_own_settings_are_read_where_balanced_writes() {
     );
     // A place that cannot be read is left out.
     std::fs::remove_file(root.path().join("devices/system/cpu/cpufreq/boost"))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(own(root.path(), &machine).len(), 2);
 }
 

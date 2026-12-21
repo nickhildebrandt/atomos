@@ -256,7 +256,7 @@ mod tests {
         let prober = Scripted::new(&[]);
         let error =
             asked(&image, &prober, &held(&["firewall:synproxy/fibre/22"])).expect_err("no count");
-        let said = atomos_journal::said(error.as_ref());
+        let said = atomos_error::said(error.as_ref());
         assert!(
             said.contains("could not say how full its table is"),
             "{said}"
@@ -267,10 +267,10 @@ mod tests {
     fn what_is_no_count_is_said_as_such() {
         assert_eq!(tracked("TESTD tracked 1 2").ok(), Some((1, 2)));
         for line in ["TESTD tracked many 2", "TESTD tracked 1 most"] {
-            let said = atomos_journal::said(tracked(line).expect_err("no count").as_ref());
+            let said = atomos_error::said(tracked(line).expect_err("no count").as_ref());
             assert!(said.contains("no count of its table"), "{said}");
         }
-        let said = atomos_journal::said(
+        let said = atomos_error::said(
             tracked("TESTD way 9.9.9.9 lte")
                 .expect_err("another line")
                 .as_ref(),

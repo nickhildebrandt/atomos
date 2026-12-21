@@ -34,11 +34,11 @@ use std::io;
 use std::os::fd::OwnedFd;
 use std::time::Duration;
 
-use atomos_syscall::Errno;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::netlink::SocketAddrNetlink;
 use atomos_syscall::net::{RecvFlags, Waiting};
 use atomos_syscall::time::Timespec;
+use atomos_syscall_process::Errno;
 use netlink_packet_core::{
     NLM_F_ACK, NLM_F_DUMP, NLM_F_DUMP_INTR, NLM_F_REQUEST, NetlinkBuffer, NetlinkHeader,
     NetlinkMessage, NetlinkPayload,
@@ -570,7 +570,7 @@ mod tests {
         let (outcome, _, _) = hear(&datagram);
         assert!(matches!(outcome, Err(Error::Undecodable(_))), "{outcome:?}");
         assert_eq!(
-            atomos_journal::said(&outcome.expect_err("refused"))
+            atomos_error::said(&outcome.expect_err("refused"))
                 .split(": ")
                 .next(),
             Some("the kernel's answer cannot be read as route netlink messages")
@@ -700,7 +700,7 @@ mod tests {
             sequence: 0,
             buffer: vec![0; 64],
         };
-        let said = |error: Error| atomos_journal::said(&error);
+        let said = |error: Error| atomos_error::said(&error);
         assert_eq!(
             said(socket().announced().expect_err("no socket")),
             "the route netlink socket failed: Socket operation on non-socket (os error 88)"

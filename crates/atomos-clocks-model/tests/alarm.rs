@@ -45,7 +45,7 @@ fn every_row_rings_when_upstream_would() {
             row[5].split(',').map(|day| number(line, day)).collect()
         };
         let days = Weekdays::from_iso_numbers(&days)
-            .unwrap_or_else(|error| panic!("line {line}: {}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("line {line}: {}", atomos_error::said(&error)));
         let alarm = alarm_at(number(line, row[3]), number(line, row[4]), days);
         let now = local(row[1], row[2]);
         let next = alarm.next_ring_time(&now);

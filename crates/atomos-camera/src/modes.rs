@@ -126,11 +126,11 @@ mod tests {
     /// The offers of the caps `written` in `GStreamer`'s own notation.
     fn read(written: &str) -> Vec<Offer> {
         if let Err(error) = gstreamer::init() {
-            panic!("GStreamer does not start: {}", atomos_journal::said(&error));
+            panic!("GStreamer does not start: {}", atomos_error::said(&error));
         }
         let caps = match written.parse::<gstreamer::Caps>() {
             Ok(caps) => caps,
-            Err(error) => panic!("{written} is no caps: {}", atomos_journal::said(&error)),
+            Err(error) => panic!("{written} is no caps: {}", atomos_error::said(&error)),
         };
         offers(&caps)
     }
@@ -238,7 +238,7 @@ mod tests {
     #[test]
     fn a_choice_is_written_as_the_caps_that_hold_the_source_to_it() {
         if let Err(error) = gstreamer::init() {
-            panic!("GStreamer does not start: {}", atomos_journal::said(&error));
+            panic!("GStreamer does not start: {}", atomos_error::said(&error));
         }
         let raw = Choice {
             encoding: Encoding::Raw,

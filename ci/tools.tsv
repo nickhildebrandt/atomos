@@ -1,0 +1,116 @@
+# What a machine needs to develop and test atomos, beyond Debian 13's
+# defaults, in one list (decision 0200; the owner, 2026-12-20). Every run of
+# `cargo xtask ci` looks first at the rows its stages need and starts no job
+# on a machine that lacks one; `cargo xtask setup` installs what it lacks --
+# the packages, Vale, the devices' access and the settings by ci/host-setup.sh
+# as root, the programs cargo installs as the person -- and docs/host-tools.md
+# is written from it.
+#
+# A row: its kind (package, cargo, program, device, setting), its name, the
+# version pinned or -, the stages that need it -- stage names, `all`,
+# `compile` for every stage that compiles, `workspace` for those that
+# compile every crate, the Desktop's apps among them (clippy, docbuild,
+# affected, mechanism, coverage, fuzz, mutation), `tests` for affected,
+# mechanism and coverage -- comma-separated, and why. Tab-separated.
+#
+# The base: what reads the tree and runs the script's stages. Before the list,
+# a machine has Git, a C compiler and linker and rustup, which `cargo xtask`
+# itself is built with: the driver links no C library (docs/host-tools.md).
+# `cargo xtask setup --for <stage>` sets up what the stages named need, as a
+# run of them checks it; README's build and package, `--for package`.
+package	git	-	all	the tree, its index and its history are read through Git
+package	python3	-	all	the stages not yet ported run their checks in Python (ci/*.py)
+package	curl	-	all	Vale and the toolchain's release are fetched with it
+package	build-essential	-	all	the C compiler and linker every Rust program is linked by, the driver's own among them
+package	pkg-config	-	compile	every -sys crate asks it for Debian's library (CONTRIBUTING section 3)
+package	libssl-dev	-	compile	OpenSSL, the one cryptography library (section 4), which atomos-cryptography links
+# The libraries the workspace links, each Debian's (CONTRIBUTING section 3).
+package	libgtk-4-dev	-	workspace	GTK 4, which the atomos Desktop is built on (decision 0104)
+package	libadwaita-1-dev	-	workspace	libadwaita, the GNOME widgets the atomos Desktop is built of (decision 0104)
+package	libgtksourceview-5-dev	-	workspace	GtkSourceView, the Calculator's display (decision 0104)
+package	libvte-2.91-gtk4-dev	-	workspace	VTE, the Console's terminal (roadmap M22.24)
+package	libpam0g-dev	-	workspace	Linux-PAM, which the login daemon authenticates through (DQ-12)
+package	libmpfr-dev	-	workspace	MPFR, the Calculator's floating-point numbers (decision 0131)
+package	libmpc-dev	-	workspace	MPC, the Calculator's complex numbers (decision 0131)
+package	libgmp-dev	-	workspace	GMP, the Calculator's integers and fractions (decision 0131)
+package	libegl-dev	-	workspace	EGL, which the compositor draws through (decision 0113)
+package	libgles-dev	-	workspace	GLES, which the compositor draws with (decision 0113)
+package	libgbm-dev	-	workspace	GBM, the compositor's scanout buffers (decision 0113)
+package	libinput-dev	-	workspace	libinput, the compositor's keyboards, mice and touchpads (block D-3)
+package	libudev-dev	-	workspace	libudev, the seat's devices the compositor reads through libinput (block D-3)
+package	libxkbcommon-dev	-	workspace	xkbcommon, the compositor's keymaps (block D-3)
+package	liblzma-dev	-	compile	liblzma, the one LZMA (decision 0039)
+package	libzstd-dev	-	compile	libzstd, which images and the cache are compressed with (decision 0039)
+package	zlib1g-dev	-	compile	zlib, deflate for DB-IP's database and the Archive Manager (decision 0039)
+package	libbz2-dev	-	workspace	libbz2, the Archive Manager's .bz2 (decision 0114)
+package	libjemalloc-dev	-	compile	jemalloc, the allocator atomos links (decision 0039)
+package	libgstreamer1.0-dev	-	workspace	GStreamer, the Sound Recorder's capture, playback and decoding (decision 0111)
+package	libgstreamer-plugins-base1.0-dev	-	workspace	GStreamer's encoding profiles and discoverer, the Sound Recorder's (decision 0111)
+# What the tests of crates run or read on the machine itself.
+package	uidmap	-	tests,effect	newuidmap and newgidmap, which map the build sandbox's subordinate IDs (section 15.4)
+package	libegl-mesa0	-	tests	Mesa's EGL, which the compositor's tests draw with where there is no GPU (decision 0113)
+package	libgl1-mesa-dri	-	tests	Mesa's drivers, llvmpipe among them (decision 0113)
+package	valgrind	-	tests	memcheck, which the graphics crate's foreign calls run under (decision 0113)
+package	xkb-data	-	tests	XKB's data, which the compositor's keymaps are compiled from (block D-3)
+package	weston	-	tests	the headless compositor the atomos Desktop's UI tests draw on (decision 0104)
+package	dbus-daemon	-	tests	the bus the atomos Desktop's UI tests register on (decision 0104)
+package	fonts-dejavu-core	-	tests	the one font family the UI tests' reference pictures are drawn in (decision 0104)
+package	adwaita-icon-theme	-	tests	the icons the UI tests' reference pictures show (decision 0104)
+package	gettext	-	tests	msgfmt, the oracle of atomos-gettext (decision 0105)
+package	libglib2.0-bin	-	tests	glib-compile-schemas, the oracle of a compiled schema fixture (decision 0104)
+package	libxml2-utils	-	tests	xmllint, libxml2's reader: the oracle of the JUnit report atomos test writes, and what strips the Clocks' icons in their oracle (decision 0156)
+package	linux-libc-dev	-	tests	the kernel's UAPI headers, which atomos-syscall's DRM layout tests hold its declarations to (decision 0157)
+package	gnome-calculator	-	tests	GNOME Calculator, the Calculator's oracle and the measure its start-up is compared with (decision 0106)
+package	gstreamer1.0-plugins-base	-	tests	Vorbis, Opus, encodebin and playbin3, which the Sound Recorder's tests record and play with (decision 0111)
+package	gstreamer1.0-plugins-good	-	tests	FLAC, MP3 and level, which the Sound Recorder's tests record and measure with (decision 0111)
+package	gstreamer1.0-pulseaudio	-	tests	the PulseAudio protocol's source, which records on the image as on the host (decision 0111)
+package	gstreamer1.0-gtk4	-	tests	GTK's paintable sink, which every viewfinder of the Camera draws through (decision 0223)
+package	gstreamer1.0-pipewire	-	tests	PipeWire's GStreamer elements, the device provider and the source the Camera reaches its cameras by (decision 0223)
+package	pipewire	-	tests	PipeWire's daemon and pw-link, which the Camera's window test of the PipeWire path starts on a runtime directory of its own; where the setup brings it, its user units are masked (decision 0223)
+package	dosfstools	-	tests	mkfs.fat and fsck.fat, the oracles of atomos's own FAT32 (atomos-init)
+package	fdisk	-	tests	sfdisk, the oracle of the partition tables atomos writes (atomos-image)
+package	mtools	-	tests	mdir and mtype, which read back the ESP atomos writes (atomos-image)
+package	efibootmgr	-	tests	efibootdump, which reads back the firmware's boot entry atomos writes beside another system (decision 0061)
+package	iperf3	-	tests	the network's throughput, measured by the network oracles
+package	netsniff-ng	-	tests	trafgen, the floods the firewall's oracles send
+package	conntrack	-	tests	the kernel's connection tracker, read by the threat feeds' oracles (decision 0092)
+package	tcpdump	-	tests	the packets the network oracles capture
+package	tshark	-	tests	the packets the network oracles dissect
+package	nghttp2-client	-	tests	nghttp, the HTTP/2 client of the ingress oracles
+package	hyperfine	-	tests	the start-up times the desktop's measurements compare
+package	linux-perf	-	tests	perf, which the measurements profile with
+package	ssh-audit	-	tests	the SSH server's algorithms, held to the policy by an oracle
+package	bind9-utils	-	tests	dig and delv, the resolver's oracles
+package	wireguard-tools	-	tests	wg, the WireGuard oracles' peer
+package	python3-virt-firmware	-	tests	the reader of OVMF's variable stores atomos's writer is held to (roadmap M0.47)
+package	protobuf-compiler	-	tests	protoc, the oracle of the OpenTelemetry requests atomos-node writes (decision 0122)
+package	ovmf	-	tests,effect,readme	the firmware built for Secure Boot every machine a test starts boots on (decision 0063)
+package	chromium	-	tests,docbuild	the kiosk's browser, the kiosk module's oracle (Q-109), and the browser the manual's width, colours and diagrams are checked in (Q-503)
+package	swtpm	-	tests,effect,readme	the TPM of every machine a test starts, which atomos-testkit's unit tests start too (decision 0063)
+package	swtpm-tools	-	tests,effect,readme	swtpm_setup, which manufactures a machine's TPM as a PC's (decision 0063, Q-343)
+package	tpm2-tools	-	tests	the TPM's oracle for the signed PCR policy of an image (decision 0065)
+package	systemd-boot-efi	-	tests	Debian's stub, which the signed PCR policy is held to (decision 0065)
+package	socat	-	tests,effect	the dyndns oracle's TLS client, and the relay of a machine's connection to the test's update server (decision 0067)
+package	busybox-static	-	tests	the root the build sandbox's tests and the policy's run in (atomos-engine's tests/sandbox.rs, atomos-modules' tests/policy.rs), which holds no library: this package's /usr/bin/busybox is linked statically, as the preflight checks; Debian's busybox, linked dynamically, would replace it
+package	publicsuffix	-	tests	the Public Suffix List, whose suffixes atomos-dhcp refuses as search domains, read by its tests as an image reads it (decision 0137)
+package	mandoc	-	tests	reads the manual pages atomos writes (decision 0071)
+package	groff	-	tests	reads the manual pages atomos writes (decision 0071)
+package	acl	-	effect	setfacl, which gives the person vhost-net in ci/host-setup.sh
+package	qemu-system-x86	-	effect,readme	the hypervisor every acceptance test starts its machines on (section 15.9)
+# What a stage of its own needs.
+package	graphviz	-	docbuild,package	dot, which draws the manual's diagrams, in docbuild and in the manual the package carries (decision 0087)
+package	dpkg-dev	-	package	dpkg-shlibdeps, which reads the release package's dependencies from the command line's ELF (decision 0069)
+package	mmdebstrap	-	package	the new Debian 13 the release package is installed on and lintian runs in (decision 0069)
+package	xz-utils	-	package	xz, which ci/package-check.sh reads the package's members with (decision 0069)
+cargo	cargo-deny	0.20.2	deps	licences, bans, duplicates and advisories (CONTRIBUTING section 4)
+cargo	cargo-audit	0.22.2	deps	known vulnerabilities (CONTRIBUTING section 4)
+cargo	cargo-machete	0.9.2	deps	unused dependencies (CONTRIBUTING section 4)
+cargo	cargo-llvm-cov	0.9.1	coverage	every line's coverage (CONTRIBUTING section 7)
+cargo	cargo-afl	0.18.2	fuzz	the fuzz targets, built with AFL's instrumentation (decision 0059)
+cargo	cargo-mutants	27.1.0	mutation	the mutants of the code, the router VM's, installed as the person there, who has no root (decision 0059)
+cargo	cargo-deb	3.8.0	package	the release's Debian package (decision 0069)
+program	vale	3.31.0	docs,docbuild	the manual's style (decision 0073), installed by ci/install-vale.sh, which Debian does not package
+device	/dev/kvm	-	effect,readme	every acceptance test's machines run under KVM (section 15.9)
+device	/dev/vhost-net	-	effect	the virtual 10 GbE links between test machines are fast only with vhost-net
+setting	subordinate-ids	-	tests,effect	a range of 65536 subordinate IDs the build sandbox maps (decision 0055)
+setting	perf-events	-	tests	perf may profile the person's own processes, the kernel's own default; Debian's 3 forbids it

@@ -30,10 +30,10 @@ fn at(date: Date, clock: &str, zone: &TimeZone) -> Timestamp {
     let datetime = date.to_datetime(
         clock
             .parse()
-            .unwrap_or_else(|error| panic!("{clock}: {}", atomos_journal::said(&error))),
+            .unwrap_or_else(|error| panic!("{clock}: {}", atomos_error::said(&error))),
     );
     zone.to_timestamp(datetime)
-        .unwrap_or_else(|error| panic!("{clock}: {}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{clock}: {}", atomos_error::said(&error)))
 }
 
 #[test]
@@ -53,7 +53,7 @@ fn every_rise_and_set_is_the_naval_observatory_s_within_two_minutes() {
         )]
         let seconds = (hours * 3600.0).round() as i32;
         let offset = Offset::from_seconds(seconds)
-            .unwrap_or_else(|error| panic!("line {line}: {}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("line {line}: {}", atomos_error::said(&error)));
         let zone = TimeZone::fixed(offset);
         let found = day(date, &zone, place);
         for (expected, computed, what) in [(row[4], found.rise, "rise"), (row[5], found.set, "set")]
@@ -125,7 +125,7 @@ proptest! {
         let place = Coordinates { latitude, longitude };
         let date = jiff::civil::date(2026, 1, 1)
             .checked_add(jiff::SignedDuration::from_hours(24 * day_of_year))
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let found = day(date, &TimeZone::UTC, place);
         for moment in [found.rise, found.set].into_iter().flatten() {
             let height = elevation(moment, place);

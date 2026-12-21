@@ -478,7 +478,7 @@ fn a_screen_that_fails_to_draw_otherwise_ends_the_session_with_its_error() {
             "never drawn"
         );
     };
-    let said = atomos_journal::said(&error);
+    let said = atomos_error::said(&error);
     assert!(said.ends_with("the device is gone"), "{said}");
     assert_eq!(session.screen().told, Vec::<bool>::new());
 }

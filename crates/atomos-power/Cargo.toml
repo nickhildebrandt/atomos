@@ -9,12 +9,17 @@ rust-version.workspace = true
 description = "The power service of atomos (decision 0202): the power profiles written to what the machine's hardware has -- the processor's governor, energy-performance preference and bias, boost and lowest frequency, and the firmware's platform profile -- each value read back; holds by programs, power-saver held at a low battery, and the profiles served over Varlink as org.atomos.Power"
 
 [dependencies]
+# An error said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
 # What it says, as every program in an image says it, and systemd told it
 # is ready.
 atomos-journal = { workspace = true }
 # The kernel's announcements of its devices and the poll of the loop,
 # without unsafe code of its own (§3, decision 0125).
 atomos-syscall = { workspace = true }
+# The error number a call fails with, and a process's id and signals
+# (decision 0200).
+atomos-syscall-process = { workspace = true }
 # The interface org.atomos.Power: Varlink, atomos's own (decision 0136).
 atomos-varlink = { workspace = true }
 # What the program says to `--version`, as every atomos program says it

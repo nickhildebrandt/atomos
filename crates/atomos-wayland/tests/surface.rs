@@ -380,7 +380,7 @@ fn a_role_is_given_again_but_never_another() {
         Err(RoleTaken(Role::XdgToplevel))
     );
     assert_eq!(
-        atomos_journal::said(&RoleTaken(Role::XdgToplevel)),
+        atomos_error::said(&RoleTaken(Role::XdgToplevel)),
         "the surface already has the role XdgToplevel"
     );
     assert_eq!(compositor::role(&held), Some(Role::XdgToplevel));

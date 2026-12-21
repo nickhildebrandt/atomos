@@ -17,7 +17,7 @@ fn the_program_says_its_version_and_the_commit_it_was_built_from() {
     let out = Run::new(PROGRAM)
         .args(["--version"])
         .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(out.status.success(), "{out:?}");
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
@@ -31,7 +31,7 @@ fn the_program_takes_no_other_argument() {
     let out = Run::new(PROGRAM)
         .args(["run"])
         .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(out.status.code(), Some(2), "{out:?}");
     assert_eq!(
         String::from_utf8_lossy(&out.stderr),
@@ -51,7 +51,7 @@ fn the_program_serves_where_its_runtime_directory_is_and_says_where_it_is_not() 
             PROGRAM,
         ])
         .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     assert_eq!(
         String::from_utf8_lossy(&out.stderr),

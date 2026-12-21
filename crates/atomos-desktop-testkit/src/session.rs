@@ -390,13 +390,13 @@ mod tests {
     fn a_failure_says_what_failed_with_its_cause() {
         let unserved = Error::Unserved(glib::Error::new(gio::DBusError::ServiceUnknown, "no bus"));
         assert_eq!(
-            atomos_journal::said(&unserved),
+            atomos_error::said(&unserved),
             "the session's fakes could not be served on the display's buses: no bus"
         );
         let silent = Error::Silent(mpsc::RecvTimeoutError::Timeout);
         assert!(silent.source().is_some());
         assert!(
-            atomos_journal::said(&silent)
+            atomos_error::said(&silent)
                 .starts_with("the session's fakes did not say they serve in an answer's time: ")
         );
     }

@@ -10,8 +10,7 @@ use super::projects::{alone, on};
 /// asked.
 pub(crate) fn claims(source: &str) -> Vec<Expectation> {
     derive(
-        &alone(source)
-            .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_journal::said(&error))),
+        &alone(source).unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error))),
     )
 }
 
@@ -20,7 +19,7 @@ pub(crate) fn claims(source: &str) -> Vec<Expectation> {
 pub(crate) fn claims_on(blocks: &str, source: &str) -> Vec<Expectation> {
     derive(
         &on(blocks, source)
-            .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_journal::said(&error))),
+            .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error))),
     )
 }
 

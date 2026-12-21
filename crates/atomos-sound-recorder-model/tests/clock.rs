@@ -10,7 +10,7 @@ use proptest::prelude::*;
 fn clocks() -> Vec<(u64, String)> {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/clock/rows.tsv");
     let text = std::fs::read_to_string(path)
-        .unwrap_or_else(|error| panic!("{path}: {}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{path}: {}", atomos_error::said(&error)));
     text.lines()
         .filter(|line| !line.starts_with('#'))
         .map(|line| {

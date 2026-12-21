@@ -23,10 +23,10 @@ atomos-cryptography = { workspace = true }
 # The order Debian puts its versions in (dpkg's own algorithm, held to
 # `dpkg --compare-versions`), and a moment as a record writes it.
 atomos-engine = { workspace = true }
+# An error made text, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
 # The one HTTPS client the feeds are fetched over.
 atomos-https = { workspace = true }
-# An error made text, said with every cause under it (§5d rule 39).
-atomos-journal = { workspace = true }
 # NVD's and FIRST's feeds are gzip files, and Debian's tracker is served
 # gzip-encoded: Debian's zlib, as every other reader of a compressed file in
 # atomos takes it.

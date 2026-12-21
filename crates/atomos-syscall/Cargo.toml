@@ -9,6 +9,11 @@ rust-version.workspace = true
 description = "The kernel's interface as atomos calls it: every system call atomos makes beyond the standard library's, safe to call, and the one crate whose unsafe code makes them"
 
 [dependencies]
+# A process's own calls -- the error number, its signals, the process
+# groups and children it ends and waits for, its mask, its terminal --
+# moved beneath this crate so that the CI's driver builds without it
+# (decision 0200); every item re-exported here.
+atomos-syscall-process = { workspace = true }
 # The flag sets each call takes, as rustix declares them: `|`, `contains`
 # and the bits the kernel hands back kept whole (decision 0125).
 bitflags = { workspace = true }

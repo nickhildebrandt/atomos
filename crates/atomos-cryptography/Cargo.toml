@@ -10,7 +10,7 @@ description = "The one place atomos's own code chooses cryptography (decision 00
 
 [dependencies]
 # An error made text, said with every cause under it (§5d rule 39).
-atomos-journal = { workspace = true }
+atomos-error = { workspace = true }
 # A device's key and certificate written in hex as browsers and devices
 # write their digests (decision 0224); and the tests' known answers, written
 # as their documents write them (decision 0053).

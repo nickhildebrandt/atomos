@@ -341,7 +341,7 @@ mod tests {
             ),
         ] {
             assert_eq!(Settings::read(text), Err(refused.clone()), "{text:?}");
-            assert_eq!(atomos_journal::said(&refused), said);
+            assert_eq!(atomos_error::said(&refused), said);
         }
     }
 }

@@ -14,7 +14,7 @@
 use std::path::Path;
 use std::process::Command;
 
-use atomos_journal::said;
+use atomos_error::said;
 
 use crate::claim::Claim;
 
@@ -523,8 +523,8 @@ fn acl_of(path: &str) -> Result<Vec<String>, String> {
     match atomos_syscall::fs::getxattr(path, ACL) {
         Ok(value) => entries(&value)
             .ok_or_else(|| format!("{path}'s access control list is not one the kernel writes")),
-        Err(atomos_syscall::Errno::NODATA) => Ok(Vec::new()),
-        Err(atomos_syscall::Errno::NOENT) => Err(format!("{path} is not there")),
+        Err(atomos_syscall_process::Errno::NODATA) => Ok(Vec::new()),
+        Err(atomos_syscall_process::Errno::NOENT) => Err(format!("{path} is not there")),
         Err(error) => Err(format!(
             "{path}'s access control list cannot be read: {}",
             said(&error)

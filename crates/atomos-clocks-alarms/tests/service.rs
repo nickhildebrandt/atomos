@@ -190,7 +190,7 @@ const TIMER: &str = "fedcba9876543210fedcba9876543210";
 
 /// An error said whole.
 fn said(error: &dyn std::error::Error) -> String {
-    atomos_journal::said(error)
+    atomos_error::said(error)
 }
 
 /// Berlin.

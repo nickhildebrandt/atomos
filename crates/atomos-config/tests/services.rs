@@ -39,8 +39,7 @@ fn at_home(services: &str) -> String {
 
 /// The machine at home, its file `source`, accepted.
 fn accepted_at_home(source: &str) -> Config {
-    on(NETWORKS, source)
-        .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_journal::said(&error)))
+    on(NETWORKS, source).unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)))
 }
 
 /// The machine at home, its file `source`, refused for one field.

@@ -39,7 +39,7 @@ crates/atomos-graphics/src/raw.rs:color	the Khronos headers' glClearColor, GL_CO
 crates/atomos-graphics/src/raw.rs:initialize	the Khronos headers' eglInitialize (egl.h)
 minimized	wayland-protocols' generated xdg_toplevel::Request::SetMinimized and XdgToplevel::set_minimized, from xdg-shell.xml's request set_minimized
 unrealize	GTK's virtual function GtkWidget::unrealize, which gtk-rs's WidgetImpl::unrealize and parent_unrealize name
-crates/atomos-syscall/src/errno.rs:canceled	the kernel's ECANCELED, errno(3)'s name for it
+crates/atomos-syscall-process/src/errno.rs:canceled	the kernel's ECANCELED, errno(3)'s name for it
 crates/atomos-syscall/src/net/message.rs:msg	the kernel's MSG_* flags of a send and a receive, as sendmsg(2), recvmsg(2) and linux-raw-sys name them
 crates/atomos-syscall/src/net/mod.rs:msg	the kernel's MSG_* flags of a receive, as recv(2) and linux-raw-sys name them
 crates/atomos-syscall/src/raw/pam.rs:msg	struct pam_message's fields (msg_style, msg) and PAM_MAX_NUM_MSG, as Linux-PAM's pam_appl.h names them
@@ -52,7 +52,7 @@ crates/atomos-login/src/authentication.rs:err	Linux-PAM's status names (PAM_AUTH
 crates/atomos-syscall/src/raw/net.rs:msg	struct msghdr's fields (msg_iov, msg_control, msg_flags and the like) and the MSG_* flags, as libc and recvmsg(2) name them
 crates/atomos-clocks-alarms/src/clocks.rs:canceled	atomos-syscall's Errno::CANCELED, the kernel's ECANCELED
 crates/atomos-clocks-alarms/src/wake.rs:err	GLib's IOCondition::ERR, G_IO_ERR
-crates/atomos-xtask/src/site/pictures.rs:color	image-webp's ColorType, the kind of pixels its WebPEncoder::encode is given (ColorType::Rgb8, ColorType::Rgba8)
+crates/atomos-manual-build/src/site/pictures.rs:color	image-webp's ColorType, the kind of pixels its WebPEncoder::encode is given (ColorType::Rgb8, ColorType::Rgba8)
 Img	GTK's GtkAccessibleRole::Img, the role of an image a screen reader describes, as gtk-rs names it
 crates/atomos-system-settings-model/src/panel.rs:unicode_normalization	the unicode-normalization crate, named unicode_normalization in Rust, and its trait UnicodeNormalization
 crates/atomos-files-model/src/order.rs:unicode_normalization	the unicode-normalization crate, named unicode_normalization in Rust, and its trait UnicodeNormalization

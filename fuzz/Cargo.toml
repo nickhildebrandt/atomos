@@ -25,12 +25,22 @@ atomos-brake = { path = "../crates/atomos-brake" }
 atomos-bus = { path = "../crates/atomos-bus" }
 # A root of the cache, and a step's references (`read_cache_root`).
 atomos-cache = { path = "../crates/atomos-cache" }
+# The CI's driver (decision 0200): a run's times judged against a machine's
+# history (`judge_ci_times`), the list of the host's tools
+# (`read_tool_list`), what Git answers when the index is read
+# (`list_git_index`), the command lines of `ci` and `setup`
+# (`read_ci_command`), and the machine's files it reads before a run
+# (`read_ci_host`).
+atomos-ci = { path = "../crates/atomos-ci" }
 # `recommended`: the documented test-only helper that writes every choice a
 # file leaves out as recommended, so that `check_machine` reaches past
 # `choice-not-written` from any input (decision 0100).
 atomos-config = { path = "../crates/atomos-config", features = ["recommended"] }
 # A helper's list of the system calls it may make (`read_system_calls`).
 atomos-confinement = { path = "../crates/atomos-confinement" }
+# The repository's rules over a file of the CI's own crates
+# (`check_conformance`, decision 0200).
+atomos-conformance = { path = "../crates/atomos-conformance" }
 atomos-cryptography = { path = "../crates/atomos-cryptography" }
 # A JSON schema as the checker of a bill of materials reads it, and a
 # document held to CycloneDX's schema (`read_json_schema`, decision 0119).
@@ -59,6 +69,9 @@ atomos-files-thumbnailer = { path = "../crates/atomos-files-thumbnailer" }
 # Any graph, every analysis of the dependency model's engine run on it
 # (`analyse_graph`, decision 0159).
 atomos-graph = { path = "../crates/atomos-graph" }
+# An error the journal's reader refuses with, said whole as the shipper
+# says it (`read_journal_entries`, §5d rule 39).
+atomos-error = { path = "../crates/atomos-error" }
 # A machine's hardware as its kernel says it and the record of it
 # (`read_hardware`), and what an image needs of it (`read_requirements`).
 atomos-hardware = { path = "../crates/atomos-hardware" }
@@ -911,3 +924,28 @@ path = "targets/read_trash_info.rs"
 [[bin]]
 name = "decode_thumbnail"
 path = "targets/decode_thumbnail.rs"
+
+[[bin]]
+name = "judge_ci_times"
+path = "targets/judge_ci_times.rs"
+
+[[bin]]
+name = "read_tool_list"
+path = "targets/read_tool_list.rs"
+
+[[bin]]
+name = "list_git_index"
+path = "targets/list_git_index.rs"
+
+[[bin]]
+name = "read_ci_command"
+path = "targets/read_ci_command.rs"
+
+[[bin]]
+name = "read_ci_host"
+path = "targets/read_ci_host.rs"
+
+[[bin]]
+name = "check_conformance"
+path = "targets/check_conformance.rs"
+

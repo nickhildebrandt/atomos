@@ -237,7 +237,7 @@ fn a_state_its_release_files_do_not_make_or_none_where_they_do_is_refused() {
     assert!(
         error.to_string().contains("it was changed by hand"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     // A release file's index changed under the state it names.
     let changed_index = changed(
@@ -283,7 +283,7 @@ fn a_line_out_of_its_order_or_not_written_as_atomos_writes_it_is_refused() {
             .to_string()
             .starts_with("line 14 is not as atomos writes it: a lock list is written in one order"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     // One package twice.
     let twice = changed(&text, 14, Some(lines[12]));
@@ -504,7 +504,7 @@ fn heard_waiting(
         // an import under way, not one long done.
         &common::patience(most).telling_time_by(|| common::moment(1_791_363_600 + 3_600)),
     )
-    .map_err(|error| atomos_journal::said(&error))
+    .map_err(|error| atomos_error::said(&error))
 }
 
 /// The archive moved on from the lock list's state, a moment after it was
@@ -650,7 +650,7 @@ fn a_lock_list_the_archive_moved_on_from_is_taken_from_snapshot_debian_org_and_s
         .expect_err("not on the mirror");
     let said = format!(
         "http://deb.debian.org/debian/pool/main/v/vim/vim.deb: {}; from snapshot.debian.org",
-        atomos_journal::said(&missing)
+        atomos_error::said(&missing)
     );
     assert!(
         atomos_testkit::heard::heard()
@@ -846,12 +846,12 @@ fn an_image_held_to_its_lock_list_holds_exactly_what_it_pins() {
                 .0
                 .ends_with(", which the lock list does not pin for gw"),
         "{}",
-        atomos_journal::said(&more)
+        atomos_error::said(&more)
     );
     assert!(
         more.to_string().starts_with("not as locked: "),
         "{}",
-        atomos_journal::said(&more)
+        atomos_error::said(&more)
     );
     let less = held(&[("libssl3t64", "3.5.1-1")]).expect_err("less");
     assert!(
@@ -859,7 +859,7 @@ fn an_image_held_to_its_lock_list_holds_exactly_what_it_pins() {
             .starts_with("the lock list pins vim 2:9.1.1230-2 (amd64)")
             && less.0.ends_with("for gw, which the image does not hold"),
         "{}",
-        atomos_journal::said(&less)
+        atomos_error::said(&less)
     );
     // A build of no lock list is held to none.
     assert_eq!(

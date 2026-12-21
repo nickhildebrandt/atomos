@@ -587,7 +587,7 @@ fn a_path_that_tries_to_leave_the_image_is_refused() {
         assert!(
             error.to_string().contains(expected),
             "for {path} expected {expected:?}, got: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }
@@ -644,10 +644,10 @@ fn writing_onto_a_symbolic_link_is_refused_too() {
     assert!(
         error.to_string().contains("symbolic link"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     let Error::ThroughLink { link, target, .. } = error else {
-        panic!("{}", atomos_journal::said(&error));
+        panic!("{}", atomos_error::said(&error));
     };
     assert_eq!((link.as_str(), target.as_str()), ("passwd", "/etc/shadow"));
 }
@@ -725,7 +725,7 @@ fn a_directory_is_not_replaced_by_a_file_without_saying_so() {
     assert!(
         error.to_string().contains("already a directory"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 
     let error = rootfs
@@ -734,7 +734,7 @@ fn a_directory_is_not_replaced_by_a_file_without_saying_so() {
     assert!(
         error.to_string().contains("already a directory"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -780,7 +780,7 @@ fn a_directory_cannot_be_made_where_something_else_already_is() {
         assert!(
             error.to_string().contains(what),
             "for {path}: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }
@@ -815,7 +815,7 @@ fn a_link_cannot_replace_something_that_is_not_a_link() {
         assert!(
             error.to_string().contains(what),
             "for {path}: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }
@@ -863,7 +863,7 @@ fn a_file_may_replace_a_file_but_not_a_directory() {
     assert!(
         error.to_string().contains("already a directory"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -880,7 +880,7 @@ fn a_link_still_cannot_be_made_through_a_link() {
     assert!(
         error.to_string().contains("symbolic link"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -1014,7 +1014,7 @@ fn a_tree_from_outside_is_held_to_what_a_module_is_held_to() {
             .to_string()
             .contains("not written the way the image writes names"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     let error = refused(vec![
         ("evil", link("../../outside")),
@@ -1023,13 +1023,13 @@ fn a_tree_from_outside_is_held_to_what_a_module_is_held_to() {
     assert!(
         matches!(&error, Error::ThroughFile { part, .. } if part == "evil"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     let error = refused(vec![("usr/bin/sh", hard("/etc/passwd"))]);
     assert!(
         matches!(error, Error::Unlinked { .. }),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     let error = refused(vec![
         ("usr/bin", Entry::directory(0o755)),
@@ -1038,7 +1038,7 @@ fn a_tree_from_outside_is_held_to_what_a_module_is_held_to() {
     assert!(
         error.to_string().contains("not a file in the image"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -1057,7 +1057,7 @@ fn a_hard_link_a_module_makes_names_a_file_that_is_there() {
     assert!(
         matches!(error, Error::Unlinked { .. }),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 
     rootfs

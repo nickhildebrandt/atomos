@@ -179,7 +179,7 @@ fn documents() -> Vec<(String, String, Document)> {
         match edit::read(&text) {
             Ok(document) => read.push((name, text, document)),
             Err(Error::Template { .. }) if templated(&name, &text) => {}
-            Err(error) => panic!("{name}: {}", atomos_journal::said(&error)),
+            Err(error) => panic!("{name}: {}", atomos_error::said(&error)),
         }
     }
     read
@@ -194,7 +194,7 @@ fn reading(text: &str) -> Json {
         return Json::Object(serde_json::Map::new());
     }
     let read = events::read(text)
-        .unwrap_or_else(|error| panic!("unread: {}\n{text}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("unread: {}\n{text}", atomos_error::said(&error)));
     let nodes: Vec<Event<'_>> = read
         .into_iter()
         .map(|(event, _)| event)
@@ -666,7 +666,7 @@ fn exercised(
         Err(error @ Error::Unverified { .. }) => {
             panic!(
                 "{name}: {operation:?}: {}\n--- before\n{}",
-                atomos_journal::said(&error),
+                atomos_error::said(&error),
                 document.text()
             );
         }
@@ -677,7 +677,7 @@ fn exercised(
                 Error::Unwritable { why, .. } => why,
                 Error::Exists { .. } => "the key there",
                 Error::Mismatched { expected, .. } => expected,
-                _ => panic!("{name}: {operation:?}: {}", atomos_journal::said(&error)),
+                _ => panic!("{name}: {operation:?}: {}", atomos_error::said(&error)),
             };
             *tally
                 .refused
@@ -828,7 +828,7 @@ fn undone_whole(name: &str, document: &Document, (path, paths): (&Path, &[Path])
     }
     edited
         .apply(&Operation::Remove { path: undone })
-        .unwrap_or_else(|error| panic!("{name}: {made:?}: {}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{name}: {made:?}: {}", atomos_error::said(&error)));
     assert_eq!(edited.text(), document.text(), "{name}: {made:?}, undone");
 }
 

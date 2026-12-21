@@ -11,8 +11,9 @@
 use std::ffi::CStr;
 use std::os::fd::{AsRawFd as _, BorrowedFd, FromRawFd as _, OwnedFd};
 
+use atomos_syscall_process::Errno;
+
 use super::{Zeroable, checked, counted, owned, zeroed};
-use crate::Errno;
 
 /// An address's length as the calls take it.
 fn length(bytes: &[u8]) -> Result<libc::socklen_t, Errno> {

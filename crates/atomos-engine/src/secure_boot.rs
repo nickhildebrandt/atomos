@@ -29,7 +29,7 @@
 //! signer's is believed, as no other is made.
 
 use atomos_cryptography::digest::Sha256;
-use atomos_journal::said;
+use atomos_error::said;
 use openssl::hash::MessageDigest;
 use openssl::pkey::{PKey, Private, Public};
 use openssl::rsa::Padding;
@@ -621,13 +621,13 @@ mod tests {
                 .map(|_| ())
                 .expect_err("refused");
             let Error::Unusable { what: named, why } = &refused else {
-                panic!("{}", atomos_journal::said(&refused));
+                panic!("{}", atomos_error::said(&refused));
             };
             // OpenSSL's own words follow: the reason it gave, never empty.
             assert!(
                 *named == what && why.starts_with(says) && why.len() > says.len(),
                 "{}",
-                atomos_journal::said(&refused)
+                atomos_error::said(&refused)
             );
         }
     }

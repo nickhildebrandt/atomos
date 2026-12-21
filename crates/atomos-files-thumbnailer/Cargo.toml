@@ -28,10 +28,13 @@ png = { workspace = true }
 zune-jpeg = { workspace = true }
 
 [dev-dependencies]
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-journal = { workspace = true }
+# An error said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
 # How a helper ended, and the calls a trace names.
 atomos-syscall = { workspace = true }
+# The error number a call fails with, and a process's ID and signals
+# (decision 0200).
+atomos-syscall-process = { workspace = true }
 # How long a test waits for a helper, and a program a test starts written
 # by a process of its own (§5d rules 35 and 36).
 atomos-testkit = { workspace = true }

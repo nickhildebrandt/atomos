@@ -176,7 +176,7 @@ impl Epochs {
             *last = Some(state);
             mac::Key::of(&key?, &policy::JOURNAL_SEAL).map_err(|refused| refused.why.into())
         })();
-        derived.or_else(|error| broken(at, atomos_journal::said(&error)))
+        derived.or_else(|error| broken(at, atomos_error::said(&error)))
     }
 }
 

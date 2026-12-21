@@ -19,7 +19,7 @@ glib = { workspace = true }
 
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).
-atomos-journal = { workspace = true }
+atomos-error = { workspace = true }
 # Any record the model writes, and any value a client may send.
 proptest = { workspace = true }
 

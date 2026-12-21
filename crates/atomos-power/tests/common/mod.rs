@@ -19,7 +19,7 @@ pub(crate) fn directory() -> TempDir {
     tempfile::Builder::new()
         .prefix("power-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// `text` written at `place` under `root`, its directories made: written
@@ -29,20 +29,20 @@ pub(crate) fn write(root: &Path, place: impl AsRef<Path>, text: &str) {
     let file = root.join(place);
     let parent = file.parent().unwrap_or(root);
     std::fs::create_dir_all(parent)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let beside = tempfile::NamedTempFile::new_in(parent)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     std::fs::write(beside.path(), text)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     beside
         .persist(&file)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }
 
 /// What the file at `place` under `root` holds, its newline taken off.
 pub(crate) fn read(root: &Path, place: impl AsRef<Path>) -> String {
     std::fs::read_to_string(root.join(place))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
         .trim_end()
         .to_owned()
 }
@@ -58,17 +58,17 @@ pub(crate) fn copied(name: &str, root: &Path) {
 /// Every file under `from` copied to the same place under `to`.
 fn copy(from: &Path, to: &Path) {
     let entries =
-        std::fs::read_dir(from).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        std::fs::read_dir(from).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     for entry in entries {
-        let entry = entry.unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let entry = entry.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let target = to.join(entry.file_name());
         if entry.path().is_dir() {
             std::fs::create_dir_all(&target)
-                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             copy(&entry.path(), &target);
         } else {
             std::fs::copy(entry.path(), &target)
-                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         }
     }
 }

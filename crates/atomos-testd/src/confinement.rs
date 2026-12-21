@@ -15,10 +15,10 @@
 //! crate's own tests ask.
 
 use atomos_confinement::layers::LANDLOCK_ABI;
-use atomos_syscall::Errno;
 use atomos_syscall::landlock::landlock_abi_version;
 use atomos_syscall::seccomp::{Action, Instruction, seccomp_set_mode_filter};
 use atomos_syscall::thread::{CapabilitySets, capabilities, set_no_new_privs};
+use atomos_syscall_process::Errno;
 
 /// The layer whose claim asks for the kernel's Landlock ABI.
 pub(crate) const LANDLOCK: &str = "landlock";
@@ -53,7 +53,7 @@ enum Error {
 /// `confinement <layer>`, run: what the kernel answered, on standard
 /// output, or why the layer could not be laid, on standard error.
 pub(crate) fn asked(arguments: &[String]) -> Result<(), String> {
-    laid(arguments, std::io::stdout().lock()).map_err(|error| atomos_journal::said(&error))
+    laid(arguments, std::io::stdout().lock()).map_err(|error| atomos_error::said(&error))
 }
 
 /// [`asked`], what was found written to `out`.
@@ -95,8 +95,8 @@ fn installed(held: Result<CapabilitySets, Errno>) -> Result<String, Error> {
 
 #[cfg(test)]
 mod tests {
-    use atomos_syscall::Errno;
     use atomos_syscall::thread::{CapabilitySet, CapabilitySets};
+    use atomos_syscall_process::Errno;
 
     use super::{Error, LANDLOCK, SECCOMP};
 
@@ -205,7 +205,7 @@ mod tests {
                 );
             }
             (Err(error), _) => {
-                assert!(!unprivileged, "{}", atomos_journal::said(&error));
+                assert!(!unprivileged, "{}", atomos_error::said(&error));
                 assert!(matches!(error, Error::Privileged(_)));
             }
         }
@@ -245,7 +245,7 @@ mod tests {
 
     #[test]
     fn each_failure_is_said_as_what_could_not_be_done() {
-        let said = |error: &Error| atomos_journal::said(error);
+        let said = |error: &Error| atomos_error::said(error);
         for (error, text) in [
             (Error::Usage, "confinement <landlock or seccomp>"),
             (

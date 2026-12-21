@@ -140,7 +140,7 @@ pub fn chosen(read: std::io::Result<String>) -> (Layout, Option<String>) {
             Ok(layout) => return (layout, None),
             Err(error) => error.to_string(),
         },
-        Err(error) => atomos_journal::said(&error),
+        Err(error) => atomos_error::said(&error),
     };
     let layout = Layout::default();
     let line = format!("{PATH} gave no layout, so the keyboard is {layout}: {why}");

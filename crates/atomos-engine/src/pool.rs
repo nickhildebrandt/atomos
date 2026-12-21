@@ -766,7 +766,7 @@ mod tests {
             "{said:?}"
         );
         assert!(
-            atomos_journal::said(&said).contains(&blocked.display().to_string()),
+            atomos_error::said(&said).contains(&blocked.display().to_string()),
             "{said:?}"
         );
         // A pool nothing may be written into: the same, and nothing left in it.
@@ -780,7 +780,7 @@ mod tests {
             .expect("open again");
         let kept = closed.join(format!("{}{ENDING}", good.sha256));
         assert!(
-            atomos_journal::said(&said).contains(&kept.display().to_string()),
+            atomos_error::said(&said).contains(&kept.display().to_string()),
             "{said:?}"
         );
         assert_eq!(std::fs::read_dir(&closed).expect("the pool").count(), 0);

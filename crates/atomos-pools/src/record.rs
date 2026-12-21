@@ -294,7 +294,7 @@ mod tests {
                 .to_string()
                 .starts_with("the pool data is recorded with the GUID 17 in "),
             "{}",
-            atomos_journal::said(&again)
+            atomos_error::said(&again)
         );
         // A line a crash cut short is written over.
         let mut text = std::fs::read_to_string(&file).expect("read");
@@ -317,7 +317,7 @@ mod tests {
                      read binds no pool"
                 ),
                 "{}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
         }
     }
@@ -336,7 +336,7 @@ mod tests {
                                 where the GUID of each pool it creates is kept"
                 ),
                 "{}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
         }
         // A record that is no file to read.

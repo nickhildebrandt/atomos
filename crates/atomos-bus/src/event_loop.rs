@@ -32,12 +32,12 @@
 use std::collections::BTreeMap;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 
-use atomos_syscall::Errno;
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::fs::{OFlags, fcntl_getfl, fcntl_setfl};
 use atomos_syscall::net::sockopt::{socket_peercred, socket_peergroups, socket_peerpidfd};
 use atomos_syscall::net::{RecvFlags, SendFlags, accept, recvmsg, sendmsg};
 use atomos_syscall::time::Timespec;
+use atomos_syscall_process::Errno;
 
 use crate::broker::{Broker, Credentials, PeerId};
 
@@ -336,7 +336,7 @@ fn credentials(socket: &OwnedFd) -> Option<Credentials> {
 
 #[cfg(test)]
 mod tests {
-    use atomos_syscall::Errno;
+    use atomos_syscall_process::Errno;
 
     use super::listener_broken;
 

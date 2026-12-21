@@ -8,7 +8,7 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 
-use atomos_syscall::Errno;
+use atomos_syscall_process::Errno;
 use atomos_system_monitor_model::accounts::{self, Accounts};
 use atomos_system_monitor_model::file_systems::FileSystem;
 use atomos_system_monitor_model::proc::cpu::{Cpus, Ticks};

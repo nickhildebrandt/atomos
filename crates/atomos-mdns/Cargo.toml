@@ -15,11 +15,14 @@ atomos-cryptography = { workspace = true }
 # (`IP_MULTICAST_IF`, `IPV6_MULTICAST_IF`), the hop limit of IPv6, and the
 # wait for an answer on both sockets at once (poll(2)).
 atomos-syscall = { workspace = true }
+# The error number a call fails with, and a process's ID and signals
+# (decision 0200).
+atomos-syscall-process = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error a test reports, said whole with its causes (§5d rule 39).
-atomos-journal = { workspace = true }
+# An error said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
 # How long a test waits before it fails (§5d rule 35).
 atomos-testkit = { workspace = true }
 # The reader held to any datagram, and a message written read back as itself

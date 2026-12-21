@@ -124,7 +124,7 @@ fn local_options(options: &glib::VariantDict, launch: &Launch) -> ControlFlow<gl
     let opened = match settings::open(SCHEMA) {
         Ok(opened) => opened,
         Err(error) => {
-            glib::g_printerr!("{}\n", atomos_journal::said(&error));
+            glib::g_printerr!("{}\n", atomos_error::said(&error));
             return ControlFlow::Break(glib::ExitCode::FAILURE);
         }
     };

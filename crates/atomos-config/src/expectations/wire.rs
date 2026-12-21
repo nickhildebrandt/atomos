@@ -1849,7 +1849,7 @@ mod tests {
                      192.0.2.54]\n  tls_name: {written}\nvault:\n  unlock: hypervisor\n"
                 ),
             )
-            .unwrap_or_else(|error| panic!("{written}: {}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{written}: {}", atomos_error::said(&error)));
             let world = super::world(&config);
             let field = proven.unwrap_or("-");
             let lines = format!("resolver\t192.0.2.53\t{field}\nresolver\t192.0.2.54\t{field}\n");
@@ -1880,7 +1880,7 @@ mod tests {
                      vault:\n  unlock: {unlock}\n"
                 ),
             )
-            .unwrap_or_else(|error| panic!("{unlock}: {}", atomos_journal::said(&error)))
+            .unwrap_or_else(|error| panic!("{unlock}: {}", atomos_error::said(&error)))
         };
         let documented: Vec<&str> = include_str!("../../../../docs/boot/testd.md")
             .lines()

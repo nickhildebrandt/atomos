@@ -12,6 +12,7 @@ description = "The agent every machine runs (Q-366): its first part, the journal
 # The certificate the machine shows the receiver, issued by the internal CA
 # (§12f), and its key, held as secrets are (decision 0074).
 atomos-cryptography = { workspace = true }
+atomos-error = { workspace = true }
 # The records sent over HTTPS as every atomos program sends: OpenSSL, the
 # machine's own trust store, the hybrid key exchange (Q-237, decision 0066).
 atomos-https = { workspace = true }
@@ -22,6 +23,7 @@ atomos-journal = { workspace = true }
 # machine's name, which the standard library has no call for (decision
 # 0125), as atomos-ingress watches Kea's.
 atomos-syscall = { workspace = true }
+atomos-syscall-process = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
 # A file's identity in the cursor, as hexadecimal (decision 0053).

@@ -288,9 +288,9 @@ mod tests {
                 .write(&disk, &identity, &mut Refusing)
                 .expect_err("the file takes nothing");
             assert!(
-                atomos_journal::said(error.as_ref()).contains("the disk is full"),
+                atomos_error::said(error.as_ref()).contains("the disk is full"),
                 "{format}: {}",
-                atomos_journal::said(error.as_ref())
+                atomos_error::said(error.as_ref())
             );
         }
         // A disk past what VHD describes: refused by its writer, never
@@ -302,7 +302,7 @@ mod tests {
         let error = Format::Vhd
             .write(&vast, &identity, &mut std::io::Cursor::new(Vec::new()))
             .expect_err("too large");
-        let said = atomos_journal::said(error.as_ref());
+        let said = atomos_error::said(error.as_ref());
         assert!(said.contains("larger than"), "{said}");
         // What it stands in for refuses every call, as a full disk does.
         let mut refusing = Refusing;

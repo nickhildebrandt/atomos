@@ -87,7 +87,7 @@ fn systemd_analyze_scores_the_service_under_its_ceiling() {
             "atomos-console-host.service".to_owned(),
         ])
         .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let said = String::from_utf8_lossy(&output.stdout);
     assert!(
         output.status.success(),

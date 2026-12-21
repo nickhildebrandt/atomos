@@ -289,7 +289,7 @@ mod tests {
             &format!("networks:\n  - name: uplink\n    internet: exposed\n{project}"),
             &format!("networks:\n  - network: uplink\n{more}"),
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
     #[test]
@@ -459,7 +459,7 @@ mod tests {
         let source = "networks:\n  - network: wan\n  - network: vpn\n    role: provider\ndns:\n  \
                       upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n";
         let config = crate::recommended::on(blocks, source)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(super::reach(&config).weight, 1);
         // The tunnel it serves is traffic of others', and the reach of
         // WireGuard alone adds nothing.

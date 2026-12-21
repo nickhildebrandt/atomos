@@ -99,8 +99,7 @@ mod tests {
         let Ok(text) = std::fs::read_to_string("/sys/devices/system/cpu/online") else {
             return;
         };
-        let counted =
-            read(&text).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let counted = read(&text).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert!(counted >= 1, "{text:?}");
     }
 

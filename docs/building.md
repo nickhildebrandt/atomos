@@ -17,10 +17,11 @@ FMA and MOVBE, which every program of the workspace is compiled for
 from Haswell on, AMD's from Excavator on. What runs the tests needs KVM as well,
 `/dev/kvm` the user's.
 
-Git, a C compiler and linker, and rustup, each Debian's:
+Git, a C compiler and linker, rustup, and OpenSSL's headers with
+pkg-config, which the checkout's own tasks link -- each Debian's:
 
 ```sh
-sudo apt install git build-essential rustup
+sudo apt install git build-essential rustup pkg-config libssl-dev
 git clone https://github.com/nickhildebrandt/atomos.git
 cd atomos
 ```
@@ -44,12 +45,28 @@ cargo --version   # the release rust-toolchain.toml names
 
 ## 3. The host
 
-[`ci/host-setup.sh`](../ci/host-setup.sh) installs, once and as root, what
-the build machine needs beyond Debian's defaults -- each line of it says why:
+One command installs what the build machine needs beyond Debian's
+defaults, from the one list [`ci/tools.tsv`](../ci/tools.tsv), each row with
+the stages that need it and why -- [the host's tools](host-tools.md) is that
+list as a page:
 
 ```sh
-sudo bash ci/host-setup.sh
+cargo xtask setup                 # what is missing, installed
+cargo xtask setup --check         # what is missing, only said
+cargo xtask setup --for package   # only what building and packaging needs
 ```
+
+It looks first and changes nothing where nothing is missing. What needs
+root -- the Debian packages, Vale, the subordinate IDs, vhost-net and perf
+-- it asks for once, through `sudo`, by running
+[`ci/host-setup.sh`](../ci/host-setup.sh); the tools cargo installs it
+installs as the person, at the version the list pins. A device only the
+machine can offer -- KVM, vhost-net -- it says where it is missing, and the
+stages that need it refuse to start there. Every run of the CI asks the
+same list before its first job, and stops at once, naming what is missing
+and this command (decision 0200). Compiling the command itself takes Git,
+a C toolchain, rustup and OpenSSL's headers, which section 1 installs:
+`pkg-config` and `libssl-dev` beside `build-essential`. What it installs:
 
 - the C libraries atomos links against, Debian's own
   ([CONTRIBUTING §3](../CONTRIBUTING.md#linked-dynamically-against-debians)):
@@ -79,8 +96,7 @@ sudo bash ci/host-setup.sh
 - the kernel's vhost-net for the user at the seat, given with acl's
   `setfacl`, and `perf` for one's own processes.
 
-The script finds the checkout by where it is itself, so it is run where
-section 1 cloned it, never copied elsewhere first.
+The command is run in the checkout, where section 1 cloned it.
 
 It changes nothing of the machine's network. A machine on which a user may
 not make user namespaces -- Ubuntu's AppArmor restriction -- needs a profile
@@ -181,7 +197,7 @@ Each step stops the build where the one before it refused: a revision
 `ci/revision.py` will not state, or a list `release_programs` cannot read.
 
 `release_tools` names what a release is made with and never ships,
-`atomos-xtask`, built the same way; `release_manual` builds the atomos
+`atomos-manual-build`, built the same way; `release_manual` builds the atomos
 Manual's HTML with it into `target/release/manual`, beside the programs,
 its diagrams drawn by Graphviz first. `atomos` takes the manual from there
 for every image with a desktop session, whose apps' Help opens it
@@ -193,7 +209,7 @@ the directory it goes in -- its internal programs
 wake broker `atomos-wake` and the Clocks' alarm service
 `atomos-clocks-alarms`) in `usr/lib/atomos`, and every app of the kit in
 `usr/bin` -- built the same way; `release_desktop` gathers them with
-`atomos-xtask desktop build` into `target/release/desktop`, a tree rooted
+`atomos-manual-build desktop build` into `target/release/desktop`, a tree rooted
 as an image is, with each app's desktop entry with its translations
 merged in as `msgfmt --desktop` merges them, its message catalogues, its
 icons and its settings schema, all written by atomos's own code (decision
@@ -209,9 +225,9 @@ Everything the pipeline runs, runs on the build machine, as
 for a finished block, stage 3 the release tier, which boots the machines.
 
 ```sh
-./ci/run-all.sh                 # stage 1
-./ci/run-all.sh --tier feature  # stage 2
-./ci/run-all.sh --tier release  # stage 3
+cargo xtask ci                  # stage 1
+cargo xtask ci --tier feature   # stage 2
+cargo xtask ci --tier release   # stage 3
 ```
 
 ## 6. The Debian package

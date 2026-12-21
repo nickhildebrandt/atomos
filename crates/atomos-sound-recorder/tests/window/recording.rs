@@ -412,8 +412,7 @@ fn inhibited_while_recording() {
     let root = scratch("inhibited-");
     let places = places(root.path());
     let window = window(&places);
-    let services =
-        Services::get().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let services = Services::get().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     services.forget();
     let held = session::Inhibition {
         application: application::PROGRAM.identifier.to_owned(),

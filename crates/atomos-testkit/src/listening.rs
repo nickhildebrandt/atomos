@@ -129,7 +129,7 @@ use std::process::ExitStatus;
 use std::time::{Duration, Instant};
 
 use atomos_syscall::net::{AddressFamily, SocketType};
-use atomos_syscall::process::{Pid, Signal};
+use atomos_syscall_process::process::{Pid, Signal};
 
 use crate::sockets::Socket;
 use crate::timeout::Timeout;
@@ -320,7 +320,7 @@ fn started_by<T>(
             Err(error) => {
                 attempts.push(format!(
                     "port {port}: not started: {}",
-                    atomos_journal::said(&error)
+                    atomos_error::said(&error)
                 ));
                 continue;
             }
@@ -357,7 +357,7 @@ fn started_by<T>(
                     stop(process);
                     return Err(NotListening::Unreadable {
                         pid: process,
-                        why: atomos_journal::said(&error),
+                        why: atomos_error::said(&error),
                     });
                 }
             }
@@ -447,7 +447,9 @@ pub(crate) fn stop(process: u32) -> bool {
         i32::try_from(pid)
             .ok()
             .and_then(Pid::from_raw)
-            .is_some_and(|pid| atomos_syscall::process::kill_process(pid, Signal::KILL).is_ok())
+            .is_some_and(|pid| {
+                atomos_syscall_process::process::kill_process(pid, Signal::KILL).is_ok()
+            })
     };
     let took = signalled(process);
     for pid in started {
@@ -683,7 +685,7 @@ mod tests {
                 Err(error)
                     if error.kind() == std::io::ErrorKind::AddrInUse
                         && std::time::Instant::now() < until => {}
-                Err(error) => panic!("{port}: {}", atomos_journal::said(&error)),
+                Err(error) => panic!("{port}: {}", atomos_error::said(&error)),
             }
         }
     }

@@ -6,4 +6,6 @@
 # then why it names one. Held by the contract stage (check_own_binaries),
 # which fails a source that names one and is not here, and an entry whose
 # source names none any more.
-crates/atomos-xtask/tests/tasks.rs	Lays out a target directory of its own, in the test's temporary directory, as cargo lays one out, and hard-links its own crate's binary (CARGO_BIN_EXE_atomos-xtask) into it: the path is that planted tree's, not the build's.
+crates/atomos-manual-build/tests/tasks.rs	Lays out a target directory of its own, in the test's temporary directory, as cargo lays one out, and hard-links its own crate's binary (CARGO_BIN_EXE_atomos-manual-build) into it: the path is that planted tree's, not the build's.
+crates/atomos-ci/src/ledger.rs	The ledger's tests name the coverage stage's build directory as the planner does, the key two builds are kept apart by; nothing is started from it.
+crates/atomos-ci/src/plan.rs	The planner names the build directory each stage builds into, which the ledger keeps two builds apart by, and its tests hold it; nothing is started from it.

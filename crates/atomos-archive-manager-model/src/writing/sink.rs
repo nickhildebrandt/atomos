@@ -503,7 +503,7 @@ mod tests {
     /// A sink of `holder` into a file of the test's own.
     fn opened<'a>(holder: Holder, control: &'a Control) -> Box<dyn Sink + 'a> {
         let file =
-            tempfile::tempfile().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            tempfile::tempfile().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         sink(
             holder,
             Level::Fast,
@@ -512,7 +512,7 @@ mod tests {
             &Utc,
             control,
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
     /// The name `a.txt`.
@@ -594,9 +594,9 @@ mod tests {
     /// write fails.
     fn unwritable<'a>(holder: Holder, control: &'a Control) -> Box<dyn Sink + 'a> {
         let named = tempfile::NamedTempFile::new()
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let file = File::open(named.path())
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         sink(
             holder,
             Level::Fast,
@@ -605,7 +605,7 @@ mod tests {
             &Utc,
             control,
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
     #[test]

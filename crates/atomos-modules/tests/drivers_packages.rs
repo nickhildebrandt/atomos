@@ -304,6 +304,6 @@ impl Index {
         command
             .args(arguments)
             .output()
-            .unwrap_or_else(|error| panic!("{program} runs: {}", atomos_journal::said(&error)))
+            .unwrap_or_else(|error| panic!("{program} runs: {}", atomos_error::said(&error)))
     }
 }

@@ -196,7 +196,7 @@ mod tests {
         ! option\n  grp             Switching to another layout\n";
 
     fn registry() -> Registry {
-        read(LIST).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        read(LIST).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
     #[test]
@@ -260,9 +260,9 @@ mod tests {
         // The list every desktop image carries and every machine the tests
         // run on (xkb-data, which ci/host-setup.sh installs).
         let list = std::fs::read_to_string(super::LIST)
-            .unwrap_or_else(|error| panic!("{}: {}", super::LIST, atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}: {}", super::LIST, atomos_error::said(&error)));
         assert!(list.len() < BYTES);
-        let names = read(&list).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let names = read(&list).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(names.name("us", ""), Some("English (US)"));
     }
 

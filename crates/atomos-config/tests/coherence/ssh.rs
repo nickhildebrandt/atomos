@@ -95,7 +95,7 @@ fn an_ssh_block_reachable_from_nowhere_is_rejected() {
     assert!(
         matches!(error, Error::Invalid(_)),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 

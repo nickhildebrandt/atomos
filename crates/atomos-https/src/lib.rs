@@ -684,7 +684,7 @@ mod tests {
         let answer = agent
             .get(&format!("https://{name}:{port}/"))
             .call()
-            .map_err(|error| atomos_journal::said(&error))?;
+            .map_err(|error| atomos_error::said(&error))?;
         Ok(answer.status().as_u16())
     }
 
@@ -967,7 +967,7 @@ mod tests {
             let answer = agent
                 .get(&format!("https://127.0.0.1:{port}/eSCL/ScannerStatus"))
                 .call()
-                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             assert_eq!(answer.status().as_u16(), 200);
         }
         thread.join().expect("the device ended");
@@ -1222,7 +1222,7 @@ mod tests {
         assert!(
             failed.to_string().contains("timeout: global"),
             "{}",
-            atomos_journal::said(&failed)
+            atomos_error::said(&failed)
         );
         assert!(took >= bound, "{took:?}");
         assert!(took < Timeout::Answer.duration() / 2, "held for {took:?}");
@@ -1441,12 +1441,12 @@ mod tests {
         let body = super::agent_through(config(), Inside, both(through))
             .get("http://archive.test/pool/a.deb")
             .call()
-            .map_err(|error| atomos_journal::said(&error))
+            .map_err(|error| atomos_error::said(&error))
             .and_then(|mut answer| {
                 answer
                     .body_mut()
                     .read_to_string()
-                    .map_err(|error| atomos_journal::said(&error))
+                    .map_err(|error| atomos_error::said(&error))
             });
         if body.is_err() {
             // The agent never came by: the proxy's one connection is the
@@ -1468,7 +1468,7 @@ mod tests {
             .get("https://registry.test/v2/")
             .call()
             .expect_err("refused by the proxy");
-        let said = atomos_journal::said(&refused);
+        let said = atomos_error::said(&refused);
         if !said.contains("refused the tunnel") {
             let mut probe = std::net::TcpStream::connect(("127.0.0.1", port)).expect("the proxy");
             std::io::Write::write_all(&mut probe, b"PROBE\r\n\r\n").expect("written");
@@ -1513,7 +1513,7 @@ mod tests {
                     .get(&format!("https://{name}:{}/", server.port))
                     .call()
                     .map(|answer| answer.status().as_u16())
-                    .map_err(|error| atomos_journal::said(&error))
+                    .map_err(|error| atomos_error::said(&error))
             };
             (answer, proxy.join().expect("the proxy"))
         };
@@ -1549,7 +1549,7 @@ mod tests {
             .get("https://archive.test:443/")
             .call()
             .expect_err("refused");
-        let said = atomos_journal::said(&refused);
+        let said = atomos_error::said(&refused);
         assert!(
             said.contains(&format!(
                 "the proxy http://proxy.test:{port} refused the tunnel: HTTP/1.1 403 Forbidden"
@@ -1590,7 +1590,7 @@ mod tests {
             .get(url)
             .call()
             .expect_err("no tunnel");
-        atomos_journal::said(&failed)
+        atomos_error::said(&failed)
     }
 
     #[test]
@@ -1617,7 +1617,7 @@ mod tests {
             matches!(&failed, ureq::Error::Io(error)
                 if error.kind() == std::io::ErrorKind::ConnectionRefused),
             "{}",
-            atomos_journal::said(&failed)
+            atomos_error::said(&failed)
         );
     }
 
@@ -1628,7 +1628,7 @@ mod tests {
             .get("http://archive.test:80/")
             .call()
             .expect_err("no address");
-        let said = atomos_journal::said(&failed);
+        let said = atomos_error::said(&failed);
         assert!(
             said.contains("the proxy http://proxy{test:3128 is no address"),
             "{said}"
@@ -1736,7 +1736,7 @@ mod tests {
             &format!("http://inside.test:{origin_port}/"),
             vec![origin, tunnel],
         );
-        let said = answer.map_err(|error| atomos_journal::said(&error));
+        let said = answer.map_err(|error| atomos_error::said(&error));
         assert!(
             said.as_ref().is_err_and(|said| said.contains(&format!(
                 "the proxy http://proxy.test:{port} refused the tunnel"
@@ -1763,7 +1763,7 @@ mod tests {
             "http://archive.test/dists/",
             vec![forward, tunnel],
         );
-        let said = answer.map_err(|error| atomos_journal::said(&error));
+        let said = answer.map_err(|error| atomos_error::said(&error));
         assert!(
             said.as_ref().is_err_and(|said| said.contains(&format!(
                 "the proxy http://proxy.test:{port} refused the tunnel"
@@ -1798,7 +1798,7 @@ mod tests {
             "{refused:?}"
         );
         assert!(super::refused_by_proxy(&refused));
-        let said = atomos_journal::said(&refused);
+        let said = atomos_error::said(&refused);
         assert!(
             said.contains(&format!(
                 "the proxy http://proxy.test:{port} asks for credentials, or refused those it \
@@ -1837,7 +1837,7 @@ mod tests {
                 super::refused_by_proxy(&failed),
                 lasting,
                 "{answer:?}: {}",
-                atomos_journal::said(&failed)
+                atomos_error::said(&failed)
             );
         }
         // No error of a proxy's at all.
@@ -1867,7 +1867,7 @@ mod tests {
             "https://registry.test/v2/",
             vec![proxy],
         );
-        let said = atomos_journal::said(&failed.expect_err("refused"));
+        let said = atomos_error::said(&failed.expect_err("refused"));
         assert!(
             said.contains(&format!(
                 "the proxy http://proxy.test:{port} refused the tunnel: HTTP/1.1 403 Forbidden"
@@ -1916,7 +1916,7 @@ mod tests {
         assert!(
             matches!(failed, ureq::Error::Timeout(ureq::Timeout::Connect)),
             "{}",
-            atomos_journal::said(&failed)
+            atomos_error::said(&failed)
         );
         // The proxy was never connected to: its one connection is the
         // test's.
@@ -1950,7 +1950,7 @@ mod tests {
         }
         fn named(failed: &ureq::Error, proxy: &str, why: &str) {
             assert!(!super::refused_by_proxy(failed), "asked again");
-            let said = atomos_journal::said(failed);
+            let said = atomos_error::said(failed);
             assert!(
                 said.contains(&format!("the proxy {proxy} cannot be reached: {why}")),
                 "{said}"
@@ -2049,7 +2049,7 @@ mod tests {
             let (client, _) = listener.accept().expect("a connection");
             let mut stream = server
                 .accept(Uninterrupted::new(client, Timeout::Answer.duration()))
-                .map_err(|error| atomos_journal::said(&error))?;
+                .map_err(|error| atomos_error::said(&error))?;
             let head = head_of(&mut stream);
             let length = head
                 .lines()
@@ -2061,9 +2061,9 @@ mod tests {
                 .unwrap_or(0);
             let mut body = vec![0; length];
             std::io::Read::read_exact(&mut stream, &mut body)
-                .map_err(|error| atomos_journal::said(&error))?;
+                .map_err(|error| atomos_error::said(&error))?;
             std::io::Write::write_all(&mut stream, OK.as_bytes())
-                .map_err(|error| atomos_journal::said(&error))?;
+                .map_err(|error| atomos_error::said(&error))?;
             stream.close();
             Ok(format!("{head}{}", String::from_utf8_lossy(&body)))
         });

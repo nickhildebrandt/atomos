@@ -930,8 +930,7 @@ mod tests {
         // A run whose directory is a file: said.
         let file = at.join("file");
         std::fs::write(&file, b"").expect("written");
-        let refused =
-            atomos_journal::said(super::beside(&file).expect_err("no directory").as_ref());
+        let refused = atomos_error::said(super::beside(&file).expect_err("no directory").as_ref());
         assert!(refused.starts_with("making "), "{refused}");
     }
 
@@ -994,7 +993,7 @@ mod tests {
                 .all(|card| card.slot.is_none() && card.capture.is_none())
         );
         // A plan of another rule than the description's: said.
-        let refused = atomos_journal::said(
+        let refused = atomos_error::said(
             super::address("52:54:00:00:00:0G")
                 .expect_err("no address")
                 .as_ref(),
@@ -1251,7 +1250,7 @@ mod tests {
         let refused = |carried: &super::Carried| {
             let error = super::providers(carried, None, Path::new("/nonexistent"))
                 .expect_err("no provider stands");
-            atomos_journal::said(error.as_ref())
+            atomos_error::said(error.as_ref())
         };
         let mut carried = wired("", "", vec![wire("52:54:00:00:00:02", "wan")]);
         assert!(

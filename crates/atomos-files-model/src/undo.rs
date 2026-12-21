@@ -46,8 +46,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
 use atomos_gettext::Message;
-use atomos_syscall::Errno;
 use atomos_syscall::fs::AtFlags;
+use atomos_syscall_process::Errno;
 use jiff::civil::DateTime;
 
 use crate::conflict::Appendix;

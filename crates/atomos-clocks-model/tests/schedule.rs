@@ -137,7 +137,7 @@ fn run_until(schedule: &mut Schedule, clocks: &mut Clocks, end: Timestamp) -> Ve
                 rang.push(clocks.zoned());
                 schedule
                     .stop_alarm(&id, &reading)
-                    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             }
         }
     }
@@ -154,7 +154,7 @@ fn expected(zone: &TimeZone, date: Date, hour: u8, minute: u8) -> Timestamp {
     );
     zone.to_ambiguous_zoned_datetime(date.to_datetime(time))
         .compatible()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
         .timestamp()
 }
 
@@ -175,7 +175,7 @@ fn a_daily_alarm_rings_once_a_day_through_a_year_of_daylight_saving_changes() {
                     alarm_at(hour, minute, Weekdays::EVERY_DAY),
                     &clocks.reading(),
                 )
-                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             let end = instant("2027-01-01T12:00:00Z");
             let rang = run_until(&mut schedule, &mut clocks, end);
             let start = instant("2026-01-01T12:00:00Z")
@@ -208,7 +208,7 @@ fn an_alarm_in_the_gap_of_spring_rings_the_gap_later_and_in_the_fold_once() {
     let mut schedule = Schedule::default();
     schedule
         .set_alarm(alarm_at(2, 30, Weekdays::EVERY_DAY), &clocks.reading())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let rang = run_until(&mut schedule, &mut clocks, instant("2026-03-30T12:00:00Z"));
     let said: Vec<String> = rang
         .iter()
@@ -223,7 +223,7 @@ fn an_alarm_in_the_gap_of_spring_rings_the_gap_later_and_in_the_fold_once() {
     let mut schedule = Schedule::default();
     schedule
         .set_alarm(alarm_at(2, 30, Weekdays::EVERY_DAY), &clocks.reading())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let rang = run_until(&mut schedule, &mut clocks, instant("2026-10-26T12:00:00Z"));
     let said: Vec<String> = rang
         .iter()
@@ -245,7 +245,7 @@ fn a_change_of_zone_moves_a_waiting_alarm_and_not_a_ringing_one() {
     let id = alarm.id.clone();
     schedule
         .set_alarm(alarm, &clocks.reading())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         schedule.alarm(&id).and_then(Alarm::ring_time),
         Some(instant("2026-06-02T05:00:00Z"))
@@ -282,7 +282,7 @@ fn a_clock_set_back_rings_the_alarm_again_and_set_forward_rings_it_late_or_misse
     let id = alarm.id.clone();
     schedule
         .set_alarm(alarm, &clocks.reading())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     // Rang at 07:00 and answered; then the clock is set back to 06:00.
     let rang = run_until(&mut schedule, &mut clocks, instant("2026-06-01T08:00:00Z"));
     assert_eq!(rang.len(), 1);
@@ -313,7 +313,7 @@ fn a_clock_set_back_rings_the_alarm_again_and_set_forward_rings_it_late_or_misse
     );
     schedule
         .stop_alarm(&id, &clocks.reading())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     // Set forward a day and an hour, past its next ringing: it is missed,
     // and waits for the day after.
     clocks.set(SignedDuration::try_from(25 * HOUR).unwrap_or_default());
@@ -357,7 +357,7 @@ fn only_a_ringing_alarm_is_stopped_or_snoozed() {
     let id = alarm.id.clone();
     schedule
         .set_alarm(alarm, &clocks.reading())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let not_ringing = Error::NotRinging { id: id.clone() };
     assert_eq!(
         not_ringing.to_string(),
@@ -378,7 +378,7 @@ fn only_a_ringing_alarm_is_stopped_or_snoozed() {
     );
     schedule
         .snooze_alarm(&id)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let snoozed = schedule.clone();
     assert_eq!(
         schedule.snooze_alarm(&id),
@@ -397,7 +397,7 @@ fn an_alarm_rings_until_its_minutes_pass_and_then_is_missed() {
     let id = alarm.id.clone();
     schedule
         .set_alarm(alarm, &clocks.reading())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(schedule.next_wall(), Some(instant("2026-06-01T07:00:00Z")));
     clocks.pass(3_600 * SECOND);
     assert_eq!(
@@ -428,7 +428,7 @@ fn a_snoozed_alarm_rings_again_after_its_snooze() {
     let id = alarm.id.clone();
     schedule
         .set_alarm(alarm, &clocks.reading())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     clocks.pass(60 * SECOND);
     assert_eq!(
         schedule.advance(&clocks.reading()),
@@ -436,7 +436,7 @@ fn a_snoozed_alarm_rings_again_after_its_snooze() {
     );
     schedule
         .snooze_alarm(&id)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(schedule.next_wall(), Some(instant("2026-06-01T07:11:00Z")));
     assert_eq!(
         schedule.wake(&clocks.reading()),
@@ -454,7 +454,7 @@ fn the_machine_wakes_at_the_lead_before_the_earliest_ring_or_end() {
     let alarm = alarm_at(7, 0, Weekdays::NONE);
     schedule
         .set_alarm(alarm, &clocks.reading())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let hour = clocks.since_boot + 3_600 * SECOND;
     assert_eq!(
         schedule.wake(&clocks.reading()),
@@ -465,10 +465,10 @@ fn the_machine_wakes_at_the_lead_before_the_earliest_ring_or_end() {
     let timer_id = timer.id.clone();
     schedule
         .set_timer(timer)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     schedule
         .start_timer(&timer_id, &clocks.reading())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         schedule.wake(&clocks.reading()),
         Some((clocks.since_boot + 600 * SECOND).saturating_sub(WAKE_LEAD))
@@ -505,11 +505,11 @@ fn a_timer_ends_once_at_its_deadline_and_counts_the_time_slept() {
     let id = timer.id.clone();
     schedule
         .set_timer(timer)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(schedule.is_idle(), "a stopped timer waits for nothing");
     schedule
         .start_timer(&id, &clocks.reading())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(!schedule.is_idle());
     assert_eq!(schedule.next_boot(), Some(clocks.since_boot + 90 * SECOND));
     // The machine slept through it: the boot clock counted the sleep.
@@ -523,16 +523,16 @@ fn a_timer_ends_once_at_its_deadline_and_counts_the_time_slept() {
     // Paused, it waits; edited, it keeps its countdown.
     schedule
         .start_timer(&id, &clocks.reading())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     clocks.pass(30 * SECOND);
     schedule
         .pause_timer(&id, &clocks.reading())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let mut edited = Timer::new(300, "Green tea".to_owned());
     edited.id = id.clone();
     schedule
         .set_timer(edited)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let kept = schedule.timer(&id).cloned();
     assert_eq!(
         kept.as_ref().map(|timer| timer.name.as_str()),
@@ -544,7 +544,7 @@ fn a_timer_ends_once_at_its_deadline_and_counts_the_time_slept() {
     );
     schedule
         .reset_timer(&id)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         schedule
             .timer(&id)
@@ -614,7 +614,7 @@ fn a_command_for_an_unknown_item_is_refused_and_the_schedule_is_bounded() {
         })
     );
     assert_eq!(
-        atomos_journal::said(&Error::Full {
+        atomos_error::said(&Error::Full {
             kind: "timers",
             limit: TIMER_LIMIT
         }),
@@ -646,11 +646,11 @@ fn an_alarm_switched_off_and_on_and_removed_is_said_in_the_schedule() {
     let id = alarm.id.clone();
     schedule
         .set_alarm(alarm, &reading)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(!schedule.is_idle());
     schedule
         .set_alarm_active(&id, false, &reading)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(schedule.is_idle());
     assert_eq!(schedule.wake(&reading), None);
     // Edited while off: on again, at its new time, in its place.
@@ -658,7 +658,7 @@ fn an_alarm_switched_off_and_on_and_removed_is_said_in_the_schedule() {
     edited.id = id.clone();
     schedule
         .set_alarm(edited, &reading)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         schedule.alarm(&id).and_then(Alarm::ring_time),
         Some(instant("2026-06-01T08:15:00Z"))
@@ -683,7 +683,7 @@ proptest! {
         let days = days_of(bits);
         schedule
             .set_alarm(alarm_at(hour, minute, days), &clocks.reading())
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let end = begin.checked_add(15 * 24 * HOUR).unwrap_or(begin);
         let rang = run_until(&mut schedule, &mut clocks, end);
         let zone = zone(zone_name);
@@ -718,7 +718,7 @@ proptest! {
         let id = alarm.id.clone();
         schedule
             .set_alarm(alarm, &clocks.reading())
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let _ = run_until(
             &mut schedule,
             &mut clocks,
@@ -755,7 +755,7 @@ proptest! {
         let id = alarm.id.clone();
         schedule
             .set_alarm(alarm, &clocks.reading())
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let before = schedule.alarm(&id).and_then(Alarm::ring_time);
         clocks.set(SignedDuration::from_secs(-back));
         schedule.wall_set(&clocks.reading());
@@ -789,16 +789,16 @@ proptest! {
         let id = alarm.id.clone();
         schedule
             .set_alarm(alarm, &reading)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let timer = Timer::new(seconds, String::new());
         let timer_id = timer.id.clone();
         schedule
             .set_timer(timer)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         if running {
             schedule
                 .start_timer(&timer_id, &reading)
-                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         }
         let ring = schedule
             .alarm(&id)

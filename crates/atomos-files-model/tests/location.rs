@@ -107,7 +107,7 @@ fn file_uris_are_decoded_as_glib_decodes_them() {
         assert_eq!(location_of(text), Ok(location), "{text:?}");
     }
     let bytes = path_of_uri("file:///a%C3").unwrap_or_else(|error| {
-        panic!("{}", atomos_journal::said(&error));
+        panic!("{}", atomos_error::said(&error));
     });
     assert_eq!(bytes.as_os_str(), OsStr::from_bytes(b"/a\xc3"));
 }
@@ -226,7 +226,7 @@ fn each_refusal_says_upstreams_words() {
             error.text().map(|text| text.message),
             Some(messages::UNHANDLED_LOCATION),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert_ne!(error.to_string(), "");
     }

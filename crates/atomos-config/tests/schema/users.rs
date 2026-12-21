@@ -182,7 +182,7 @@ fn an_rsa_key_of_three_thousand_and_seventy_two_bits_is_accepted() {
              ssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - {key:?}\n"
         );
         if let Err(error) = on(LAN, &source) {
-            panic!("{key} was refused: {}", atomos_journal::said(&error));
+            panic!("{key} was refused: {}", atomos_error::said(&error));
         }
     }
 }
@@ -224,7 +224,7 @@ fn a_security_key_is_accepted() {
               upstream: [9.9.9.9, 149.112.112.112]
         "}
     );
-    on(SERVED, &source).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    on(SERVED, &source).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }
 
 #[test]

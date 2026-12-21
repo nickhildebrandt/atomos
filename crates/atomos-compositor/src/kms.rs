@@ -21,8 +21,8 @@ use std::os::fd::{AsFd as _, OwnedFd};
 
 use atomos_event_loop::{Generic, LoopHandle, PostAction};
 use atomos_graphics::{Display, GbmTarget, Renderer, ScanoutBuffer, Size};
-use atomos_syscall::Errno;
 use atomos_syscall::drm::{self, Buffer, ConnectorId, CrtcId, Flip, FramebufferId, Mode};
+use atomos_syscall_process::Errno;
 
 use crate::desktop::Desktop;
 use crate::paint::paint;
@@ -331,7 +331,7 @@ fn timing(mode: &Mode) -> Timing {
 
 #[cfg(test)]
 mod tests {
-    use atomos_syscall::Errno;
+    use atomos_syscall_process::Errno;
 
     use super::refusal;
     use crate::session;

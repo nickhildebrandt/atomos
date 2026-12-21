@@ -54,9 +54,8 @@ fn served(interface: &str, units: &mut dyn Units) -> Result<(), String> {
                 "nothing states that the program protects {interface}"
             ));
         }
-        Some(text) => atomos_ingress::protected::read(&text).map_err(|error| {
-            format!("{interface}'s statement: {}", atomos_journal::said(&error))
-        })?,
+        Some(text) => atomos_ingress::protected::read(&text)
+            .map_err(|error| format!("{interface}'s statement: {}", atomos_error::said(&error)))?,
     };
     if stated != port {
         return Err(format!(

@@ -557,7 +557,7 @@ mod tests {
         assert!(
             matches!(other, Refused::Other { .. }),
             "{}",
-            atomos_journal::said(&other)
+            atomos_error::said(&other)
         );
         let unversioned = refused(&signing(), "0.0.0");
         assert!(
@@ -589,7 +589,7 @@ mod tests {
                     .to_string()
                     .contains("channel-rust-1.100.1.toml.asc"),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
         let Err(crate::programs::Error::Toolchain { version, why }) =
             fetched(&signing(), "1.100.1", (&Cache::none(), &download), now)
@@ -600,7 +600,7 @@ mod tests {
         assert!(
             why.to_string().contains(".asc"),
             "{}",
-            atomos_journal::said(&why)
+            atomos_error::said(&why)
         );
     }
 
@@ -668,7 +668,7 @@ mod tests {
         assert!(
             matches!(&twice, Refused::Twice(path) if path == "bin/cargo"),
             "{}",
-            atomos_journal::said(&twice)
+            atomos_error::said(&twice)
         );
         let without = component("rustc", "rustc", &["lib/librustc_driver.so"]);
         let incomplete = refused(&[("cargo", &cargo), ("rustc", &without), ("rust-std", &std)]);
@@ -712,7 +712,7 @@ mod tests {
             assert!(
                 matches!(&refused, Refused::Elsewhere { component: "cargo", url } if url == elsewhere),
                 "{}",
-                atomos_journal::said(&refused)
+                atomos_error::said(&refused)
             );
         }
         manifest.components.get_mut("cargo").expect("named").url =
@@ -722,7 +722,7 @@ mod tests {
         assert!(
             other.to_string().contains("has the SHA-256"),
             "{}",
-            atomos_journal::said(&other)
+            atomos_error::said(&other)
         );
         assert!(
             matches!(
@@ -733,7 +733,7 @@ mod tests {
                 }
             ),
             "{}",
-            atomos_journal::said(&other)
+            atomos_error::said(&other)
         );
     }
 
@@ -895,7 +895,7 @@ mod tests {
         assert!(
             matches!(&twice, Refused::Twice(path) if path == "lib/a"),
             "{}",
-            atomos_journal::said(&twice)
+            atomos_error::said(&twice)
         );
     }
 
@@ -919,12 +919,12 @@ mod tests {
         assert!(
             matches!(refused, Refused::Unsigned(_)),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
         assert!(
             refused.to_string().starts_with("its manifest: "),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
         let other = super::Project {
             pin: "0000000000000000000000000000000000000000000000000000000000000000",
@@ -945,13 +945,13 @@ mod tests {
         assert!(
             matches!(said, Refused::Key(_)),
             "{}",
-            atomos_journal::said(&said)
+            atomos_error::said(&said)
         );
         assert!(
             said.to_string()
                 .starts_with("the release key atomos carries: "),
             "{}",
-            atomos_journal::said(&said)
+            atomos_error::said(&said)
         );
     }
 }

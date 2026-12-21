@@ -14,10 +14,11 @@
 
 use std::os::fd::{AsFd, OwnedFd};
 
+use atomos_syscall_process::Errno;
+use atomos_syscall_process::process::Signal;
 use bitflags::bitflags;
 
-use crate::process::Signal;
-use crate::{Errno, raw};
+use crate::raw;
 
 /// A set of signals, `sigset_t`: what a mask blocks, what a signalfd reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -134,9 +135,11 @@ pub fn signalfd_read(signalfd: impl AsFd) -> Result<Signal, Errno> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_syscall_process::Errno;
+    use atomos_syscall_process::process::{Signal, kill_process};
+
     use super::{Masking, SignalSet, SignalfdFlags};
-    use crate::Errno;
-    use crate::process::{self, Signal};
+    use crate::process;
     use crate::raw::process::forked;
 
     #[test]
@@ -187,8 +190,8 @@ mod tests {
                 .expect("a signalfd");
             let nothing = super::signalfd_read(&signals) == Err(Errno::AGAIN);
             let pid = process::getpid().expect("our ID");
-            process::kill_process(pid, Signal::TERM).expect("sent");
-            process::kill_process(pid, Signal::INT).expect("sent");
+            kill_process(pid, Signal::TERM).expect("sent");
+            kill_process(pid, Signal::INT).expect("sent");
             // Pending signals are read lowest number first.
             let first = super::signalfd_read(&signals) == Ok(Signal::INT);
             let second = super::signalfd_read(&signals) == Ok(Signal::TERM);
@@ -208,7 +211,7 @@ mod tests {
             let set = SignalSet::empty().with(Signal::TERM).expect("a signal");
             super::pthread_sigmask(Masking::Block, set).expect("blocked");
             let pid = process::getpid().expect("our ID");
-            process::kill_process(pid, Signal::TERM).expect("sent");
+            kill_process(pid, Signal::TERM).expect("sent");
             let _ = super::pthread_sigmask(Masking::Unblock, set);
             // Not reached: the pending SIGTERM ends the child as it is
             // unblocked.

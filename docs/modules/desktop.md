@@ -26,7 +26,7 @@ app's Help opens, and **the browser** it opens in, offline.
   desktop's own places refuses it: it can put nothing over a program of the
   image's (`atomos_engine::desktop`). The effect stage builds it into
   `target/release/desktop` (`ci/release-flags.sh`'s `release_desktop`, with
-  `atomos-xtask desktop build`).
+  `atomos-manual-build desktop build`).
 - **Their libraries and what those load**, Debian's packages: GTK 4,
   libadwaita, GtkSourceView, GStreamer, libinput, GBM, EGL and Mesa's
   drivers (the software rasteriser among them), the keymaps, Cantarell and

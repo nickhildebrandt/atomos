@@ -18,6 +18,8 @@ adw = { workspace = true }
 # operations indicator, translations, settings, about and shortcuts dialogs
 # every app of the atomos Desktop is built on.
 atomos-desktop-kit = { workspace = true }
+# An error said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
 # The engine: folders listed, searched, and files copied, moved, renamed
 # and trashed, without a screen.
 atomos-files-model = { workspace = true }
