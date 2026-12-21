@@ -26,9 +26,10 @@
 //! left. A session started away from the front is away from its first
 //! turn. A frame the screen refuses because logind took its device before
 //! it said the session left is dropped, not an end: it is answered when
-//! the session is in front again. Back, the devices are taken again, the
-//! focus is given again where it belongs, and the whole screen is drawn
-//! anew. A logind that left the bus ends the session: it can follow its
+//! the session is in front again. Back, the monitors are read again -- one
+//! plugged while away was not the session's to probe --, the devices are
+//! taken again, the focus is given again where it belongs, and the whole
+//! screen is drawn anew. A logind that left the bus ends the session: it can follow its
 //! seat no more.
 
 use std::cell::RefCell;
@@ -43,7 +44,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use atomos_journal::Priority;
-use atomos_wayland::geometry::{Point, Size, Transform};
+use atomos_wayland::geometry::{Logical, Point, Rectangle, Size, Transform};
 use atomos_wayland::output::{Identity, Mode, Output, State};
 use atomos_wayland::seat::KeymapFile;
 use atomos_wayland::socket::{Accepted, ListeningSocketSource};
@@ -61,54 +62,90 @@ use crate::input::keyboard::{Keyboard, Leds};
 use crate::input::libinput::Context;
 use crate::input::{self, Devices, Event, Input, Request, milliseconds};
 use crate::kms;
-use crate::logind::{self, Change, Logind, Pausing};
+use crate::logind::{self, Change, DeviceNumber, Logind, Pausing};
+use crate::monitor::Scale;
 use crate::scene::Painted;
 use crate::statistics::{Statistics, is_late};
 use crate::time::{callback_time, now_us};
 
-/// What a session draws on: the headless screen
-/// ([`crate::headless::Headless`]) or a monitor ([`crate::kms::Kms`]).
-pub trait Screen: Debug {
-    /// The output's size.
-    fn size(&self) -> atomos_graphics::Size;
-
+/// One monitor of a screen, as the session shows it: an output to
+/// clients, a frame clock of its own, an area of the desktop.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Head {
+    /// Its name, unique among the screen's heads: the connector's, `eDP-1`,
+    /// or `HEADLESS-1`.
+    pub name: String,
+    /// What it is, for a person: `Built-in display`, a monitor's name.
+    pub description: String,
+    /// Its maker.
+    pub make: String,
+    /// Its model.
+    pub model: String,
+    /// Its size in millimetres, nought where unknown.
+    pub size_millimetres: (u32, u32),
+    /// The size of its mode, in pixels.
+    pub size: atomos_graphics::Size,
     /// Its refresh rate, in millihertz.
-    fn refresh_millihertz(&self) -> u32;
-
+    pub refresh_millihertz: u32,
     /// How long its vertical blank lasts, in microseconds: the frame
     /// clock's deadlines end where it begins. 0 where there is none.
-    fn vblank_duration_us(&self) -> i64 {
-        0
-    }
+    pub vblank_duration_us: i64,
+    /// The scale chosen for it (`crate::monitor`): said, and shown at 1
+    /// until the scene is drawn scaled (roadmap M22.9).
+    pub scale: Scale,
+    /// The screen's number for it: the same for as long as the screen
+    /// goes on showing it, a new one where it was set anew. The session
+    /// keeps a head's clock and its frames on their way only while its
+    /// number stays.
+    pub serial: u64,
+}
 
-    /// Draws what of `desktop` changed since the frame its buffer holds,
-    /// whose refresh lasts `interval_us`, and hands it to the display; a
-    /// frame that changed nothing on the output is neither drawn nor handed
-    /// on (rules R22.29).
+/// What a session draws on: the headless screen
+/// ([`crate::headless::Headless`]) or a DRM device's monitors
+/// ([`crate::kms::Kms`]), each a [`Head`] the session gives a frame clock.
+pub trait Screen: Debug {
+    /// The heads, in the order the desktop lays them out from the left:
+    /// the first is the primary, which answers the clients' frame
+    /// callbacks. Never none.
+    fn heads(&self) -> Vec<Head>;
+
+    /// Draws what of `area` of `desktop`'s logical space changed since the
+    /// frame the buffer of the head at `head` holds, whose refresh lasts
+    /// `interval_us`, and hands it to the display; a frame that changed
+    /// nothing on the head is neither drawn nor handed on (rules R22.29).
     ///
     /// # Errors
     ///
     /// [`Error::Away`] when the device is another session's now, which
     /// drops the frame; any other when the renderer or the device fails.
-    fn render(&mut self, desktop: &mut Desktop, interval_us: i64) -> Result<Rendered, Error>;
+    fn render(
+        &mut self,
+        head: usize,
+        desktop: &mut Desktop,
+        area: Rectangle<Logical>,
+        interval_us: i64,
+    ) -> Result<Rendered, Error>;
 
-    /// What the last frame drawn drew.
-    fn painted(&self) -> Painted {
+    /// What the last frame drawn on the head at `head` drew.
+    fn painted(&self, head: usize) -> Painted {
+        let _ = head;
         Painted::default()
     }
 
-    /// Whether the screen cannot take a frame now: one waits for its flip.
-    fn is_busy(&self) -> bool {
+    /// Whether the head at `head` cannot take a frame now: one waits for
+    /// its flip, or the screen is away.
+    fn is_busy(&self, head: usize) -> bool {
+        let _ = head;
         false
     }
 
-    /// The times of the flips completed since the last call, in
-    /// microseconds.
+    /// The flips completed since the last call, each by its head's place
+    /// and its time in microseconds.
     ///
     /// # Errors
     ///
     /// When the device's events cannot be read.
-    fn flips(&mut self) -> Result<Vec<i64>, Error> {
+    fn flips(&mut self) -> Result<Vec<(usize, i64)>, Error> {
         Ok(Vec::new())
     }
 
@@ -119,7 +156,7 @@ pub trait Screen: Debug {
         let _ = active;
     }
 
-    /// Draws the whole output at the next frame: what its buffers hold is
+    /// Draws every head whole at its next frame: what their buffers hold is
     /// not what the last frames drew -- the session in front meanwhile
     /// drew there -- or is to be measured drawn whole.
     fn invalidate(&mut self) {}
@@ -130,13 +167,44 @@ pub trait Screen: Debug {
         let _ = on;
     }
 
-    /// What the check found of the last frame drawn.
-    fn check(&self) -> Check {
+    /// What the check found of the last frame drawn on the head at
+    /// `head`.
+    fn check(&self, head: usize) -> Check {
+        let _ = head;
         Check::Off
     }
 
+    /// Reads what says a monitor was plugged: whether one may have been,
+    /// and the monitors are to be read again.
+    fn read_hot_plugs(&mut self) -> bool {
+        false
+    }
+
+    /// Reads the monitors again, after a hot plug: whether the heads
+    /// changed, and the session must lay them out anew.
+    ///
+    /// # Errors
+    ///
+    /// When the device cannot be read or a mode cannot be set.
+    fn rescan(&mut self) -> Result<bool, Error> {
+        Ok(false)
+    }
+
+    /// The lines the screen said since the last call, taken.
+    fn take_said(&mut self) -> Vec<(Priority, String)> {
+        Vec::new()
+    }
+
+    /// Whether the screen gave up heads of its own since the last call --
+    /// a configuration the device refused, shown without them -- and the
+    /// session must lay them out anew.
+    fn take_heads_changed(&mut self) -> bool {
+        false
+    }
+
     /// Adds the screen's own sources to the session's loop: the device
-    /// whose readiness says a flip completed, where there is one.
+    /// whose readiness says a flip completed, and what says a monitor was
+    /// plugged, where there are.
     ///
     /// # Errors
     ///
@@ -263,15 +331,27 @@ impl Seat {
         }
     }
 
-    /// The device at `path`, opened by logind for the session.
+    /// The device at `path`, opened by logind for the session, and its
+    /// number.
     ///
     /// # Errors
     ///
     /// When logind does not hand it over.
-    pub fn take_device(&self, path: &Path) -> Result<OwnedFd, Error> {
-        let (device, _) = self.logind.borrow_mut().take_device(path)?;
-        Ok(device)
+    pub fn take_device(&self, path: &Path) -> Result<(OwnedFd, DeviceNumber), Error> {
+        Ok(self.logind.borrow_mut().take_device(path)?)
     }
+}
+
+/// One head as the session drives it: its frame clock, the frames on
+/// their way to it, its area of the desktop, and whether it must draw anew.
+#[derive(Debug)]
+struct Driven {
+    name: String,
+    serial: u64,
+    clock: FrameClock,
+    waiting: VecDeque<Waiting>,
+    area: Rectangle<Logical>,
+    dirty: bool,
 }
 
 /// One compositor session, drawing on a screen of type `S`.
@@ -281,9 +361,8 @@ pub struct Session<S> {
     desktop: Desktop,
     input: Input,
     seat: Option<Seat>,
-    clock: FrameClock,
+    heads: Vec<Driven>,
     screen: S,
-    waiting: VecDeque<Waiting>,
     render_us: Option<i64>,
     statistics: Statistics,
     checking: bool,
@@ -294,58 +373,30 @@ pub struct Session<S> {
 }
 
 impl<S: Screen> Session<S> {
-    /// A session drawing on `screen`, its output named `name`, its keys
-    /// read by `keyboard`, its input from `seat`'s devices where it has a
-    /// seat: what they found when the seat was taken is read at once, and a
-    /// session logind does not have in front starts away from it.
+    /// A session drawing on `screen`, its heads laid side by side, the
+    /// primary first, its keys read by `keyboard`, its input from `seat`'s
+    /// devices where it has a seat: what they found when the seat was taken
+    /// is read at once, and a session logind does not have in front starts
+    /// away from it.
     ///
     /// # Errors
     ///
     /// When the Wayland display or the keymap's file cannot be made, or
     /// the seat's devices cannot be read.
-    pub fn new(
-        screen: S,
-        name: &str,
-        keyboard: Keyboard,
-        seat: Option<Seat>,
-    ) -> Result<Self, Error> {
+    pub fn new(screen: S, keyboard: Keyboard, seat: Option<Seat>) -> Result<Self, Error> {
         let display = Display::<Desktop>::new()?;
-        let (size, refresh) = (screen.size(), screen.refresh_millihertz());
-        let size = Size::new(
-            i32::try_from(size.width).unwrap_or(i32::MAX),
-            i32::try_from(size.height).unwrap_or(i32::MAX),
-        );
-        let output = Output::new(
-            Identity {
-                name: name.to_owned(),
-                description: format!("{name}, {}x{}", size.width, size.height),
-                make: String::from("atomos"),
-                model: name.to_owned(),
-                size_millimetres: Size::default(),
-            },
-            State {
-                mode: Mode {
-                    size,
-                    refresh: i32::try_from(refresh).unwrap_or(i32::MAX),
-                },
-                transform: Transform::Normal,
-                scale: 1,
-                location: Point::default(),
-            },
-        );
-        let pixels = u64::from(screen.size().width) * u64::from(screen.size().height);
+        let (heads, outputs) = laid_out(&screen.heads());
         let keymap = KeymapFile::new(keyboard.keymap_text()).map_err(Error::Keymap)?;
-        let desktop = Desktop::new(&display.handle(), output, keymap);
+        let desktop = Desktop::new(&display.handle(), outputs, keymap);
         let mut session = Self {
             display,
             desktop,
             input: Input::new(keyboard),
             seat,
-            clock: FrameClock::new(refresh, screen.vblank_duration_us()),
+            heads,
             screen,
-            waiting: VecDeque::new(),
             render_us: None,
-            statistics: Statistics::new(pixels),
+            statistics: Statistics::new(),
             checking: false,
             said: Vec::new(),
             stopping: false,
@@ -388,10 +439,19 @@ impl<S: Screen> Session<S> {
         &self.input
     }
 
-    /// The frame clock.
+    /// The primary head's frame clock.
     #[must_use]
-    pub const fn clock(&self) -> &FrameClock {
-        &self.clock
+    pub fn clock(&self) -> &FrameClock {
+        &self.heads[0].clock
+    }
+
+    /// The frame clock of the head named `name`, where there is one.
+    #[must_use]
+    pub fn clock_of(&self, name: &str) -> Option<&FrameClock> {
+        self.heads
+            .iter()
+            .find(|head| head.name == name)
+            .map(|head| &head.clock)
     }
 
     /// The screen.
@@ -427,6 +487,7 @@ impl<S: Screen> Session<S> {
     /// The lines said since the last call, taken.
     pub fn take_said(&mut self) -> Vec<(Priority, String)> {
         let mut said = std::mem::take(&mut self.said);
+        said.append(&mut self.screen.take_said());
         said.append(&mut self.desktop.take_said());
         said
     }
@@ -476,9 +537,7 @@ impl<S: Screen> Session<S> {
         self.desktop.dispatched_us = now_us;
         self.display.dispatch_clients(&mut self.desktop)?;
         self.desktop.repick_if_stale(milliseconds(now_us));
-        if self.desktop.wants_frame() {
-            self.clock.schedule_update(now_us);
-        }
+        self.want_frames(now_us);
         self.flush();
         Ok(())
     }
@@ -497,10 +556,22 @@ impl<S: Screen> Session<S> {
                 seat.devices.set_leds(leds);
             }
         }
-        if self.desktop.wants_frame() {
-            self.clock.schedule_update(now_us);
-        }
+        self.want_frames(now_us);
         self.flush();
+    }
+
+    /// Schedules the frames what changed asks for: every head's where the
+    /// desktop changed, which draws each anew; the primary's alone where
+    /// only a client waits for a frame callback.
+    fn want_frames(&mut self, now_us: i64) {
+        if self.desktop.is_damaged() {
+            for head in &mut self.heads {
+                head.dirty = true;
+                head.clock.schedule_update(now_us);
+            }
+        } else if self.desktop.wants_frame() {
+            self.heads[0].clock.schedule_update(now_us);
+        }
     }
 
     /// Reads what the seat's devices brought, where the session has a
@@ -523,12 +594,15 @@ impl<S: Screen> Session<S> {
         now_us: i64,
         ask: impl FnOnce(&mut dyn Devices) -> Result<(), input::Error>,
     ) -> Result<(), Error> {
-        let size = self.screen.size();
+        let size = self.heads[0].area.size;
+        let (width, height) = (
+            u32::try_from(size.width).unwrap_or_default(),
+            u32::try_from(size.height).unwrap_or_default(),
+        );
         let Some(seat) = &mut self.seat else {
             return Ok(());
         };
-        let events =
-            ask(seat.devices.as_mut()).and_then(|()| seat.devices.events(size.width, size.height));
+        let events = ask(seat.devices.as_mut()).and_then(|()| seat.devices.events(width, height));
         self.said.append(&mut seat.devices.take_said());
         for event in events? {
             self.input(event, now_us);
@@ -553,20 +627,28 @@ impl<S: Screen> Session<S> {
         Ok(())
     }
 
-    /// The session is in front again: the devices are taken again and
-    /// read, the keyboard and the pointer given where they belong, a frame
-    /// that was never shown answered, and the whole screen drawn anew.
+    /// The session is in front again: the monitors read again and laid
+    /// out, a failure to read them said; the devices taken again and read,
+    /// the keyboard and the pointer given where they belong, a frame that
+    /// was never shown answered, and the whole screen drawn anew.
     fn come_to_front(&mut self, now_us: i64) -> Result<(), Error> {
         self.in_front = true;
         self.screen.set_active(true);
         self.screen.invalidate();
+        // Away, the device was not the session's to probe: a monitor
+        // plugged meanwhile was read without its modes, or not at all.
+        if let Err(error) = self.hotplugged(now_us) {
+            self.say_failure("the monitors could not be read again", &error);
+        }
         self.ask_devices(now_us, |devices| devices.resume())?;
         self.desktop.set_in_front(true, milliseconds(now_us));
-        for waiting in &mut self.waiting {
-            waiting.at_us.get_or_insert(now_us);
+        for head in &mut self.heads {
+            for waiting in &mut head.waiting {
+                waiting.at_us.get_or_insert(now_us);
+            }
         }
         self.desktop.redraw();
-        self.clock.schedule_update(now_us);
+        self.want_frames(now_us);
         self.flush();
         Ok(())
     }
@@ -661,44 +743,67 @@ impl<S: Screen> Session<S> {
     }
 
     /// The time the session next has something to do without being woken
-    /// by a client or the device, in microseconds.
+    /// by a client or the device -- a frame, or the removal of a monitor's
+    /// global gone --, in microseconds.
     #[must_use]
     pub fn deadline(&self) -> Option<i64> {
-        let presentation = self.waiting.front().and_then(|waiting| waiting.at_us);
-        let frame = self.clock.ready_time().filter(|_| !self.screen.is_busy());
-        match (presentation, frame) {
-            (Some(one), Some(other)) => Some(one.min(other)),
-            (one, other) => one.or(other),
-        }
+        self.heads
+            .iter()
+            .enumerate()
+            .flat_map(|(index, head)| {
+                let presentation = head.waiting.front().and_then(|waiting| waiting.at_us);
+                let frame = head
+                    .clock
+                    .ready_time()
+                    .filter(|_| !self.screen.is_busy(index));
+                [presentation, frame]
+            })
+            .flatten()
+            .chain(self.desktop.retired_deadline())
+            .min()
     }
 
     /// Does what is due at `now_us`: presents the frames whose time has
-    /// come and dispatches the frame the clock asks for.
+    /// come and dispatches the frames the clocks ask for, head by head.
     ///
     /// # Errors
     ///
     /// When the screen fails to draw.
     pub fn advance(&mut self, now_us: i64) -> Result<(), Error> {
+        self.desktop
+            .remove_retired_globals(&self.display.handle(), now_us);
         loop {
-            if self
-                .waiting
-                .front()
-                .and_then(|waiting| waiting.at_us)
-                .is_some_and(|at| at <= now_us)
-                && let Some(waiting) = self.waiting.pop_front()
-            {
-                self.present(waiting, now_us);
-                continue;
+            let mut progressed = false;
+            // A frame may lay the heads out anew: their number is read at
+            // each step.
+            let mut index = 0;
+            while index < self.heads.len() {
+                let head = &mut self.heads[index];
+                if head
+                    .waiting
+                    .front()
+                    .and_then(|waiting| waiting.at_us)
+                    .is_some_and(|at| at <= now_us)
+                    && let Some(waiting) = head.waiting.pop_front()
+                {
+                    self.present(index, waiting, now_us);
+                    progressed = true;
+                    index += 1;
+                    continue;
+                }
+                if !self.screen.is_busy(index)
+                    && let Some(target) = self.heads[index].clock.due(now_us)
+                {
+                    self.frame(index, target, now_us)?;
+                    // What the frame showed first is under the pointer now.
+                    self.desktop.repick_if_stale(milliseconds(now_us));
+                    progressed = true;
+                }
+                index += 1;
             }
-            if !self.screen.is_busy()
-                && let Some(target) = self.clock.due(now_us)
-            {
-                self.frame(target, now_us)?;
-                // What the frame showed first is under the pointer now.
-                self.desktop.repick_if_stale(milliseconds(now_us));
-                continue;
+            if !progressed {
+                break;
             }
-            break;
         }
         self.flush();
         Ok(())
@@ -710,8 +815,11 @@ impl<S: Screen> Session<S> {
     ///
     /// When the device's events cannot be read or a frame fails to draw.
     pub fn flipped(&mut self, now_us: i64) -> Result<(), Error> {
-        for flip_us in self.screen.flips()? {
-            if let Some(waiting) = self
+        for (index, flip_us) in self.screen.flips()? {
+            let Some(head) = self.heads.get_mut(index) else {
+                continue;
+            };
+            if let Some(waiting) = head
                 .waiting
                 .iter_mut()
                 .find(|waiting| waiting.drew && waiting.at_us.is_none())
@@ -722,21 +830,99 @@ impl<S: Screen> Session<S> {
         self.advance(now_us)
     }
 
-    fn frame(&mut self, target: Target, now_us: i64) -> Result<(), Error> {
-        let callbacks = self.desktop.take_callbacks();
-        let interval_us = self.clock.refresh_interval_us();
-        if !self.desktop.is_damaged() {
-            self.unchanged(callbacks, target, now_us);
+    /// Whether what says a monitor was plugged says one may have been
+    /// ([`Screen::read_hot_plugs`]).
+    pub fn read_hot_plugs(&mut self) -> bool {
+        self.screen.read_hot_plugs()
+    }
+
+    /// Says that `what` failed, with `error` whole, and goes on.
+    pub fn say_failure(&mut self, what: &str, error: &Error) {
+        self.said.push((
+            Priority::Warning,
+            format!("{what}: {}", atomos_journal::said(error)),
+        ));
+    }
+
+    /// Reads the monitors again after a hot plug, and where the heads
+    /// changed, lays them out anew: a head the screen kept keeps its clock
+    /// and its frames, a head gone has its frames answered, and the
+    /// desktop shows on the outputs as they are.
+    ///
+    /// # Errors
+    ///
+    /// When the screen cannot read its monitors or set their modes.
+    pub fn hotplugged(&mut self, now_us: i64) -> Result<(), Error> {
+        let changed = self.screen.rescan();
+        self.said.append(&mut self.screen.take_said());
+        if changed? {
+            self.lay_out(now_us);
+        }
+        Ok(())
+    }
+
+    /// Lays the screen's heads out anew: a head the screen kept, by its
+    /// serial, keeps its clock and its frames, a head gone has its frames
+    /// answered now, a new one is given a clock, and the desktop shows on
+    /// the outputs as they are; every head draws anew.
+    fn lay_out(&mut self, now_us: i64) {
+        let (heads, outputs) = laid_out(&self.screen.heads());
+        let old = std::mem::replace(&mut self.heads, heads);
+        for mut gone in old {
+            if let Some(kept) = self
+                .heads
+                .iter_mut()
+                .find(|head| head.serial == gone.serial)
+            {
+                kept.clock = gone.clock;
+                kept.waiting = gone.waiting;
+                continue;
+            }
+            for waiting in gone.waiting.drain(..) {
+                let time = callback_time(now_us);
+                for callback in waiting.callbacks {
+                    callback.done(time);
+                }
+            }
+        }
+        self.desktop
+            .set_outputs(&self.display.handle(), outputs, now_us);
+        let names: Vec<String> = self.desktop.output_names();
+        self.said.push((
+            Priority::Notice,
+            format!("the monitors are {}", names.join(", ")),
+        ));
+        self.want_frames(now_us);
+        self.flush();
+    }
+
+    fn frame(&mut self, index: usize, target: Target, now_us: i64) -> Result<(), Error> {
+        // The primary head paces the clients: it answers the frame
+        // callbacks, the others draw what changed.
+        let callbacks = if index == 0 {
+            self.desktop.take_callbacks()
+        } else {
+            Vec::new()
+        };
+        let head = &self.heads[index];
+        let interval_us = head.clock.refresh_interval_us();
+        if !head.dirty && !self.desktop.is_damaged() {
+            self.unchanged(index, callbacks, target, now_us);
             return Ok(());
         }
+        let area = head.area;
         let started_us = crate::time::now_us()?;
-        let at_us = match self.screen.render(&mut self.desktop, interval_us) {
+        let at_us = match self
+            .screen
+            .render(index, &mut self.desktop, area, interval_us)
+        {
             Ok(Rendered::Shown(at_us)) => Some(at_us),
             Ok(Rendered::Flipping) => None,
             Ok(Rendered::Unchanged) => {
-                // What changed was nothing the output shows: answered as a
+                // What changed was nothing the head shows: answered as a
                 // frame with nothing new.
-                self.unchanged(callbacks, target, now_us);
+                self.heads[index].dirty = false;
+                self.unchanged(index, callbacks, target, now_us);
                 return Ok(());
             }
             Err(Error::Away) => {
@@ -745,8 +931,9 @@ impl<S: Screen> Session<S> {
                 // when the session is in front again, and nothing is drawn
                 // until then.
                 self.screen.set_active(false);
-                self.clock.notify_discarded(now_us);
-                self.waiting.push_back(Waiting {
+                let head = &mut self.heads[index];
+                head.clock.notify_discarded(now_us);
+                head.waiting.push_back(Waiting {
                     callbacks,
                     at_us: None,
                     target_us: None,
@@ -762,27 +949,38 @@ impl<S: Screen> Session<S> {
             Err(error) => return Err(error),
         };
         let done_us = crate::time::now_us()?;
-        self.clock.record_flip_time(done_us);
+        let head = &mut self.heads[index];
+        head.dirty = false;
+        head.clock.record_flip_time(done_us);
         self.render_us = Some(done_us - started_us);
-        let painted = self.screen.painted();
-        self.statistics
-            .record_drawn(done_us - started_us, painted.damaged, painted.drawn);
-        self.checked();
-        self.waiting.push_back(Waiting {
+        let painted = self.screen.painted(index);
+        let pixels = |length: i32| u64::try_from(length).unwrap_or_default();
+        self.statistics.record_drawn(
+            done_us - started_us,
+            pixels(area.size.width) * pixels(area.size.height),
+            painted.damaged,
+            painted.drawn,
+        );
+        self.checked(index);
+        self.heads[index].waiting.push_back(Waiting {
             callbacks,
             at_us,
             target_us: target.presentation_time_us.filter(|_| target.is_target),
             ready_us: done_us,
             drew: true,
         });
+        self.said.append(&mut self.screen.take_said());
+        if self.screen.take_heads_changed() {
+            self.lay_out(now_us);
+        }
         Ok(())
     }
 
     /// What the check found of the frame just drawn, where it is on:
     /// counted, and a difference said, with the next frame asked for, which
     /// the screen draws whole.
-    fn checked(&mut self) {
-        let differing = match self.screen.check() {
+    fn checked(&mut self, index: usize) {
+        let differing = match self.screen.check(index) {
             Check::Off => return,
             Check::Same => false,
             Check::Differs { pixels, within } => {
@@ -818,15 +1016,17 @@ impl<S: Screen> Session<S> {
         self.checking
     }
 
-    /// A frame with nothing new to draw: its callbacks are answered at the
-    /// vertical blank it was for, and the clock is told it was not drawn.
-    fn unchanged(&mut self, callbacks: Vec<WlCallback>, target: Target, now_us: i64) {
-        self.clock.notify_discarded(now_us);
+    /// A frame of the head at `index` with nothing new to draw: its
+    /// callbacks are answered at the vertical blank it was for, and the
+    /// head's clock is told it was not drawn.
+    fn unchanged(&mut self, index: usize, callbacks: Vec<WlCallback>, target: Target, now_us: i64) {
         self.statistics.record_unchanged();
+        let head = &mut self.heads[index];
+        head.clock.notify_discarded(now_us);
         let at_us = target
             .presentation_time_us
-            .unwrap_or(now_us + self.clock.refresh_interval_us());
-        self.waiting.push_back(Waiting {
+            .unwrap_or(now_us + head.clock.refresh_interval_us());
+        head.waiting.push_back(Waiting {
             callbacks,
             at_us: Some(at_us),
             target_us: None,
@@ -835,19 +1035,20 @@ impl<S: Screen> Session<S> {
         });
     }
 
-    fn present(&mut self, waiting: Waiting, now_us: i64) {
+    fn present(&mut self, index: usize, waiting: Waiting, now_us: i64) {
         let at_us = waiting.at_us.unwrap_or(now_us);
         let time = callback_time(at_us);
         for callback in waiting.callbacks {
             callback.done(time);
         }
         if waiting.drew {
-            let interval_us = self.clock.refresh_interval_us();
+            let clock = &mut self.heads[index].clock;
+            let interval_us = clock.refresh_interval_us();
             let late = waiting
                 .target_us
                 .is_some_and(|target_us| is_late(target_us, at_us, interval_us));
             self.statistics.record_presented(late);
-            self.clock.notify_presented(
+            clock.notify_presented(
                 &Presentation {
                     time_us: at_us,
                     vsync: true,
@@ -858,6 +1059,54 @@ impl<S: Screen> Session<S> {
             );
         }
     }
+}
+
+/// The heads `heads` of a screen as the session drives them, each with a
+/// new clock, laid side by side from the left at the tops, and the outputs
+/// clients are told of.
+fn laid_out(heads: &[Head]) -> (Vec<Driven>, Vec<Output>) {
+    let mut left = 0_i32;
+    let mut driven = Vec::new();
+    let mut outputs = Vec::new();
+    for head in heads {
+        let size = Size::new(
+            i32::try_from(head.size.width).unwrap_or(i32::MAX),
+            i32::try_from(head.size.height).unwrap_or(i32::MAX),
+        );
+        let location = Point::new(left, 0);
+        left = left.saturating_add(size.width);
+        driven.push(Driven {
+            name: head.name.clone(),
+            serial: head.serial,
+            clock: FrameClock::new(head.refresh_millihertz, head.vblank_duration_us),
+            waiting: VecDeque::new(),
+            area: Rectangle::new(location, Size::new(size.width, size.height)),
+            dirty: true,
+        });
+        let millimetres = |value: u32| i32::try_from(value).unwrap_or_default();
+        outputs.push(Output::new(
+            Identity {
+                name: head.name.clone(),
+                description: head.description.clone(),
+                make: head.make.clone(),
+                model: head.model.clone(),
+                size_millimetres: Size::new(
+                    millimetres(head.size_millimetres.0),
+                    millimetres(head.size_millimetres.1),
+                ),
+            },
+            State {
+                mode: Mode {
+                    size,
+                    refresh: i32::try_from(head.refresh_millihertz).unwrap_or(i32::MAX),
+                },
+                transform: Transform::Normal,
+                scale: 1,
+                location,
+            },
+        ));
+    }
+    (driven, outputs)
 }
 
 /// The signal that switches the check of every frame drawn against it

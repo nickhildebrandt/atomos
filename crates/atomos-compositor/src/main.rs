@@ -2,11 +2,13 @@
 
 //! `atomos-compositor`: the atomos Desktop's compositor.
 //!
-//! `atomos-compositor` draws on the first DRM device's first connected
-//! display, in the logind session it was started in, which opens the device
+//! `atomos-compositor` draws on the first DRM device's displays, in the
+//! logind session it was started in, which opens the device
 //! and the keyboards, mice and touchpads of its seat for it: it needs no
 //! right of its own to any of them, and runs as the person whose session
-//! it is. `--device PATH` names the DRM device; `--headless` draws on a
+//! it is. Every monitor connected to it is shown, side by side, the
+//! built-in panel first, and a monitor plugged in or out is followed.
+//! `--device PATH` names the DRM device; `--headless` draws on a
 //! 1920x1080 framebuffer at 60 Hz instead, with no seat. The keyboard's
 //! layout is the machine's, as `/etc/default/keyboard` says it. It serves
 //! Wayland on the first
@@ -103,12 +105,12 @@ fn run() -> Result<(), Error> {
             };
             let screen = Headless::new(size, FALLBACK_REFRESH_MILLIHERTZ, now_us()?)
                 .map_err(Error::Headless)?;
-            serve(screen, "HEADLESS-1", signals, keyboard, None)
+            serve(screen, signals, keyboard, None)
         }
         Asked::Device(path) => {
             let seat = Seat::new(Logind::connect(None)?)?;
-            let card = seat.take_device(&path)?;
-            serve(Kms::new(card)?, "DISPLAY-1", signals, keyboard, Some(seat))
+            let (card, number) = seat.take_device(&path)?;
+            serve(Kms::new(card, number)?, signals, keyboard, Some(seat))
         }
     }
 }
@@ -122,19 +124,30 @@ fn machine_keyboard() -> Result<Keyboard, Error> {
     Ok(keyboard)
 }
 
-/// Serves Wayland on `screen`, its output named `name`, its keys read by
-/// `keyboard` from `seat`'s devices where it has one, until SIGTERM or
-/// SIGINT; says the socket's name first.
+/// Serves Wayland on `screen`, its keys read by `keyboard` from `seat`'s
+/// devices where it has one, until SIGTERM or SIGINT; says the socket's
+/// name first, and the outputs it serves on -- what the screen found of
+/// its monitors follows among the session's lines.
 fn serve<S: Screen + 'static>(
     screen: S,
-    name: &str,
     signals: Signals,
     keyboard: Keyboard,
     seat: Option<Seat>,
 ) -> Result<(), Error> {
-    let size = screen.size();
-    let refresh = screen.refresh_millihertz();
-    let mut session = Session::new(screen, name, keyboard, seat)?;
+    let shown: Vec<String> = screen
+        .heads()
+        .iter()
+        .map(|head| {
+            format!(
+                "{}, {} at {}.{:03} Hz",
+                head.name,
+                head.size,
+                head.refresh_millihertz / 1000,
+                head.refresh_millihertz % 1000
+            )
+        })
+        .collect();
+    let mut session = Session::new(screen, keyboard, seat)?;
     let socket = ListeningSocketSource::bind_free().map_err(Error::Socket)?;
     let socket_name = socket.name().to_owned();
     // The loop first: from here SIGTERM and SIGINT are its own, and stop the
@@ -143,11 +156,7 @@ fn serve<S: Screen + 'static>(
     // Said at once: what starts the compositor waits for this line.
     say(
         Priority::Info,
-        &format!(
-            "serving {socket_name} on {name}, {size} at {}.{:03} Hz",
-            refresh / 1000,
-            refresh % 1000
-        ),
+        &format!("serving {socket_name} on {}", shown.join("; ")),
     );
     session::serve(&mut session, &mut event_loop, say)?;
     Ok(())

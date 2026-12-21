@@ -4,8 +4,8 @@
 //! drawn, how many changed nothing and were not, how many were shown later
 //! than the vertical blank the frame clock aimed them at, how many were
 //! checked against them drawn whole and differed ([`crate::compose`]), how
-//! much of the output their damage covered and how many pixels they drew, and how long
-//! a frame took to draw, as percentiles of a histogram -- counted in place,
+//! much of the outputs they were drawn on their damage covered and how many
+//! pixels they drew, and how long a frame took to draw, as percentiles of a histogram -- counted in place,
 //! so that a frame allocates nothing for them. The histogram's buckets are
 //! log-linear, as `HdrHistogram`'s are: each power of two of microseconds
 //! is cut into 32 buckets of equal width, so that a percentile is said to
@@ -74,9 +74,9 @@ pub struct Statistics {
 }
 
 impl Statistics {
-    /// No frame yet, on an output of `output_pixels`.
+    /// No frame yet.
     #[must_use]
-    pub fn new(output_pixels: u64) -> Self {
+    pub fn new() -> Self {
         Self {
             drawn: 0,
             unchanged: 0,
@@ -84,7 +84,7 @@ impl Statistics {
             late: 0,
             checked: 0,
             differing: 0,
-            output_pixels,
+            output_pixels: 0,
             damaged_pixels: 0,
             drawn_pixels: 0,
             times: Box::new([0; BUCKETS]),
@@ -92,10 +92,11 @@ impl Statistics {
         }
     }
 
-    /// A frame drawn in `render_us`, repainting `damaged` pixels of the
-    /// output by drawing `drawn`.
-    pub fn record_drawn(&mut self, render_us: i64, damaged: u64, drawn: u64) {
+    /// A frame drawn in `render_us` on an output of `output` pixels,
+    /// repainting `damaged` of them by drawing `drawn`.
+    pub fn record_drawn(&mut self, render_us: i64, output: u64, damaged: u64, drawn: u64) {
         self.drawn += 1;
+        self.output_pixels = self.output_pixels.saturating_add(output);
         self.damaged_pixels = self.damaged_pixels.saturating_add(damaged);
         self.drawn_pixels = self.drawn_pixels.saturating_add(drawn);
         let slot = &mut self.times[bucket_of(render_us)];
@@ -210,7 +211,7 @@ impl Statistics {
                 },
             )
         };
-        let output = self.output_pixels.saturating_mul(self.drawn).max(1);
+        let output = self.output_pixels.max(1);
         format!(
             "frames: {} drawn, {} unchanged and not drawn, {} shown, {} late; \
              {} checked against them drawn whole, {} differing; \
@@ -226,6 +227,12 @@ impl Statistics {
             ratio(self.damaged_pixels, output),
             ratio(self.drawn_pixels, output),
         )
+    }
+}
+
+impl Default for Statistics {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -255,7 +262,8 @@ mod tests {
 
     #[test]
     fn no_frame_has_no_percentile_and_says_so() {
-        let statistics = Statistics::new(100);
+        let statistics = Statistics::new();
+        assert_eq!(statistics, Statistics::default());
         assert_eq!(statistics.render_percentile_us(500), None);
         assert_eq!(
             statistics.said(),
@@ -267,9 +275,9 @@ mod tests {
 
     #[test]
     fn frames_are_counted_by_what_became_of_them() {
-        let mut statistics = Statistics::new(1000);
-        statistics.record_drawn(120, 10, 25);
-        statistics.record_drawn(4_999, 1000, 1000);
+        let mut statistics = Statistics::new();
+        statistics.record_drawn(120, 1000, 10, 25);
+        statistics.record_drawn(4_999, 1000, 1000, 1000);
         statistics.record_unchanged();
         statistics.record_presented(false);
         statistics.record_presented(true);
@@ -296,10 +304,25 @@ mod tests {
     }
 
     #[test]
+    fn the_damage_is_said_of_the_outputs_each_frame_was_drawn_on() {
+        // A frame on a monitor of 3000 pixels, one on another of 1000.
+        let mut statistics = Statistics::new();
+        statistics.record_drawn(100, 3000, 1000, 2000);
+        statistics.record_drawn(100, 1000, 1000, 1000);
+        assert!(
+            statistics
+                .said()
+                .ends_with("damage 50.00 % of the output, 75.00 % drawn"),
+            "{}",
+            statistics.said()
+        );
+    }
+
+    #[test]
     fn a_frame_past_the_histogram_counts_in_its_last_bucket() {
-        let mut statistics = Statistics::new(1);
-        statistics.record_drawn(-5, 0, 0);
-        statistics.record_drawn(100_000_000, 0, 0);
+        let mut statistics = Statistics::new();
+        statistics.record_drawn(-5, 1, 0, 0);
+        statistics.record_drawn(100_000_000, 1, 0, 0);
         // A time below zero is counted as none.
         assert_eq!(statistics.render_percentile_us(0), Some(1));
         // Past the histogram, the longest frame itself.
@@ -311,9 +334,9 @@ mod tests {
     fn frames_of_a_tenth_of_a_second_and_more_are_told_apart() {
         // A software renderer's frames: the median is the median, not the
         // longest frame.
-        let mut statistics = Statistics::new(1);
+        let mut statistics = Statistics::new();
         for render_us in [150_000, 200_000, 250_000, 300_000, 900_000] {
-            statistics.record_drawn(render_us, 0, 0);
+            statistics.record_drawn(render_us, 1, 0, 0);
         }
         assert_eq!(statistics.render_percentile_us(500), Some(253_952));
         assert_eq!(statistics.render_percentile_us(990), Some(901_120));
@@ -323,8 +346,8 @@ mod tests {
     fn a_percentile_is_said_rounded_up_never_below_the_time() {
         // 64 and 65 us share the bucket whose edge is 66 us: said as
         // 0.07 ms, not 0.06 ms.
-        let mut statistics = Statistics::new(1);
-        statistics.record_drawn(65, 0, 0);
+        let mut statistics = Statistics::new();
+        statistics.record_drawn(65, 1, 0, 0);
         assert_eq!(statistics.render_percentile_us(500), Some(66));
         assert!(
             statistics

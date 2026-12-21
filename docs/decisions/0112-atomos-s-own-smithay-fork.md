@@ -2,8 +2,11 @@
 
 **Date:** 2026-12-18 · **Status:** accepted (the owner's decision of
 2026-12-18: Smithay as atomos's own trimmed fork in the monorepo, Mutter and
-gnome-shell ported on top, no X11 session) · **Paragraphs:** §3, §4, §5,
-§11 · [the porting record](../desktop/ports/compositor.md)
+gnome-shell ported on top, no X11 session) · **Amended:** 2026-12-20, the
+`drm` crate replaced by atomos-syscall's KMS calls; 2026-12-21, atomic
+KMS alone, and hot plug heard from udev's monitor group (all below) ·
+**Paragraphs:** §3, §4, §5, §11 · [the porting
+record](../desktop/ports/compositor.md)
 
 ## Context
 
@@ -78,6 +81,9 @@ The porting record lists them, F-1 to F-10.
      second open would need DRM's legacy authentication.) drm-sys 0.8 under it brings `linux-raw-sys` 0.9 beside
      rustix's 0.12: the kernel's constants and structures, no code. This
      is `deny.toml`'s one skip in a shipped binary, with its reason.
+     *Amended 2026-12-20:* `drm` is gone, and the skip with it; the
+     compositor sets its mode through `atomos-syscall` (see the amendment
+     below).
    - **`wayland-client` 0.31.15**: the compositor's protocol tests only.
 
    Each is MIT. `cargo deny` and `cargo audit` hold them like every
@@ -194,3 +200,185 @@ The porting record lists them, F-1 to F-10.
 - **An event loop of atomos's own on epoll instead of calloop.** That is
   more code to own and test than one line of a manifest, for the same
   result.
+
+## Amendment of 2026-12-20: kernel mode setting through atomos-syscall
+
+Decision [0125](0125-atomos-syscall.md) made `atomos-syscall` the one crate
+of atomos's system calls, and said that a call atomos needs later is added
+there, never by a second crate of system calls. The `drm` crate was one:
+point 4 above had chosen it before that rule. The simplification audit of
+2026-12-20 (its items E4 and D5, in the research kept with the project's
+records outside the repository) found it the compositor's only use of six
+crates --
+`drm`, `drm-ffi`, `drm-sys`, `linux-raw-sys` 0.9, `bytemuck` and
+`bytemuck_derive` -- for seven `ioctl` requests in one file. Its
+`linux-raw-sys` 0.9 was the one second version of a crate in a shipped
+binary, and `drm` and `drm-ffi` two of rustix's remaining dependents.
+
+**What replaces it.** `atomos_syscall::drm` makes the requests the
+compositor's one monitor needs, each a function named for its
+`DRM_IOCTL_MODE_*`: `get_resources`, `get_connector`, `get_encoder`,
+`add_framebuffer` (`ADDFB2`), `remove_framebuffer`, `set_crtc` and
+`page_flip`, and `Flip::read_from` reads the events that say a flip
+completed. Its `raw` module declares the kernel's structures field for
+field and makes one call each, under SC-7, which now also says how a
+structure that carries arrays by their address and count is filled (from
+one slice each, borrowed for the call). The six crates leave both lock
+files, and `deny.toml` has no skip in a shipped binary.
+
+**Where it departs from what `drm` did, and why:**
+
+- **A connector is probed at the start, once.** `drm` asked with room for
+  one mode, so that the kernel did not probe; the kernel's documentation of
+  `DRM_IOCTL_MODE_GETCONNECTOR` says a program must force a probe at its
+  start and after a hot-plug event, and the first asking now has no room
+  for a mode, as libdrm's `drmModeGetConnector` has. Every later asking has
+  room for one at the least, as libdrm's has, so that a connector without
+  modes is not probed again. The kernel probes only for DRM's master, so
+  an open beside the compositor's never does.
+- **A list that grew between two askings is asked again**, at most eight
+  times, then `EAGAIN`. drm-ffi asked a connector again until it settled,
+  without a bound; but it asked the device's resources twice and then set
+  each vector's length to the count the second answer said -- past the
+  elements the kernel wrote, and past the room reserved, where a connector
+  came in between: undefined behaviour in `unsafe` code beneath the
+  compositor, which this replaces.
+- **A framebuffer is made by `ADDFB2`** with the buffer's own fourcc
+  (XRGB8888) and no modifier, as Mutter's `drmModeAddFB2` without
+  modifiers is, instead of the legacy `ADDFB` with a depth of 24 and 32
+  bits a pixel, which the kernel turns into the same XRGB8888. The format
+  is now said, not implied.
+- **A mode is only one the kernel listed**: `Mode` has no constructor, so
+  `set_crtc` is never handed one made up.
+- **An empty read of a device that does not wait is no error**: `EAGAIN`
+  is no flips, rather than a failure that would end the session.
+- **A handle of 0** is no longer refused by the compositor before the
+  kernel (`Error::NoHandle` is gone): the kernel refuses it with `EINVAL`
+  (`framebuffer_check`), as it refuses a handle that is no buffer object
+  of the open with `ENOENT`.
+
+**How it is tested.** Every structure's members, offsets and size are held
+to `/usr/include/drm/drm_mode.h` and `drm.h`, Debian's `linux-libc-dev`,
+by a reader of the header in the tests, and every request number to its
+`DRM_IOWR` there; the lists' asking again by a model of the kernel's two
+ways of filling them (`drm_mode_getresources` writes what fits,
+`drm_mode_getconnector` all or nothing) with lists that grow, shrink and
+never settle; the events' reader by unit and property tests and the fuzz
+target `read_drm_events`; and every request on `/dev/null`, which the
+kernel answers `ENOTTY`. Against a real KMS driver, the `kms` feature's
+tests run on vkms: in a QEMU guest of Debian's own 6.12 kernel with vkms
+built from Debian's kernel source -- no build machine has a DRM device,
+the build VMs' cloud kernel has no DRM at all, and Secure Boot refuses an
+unsigned module there -- the mode is set, eight flips each complete at a
+vertical blank a whole frame (16,665 or 16,666 us) after the one before,
+each event naming its CRTC and stamped by `CLOCK_MONOTONIC`; a second
+flip while one waits is `EBUSY`; an open beside the master is refused a
+mode and a flip with `EACCES` -- the refusal the compositor takes for its
+session's being away -- and what the card does not have is `ENOENT`; a
+framebuffer of handle 0 or of a fourcc the kernel does not know is
+`EINVAL`. Roadmap M22.31's harness makes those tests a gate; until then
+they are run by hand.
+
+**Alternatives.** Keeping `drm` would keep a second crate of system calls
+against 0125, the duplicate in a shipped binary, and code that probes too
+little. A fork of `drm` (`forks/`) keeps all of it. libdrm through FFI is C
+the compositor would call with `unsafe` of its own, which §3 does not
+allow outside its four exceptions, for seven requests.
+
+## Amendment of 2026-12-21: atomic kernel mode setting alone
+
+Roadmap M22.9's first slice drives every monitor of the card, and does so
+through the atomic interface alone, as Mutter's KMS back end does where the
+driver offers it (`meta-kms-impl-device-atomic.c`): the client
+capabilities for universal planes and atomic commits are set at the start,
+each CRTC's, connector's and plane's properties are read by name, a modeset
+of the whole state is tried with `DRM_MODE_ATOMIC_TEST_ONLY` before it is
+committed, and each frame is a nonblocking commit of its head's primary
+plane with a page-flip event. Each such commit carries a number of its own
+in the request's `user_data`, which its event carries back
+(`Flip::number`): an event is matched to the commit that asked for it, so
+the late event of a head given up is never taken for the frame of the head
+that took its CRTC. So `atomos_syscall::drm` gains the requests
+that needs -- `SET_CLIENT_CAP`, `GETPLANERESOURCES`, `GETPLANE`,
+`OBJ_GETPROPERTIES`, `GETPROPERTY`, `GETPROPBLOB`, `CREATEPROPBLOB`,
+`DESTROYPROPBLOB` and `ATOMIC` -- and loses `set_crtc` and `page_flip`,
+which nothing calls any more. A structure that carries arrays by their
+address and count is filled as SC-7 says, and where the kernel would read
+several arrays of one count -- an object's properties and their values, an
+atomic request's objects, counts, properties and values -- slices whose
+lengths do not agree are refused with `EINVAL` before the call.
+
+**Why atomic alone.** The legacy requests set one CRTC at a time and know
+no planes: a second monitor's mode could leave the first set and the
+second refused, with nothing tried first; a cursor or overlay plane, the
+link's state after a failed training, and variable refresh are properties
+only the atomic interface sets. Every driver a supported machine has --
+i915, amdgpu, nouveau's newer chips, virtio-gpu and vkms -- offers it; a
+driver without it is refused at the start, and the compositor says so,
+rather than kept on a second path that the tests would seldom reach (one
+code path per function).
+
+**How it is tested.** The new structures are held to `drm_mode.h` as the
+old were, and their request numbers to `DRM_IOW` and `DRM_IOWR` there;
+every request on `/dev/null` is `ENOTTY`; a simulated kernel answers the
+property and blob readings. On vkms, in the same QEMU guest: the
+capabilities set, a mode blob made, the modeset tested and committed, and
+flips each a vertical blank after the one before (16,665 and 16,666 us),
+each event carrying its commit's number back;
+an `FB_ID` that is no framebuffer is `EINVAL`, the kernel's
+`drm_property_change_valid_get`, and an object the card does not have
+`ENOENT`. vkms in 6.12 has one connector, so two monitors and a hot plug
+are tried on two virtio-gpu heads in QEMU.
+
+## Amendment of 2026-12-21: hot plug heard from udev's monitor group
+
+The compositor learns of a monitor plugged in or out as Mutter does,
+through `GUdev` and so libudev: from udev's monitor group (2) of
+`NETLINK_KOBJECT_UEVENT`, not from the kernel's own group (1). The
+kernel's group carries every device's event of the machine as it happens
+-- a battery's charge, a backlight, USB and thermal events -- as plain
+text, which gives a socket filter no field at a fixed place to keep
+`drm`'s by, so a socket on it wakes the compositor for each, against the
+wakeup budget of the desktop rules' SP-11. udev sends an event on its
+group once it has handled it, in libudev's message (`sd-device-monitor`):
+a header -- the prefix `libudev`, the magic `0xfeedcafe` and the
+`MurmurHash2` of the device's subsystem, both in network order, and where
+the properties are -- then the properties as `KEY=value` strings. The
+compositor, with no libudev -- in Rust through atomos-syscall, as decided
+on 2026-12-21 in the review of roadmap M22.9's first slice --, does what
+libudev's monitor does:
+
+1. **A socket filter.** `udev_monitor_filter_update`'s program, a classic
+   BPF program the kernel runs on each message before it is queued: a
+   message of another magic, or whose subsystem hash is not `drm`'s, is
+   dropped, and never wakes the compositor. It is attached through
+   `atomos_syscall::net::sockopt::attach_socket_filter`, whose
+   instructions are only the three this program is made of (decision
+   0125's amendment of that day).
+2. **The sender's credentials.** `SO_PASSCRED` has the kernel add each
+   message's `SCM_CREDENTIALS`, and a message not from uid 0 -- udev -- is
+   passed over before it is read, as libudev passes it over; a process
+   that may send on the group (`CAP_NET_ADMIN` in the network namespace)
+   but is not root of the initial user namespace cannot make the
+   compositor read its message.
+3. **A hint, nothing more.** A message read is a hot plug only when it is
+   a `change` of the compositor's own card (`MAJOR`, `MINOR`) with
+   `HOTPLUG=1`; the compositor then reads the connectors from the device
+   again, after 200 ms in which further hot plugs are taken with it, and
+   only what the device says counts.
+
+The hash is libudev's `string_hash32`: `drm`'s `0x16664179`,
+`power_supply`'s `0xb1acbcca` and `input`'s `0xc1a28470`, read from the
+program libudev 1.7.10 itself attaches (`SO_GET_FILTER`), are held in the
+unit tests. The header is read by `atomos_compositor::kms::udev::read`,
+fuzzed as `read_udev_event`; a test counts the wakeups of an event loop on
+a filtered socket -- a hundred battery messages and the kernel's own form
+wake it never, a card's hot plug once.
+
+**Caveats.** libudev's message is systemd's format, not the kernel's
+interface: systemd keeps it for every libudev and `GUdev` reader, and a
+change of it would be read as no hot plug -- the monitors would then be
+read again only when the session comes back to the front. Without udev
+running no hot plug is heard at all, as with Mutter. The socket needs
+`AF_NETLINK` where the compositor's unit narrows its address families
+(roadmap M22.9's row).

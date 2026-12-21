@@ -9,7 +9,7 @@
 //! the shell (`docs/desktop/ports/compositor.md`).
 
 use atomos_graphics::{Colour, Rect, Size};
-use atomos_wayland::geometry::{Logical, Rectangle};
+use atomos_wayland::geometry::{Logical, Point, Rectangle};
 
 use crate::desktop::Desktop;
 use crate::scene::{Content, Element};
@@ -23,19 +23,21 @@ pub const BACKGROUND: Colour = Colour {
     alpha: 1.0,
 };
 
-/// `desktop`'s elements on an output of `size`, bottom to top.
+/// The elements of `area` of `desktop`'s logical space on an output of
+/// `size` -- whose top left corner `area`'s is -- bottom to top.
 #[must_use]
-pub fn elements(desktop: &Desktop, size: Size) -> Vec<Element<'_>> {
+pub fn elements(desktop: &Desktop, size: Size, area: Rectangle<Logical>) -> Vec<Element<'_>> {
     let whole = Rect::of(size);
+    let origin = area.location;
     let mut elements: Vec<Element<'_>> = desktop
-        .visible()
+        .visible(area)
         .map(|(texture, place, shown)| Element {
             content: Content::Texture {
                 texture,
                 source: Rect::of(texture.size()),
             },
-            destination: rect(place),
-            clip: rect(shown),
+            destination: rect(place, origin),
+            clip: rect(shown, origin),
             alpha: 1.0,
         })
         .collect();
@@ -45,7 +47,7 @@ pub fn elements(desktop: &Desktop, size: Size) -> Vec<Element<'_>> {
                 texture,
                 source: Rect::of(texture.size()),
             },
-            destination: rect(place),
+            destination: rect(place, origin),
             clip: whole,
             alpha: 1.0,
         });
@@ -53,11 +55,12 @@ pub fn elements(desktop: &Desktop, size: Size) -> Vec<Element<'_>> {
     elements
 }
 
-/// A logical rectangle in the output's pixels, at scale 1.
-fn rect(place: Rectangle<Logical>) -> Rect {
+/// A logical rectangle in the pixels of the output whose top left corner
+/// is `origin`, at scale 1.
+fn rect(place: Rectangle<Logical>, origin: Point<Logical>) -> Rect {
     Rect {
-        x: place.location.x,
-        y: place.location.y,
+        x: place.location.x.saturating_sub(origin.x),
+        y: place.location.y.saturating_sub(origin.y),
         width: u32::try_from(place.size.width).unwrap_or_default(),
         height: u32::try_from(place.size.height).unwrap_or_default(),
     }
@@ -72,12 +75,22 @@ mod tests {
     #[test]
     fn a_place_becomes_the_same_rectangle_of_pixels() {
         let place = Rectangle::new(Point::new(-3, 4), Size::new(10, 20));
-        let drawn = rect(place);
+        let drawn = rect(place, Point::default());
         assert_eq!(
             (drawn.x, drawn.y, drawn.width, drawn.height),
             (-3, 4, 10, 20)
         );
-        let negative = rect(Rectangle::new(Point::new(0, 0), Size::new(-1, 5)));
+        let negative = rect(
+            Rectangle::new(Point::new(0, 0), Size::new(-1, 5)),
+            Point::default(),
+        );
         assert_eq!(negative.width, 0);
+    }
+
+    #[test]
+    fn a_place_on_a_second_output_is_drawn_from_that_output_s_corner() {
+        let place = Rectangle::new(Point::new(1930, 15), Size::new(10, 20));
+        let drawn = rect(place, Point::new(1920, 0));
+        assert_eq!((drawn.x, drawn.y), (10, 15));
     }
 }

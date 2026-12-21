@@ -95,7 +95,10 @@ that makes a system call depends on it, PID 1 among them.
      never as a C structure;
    - SC-7, an `ioctl` takes only a request the crate names, with the
      argument that request is defined with, a buffer bounded by its header
-     checked first;
+     checked first -- and, for a structure that carries arrays by their
+     address and count (DRM's, added on 2026-12-20 with decision 0112's
+     amendment), each address and count set from one slice borrowed for
+     the call;
    - SC-8, no argument can ask a call to invalidate another thread's
      memory or descriptors (`unshare` cannot be told `CLONE_FILES`, and a
      flag set holding a bit the crate does not name -- `from_bits_retain` --
@@ -183,11 +186,39 @@ that makes a system call depends on it, PID 1 among them.
 
 ## Consequences
 
-- `rustix` leaves atomos's manifests, not its locks: drm, drm-ffi, polling,
-  tempfile, wayland-backend, wayland-client, wayland-server, xattr and the
-  calloop fork still pull rustix 1 into `Cargo.lock`, and the same without
-  wayland-client into `fuzz/Cargo.lock`. That code
-  is theirs, audited as every dependency is.
+- `rustix` leaves atomos's manifests, not its locks: polling, tempfile,
+  wayland-backend, wayland-client, wayland-server, xattr and the calloop
+  fork still pull rustix 1 into `Cargo.lock`, and the same without
+  wayland-client into `fuzz/Cargo.lock` (drm and drm-ffi did too, until
+  decision 0112's amendment of 2026-12-20). That code is theirs, audited as
+  every dependency is.
+- *Amended 2026-12-20* (decision 0112's amendment): the crate gains `drm`,
+  kernel mode setting -- 25 public functions and methods over seven raw
+  calls, seven `unsafe` blocks, and two more for the tests' dumb buffers
+  behind the `kms` feature -- so that the counts of point 1 and 2 are now
+  168 public functions and methods, 92 raw calls, 95 `unsafe` blocks in
+  the calls and 8 in the tests' helpers. Its structures are the kernel's,
+  declared by hand (SC-4 says so now) and held to `drm/drm_mode.h`; its
+  parser of DRM events is the fuzz target `read_drm_events`.
+- *Amended 2026-12-21* (decision 0112's amendment of that day): `drm` is
+  atomic alone -- 52 public functions and methods over fourteen raw calls,
+  fourteen `unsafe` blocks, the tests' two unchanged -- so that the counts
+  of point 1 and 2 are now 195 public functions and methods, 99 raw calls,
+  102 `unsafe` blocks in the calls and 8 in the tests' helpers; and
+  `net::netlink` names `KOBJECT_UEVENT`, on whose udev group the
+  compositor hears hot plugs.
+- *Amended again 2026-12-21* (decision 0112's amendment on hot plug):
+  `net::sockopt` gains `set_socket_passcred` and `attach_socket_filter`,
+  whose program is of `SocketFilter`s -- a classic BPF instruction made
+  only by its three constructors, load a word, jump if equal and return,
+  so that no other instruction can be asked for -- one raw call and one
+  `unsafe` block more; a message received carries its sender's
+  `SCM_CREDENTIALS` (`Received::credentials`), read from the control data
+  as a descriptor passed is; and `drm` loses four readers nothing used
+  (`Flip::crtc`, `Encoder::crtc`, `Plane::framebuffer`,
+  `AtomicRequest::is_empty`), 48 public functions and methods left. The
+  counts of point 1 and 2 are now 196 public functions and methods, 100
+  raw calls, 103 `unsafe` blocks in the calls and 8 in the tests' helpers.
 - `bitflags` 2 becomes a direct dependency: the flag sets the calls take,
   as rustix declares them, already in the build under rustix and gtk-rs.
 - `linux-raw-sys` 0.12.1 becomes a development dependency: the kernel's

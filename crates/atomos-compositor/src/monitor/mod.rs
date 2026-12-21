@@ -1,0 +1,474 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! A monitor as the compositor configures it, without a device: who it is,
+//! which of its modes is shown, at which scale, and which monitor is the
+//! one the desktop is shown on -- the decisions of Mutter's `MetaMonitor`
+//! and `MetaMonitorConfigManager` that need no kernel, kept pure so that
+//! every one of them is tested here.
+//!
+//! **The mode** is the monitor's preferred one, as the kernel marks it from
+//! its EDID: a panel's native mode. Where the kernel marks none -- modes
+//! of its own or of an EDID it was told to use -- the one of the EDID's
+//! preferred timing, by its size and refresh; where neither says, the
+//! largest progressive mode, then the fastest; an interlaced one only
+//! where there is no other ([`choose_mode`]).
+//!
+//! **The scale** is chosen from the monitor's physical density
+//! ([`choose_scale`]): of the exact scales from 1 to 4 -- a whole number of
+//! 120ths, as `wp_fractional_scale_v1` says a scale, that divides the
+//! mode's width and height into whole logical pixels -- the one that brings
+//! the density a person sees closest to a target, 135 pixels an inch for a
+//! built-in panel, read from nearer, and 110 for a monitor on a desk.
+//! Mutter picks a quarter step and then moves it until the logical size is
+//! whole, a scale such as 1.50235 that `wp_fractional_scale_v1` cannot say:
+//! a client then draws at 1.5, a pixel off the logical size, and the
+//! compositor resamples its buffer. Every scale chosen here is said to the
+//! client exactly and maps logical pixels onto the panel's without a
+//! remainder. Closest is by ratio, not by difference, since what a person
+//! sees is how much larger or smaller things are. A size the monitor
+//! cannot be trusted for -- none, an aspect ratio written in its place, or
+//! a density no monitor has -- leaves the scale at 1, as Mutter leaves it.
+//!
+//! **The monitor shown** is the built-in panel where the machine has one
+//! connected, the first connected monitor in the device's order otherwise
+//! ([`primary`]).
+
+pub mod edid;
+
+/// What identifies a monitor across plugging and replugging (R22.41): its
+/// connector, maker, product and serial number. Two monitors alike in all
+/// but the connector are two monitors.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Identity {
+    /// The connector's name, `eDP-1`.
+    pub connector: String,
+    /// The maker's PNP ID, where the EDID says it.
+    pub manufacturer: Option<String>,
+    /// The maker's product code, where the EDID says it.
+    pub product: Option<u16>,
+    /// The serial number, as text where the EDID gives it so, as a number
+    /// otherwise.
+    pub serial: Option<String>,
+}
+
+impl Identity {
+    /// The identity of a monitor on `connector` whose EDID is `edid`, where
+    /// it could be read.
+    #[must_use]
+    pub fn of(connector: &str, edid: Option<&edid::Edid>) -> Self {
+        Self {
+            connector: connector.to_owned(),
+            manufacturer: edid.map(|edid| edid.manufacturer.clone()),
+            product: edid.map(|edid| edid.product),
+            serial: edid.and_then(|edid| {
+                edid.serial_text
+                    .clone()
+                    .or_else(|| edid.serial.map(|serial| serial.to_string()))
+            }),
+        }
+    }
+}
+
+/// A mode as the choice weighs it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Candidate {
+    /// The pixels across and down.
+    pub size: (u16, u16),
+    /// The refresh rate, in millihertz.
+    pub refresh_millihertz: u32,
+    /// Whether the monitor prefers it.
+    pub preferred: bool,
+    /// Whether a frame is two interlaced fields.
+    pub interlaced: bool,
+}
+
+/// The index of the mode of `modes` a monitor is shown in: the
+/// progressive mode the kernel marks preferred, the first where it marks
+/// several; where it marks none, the one of `edid`'s preferred timing -- its
+/// size, its interlacing, its refresh within a hertz --; where none is
+/// that, the largest progressive mode, then the fastest; an interlaced one
+/// only where there is no other, by the same rule. None for no modes.
+#[must_use]
+pub fn choose_mode(modes: &[Candidate], edid: Option<&edid::Timing>) -> Option<usize> {
+    let timed = |candidate: &Candidate| {
+        edid.is_some_and(|timing| {
+            candidate.size == (timing.width, timing.height)
+                && candidate.interlaced == timing.interlaced
+                && candidate
+                    .refresh_millihertz
+                    .abs_diff(timing.refresh_millihertz())
+                    <= 1000
+        })
+    };
+    let rank = |candidate: &Candidate| {
+        let (width, height) = candidate.size;
+        (
+            !candidate.interlaced,
+            candidate.preferred,
+            timed(candidate),
+            u32::from(width) * u32::from(height),
+            candidate.refresh_millihertz,
+        )
+    };
+    // The earliest of equals: `max_by_key` keeps the last, so the list is
+    // walked from its end.
+    modes
+        .iter()
+        .enumerate()
+        .rev()
+        .max_by_key(|(_, candidate)| rank(candidate))
+        .map(|(index, _)| index)
+}
+
+/// A built-in panel's target density, in pixels an inch: a laptop is read
+/// from nearer than a monitor on a desk.
+pub const BUILT_IN_DENSITY: f64 = 135.0;
+
+/// A monitor on a desk's target density, in pixels an inch.
+pub const DESK_DENSITY: f64 = 110.0;
+
+/// The smallest logical area a scale may leave, Mutter's
+/// `MINIMUM_LOGICAL_AREA`: a desktop's shell and windows need at least
+/// this much room.
+pub const MINIMUM_LOGICAL_AREA: u32 = 800 * 480;
+
+/// The densities, in pixels an inch, no monitor has: a size below the
+/// lower is a projector's or a television's that says a wall, one above
+/// the upper a size that is no size.
+const PLAUSIBLE_DENSITY: std::ops::RangeInclusive<f64> = 50.0..=1000.0;
+
+/// A scale in 120ths, as `wp_fractional_scale_v1` says it: 120 is 1.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Scale(u32);
+
+impl Scale {
+    /// Scale 1: one logical pixel a pixel.
+    pub const ONE: Self = Self(120);
+}
+
+impl std::fmt::Display for Scale {
+    /// The scale as a person reads it, to three decimals at the most:
+    /// `1`, `1.25`, `1.333`.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let thousandths = (self.0 * 1000 + 60) / 120;
+        let (whole, fraction) = (thousandths / 1000, thousandths % 1000);
+        if fraction == 0 {
+            return write!(formatter, "{whole}");
+        }
+        let digits = format!("{fraction:03}");
+        write!(formatter, "{whole}.{}", digits.trim_end_matches('0'))
+    }
+}
+
+/// The scale a monitor of `size` pixels and `size_millimetres` is shown
+/// at, `built_in` where it is the machine's own panel: of the exact scales
+/// from 1 to 4 -- whole 120ths that leave its logical size whole -- that
+/// leave at least [`MINIMUM_LOGICAL_AREA`], the one whose density a person
+/// sees is closest by ratio to the target ([`BUILT_IN_DENSITY`],
+/// [`DESK_DENSITY`]), the smaller of two as close; 1 where the size cannot
+/// be trusted.
+#[must_use]
+pub fn choose_scale(
+    size: (u16, u16),
+    size_millimetres: Option<(u32, u32)>,
+    built_in: bool,
+) -> Scale {
+    let Some(density) = density(size, size_millimetres) else {
+        return Scale::ONE;
+    };
+    let target = if built_in {
+        BUILT_IN_DENSITY
+    } else {
+        DESK_DENSITY
+    };
+    let (width, height) = (u32::from(size.0) * 120, u32::from(size.1) * 120);
+    let mut best = (Scale::ONE, apart(density, target));
+    for scale in 121..=480_u32 {
+        // Whole logical pixels: width * 120 / scale.
+        if width % scale != 0 || height % scale != 0 {
+            continue;
+        }
+        if (width / scale) * (height / scale) < MINIMUM_LOGICAL_AREA {
+            continue;
+        }
+        let seen = density * 120.0 / f64::from(scale);
+        let distance = apart(seen, target);
+        if distance < best.1 {
+            best = (Scale(scale), distance);
+        }
+    }
+    best.0
+}
+
+/// How far apart two densities are by ratio: the larger over the smaller,
+/// 1 for none -- as `|ln(one / other)|` orders them, without the C
+/// library's `libm`.
+fn apart(one: f64, other: f64) -> f64 {
+    (one / other).max(other / one)
+}
+
+/// The length of a diagonal across `across` and `down`.
+fn diagonal(across: f64, down: f64) -> f64 {
+    across.mul_add(across, down * down).sqrt()
+}
+
+/// The density of a monitor of `size` pixels and `size_millimetres`, in
+/// pixels an inch along its diagonal; none where the size is none, is an
+/// aspect ratio written in its place (16 by 9 or by 10, in centimetres or
+/// millimetres, as Mutter finds them), or gives a density no monitor has.
+fn density(size: (u16, u16), size_millimetres: Option<(u32, u32)>) -> Option<f64> {
+    let (across, down) = size_millimetres?;
+    if matches!(
+        (across, down),
+        (0, _) | (_, 0) | (160, 90 | 100) | (16, 9 | 10)
+    ) {
+        return None;
+    }
+    let pixels = diagonal(f64::from(size.0), f64::from(size.1));
+    let inches = diagonal(f64::from(across), f64::from(down)) / 25.4;
+    Some(pixels / inches).filter(|density| PLAUSIBLE_DENSITY.contains(density))
+}
+
+/// The index of the monitor the desktop is shown on among `connected`,
+/// each by whether it is built in, in the device's order: the first
+/// built-in panel, the first monitor otherwise; none for none.
+#[must_use]
+pub fn primary(connected: &[bool]) -> Option<usize> {
+    connected
+        .iter()
+        .position(|&built_in| built_in)
+        .or_else(|| (!connected.is_empty()).then_some(0))
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::{any, prop, proptest};
+
+    use super::edid::{Edid, Timing};
+    use super::{Candidate, Identity, Scale, choose_mode, choose_scale, density, primary};
+
+    fn mode(width: u16, height: u16, hertz: u32, preferred: bool) -> Candidate {
+        Candidate {
+            size: (width, height),
+            refresh_millihertz: hertz * 1000,
+            preferred,
+            interlaced: false,
+        }
+    }
+
+    #[test]
+    fn the_preferred_mode_is_shown_however_large_or_fast_the_others() {
+        let modes = [
+            mode(3840, 2160, 30, false),
+            mode(1920, 1080, 60, true),
+            mode(1920, 1080, 144, false),
+            mode(1920, 1080, 60, true),
+        ];
+        assert_eq!(choose_mode(&modes, None), Some(1));
+    }
+
+    #[test]
+    fn without_a_preferred_mode_the_largest_then_the_fastest_is_shown() {
+        let modes = [
+            mode(1280, 720, 60, false),
+            mode(2560, 1440, 60, false),
+            mode(2560, 1440, 75, false),
+            mode(1920, 1200, 120, false),
+        ];
+        assert_eq!(choose_mode(&modes, None), Some(2));
+        assert_eq!(choose_mode(&[], None), None);
+    }
+
+    #[test]
+    fn without_the_kernel_s_mark_the_edid_s_preferred_timing_is_shown() {
+        // 1920x1200 at 59.95 Hz: 154 MHz over 2080 by 1235.
+        let native = Timing {
+            width: 1920,
+            height: 1200,
+            clock_khz: 154_000,
+            htotal: 2080,
+            vtotal: 1235,
+            interlaced: false,
+        };
+        assert_eq!(native.refresh_millihertz(), 59_950);
+        let modes = [
+            mode(2560, 1440, 60, false),
+            mode(1920, 1200, 75, false),
+            mode(1920, 1200, 60, false),
+        ];
+        assert_eq!(choose_mode(&modes, Some(&native)), Some(2));
+        // The kernel's mark comes first; a timing of no mode is passed by.
+        let marked = [mode(1920, 1200, 60, false), mode(1280, 1024, 60, true)];
+        assert_eq!(choose_mode(&marked, Some(&native)), Some(1));
+        let elsewhere = Timing {
+            width: 1024,
+            ..native
+        };
+        assert_eq!(choose_mode(&modes, Some(&elsewhere)), Some(0));
+        let interlaced = Timing {
+            interlaced: true,
+            ..native
+        };
+        assert_eq!(choose_mode(&modes, Some(&interlaced)), Some(0));
+    }
+
+    #[test]
+    fn an_interlaced_mode_is_shown_only_where_there_is_no_other() {
+        let interlaced = Candidate {
+            interlaced: true,
+            ..mode(1920, 1080, 60, true)
+        };
+        assert_eq!(
+            choose_mode(&[interlaced, mode(720, 576, 50, false)], None),
+            Some(1)
+        );
+        assert_eq!(choose_mode(&[interlaced], None), Some(0));
+    }
+
+    #[test]
+    fn a_laptop_panel_is_scaled_to_about_135_pixels_an_inch() {
+        // 14 inches of 1920x1080 is 158 dpi, which asks for 1.169: 1.2
+        // (1600x900) is the nearest exact scale.
+        assert_eq!(
+            choose_scale((1920, 1080), Some((309, 174)), true),
+            Scale(144)
+        );
+        // 13.3 inches of 2560x1600 (227 dpi) asks for 1.684: 1.5 leaves no
+        // whole logical size, 1.667 does (1536x960).
+        assert_eq!(
+            choose_scale((2560, 1600), Some((286, 179)), true),
+            Scale(200)
+        );
+        // 15.6 inches of 1920x1080 (142 dpi) stays at 1.
+        assert_eq!(
+            choose_scale((1920, 1080), Some((344, 194)), true),
+            Scale::ONE
+        );
+        // 14 inches of 2880x1800 (242 dpi): 1.8 (1600x1000).
+        assert_eq!(
+            choose_scale((2880, 1800), Some((302, 189)), true),
+            Scale(216)
+        );
+    }
+
+    #[test]
+    fn a_desk_monitor_is_scaled_to_about_110_pixels_an_inch() {
+        // 27 inches: 2560x1440 (109 dpi) stays at 1, 3840x2160 (163 dpi)
+        // is 1.5.
+        assert_eq!(
+            choose_scale((2560, 1440), Some((597, 336)), false),
+            Scale::ONE
+        );
+        assert_eq!(
+            choose_scale((3840, 2160), Some((597, 336)), false),
+            Scale(180)
+        );
+        // 24 inches of 1920x1200 (94 dpi): below the target, never below 1.
+        assert_eq!(
+            choose_scale((1920, 1200), Some((518, 324)), false),
+            Scale::ONE
+        );
+        // The same 4K panel built in is read from nearer: 1.2.
+        assert_eq!(
+            choose_scale((3840, 2160), Some((597, 336)), true),
+            Scale(144)
+        );
+    }
+
+    #[test]
+    fn a_scale_never_leaves_less_than_800_by_480_logical_pixels() {
+        // A small, dense panel: 1280x800 on 100 by 62 millimetres is 326
+        // dpi, which asks for 2.4, but 1.6 (800x500) is the most that
+        // leaves the minimum.
+        assert_eq!(choose_scale((1280, 800), Some((100, 62)), true), Scale(192));
+    }
+
+    #[test]
+    fn a_size_that_cannot_be_trusted_leaves_the_scale_at_one() {
+        for size in [
+            None,
+            Some((0, 174)),
+            Some((309, 0)),
+            Some((160, 90)),
+            Some((160, 100)),
+            Some((16, 9)),
+            Some((16, 10)),
+            // A projector's wall, and a size of no monitor.
+            Some((3000, 2000)),
+            Some((1, 1)),
+        ] {
+            assert_eq!(
+                choose_scale((3840, 2160), size, true),
+                Scale::ONE,
+                "{size:?}"
+            );
+        }
+        assert_eq!(density((1920, 1080), Some((16, 9))), None);
+    }
+
+    #[test]
+    fn a_scale_reads_as_a_person_reads_it() {
+        let said: Vec<String> = [120, 144, 150, 160, 200, 216, 240, 121]
+            .into_iter()
+            .map(|scale| Scale(scale).to_string())
+            .collect();
+        assert_eq!(
+            said,
+            ["1", "1.2", "1.25", "1.333", "1.667", "1.8", "2", "1.008"]
+        );
+    }
+
+    #[test]
+    fn the_built_in_panel_is_shown_first_and_the_first_monitor_otherwise() {
+        assert_eq!(primary(&[false, true, true]), Some(1));
+        assert_eq!(primary(&[false, false]), Some(0));
+        assert_eq!(primary(&[]), None);
+    }
+
+    #[test]
+    fn a_monitor_is_identified_by_its_connector_maker_product_and_serial() {
+        let edid = Edid {
+            manufacturer: String::from("DEL"),
+            product: 0xa0b1,
+            serial: Some(808),
+            serial_text: None,
+            name: Some(String::from("DELL U2720Q")),
+            size_millimetres: None,
+            preferred: None,
+        };
+        let numbered = Identity::of("DP-1", Some(&edid));
+        assert_eq!(numbered.serial.as_deref(), Some("808"));
+        assert_eq!(numbered.manufacturer.as_deref(), Some("DEL"));
+        assert_eq!(numbered.product, Some(0xa0b1));
+        let texted = Edid {
+            serial_text: Some(String::from("CN0X1")),
+            ..edid
+        };
+        let other = Identity::of("DP-2", Some(&texted));
+        assert_eq!(other.serial.as_deref(), Some("CN0X1"));
+        assert_ne!(numbered, other);
+        let unknown = Identity::of("HDMI-A-1", None);
+        assert_eq!(
+            (unknown.manufacturer, unknown.product, unknown.serial),
+            (None, None, None)
+        );
+    }
+
+    proptest! {
+        #[test]
+        fn every_scale_chosen_leaves_a_whole_logical_size_of_the_minimum_area(
+            width in 640_u16..8000,
+            height in 480_u16..5000,
+            across in prop::option::of((0_u32..2000, 0_u32..2000)),
+            built_in in any::<bool>(),
+        ) {
+            let scale = choose_scale((width, height), across, built_in).0;
+            assert!((120..=480).contains(&scale));
+            if scale != 120 {
+                let (width, height) = (u32::from(width) * 120, u32::from(height) * 120);
+                assert_eq!((width % scale, height % scale), (0, 0));
+                assert!((width / scale) * (height / scale) >= 800 * 480);
+            }
+        }
+    }
+}

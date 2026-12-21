@@ -83,7 +83,7 @@ fn small_session(keyboard: atomos_compositor::input::keyboard::Keyboard) -> Sess
         now_us().expect("the clock"),
     )
     .expect("a headless screen");
-    Session::new(screen, "HEADLESS-1", keyboard, None).expect("a session")
+    Session::new(screen, keyboard, None).expect("a session")
 }
 
 /// The test binary started again as the client of the test `test`, on the
@@ -282,7 +282,13 @@ fn text_typed_and_a_click_reach_a_gtk_window() {
     let typed = ready && wait_for(&mut session, &format!("typed {TYPED}"), &mut lines);
     // A click needs the window drawn, which typing did not.
     let start = Instant::now();
-    while session.desktop().visible().next().is_none() && start.elapsed() < PATIENCE {
+    while session
+        .desktop()
+        .visible(session.desktop().areas()[0])
+        .next()
+        .is_none()
+        && start.elapsed() < PATIENCE
+    {
         turn(&mut session, &listener);
         thread::sleep(Duration::from_millis(2));
     }

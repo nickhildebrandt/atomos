@@ -28,9 +28,10 @@ specifications. No code is taken from Smithay.
 1. **What it links.** It links `libEGL` and `libGLESv2` by name
    (`#[link]`, recorded as `DT_NEEDED`), never through `dlopen`. It reaches
    `libgbm` through the `gbm` crate (0.18, without `drm-support`, which
-   would bring drm 0.14 and rustix 0.38 beside the workspace's drm 0.15 and
-   rustix 1; the compositor imports a scanout buffer into KMS by its
-   dma-buf). Extension entry points come only from `eglGetProcAddress`, cast to
+   would bring drm 0.14 and rustix 0.38; the compositor makes a scanout
+   buffer a KMS framebuffer of the handle GBM holds for it, through
+   atomos-syscall's KMS calls since decision 0112's amendment of
+   2026-12-20). Extension entry points come only from `eglGetProcAddress`, cast to
    the signature `eglext.h` gives them. There is no build script, no `cc`
    and no `bindgen`: the dozens of declarations are written by hand from
    `egl.h`, `eglext.h` and `gl2.h`.

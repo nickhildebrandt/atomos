@@ -337,8 +337,9 @@ impl GbmTarget {
 }
 
 /// A buffer of a [`GbmTarget`] locked for scanout by [`GbmTarget::present`]:
-/// a KMS backend imports its dmabuf ([`ScanoutBuffer::fd`]) as a
-/// framebuffer and holds it until the flip that replaces it has completed.
+/// a KMS backend makes a framebuffer of its handle on the device
+/// ([`ScanoutBuffer::handle`]) and holds it until the flip that replaces it
+/// has completed.
 /// It goes back to its surface when dropped, which it keeps alive until
 /// then, even past its target (GR-10). It is `!Send`, as the surface is
 /// its context's.

@@ -11,9 +11,10 @@
 //! so that a client committing faster than the screen refreshes costs one
 //! read per frame, not one per commit.
 //!
-//! Window management follows Mutter's: a new window is told the output's
-//! size as its bounds, is centred on the output when it maps (Mutter's
-//! `center-new-windows`), stacked above the others, given the focus and
+//! The desktop spans every output, side by side (`outputs`). Window
+//! management follows Mutter's: a new window is told the size of the
+//! output the pointer is on as its bounds, is centred on that output when
+//! it maps (Mutter's `center-new-windows`), stacked above the others, given the focus and
 //! told it is activated; the window clicked is focused and raised, and a window
 //! that goes hands the focus to its parent or to the window used before it
 //! (`focus`). The pointer's focus is the surface under it, held by the
@@ -28,6 +29,7 @@
 //! (`docs/desktop/ports/compositor.md`).
 
 mod focus;
+mod outputs;
 mod pointer;
 mod popup;
 
@@ -54,7 +56,7 @@ use atomos_wayland::{
     delegate_compositor, delegate_data_device, delegate_output, delegate_seat, delegate_shm,
     delegate_xdg_shell,
 };
-use wayland_server::backend::{ClientId, ObjectId};
+use wayland_server::backend::{ClientId, GlobalId, ObjectId};
 use wayland_server::protocol::wl_buffer::WlBuffer;
 use wayland_server::protocol::wl_callback::WlCallback;
 use wayland_server::protocol::wl_surface::WlSurface;
@@ -64,6 +66,7 @@ use crate::cursor;
 use crate::time::callback_time;
 use pointer::Pointer;
 
+pub use outputs::RETIRED_FOR;
 pub use popup::Popup;
 
 /// How a held key repeats: GNOME's defaults, a delay of 500 ms and an
@@ -186,7 +189,11 @@ struct Press {
 pub struct Desktop {
     xdg: XdgShellState,
     seat: SeatState,
-    output: Output,
+    /// The outputs, the primary first.
+    outputs: Vec<outputs::Shown>,
+    /// The globals of outputs gone, disabled, each with when it is
+    /// removed, in microseconds of `CLOCK_MONOTONIC`.
+    retired: Vec<(GlobalId, i64)>,
     windows: Vec<Window>,
     popups: Vec<Popup>,
     contents: HashMap<ObjectId, Content>,
@@ -218,14 +225,23 @@ pub struct Desktop {
 }
 
 impl Desktop {
-    /// The globals made on `display`, `output` shown to clients, and a seat
-    /// whose keyboard has `keymap`. The pointer shows the theme's cursor
-    /// ([`cursor::load`]); where it cannot be had, that is said, and the
-    /// pointer shows only what clients set.
+    /// The globals made on `display`, `outputs` shown to clients, the
+    /// primary first, and a seat whose keyboard has `keymap`. The pointer
+    /// starts in the middle of the primary output, and shows the theme's
+    /// cursor ([`cursor::load`]); where it cannot be had, that is said, and
+    /// the pointer shows only what clients set.
     #[must_use]
-    pub fn new(display: &DisplayHandle, output: Output, keymap: KeymapFile) -> Self {
+    pub fn new(display: &DisplayHandle, outputs: Vec<Output>, keymap: KeymapFile) -> Self {
         let serials = Arc::new(SerialCounter::new());
-        let _output = output.create_global::<Self>(display);
+        let primary = outputs.first().map_or_default(outputs::area_of);
+        let outputs = outputs
+            .into_iter()
+            .map(|output| outputs::Shown {
+                global: output.create_global::<Self>(display),
+                identity: output.identity(),
+                output,
+            })
+            .collect();
         let _compositor = CompositorState::new::<Self>(display).compositor_global();
         let _shm = ShmState::new::<Self>(display).global();
         // GTK 4 asks for a data device manager before it shows a window; a
@@ -243,11 +259,12 @@ impl Desktop {
                 ));
             })
             .ok();
-        let size = output.state().mode.size;
+        let middle = outputs::centred(primary, Size::default());
         Self {
             xdg: XdgShellState::new::<Self>(display, Arc::clone(&serials)),
             seat: SeatState::new::<Self>(display, SEAT, keymap, REPEAT, serials),
-            output,
+            outputs,
+            retired: Vec::new(),
             windows: Vec::new(),
             popups: Vec::new(),
             contents: HashMap::new(),
@@ -262,11 +279,7 @@ impl Desktop {
             preview: None,
             away: false,
             pressed: None,
-            pointer: Pointer::new(
-                f64::from(size.width) / 2.0,
-                f64::from(size.height) / 2.0,
-                image,
-            ),
+            pointer: Pointer::new(f64::from(middle.x), f64::from(middle.y), image),
             dispatched_us: 0,
         }
     }
@@ -399,15 +412,15 @@ impl Desktop {
         placed
     }
 
-    /// Every surface to draw, bottom to top, with its texture, where it
-    /// goes on the output in logical pixels, and the part of the output it
-    /// may show on: the output, or what of a popup's configured geometry
-    /// is on it.
+    /// Every surface to draw on `area` of the logical space, bottom to top,
+    /// with its texture, where it goes in logical pixels, and the part of
+    /// `area` it may show on: all of it, or what of a popup's configured
+    /// geometry is on it.
     pub fn visible(
         &self,
+        area: Rectangle<Logical>,
     ) -> impl Iterator<Item = (&Texture, Rectangle<Logical>, Rectangle<Logical>)> {
-        let mode = self.output.state().mode.size;
-        let output = Rectangle::from_size(Size::new(mode.width, mode.height));
+        let output = area;
         self.placed()
             .into_iter()
             .filter_map(move |(root, at, clip)| {
@@ -473,7 +486,8 @@ impl Desktop {
             .position(|window| window.toplevel.wl_surface() == surface)
     }
 
-    /// The first configure of a window: the output's size as its bounds.
+    /// The first configure of a window: the size of the output it opens on
+    /// as its bounds.
     /// It is told it is activated once it is shown and focused, as Mutter
     /// tells a window that has the focus, not one that will.
     fn configure_first(toplevel: &ToplevelSurface, bounds: Size<Logical>) {
@@ -484,14 +498,10 @@ impl Desktop {
     }
 
     /// Centres the window at `index`, whose surface is `surface`, on the
-    /// output.
+    /// output the pointer is on.
     fn place(&mut self, index: usize, surface: &WlSurface) {
-        let mode = self.output.state().mode.size;
         let geometry = self.geometry(surface);
-        self.windows[index].location = Some(Point::new(
-            (mode.width - geometry.size.width) / 2,
-            (mode.height - geometry.size.height) / 2,
-        ));
+        self.windows[index].location = Some(outputs::centred(self.home(), geometry.size));
     }
 }
 
@@ -714,8 +724,8 @@ impl CompositorHandler for Desktop {
             if !toplevel.is_configure_sent() && !unmapping {
                 // A new window, or one that unmapped and starts again with
                 // the commit after the one that took its buffer away.
-                let mode = self.output.state().mode.size;
-                Self::configure_first(toplevel, Size::new(mode.width, mode.height));
+                let home = self.home().size;
+                Self::configure_first(&self.windows[index].toplevel, home);
             }
             let placed = self.windows[index].location.is_some();
             if mapped && !placed {

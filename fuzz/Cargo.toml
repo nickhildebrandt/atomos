@@ -89,8 +89,9 @@ atomos-replication = { path = "../crates/atomos-replication" }
 atomos-revision = { path = "../crates/atomos-revision" }
 atomos-scan = { path = "../crates/atomos-scan" }
 atomos-settings = { path = "../crates/atomos-settings" }
-# A directory's entries as getdents64(2) writes them, and a socket's address
-# as the kernel writes it (`read_directory_entries`, `read_socket_address`).
+# A directory's entries as getdents64(2) writes them, a socket's address as
+# the kernel writes it, and the events a read of a DRM device returns
+# (`read_directory_entries`, `read_socket_address`, `read_drm_events`).
 atomos-syscall = { path = "../crates/atomos-syscall" }
 atomos-template = { path = "../crates/atomos-template" }
 # The head of an HTTP answer as the TLS checker reads it (`read_https_head`),
@@ -135,8 +136,9 @@ atomos-graphics = { path = "../crates/atomos-graphics" }
 # A client's shared-memory buffer, checked against its pool before the
 # compositor reads it (`check_shm_buffer`).
 atomos-wayland = { path = "../crates/atomos-wayland" }
-# The machine's keyboard layout and the theme's pointer image, as the
-# compositor reads them (`read_keyboard_layout`, `read_cursor`).
+# The machine's keyboard layout, the theme's pointer image, a monitor's
+# EDID and udev's events, as the compositor reads them
+# (`read_keyboard_layout`, `read_cursor`, `read_edid`, `read_udev_event`).
 atomos-compositor = { path = "../crates/atomos-compositor" }
 # A document's modelines and EditorConfig files, and the Text Editor's
 # session file, and the places a person names (`scan_modeline`,
@@ -601,6 +603,18 @@ path = "targets/read_directory_entries.rs"
 [[bin]]
 name = "read_socket_address"
 path = "targets/read_socket_address.rs"
+
+[[bin]]
+name = "read_drm_events"
+path = "targets/read_drm_events.rs"
+
+[[bin]]
+name = "read_edid"
+path = "targets/read_edid.rs"
+
+[[bin]]
+name = "read_udev_event"
+path = "targets/read_udev_event.rs"
 
 [[bin]]
 name = "read_yaml"

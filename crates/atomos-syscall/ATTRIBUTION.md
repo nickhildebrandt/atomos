@@ -91,6 +91,9 @@ in `raw`, each under a SAFETY comment that names its preconditions
   `src/clockid.rs`.
 - `system` -- `src/system.rs` (`sethostname`; the rest atomos's own).
 - `device_mapper` -- atomos's own, from atomos-init's system calls.
+- `drm` -- atomos's own, written from the kernel's UAPI headers
+  (`drm/drm.h`, `drm/drm_mode.h`) in place of the drm crate (decision
+  0112's amendment); nothing of rustix.
 - `raw` -- `src/backend/libc/conv.rs`, `src/backend/libc/fs/syscalls.rs`,
   `src/backend/libc/io/syscalls.rs`, `src/backend/libc/event/syscalls.rs`,
   `src/backend/libc/mount/syscalls.rs`, `src/backend/libc/net/syscalls.rs`,
@@ -101,4 +104,5 @@ in `raw`, each under a SAFETY comment that names its preconditions
   `src/backend/libc/thread/syscalls.rs`, `src/backend/libc/time/syscalls.rs`,
   `src/backend/libc/time/types.rs`, `src/backend/libc/system/syscalls.rs`
   (and atomos-init's former system-call module, for `finit_module`, the
-  device-mapper, `execv`, `dup2`, `sync` and `reboot`).
+  device-mapper, `execv`, `dup2`, `sync` and `reboot`; `raw::drm` is
+  atomos's own, as `drm` is).

@@ -27,6 +27,7 @@ pub mod input;
 pub mod journal;
 pub mod kms;
 pub mod logind;
+pub mod monitor;
 pub mod paint;
 pub mod scene;
 pub mod session;

@@ -185,7 +185,7 @@ fn a_session_with_the_german_layout_tells_its_keymap() {
         now_us().expect("the clock"),
     )
     .expect("a headless screen");
-    let session = Session::new(screen, "HEADLESS-1", de(), None).expect("a session");
+    let session = Session::new(screen, de(), None).expect("a session");
     assert_eq!(
         session.input_state().keyboard().layout().to_string(),
         "de on pc105"
@@ -1064,7 +1064,7 @@ fn seated_on(seat: Seat) -> (World, Seated) {
         now_us().expect("the clock"),
     )
     .expect("a headless screen");
-    let session = Session::new(screen, "HEADLESS-1", us(), Some(seat)).expect("a session");
+    let session = Session::new(screen, us(), Some(seat)).expect("a session");
     seated_with(World::serving(session))
 }
 
@@ -1900,5 +1900,5 @@ fn menus_whose_parent_is_no_longer_shown_are_dismissed_and_not_drawn() {
             .iter()
             .all(|popup| popup.location.is_none())
     );
-    assert_eq!(desktop.visible().count(), 0);
+    assert_eq!(desktop.visible(desktop.areas()[0]).count(), 0);
 }
