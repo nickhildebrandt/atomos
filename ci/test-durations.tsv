@@ -88,7 +88,7 @@ crates/atomos-output/src/look.rs	Duration::from_millis(40)	a value the code unde
 crates/atomos-output/src/look.rs	Duration::from_millis(4_250)	a value the code under test writes
 crates/atomos-output/src/look.rs	Duration::from_millis(59_940)	a value the code under test writes
 crates/atomos-output/src/look.rs	Duration::from_secs(187)	a value the code under test writes
-crates/atomos-pppoe/tests/concentrator.rs	Duration::from_millis(300)	a window: nothing is to come back within it
+crates/atomos-provider-simulator/tests/concentrator.rs	Duration::from_millis(300)	a window: nothing is to come back within it
 crates/atomos-testd/src/answer.rs	Duration::from_secs(1)	a limit handed to the code under test
 crates/atomos-testd/src/answer.rs	Duration::from_secs(10)	the claim: a command past its limit is stopped within it
 crates/atomos-testd/src/answer.rs	Duration::from_secs(130)	a value the code under test answers
@@ -310,3 +310,30 @@ crates/atomos-event-loop/tests/interrupted.rs	Duration::from_millis(2000)	how lo
 crates/atomos-event-loop/tests/interrupted.rs	Duration::from_millis(1000)	a wait's timeout, which the stop must come within and last past
 crates/atomos-syscall/src/event/epoll.rs	Duration::from_micros(300)	the timeout asked, which the wait must last
 crates/atomos-syscall/src/event/epoll.rs	Duration::from_millis(1)	the whole millisecond epoll_wait(2) would round the timeout to, which the shortest wait must stay below
+crates/atomos-network-pppoe/src/drawn.rs	Duration::from_secs(10)	the period a spread is drawn around, which the test checks the spread of
+crates/atomos-network-pppoe/src/drawn.rs	Duration::from_secs(8)	the least of a 20 % spread around 10 s: the value the test expects
+crates/atomos-network-pppoe/src/drawn.rs	Duration::from_secs(12)	the most of a 20 % spread around 10 s: the value the test expects
+crates/atomos-network-pppoe/tests/redial.rs	Duration::from_millis(100)	the Restart timer's first period on a renewal with no round trip measured: two round trips and the client's 100 ms, which the test expects
+crates/atomos-network-pppoe/tests/end_to_end.rs	Duration::from_millis(1200)	the most a first failure's redial may be, a second and its 20 % spread: what the test bounds the client's answer by
+crates/atomos-network-pppoe/tests/client.rs	Duration::from_millis(300)	the window for offers, RFC 2516's choosing, which the test expects armed
+crates/atomos-network-pppoe/tests/redial.rs	Duration::from_millis(400)	a round trip the test's clock lets pass before an offer, and the round trip it then expects measured
+crates/atomos-network-pppoe/tests/end_to_end.rs	Duration::from_millis(500)	the reconnection's target (measurement 0134), which the measurement holds the client to
+crates/atomos-network-pppoe/tests/redial.rs	Duration::from_mins(30)	the redial after a DS-Lite line (Failure::Ipv6Only), which the test expects within its spread
+crates/atomos-network-pppoe/tests/breakers.rs	Duration::from_mins(5)	the longest redial the client may ever ask for, which the property test bounds every wait by
+crates/atomos-network-pppoe/tests/client.rs	Duration::from_mins(90)	a session's age on the test's clock, which a Time-Remaining notice is expected to say
+crates/atomos-network-pppoe/tests/client.rs	Duration::from_secs(1)	the kernel's idle time handed to the watch, the watch's least interval, and the first failure's redial: values of the client's input and of what it is expected to answer
+crates/atomos-network-pppoe/tests/redial.rs	Duration::from_secs(1)	the kernel's idle time handed to the watch, the watch's least interval, and the first failure's redial: values of the client's input and of what it is expected to answer
+crates/atomos-network-pppoe/tests/end_to_end.rs	Duration::from_secs(1)	the kernel's idle time handed to the watch, the watch's least interval, and the first failure's redial: values of the client's input and of what it is expected to answer
+crates/atomos-network-pppoe/tests/client.rs	Duration::from_secs(3)	the probe of a larger payload's period, which the test expects armed
+crates/atomos-network-pppoe/tests/client.rs	Duration::from_secs(30)	a watch's interval refused for no failures, the wait for authentication, and a refusal's first redial: settings and the timers the test expects armed
+crates/atomos-network-pppoe/tests/breakers.rs	Duration::from_secs(30)	a watch's interval refused for no failures, the wait for authentication, and a refusal's first redial: settings and the timers the test expects armed
+crates/atomos-network-pppoe/tests/common/mod.rs	Duration::from_secs(30)	the watch's interval in the settings the tests dial with
+crates/atomos-network-pppoe/tests/redial.rs	Duration::from_secs(3600)	a session's age on the test's clock, which its ending is expected to report
+crates/atomos-network-pppoe/tests/client.rs	Duration::from_secs(4)	the third PADI's backoff, which the test expects within its spread
+crates/atomos-network-pppoe/tests/interoperability.rs	Duration::from_millis(500)	the reconnection's target (measurement 0134), which the measurement holds the client to
+crates/atomos-network-pppoe/tests/interoperability.rs	Duration::from_secs(10)	the watch's interval in the settings the measurement dials with
+crates/atomos-pppoe/src/negotiation.rs	Duration::from_millis(200)	the Restart timer's first period the test sets, and the time one lost request is expected to cost with it
+crates/atomos-pppoe/src/negotiation.rs	Duration::from_millis(400)	the Restart timer's period after one expiry from 200 ms, which the test expects armed
+crates/atomos-network-pppoe/tests/breakers.rs	Duration::from_mins(36)	the longest redial after a DS-Lite line, its half hour and 20 % spread, which the property test bounds that wait by
+crates/atomos-network-pppoe/tests/client.rs	Duration::from_mins(30)	the redial after a DS-Lite line (Failure::Ipv6Only), which the test expects within its spread
+crates/atomos-network-pppoe/tests/breakers.rs	Duration::from_hours(24)	a day of a session on the test's clock, after which the concentrator's ending is named

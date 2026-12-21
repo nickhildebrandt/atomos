@@ -751,7 +751,7 @@ type Overrides = BTreeMap<usize, (Network, Network)>;
 /// What the image's wires are, other than a wire to the prober: a provider
 /// in front of one it dials, a switch where another machine shares it.
 struct Wiring<'a> {
-    providers: &'a [(usize, atomos_pppoe::Concentrator)],
+    providers: &'a [(usize, atomos_provider_simulator::Concentrator)],
     overrides: &'a Overrides,
     /// The prober's cards beyond the image's wires: the world behind a
     /// neighbour.

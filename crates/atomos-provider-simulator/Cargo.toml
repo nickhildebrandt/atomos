@@ -1,0 +1,29 @@
+[package]
+name = "atomos-provider-simulator"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The provider a machine under test dials, simulated: a PPPoE access concentrator and the world beyond it, on `atomos-pppoe`, run on the host by `atomos test` and the acceptance tests (Q-157) -- test code, never shipped"
+
+[dependencies]
+# Randomness, the box a password is held in, and CHAP's MD5 (RFC 1994),
+# which the provider dictates (A-7, EX-5): the policy's (decision 0074).
+atomos-cryptography = { workspace = true }
+# The protocol its concentrator speaks: the one codec the client reads too.
+atomos-pppoe = { workspace = true }
+# What a card is plugged into to reach it, as the machine's description
+# says it: the description tells it to QEMU.
+atomos-qemu = { workspace = true }
+
+[dev-dependencies]
+# How long a test waits before it fails: the harness's categories (§7).
+atomos-testkit = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

@@ -6,7 +6,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use atomos_pppoe::{Concentrator, Proof};
+use atomos_provider_simulator::{Concentrator, Proof};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 

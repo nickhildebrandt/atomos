@@ -83,7 +83,8 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-pgwire | yes | yes | yes | yes |
 | atomos-pooler | yes | yes | yes | yes |
 | atomos-pools | yes | yes | yes | yes |
-| atomos-pppoe | yes | yes | yes | yes |
+| atomos-provider-simulator | yes | yes | no -- test code that answers what a machine under test sends; the codec it reads with is atomos-pppoe's, held by its property tests | no -- test code: what it reads comes from the machine under test, through atomos-pppoe's fuzzed readers |
+| atomos-pppoe | yes | no -- its two ends are its integration: atomos-network-pppoe's and atomos-provider-simulator's tests speak every layer and the automaton over it | yes | yes |
 | atomos-removal | yes | no -- four functions over the file system, held by their unit tests and by their callers' tests of what they take away | yes | no -- reads nothing a person or a file hands it |
 | atomos-replication | yes | yes | yes | yes |
 | atomos-revision | yes | yes | yes | yes |
@@ -102,6 +103,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-dhcp | no -- every module held through its public interface, by the tests of `tests/`, as the engine, the test daemon and the probe use it | yes | yes | yes |
 | atomos-varlink | yes | yes | yes | yes |
 | atomos-power | yes | yes | yes | yes |
+| atomos-network-pppoe | yes | yes | yes | yes |
 | atomos-tui | yes | no -- the installer's interface, not built yet (V4) | no -- reads only keys | no -- reads only keys |
 | atomos-update | yes | yes | yes | yes |
 | atomos-vault | yes | yes | yes | yes |

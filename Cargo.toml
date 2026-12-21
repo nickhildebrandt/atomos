@@ -1,4 +1,4 @@
-# The ninety-five crates of CONTRIBUTING.md §5, each added deliberately and
+# The ninety-seven crates of CONTRIBUTING.md §5, each added deliberately and
 # with its reason written down. Cutting a grown monolith into crates afterwards
 # does not work: by the time you try, everything depends on everything.
 
@@ -27,6 +27,8 @@ members = [
     "crates/atomos-output",
     "crates/atomos-tui",
     "crates/atomos-pppoe",
+    "crates/atomos-network-pppoe",
+    "crates/atomos-provider-simulator",
     "crates/atomos-https",
     "crates/atomos-qemu",
     "crates/atomos-journal",
@@ -309,6 +311,7 @@ atomos-oci = { path = "crates/atomos-oci", version = "0.1.0" }
 atomos-output = { path = "crates/atomos-output", version = "0.1.0" }
 atomos-peer = { path = "crates/atomos-peer", version = "0.1.0" }
 atomos-pppoe = { path = "crates/atomos-pppoe", version = "0.1.0" }
+atomos-provider-simulator = { path = "crates/atomos-provider-simulator", version = "0.1.0" }
 atomos-qemu = { path = "crates/atomos-qemu", version = "0.1.0" }
 atomos-removal = { path = "crates/atomos-removal", version = "0.1.0" }
 atomos-revision = { path = "crates/atomos-revision", version = "0.1.0" }

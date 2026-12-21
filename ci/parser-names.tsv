@@ -7,6 +7,5 @@
 # no longer names one.
 fuzz/targets/read_dns_answer.rs	a DNS server's answer is read in context -- the zone asked for through update::zone_in, an update's through tsig::verify with the key and the request it answers, then wire::rcode -- so there is no one read(answer) to feed; ends with a reader of an answer to a question it is handed
 fuzz/targets/read_image.rs	an image is read through a Read + Seek, atomos_image::read::from_reader, as a file far larger than memory is; there is no read(&[u8]) for it, nor should there be
-fuzz/targets/read_pppoe_frame.rs	a frame's layers -- Ethernet, PPPoE discovery and its tags, PPP control and its options, PAP -- are each read by their own function of atomos_pppoe::frame, the next fed what the one before found; ends when each layer is a module of its own with its read
 fuzz/targets/read_tar.rs	a tar archive is read member by member through atomos_archive::tar::Reader, the streaming reader a layer, a package and an archive the Archive Manager opens are read through without holding their contents whole
 fuzz/targets/read_vault.rs	a vault's file is read as far as no key is needed, through Vault::names: what follows needs the passphrase and a gibibyte of Argon2id, which no fuzzer can afford millions of times an hour (fuzz/README.md)

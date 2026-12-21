@@ -16,7 +16,8 @@
 use std::net::Ipv4Addr;
 use std::sync::PoisonError;
 
-use crate::frame::{ethernet, ethernet_frame};
+use atomos_pppoe::ethernet;
+
 use crate::{BEYOND, PROVIDER, Seen};
 
 /// The concentrator's hardware address on the world's wire: locally
@@ -27,7 +28,6 @@ const ARP: u16 = 0x0806;
 const IPV4: u16 = 0x0800;
 const REQUEST: u16 = 1;
 const REPLY: u16 = 2;
-const BROADCAST: [u8; 6] = [0xff; 6];
 
 /// How many packets are kept while the world's card is asked for: a session's
 /// first few, not a queue.
@@ -57,13 +57,13 @@ impl Beyond {
     /// until it is answered.
     pub(crate) fn out(&mut self, packet: &[u8]) -> Vec<Vec<u8>> {
         if let Some(world) = self.world {
-            return vec![ethernet_frame(world, OURS, IPV4, packet)];
+            return vec![ethernet::write(world, OURS, IPV4, packet)];
         }
         if self.waiting.len() < KEPT {
             self.waiting.push(packet.to_vec());
         }
-        vec![ethernet_frame(
-            BROADCAST,
+        vec![ethernet::write(
+            ethernet::BROADCAST,
             OURS,
             ARP,
             &arp(REQUEST, OURS, PROVIDER, [0; 6], BEYOND),
@@ -78,7 +78,13 @@ impl Beyond {
         frame: &[u8],
         machine: Option<Ipv4Addr>,
     ) -> (Vec<Vec<u8>>, Vec<Vec<u8>>) {
-        let Some((source, ethertype, payload)) = ethernet(frame) else {
+        let Ok(ethernet::Frame {
+            source,
+            ethertype,
+            payload,
+            ..
+        }) = ethernet::read(frame)
+        else {
             return (Vec::new(), Vec::new());
         };
         match ethertype {
@@ -112,7 +118,7 @@ impl Beyond {
             Vec::new()
         };
         if operation == REQUEST && (Some(target_address) == machine || target_address == PROVIDER) {
-            out.push(ethernet_frame(
+            out.push(ethernet::write(
                 source,
                 OURS,
                 ARP,
@@ -133,7 +139,7 @@ impl Beyond {
         }
         std::mem::take(&mut self.waiting)
             .iter()
-            .map(|packet| ethernet_frame(card, OURS, IPV4, packet))
+            .map(|packet| ethernet::write(card, OURS, IPV4, packet))
             .collect()
     }
 }
@@ -198,10 +204,10 @@ fn hardware(card: [u8; 6]) -> String {
 mod tests {
     use std::net::Ipv4Addr;
 
-    use super::{ARP, BROADCAST, Beyond, IPV4, KEPT, OURS, REPLY, REQUEST, arp, arp_of};
-    use crate::MACHINE;
-    use crate::frame::{ethernet, ethernet_frame};
-    use crate::{BEYOND, PROVIDER, Seen};
+    use atomos_pppoe::ethernet;
+
+    use super::{ARP, Beyond, IPV4, KEPT, OURS, REPLY, REQUEST, arp, arp_of};
+    use crate::{BEYOND, MACHINE, PROVIDER, Seen};
 
     const WORLD: [u8; 6] = [0x52, 0x54, 0x00, 0x00, 0x31, 0x01];
 
@@ -219,42 +225,47 @@ mod tests {
         let mut beyond = Beyond::new(Seen::default());
         let first = packet(MACHINE, Ipv4Addr::new(9, 9, 9, 9));
         let asked = beyond.out(&first);
-        let (_, ethertype, question) = ethernet(&asked[0]).expect("a frame");
-        assert_eq!((&asked[0][..6], ethertype), (&BROADCAST[..], ARP));
+        let (_, ethertype, question) = ethernet::read(&asked[0])
+            .map(|read| (read.source, read.ethertype, read.payload))
+            .expect("a frame");
+        assert_eq!((&asked[0][..6], ethertype), (&ethernet::BROADCAST[..], ARP));
         assert_eq!(
             arp_of(question),
             Some((REQUEST, OURS, PROVIDER, BEYOND)),
             "who is the world beyond"
         );
         // Its answer: what waited goes to it, and what follows straight there.
-        let answered = ethernet_frame(OURS, WORLD, ARP, &arp(REPLY, WORLD, BEYOND, OURS, PROVIDER));
+        let answered =
+            ethernet::write(OURS, WORLD, ARP, &arp(REPLY, WORLD, BEYOND, OURS, PROVIDER));
         let (back, into) = beyond.answer(&answered, Some(MACHINE));
         assert_eq!(into, Vec::<Vec<u8>>::new());
-        assert_eq!(back, [ethernet_frame(WORLD, OURS, IPV4, &first)]);
+        assert_eq!(back, [ethernet::write(WORLD, OURS, IPV4, &first)]);
         let second = packet(MACHINE, BEYOND);
         assert_eq!(
             beyond.out(&second),
-            [ethernet_frame(WORLD, OURS, IPV4, &second)]
+            [ethernet::write(WORLD, OURS, IPV4, &second)]
         );
     }
 
     #[test]
     fn the_machine_s_address_is_answered_for_and_what_is_for_it_goes_into_the_session() {
         let mut beyond = Beyond::new(Seen::default());
-        let question = ethernet_frame(
-            BROADCAST,
+        let question = ethernet::write(
+            ethernet::BROADCAST,
             WORLD,
             ARP,
             &arp(REQUEST, WORLD, BEYOND, [0; 6], MACHINE),
         );
         let (replies, into) = beyond.answer(&question, Some(MACHINE));
         assert_eq!(into, Vec::<Vec<u8>>::new());
-        let (_, _, reply) = ethernet(&replies[0]).expect("a frame");
+        let (_, _, reply) = ethernet::read(&replies[0])
+            .map(|read| (read.source, read.ethertype, read.payload))
+            .expect("a frame");
         assert_eq!(&replies[0][..6], &WORLD);
         assert_eq!(arp_of(reply), Some((REPLY, OURS, MACHINE, BEYOND)));
         // Nobody else's address: no answer.
-        let elsewhere = ethernet_frame(
-            BROADCAST,
+        let elsewhere = ethernet::write(
+            ethernet::BROADCAST,
             WORLD,
             ARP,
             &arp(
@@ -275,16 +286,16 @@ mod tests {
         let for_it = packet(Ipv4Addr::new(9, 9, 9, 9), MACHINE);
         let mut padded = for_it.clone();
         padded.resize(46, 0);
-        let (_, into) = beyond.answer(&ethernet_frame(OURS, WORLD, IPV4, &padded), Some(MACHINE));
+        let (_, into) = beyond.answer(&ethernet::write(OURS, WORLD, IPV4, &padded), Some(MACHINE));
         assert_eq!(into, [for_it]);
         // One for an address behind the machine goes down the session too:
         // whether it gets further is the machine's firewall's to say.
         let behind = packet(BEYOND, Ipv4Addr::new(192, 168, 10, 1));
-        let (_, into) = beyond.answer(&ethernet_frame(OURS, WORLD, IPV4, &behind), Some(MACHINE));
+        let (_, into) = beyond.answer(&ethernet::write(OURS, WORLD, IPV4, &behind), Some(MACHINE));
         assert_eq!(into, [behind]);
         // Not to us: not ours to take.
         let (_, into) = beyond.answer(
-            &ethernet_frame(WORLD, WORLD, IPV4, &packet(BEYOND, MACHINE)),
+            &ethernet::write(WORLD, WORLD, IPV4, &packet(BEYOND, MACHINE)),
             Some(MACHINE),
         );
         assert_eq!(into, Vec::<Vec<u8>>::new());
@@ -294,8 +305,8 @@ mod tests {
     fn it_answers_for_the_address_the_session_has_now_and_for_none_while_none_is_up() {
         let mut beyond = Beyond::new(Seen::default());
         let asking = |address| {
-            ethernet_frame(
-                BROADCAST,
+            ethernet::write(
+                ethernet::BROADCAST,
                 WORLD,
                 ARP,
                 &arp(REQUEST, WORLD, BEYOND, [0; 6], address),
@@ -309,11 +320,11 @@ mod tests {
             Vec::<Vec<u8>>::new()
         );
         let for_it = packet(BEYOND, next);
-        let (_, into) = beyond.answer(&ethernet_frame(OURS, WORLD, IPV4, &for_it), Some(next));
+        let (_, into) = beyond.answer(&ethernet::write(OURS, WORLD, IPV4, &for_it), Some(next));
         assert_eq!(into, std::slice::from_ref(&for_it));
         // Between sessions: nobody's, and nothing goes into one.
         assert_eq!(beyond.answer(&asking(next), None).0, Vec::<Vec<u8>>::new());
-        let (_, into) = beyond.answer(&ethernet_frame(OURS, WORLD, IPV4, &for_it), None);
+        let (_, into) = beyond.answer(&ethernet::write(OURS, WORLD, IPV4, &for_it), None);
         assert_eq!(into, Vec::<Vec<u8>>::new());
     }
 
@@ -335,11 +346,11 @@ mod tests {
             // Shorter than a frame's header.
             vec![0; 10],
             // An IPv6 packet, and nothing at all, said to be IPv4.
-            ethernet_frame(OURS, WORLD, IPV4, &not_ipv4),
-            ethernet_frame(OURS, WORLD, IPV4, &[]),
+            ethernet::write(OURS, WORLD, IPV4, &not_ipv4),
+            ethernet::write(OURS, WORLD, IPV4, &[]),
             // An ARP packet for another kind of network, and one too short.
-            ethernet_frame(BROADCAST, WORLD, ARP, &not_ethernet_s),
-            ethernet_frame(BROADCAST, WORLD, ARP, &[0, 1]),
+            ethernet::write(ethernet::BROADCAST, WORLD, ARP, &not_ethernet_s),
+            ethernet::write(ethernet::BROADCAST, WORLD, ARP, &[0, 1]),
         ] {
             assert_eq!(
                 beyond.answer(&frame, Some(MACHINE)),
@@ -350,8 +361,8 @@ mod tests {
         // Asked by somebody other than the world beyond: answered, and not
         // taken for where the world is.
         let other = [0x52, 0x54, 0x00, 0x00, 0x31, 0x09];
-        let asked = ethernet_frame(
-            BROADCAST,
+        let asked = ethernet::write(
+            ethernet::BROADCAST,
             other,
             ARP,
             &arp(

@@ -25,7 +25,7 @@ use bitflags::bitflags;
 use crate::{Errno, raw};
 
 pub(crate) use address::LONGEST;
-pub use address::{SocketAddrAlg, SocketAddrAny, SocketAddrUnix, SocketAddress};
+pub use address::{SocketAddrAlg, SocketAddrAny, SocketAddrLink, SocketAddrUnix, SocketAddress};
 pub use message::{MAX_DESCRIPTORS, Received, SendFlags, recvmsg, sendmsg, sendmsg_to};
 
 /// A socket's address family, `AF_*`.
@@ -117,6 +117,10 @@ pub mod eth {
     pub const IP: Protocol = network_order(libc::ETH_P_IP);
     /// `ETH_P_ALL`: every frame.
     pub const ALL: Protocol = network_order(libc::ETH_P_ALL);
+    /// `ETH_P_PPP_DISC`: PPPoE's discovery frames (RFC 2516).
+    pub const PPP_DISC: Protocol = network_order(libc::ETH_P_PPP_DISC);
+    /// `ETH_P_PPP_SES`: PPPoE's session frames (RFC 2516).
+    pub const PPP_SES: Protocol = network_order(libc::ETH_P_PPP_SES);
 
     /// An `ETH_P_*`, a 16-bit number, in the network's order.
     #[expect(
@@ -292,7 +296,8 @@ mod tests {
 
     use super::netlink::SocketAddrNetlink;
     use super::{
-        AddressFamily, RecvFlags, SocketAddrAlg, SocketAddrUnix, SocketType, eth, ipproto,
+        AddressFamily, RecvFlags, SocketAddrAlg, SocketAddrLink, SocketAddrUnix, SocketType, eth,
+        ipproto,
     };
     use crate::Errno;
 
@@ -490,6 +495,26 @@ mod tests {
     }
 
     #[test]
+    fn a_packet_socket_is_bound_to_a_card_by_its_link_address_and_sends_on_it() {
+        let status = crate::raw::process::forked(|| {
+            let frame = [0_u8; 60];
+            crate::thread::in_namespaces()
+                && crate::thread::unshare(crate::thread::UnshareFlags::NEWNET).is_ok()
+                && super::socket(AddressFamily::PACKET, SocketType::RAW, Some(eth::PPP_DISC))
+                    .is_ok_and(|socket| {
+                        // The loopback, the first card, is down in a new
+                        // network: bound to it, a frame sent finds it so.
+                        let card = SocketAddrLink::new(eth::PPP_DISC, 1, [0; 6]);
+                        let none = SocketAddrLink::new(eth::PPP_SES, 999, [0; 6]);
+                        super::bind(&socket, &none) == Err(Errno::NODEV)
+                            && super::bind(&socket, &card).is_ok()
+                            && super::sendto(&socket, &frame, &card) == Err(Errno::NETDOWN)
+                    })
+        });
+        assert_eq!(status, 0);
+    }
+
+    #[test]
     fn every_constant_is_the_kernel_s() {
         use linux_raw_sys::general as kernel;
         use linux_raw_sys::if_ether as ether;
@@ -522,10 +547,16 @@ mod tests {
             eth::IP.as_raw(),
             u32::from(u16::try_from(ether::ETH_P_IP).expect("small").to_be())
         );
-        assert_eq!(
-            eth::ALL.as_raw(),
-            u32::from(u16::try_from(ether::ETH_P_ALL).expect("small").to_be())
-        );
+        for (ours, theirs) in [
+            (eth::ALL, ether::ETH_P_ALL),
+            (eth::PPP_DISC, ether::ETH_P_PPP_DISC),
+            (eth::PPP_SES, ether::ETH_P_PPP_SES),
+        ] {
+            assert_eq!(
+                ours.as_raw(),
+                u32::from(u16::try_from(theirs).expect("small").to_be())
+            );
+        }
     }
 
     #[test]

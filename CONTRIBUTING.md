@@ -522,13 +522,13 @@ named exception of this section (Q-500).
 
 ## §5 Workspace and dependency direction
 
-All ninety-five crates are created on day one, even while empty. Cutting a grown
+All ninety-seven crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
 The list grew from twelve to thirteen, then fourteen, then sixteen, then
 seventeen, then nineteen, then twenty, then twenty-one, then twenty-two, then
-twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, then sixty-seven, then seventy, then seventy-one, then seventy-two, and back to seventy-one, then seventy-two, then seventy-four, then seventy-five, then seventy-seven, then seventy-eight, then eighty, then eighty-two for the Settings and their model (decision 0217), then eighty-five, then eighty-six, then eighty-nine, then ninety-two, then ninety-four, then ninety-five, each time deliberately and with the reason written down
+twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, then sixty-seven, then seventy, then seventy-one, then seventy-two, and back to seventy-one, then seventy-two, then seventy-four, then seventy-five, then seventy-seven, then seventy-eight, then eighty, then eighty-two for the Settings and their model (decision 0217), then eighty-five, then eighty-six, then eighty-nine, then ninety-two, then ninety-four, then ninety-five, then ninety-seven, each time deliberately and with the reason written down
 (`Q-015`, `Q-019`, `Q-054`,
 the owner's order of 2026-10-10 that put showing and asking each in a crate of
 its own, §6b, that of 2026-10-11 that made the template engine atomos's own,
@@ -716,8 +716,10 @@ can test.
 | `atomos-yaml` | atomos's own YAML reader: the subset every configuration, settings file and template is written in, read by one grammar into events with their places for the editor and the template, and through serde into typed values, every refusal at its line and column in the file's terms |
 | `atomos-output` | How every atomos tool shows what it does: the route, its steps, the log and the summary (§6b) |
 | `atomos-tui` | Everything an atomos tool asks a person: a secret, a confirmation, and the installer's screens (§6b) |
-| `atomos-pppoe` | The provider a machine under test dials: PPPoE, PPP and the IP beyond it, run on the host by `atomos test` and the acceptance tests (Q-157) |
 | `atomos-https` | One HTTPS client over atomos-cryptography's TLS, with the machine's own trust store and no list of roots compiled in (Q-237): what `atomos-oci`, `atomos-dyndns`, `atomos-node` and `atomos-scan` ask over |
+| `atomos-pppoe` | PPPoE and PPP, the protocol both ends of a provider's line speak (decision 0145): the codec of every layer and RFC 1661's option negotiation automaton with its timers, pure, written once for both |
+| `atomos-network-pppoe` | The atomos Network Manager's PPPoE client (M21.9, decision 0145): discovery, LCP, the method the owner's policy admits (A-7), IPCP for IPv4 alone, the line watched, renewed and dialled again -- a pure automaton on `atomos-pppoe` |
+| `atomos-provider-simulator` | The provider a machine under test dials, simulated: a PPPoE access concentrator and the world beyond it, on `atomos-pppoe`, run on the host by `atomos test` and the acceptance tests (Q-157) -- test code, never shipped |
 | `atomos-qemu` | The hypervisor a machine under test runs on: QEMU, its firmware and swtpm, where Debian installs them, the virtual PC described once and told to QEMU by one function, every machine's TPM, manufactured as a PC's, the firmware's variables with a project's Secure Boot certificate enrolled, and QMP, the protocol it is asked over, for `atomos test` and the acceptance tests |
 | `atomos-journal` | A line for the journal: its priority, named as sd-daemon(3) names them, and an error said with every cause under it; and the journal's files, read by one reader of their format, as systemd lays it out |
 | `atomos-mounts` | The kernel's mount table, `/proc/self/mountinfo`, read by one pure parser for both sides of the workspace: each mount's device, place, options and type |
@@ -984,12 +986,21 @@ inherited from the workspace, each by the crate it is:
   reaches into none: the policy cannot inherit what it governs. The TLS
   checker's handshake (Q-249), which offers what the policy refuses, is not
   in it but in `atomos-testd`'s program, which no crate can link.
-- `atomos-pppoe` depends on nothing of this project but
-  `atomos-cryptography`'s randomness and `atomos-qemu`'s description of a
-  machine, by which it says what a card is plugged into to reach it. It is
-  the world outside an image, simulated (§7): a test stands it in front of
-  a network the image dials, and nothing it does reaches into what it
-  tests.
+- `atomos-pppoe` depends on nothing of this project. It is the protocol
+  both ends of a provider's line speak, written once: the product's client
+  and the test's provider are each built on it, so that neither drifts
+  from the other (decision 0145).
+- `atomos-network-pppoe` depends on `atomos-pppoe`, and on
+  `atomos-cryptography`'s secret box and CHAP's MD5. It is a pure
+  automaton -- events in, actions out, no socket, no clock, randomness
+  handed to each step -- that the Network Manager's engine drives over
+  the descriptors the reconciler hands it.
+- `atomos-provider-simulator` depends on `atomos-pppoe`, on
+  `atomos-cryptography`'s randomness and MD5, and on `atomos-qemu`'s
+  description of a machine, by which it says what a card is plugged into
+  to reach it. It is the world outside an image, simulated (§7): a test
+  stands it in front of a network the image dials, and nothing it does
+  reaches into what it tests; no crate of the product depends on it.
 - `atomos-qemu` depends on nothing of this project. It is the machine
   a test starts an image on -- QEMU and its firmware, at the paths Debian
   installs them, the machine described once (`machine`: its processors,
@@ -1585,10 +1596,10 @@ only shrinks: four files that read another crate's source as source), and a
     A crate whose modules are its vocabulary has `pub` modules and at its root
     only what `lib.rs` defines: archive, config, confinement, cryptography,
     dyndns, engine, escl, hardware, image, init, keyring, location, mdns,
-    modulekit, modules, oci, peer, qemu, scan, scand, testkit. A crate with
-    a small surface keeps its modules private behind the root: jinja, output,
-    settings, template. A crate may have a module of each kind -- pppoe's
-    `frame` and vault's `authority` are `pub` beside a
+    modulekit, modules, oci, peer, pppoe, qemu, scan, scand, testkit. A crate
+    with a small surface keeps its modules private behind the root: jinja,
+    network-pppoe, output, provider-simulator, settings, template. A crate may
+    have a module of each kind -- vault's `authority` is `pub` beside a
     private rest, cache's `arriving`, `collection`, `lease`, `roots` and
     `usage` beside its store at the root -- and https, revision, tui and version are one file each.
 12. **A struct's fields are all public — a record — or all private — a type

@@ -1,0 +1,970 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The atomos Network Manager's PPPoE client: the host's side of a PPPoE
+//! line, as a pure automaton on the protocol of `atomos-pppoe` (roadmap
+//! M21.9, [decision 0145](../../../docs/decisions/0145-the-pppoe-client.md)):
+//! discovery, the PPP link through its phases -- LCP, the method the
+//! owner's policy admits (A-7), IPCP -- and the dialling again after a
+//! session ends, driven by [`Event`]s and answering with [`Action`]s, one
+//! [`Client::step`] at a time, as `atomos-dhcp`'s client is (decision
+//! 0137). It opens no socket, reads no clock and draws its randomness from
+//! what each step is handed ([`Randomness`]): what sends and receives, and
+//! when a timer expires, is the driver's -- the network manager's engine
+//! over the descriptors the reconciler hands it, a test over a socket of
+//! its own.
+//!
+//! What it learns it reports as typed [`Fact`]s -- the session the
+//! reconciler connects the kernel's PPPoE socket to, the link's MTU, the
+//! address IPCP agreed, why a session ended and when it is dialled again --
+//! and never acts on itself: the engine that runs it holds no privilege,
+//! and the reconciler decides what reaches the kernel.
+//!
+//! IPv4 alone is carried, inside and outside (the owner, 2026-12-15; Q-570
+//! keeps a router's uplink to a provider so): IPv6CP is never opened, a
+//! concentrator's IPv6CP is Protocol-Rejected as pppd's `noipv6` does, and
+//! that it was offered is noted -- with IPv4 refused, it names the line a
+//! DS-Lite line ([`Failure::Ipv6Only`]).
+//!
+//! ## The driver's part
+//!
+//! - [`Event::Discovery`] for every frame of the discovery socket, whole;
+//!   [`Event::Ppp`] for every PPP packet of the session -- the kernel's
+//!   channel hands them so, and a driver of its own takes them out of the
+//!   session's frames that come from the concentrator in the session.
+//! - [`Action::SendDiscovery`] sent as it is; [`Action::SendPpp`] into the
+//!   session.
+//! - [`Action::Arm`] sets the timer it names -- once, to its new deadline,
+//!   whatever was set before -- and [`Action::Disarm`] stops it; an expiry
+//!   is [`Event::Expired`] -- the watch's [`Timer::Echo`] as
+//!   [`Event::EchoDue`], with how long nothing was received
+//!   (`PPPIOCGIDLE`).
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+mod authentication;
+mod discovery;
+mod drawn;
+mod ipcp;
+mod lcp;
+mod link;
+
+use std::time::Duration;
+
+use atomos_cryptography::secret;
+use atomos_pppoe::ethernet::Address;
+use atomos_pppoe::negotiation;
+use atomos_pppoe::ppp::Method;
+
+use crate::authentication::{Credentials, Policy};
+use crate::discovery::{Discovery, Outcome, Wanted};
+use crate::link::Link;
+
+pub use authentication::{PAP_ACKNOWLEDGEMENT, Pap};
+pub use discovery::Established;
+pub use ipcp::Ipv4;
+pub use link::Watch;
+
+/// How long a session must carry IP before its end is taken as a line's
+/// ordinary hang-up, dialled again at once (quirk Q-10).
+pub const STABLE: Duration = Duration::from_secs(60);
+
+/// The waits before dialling again after a failure, doubling from the first
+/// to the last.
+const RETRY: (Duration, Duration) = (Duration::from_secs(1), Duration::from_secs(60));
+
+/// The waits after the concentrator refused the method or the password,
+/// doubling from the first to the last: some lock an account or a card out
+/// that keeps trying (quirk Q-11).
+const RETRY_REFUSED: (Duration, Duration) = (Duration::from_secs(30), Duration::from_mins(5));
+
+/// The wait after a line refused IPv4 and offered IPv6: a DS-Lite line
+/// does not change by dialling again.
+const RETRY_IPV6_ONLY: Duration = Duration::from_mins(30);
+
+/// What a concentrator is given beyond two round trips to answer: the
+/// Restart timer's first period, and a renewal's wait for its
+/// Terminate-Ack.
+const RENEWAL_WAIT: Duration = Duration::from_millis(100);
+
+/// The shortest first period of the Restart timer, however short the round
+/// trip: a concentrator's own processing (the lab saw one attach 175 ms
+/// after its PADS).
+const LEAST_RESTART: Duration = Duration::from_millis(200);
+
+/// The longest account and password: PAP's length bytes.
+const LONGEST_CREDENTIAL: usize = 255;
+
+/// The longest service name: what a PADI of 1484 bytes holds beside its
+/// other tags (RFC 2516 section 5.1).
+const LONGEST_SERVICE: usize = 1400;
+
+/// Where a client's randomness comes from: a magic number, a Host-Uniq, the
+/// spread of the waits -- values a peer is not to guess, none of them a
+/// secret. The engine hands the kernel's (`getrandom(2)`, through
+/// `atomos-syscall`'s `random`); a test, numbers of its own. The same
+/// shape as `atomos-dhcp`'s (decision 0137): each step is handed it, and
+/// draws what it chooses where it chooses it.
+pub trait Randomness {
+    /// `bytes` filled at random.
+    fn fill(&mut self, bytes: &mut [u8]);
+}
+
+/// A PPP packet for the session: its protocol field and what follows,
+/// wiped when it goes, and printed by its protocol and length alone -- a
+/// PAP request carries the password itself (RFC 1334 section 2.2.1), and
+/// an action is printed where a test fails or a driver logs.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Packet(Vec<u8>);
+
+impl Packet {
+    /// `bytes`, kept as they are: no copy of them is made.
+    pub(crate) fn new(bytes: Vec<u8>) -> Self {
+        Self(bytes)
+    }
+
+    /// The packet's bytes, to be sent.
+    #[must_use]
+    pub fn bytes(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+impl Drop for Packet {
+    fn drop(&mut self) {
+        zeroize::Zeroize::zeroize(&mut self.0);
+    }
+}
+
+/// Its protocol and its length: never its bytes.
+impl std::fmt::Debug for Packet {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let protocol = self
+            .0
+            .first_chunk::<2>()
+            .map_or(0, |field| u16::from_be_bytes(*field));
+        write!(
+            formatter,
+            "Packet {{ protocol: {protocol:#06x}, length: {} }}",
+            self.0.len()
+        )
+    }
+}
+
+/// What a client dials with.
+#[derive(Debug)]
+pub struct Settings {
+    /// The hardware address of the card the session runs over.
+    pub hardware: Address,
+    /// The service asked for: empty for any, as almost every provider has.
+    pub service: Vec<u8>,
+    /// The concentrator's name, where only that one will do.
+    pub concentrator: Option<Vec<u8>>,
+    /// The concentrator that worked last, preferred among several (quirk
+    /// Q-1); from the first session that carries IP, the client prefers
+    /// that session's concentrator itself.
+    pub preferred: Option<Address>,
+    /// The session a machine left behind -- it crashed, or lost power --
+    /// ended first, as a concentrator that allows one session a line
+    /// refuses the next until it times the old one out (quirk Q-6).
+    pub left_behind: Option<LeftBehind>,
+    /// Whether a payload of 1500 is offered (RFC 4638): the card carries
+    /// 1508 bytes.
+    pub larger_payload: bool,
+    /// The account the provider issued.
+    pub account: Vec<u8>,
+    /// Its password.
+    pub password: secret::Bytes,
+    /// Whether PAP is admitted (A-7).
+    pub pap: Pap,
+    /// How the link is watched.
+    pub watch: Watch,
+}
+
+/// A session a machine left behind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LeftBehind {
+    /// Its identifier.
+    pub session: u16,
+    /// Its concentrator's hardware address.
+    pub concentrator: Address,
+}
+
+/// Settings a client cannot dial with.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Error {
+    /// An account longer than PAP and CHAP carry.
+    #[error("a PPPoE account of {length} bytes: a session carries 255 at the most")]
+    Account {
+        /// Its length.
+        length: usize,
+    },
+    /// A password longer than PAP carries.
+    #[error("a PPPoE password of {length} bytes: a session carries 255 at the most")]
+    Password {
+        /// Its length.
+        length: usize,
+    },
+    /// A service name longer than a PADI holds.
+    #[error("a PPPoE service name of {length} bytes: a PADI holds 1400 at the most")]
+    Service {
+        /// Its length.
+        length: usize,
+    },
+    /// A watch that would never or always find the line dead.
+    #[error(
+        "a PPP link watched every {interval:?} and dead after {failures} unanswered echoes: \
+         at least a second, and at least one"
+    )]
+    Watch {
+        /// The interval.
+        interval: Duration,
+        /// The failures.
+        failures: u8,
+    },
+}
+
+/// What happens to a client.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Event<'a> {
+    /// Dial.
+    Start,
+    /// Hang up, and dial no more.
+    Stop,
+    /// Renew the session: one Terminate-Request, waited for no longer than
+    /// two round trips, the PADT, and a PADI at once -- one path for a
+    /// renewal the engine schedules before the provider's deadline and one
+    /// a person asks for (M21.33).
+    Renew,
+    /// A frame of the discovery socket, whole.
+    Discovery(&'a [u8]),
+    /// A PPP packet of the session: its protocol field and what follows.
+    Ppp(&'a [u8]),
+    /// A timer expired: any but [`Timer::Echo`].
+    Expired(Timer),
+    /// The watch's [`Timer::Echo`] expired, nothing having been received on
+    /// the link for `received_idle`.
+    EchoDue {
+        /// How long nothing was received.
+        received_idle: Duration,
+    },
+}
+
+/// What a client asks its driver to do.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Action {
+    /// This frame, onto the discovery socket.
+    SendDiscovery(Vec<u8>),
+    /// This PPP packet, into the session.
+    SendPpp(Packet),
+    /// This timer, set to expire after this long: once, whatever was set.
+    Arm(Timer, Duration),
+    /// This timer, stopped.
+    Disarm(Timer),
+    /// What the client learnt.
+    Report(Fact),
+}
+
+/// The timers a client sets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Timer {
+    /// A PADI's or a PADR's wait for its answer.
+    Discovery,
+    /// The offers gathered after the first.
+    Offers,
+    /// A control protocol's Restart timer (RFC 1661 section 4.6).
+    Restart(Protocol),
+    /// The method's wait: PAP's request sent again, CHAP's challenge or
+    /// answer awaited.
+    Authentication,
+    /// The watch: an Echo-Request where the line was idle.
+    Echo,
+    /// The probe of a larger payload (RFC 4638 section 5.2).
+    Probe,
+    /// A session carried IP for [`STABLE`].
+    Stable,
+    /// The wait before dialling again.
+    Redial,
+}
+
+/// A control protocol with an automaton.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Protocol {
+    /// The Link Control Protocol.
+    Lcp,
+    /// The IP Control Protocol.
+    Ipcp,
+}
+
+/// As the RFCs name it.
+impl std::fmt::Display for Protocol {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::Lcp => "LCP",
+            Self::Ipcp => "IPCP",
+        })
+    }
+}
+
+/// What a client learnt.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Fact {
+    /// A concentrator confirmed a session: the reconciler's to connect.
+    Discovered(Established),
+    /// LCP is open: what the link receives and sends at the most -- the
+    /// MTU raised later where the probe of a larger payload came back.
+    Link {
+        /// The most we receive.
+        mru: u16,
+        /// The most we send.
+        mtu: u16,
+    },
+    /// The concentrator accepted us: by the method agreed, or by none
+    /// where it asked for none, and its words.
+    Authenticated {
+        /// The method.
+        method: Option<Method>,
+        /// What it said, made safe to print.
+        message: String,
+    },
+    /// IPCP is open.
+    Ipv4(Ipv4),
+    /// IPv4 is carried no longer: its address goes.
+    Withdrawn,
+    /// Something worth saying that changes nothing.
+    Noted(Notice),
+    /// The session, or the attempt at one, ended: why, and how long until
+    /// it is dialled again -- never, once stopped.
+    Ended {
+        /// Why.
+        failure: Failure,
+        /// When it is dialled again.
+        redial: Option<Duration>,
+        /// How long since the concentrator confirmed the session: what a
+        /// provider's deadline is counted from. `None` where none was.
+        age: Option<Duration>,
+    },
+}
+
+/// Something a client noticed that changes nothing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Notice {
+    /// The session a machine left behind was ended (quirk Q-6).
+    LeftBehindEnded {
+        /// Its identifier.
+        session: u16,
+    },
+    /// A concentrator refused in discovery: its error tag and its words.
+    Refused {
+        /// Who.
+        concentrator: Address,
+        /// The tag, as RFC 2516 names it.
+        error: &'static str,
+        /// Its words, made safe to print.
+        text: String,
+    },
+    /// The concentrator rejected Echo-Requests: the line is not watched.
+    EchoRejected,
+    /// The concentrator answers no Echo-Request while traffic flows: the
+    /// line is not watched by echoes (quirk Q-9).
+    EchoesUnanswered,
+    /// A larger payload was offered and not had: the concentrator did not
+    /// agree to it in discovery (RFC 4638 section 4), or the probe of it
+    /// never came back (section 5.2) -- 1492 for this session, as the
+    /// profile is to remember.
+    LargerPayloadRefused,
+    /// The concentrator offered IPv6CP, which was Protocol-Rejected: IPv4
+    /// alone is carried (quirk Q-12).
+    Ipv6Offered,
+    /// The concentrator's Identification (RFC 1570).
+    Identification {
+        /// Its words, made safe to print.
+        message: String,
+    },
+    /// The concentrator's Time-Remaining (RFC 1570).
+    TimeRemaining {
+        /// The session's age when it said so: the deadline is this and
+        /// the seconds.
+        age: Duration,
+        /// The seconds it says the session has.
+        seconds: u32,
+        /// Its words, made safe to print.
+        message: String,
+    },
+}
+
+/// Why a session, or an attempt at one, ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Failure {
+    /// It was asked to stop.
+    Stopped,
+    /// OpenSSL would not compute CHAP's MD5.
+    NoMd5,
+    /// The concentrator asked for a session refused it in discovery: an
+    /// error tag in its PADS, or a session RFC 2516 reserves.
+    SessionRefused {
+        /// The error tag, as RFC 2516 names it.
+        error: &'static str,
+        /// Its words, made safe to print.
+        text: String,
+    },
+    /// The concentrator insisted on a method the policy does not admit
+    /// (A-7, M4.29).
+    MethodRefused {
+        /// The method.
+        method: Method,
+    },
+    /// The concentrator refused the account or its password.
+    AuthenticationRefused {
+        /// The method it was proved by.
+        method: Method,
+        /// What the concentrator said, made safe to print.
+        message: String,
+    },
+    /// The concentrator never answered the method.
+    AuthenticationUnanswered {
+        /// The method.
+        method: Method,
+    },
+    /// A control protocol's requests went unanswered.
+    Unanswered {
+        /// Which.
+        protocol: Protocol,
+    },
+    /// A control protocol never converged.
+    Unconverged {
+        /// Which.
+        protocol: Protocol,
+    },
+    /// The concentrator rejected what a control protocol cannot do
+    /// without.
+    Rejected {
+        /// Which.
+        protocol: Protocol,
+    },
+    /// IPCP agreed no address a host can have.
+    NoNetwork,
+    /// Echo-Requests went unanswered while nothing else came.
+    LineDead,
+    /// Our own magic number came back: the link is looped back.
+    LoopedBack,
+    /// The concentrator ended the link with a Terminate-Request.
+    Terminated {
+        /// What it said, made safe to print.
+        message: String,
+    },
+    /// The concentrator ended the session with a PADT.
+    EndedByConcentrator,
+    /// The session was renewed: ended by us, and dialled again at once.
+    Renewed,
+    /// The concentrator refused IPv4 -- IPCP Protocol-Rejected, or its
+    /// IP-Address Configure-Rejected -- and offered IPv6CP: a DS-Lite line,
+    /// whose IPv4 is tunnelled over IPv6, which atomos -- IPv4 inside and
+    /// outside (the owner, 2026-12-15) -- does not carry.
+    Ipv6Only,
+}
+
+impl std::fmt::Display for Failure {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Stopped => formatter.write_str("the session was stopped"),
+            Self::NoMd5 => formatter
+                .write_str("OpenSSL would not compute MD5, which CHAP's response is (RFC 1994)"),
+            Self::SessionRefused { error, text } => write!(
+                formatter,
+                "the access concentrator refused the session: {error} \"{text}\""
+            ),
+            Self::MethodRefused { method } => write!(
+                formatter,
+                "the access concentrator insists on {method}, which this session refuses: {}",
+                authentication::refusal(*method)
+            ),
+            Self::AuthenticationRefused { method, message } => write!(
+                formatter,
+                "the access concentrator refused the account by {method}: \"{message}\""
+            ),
+            Self::AuthenticationUnanswered { method } => write!(
+                formatter,
+                "the access concentrator never answered {method} within {} seconds",
+                link::AUTHENTICATION_WAIT.as_secs()
+            ),
+            Self::Unanswered { protocol } => write!(
+                formatter,
+                "the access concentrator answered none of {} {protocol} Configure-Requests",
+                negotiation::MAX_CONFIGURE
+            ),
+            Self::Unconverged { protocol } => write!(
+                formatter,
+                "{protocol} did not agree within {} requests and refusals",
+                negotiation::MOST_EXCHANGES
+            ),
+            Self::Rejected { protocol } => write!(
+                formatter,
+                "the access concentrator rejected what {protocol} cannot do without"
+            ),
+            Self::NoNetwork => formatter
+                .write_str("the access concentrator agreed no IPv4 address a host can have"),
+            Self::LineDead => formatter.write_str(
+                "the line is dead: Echo-Requests went unanswered while nothing else came",
+            ),
+            Self::LoopedBack => {
+                formatter.write_str("the link is looped back: our own magic number came back")
+            }
+            Self::Terminated { message } => write!(
+                formatter,
+                "the access concentrator ended the link: \"{message}\""
+            ),
+            Self::EndedByConcentrator => {
+                formatter.write_str("the access concentrator ended the session with a PADT")
+            }
+            Self::Renewed => formatter.write_str("the session was renewed"),
+            Self::Ipv6Only => formatter.write_str(
+                "the access concentrator refused IPv4 and offered IPv6: a DS-Lite line, which \
+                 atomos, IPv4 inside and outside, does not carry",
+            ),
+        }
+    }
+}
+
+/// `bytes` a peer sent, made safe to print: printable ASCII as it is, every
+/// other byte as `\xNN`, at most 200 bytes of it (the glossary's word,
+/// CONTRIBUTING section 5d).
+pub(crate) fn escaped(bytes: &[u8]) -> String {
+    bytes
+        .iter()
+        .take(200)
+        .flat_map(|byte| std::ascii::escape_default(*byte))
+        .map(char::from)
+        .collect()
+}
+
+/// The waits after failures, doubling.
+#[derive(Debug, Default)]
+struct Backoff {
+    /// Failures in a row since the last stable session.
+    failures: u32,
+    /// Refusals of the method or the password in a row.
+    refusals: u32,
+    /// Whether the one ending by the concentrator dialled again at once
+    /// since the last stable session was had.
+    ended_once: bool,
+}
+
+impl Backoff {
+    /// The wait before dialling again after `failure`, the session having
+    /// been `stable`, spread by `random`.
+    fn after(&mut self, failure: &Failure, stable: bool, random: &mut dyn Randomness) -> Duration {
+        if stable {
+            *self = Self::default();
+        }
+        // The concentrator ending a session is dialled again at once --
+        // after a stable session always, its deadline (quirk Q-10), and
+        // otherwise once, before the waits begin.
+        if matches!(
+            failure,
+            Failure::Terminated { .. } | Failure::EndedByConcentrator
+        ) && !self.ended_once
+        {
+            self.ended_once = !stable;
+            return Duration::ZERO;
+        }
+        if *failure == Failure::Ipv6Only {
+            return drawn::spread(random, RETRY_IPV6_ONLY, 20);
+        }
+        let ((first, last), count) = if matches!(
+            failure,
+            Failure::SessionRefused { .. }
+                | Failure::MethodRefused { .. }
+                | Failure::AuthenticationRefused { .. }
+        ) {
+            (RETRY_REFUSED, &mut self.refusals)
+        } else {
+            (RETRY, &mut self.failures)
+        };
+        let wait = first.saturating_mul(1 << (*count).min(16)).min(last);
+        *count = count.saturating_add(1);
+        drawn::spread(random, wait, 20)
+    }
+}
+
+/// Where a client is.
+#[derive(Debug)]
+enum Stage {
+    /// Not started.
+    Idle,
+    /// Discovering a concentrator.
+    Discovering(Discovery),
+    /// In a session.
+    Session {
+        link: Box<Link>,
+        established: Established,
+        /// Whether [`Timer::Stable`] was set: the session carries IP.
+        timed: bool,
+        /// Whether it expired.
+        stable: bool,
+        /// Whether the concentrator's PADT ended it: none is sent back.
+        terminated: bool,
+        /// When the concentrator confirmed it, on the driver's clock.
+        confirmed: Duration,
+    },
+    /// Waiting to dial again.
+    Waiting,
+    /// Stopped, for good.
+    Stopped,
+}
+
+/// A PPPoE client: one line's sessions, one after the other.
+#[derive(Debug)]
+pub struct Client {
+    wanted: Wanted,
+    credentials: Credentials,
+    pap: Pap,
+    watch: Watch,
+    left_behind: Option<LeftBehind>,
+    backoff: Backoff,
+    stage: Stage,
+    /// The driver's clock, as the event being handled came.
+    now: Duration,
+    /// The last round trip discovery measured: what the Restart timer
+    /// begins at.
+    round_trip: Option<Duration>,
+    /// Whether a Start came while a stopped session was still closing: it
+    /// is dialled once it has closed.
+    restart: bool,
+}
+
+impl Client {
+    /// A client that dials with `settings`; nothing sent before
+    /// [`Event::Start`].
+    ///
+    /// # Errors
+    ///
+    /// [`Error`], for settings no session can be dialled with.
+    pub fn new(settings: Settings) -> Result<Self, Error> {
+        let Settings {
+            hardware,
+            service,
+            concentrator,
+            preferred,
+            left_behind,
+            larger_payload,
+            account,
+            password,
+            pap,
+            watch,
+        } = settings;
+        if account.len() > LONGEST_CREDENTIAL {
+            return Err(Error::Account {
+                length: account.len(),
+            });
+        }
+        let length = password.expose_secret().len();
+        if length > LONGEST_CREDENTIAL {
+            return Err(Error::Password { length });
+        }
+        if service.len() > LONGEST_SERVICE {
+            return Err(Error::Service {
+                length: service.len(),
+            });
+        }
+        if watch.failures == 0 || watch.interval < Duration::from_secs(1) {
+            return Err(Error::Watch {
+                interval: watch.interval,
+                failures: watch.failures,
+            });
+        }
+        Ok(Self {
+            wanted: Wanted {
+                hardware,
+                service,
+                name: concentrator,
+                preferred,
+                larger_payload,
+            },
+            credentials: Credentials { account, password },
+            pap,
+            watch,
+            left_behind,
+            backoff: Backoff::default(),
+            stage: Stage::Idle,
+            now: Duration::ZERO,
+            round_trip: None,
+            restart: false,
+        })
+    }
+
+    /// What `event` makes the client do, `now` on the driver's monotonic
+    /// clock, from whatever start (`CLOCK_MONOTONIC`) -- what round trips
+    /// and a session's age are measured on --, drawing from `random` what
+    /// it chooses.
+    pub fn step(
+        &mut self,
+        now: Duration,
+        event: Event<'_>,
+        random: &mut dyn Randomness,
+    ) -> Vec<Action> {
+        self.now = now;
+        let mut actions = Vec::new();
+        match event {
+            Event::Start => match self.stage {
+                Stage::Idle | Stage::Stopped => self.dial(random, &mut actions),
+                // A session still closing, perhaps stopped: dialled again
+                // once it has closed, should it end stopped.
+                Stage::Session { .. } => self.restart = true,
+                Stage::Discovering(_) | Stage::Waiting => {}
+            },
+            Event::Stop => {
+                self.restart = false;
+                self.stop(&mut actions);
+            }
+            Event::Renew => self.renew(random, &mut actions),
+            Event::Discovery(frame) => self.discovery(frame, random, &mut actions),
+            Event::Ppp(packet) => {
+                if let Stage::Session {
+                    link, confirmed, ..
+                } = &mut self.stage
+                {
+                    let age = now.saturating_sub(*confirmed);
+                    link.receive(packet, &self.credentials, age, random, &mut actions);
+                }
+            }
+            Event::Expired(timer) => self.expired(timer, random, &mut actions),
+            Event::EchoDue { received_idle } => {
+                if let Stage::Session { link, .. } = &mut self.stage {
+                    link.echo_due(received_idle, random, &mut actions);
+                }
+            }
+        }
+        self.settle(random, &mut actions);
+        actions
+    }
+
+    /// `timer` expired: the stage's, where it is one of the stage's -- one
+    /// the driver did not stop in time is passed by.
+    fn expired(&mut self, timer: Timer, random: &mut dyn Randomness, actions: &mut Vec<Action>) {
+        match (&mut self.stage, timer) {
+            (Stage::Discovering(discovery), _) => {
+                discovery.expired(timer, random, self.now, actions);
+            }
+            (Stage::Session { stable, .. }, Timer::Stable) => *stable = true,
+            (Stage::Session { link, .. }, _) => {
+                link.expired(timer, &self.credentials, random, actions);
+            }
+            (Stage::Waiting, Timer::Redial) => self.dial(random, actions),
+            (Stage::Idle | Stage::Waiting | Stage::Stopped, _) => {}
+        }
+    }
+
+    /// A discovery begun, the session left behind ended first, once.
+    fn dial(&mut self, random: &mut dyn Randomness, actions: &mut Vec<Action>) {
+        self.restart = false;
+        if let Some(left) = self.left_behind.take() {
+            actions.push(Action::SendDiscovery(discovery::termination(
+                self.wanted.hardware,
+                left.concentrator,
+                left.session,
+            )));
+            actions.push(Action::Report(Fact::Noted(Notice::LeftBehindEnded {
+                session: left.session,
+            })));
+        }
+        let discovery = Discovery::start(self.wanted.clone(), random, self.now, actions);
+        self.stage = Stage::Discovering(discovery);
+    }
+
+    /// Asked to stop: a session hung up, a discovery or a wait abandoned.
+    fn stop(&mut self, actions: &mut Vec<Action>) {
+        match &mut self.stage {
+            Stage::Session { link, .. } => link.close(Failure::Stopped, actions),
+            Stage::Discovering(_) => {
+                actions.push(Action::Disarm(Timer::Discovery));
+                actions.push(Action::Disarm(Timer::Offers));
+                self.stopped(actions);
+            }
+            Stage::Waiting => {
+                actions.push(Action::Disarm(Timer::Redial));
+                self.stopped(actions);
+            }
+            Stage::Idle | Stage::Stopped => self.stage = Stage::Stopped,
+        }
+    }
+
+    /// Stopped, and said so.
+    fn stopped(&mut self, actions: &mut Vec<Action>) {
+        self.stage = Stage::Stopped;
+        actions.push(Action::Report(Fact::Ended {
+            failure: Failure::Stopped,
+            redial: None,
+            age: None,
+        }));
+    }
+
+    /// Asked to renew: a session ended quickly and dialled again at once,
+    /// a discovery or a wait begun again now.
+    fn renew(&mut self, random: &mut dyn Randomness, actions: &mut Vec<Action>) {
+        match &mut self.stage {
+            Stage::Session { link, .. } => {
+                // Two round trips and a little: what a concentrator that
+                // is there takes to acknowledge.
+                let wait = self.round_trip.unwrap_or(RENEWAL_WAIT) * 2 + RENEWAL_WAIT;
+                link.renew(wait, actions);
+            }
+            Stage::Discovering(_) => {
+                actions.push(Action::Disarm(Timer::Offers));
+                self.dial(random, actions);
+            }
+            Stage::Waiting => {
+                actions.push(Action::Disarm(Timer::Redial));
+                self.dial(random, actions);
+            }
+            Stage::Idle | Stage::Stopped => {}
+        }
+    }
+
+    /// A frame of the discovery socket: discovery's, or the PADT that ends
+    /// the session.
+    fn discovery(&mut self, frame: &[u8], random: &mut dyn Randomness, actions: &mut Vec<Action>) {
+        match &mut self.stage {
+            Stage::Discovering(discovery) => match discovery
+                .receive(frame, random, self.now, actions)
+            {
+                None => {}
+                Some(Outcome::Refused(failure)) => {
+                    let wait = self.backoff.after(&failure, false, random);
+                    actions.push(Action::Arm(Timer::Redial, wait));
+                    actions.push(Action::Report(Fact::Ended {
+                        failure,
+                        redial: Some(wait),
+                        age: None,
+                    }));
+                    self.stage = Stage::Waiting;
+                }
+                Some(Outcome::Established(established)) => {
+                    self.round_trip = Some(established.round_trip);
+                    actions.push(Action::Report(Fact::Discovered(established.clone())));
+                    // Offered and not agreed to: said, so that the profile
+                    // remembers, as a probe that never came back is.
+                    if self.wanted.larger_payload && !established.larger_payload {
+                        actions.push(Action::Report(Fact::Noted(Notice::LargerPayloadRefused)));
+                    }
+                    let limit = if established.larger_payload {
+                        lcp::LARGER_MRU
+                    } else {
+                        lcp::PPPOE_MRU
+                    };
+                    // The Restart timer begins at two round trips and a
+                    // little, at least LEAST_RESTART (RFC 1661 section 4.6).
+                    let initial = (established.round_trip * 2 + RENEWAL_WAIT).max(LEAST_RESTART);
+                    let link = Link::open(
+                        limit,
+                        Policy::new(self.pap),
+                        self.watch,
+                        initial,
+                        random,
+                        actions,
+                    );
+                    self.stage = Stage::Session {
+                        link: Box::new(link),
+                        established,
+                        timed: false,
+                        stable: false,
+                        terminated: false,
+                        confirmed: self.now,
+                    };
+                }
+            },
+            Stage::Session {
+                link,
+                established,
+                terminated,
+                ..
+            } => {
+                if discovery::terminates(frame, self.wanted.hardware, established) {
+                    *terminated = true;
+                    link.lower_down(Failure::EndedByConcentrator, actions);
+                }
+            }
+            Stage::Idle | Stage::Waiting | Stage::Stopped => {}
+        }
+    }
+
+    /// After every event: a session that started carrying IP timed for its
+    /// stability, and one whose link is over ended.
+    fn settle(&mut self, random: &mut dyn Randomness, actions: &mut Vec<Action>) {
+        let Stage::Session {
+            link,
+            established,
+            timed,
+            stable,
+            terminated,
+            confirmed,
+        } = &mut self.stage
+        else {
+            return;
+        };
+        if link.carried() && !*timed {
+            *timed = true;
+            // The concentrator that carried IP is the one preferred from now
+            // on (quirk Q-1): a renewal asks it at once, without the window
+            // for others' offers. One that only confirmed a session, and
+            // then failed to authenticate or to carry IP, is not.
+            self.wanted.preferred = Some(established.concentrator);
+            actions.push(Action::Arm(Timer::Stable, STABLE));
+        }
+        let Some(failure) = link.over().cloned() else {
+            return;
+        };
+        let stable = *stable && link.carried();
+        if !*terminated {
+            actions.push(Action::SendDiscovery(discovery::termination(
+                self.wanted.hardware,
+                established.concentrator,
+                established.session,
+            )));
+        }
+        actions.push(Action::Disarm(Timer::Stable));
+        let age = Some(self.now.saturating_sub(*confirmed));
+        match failure {
+            Failure::Stopped if self.restart => {
+                // Started again while it closed: dialled at once.
+                actions.push(Action::Report(Fact::Ended {
+                    failure,
+                    redial: Some(Duration::ZERO),
+                    age,
+                }));
+                self.dial(random, actions);
+            }
+            Failure::Stopped => {
+                self.stage = Stage::Stopped;
+                actions.push(Action::Report(Fact::Ended {
+                    failure,
+                    redial: None,
+                    age,
+                }));
+            }
+            Failure::Renewed => {
+                // A renewal dials at once; a stable session renewed still
+                // clears the counts, as any stable session does.
+                if stable {
+                    self.backoff = Backoff::default();
+                }
+                actions.push(Action::Report(Fact::Ended {
+                    failure,
+                    redial: Some(Duration::ZERO),
+                    age,
+                }));
+                self.dial(random, actions);
+            }
+            _ => {
+                let wait = self.backoff.after(&failure, stable, random);
+                actions.push(Action::Arm(Timer::Redial, wait));
+                actions.push(Action::Report(Fact::Ended {
+                    failure,
+                    redial: Some(wait),
+                    age,
+                }));
+                self.stage = Stage::Waiting;
+            }
+        }
+    }
+}

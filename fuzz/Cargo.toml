@@ -97,6 +97,8 @@ atomos-ingress = { path = "../crates/atomos-ingress" }
 # entries as it reads them (`read_journal_entries`), and its settings and
 # cursor (`read_shipper_state`).
 atomos-node = { path = "../crates/atomos-node" }
+# The PPPoE client a dialled line runs, driven by `dial_pppoe`.
+atomos-network-pppoe = { path = "../crates/atomos-network-pppoe" }
 # A registry's answers, a `Content-Range` as the fetch scheduler reads it
 # (`read_content_range`), and an answer to a part of a file as it judges it
 # (`judge_partial_answer`).
@@ -380,6 +382,18 @@ path = "targets/read_image.rs"
 [[bin]]
 name = "read_pppoe_frame"
 path = "targets/read_pppoe_frame.rs"
+
+[[bin]]
+name = "read_ppp_packet"
+path = "targets/read_ppp_packet.rs"
+
+[[bin]]
+name = "dial_pppoe"
+path = "targets/dial_pppoe.rs"
+
+[[bin]]
+name = "negotiate_ppp"
+path = "targets/negotiate_ppp.rs"
 
 [[bin]]
 name = "read_https_head"

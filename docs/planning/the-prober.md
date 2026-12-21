@@ -152,7 +152,7 @@ a handful of handshakes, well under a second a server, where `testssl.sh`
 took about forty seconds a site.
 
 **A network the machine dials by PPPoE** has a provider in front of it,
-[`atomos-pppoe`](../../crates/atomos-pppoe/src/lib.rs), which `atomos test`
+[`atomos-provider-simulator`](../../crates/atomos-provider-simulator/src/lib.rs), which `atomos test`
 runs on the host (Q-157): the image's card is on the provider's wire, and the
 prober's on the provider's other side, as the world beyond it — at the
 addresses [the specification](../boot/testd.md#a-network-dialed-by-pppoe)

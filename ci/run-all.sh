@@ -1871,7 +1871,7 @@ check_dependency_direction() {
         # rule 41): a leaf. And the journal's shipper, whose certificate the
         # build issues anew from the days before its end it warns of
         # (decision 0122).
-        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-pppoe atomos-mounts atomos-pools atomos-update atomos-feeds atomos-ingress atomos-node atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal atomos-test-world atomos-hardware atomos-https atomos-brake atomos-removal atomos-syscall"
+        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-provider-simulator atomos-mounts atomos-pools atomos-update atomos-feeds atomos-ingress atomos-node atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal atomos-test-world atomos-hardware atomos-https atomos-brake atomos-removal atomos-syscall"
         # The project file lists its administrators with their keys
         # (decision 0057): read with the vault's reader of keys and
         # signatures, a leaf that reaches nothing of the build. And an error
@@ -2017,12 +2017,19 @@ check_dependency_direction() {
         # test and the harness both start a machine by; depending on nothing
         # of this project.
         "atomos-qemu:"
-        # The provider a machine under test dials (Q-157): run by atomos test
-        # and the acceptance tests on the host, and depending on nothing of
-        # this project but the policy's randomness -- and the machine's
-        # description, for what a card is plugged into to reach it, which the
-        # description tells QEMU (a leaf).
-        "atomos-pppoe: atomos-cryptography atomos-qemu"
+        # PPPoE and PPP, the protocol both ends of a provider's line speak
+        # (decision 0145): the codec and RFC 1661's automaton, pure. A leaf,
+        # written once for the product's client and the test's provider.
+        "atomos-pppoe:"
+        # The Network Manager's PPPoE client (M21.9): a pure automaton on
+        # the protocol, with the policy's randomness and CHAP's MD5, and the
+        # one form errors are said in.
+        "atomos-network-pppoe: atomos-cryptography atomos-pppoe"
+        # The provider a machine under test dials, simulated (Q-157): run by
+        # atomos test and the acceptance tests on the host, on the same
+        # protocol, the policy's randomness and MD5, and the machine's
+        # description, for what a card is plugged into to reach it.
+        "atomos-provider-simulator: atomos-cryptography atomos-pppoe atomos-qemu"
         # A file format, read by the installer, by the build for a machine whose
         # wiring is known in advance, and by the target at every boot. It
         # depends on nothing: whoever may read the settings may not inherit half
@@ -10805,9 +10812,6 @@ CORE_PATHS=(
     "crates/atomos-modulekit/src/registry.rs"
     "crates/atomos-modulekit/src/rootfs.rs"
     "crates/atomos-image/src/uki.rs"
-    # A reader of what comes from outside (M0.17): the frames of a PPPoE
-    # server on the wire.
-    "crates/atomos-pppoe/src/frame.rs"
     # Readers of what comes from outside (M0.17): what anyone on a link
     # sends a machine before it has an address -- DHCP's messages and their
     # options, the search domains' compressed names, the IPv4 and UDP around
@@ -10821,6 +10825,21 @@ CORE_PATHS=(
     "crates/atomos-dhcp/src/arp.rs"
     "crates/atomos-dhcp/src/lease.rs"
     "crates/atomos-dhcp/src/client.rs"
+    # Readers of what comes from outside (M0.17): the frames on a PPPoE
+    # line and the PPP packets in them, from the provider's access
+    # concentrator or anybody on the segment; and the client's automaton
+    # and its method policy (M21.9, A-7), which decide what is answered.
+    "crates/atomos-pppoe/src/ethernet.rs"
+    "crates/atomos-pppoe/src/header.rs"
+    "crates/atomos-pppoe/src/discovery.rs"
+    "crates/atomos-pppoe/src/session.rs"
+    "crates/atomos-pppoe/src/ppp/mod.rs"
+    "crates/atomos-pppoe/src/ppp/control.rs"
+    "crates/atomos-pppoe/src/ppp/options.rs"
+    "crates/atomos-pppoe/src/ppp/pap.rs"
+    "crates/atomos-pppoe/src/ppp/chap.rs"
+    "crates/atomos-pppoe/src/negotiation.rs"
+    "crates/atomos-network-pppoe/src/authentication.rs"
     # A reader of what comes from outside (M0.17): the DNS messages a
     # dynamic-DNS provider's server answers with.
     "crates/atomos-dyndns/src/wire.rs"

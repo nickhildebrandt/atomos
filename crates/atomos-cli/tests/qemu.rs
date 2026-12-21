@@ -43,7 +43,7 @@ use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
-use atomos_pppoe::Proof;
+use atomos_provider_simulator::Proof;
 use atomos_qemu::machine::{self, Bus, Card, Display, Handed, Network};
 use atomos_testkit::qemu::{
     self, Machine, NETWORK_CARD, asked, bench, booted_from, card, credential, described, enclosing,

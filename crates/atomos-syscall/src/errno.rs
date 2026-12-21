@@ -47,6 +47,8 @@ impl Errno {
     pub const MFILE: Self = Self(libc::EMFILE);
     /// `ENAMETOOLONG`: a name longer than the call takes.
     pub const NAMETOOLONG: Self = Self(libc::ENAMETOOLONG);
+    /// `ENETDOWN`: the card is down.
+    pub const NETDOWN: Self = Self(libc::ENETDOWN);
     /// `ENFILE`: the system has as many files open as it may.
     pub const NFILE: Self = Self(libc::ENFILE);
     /// `ENOBUFS`: the kernel's buffer for the socket ran over.
@@ -171,6 +173,7 @@ mod tests {
             (Errno::NFILE, kernel::ENFILE),
             (Errno::NOBUFS, kernel::ENOBUFS),
             (Errno::NODATA, kernel::ENODATA),
+            (Errno::NETDOWN, kernel::ENETDOWN),
             (Errno::NODEV, kernel::ENODEV),
             (Errno::NOENT, kernel::ENOENT),
             (Errno::NOMEM, kernel::ENOMEM),

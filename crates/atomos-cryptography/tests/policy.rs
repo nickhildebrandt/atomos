@@ -7,7 +7,7 @@
 
 use atomos_cryptography::password::Cost;
 use atomos_cryptography::policy::{self, Exception, Profile, Purpose, Status};
-use atomos_cryptography::{derive, digest, mac, password, seal, secret, tls};
+use atomos_cryptography::{chap, derive, digest, mac, password, seal, secret, tls};
 
 #[test]
 fn every_purpose_has_its_one_row_in_the_standard_s_order() {
@@ -88,6 +88,7 @@ fn a_held_row_says_what_the_profile_its_code_reads_says() {
     assert_eq!(
         held,
         [
+            Purpose::PppAuthentication,
             Purpose::LongLivedAead,
             Purpose::FormatDigest,
             Purpose::Identifiers,
@@ -155,6 +156,16 @@ fn the_code_does_what_its_profile_says() {
     assert_eq!(
         mac.sign(b"m").expect("signed").len(),
         policy::MAC.digest.length()
+    );
+    // CHAP's response is an MD5 digest, as its row and RFC 1994 say.
+    let response = chap::response(1, &secret::bytes(b"s"), b"c").expect("MD5");
+    assert_eq!(response.len(), chap::LENGTH);
+    assert_eq!(chap::LENGTH, 16);
+    assert!(
+        Purpose::PppAuthentication
+            .row()
+            .parameters
+            .starts_with("MD5 over")
     );
     // HKDF runs over the profile's digest: 255 of its blocks and no more.
     let most = 255 * policy::KEY_DERIVATION.digest.length();

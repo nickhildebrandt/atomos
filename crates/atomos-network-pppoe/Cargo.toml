@@ -1,0 +1,38 @@
+[package]
+name = "atomos-network-pppoe"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The atomos Network Manager's PPPoE client (M21.9, decision 0145): discovery, LCP, the method the owner's policy admits (A-7), IPCP for IPv4 alone, the line watched, renewed and dialled again -- a pure automaton on `atomos-pppoe`"
+
+[dependencies]
+# The box a password is wiped in, and CHAP's MD5 (RFC 1994), which the
+# provider dictates (A-7, EX-5): the policy's (decision 0074).
+atomos-cryptography = { workspace = true }
+# The protocol: its codec and RFC 1661's automaton.
+atomos-pppoe = { workspace = true }
+thiserror = { workspace = true }
+# Every copy of a PAP request wiped when it goes: it holds the password.
+zeroize = { workspace = true }
+
+[dev-dependencies]
+# The provider the end-to-end tests dial, and the description of the card
+# that reaches it.
+atomos-provider-simulator = { workspace = true }
+atomos-qemu = { workspace = true }
+# The packet sockets the interoperability measurement drives the client
+# over, on a real card, and the kernel's randomness it draws from.
+atomos-syscall = { workspace = true }
+# How long a test waits before it fails, and a directory deeper than a
+# socket's address holds: the harness's (§7).
+atomos-testkit = { workspace = true }
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

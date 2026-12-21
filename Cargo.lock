@@ -241,7 +241,7 @@ dependencies = [
  "atomos-output",
  "atomos-peer",
  "atomos-pools",
- "atomos-pppoe",
+ "atomos-provider-simulator",
  "atomos-qemu",
  "atomos-removal",
  "atomos-scan",
@@ -999,6 +999,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-network-pppoe"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-pppoe",
+ "atomos-provider-simulator",
+ "atomos-qemu",
+ "atomos-syscall",
+ "atomos-testkit",
+ "proptest",
+ "tempfile",
+ "thiserror",
+ "zeroize",
+]
+
+[[package]]
 name = "atomos-node"
 version = "0.1.0"
 dependencies = [
@@ -1120,11 +1136,18 @@ dependencies = [
 name = "atomos-pppoe"
 version = "0.1.0"
 dependencies = [
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-provider-simulator"
+version = "0.1.0"
+dependencies = [
  "atomos-cryptography",
+ "atomos-pppoe",
  "atomos-qemu",
  "atomos-testkit",
- "openssl",
- "proptest",
  "tempfile",
 ]
 

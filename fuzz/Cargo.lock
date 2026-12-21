@@ -360,6 +360,7 @@ dependencies = [
  "atomos-multiprecision",
  "atomos-network-manager",
  "atomos-network-plan",
+ "atomos-network-pppoe",
  "atomos-node",
  "atomos-oci",
  "atomos-peer",
@@ -605,6 +606,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-network-pppoe"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-pppoe",
+ "thiserror",
+ "zeroize",
+]
+
+[[package]]
 name = "atomos-node"
 version = "0.1.0"
 dependencies = [
@@ -693,9 +704,7 @@ dependencies = [
 name = "atomos-pppoe"
 version = "0.1.0"
 dependencies = [
- "atomos-cryptography",
- "atomos-qemu",
- "openssl",
+ "thiserror",
 ]
 
 [[package]]
