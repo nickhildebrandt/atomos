@@ -1508,6 +1508,14 @@ check_dependency_direction() {
         # interface, saying a layer it could not lay as the journal reads
         # it -- a leaf -- and nothing else of this project.
         "atomos-confinement: atomos-journal atomos-syscall"
+        # Scanning (decision 0224): DNS-SD asked once, its one datagram socket
+        # read through the cryptography crate's Uninterrupted; eSCL, handed
+        # the agent the one HTTPS client made and reaching nothing else of
+        # this project; and the scan service over both, its key judged, its
+        # interface Varlink, its waits the kernel's.
+        "atomos-mdns: atomos-cryptography atomos-syscall"
+        "atomos-escl:"
+        "atomos-scand: atomos-cryptography atomos-escl atomos-https atomos-journal atomos-mdns atomos-syscall atomos-varlink atomos-version"
         # What both sides of §5 need and no crate both may reach holds (§5d
         # rule 28): a journal line's priority and an error said as one line,
         # the kernel's mount table, read, and the world file a test hands the
@@ -5523,7 +5531,7 @@ check_one_way_of_speaking() {
     # and a helper's one line, that it could not confine itself and ends
     # (decision 0139), in the one file that lays its layers -- a helper
     # links no GTK, so not the kit's.
-    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|pools|update|feeds|ingress|network-manager|node|wake|clocks-alarms)/|^crates/atomos-desktop-kit/src/journal\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
+    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|pools|update|feeds|ingress|network-manager|node|wake|clocks-alarms|scand)/|^crates/atomos-desktop-kit/src/journal\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
     # The compositor is a program inside an image too, which the unit that
     # runs it reads; its journal lines are written in one file, as the kit's.
     exempt="$exempt|^crates/atomos-compositor/src/journal\\.rs\$"
@@ -8158,6 +8166,10 @@ oracle_groups() {
         # And the program itself in a network of its own, following an address
         # the kernel announces (measurement 0044).
         "atomos-dyndns:unshare ip python3:namespace_"
+        # A browse of the scan service asks every card of the machine, over
+        # IPv4 and IPv6, in a network of two dummy cards of its own
+        # (decision 0224).
+        "atomos-mdns:unshare ip timeout:every_card_is_asked_by_both_families_and_each_answers"
         # The OpenTelemetry requests atomos-node writes, decoded field by
         # field, encoded again and decoded without a schema by Debian's
         # protoc, Google's C++ runtime, over opentelemetry-proto's own files

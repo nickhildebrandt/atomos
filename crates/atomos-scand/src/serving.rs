@@ -1,0 +1,522 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The service at work (decision 0224): systemd's socket, a thread for
+//! each connection, and the end of the process once nobody asks.
+//!
+//! - **The socket** is systemd's (`atomos-scand.socket`, a stream socket,
+//!   `Accept=no`), handed to the service as its standard input
+//!   (`StandardInput=socket`), so that no descriptor number is taken on
+//!   trust; systemd starts the service at the first connection (SC-17).
+//! - **A connection** is answered on a thread of its own, its calls in the
+//!   order they came, synchronously -- no runtime of tasks (R22.60). At
+//!   most [`MOST_CONNECTIONS`] are answered at once; one past them is
+//!   closed as it is accepted, and said.
+//! - **The end**: with no connection, the service waits [`IDLE`] for the
+//!   next and then ends, its socket kept by systemd for the one after
+//!   (SC-17). While nobody asks, it waits on nothing else: no timer and no
+//!   listener of the network stays (R22.5, SC-16).
+
+use std::collections::BTreeMap;
+use std::io::Write;
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+use atomos_journal::accepting::Backoff;
+use atomos_journal::notify::Supervisor;
+use atomos_journal::{Priority, said};
+use atomos_syscall::event::{PollFd, PollFlags};
+use atomos_syscall::io::retry_on_intr;
+use atomos_syscall::time::Timespec;
+use atomos_varlink::connection::{Connection, Descriptors, Filled};
+use atomos_varlink::message::{Message, Reply};
+use atomos_varlink::service::Info;
+
+use crate::interface::{self, Request};
+use crate::service::{Answering, Discovery, Service};
+
+/// Where the service's socket is: systemd's, `atomos-scand.socket`, and
+/// the one place an app connects to.
+pub const SOCKET: &str = "/run/atomos-scand/org.atomos.Scanner";
+
+/// Where the build puts the service, beside atomos's other programs.
+pub const PROGRAM: &str = "/usr/lib/atomos/atomos-scand";
+
+/// How long the service waits for a connection, with none open, before it
+/// ends (SC-17).
+pub const IDLE: Duration = Duration::from_secs(60);
+
+/// How many connections are answered at once at most.
+pub const MOST_CONNECTIONS: usize = 16;
+
+/// The longest message a connection takes: a call of the interface is a
+/// few hundred bytes.
+pub const LIMIT: usize = 64 * 1024;
+
+/// How many connections one user's apps hold at once at most: a user's
+/// apps cannot crowd out another's.
+pub const MOST_PER_USER: usize = 4;
+
+/// `text` said on `journal` at `priority`, as every line of the service's:
+/// on one line, whatever a device or an app put into it -- a control
+/// character, a line's end among them, written as a space.
+pub fn say(journal: &mut dyn Write, priority: Priority, text: impl std::fmt::Display) {
+    let text: String = text
+        .to_string()
+        .chars()
+        .map(|character| {
+            if character.is_control() {
+                ' '
+            } else {
+                character
+            }
+        })
+        .collect();
+    let _ = writeln!(journal, "{priority}atomos-scand: {text}");
+}
+
+/// systemd's socket, as the service is handed it: a Unix socket, or an
+/// error saying what it is not.
+///
+/// # Errors
+///
+/// What the kernel said of `socket`, or that it is no Unix socket.
+pub fn listener(socket: OwnedFd) -> std::io::Result<UnixListener> {
+    let family = atomos_syscall::net::sockopt::socket_domain(&socket)?;
+    if family != atomos_syscall::net::AddressFamily::UNIX {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "it is no Unix socket",
+        ));
+    }
+    Ok(UnixListener::from(socket))
+}
+
+/// Why the service ended, where its socket did not fail.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Ended {
+    /// Nobody asked for [`IDLE`].
+    Idle,
+    /// Its socket was shut down or closed.
+    Closed,
+}
+
+/// How the program ends for `ended` -- or for waiting on its socket that
+/// failed: systemd told where it stops of itself, the failure said; its
+/// exit status.
+pub fn ended(
+    ended: &Result<Ended, atomos_syscall::Errno>,
+    journal: &mut dyn Write,
+    systemd: &mut dyn Supervisor,
+) -> u8 {
+    match ended {
+        Ok(Ended::Idle) => {
+            systemd.tell("STOPPING=1");
+            0
+        }
+        Ok(Ended::Closed) => {
+            say(journal, Priority::Error, "its socket was shut down");
+            1
+        }
+        Err(errno) => {
+            say(
+                journal,
+                Priority::Error,
+                format_args!(
+                    "its socket could not be waited on: {}",
+                    said(&std::io::Error::from(*errno))
+                ),
+            );
+            1
+        }
+    }
+}
+
+/// The connections being answered, by their user, and when the last of
+/// them ended.
+#[derive(Debug)]
+struct Open {
+    by_user: BTreeMap<u32, usize>,
+    ended: Instant,
+}
+
+/// Why a connection is closed as it is accepted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+enum Crowded {
+    /// [`MOST_CONNECTIONS`] are answered already.
+    #[error("{MOST_CONNECTIONS} connections are answered already")]
+    Service,
+    /// The user's apps hold [`MOST_PER_USER`] already.
+    #[error("the user {0}'s apps hold {MOST_PER_USER} connections already")]
+    User(u32),
+    /// The kernel could not say who connected.
+    #[error("the kernel could not say who connected")]
+    Unknown,
+}
+
+/// A connection of `user` admitted to `open`, or why not.
+fn admitted(open: &mut Open, user: Option<u32>) -> Result<u32, Crowded> {
+    let user = user.ok_or(Crowded::Unknown)?;
+    if open.by_user.values().sum::<usize>() >= MOST_CONNECTIONS {
+        return Err(Crowded::Service);
+    }
+    let held = open.by_user.entry(user).or_default();
+    if *held >= MOST_PER_USER {
+        return Err(Crowded::User(user));
+    }
+    *held += 1;
+    Ok(user)
+}
+
+/// A connection of `user` that ended: let go of in `open`.
+fn left(open: &mut Open, user: u32) {
+    if let Some(held) = open.by_user.get_mut(&user) {
+        *held -= 1;
+        if *held == 0 {
+            open.by_user.remove(&user);
+        }
+    }
+    open.ended = Instant::now();
+}
+
+/// A connection admitted, let go of when its thread ends however it ends.
+struct Leaving {
+    open: Arc<Mutex<Open>>,
+    user: u32,
+}
+
+impl Drop for Leaving {
+    fn drop(&mut self) {
+        left(
+            &mut self.open.lock().unwrap_or_else(PoisonError::into_inner),
+            self.user,
+        );
+    }
+}
+
+/// The service's answers to the connections on `listener` until nobody
+/// asked for `idle` since the last ended, or the socket is shut down.
+///
+/// # Errors
+///
+/// What the kernel said where the socket could not be waited on.
+pub fn serve<D: Discovery + 'static>(
+    listener: &UnixListener,
+    service: &Arc<Service<D>>,
+    idle: Duration,
+) -> Result<Ended, atomos_syscall::Errno> {
+    let open = Arc::new(Mutex::new(Open {
+        by_user: BTreeMap::new(),
+        ended: Instant::now(),
+    }));
+    let mut backoff = Backoff::default();
+    loop {
+        let waiting = {
+            let open = open.lock().unwrap_or_else(PoisonError::into_inner);
+            match idle.checked_sub(open.ended.elapsed()) {
+                // A connection open keeps the service; it looks again once
+                // a period, as one ends.
+                _ if !open.by_user.is_empty() => idle,
+                Some(left) if !left.is_zero() => left,
+                _ => return Ok(Ended::Idle),
+            }
+        };
+        let mut waited = [PollFd::new(listener, PollFlags::IN)];
+        if polled(&mut waited, waiting)? == 0 {
+            continue;
+        }
+        if waited[0]
+            .revents()
+            .intersects(PollFlags::HUP | PollFlags::ERROR | PollFlags::NVAL)
+        {
+            return Ok(Ended::Closed);
+        }
+        let stream = match listener.accept() {
+            Ok((stream, _)) => {
+                if let Some((priority, line)) = backoff.accepted(SOCKET) {
+                    service.say(priority, line);
+                }
+                stream
+            }
+            Err(error) => {
+                let (pause, line) = backoff.failed(SOCKET, &error);
+                if let Some((priority, line)) = line {
+                    service.say(priority, line);
+                }
+                std::thread::sleep(pause);
+                continue;
+            }
+        };
+        let user = atomos_syscall::net::sockopt::socket_peercred(&stream)
+            .ok()
+            .map(|credentials| credentials.uid.as_raw());
+        let admission = admitted(
+            &mut open.lock().unwrap_or_else(PoisonError::into_inner),
+            user,
+        );
+        let user = match admission {
+            Ok(user) => user,
+            Err(crowded) => {
+                service.say(
+                    Priority::Warning,
+                    format_args!("a connection is closed: {crowded}"),
+                );
+                continue;
+            }
+        };
+        let leaving = Leaving {
+            open: Arc::clone(&open),
+            user,
+        };
+        let answering = Arc::clone(service);
+        // A thread the machine cannot make is a panic, and the service's
+        // end: systemd starts it again at the next connection.
+        std::thread::spawn(move || {
+            let _leaving = leaving;
+            if let Err(error) = converse(&answering, stream) {
+                answering.say(
+                    Priority::Info,
+                    format_args!("a connection ended: {}", said(&error)),
+                );
+            }
+        });
+    }
+}
+
+/// `waited` polled for `within` at most, a signal waited out.
+pub(crate) fn polled(
+    waited: &mut [PollFd<'_>],
+    within: Duration,
+) -> Result<usize, atomos_syscall::Errno> {
+    let deadline = Instant::now() + within;
+    retry_on_intr(|| {
+        let left = deadline.saturating_duration_since(Instant::now());
+        let timeout = Timespec {
+            tv_sec: i64::try_from(left.as_secs()).unwrap_or(i64::MAX),
+            tv_nsec: i64::from(left.subsec_nanos()),
+        };
+        atomos_syscall::event::poll(waited, Some(&timeout))
+    })
+}
+
+/// One connection, its replies sent within the service's patience with
+/// an app that takes nothing ([`crate::service::READER_PATIENCE`]).
+struct Conversation {
+    connection: Connection,
+    patience: Duration,
+}
+
+impl Answering for Conversation {
+    fn send(&mut self, reply: &Reply, descriptors: Vec<OwnedFd>) -> std::io::Result<()> {
+        self.connection.send(&reply.json(), descriptors);
+        let deadline = Instant::now() + self.patience;
+        while !self.connection.flush().map_err(std::io::Error::other)? {
+            let left = deadline.saturating_duration_since(Instant::now());
+            let mut waited = [PollFd::new(&self.connection, PollFlags::OUT)];
+            if polled(&mut waited, left).map_err(std::io::Error::from)? == 0 {
+                return Err(std::io::ErrorKind::TimedOut.into());
+            }
+        }
+        Ok(())
+    }
+
+    fn watched(&self) -> BorrowedFd<'_> {
+        self.connection.as_fd()
+    }
+}
+
+/// Why a connection ended otherwise than by the app's closing it.
+#[derive(Debug, thiserror::Error)]
+pub enum Unanswered {
+    /// The connection failed: the app sent what is no Varlink.
+    #[error("the connection failed")]
+    Connection(#[from] atomos_varlink::connection::Error),
+    /// A reply could not be sent.
+    #[error("a reply could not be sent")]
+    Sending(#[from] std::io::Error),
+}
+
+/// The calls of the app at `stream`, each answered in turn until it closes
+/// the connection.
+///
+/// # Errors
+///
+/// [`Unanswered`], which ends the connection.
+pub fn converse<D: Discovery>(service: &Service<D>, stream: UnixStream) -> Result<(), Unanswered> {
+    let mut conversation = Conversation {
+        connection: Connection::new(stream, LIMIT, Descriptors::Refused),
+        patience: service.patience(),
+    };
+    let user = conversation.connection.peer()?.uid;
+    let info = Info {
+        vendor: "atomos".to_owned(),
+        product: "atomos-scand".to_owned(),
+        version: atomos_version::Identity::of("atomos-scand").to_string(),
+        url: "https://atomos.ts13.de".to_owned(),
+        interfaces: vec![(
+            interface::INTERFACE.to_owned(),
+            interface::DESCRIPTION.to_owned(),
+        )],
+    };
+    loop {
+        let Some(received) = conversation.connection.received()? else {
+            match conversation.connection.fill()? {
+                Filled::Read => {}
+                Filled::Ended => return Ok(()),
+                Filled::Waiting => {
+                    // The app's next call is awaited for as long as it
+                    // keeps its connection: an idle app asks nothing.
+                    let mut waited = [PollFd::new(&conversation.connection, PollFlags::IN)];
+                    retry_on_intr(|| atomos_syscall::event::poll(&mut waited, None))
+                        .map_err(std::io::Error::from)?;
+                }
+            }
+            continue;
+        };
+        let Message::Call(call) = received.message else {
+            return Err(atomos_varlink::connection::Error::Unexpected("reply").into());
+        };
+        // The service interface's calls are the protocol's, answered as
+        // it says; every other is the interface's.
+        let (reply, oneway) = match info.answer(&call) {
+            Some(reply) => (reply, call.oneway),
+            None => match interface::called(&call) {
+                Err(failure) => (failure.reply(), call.oneway),
+                Ok(called) => (
+                    answered(service, &called.request, user, &mut conversation),
+                    called.oneway,
+                ),
+            },
+        };
+        if !oneway {
+            conversation.send(&reply, Vec::new())?;
+        }
+    }
+}
+
+/// The last reply to `request`, of `user`, whose streamed replies go
+/// through `conversation`.
+fn answered<D: Discovery>(
+    service: &Service<D>,
+    request: &Request,
+    user: u32,
+    conversation: &mut Conversation,
+) -> Reply {
+    let answered = match request {
+        Request::List => Ok(service.list()),
+        Request::Capabilities(scanner) => service.described(scanner, conversation),
+        Request::Scan(asked) => service.scan(asked, user, conversation),
+        Request::Confirm(scanner, fingerprint) => {
+            service.confirm(scanner, *fingerprint, user, conversation)
+        }
+    };
+    answered.unwrap_or_else(|refusal| refusal.reply())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+    use std::time::{Duration, Instant};
+
+    use atomos_journal::Priority;
+    use atomos_journal::notify::Supervisor;
+
+    use super::{
+        Crowded, Ended, MOST_CONNECTIONS, MOST_PER_USER, Open, admitted, ended, left, say,
+    };
+
+    /// What systemd was told.
+    #[derive(Default)]
+    struct Told(Vec<String>);
+
+    impl Supervisor for Told {
+        fn tell(&mut self, state: &str) {
+            self.0.push(state.to_owned());
+        }
+
+        fn watchdog(&self) -> Option<Duration> {
+            None
+        }
+    }
+
+    #[test]
+    fn each_end_is_told_or_said_with_its_status() {
+        let mut journal = Vec::new();
+        let mut told = Told::default();
+        assert_eq!(ended(&Ok(Ended::Idle), &mut journal, &mut told), 0);
+        assert_eq!(told.0, ["STOPPING=1"]);
+        assert_eq!(journal, b"");
+        assert_eq!(told.watchdog(), None);
+        assert_eq!(ended(&Ok(Ended::Closed), &mut journal, &mut told), 1);
+        assert_eq!(
+            ended(&Err(atomos_syscall::Errno::BADF), &mut journal, &mut told),
+            1
+        );
+        assert_eq!(told.0.len(), 1, "a failure tells systemd nothing");
+        let journal = String::from_utf8(journal).expect("text");
+        assert_eq!(
+            journal.lines().collect::<Vec<_>>(),
+            [
+                "<3>atomos-scand: its socket was shut down",
+                "<3>atomos-scand: its socket could not be waited on: Bad file descriptor (os error 9)",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_line_said_stays_one_line_whatever_was_put_into_it() {
+        let mut journal = Vec::new();
+        say(
+            &mut journal,
+            Priority::Warning,
+            "a scanner named \"evil\nline\" with a\ttab and \u{1b}[2J",
+        );
+        assert_eq!(
+            String::from_utf8(journal).expect("text"),
+            "<4>atomos-scand: a scanner named \"evil line\" with a tab and  [2J\n"
+        );
+    }
+
+    #[test]
+    fn connections_are_admitted_up_to_the_service_s_and_each_user_s_bound() {
+        let mut open = Open {
+            by_user: BTreeMap::new(),
+            ended: Instant::now(),
+        };
+        assert_eq!(admitted(&mut open, None), Err(Crowded::Unknown));
+        for _ in 0..MOST_PER_USER {
+            assert_eq!(admitted(&mut open, Some(1000)), Ok(1000));
+        }
+        assert_eq!(admitted(&mut open, Some(1000)), Err(Crowded::User(1000)));
+        let mut user = 2000;
+        while open.by_user.values().sum::<usize>() < MOST_CONNECTIONS {
+            assert_eq!(admitted(&mut open, Some(user)), Ok(user));
+            user += 1;
+        }
+        assert_eq!(admitted(&mut open, Some(user)), Err(Crowded::Service));
+        assert_eq!(
+            Crowded::Service.to_string(),
+            format!("{MOST_CONNECTIONS} connections are answered already")
+        );
+        assert_eq!(
+            Crowded::User(1000).to_string(),
+            format!("the user 1000's apps hold {MOST_PER_USER} connections already")
+        );
+        assert_eq!(
+            Crowded::Unknown.to_string(),
+            "the kernel could not say who connected"
+        );
+        // One that ends makes room, and a user with none left is forgotten.
+        let before = open.ended;
+        left(&mut open, 2000);
+        assert!(!open.by_user.contains_key(&2000));
+        assert!(open.ended >= before);
+        assert_eq!(admitted(&mut open, Some(user)), Ok(user));
+        left(&mut open, 1000);
+        assert_eq!(open.by_user.get(&1000), Some(&(MOST_PER_USER - 1)));
+        // A user unknown to it changes nothing but the time.
+        left(&mut open, 7);
+        assert_eq!(open.by_user.values().sum::<usize>(), MOST_CONNECTIONS - 1);
+    }
+}

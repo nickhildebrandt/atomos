@@ -856,6 +856,12 @@ fn reached_by_nobody(host: &str) -> bool {
             // `https://gnome.org`: a link in the Markdown sample the Text
             // Editor's preferences draw in the page's colours, never opened.
             "gnome.org",
+            // eSCL's two XML namespaces, `http://schemas.hp.com/imaging/escl/
+            // 2011/05/03` and `http://www.pwg.org/schemas/2010/12/sm`: names
+            // a scanner's documents are read by and written in, compared as
+            // text, never fetched (decision 0224).
+            "schemas.hp.com",
+            "www.pwg.org",
         ]
         .contains(&host)
         || Feed::ALL.iter().any(|feed| feed.host() == host)

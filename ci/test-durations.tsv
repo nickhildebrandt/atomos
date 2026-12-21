@@ -259,3 +259,8 @@ crates/atomos-wake/tests/serving.rs	Duration::from_millis(50)	a wake a moment ah
 crates/atomos-wake/tests/serving.rs	Duration::from_millis(20)	a wake a moment ahead, due before the service leaves
 crates/atomos-qemu/src/monitor.rs	Duration::from_secs(30)	the time an event is awaited for, an argument whose use the test is about
 crates/atomos-qemu/src/monitor.rs	Duration::from_millis(200)	a window: the event is never to come within it
+crates/atomos-scand/src/service.rs	Duration::from_millis(200)	the app's patience with a page made short, the wait whose end the test proves
+crates/atomos-scand/tests/service.rs	Duration::from_millis(300)	the service's idle time made short, the end the test proves
+crates/atomos-escl/tests/client.rs	Duration::from_millis(200)	the bound a silent scanner is held to, the test's subject
+crates/atomos-scand/tests/service.rs	Duration::from_millis(200)	the service's patience with a reader made short, the stall the test proves
+crates/atomos-scand/tests/service.rs	Duration::from_millis(100)	a browse's window made short, at a responder that never answers or a destination no browse may send to

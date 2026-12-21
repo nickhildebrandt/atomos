@@ -3,7 +3,7 @@
 // The options follow rustix 1.1.6's `net::sockopt` by Dan Gohman and the
 // rustix contributors, under the Apache License 2.0 (ATTRIBUTION.md).
 
-//! A socket's options, socket(7) and ipv6(7): each read or set by a
+//! A socket's options, socket(7), ip(7) and ipv6(7): each read or set by a
 //! function of its own, with its value's own type.
 
 use std::os::fd::{AsFd, OwnedFd};
@@ -190,6 +190,116 @@ pub fn set_ipv6_v6only(socket: impl AsFd, only: bool) -> Result<(), Errno> {
     )
 }
 
+/// `setsockopt(IP_MULTICAST_IF)`: the network card an IPv4 socket's
+/// multicast leaves by, by its index -- a `struct ip_mreqn`, its addresses
+/// left empty; nought for the one the routes pick.
+///
+/// # Errors
+///
+/// [`Errno::INVAL`] for an index no `int` holds; what the kernel answered:
+/// `EADDRNOTAVAIL` for no card of that index.
+pub fn set_ip_multicast_if(socket: impl AsFd, index: u32) -> Result<(), Errno> {
+    let request = libc::ip_mreqn {
+        imr_multiaddr: libc::in_addr { s_addr: 0 },
+        imr_address: libc::in_addr { s_addr: 0 },
+        imr_ifindex: libc::c_int::try_from(index).map_err(|_| Errno::INVAL)?,
+    };
+    raw::net::setsockopt(
+        socket.as_fd(),
+        libc::IPPROTO_IP,
+        libc::IP_MULTICAST_IF,
+        &request,
+    )
+}
+
+/// `setsockopt(IP_MULTICAST_TTL)`: the time to live of an IPv4 socket's
+/// multicast, how many routers it may pass less one.
+///
+/// # Errors
+///
+/// [`Errno::INVAL`] for more than 255.
+pub fn set_ip_multicast_ttl(socket: impl AsFd, ttl: u32) -> Result<(), Errno> {
+    let ttl = libc::c_int::try_from(ttl).map_err(|_| Errno::INVAL)?;
+    raw::net::setsockopt(
+        socket.as_fd(),
+        libc::IPPROTO_IP,
+        libc::IP_MULTICAST_TTL,
+        &ttl,
+    )
+}
+
+/// `getsockopt(IP_MULTICAST_TTL)`: the time to live of an IPv4 socket's
+/// multicast.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn ip_multicast_ttl(socket: impl AsFd) -> Result<u32, Errno> {
+    let ttl: libc::c_int =
+        raw::net::getsockopt(socket.as_fd(), libc::IPPROTO_IP, libc::IP_MULTICAST_TTL)?;
+    u32::try_from(ttl).map_err(|_| Errno::INVAL)
+}
+
+/// `setsockopt(IPV6_MULTICAST_IF)`: the network card an IPv6 socket's
+/// multicast leaves by, by its index; nought for the one the routes pick.
+///
+/// # Errors
+///
+/// [`Errno::INVAL`] for an index no `int` holds; what the kernel answered:
+/// [`Errno::NODEV`] for no card of that index.
+pub fn set_ipv6_multicast_if(socket: impl AsFd, index: u32) -> Result<(), Errno> {
+    let index = libc::c_int::try_from(index).map_err(|_| Errno::INVAL)?;
+    raw::net::setsockopt(
+        socket.as_fd(),
+        libc::IPPROTO_IPV6,
+        libc::IPV6_MULTICAST_IF,
+        &index,
+    )
+}
+
+/// `getsockopt(IPV6_MULTICAST_IF)`: the index of the network card an IPv6
+/// socket's multicast leaves by; nought for the one the routes pick.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn ipv6_multicast_if(socket: impl AsFd) -> Result<u32, Errno> {
+    let index: libc::c_int =
+        raw::net::getsockopt(socket.as_fd(), libc::IPPROTO_IPV6, libc::IPV6_MULTICAST_IF)?;
+    u32::try_from(index).map_err(|_| Errno::INVAL)
+}
+
+/// `setsockopt(IPV6_MULTICAST_HOPS)`: the hop limit of an IPv6 socket's
+/// multicast.
+///
+/// # Errors
+///
+/// [`Errno::INVAL`] for more than 255.
+pub fn set_ipv6_multicast_hops(socket: impl AsFd, hops: u32) -> Result<(), Errno> {
+    let hops = libc::c_int::try_from(hops).map_err(|_| Errno::INVAL)?;
+    raw::net::setsockopt(
+        socket.as_fd(),
+        libc::IPPROTO_IPV6,
+        libc::IPV6_MULTICAST_HOPS,
+        &hops,
+    )
+}
+
+/// `getsockopt(IPV6_MULTICAST_HOPS)`: the hop limit of an IPv6 socket's
+/// multicast.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn ipv6_multicast_hops(socket: impl AsFd) -> Result<u32, Errno> {
+    let hops: libc::c_int = raw::net::getsockopt(
+        socket.as_fd(),
+        libc::IPPROTO_IPV6,
+        libc::IPV6_MULTICAST_HOPS,
+    )?;
+    u32::try_from(hops).map_err(|_| Errno::INVAL)
+}
+
 /// `getsockopt(SO_DOMAIN)`: the socket's address family.
 ///
 /// # Errors
@@ -245,13 +355,15 @@ pub fn socket_peerpidfd(socket: impl AsFd) -> Result<OwnedFd, Errno> {
 
 #[cfg(test)]
 mod tests {
-    use std::net::{Ipv4Addr, SocketAddrV4, SocketAddrV6};
+    use std::net::{Ipv4Addr, SocketAddrV4, SocketAddrV6, UdpSocket};
     use std::os::unix::net::UnixStream;
     use std::time::Duration;
 
     use super::Timeout;
     use crate::Errno;
-    use crate::net::{AddressFamily, SocketType};
+    use crate::event::{PollFd, PollFlags};
+    use crate::net::{AddressFamily, RecvFlags, SocketType};
+    use crate::time::Timespec;
 
     #[test]
     fn a_receive_queue_is_kept_at_twice_what_is_asked() {
@@ -495,5 +607,105 @@ mod tests {
                 .map(|pid| pid.as_raw_nonzero().get()),
             Some(7)
         );
+    }
+
+    /// A card's index no machine has.
+    const ABSENT: u32 = 0x7fff_fff0;
+
+    #[test]
+    fn an_ipv4_multicast_leaves_by_the_card_it_is_told() {
+        // A receiver joined to a group on the loopback alone: a multicast
+        // told to leave by the loopback reaches it, whatever the routes
+        // say of the group.
+        let group = Ipv4Addr::new(224, 0, 0, 251);
+        let receiver = UdpSocket::bind((group, 0)).expect("a receiver");
+        receiver
+            .join_multicast_v4(&group, &Ipv4Addr::LOCALHOST)
+            .expect("joined on the loopback");
+        let port = receiver.local_addr().expect("its port").port();
+        let sender =
+            crate::net::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("made");
+        super::set_ip_multicast_if(&sender, 1).expect("the loopback");
+        super::set_ip_multicast_ttl(&sender, 255).expect("set");
+        assert_eq!(super::ip_multicast_ttl(&sender), Ok(255));
+        let sender = UdpSocket::from(sender);
+        sender
+            .send_to(b"asked", (group, port))
+            .expect("sent out of the loopback");
+        // Waited for by poll(2), which no socket timeout bounds: the
+        // loopback hands the datagram on within the send, or very soon.
+        let mut ready = [PollFd::new(&receiver, PollFlags::IN)];
+        let within = Timespec {
+            tv_sec: 30,
+            tv_nsec: 0,
+        };
+        assert_eq!(crate::event::poll(&mut ready, Some(&within)), Ok(1));
+        let mut buffer = [0_u8; 8];
+        let (length, _) =
+            crate::net::recv(&receiver, &mut buffer, RecvFlags::DONTWAIT).expect("received");
+        assert_eq!(&buffer[..length], b"asked");
+        assert_eq!(
+            super::set_ip_multicast_if(&sender, ABSENT),
+            Err(Errno::from_raw_os_error(libc::EADDRNOTAVAIL))
+        );
+        assert_eq!(
+            super::set_ip_multicast_if(&sender, u32::MAX),
+            Err(Errno::INVAL)
+        );
+        assert_eq!(super::set_ip_multicast_ttl(&sender, 256), Err(Errno::INVAL));
+        assert_eq!(
+            super::set_ip_multicast_ttl(&sender, u32::MAX),
+            Err(Errno::INVAL)
+        );
+    }
+
+    #[test]
+    fn an_ipv6_multicast_s_card_and_hop_limit_are_set_and_read_back() {
+        let socket =
+            crate::net::socket(AddressFamily::INET6, SocketType::DGRAM, None).expect("made");
+        assert_eq!(super::ipv6_multicast_if(&socket), Ok(0), "the routes'");
+        super::set_ipv6_multicast_if(&socket, 1).expect("the loopback");
+        assert_eq!(super::ipv6_multicast_if(&socket), Ok(1));
+        super::set_ipv6_multicast_if(&socket, 0).expect("the routes'");
+        assert_eq!(super::ipv6_multicast_if(&socket), Ok(0));
+        assert_eq!(
+            super::set_ipv6_multicast_if(&socket, ABSENT),
+            Err(Errno::NODEV)
+        );
+        assert_eq!(
+            super::set_ipv6_multicast_if(&socket, u32::MAX),
+            Err(Errno::INVAL)
+        );
+        assert_eq!(super::ipv6_multicast_hops(&socket), Ok(1), "the default");
+        super::set_ipv6_multicast_hops(&socket, 255).expect("set");
+        assert_eq!(super::ipv6_multicast_hops(&socket), Ok(255));
+        assert_eq!(
+            super::set_ipv6_multicast_hops(&socket, 256),
+            Err(Errno::INVAL)
+        );
+        assert_eq!(
+            super::set_ipv6_multicast_hops(&socket, u32::MAX),
+            Err(Errno::INVAL)
+        );
+        // An IPv4 socket has no IPv6 option to read.
+        let four = crate::net::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("made");
+        assert_eq!(super::ipv6_multicast_if(&four), Err(Errno::OPNOTSUPP));
+        assert_eq!(super::ipv6_multicast_hops(&four), Err(Errno::OPNOTSUPP));
+        let six = crate::net::socket(AddressFamily::INET6, SocketType::DGRAM, None).expect("made");
+        assert_eq!(super::ip_multicast_ttl(&six).map(drop), Ok(()));
+    }
+
+    #[test]
+    fn the_multicast_options_are_the_kernel_s() {
+        use linux_raw_sys::net as kernel;
+        for (ours, theirs) in [
+            (libc::IP_MULTICAST_IF, kernel::IP_MULTICAST_IF),
+            (libc::IP_MULTICAST_TTL, kernel::IP_MULTICAST_TTL),
+            (libc::IPV6_MULTICAST_IF, kernel::IPV6_MULTICAST_IF),
+            (libc::IPV6_MULTICAST_HOPS, kernel::IPV6_MULTICAST_HOPS),
+        ] {
+            assert_eq!(ours.cast_unsigned(), theirs);
+        }
+        assert_eq!(size_of::<libc::ip_mreqn>(), size_of::<kernel::ip_mreqn>());
     }
 }

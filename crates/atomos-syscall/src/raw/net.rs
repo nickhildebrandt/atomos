@@ -5,8 +5,10 @@
 // (ATTRIBUTION.md).
 
 //! Sockets: made, bound, connected, listened on, accepted, sent and
-//! received on, their options, and a network card's index.
+//! received on, their options; a network card's index and flags, and the
+//! list of every card.
 
+use std::ffi::CStr;
 use std::os::fd::{AsRawFd as _, BorrowedFd, FromRawFd as _, OwnedFd};
 
 use super::{Zeroable, checked, counted, owned, zeroed};
@@ -222,8 +224,8 @@ pub(crate) fn recvmsg(
 pub(crate) unsafe trait OptionValue: Zeroable {}
 
 // SAFETY: SC-4 -- `int`, the type of SO_REUSEADDR, SO_REUSEPORT,
-// IPV6_V6ONLY and SO_DOMAIN, the options `net::sockopt` reads and sets as
-// one.
+// IPV6_V6ONLY, SO_DOMAIN, IP_MULTICAST_TTL, IPV6_MULTICAST_IF and
+// IPV6_MULTICAST_HOPS, the options `net::sockopt` reads and sets as one.
 unsafe impl OptionValue for libc::c_int {}
 // SAFETY: SC-4 -- `struct timeval`, the type of SO_RCVTIMEO and
 // SO_SNDTIMEO.
@@ -232,6 +234,9 @@ unsafe impl OptionValue for libc::timeval {}
 unsafe impl OptionValue for libc::linger {}
 // SAFETY: SC-4 -- `struct ucred`, the type of SO_PEERCRED.
 unsafe impl OptionValue for libc::ucred {}
+// SAFETY: SC-4 -- `struct ip_mreqn`, the type IP_MULTICAST_IF is set with
+// to name a network card by its index (ip(7)).
+unsafe impl OptionValue for libc::ip_mreqn {}
 
 // SAFETY: SC-4 -- an integer: all-zero bytes are its value 0.
 unsafe impl Zeroable for libc::c_int {}
@@ -245,8 +250,8 @@ pub(crate) fn setsockopt<T: OptionValue>(
 ) -> Result<(), Errno> {
     let length = libc::socklen_t::try_from(std::mem::size_of::<T>()).map_err(|_| Errno::INVAL)?;
     // SAFETY: SC-2; SC-4 -- the option's value is the C type `net::sockopt`
-    // pairs with this level and name (an `int`, a `timeval`, a `linger`),
-    // borrowed for the call, and its size.
+    // pairs with this level and name (an `int`, a `timeval`, a `linger`,
+    // an `ip_mreqn`), borrowed for the call, and its size.
     checked(unsafe {
         libc::setsockopt(
             socket.as_raw_fd(),
@@ -294,8 +299,10 @@ pub(crate) fn getsockopt<T: OptionValue>(
     Ok(value)
 }
 
-/// `ioctl(SIOCGIFINDEX)`: a network card's index by its name.
-pub(crate) fn interface_index(socket: BorrowedFd<'_>, name: &[u8]) -> Result<u32, Errno> {
+/// A `struct ifreq` that names a network card, the rest of it zero:
+/// [`Errno::NODEV`] for a name no card can have -- 16 bytes or more, or
+/// with a NUL.
+fn interface_request(name: &[u8]) -> Result<libc::ifreq, Errno> {
     let mut request: libc::ifreq = zeroed();
     if name.len() >= request.ifr_name.len() || name.contains(&0) {
         return Err(Errno::NODEV);
@@ -303,12 +310,63 @@ pub(crate) fn interface_index(socket: BorrowedFd<'_>, name: &[u8]) -> Result<u32
     for (to, from) in request.ifr_name.iter_mut().zip(name) {
         *to = from.cast_signed();
     }
+    Ok(request)
+}
+
+/// `ioctl(SIOCGIFINDEX)`: a network card's index by its name.
+pub(crate) fn interface_index(socket: BorrowedFd<'_>, name: &[u8]) -> Result<u32, Errno> {
+    let mut request = interface_request(name)?;
     // SAFETY: SC-2; SC-7 -- `SIOCGIFINDEX` is defined with a `struct ifreq`
     // whose name the kernel reads, ended by a NUL within its field (checked
-    // above), and whose index it writes.
+    // by `interface_request`), and whose index it writes.
     checked(unsafe { libc::ioctl(socket.as_raw_fd(), libc::SIOCGIFINDEX, &raw mut request) })?;
     // SAFETY: SC-4 -- the call succeeded, so the union's index is what it
     // wrote; an `int` is valid for any bits.
     let index = unsafe { request.ifr_ifru.ifru_ifindex };
     u32::try_from(index).map_err(|_| Errno::NODEV)
+}
+
+/// `ioctl(SIOCGIFFLAGS)`: a network card's flags by its name, the
+/// `short` the kernel writes taken as its bits.
+pub(crate) fn interface_flags(socket: BorrowedFd<'_>, name: &[u8]) -> Result<u16, Errno> {
+    let mut request = interface_request(name)?;
+    // SAFETY: SC-2; SC-7 -- `SIOCGIFFLAGS` is defined with a `struct ifreq`
+    // whose name the kernel reads, ended by a NUL within its field (checked
+    // by `interface_request`), and whose flags it writes.
+    checked(unsafe { libc::ioctl(socket.as_raw_fd(), libc::SIOCGIFFLAGS, &raw mut request) })?;
+    // SAFETY: SC-4 -- the call succeeded, so the union's flags are what it
+    // wrote; a `short` is valid for any bits.
+    let flags = unsafe { request.ifr_ifru.ifru_flags };
+    Ok(flags.cast_unsigned())
+}
+
+/// `if_nameindex(3)`: every network card of the caller's network
+/// namespace, which the C library asks the kernel for over rtnetlink --
+/// each one's index and name, copied out -- and the list freed (SC-14).
+pub(crate) fn interface_names() -> Result<Vec<(u32, Vec<u8>)>, Errno> {
+    // SAFETY: SC-14 -- no argument; a list the C library allocates and
+    // hands over, or null with the error number set.
+    let list = unsafe { libc::if_nameindex() };
+    if list.is_null() {
+        return Err(Errno::last());
+    }
+    let mut names = Vec::new();
+    let mut at = 0;
+    loop {
+        // SAFETY: SC-14 -- an entry of the list: the first, or the one
+        // after an entry that did not end it.
+        let entry = unsafe { *list.add(at) };
+        if entry.if_index == 0 || entry.if_name.is_null() {
+            break;
+        }
+        // SAFETY: SC-14 -- a name the C library wrote into the list, ended
+        // by its NUL, read while the list lives.
+        let name = unsafe { CStr::from_ptr(entry.if_name) };
+        names.push((entry.if_index, name.to_bytes().to_vec()));
+        at += 1;
+    }
+    // SAFETY: SC-14 -- the list `if_nameindex` returned, freed once, after
+    // its last read.
+    unsafe { libc::if_freenameindex(list) };
+    Ok(names)
 }

@@ -19,7 +19,10 @@
 //! ([`Identity`], [`Pin`]). And the certificate and key a client presents
 //! where a server asks it for one ([`Certified`]): the client that presents
 //! it ([`Client::machine_presenting`]), and the server a test stands up
-//! that asks for it ([`Server::presenting_and_asking`]).
+//! that asks for it ([`Server::presenting_and_asking`]). And the client of
+//! a device of the local network that certifies itself -- a scanner --
+//! taken by the key a person confirmed it by ([`Device`], [`Fingerprint`],
+//! decision 0224).
 //!
 //! Moved here from `atomos-https` (decision 0074), call for call: every
 //! handshake offers what it offered. `atomos-https` keeps HTTP. The
@@ -28,6 +31,7 @@
 
 pub mod admission;
 mod certified;
+mod device;
 pub mod hello;
 mod mutual;
 mod server;
@@ -46,6 +50,7 @@ use openssl::x509::store::{X509Store, X509StoreBuilder};
 use crate::policy::{self, TlsVersion};
 
 pub use certified::Certified;
+pub use device::{Device, Fingerprint, Presented, Unfingerprinted};
 pub use mutual::{Identity, Pin, Pinned, Receiver};
 pub use server::Server;
 pub use uninterrupted::{Socket, Uninterrupted};
@@ -133,6 +138,37 @@ pub enum Error {
         answered: String,
         /// The fingerprint of the key its project made for it.
         expected: String,
+    },
+    /// A [`Device`] answered with a key nobody confirmed for it yet: what
+    /// it showed is said, for a person to compare with what the device
+    /// itself says, and nothing was sent to it.
+    #[error(
+        "TLS with {host}: it answered with the key {answered}, which nobody has confirmed for \
+         it yet -- compare it with the one the device itself shows before it is trusted",
+        answered = presented.key
+    )]
+    Unconfirmed {
+        /// The device asked.
+        host: String,
+        /// What it presented: its key, and its whole certificate's digest.
+        presented: Box<Presented>,
+    },
+    /// A [`Device`] answered with another key than the one confirmed for
+    /// it: another device in its place, or the same device reset, which a
+    /// person confirms again. Nothing was sent to it.
+    #[error(
+        "TLS with {host}: it answered with the key {answered}, where {confirmed} was confirmed \
+         for it -- another device in its place, or the same device reset: nothing is sent to it \
+         until a person confirms its key again",
+        answered = presented.key
+    )]
+    Changed {
+        /// The device asked.
+        host: String,
+        /// What it presented: its key, and its whole certificate's digest.
+        presented: Box<Presented>,
+        /// The fingerprint of the key confirmed for it.
+        confirmed: String,
     },
     /// A key that is not one of P-384, which every key a TLS server of
     /// atomos's answers with is.

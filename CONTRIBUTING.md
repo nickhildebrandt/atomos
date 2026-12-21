@@ -491,13 +491,13 @@ named exception of this section (Q-500).
 
 ## §5 Workspace and dependency direction
 
-All seventy-one crates are created on day one, even while empty. Cutting a grown
+All seventy-four crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
 The list grew from twelve to thirteen, then fourteen, then sixteen, then
 seventeen, then nineteen, then twenty, then twenty-one, then twenty-two, then
-twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, then sixty-seven, then seventy, then seventy-one, then seventy-two, and back to seventy-one, each time deliberately and with the reason written down
+twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, then sixty-seven, then seventy, then seventy-one, then seventy-two, and back to seventy-one, then seventy-four, each time deliberately and with the reason written down
 (`Q-015`, `Q-019`, `Q-054`,
 the owner's order of 2026-10-10 that put showing and asking each in a crate of
 its own, §6b, that of 2026-10-11 that made the template engine atomos's own,
@@ -594,6 +594,11 @@ the desktop's mechanism of confined helpers, built early, [decision
 0139](docs/decisions/0139-the-desktop-s-helpers-confine-themselves.md),
 which made the start of a helper and the layers it confines itself by a
 crate of their own, the first slice of every app's confinement);
+and [decision
+0224](docs/decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md),
+which made scanning three crates: DNS-SD asked once over multicast DNS, a
+reader `atomos-reflect` will share; eSCL as a client speaks it, over the
+one HTTPS client; and the scan service, the one owner of every scanner;
 and [decision 0156](docs/decisions/0156-simplification-audit-first-measured-cuts.md),
 which removed `atomos-installer`, a program that said it was not built yet
 and was never placed: the installer is atomos Setup (roadmap M8.24), and
@@ -678,6 +683,9 @@ can test.
 | `atomos-syscall` | The kernel's interface as atomos calls it: every system call atomos makes beyond the standard library's, safe to call, and the one crate whose unsafe code makes them |
 | `atomos-dbus` | The D-Bus protocol as atomos speaks it: types and signatures, marshalling and validation in both byte orders, messages, names, match rules, SASL EXTERNAL and bus addresses, and a synchronous client for the programs that link no GLib (decision 0150) |
 | `atomos-confinement` | The confinement of the atomos Desktop's helpers: a helper started with an explicit map of descriptors, the layers it confines itself by before its work -- limits, no new privileges, a Landlock domain without paths and a seccomp allow-list -- and the trace its allow-list is made from |
+| `atomos-mdns` | DNS-SD over multicast DNS, asked once (decision 0224): a question for a service sent as a legacy-unicast query from a port of its own (RFC 6762 section 6.7), the answers read -- PTR, SRV, TXT, A, AAAA -- and the instances they describe, bounded in number, size and rate, with no listener left behind |
+| `atomos-escl` | eSCL, the scan protocol of AirScan and Mopria, as a client speaks it (decision 0224): a scanner's capabilities and status read, a job's settings chosen and written, its pages fetched as a stream, retried, and cancelled as devices need, over the one HTTPS client |
+| `atomos-scand` | The atomos scan service (decision 0224): the one owner of every scanner the machine reaches, found by DNS-SD, spoken to in eSCL over TLS held to a key a person confirmed, and served to the desktop's apps over Varlink as org.atomos.Scanner, each page a descriptor streamed in bounded pieces |
 | `atomos-graphics` | The one place atomos talks to Mesa: EGL displays and contexts, GLES textures, frames and their pixels read back, and GBM surfaces for scanout, behind a safe interface |
 | `atomos-wayland` | The Wayland protocol as the atomos compositor serves it: atomos's own trimmed fork of Smithay's protocol frontend |
 | `atomos-compositor` | The atomos Desktop's compositor: one program for the desktop, the login screen and the kiosk, drawing on the GPU |
@@ -699,7 +707,7 @@ inherited from the workspace, each by the crate it is:
   impossible.
 - `atomos-modules` depends on `atomos-modulekit`, never the other way round.
 - `atomos-init`, `atomos-pools`, `atomos-update`, `atomos-feeds`, `atomos-ingress`,
-  `atomos-wake`, `atomos-testd`, `atomos-vault`, `atomos-keyring`,
+  `atomos-wake`, `atomos-scand`, `atomos-escl`, `atomos-mdns`, `atomos-testd`, `atomos-vault`, `atomos-keyring`,
   `atomos-dyndns` and `atomos-node` depend on nothing from the build side.
   They run on the target
   system and must stay small and independently auditable.
@@ -941,6 +949,19 @@ inherited from the workspace, each by the crate it is:
   it (M22.3) -- and it reaches into neither: the mechanism cannot inherit
   what it confines ([decision
   0139](docs/decisions/0139-the-desktop-s-helpers-confine-themselves.md)).
+- `atomos-mdns` depends on `atomos-cryptography`, for a query's random
+  identifier, and on `atomos-syscall`, for the cards a query goes out of
+  and each named to its socket (`IP_MULTICAST_IF`, `IPV6_MULTICAST_IF`)
+  and the wait on both its sockets at once; it is a leaf the scan service browses by and `atomos-reflect` (roadmap
+  M5.68) will read the same messages by. `atomos-escl` depends on nothing
+  of this project: it is handed an agent of `atomos-https`, the one HTTPS
+  client its requests go over, and knows no socket of its own. `atomos-scand` depends on both, on `atomos-https` and
+  `atomos-cryptography` for the agent and the key a scanner is taken by, on
+  `atomos-varlink` for its interface, `atomos-syscall` for the waits on a
+  connection and a page's pipe, and on `atomos-journal` and
+  `atomos-version` as every program; nothing depends on it but the fuzz
+  target of its calls ([decision
+  0224](docs/decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md)).
 - `atomos-epoch` depends on nothing of this project, and is only ever a
   build dependency: what `atomos-engine`'s and `atomos-modules`' build scripts
   share to work out their cache epochs (§5d rule 8).
@@ -1417,8 +1438,8 @@ only shrinks: four files that read another crate's source as source), and a
     once, at the root, with a comment saying why (`atomos_config::Spanned`).
     A crate whose modules are its vocabulary has `pub` modules and at its root
     only what `lib.rs` defines: archive, config, confinement, cryptography,
-    dyndns, engine, hardware, image, init, keyring, modulekit, modules, oci,
-    qemu, scan, testkit. A crate with
+    dyndns, engine, escl, hardware, image, init, keyring, mdns, modulekit,
+    modules, oci, qemu, scan, scand, testkit. A crate with
     a small surface keeps its modules private behind the root: jinja, output,
     settings, template. A crate may have a module of each kind -- pppoe's
     `frame` and vault's `authority` are `pub` beside a

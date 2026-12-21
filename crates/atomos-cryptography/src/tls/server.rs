@@ -34,7 +34,7 @@ use openssl::ssl::{
 use openssl::x509::extension::SubjectAlternativeName;
 use openssl::x509::{X509, X509NameBuilder, X509Ref};
 
-use super::{Error, Stream, roots, unmade};
+use super::{Error, Fingerprint, Stream, roots, unmade};
 use crate::policy;
 
 /// How long a [`Server`]'s certificate is valid, in days from when it is
@@ -50,6 +50,7 @@ const VALID_DAYS: u32 = 1;
 pub struct Server {
     acceptor: SslAcceptor,
     certificate: String,
+    fingerprint: Fingerprint,
 }
 
 impl fmt::Debug for Server {
@@ -75,6 +76,7 @@ impl Server {
             Ok(Self {
                 acceptor: acceptor(&certificate, &key)?.build(),
                 certificate: String::from_utf8_lossy(&certificate.to_pem()?).into_owned(),
+                fingerprint: Fingerprint::of(&certificate.public_key()?.public_key_to_der()?),
             })
         })();
         made.map_err(unmade)
@@ -136,6 +138,7 @@ impl Server {
             Ok(Self {
                 acceptor: acceptor.build(),
                 certificate: String::from_utf8_lossy(&own.to_pem()?).into_owned(),
+                fingerprint: Fingerprint::of(&own.public_key()?.public_key_to_der()?),
             })
         })();
         made.map_err(unmade)
@@ -145,6 +148,13 @@ impl Server {
     #[must_use]
     pub fn certificate(&self) -> &str {
         &self.certificate
+    }
+
+    /// The fingerprint of its key, as a [`super::Device`] client is told
+    /// to take it by: a test's device a person would have confirmed.
+    #[must_use]
+    pub fn fingerprint(&self) -> Fingerprint {
+        self.fingerprint
     }
 
     /// The handshake of a client over `stream`: the connection, or why

@@ -262,9 +262,47 @@ fn agent_connecting(config: Configuration, client: tls::Client) -> ureq::Agent {
         finished(config),
         TcpConnector::default().chain(TlsConnector {
             client: OnceLock::from(client),
+            device: None,
         }),
         Patient::default(),
     )
+}
+
+/// An agent for one device of the local network that certifies itself --
+/// a scanner (decision 0224) -- its connections taking the device by the
+/// key `confirmed` names and by nothing else: no authority, no name
+/// ([`tls::Device`]). With nothing confirmed, no request is made: the
+/// handshake ends at the device's certificate, and the error says what it
+/// showed ([`device_refusal`]). It asks `https` addresses alone: a plain
+/// `http` one is refused before anything is sent, so that no caller
+/// reaches a device past its key by the scheme it writes.
+#[must_use]
+pub fn agent_for_device(config: Configuration, confirmed: Option<tls::Fingerprint>) -> ureq::Agent {
+    ureq::Agent::with_parts(
+        finished(config.https_only(true)),
+        TcpConnector::default().chain(TlsConnector {
+            client: OnceLock::new(),
+            device: Some((OnceLock::new(), confirmed)),
+        }),
+        Patient::default(),
+    )
+}
+
+/// The refusal of a device an [`agent_for_device`] made no request to: the
+/// key it showed was not confirmed for it ([`tls::Error::Unconfirmed`]),
+/// or was another than the one confirmed ([`tls::Error::Changed`]). Any
+/// other failure is none.
+#[must_use]
+pub fn device_refusal(error: &ureq::Error) -> Option<&tls::Error> {
+    let ureq::Error::Other(inner) = error else {
+        return None;
+    };
+    inner.downcast_ref::<tls::Error>().filter(|refusal| {
+        matches!(
+            refusal,
+            tls::Error::Unconfirmed { .. } | tls::Error::Changed { .. }
+        )
+    })
 }
 
 /// The TLS step: a connection to an `https` address, wrapped in TLS as
@@ -275,6 +313,10 @@ pub struct TlsConnector {
     /// Made once, at the first connection that needs it, trusting the
     /// machine's store -- or given, trusting the roots given.
     client: OnceLock<tls::Client>,
+    /// For an agent of one device: the client that takes a device by its
+    /// key, made at its first connection, and the key confirmed for it --
+    /// in place of `client`.
+    device: Option<(OnceLock<tls::Device>, Option<tls::Fingerprint>)>,
 }
 
 impl TlsConnector {
@@ -285,6 +327,15 @@ impl TlsConnector {
         }
         let made = tls::Client::machine().map_err(said)?;
         Ok(self.client.get_or_init(|| made))
+    }
+
+    /// The client of a device's agent, made at its first use.
+    fn device(made: &OnceLock<tls::Device>) -> Result<&tls::Device, ureq::Error> {
+        if let Some(made) = made.get() {
+            return Ok(made);
+        }
+        let device = tls::Device::new().map_err(said)?;
+        Ok(made.get_or_init(|| device))
     }
 }
 
@@ -313,7 +364,11 @@ impl<In: Transport> Connector<In> for TlsConnector {
             deadline(reckoned(details.now), details.timeout),
             details.timeout.reason,
         );
-        let stream = self.client()?.connect(host, socket).map_err(said)?;
+        let stream = match &self.device {
+            Some((device, confirmed)) => Self::device(device)?.connect(host, socket, *confirmed),
+            None => self.client()?.connect(host, socket),
+        }
+        .map_err(said)?;
         Ok(Some(Either::B(Tls {
             buffers: LazyBuffers::new(
                 details.config.input_buffer_size(),
@@ -443,10 +498,13 @@ impl Transport for Tls {
 }
 
 /// What TLS said, as `ureq` says an error: a trust store that is not there,
-/// or yields no root, as the error itself; any other in its words.
+/// or yields no root, and a device's key refused, as the error itself --
+/// which [`device_refusal`] finds again; any other in its words.
 fn said(error: tls::Error) -> ureq::Error {
     match error {
-        tls::Error::Untrusted(_) => ureq::Error::Other(Box::new(error)),
+        tls::Error::Untrusted(_) | tls::Error::Unconfirmed { .. } | tls::Error::Changed { .. } => {
+            ureq::Error::Other(Box::new(error))
+        }
         other => ureq::Error::Io(std::io::Error::other(other.to_string())),
     }
 }
@@ -617,7 +675,10 @@ mod tests {
         }
         let connector = ureq::unversioned::transport::Connector::chain(
             super::TcpConnector::default(),
-            TlsConnector { client },
+            TlsConnector {
+                client,
+                device: None,
+            },
         );
         let agent = ureq::Agent::with_parts(config, connector, Loopback);
         let answer = agent
@@ -819,6 +880,7 @@ mod tests {
                 super::TcpConnector::default(),
                 TlsConnector {
                     client: OnceLock::from(tls::Client::trusting_only(&root).expect("a client")),
+                    device: None,
                 },
             ),
             noting,
@@ -838,7 +900,7 @@ mod tests {
     fn the_step_says_nothing_of_itself_and_tls_s_refusal_is_said_as_its() {
         assert_eq!(
             format!("{:?}", TlsConnector::default()),
-            "TlsConnector { client: OnceLock(<uninit>) }"
+            "TlsConnector { client: OnceLock(<uninit>), device: None }"
         );
         // A trust store that is not there is the error itself; any other is
         // said in its words.
@@ -863,6 +925,109 @@ mod tests {
                 .contains("TLS with registry.test: refused"),
             "{unmet}"
         );
+    }
+
+    /// A device of the local network that certifies itself: `server`
+    /// answering each of `connections` with `ok`, on a port of its own.
+    fn device(server: tls::Server, connections: usize) -> (u16, std::thread::JoinHandle<()>) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let port = listener.local_addr().expect("its address").port();
+        let thread = std::thread::spawn(move || {
+            for _ in 0..connections {
+                let (socket, _) = listener.accept().expect("a connection");
+                let socket = Uninterrupted::new(socket, Timeout::Answer.duration());
+                let Ok(stream) = server.accept(socket) else {
+                    continue;
+                };
+                let mut reader = std::io::BufReader::new(stream);
+                let mut line = String::new();
+                while reader.read_line(&mut line).is_ok_and(|read| read > 2) {
+                    line.clear();
+                }
+                let mut stream = reader.into_inner();
+                let _ = std::io::Write::write_all(
+                    &mut stream,
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok",
+                );
+                stream.close();
+            }
+        });
+        (port, thread)
+    }
+
+    #[test]
+    fn a_device_agent_asks_a_device_by_the_key_confirmed_for_it() {
+        let server = tls::Server::self_certified("scanner").expect("a device");
+        let confirmed = server.fingerprint();
+        let (port, thread) = device(server, 2);
+        let agent = super::agent_for_device(config(), Some(confirmed));
+        // Twice, each answer closing its connection: the second made by
+        // the client the first made.
+        for _ in 0..2 {
+            let answer = agent
+                .get(&format!("https://127.0.0.1:{port}/eSCL/ScannerStatus"))
+                .call()
+                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            assert_eq!(answer.status().as_u16(), 200);
+        }
+        thread.join().expect("the device ended");
+        // A plain address is refused before anything is sent.
+        let plain = agent
+            .get(&format!("http://127.0.0.1:{port}/eSCL/ScannerStatus"))
+            .call()
+            .expect_err("no plain HTTP");
+        assert!(
+            matches!(plain, ureq::Error::RequireHttpsOnly(_)),
+            "{plain:?}"
+        );
+    }
+
+    #[test]
+    fn a_device_agent_refuses_an_unconfirmed_or_changed_key_and_says_which() {
+        let server = tls::Server::self_certified("scanner").expect("a device");
+        let shown = server.fingerprint().to_string();
+        let (port, thread) = device(server, 2);
+        let address = format!("https://127.0.0.1:{port}/eSCL/ScannerStatus");
+        let unconfirmed = super::agent_for_device(config(), None)
+            .get(&address)
+            .call()
+            .expect_err("no key confirmed");
+        match super::device_refusal(&unconfirmed) {
+            Some(tls::Error::Unconfirmed { presented, .. }) => {
+                assert_eq!(presented.key.to_string(), shown);
+            }
+            other => panic!("not unconfirmed: {other:?}"),
+        }
+        let elsewhere = tls::Fingerprint::of(b"another key");
+        let changed = super::agent_for_device(config(), Some(elsewhere))
+            .get(&address)
+            .call()
+            .expect_err("another key confirmed");
+        match super::device_refusal(&changed) {
+            Some(tls::Error::Changed {
+                presented,
+                confirmed,
+                ..
+            }) => {
+                assert_eq!(presented.key.to_string(), shown);
+                assert_eq!(confirmed, &elsewhere.to_string());
+            }
+            other => panic!("not changed: {other:?}"),
+        }
+        thread.join().expect("the device ended");
+    }
+
+    #[test]
+    fn a_failure_that_is_no_device_s_refusal_is_none() {
+        let untrusted = super::said(tls::Error::Untrusted(tls::trust::Error::Nowhere {
+            read: "neither is set, ",
+        }));
+        assert!(super::device_refusal(&untrusted).is_none());
+        let unmet = super::said(tls::Error::Unmet {
+            host: "scanner".to_owned(),
+            why: "refused".to_owned(),
+        });
+        assert!(super::device_refusal(&unmet).is_none());
     }
 
     #[test]
@@ -1339,7 +1504,10 @@ mod tests {
                             resolver: std::sync::Arc::new(Loopback),
                         }),
                     },
-                    TlsConnector { client },
+                    TlsConnector {
+                        client,
+                        device: None,
+                    },
                 );
                 ureq::Agent::with_parts(super::finished(config()), connector, Loopback)
                     .get(&format!("https://{name}:{}/", server.port))

@@ -527,6 +527,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-escl"
+version = "0.1.0"
+dependencies = [
+ "atomos-https",
+ "atomos-journal",
+ "atomos-testkit",
+ "proptest",
+ "quick-xml",
+ "thiserror",
+ "ureq",
+]
+
+[[package]]
 name = "atomos-feeds"
 version = "0.1.0"
 dependencies = [
@@ -671,6 +684,18 @@ dependencies = [
  "tempfile",
  "thiserror",
  "zeroize",
+]
+
+[[package]]
+name = "atomos-mdns"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-journal",
+ "atomos-syscall",
+ "atomos-testkit",
+ "proptest",
+ "thiserror",
 ]
 
 [[package]]
@@ -901,6 +926,27 @@ dependencies = [
  "hex",
  "proptest",
  "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "ureq",
+]
+
+[[package]]
+name = "atomos-scand"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-escl",
+ "atomos-https",
+ "atomos-journal",
+ "atomos-mdns",
+ "atomos-syscall",
+ "atomos-testkit",
+ "atomos-varlink",
+ "atomos-version",
+ "hex",
+ "proptest",
  "serde_json",
  "tempfile",
  "thiserror",

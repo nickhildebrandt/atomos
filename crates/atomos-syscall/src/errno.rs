@@ -41,6 +41,8 @@ impl Errno {
     pub const IO: Self = Self(libc::EIO);
     /// `ELOOP`: a symbolic link where none was to be followed, or too many.
     pub const LOOP: Self = Self(libc::ELOOP);
+    /// `EMFILE`: the process may open no more descriptors.
+    pub const MFILE: Self = Self(libc::EMFILE);
     /// `ENAMETOOLONG`: a name longer than the call takes.
     pub const NAMETOOLONG: Self = Self(libc::ENAMETOOLONG);
     /// `ENOBUFS`: the kernel's buffer for the socket ran over.
@@ -149,6 +151,7 @@ mod tests {
             (Errno::INTR, kernel::EINTR),
             (Errno::INVAL, kernel::EINVAL),
             (Errno::LOOP, kernel::ELOOP),
+            (Errno::MFILE, kernel::EMFILE),
             (Errno::NAMETOOLONG, kernel::ENAMETOOLONG),
             (Errno::NOBUFS, kernel::ENOBUFS),
             (Errno::NODATA, kernel::ENODATA),

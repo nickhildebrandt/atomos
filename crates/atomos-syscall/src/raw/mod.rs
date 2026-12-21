@@ -89,6 +89,13 @@
 //!   owned by one value from that call on, used only while it lives, and
 //!   destroyed once, by its `Drop`; its error is the number the function
 //!   returns, never `errno`.
+//! - **SC-14** A list the C library allocates and hands over
+//!   (`if_nameindex(3)`) is checked non-null, then read entry by entry up
+//!   to the one that ends it -- index nought, or a null name -- and never
+//!   past it; each name in it is read as a NUL-ended string the library
+//!   wrote, and copied out while the list lives; and the list is freed
+//!   once, by the function the library names for it (`if_freenameindex`),
+//!   after its last read and before the call returns.
 
 // The one place the crate lifts the lint, and the reason §3 names this
 // module.
@@ -210,6 +217,8 @@ unsafe impl Zeroable for libc::timeval {}
 unsafe impl Zeroable for libc::linger {}
 // SAFETY: as above, a name of bytes and a union read after the call.
 unsafe impl Zeroable for libc::ifreq {}
+// SAFETY: as above, two `in_addr`s of an integer each, and an integer.
+unsafe impl Zeroable for libc::ip_mreqn {}
 // SAFETY: as above, integers and raw pointers, which are null when zero;
 // each pointer is set to a borrowed buffer before the call reads it.
 unsafe impl Zeroable for libc::msghdr {}

@@ -1,0 +1,51 @@
+[package]
+name = "atomos-scand"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The atomos scan service (decision 0224): the one owner of every scanner the machine reaches, found by DNS-SD, spoken to in eSCL over TLS held to a key a person confirmed, and served to the desktop's apps over Varlink as org.atomos.Scanner, each page a descriptor streamed in bounded pieces"
+
+[dependencies]
+# A scanner's key, judged by its fingerprint; and the hash an id is made of
+# where a device names no UUID.
+atomos-cryptography = { workspace = true }
+# eSCL: a scanner's capabilities, status and jobs (decision 0224).
+atomos-escl = { workspace = true }
+# The one HTTPS client, its agent for a device taken by its key.
+atomos-https = { workspace = true }
+# Its journal lines' priorities, an error said whole, and systemd told it
+# is ready (§5d rules 27, 39).
+atomos-journal = { workspace = true }
+# The scanners of the local network, asked by DNS-SD over multicast DNS.
+atomos-mdns = { workspace = true }
+# The kernel: the socket's family, and the waits on a connection and a
+# page's pipe (decision 0125).
+atomos-syscall = { workspace = true }
+# org.atomos.Scanner: Varlink, atomos's own (decision 0136).
+atomos-varlink = { workspace = true }
+# The line it says to `--version`, as every atomos program (decision 0068).
+atomos-version = { workspace = true }
+# An id made of a hash, written in hexadecimal (§5d rule 28).
+hex = { workspace = true }
+# The interface's parameters and replies.
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+# The agent's configuration, as atomos-https makes the agent.
+ureq = { workspace = true }
+
+[dev-dependencies]
+# How long a test waits before it fails (§5d rule 35); and the eSCL
+# scanner a test stands up.
+atomos-testkit = { workspace = true }
+# The readers of a call and of the keys' file held to any input (§7); the
+# afl target is fuzz/targets/read_scanner_call.rs.
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
