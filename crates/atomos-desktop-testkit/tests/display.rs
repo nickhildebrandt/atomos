@@ -22,6 +22,14 @@ const REFERENCE: &str = "ATOMOS_DESKTOP_TEST_REFERENCE";
 /// on a display of its own.
 const OUTCOME: &str = "ATOMOS_DESKTOP_TEST_OUTCOME";
 
+/// The variable that makes this target's two tests of a failed test's
+/// windows the failing one and the one after it, in a run of their own.
+const FAILED: &str = "ATOMOS_DESKTOP_TEST_FAILED";
+
+/// What the two tests of a failed test's windows share in their names, and
+/// a run of them alone is filtered by.
+const FAILED_TESTS: &str = "a_failed_test_s_window";
+
 /// What the test that ends as [`OUTCOME`] names writes first: the runtime
 /// directory its display made, after this.
 const RUNTIME: &str = "runtime directory ";
@@ -50,6 +58,9 @@ fn main() -> ExitCode {
         Test::new("the_bus_starts_no_program_of_the_machine", unactivated),
         Test::new("the_system_bus_is_none_of_the_machine_s", no_system_bus),
         Test::new("a_run_leaves_no_display_behind", nothing_left),
+        // In this order: the first fails, in the run the second starts.
+        Test::new("a_failed_test_s_window_is_presented", failing_window),
+        Test::new("a_failed_test_s_windows_go_with_it", failed_windows),
         Test::new(
             "a_variable_the_target_names_replaces_the_display_s",
             environment,
@@ -577,6 +588,67 @@ fn nothing_left() {
             .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
         assert!(left.is_empty(), "{outcome}: left {left:?}: {written}");
     }
+}
+
+/// A window presented is a toplevel of the process until it is destroyed;
+/// in the run [`failed_windows`] starts, the test fails with it presented
+/// -- the failing test that one needs.
+fn failing_window() {
+    let window = shown(&gtk::Label::new(Some("left")));
+    assert!(gtk::Window::list_toplevels().contains(window.upcast_ref()));
+    assert!(
+        std::env::var_os(FAILED).is_none(),
+        "the test fails as asked"
+    );
+    window.destroy();
+    assert!(!gtk::Window::list_toplevels().contains(window.upcast_ref()));
+}
+
+/// The windows a test left as it failed are gone before the next test
+/// runs: in a run of the two tests alone, the first fails with its window
+/// presented, and the second, this one, finds no window.
+fn failed_windows() {
+    if std::env::var_os(FAILED).is_some() {
+        let left: Vec<String> = gtk::Window::list_toplevels()
+            .iter()
+            .map(|window| window.type_().name().to_owned())
+            .collect();
+        assert!(left.is_empty(), "windows left: {left:?}");
+        return;
+    }
+    let binary =
+        std::env::current_exe().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    // Under the system's temporary directory (`nothing_left`, above), in a
+    // run of the harness's own that dies with this one.
+    let temporary = tempfile::Builder::new()
+        .prefix("display-")
+        .tempdir()
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let output = Command::new(display::SETPRIV)
+        .args(["--pdeathsig", "KILL", "--"])
+        .arg(&binary)
+        .arg(FAILED_TESTS)
+        .env_clear()
+        .envs(std::env::vars_os().filter(|(name, _)| name == "LLVM_PROFILE_FILE"))
+        .env("TMPDIR", temporary.path())
+        .env(FAILED, "1")
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let written = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(output.status.code(), Some(101), "{written}");
+    let after = written
+        .lines()
+        .find(|line| line.starts_with("test a_failed_test_s_windows_go_with_it "));
+    assert!(
+        written.contains("the test fails as asked")
+            && after.is_some_and(|line| line.ends_with(" ok"))
+            && written.contains("1 passed; 1 failed"),
+        "{written}"
+    );
 }
 
 /// A variable the target names is the tests' process's, in place of the

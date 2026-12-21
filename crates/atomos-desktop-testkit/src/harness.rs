@@ -33,6 +33,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use atomos_testkit::timeout::Timeout;
+use gtk::prelude::*;
 use libtest_mimic::{Arguments, Trial};
 
 use crate::display::{self, Display, orphanless};
@@ -286,18 +287,40 @@ fn exit_code(status: ExitStatus) -> Result<ExitCode, Error> {
         .ok_or(Error::Signalled { status })
 }
 
-/// The tests as libtest's runner takes them.
+/// The tests as libtest's runner takes them: the windows a test opened
+/// and did not close as it failed are destroyed before the next test runs
+/// -- the tests share a process, and a window left by one failure failed
+/// the next test that counts the windows (the Sound Recorder's,
+/// measurement 0163). What else the failed test left on the main
+/// context, a future or a timeout, stays.
 fn trials(tests: &[Test]) -> Vec<Trial> {
     tests
         .iter()
         .map(|test| {
             let body = test.body;
             Trial::test(test.name, move || {
-                body();
+                let before = gtk::Window::list_toplevels();
+                if let Err(failure) = std::panic::catch_unwind(body) {
+                    // Every toplevel of GTK 4 is a window.
+                    for window in opened_since(&before, gtk::Window::list_toplevels())
+                        .into_iter()
+                        .filter_map(|left| left.downcast::<gtk::Window>().ok())
+                    {
+                        window.destroy();
+                    }
+                    std::panic::resume_unwind(failure);
+                }
                 Ok(())
             })
             .with_ignored_flag(test.reason.is_some())
         })
+        .collect()
+}
+
+/// What of `now` was not in `before`: the windows a test opened.
+fn opened_since<T: PartialEq>(before: &[T], now: Vec<T>) -> Vec<T> {
+    now.into_iter()
+        .filter(|item| !before.contains(item))
         .collect()
 }
 
@@ -320,7 +343,9 @@ mod tests {
     use std::process::{Command, ExitCode};
     use std::time::Duration;
 
-    use super::{CHILD, Error, Test, data_directories, exit_code, kept, trials, waited};
+    use super::{
+        CHILD, Error, Test, data_directories, exit_code, kept, opened_since, trials, waited,
+    };
     use crate::display;
 
     #[test]
@@ -365,6 +390,16 @@ mod tests {
                 "TMPDIR"
             ]
         );
+    }
+
+    #[test]
+    fn a_failed_test_s_windows_are_those_it_opened_and_no_other() {
+        assert_eq!(opened_since(&["kept"], vec!["kept", "opened"]), ["opened"]);
+        assert_eq!(
+            opened_since(&["kept", "closed"], vec!["kept"]),
+            Vec::<&str>::new()
+        );
+        assert_eq!(opened_since(&[], vec!["opened"]), ["opened"]);
     }
 
     #[test]

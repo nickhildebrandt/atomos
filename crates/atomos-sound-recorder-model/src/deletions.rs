@@ -62,6 +62,11 @@ impl<T> Deletions<T> {
         self.pending.drain(..).map(|(_, item)| item).collect()
     }
 
+    /// The things whose deletion is pending, oldest first.
+    pub fn pending(&self) -> impl Iterator<Item = &T> {
+        self.pending.iter().map(|(_, item)| item)
+    }
+
     /// How many are pending.
     #[must_use]
     pub fn len(&self) -> usize {
