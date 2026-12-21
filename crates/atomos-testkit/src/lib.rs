@@ -27,6 +27,8 @@
 //! And a directory in the system's temporary directory whose path does not
 //! depend on where the checkout lies, for a test's sockets reached by their
 //! paths and the paths a test reads back whole: [`shallow`].
+//! And a run of the acceptance tests [`measured`] for coverage, each
+//! machine's programs counting onto a share of its own.
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -41,6 +43,7 @@ pub mod held;
 pub mod hosted;
 pub mod linked;
 pub mod listening;
+pub mod measured;
 pub mod oracle;
 pub mod pairwise;
 pub mod peers;

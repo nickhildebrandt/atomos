@@ -265,7 +265,12 @@ impl std::fmt::Debug for Vaulted<'_> {
 /// `verity`, the root hash and how the system is read
 /// ([`atomos_image::verity::Verity::cmdline`]) -- signed with the UKI, so
 /// that Secure Boot covers every byte of the system.
-fn cmdline(virtual_machine: bool, verity: &str) -> String {
+///
+/// A measured image's ([`crate::measured`]) starts its first program before
+/// `atomos-init` ([`crate::measured::PARAMETER`]): before the parameters a
+/// test's line takes away ([`VM_CONSOLE`]) and adds, so that its test image
+/// carries it too.
+fn cmdline(virtual_machine: bool, verity: &str, measured: bool) -> String {
     let mut line = UPPER_SIZE.to_owned();
     for word in KERNEL_COMMAND_LINE {
         line.push(' ');
@@ -273,6 +278,9 @@ fn cmdline(virtual_machine: bool, verity: &str) -> String {
     }
     line.push(' ');
     line.push_str(verity);
+    if measured {
+        line.push_str(crate::measured::PARAMETER);
+    }
     line.push_str(NO_AUTOMATIC_MOUNTS);
     if virtual_machine {
         line.push_str(VM_CONSOLE);
@@ -502,6 +510,11 @@ pub struct Ingredients {
     microcode: Vec<(&'static str, Vec<u8>)>,
     /// What `atomos-init` needs to start, as the image holds it.
     init_needs: Vec<(String, Content)>,
+    /// For a measured image -- one whose `atomos-init` keeps LLVM's
+    /// coverage counters ([`crate::measured`]) -- the drivers of its share,
+    /// by their files' names, in the order they load in; none for any
+    /// other.
+    measurement: Vec<(String, Vec<u8>)>,
 }
 
 impl Ingredients {
@@ -600,7 +613,55 @@ pub fn ingredients(
             Vec::new()
         },
         init_needs: needs(rootfs, init, "atomos-init")?,
+        measurement: measurement_drivers(
+            rootfs,
+            version,
+            atomos_image::elf::measured(init).map_err(|why| Error::Unusable {
+                program: "atomos-init",
+                why,
+            })?,
+        )?,
     })
+}
+
+/// The drivers of a measured image's share ([`crate::measured::DRIVERS`]),
+/// by their files' names, in the order they load in, taken out of the image
+/// as `modules.dep` names them: where the `init` is `measured` -- keeps
+/// LLVM's coverage counters ([`atomos_image::elf::measured`]) --, and none
+/// where it is not, as no `atomos-init` that ships is.
+///
+/// # Errors
+///
+/// [`Error::Missing`] for a kernel without `modules.dep` or a driver.
+fn measurement_drivers(
+    rootfs: &Rootfs,
+    version: &str,
+    measured: bool,
+) -> Result<Vec<(String, Vec<u8>)>, Error> {
+    if !measured {
+        return Ok(Vec::new());
+    }
+    let under = format!("/{MODULES}{version}/");
+    let dependencies = read(
+        rootfs,
+        &format!("{under}modules.dep"),
+        "list of the kernel's modules",
+        "a measured image loads the drivers of its share in the order it names them, and depmod \
+         did not run for this kernel",
+    )?;
+    crate::measured::ordered(&String::from_utf8_lossy(dependencies))?
+        .into_iter()
+        .map(|path| {
+            let bytes = read(
+                rootfs,
+                &format!("{under}{path}"),
+                "driver file",
+                "modules.dep names it, and the image does not hold it: depmod ran for other files",
+            )?;
+            let name = path.rsplit('/').next().unwrap_or(&path).to_owned();
+            Ok((name, bytes.to_vec()))
+        })
+        .collect()
 }
 
 /// Where Debian's loader looks for a library a program names, with no cache
@@ -965,7 +1026,8 @@ pub fn bootable(
     testable: Testable<'_>,
     policy: &crate::pcr_policy::PolicyKey,
 ) -> Result<Vec<u8>, Error> {
-    let cmdline = cmdline(virtual_machine, verity);
+    let measured = !parts.measurement.is_empty();
+    let cmdline = cmdline(virtual_machine, verity, measured);
 
     let mut archive = Initramfs::new();
     // First, because the early loader reads the start of the initrd.
@@ -1004,6 +1066,9 @@ pub fn bootable(
             0o644,
             Content::File(bytes),
         )?;
+    }
+    if measured {
+        measurement(&mut archive, parts.measurement, rescue.is_some())?;
     }
 
     let mut initrd = Vec::new();
@@ -1063,6 +1128,110 @@ pub fn bootable(
     };
     let signature = policy.signed(&laid(None)?)?;
     laid(Some(&signature))
+}
+
+/// What a measured image's initramfs carries beyond an unmeasured one's
+/// ([`crate::measured`]): the drivers of its share, `drivers`, the first
+/// program that mounts it -- a script of the rescue shell's `busybox`,
+/// which `rescued` says the initramfs carries -- and what is laid over the
+/// root for systemd's units.
+///
+/// # Errors
+///
+/// [`Error::Missing`] where the initramfs carries no `busybox`, and
+/// [`Error::Initramfs`], which the fixed paths here never meet.
+fn measurement(
+    archive: &mut Initramfs,
+    drivers: Vec<(String, Vec<u8>)>,
+    rescued: bool,
+) -> Result<(), Error> {
+    if !rescued {
+        return Err(Error::Missing {
+            what: "rescue shell",
+            path: format!("/{RESCUE_SHELL}"),
+            remedy: "a measured image's first program is a script of its busybox, and the build \
+                     could not have one",
+        });
+    }
+    let names: Vec<&str> = drivers.iter().map(|(name, _)| name.as_str()).collect();
+    let first = crate::measured::first_program(&format!("/{RESCUE_SHELL}"), &names);
+    archive.add(
+        crate::measured::INIT,
+        0o755,
+        Content::File(first.into_bytes()),
+    )?;
+    for (name, bytes) in drivers {
+        archive.add(
+            &format!("{}/{name}", crate::measured::DRIVERS_IN_THE_ARCHIVE),
+            0o644,
+            Content::File(bytes),
+        )?;
+    }
+    for (path, mode, content) in measurement_laid_over() {
+        archive.add(&format!("{TEST_LAYER}{path}"), mode, content)?;
+    }
+    Ok(())
+}
+
+/// What a measured image lays over its root for systemd (roadmap M0.101,
+/// [`crate::measured`]), each by its path
+/// in the root, its mode and its content: the share's mount unit and its
+/// place among the local file systems, and the drop-in of every atomos
+/// unit, system and user.
+fn measurement_laid_over() -> Vec<(String, u32, Content)> {
+    let (in_the_system, mount_unit) = (crate::measured::IN_THE_SYSTEM, crate::measured::MOUNT_UNIT);
+    let mount = format!(
+        "# A measured machine's share (atomos, roadmap M0.101).\n\
+         [Unit]\n\
+         Description=The share this measured machine's programs keep their counters in\n\
+         DefaultDependencies=no\n\
+         ConditionPathExists=/dev/pmem0\n\
+         Before=local-fs.target\n\
+         \n\
+         [Mount]\n\
+         What=/dev/pmem0\n\
+         Where={in_the_system}\n\
+         Type=ext4\n\
+         Options=dax=always,sync\n"
+    );
+    // `%` written twice: a unit's value expands specifiers, and the record's
+    // name is the runtime's to expand.
+    let record = crate::measured::RECORD.replace('%', "%%");
+    let told = |sandboxed: &str| {
+        format!(
+            "# Where a measured machine's programs keep their counters (atomos, roadmap \
+             M0.101).\n\
+             [Unit]\n\
+             After={mount_unit}\n\
+             \n\
+             [Service]\n\
+             Environment=LLVM_PROFILE_FILE={in_the_system}/{record}\n\
+             {sandboxed}"
+        )
+    };
+    let unit = format!("/etc/systemd/system/{mount_unit}");
+    vec![
+        (unit.clone(), 0o644, Content::File(mount.into_bytes())),
+        (
+            format!("/etc/systemd/system/local-fs.target.wants/{mount_unit}"),
+            0o777,
+            Content::Symlink(unit),
+        ),
+        (
+            "/etc/systemd/system/atomos-.service.d/atomos-measurement.conf".to_owned(),
+            0o644,
+            Content::File(told(&format!("ReadWritePaths=-{in_the_system}\n")).into_bytes()),
+        ),
+        // A user unit is told the record alone: opening the share to a
+        // sandbox of its own would ask for a user namespace a user unit
+        // that has none may not get, and the share is open to every user
+        // (mode 1777).
+        (
+            "/etc/systemd/user/atomos-.service.d/atomos-measurement.conf".to_owned(),
+            0o644,
+            Content::File(told("").into_bytes()),
+        ),
+    ]
 }
 
 /// Where the assertion daemon goes in a test image.
@@ -1796,5 +1965,47 @@ mod tests {
         ] {
             assert_eq!(found(nothing), None, "{nothing}");
         }
+    }
+
+    #[test]
+    fn every_atomos_unit_is_told_its_record_on_the_share_mounted_before_the_local_file_systems() {
+        let laid = super::measurement_laid_over();
+        let text = |path: &str| match laid.iter().find(|(at, _, _)| at == path) {
+            Some((_, 0o644, atomos_image::initramfs::Content::File(bytes))) => {
+                String::from_utf8_lossy(bytes).into_owned()
+            }
+            other => panic!("{path} laid as a file: {other:?}"),
+        };
+        let mount = text("/etc/systemd/system/run-atomos\\x2dmeasurement.mount");
+        assert!(mount.contains("Where=/run/atomos-measurement\n"), "{mount}");
+        assert!(
+            mount.contains("ConditionPathExists=/dev/pmem0\n"),
+            "{mount}"
+        );
+        assert!(mount.contains("Before=local-fs.target\n"), "{mount}");
+        assert!(laid.iter().any(|(path, mode, content)| {
+            path == "/etc/systemd/system/local-fs.target.wants/run-atomos\\x2dmeasurement.mount"
+                && *mode == 0o777
+                && matches!(content, atomos_image::initramfs::Content::Symlink(to)
+                    if to == "/etc/systemd/system/run-atomos\\x2dmeasurement.mount")
+        }));
+        let system = text("/etc/systemd/system/atomos-.service.d/atomos-measurement.conf");
+        assert!(
+            system.contains(
+                "Environment=LLVM_PROFILE_FILE=/run/atomos-measurement/%%p-%%m%%c.profraw\n"
+            ),
+            "{system}"
+        );
+        assert!(
+            system.contains("ReadWritePaths=-/run/atomos-measurement\n"),
+            "{system}"
+        );
+        assert!(
+            system.contains("After=run-atomos\\x2dmeasurement.mount\n"),
+            "{system}"
+        );
+        let user = text("/etc/systemd/user/atomos-.service.d/atomos-measurement.conf");
+        assert!(user.contains("Environment=LLVM_PROFILE_FILE="), "{user}");
+        assert!(!user.contains("ReadWritePaths"), "{user}");
     }
 }

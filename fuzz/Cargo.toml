@@ -713,6 +713,10 @@ name = "read_modinfo"
 path = "targets/read_modinfo.rs"
 
 [[bin]]
+name = "read_elf"
+path = "targets/read_elf.rs"
+
+[[bin]]
 name = "read_json_schema"
 path = "targets/read_json_schema.rs"
 

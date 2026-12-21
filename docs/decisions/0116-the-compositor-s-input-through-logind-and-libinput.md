@@ -146,8 +146,9 @@ Three questions had to be answered by atomos's rules, not by habit:
   `tests/linked.rs` holds; the build hosts install `libinput-dev`,
   `libudev-dev`, `libxkbcommon-dev` and `xkb-data` (`ci/host-setup.sh`).
 - The devices' events are the one part no test outside a machine reaches:
-  `input/libinput.rs` is excepted from coverage, the owner's approval
-  asked. Everything they become is handed to the session as an `Event`,
+  `input/libinput.rs` is excepted from coverage below the release tier,
+  which measures it in the desktop machine of M12.1
+  (`ci/coverage-machines.tsv`, roadmap M0.101). Everything they become is handed to the session as an `Event`,
   which the tests hand it themselves (`tests/input.rs`, the GTK test), and
   the session's reading of the queue after each call is tested with
   devices of the tests' own, whose descriptor never signals.

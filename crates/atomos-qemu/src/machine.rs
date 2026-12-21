@@ -41,9 +41,10 @@
 //!   moves none of its disks, and a disk added after the others moves none
 //!   of them.
 //! - From [`LAST_SLOT`] down: the controller of its virtio-serial ports,
-//!   then the watchdog of a bench. Neither moves a disk or a card, so that a
-//!   machine given a port or put on a bench keeps every other device where
-//!   it was.
+//!   then the watchdog of a bench, then the share a measured machine keeps
+//!   its programs' counters in ([`Measurement`]). None of them moves a disk
+//!   or a card, so that a machine given a port, put on a bench or measured
+//!   keeps every other device where it was.
 //!
 //! A SATA disk is on a port of the chipset's AHCI controller, as a PC's
 //! are, in the order of its disks: it takes no slot.
@@ -299,6 +300,8 @@ pub enum Device {
     Ports,
     /// Its watchdog.
     Watchdog,
+    /// The share its programs keep their counters in.
+    Measurement,
 }
 
 impl std::fmt::Display for Device {
@@ -308,6 +311,7 @@ impl std::fmt::Display for Device {
             Self::Card(index) => write!(formatter, "card {index}"),
             Self::Ports => formatter.write_str("the controller of its ports"),
             Self::Watchdog => formatter.write_str("its watchdog"),
+            Self::Measurement => formatter.write_str("its measurement's share"),
         }
     }
 }
@@ -359,6 +363,28 @@ pub struct Machine {
     pub ports: Vec<Port>,
     /// Its screen.
     pub display: Display,
+    /// Where its programs keep their coverage counters, where it is
+    /// measured.
+    pub measurement: Option<Measurement>,
+}
+
+/// Where a measured machine's programs keep their coverage counters
+/// (roadmap M0.101): a file of this host's, given the machine as persistent
+/// memory -- a virtio-pmem device over the file mapped shared -- which the
+/// machine mounts with direct access (DAX). A program built for measuring
+/// maps its counters from a file there as it starts (LLVM's continuous
+/// mode), so each count it makes is in this host's file the moment it is
+/// made: a machine ended by `SIGKILL`, reset, or cut off from its power
+/// loses none. The file holds an ext4 file system without a journal, made
+/// on this host, whose metadata the machine writes synchronously, so that a
+/// file it made is in the file system read here afterwards.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Measurement {
+    /// The file.
+    pub file: PathBuf,
+    /// Its size, in mebibytes: as much of the machine's memory map as the
+    /// file takes, all of it.
+    pub size: NonZeroU64,
 }
 
 /// How a machine's processors are given it.
@@ -771,6 +797,8 @@ pub struct Slots {
     pub watchdog: Option<u8>,
     /// Its display, where it has one.
     pub display: Option<u8>,
+    /// The share of its measurement, where it is measured.
+    pub measurement: Option<u8>,
 }
 
 /// Where a disk is, as the device it is on.
@@ -871,12 +899,17 @@ impl Machine {
             Identity::Bench { .. } => Some(taken.highest(Device::Watchdog)?),
             Identity::Virtual => None,
         };
+        let measurement = match self.measurement {
+            Some(_) => Some(taken.highest(Device::Measurement)?),
+            None => None,
+        };
         Ok(Slots {
             disks,
             cards,
             ports,
             watchdog,
             display: (self.display == Display::Vga).then_some(DISPLAY_SLOT),
+            measurement,
         })
     }
 
@@ -890,9 +923,10 @@ impl Machine {
     /// memory, its firmware and variables, nothing of QEMU's own defaults
     /// or of the host's configuration, where its clock starts, its
     /// identity, its serial line, QMP,
-    /// its TPM, its disks, its cards, what its firmware hands it, its ports
-    /// and its screen -- each PCI device in its slot ([`Self::slots`]),
-    /// every path and value said as the module says.
+    /// its TPM, its disks, its cards, what its firmware hands it, its ports,
+    /// its screen and its measurement's share -- each PCI device in its
+    /// slot ([`Self::slots`]), every path and value said as the module
+    /// says.
     ///
     /// # Errors
     ///
@@ -905,7 +939,7 @@ impl Machine {
             "-smp".to_owned(),
             self.processors.to_string(),
             "-m".to_owned(),
-            self.memory.to_string(),
+            self.memory_told(),
         ]);
         told.extend(self.firmware()?);
         // Nothing QEMU would add by itself, no configuration of the host's
@@ -1000,7 +1034,41 @@ impl Machine {
         if let Some(slot) = slots.display {
             told.extend(["-device".to_owned(), format!("VGA,addr={slot:#04x}")]);
         }
+        told.extend(self.measurement_told(slots.measurement)?);
         Ok(told)
+    }
+
+    /// Its measurement's share, in the slot `slot`: the file shared as the
+    /// memory behind a virtio-pmem device; nothing where it is not measured.
+    fn measurement_told(&self, slot: Option<u8>) -> Result<Vec<String>, Error> {
+        let (Some(measurement), Some(slot)) = (&self.measurement, slot) else {
+            return Ok(Vec::new());
+        };
+        Ok(vec![
+            "-object".to_owned(),
+            format!(
+                "memory-backend-file,id=measurement,share=on,mem-path={},size={}M",
+                quoted(&measurement.file)?,
+                measurement.size
+            ),
+            "-device".to_owned(),
+            format!("virtio-pmem-pci,memdev=measurement,id=measurement,addr={slot:#04x}"),
+        ])
+    }
+
+    /// Its memory, as `-m` takes it: in mebibytes; and where it is
+    /// measured, room beyond it for one memory device -- the share, which
+    /// QEMU maps above the memory the machine is given and needs a slot of
+    /// that room for -- its size and no more.
+    fn memory_told(&self) -> String {
+        match &self.measurement {
+            None => self.memory.to_string(),
+            Some(measurement) => format!(
+                "size={}M,slots=1,maxmem={}M",
+                self.memory,
+                self.memory.saturating_add(measurement.size.get())
+            ),
+        }
     }
 
     /// How its processors are given it: the accelerator, and the processor
@@ -1360,6 +1428,7 @@ mod tests {
             credentials: Vec::new(),
             ports: Vec::new(),
             display: Display::None,
+            measurement: None,
         }
     }
 
@@ -1436,8 +1505,74 @@ mod tests {
                 ports: None,
                 watchdog: None,
                 display: None,
+                measurement: None,
             }
         );
+    }
+
+    #[test]
+    fn a_measured_machine_is_given_its_share_as_persistent_memory_where_no_device_moves() {
+        let measured = |machine: Machine| Machine {
+            measurement: Some(super::Measurement {
+                file: PathBuf::from("/run/m,1/measurement.ext4"),
+                size: NonZeroU64::new(128).expect("not zero"),
+            }),
+            ..machine
+        };
+        // The memory the machine is given, and room beyond it for the share
+        // alone; the share mapped from the file shared, in the highest slot
+        // free.
+        let told = told(&measured(bare()));
+        assert!(
+            told.contains(" -m size=1024M,slots=1,maxmem=1152M "),
+            "{told}"
+        );
+        assert!(
+            told.ends_with(&format!(
+                "-object memory-backend-file,id=measurement,share=on,\
+                 mem-path=/run/m,,1/measurement.ext4,size=128M -device \
+                 virtio-pmem-pci,memdev=measurement,id=measurement,addr={LAST_SLOT:#04x}"
+            )),
+            "{told}"
+        );
+        // Below the ports' controller and a bench's watchdog, which keep
+        // their slots, as the disks and the cards keep theirs.
+        let bench = Machine {
+            identity: Identity::Bench {
+                table: PathBuf::from("/run/m/bios.smbios"),
+            },
+            ports: vec![Port {
+                name: TESTD_PORT.to_owned(),
+                socket: PathBuf::from("/run/m/testd.sock"),
+            }],
+            disks: vec![disk("/run/m/disk.raw", Bus::Virtio)],
+            cards: vec![card("52:54:00:00:00:01", None)],
+            ..bare()
+        };
+        let unmeasured = bench.slots().expect("placed");
+        let placed = measured(bench).slots().expect("placed");
+        assert_eq!(placed.measurement, Some(LAST_SLOT - 2));
+        assert_eq!(
+            super::Slots {
+                measurement: None,
+                ..placed
+            },
+            unmeasured
+        );
+        // And with no slot left, said by its name.
+        let full = measured(Machine {
+            cards: (0..=LAST_SLOT - FIRST_SLOT)
+                .map(|index| card(&format!("52:54:00:00:00:{index:02x}"), None))
+                .collect(),
+            ..bare()
+        });
+        assert_eq!(
+            full.arguments(),
+            Err(Error::Full {
+                device: Device::Measurement
+            })
+        );
+        assert_eq!(Device::Measurement.to_string(), "its measurement's share");
     }
 
     #[test]

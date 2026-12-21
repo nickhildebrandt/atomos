@@ -54,3 +54,18 @@ fn readelf_and_the_reader_agree_on_debian_s_programs_and_libraries() {
         assert_eq!(read.needed, needed, "{path}");
     }
 }
+
+#[test]
+fn this_test_s_own_program_is_measured_exactly_where_it_was_built_for_measuring() {
+    // A real program Rust linked, its section headers whole: the coverage
+    // stage builds it with `-C instrument-coverage` and `--cfg coverage`,
+    // every other stage with neither.
+    let path = std::env::current_exe().expect("the test knows where it is");
+    let bytes = std::fs::read(&path).expect("the test's program is readable");
+    assert_eq!(
+        atomos_image::elf::measured(&bytes),
+        Ok(cfg!(coverage)),
+        "{}",
+        path.display()
+    );
+}

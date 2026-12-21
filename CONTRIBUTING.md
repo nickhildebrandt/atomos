@@ -2604,11 +2604,30 @@ Two rules govern them, and the second is the one that gets forgotten:
   replacing 80 % for the workspace and 100 % for the core): every line of a
   crate's own source, an item marked `#[cfg(test)]` aside, run by fixed tests --
   a line only a property test reaches is covered in one run and not the
-  next. Two lists say otherwise, and the `coverage` stage holds each to the
-  line: `ci/coverage-exceptions.tsv`, code only a running machine reaches
-  (atomos-init and its like), each with what it is, why, and how it is
-  covered instead -- any other exception is the owner's to approve, and one
-  that comes out whole is taken off; and `ci/coverage-gaps.tsv`, each file
+  next. Three lists say otherwise, and the `coverage` stage holds each to the
+  line: `ci/coverage-exceptions.tsv`, code only a running machine reaches,
+  each with what it is, why, and how it is covered instead -- any other
+  exception is the owner's to approve, and one that comes out whole is taken
+  off; a temporary one names the roadmap row that removes it (`removed by
+  M<row>`), and the contract stage's `check_temporary_exceptions` fails it
+  once that row has landed; `ci/coverage-machines.tsv`, code only a running
+  machine reaches whose machines are measured (roadmap M0.101), each with the
+  QEMU tests that reach it -- excepted below the release tier, and in it
+  short by no more lines than its entry says (none, or those its tests do
+  not reach, named) and by no fewer -- the entry is lowered with them --
+  but where it says `varies:` and why, a file its machines reach by their
+  timing, where the `coverage` stage boots those tests with the
+  release's programs built for measuring -- what `atomos-init` and every
+  `atomos-*` unit run, and what they start, counting into a share of each
+  machine's own (a file of the host's, given to the machine as persistent
+  memory and written directly, so that its counts are exact however the
+  machine ends), read back, reported apart from the host's tests and joined
+  to their report line by line -- the host's says which lines count, the
+  machines' only adds the lines they ran: a program built for the host and
+  as a release names its functions alike under different hashes, which one
+  report would keep once; an exception those machines cover whole moves to
+  it, and a file of it the host's tests cover whole leaves it; and
+  `ci/coverage-gaps.tsv`, each file
   measured short when the rule came in with the uncovered lines it may keep,
   lowered as soon as fewer are, until the list is empty -- but where a test
   reaches the file by its timing, which its entry says, `varies:` and why.
@@ -2618,7 +2637,7 @@ Two rules govern them, and the second is the one that gets forgotten:
   count the lines of code that is gone as uncovered. A breaker runs first and
   plants such a program; a measurement that reads it is not taken. The core -- planner, cache-key derivation, composer
   expansion, configuration validation, unit rendering, UKI section layout --
-  is on neither list. A line is covered by a test that claims something of
+  is on no list. A line is covered by a test that claims something of
   what it does, never by rewriting it out of sight: an arm folded into one
   line with another runs untested. A state that cannot occur is made
   unrepresentable, or where it stands says why it cannot; one a raw read can
@@ -3430,7 +3449,7 @@ than after a QEMU boot, and the tiers that run each:
 | `docbuild` | rustdoc without a warning, every documented YAML example, every shown command output | feature, release |
 | `affected` | the tests of the crates a block changed and of those depending on them | feature |
 | `mechanism` | every L1--L2 test | release |
-| `coverage` | §7's coverage | feature, release |
+| `coverage` | §7's coverage; in the release tier with the machines of the tests `ci/coverage-machines.tsv` names, measured inside them | feature, release |
 | `effect` | the acceptance tests, L3--L4, machines booted | release |
 | `package` | the release's Debian package: made of the effect stage's programs, made again from a second checkout compiled anew and compared byte for byte, its fields and files read, installed with `apt` on a new Debian 13, used and purged, lintian (decision 0069). Until 1.0 Debian 13 is the one system atomos supports and tests; the stage that booted the other distributions waits for 1.0 (roadmap M15.8) | release |
 | `readme` | the README's way to atomos followed on a new Debian 13 booted from Debian's cloud image: the source cloned, the host set up, the programs built, the package made and installed with `apt`, every command as the README writes it, and the atomos installed so held to the commit and an example (§8) | release |

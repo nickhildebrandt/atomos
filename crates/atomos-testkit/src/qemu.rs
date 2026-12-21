@@ -169,6 +169,7 @@ pub fn described(workspace: &Path) -> machine::Machine {
         credentials: Vec::new(),
         ports: Vec::new(),
         display: Display::None,
+        measurement: None,
     }
 }
 
@@ -384,7 +385,9 @@ impl Machine {
     /// by its absolute path, as `atomos test` starts it: never along `PATH`
     /// -- started in the description's directory, which its sockets are
     /// named in and reached through. A machine described as held
-    /// ([`Start::Held`]) has every device made and nothing run.
+    /// ([`Start::Held`]) has every device made and nothing run. In a
+    /// measured run ([`crate::measured`]), a machine described without a
+    /// share is given one of its own.
     ///
     /// # Panics
     ///
@@ -399,7 +402,7 @@ impl Machine {
         if let Identity::Bench { table } = &described.identity {
             std::fs::write(table, machine::bench_table()).expect("a writable workspace");
         }
-        let prepared = prepared(described);
+        let prepared = prepared(&crate::measured::shared(described));
 
         // What a machine says goes to a file rather than to a pipe: it is read
         // while the machine still runs, and a pipe would have to be drained by

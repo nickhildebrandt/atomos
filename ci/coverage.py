@@ -1,27 +1,45 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Every line covered, but for two lists (CONTRIBUTING.md 7).
+"""Every line covered, but for three lists (CONTRIBUTING.md 7).
 
-Read from an lcov export of the fixed tests' run: each crate's own source
+Read from an lcov export of the fixed tests' run -- and in the release tier
+of the machines' run beside it, which only adds the lines it reached: each
+crate's own source
 file -- crates/<crate>/src/... -- its lines inside an item marked
 #[cfg(test)] aside, which are what measures the code rather than the code.
-Held against two lists:
+Held against three lists:
 
 - the exceptions, `<path>\t<what, why, how instead>`: code only a running
-  machine reaches. One that comes out whole is taken off.
+  machine reaches, and no machine of a test is measured in. One that comes
+  out whole is taken off.
+- the machines' list, `<path>\t<tests>\t<lines>\t<what, why>` and, for a
+  file its machines reach by their timing, `\tvaries: <why>`: code only a
+  running machine reaches, whose machines are measured (roadmap M0.101) --
+  the tests named, `<crate>/<target>::<test>` a space between, booted with
+  programs built for measuring and their counters read back. Where they ran,
+  `machines` as the sixth argument, such a file is short by no more lines
+  than it says -- none, or those its tests do not reach, which its why
+  says; fewer fail too, as the list is lowered with them, but where the file
+  varies, which is said and not failed; where they did not, `host`, it is
+  excepted -- and one the host's tests cover whole is taken off.
 - the gaps, `<path>\t<lines>` and, for a file a test reaches by its timing,
   `\tvaries: <why>`: what each file was measured short by when the rule came
   in. More uncovered lines fail; fewer fail too, as the list is lowered with
-  them -- but where the file varies, which is said and not failed.
+  them -- but where the file varies, which is said and not failed, and where
+  the machines ran, whose lines the host's tests that the list is held to do
+  not reach.
 
-Before anything is read, the marking is held to FIXED: the shapes that misled
-it once. A test item that ends at no brace, `;` or `,` fails, as it would mark
-the code after it. A core path is on neither list. Each line it says is
-`FAIL\t...` or `NOTE\t...`. `write` as its fifth argument writes the gaps as
-measured, keeping what varies.
+Before anything is read, the marking is held to FIXED, the shapes that misled
+it once, and the judging to JUDGED, a run of each kind it fails or lets
+pass, on exports made up for it. A test item that ends at no brace, `;` or
+`,` fails, as it would mark the code after it. A core path is on no list, and a file on one list alone.
+Each line it says is `FAIL\t...` or `NOTE\t...`. `write` as its seventh
+argument writes the gaps as measured, keeping what varies -- from the host's
+tests alone, which the list is held to.
 """
 
 import os
 import sys
+import tempfile
 
 
 def blanked(text):
@@ -183,11 +201,119 @@ FIXED = [
 ]
 
 
+# What the judging is held to before anything is read: a run of each kind,
+# by its sources, its exports, its three lists, what ran and `write` -- and
+# what it must say, each FAIL and each NOTE it may say instead of one, a word
+# and a part of the line. A FAIL it says that is not named here is wrong too.
+# `x.rs` holds lines 1 to 3, the host's export reaches 2 of them;
+# `z.rs` is a file no program of the host's export holds.
+SOURCES = {"crates/a/src/x.rs": "fn a() {\n    b();\n}\n", "crates/a/src/y.rs": "fn c() {}\n",
+           "crates/a/src/z.rs": "fn d() {}\n"}
+HOST = "SF:{root}crates/a/src/x.rs\nDA:1,1\nDA:2,0\nDA:3,1\nend_of_record\n" \
+    "SF:{root}crates/a/src/y.rs\nDA:1,1\nend_of_record\n"
+# The machines reach line 2, and a line and a file the host's export does
+# not hold, which are no line to count.
+REACHED = "SF:{root}crates/a/src/x.rs\nDA:2,4\nDA:9,1\nend_of_record\n" \
+    "SF:{root}crates/a/src/z.rs\nDA:1,1\nend_of_record\n"
+UNREACHED = "SF:{root}crates/a/src/x.rs\nDA:2,0\nend_of_record\n"
+X = "crates/a/src/x.rs"
+LISTED = f"{X}\ta/qemu::t\t1\twhy\n"
+JUDGED = [
+    # What ran is one of two.
+    ([HOST], "", "", "", "neither", "", [("FAIL", "what ran is `host` or `machines`")]),
+    # The gaps are never written from the machines' run.
+    ([HOST, REACHED], "", "", LISTED, "machines", "write", [("FAIL", "the gaps are written from the host's")]),
+    # The machines' lines join the host's: x.rs whole.
+    ([HOST, REACHED], "", "", f"{X}\ta/qemu::t\t0\twhy\n", "machines", "", []),
+    # Short by more than the list allows.
+    ([HOST, UNREACHED], "", "", f"{X}\ta/qemu::t\t0\twhy\n", "machines", "",
+     [("FAIL", "has 1 uncovered lines with the machines' tests, 0 allowed (lines 2)")]),
+    # Short by fewer: lowered, unless the file varies.
+    ([HOST, REACHED], "", "", LISTED, "machines", "", [("FAIL", "the list allows 1: lower it")]),
+    ([HOST, UNREACHED], "", "", f"{X}\ta/qemu::t\t2\twhy\n", "machines", "",
+     [("FAIL", "the list allows 2 (lines 2): lower it")]),
+    ([HOST, REACHED], "", "", f"{X}\ta/qemu::t\t1\twhy\tvaries: timing\n", "machines", "",
+     [("NOTE", "the list allows 1: lower it")]),
+    # Short by as many as it allows, said with which.
+    ([HOST, UNREACHED], "", "", LISTED, "machines", "", [("NOTE", "has the 1 uncovered lines with the machines' "
+                                                         "tests the list allows (lines 2)")]),
+    # An entry without its parts, or with a fifth that is not `varies:`.
+    ([HOST], "", "", f"{X}\ta/qemu::t\t1\n", "host", "", [("FAIL", "names crates/a/src/x.rs without its tests")]),
+    ([HOST], "", "", f"{X}\ta/qemu::t\tone\twhy\n", "host", "", [("FAIL", "without its tests")]),
+    ([HOST], "", "", f"{X}\ta/qemu::t\t1\twhy\tvaries:\n", "host", "", [("FAIL", "without its tests")]),
+    ([HOST], "", "", f"{X}\ta/qemu::t\t1\twhy\tlater\n", "host", "", [("FAIL", "without its tests")]),
+    # A file that is none, and one no program holds.
+    ([HOST], "", "", f"{X}\ta/qemu::t\t1\twhy\ncrates/a/src/w.rs\ta/qemu::t\t1\twhy\n", "host", "",
+     [("FAIL", "names crates/a/src/w.rs, which is no file")]),
+    ([HOST], "", "", f"{X}\ta/qemu::t\t1\twhy\ncrates/a/src/z.rs\ta/qemu::t\t1\twhy\n", "host", "",
+     [("FAIL", "names crates/a/src/z.rs, which no program the run measured holds")]),
+    # A file on two lists.
+    ([HOST], f"{X}\t1\n", "", LISTED, "host", "", [("FAIL", "is on the gaps and on the machines' list")]),
+    ([HOST], "", f"{X}\twhy\n", LISTED, "host", "", [("FAIL", "is on the exceptions and on the machines' list")]),
+    # An exception the machines cover whole moves to their list; an entry of
+    # their list the host covers whole leaves it.
+    ([HOST, REACHED], "", f"{X}\twhy\n", "", "machines", "", [("FAIL", "move it to ci/coverage-machines.tsv")]),
+    ([HOST.replace("DA:2,0", "DA:2,1")], "", "", LISTED, "host", "",
+     [("FAIL", "is covered whole without a machine")]),
+]
+
+
+def joined(lcov_paths, root):
+    """Each crate's own source file, by its path under the root: whether
+    each of its lines outside a test item was reached -- by the lcov exports
+    `lcov_paths`, a `:` between: the first, the host's, says which lines are
+    measured, and each other only marks those of them it reached (the
+    machines', ci/run-all.sh's coverage_machines)."""
+    first, *others = lcov_paths.split(":")
+    files = lines_of(first, root, True)
+    for other in others:
+        for name, reached in lines_of(other, root, False).items():
+            for number, was in reached.items():
+                if was and number in files.get(name, {}):
+                    files[name][number] = True
+    return files
+
+
 def checked():
-    """Whether the marking still marks what FIXED says: what it did not."""
+    """Whether the marking still marks what FIXED says, and the judging
+    judges what JUDGED says: what they did not."""
     # On one line, as the stage reads what is said a line at a time.
-    return [f"FAIL\tthe marking of test items is wrong: {got} where {want} in {text!r}"
-            for text, want in FIXED for got in [test_items(text)] if got != want]
+    wrong = [f"FAIL\tthe marking of test items is wrong: {got} where {want} in {text!r}"
+             for text, want in FIXED for got in [test_items(text)] if got != want]
+    with tempfile.TemporaryDirectory() as made:
+        root = made + "/"
+        for name, text in SOURCES.items():
+            os.makedirs(os.path.dirname(root + name), exist_ok=True)
+            with open(root + name, "w", encoding="utf-8") as out:
+                out.write(text)
+        reports = []
+        for number, export in enumerate([HOST, REACHED]):
+            reports.append(f"{root}{number}.info")
+            with open(reports[-1], "w", encoding="utf-8") as out:
+                out.write(export.format(root=root))
+        got = joined(":".join(reports), root)
+        if got != {X: {1: True, 2: True, 3: True}, "crates/a/src/y.rs": {1: True}}:
+            wrong.append(f"FAIL\tthe machines' export is joined wrong: {got}")
+        for number, (exports, gaps, exceptions, machines, ran, write, want) in enumerate(JUDGED):
+            paths = []
+            for kind, export in enumerate(exports):
+                paths.append(f"{root}{number}-{kind}.info")
+                with open(paths[-1], "w", encoding="utf-8") as out:
+                    out.write(export.format(root=root))
+            lists = []
+            for kind, text in (("gaps", gaps), ("exceptions", exceptions), ("machines", machines)):
+                lists.append(f"{root}{number}-{kind}.tsv")
+                with open(lists[-1], "w", encoding="utf-8") as out:
+                    out.write(text)
+            said = judged(":".join(paths), root, *lists, ran, write, set())
+            missed = [(word, part) for word, part in want
+                      if not any(line.startswith(word + "\t") and part in line for line in said)]
+            unnamed = [line for line in said if line.startswith("FAIL\t")
+                       and not any(word == "FAIL" and part in line for word, part in want)]
+            if missed or unnamed:
+                wrong.append(f"FAIL\tthe judging of run {number} of JUDGED is wrong: "
+                             f"it did not say {missed} and said {unnamed}")
+    return wrong
 
 
 def listed(path, says):
@@ -207,10 +333,11 @@ def listed(path, says):
     return entries
 
 
-def measured(lcov_path, root):
-    """Each crate's own source file, by its path under the root: how many of
-    its lines outside a test item no test reached."""
-    uncovered, current, marked = {}, None, set()
+def lines_of(lcov_path, root, marking):
+    """Each crate's own source file in one lcov export, by its path under the
+    root: whether each of its lines outside a test item was reached. With
+    `marking`, a test item that ends at no brace, `;` or `,` is said."""
+    files, current, marked = {}, None, set()
     for line in open(lcov_path, encoding="utf-8"):
         if line.startswith("SF:"):
             path = line[3:].strip()
@@ -219,28 +346,50 @@ def measured(lcov_path, root):
             current = relative if len(parts) > 3 and parts[0] == "crates" and parts[2] == "src" else None
             marked, unended = in_tests(root + current) if current else (set(), [])
             if current:
-                uncovered.setdefault(current, 0)
-                for line in unended:
+                files.setdefault(current, {})
+                for line in unended if marking else []:
                     print(f"FAIL\ta test item in {current} at line {line} ends at no brace, `;` or `,`")
         elif line.startswith("DA:") and current:
             number, count = line[3:].strip().split(",")[:2]
-            if int(number) not in marked and count == "0":
-                uncovered[current] += 1
-    return uncovered
+            if int(number) not in marked:
+                files[current][int(number)] = files[current].get(int(number), False) or count != "0"
+    return files
 
 
-def main(argv):
-    lcov_path, root, gaps_path, exceptions_path, write = argv[1:6]
-    core = set(argv[6:])
-    root = root.rstrip("/") + "/"
-    said = checked()
-    if said:
-        print("\n".join(said))
-        return
+def measured(lcov_paths, root):
+    """Each crate's own source file, by its path under the root: how many of
+    its lines outside a test item no test reached, and which ([`joined`])."""
+    files = joined(lcov_paths, root)
+    which = {name: sorted(number for number, was in lines.items() if not was) for name, lines in files.items()}
+    return {name: len(numbers) for name, numbers in which.items()}, which
+
+
+def ranges(numbers):
+    """Line numbers said as runs: `3, 7-9`."""
+    runs = []
+    for number in sorted(set(numbers)):
+        if runs and runs[-1][1] == number - 1:
+            runs[-1][1] = number
+        else:
+            runs.append([number, number])
+    return ", ".join(str(a) if a == b else f"{a}-{b}" for a, b in runs)
+
+
+def judged(lcov_paths, root, gaps_path, exceptions_path, machines_path, ran, write, core):
+    """What the run of `lcov_paths` is said to be, held against the three
+    lists, a line each: what ran, `host` or `machines`, and with `write` the
+    gaps written as measured first."""
+    if ran not in ("host", "machines"):
+        return [f"FAIL\twhat ran is `host` or `machines`, not {ran!r}"]
+    if write == "write" and ran == "machines":
+        return ["FAIL\tthe gaps are written from the host's tests alone, which stage 2 holds them to: "
+                "write them from a run without the machines"]
+    said = []
     says = said.append
-    uncovered = measured(lcov_path, root)
+    uncovered, which = measured(lcov_paths, root)
     gaps = listed(gaps_path, says)
     exceptions = listed(exceptions_path, says)
+    machines = listed(machines_path, says)
 
     if write == "write":
         with open(gaps_path, "w", encoding="utf-8") as out:
@@ -251,7 +400,7 @@ def main(argv):
                 "# Written by ATOMOS_COVERAGE_GAPS=write ci/run-all.sh coverage.\n"
             )
             for name in sorted(uncovered):
-                if uncovered[name] and name not in exceptions and name not in core:
+                if uncovered[name] and name not in exceptions and name not in machines and name not in core:
                     varies = [part for part in gaps.get(name, [])[1:] if part.startswith("varies:")]
                     lines = uncovered[name]
                     if varies and gaps[name][0].isdigit():
@@ -259,13 +408,42 @@ def main(argv):
                     out.write("\t".join([name, str(lines), *varies]) + "\n")
         gaps = listed(gaps_path, says)
 
-    for name in sorted(core & (set(gaps) | set(exceptions))):
+    for name in sorted(core & (set(gaps) | set(exceptions) | set(machines))):
         says(f"FAIL\tthe core path {name} is listed short of 100 %: the core is covered whole")
+    for first, second, names in (("gaps", "exceptions", set(gaps) & set(exceptions)),
+                                 ("gaps", "machines' list", set(gaps) & set(machines)),
+                                 ("exceptions", "machines' list", set(exceptions) & set(machines))):
+        for name in sorted(names):
+            says(f"FAIL\t{name} is on the {first} and on the {second}: a file is on one list")
     for name in sorted(exceptions):
         if not os.path.isfile(root + name):
             says(f"FAIL\tthe exception {name} is no file")
+        elif uncovered.get(name) == 0 and ran == "machines":
+            says(f"FAIL\tthe exception {name} is covered whole with the machines' tests: "
+                 "move it to ci/coverage-machines.tsv with the tests that reach it")
         elif uncovered.get(name) == 0:
             says(f"FAIL\tthe exception {name} is covered whole: take it off the list")
+    for name, entry in sorted(machines.items()):
+        varies = entry[3:] and entry[3].startswith("varies:") and entry[3][len("varies:"):].strip()
+        if len(entry) not in (3, 4) or len(entry) == 4 and not varies or not entry[0].strip() \
+                or not entry[1].isdigit() or not entry[2].strip():
+            says(f"FAIL\tthe machines' list names {name} without its tests, the lines it is short by "
+                 "and why, a tab between, and at most `varies: <why>` after them")
+        elif not os.path.isfile(root + name):
+            says(f"FAIL\tthe machines' list names {name}, which is no file")
+        elif name not in uncovered:
+            says(f"FAIL\tthe machines' list names {name}, which no program the run measured holds")
+        elif ran == "machines" and uncovered[name] > int(entry[1]):
+            says(f"FAIL\t{name} has {uncovered[name]} uncovered lines with the machines' tests, "
+                 f"{entry[1]} allowed (lines {ranges(which[name])}): cover them")
+        elif ran == "machines" and uncovered[name] < int(entry[1]):
+            says(f"{'NOTE' if varies else 'FAIL'}\t{name} has {uncovered[name]} uncovered lines with the machines' tests, "
+                 f"the list allows {entry[1]}{f' (lines {ranges(which[name])})' if which[name] else ''}: lower it")
+        elif ran == "machines" and uncovered[name]:
+            says(f"NOTE\t{name} has the {uncovered[name]} uncovered lines with the machines' tests the list allows "
+                 f"(lines {ranges(which[name])})")
+        elif ran == "host" and not uncovered[name]:
+            says(f"FAIL\t{name} is covered whole without a machine: take it off ci/coverage-machines.tsv")
     for name, entry in sorted(gaps.items()):
         allowed, varies = entry[0], any(part.startswith("varies:") for part in entry[1:])
         if not allowed.isdigit():
@@ -276,16 +454,26 @@ def main(argv):
         elif uncovered[name] > int(allowed):
             says(f"FAIL\t{name} has {uncovered[name]} uncovered lines, {allowed} allowed: cover them")
         elif uncovered[name] < int(allowed):
-            word = "NOTE" if varies else "FAIL"
-            says(f"{word}\t{name} has {uncovered[name]} uncovered lines, the list allows {allowed}: lower it")
+            word = "NOTE" if varies or ran == "machines" else "FAIL"
+            says(f"{word}\t{name} has {uncovered[name]} uncovered lines, the list allows {allowed}: lower it"
+                 + (" where the host's tests reach as many" if ran == "machines" else ""))
     for name, count in sorted(uncovered.items()):
-        if count and name not in gaps and name not in exceptions:
-            says(f"FAIL\t{name} has {count} uncovered lines, and is in neither list: cover them")
-    missing = sum(count for name, count in uncovered.items() if name not in exceptions)
-    files = [name for name in uncovered if name not in exceptions]
+        if count and name not in gaps and name not in exceptions and name not in machines:
+            says(f"FAIL\t{name} has {count} uncovered lines, and is on no list: cover them")
+    excepted = set(exceptions) | (set(machines) if ran == "host" else set())
+    missing = sum(count for name, count in uncovered.items() if name not in excepted)
+    files = [name for name in uncovered if name not in excepted]
     whole = sum(1 for name in files if not uncovered[name])
     says(f"NOTE\t{whole} of {len(files)} files covered whole; {missing} lines short in all, "
-         f"{len(gaps)} file(s) on the list of gaps, {len(exceptions)} excepted")
+         f"{len(gaps)} file(s) on the list of gaps, {len(exceptions)} excepted, "
+         f"{len(machines)} only machines reach ({'measured in them' if ran == 'machines' else 'excepted here'})")
+    return said
+
+
+def main(argv):
+    lcov_paths, root, gaps_path, exceptions_path, machines_path, ran, write = argv[1:8]
+    said = checked() or judged(lcov_paths, root.rstrip("/") + "/", gaps_path, exceptions_path,
+                               machines_path, ran, write, set(argv[8:]))
     print("\n".join(said))
 
 

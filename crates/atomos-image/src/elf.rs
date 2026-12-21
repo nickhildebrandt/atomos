@@ -10,6 +10,14 @@
 //! out from this: the program's interpreter (`PT_INTERP`), and the names in
 //! its dynamic section's `DT_NEEDED` entries.
 //!
+//! And, asked of one program apart ([`measured`]), whether it keeps LLVM's
+//! coverage counters, which its section headers say: a program built for
+//! measuring does, and an image whose `atomos-init` does is a measured image,
+//! which keeps every count its programs make where the machine's measurement
+//! reads it (roadmap M0.101). One built to ship never does. [`read`] reads
+//! no section header: the loader uses none, and a library out of a package
+//! is read as the loader reads it.
+//!
 //! A parser of somebody's bytes -- a library out of a package -- and so a pure
 //! function that refuses every way of running out of them.
 
@@ -23,6 +31,9 @@ pub struct Program {
     /// its order.
     pub needed: Vec<String>,
 }
+
+/// The section LLVM keeps a program's coverage counters in, on ELF.
+pub const COUNTERS: &str = "__llvm_prf_cnts";
 
 /// Why bytes are not a program for this machine that [`read`] can read: each
 /// a sentence about "it", for a message that names the file.
@@ -76,6 +87,15 @@ pub enum Error {
     /// A library is named by something that is not a file's name.
     #[error("a library it needs is not named by a file's name")]
     LibraryUnnamed,
+    /// The section headers point past the file ([`measured`]).
+    #[error("its section headers are outside the file")]
+    SectionsOutside,
+    /// The names of its sections point past the file ([`measured`]).
+    #[error("the names of its sections are outside the file")]
+    SectionNamesOutside,
+    /// Section headers of another size than ELF64's ([`measured`]).
+    #[error("its section headers are not 64 bytes each")]
+    SectionHeaderSize,
 }
 
 /// Program header types.
@@ -197,6 +217,126 @@ pub fn read(binary: &[u8]) -> Result<Program, Error> {
     })
 }
 
+/// Whether `binary`, a program [`read`] reads, keeps LLVM's coverage
+/// counters: a section named [`COUNTERS`], which a program built with
+/// `-C instrument-coverage` carries and no other.
+///
+/// # Errors
+///
+/// As [`read`] for what is no program for this machine; and
+/// [`Error::SectionsOutside`], [`Error::SectionHeaderSize`] or
+/// [`Error::SectionNamesOutside`] for section headers that cannot be read.
+pub fn measured(binary: &[u8]) -> Result<bool, Error> {
+    read(binary)?;
+    Ok(sections(binary)?
+        .iter()
+        .any(|name| name.as_slice() == COUNTERS.as_bytes()))
+}
+
+/// The name of every section, as the table of section names says it: none
+/// for a binary that has no section headers, as a stripped-down one may not.
+/// Where the file header cannot hold their count or the table's index --
+/// 0xff00 sections and more -- the first section's header holds each, as
+/// the System V ABI has it.
+///
+/// # Errors
+///
+/// [`Error::SectionsOutside`] for headers past the file,
+/// [`Error::SectionHeaderSize`] for headers of another size than ELF64's,
+/// and [`Error::SectionNamesOutside`] for a table of names, or a name, past
+/// its section.
+fn sections(binary: &[u8]) -> Result<Vec<Vec<u8>>, Error> {
+    let offset = u64_at(binary, 0x28).ok_or(Error::HeaderCut)?;
+    let size = u64::from(u16_at(binary, 0x3a).ok_or(Error::HeaderCut)?);
+    let mut count = u64::from(u16_at(binary, 0x3c).ok_or(Error::HeaderCut)?);
+    let mut names_index = u32::from(u16_at(binary, 0x3e).ok_or(Error::HeaderCut)?);
+    if offset == 0 {
+        return Ok(Vec::new());
+    }
+    // Every header ELF64's size: of none, a count from the first one's
+    // would be read again and again at one place.
+    if size != 64 {
+        return Err(Error::SectionHeaderSize);
+    }
+    let first = section_header(binary, offset, size, 0)?;
+    if count == 0 {
+        count = first.size;
+    }
+    if names_index == SHN_XINDEX {
+        names_index = first.link;
+    }
+    // Sections without a table of their names (SHN_UNDEF): none is named
+    // anything, LLVM's counters' section neither.
+    if names_index == 0 {
+        return Ok(Vec::new());
+    }
+    let headers = (0..count)
+        .map(|index| section_header(binary, offset, size, index))
+        .collect::<Result<Vec<SectionHeader>, Error>>()?;
+    let names = usize::try_from(names_index)
+        .ok()
+        .and_then(|index| headers.get(index))
+        .and_then(|header| slice(binary, header.offset, header.size))
+        .ok_or(Error::SectionNamesOutside)?;
+    headers
+        .iter()
+        .map(|header| {
+            let start = usize::try_from(header.name)
+                .ok()
+                .filter(|start| *start < names.len())
+                .ok_or(Error::SectionNamesOutside)?;
+            Ok(names[start..]
+                .split(|byte| *byte == 0)
+                .next()
+                .unwrap_or_default()
+                .to_vec())
+        })
+        .collect()
+}
+
+/// The file header's index of the table of section names that says the
+/// first section's header holds it instead.
+const SHN_XINDEX: u32 = 0xffff;
+
+/// A section header: its name, as an offset into the table of names, where
+/// in the file the section lies and how long it is, and the field another
+/// section is named by.
+struct SectionHeader {
+    name: u32,
+    offset: u64,
+    size: u64,
+    link: u32,
+}
+
+/// The section header at `index` of the table at `offset`, each `size`
+/// bytes.
+///
+/// # Errors
+///
+/// [`Error::SectionsOutside`]: it lies past the file.
+fn section_header(
+    binary: &[u8],
+    offset: u64,
+    size: u64,
+    index: u64,
+) -> Result<SectionHeader, Error> {
+    let outside = Error::SectionsOutside;
+    let at = index
+        .checked_mul(size)
+        .and_then(|from| offset.checked_add(from))
+        .and_then(|at| usize::try_from(at).ok())
+        .ok_or(outside)?;
+    let header = binary
+        .get(at..at.checked_add(64).ok_or(outside)?)
+        .ok_or(outside)?;
+    Ok(SectionHeader {
+        name: u32_at(header, 0).ok_or(outside)?,
+        offset: u64_at(header, 24).ok_or(outside)?,
+        size: u64_at(header, 32).ok_or(outside)?,
+        link: u32_at(header, 40).ok_or(outside)?,
+    })
+}
+
 /// A program header: what it is, where in the file, where in memory, and how
 /// much of it the file holds.
 struct Header {
@@ -252,7 +392,7 @@ fn u64_at(bytes: &[u8], at: usize) -> Option<u64> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Program, read};
+    use super::{COUNTERS, Error, Program, measured, read};
 
     /// A minimal ELF program: the header, the program headers given, and
     /// then `tail` at offset 0x200.
@@ -327,6 +467,122 @@ mod tests {
                 needed: Vec::new(),
             })
         );
+    }
+
+    /// `binary` given section headers at its end, one each of `names`, and
+    /// the table of their names as the section `names_at` of them; `count`
+    /// and `index` are what the file header says of them, the first
+    /// header's size and link field set to `first`'s.
+    fn sectioned(
+        mut binary: Vec<u8>,
+        names: &[&str],
+        (count, index, names_at): (u16, u16, usize),
+        first: (u64, u32),
+    ) -> Vec<u8> {
+        let table: Vec<u8> = names
+            .iter()
+            .flat_map(|name| [name.as_bytes(), b"\0"].concat())
+            .collect();
+        let table_at = binary.len() as u64;
+        binary.extend_from_slice(&table);
+        let headers_at = binary.len() as u64;
+        let mut offset = 0u32;
+        for (at, name) in names.iter().enumerate() {
+            let mut header = [0u8; 64];
+            header[..4].copy_from_slice(&offset.to_le_bytes());
+            if at == names_at {
+                header[24..32].copy_from_slice(&table_at.to_le_bytes());
+                header[32..40].copy_from_slice(&(table.len() as u64).to_le_bytes());
+            }
+            if at == 0 {
+                header[32..40].copy_from_slice(&first.0.to_le_bytes());
+                header[40..44].copy_from_slice(&first.1.to_le_bytes());
+            }
+            binary.extend_from_slice(&header);
+            offset += u32::try_from(name.len() + 1).unwrap_or(u32::MAX);
+        }
+        binary[0x28..0x30].copy_from_slice(&headers_at.to_le_bytes());
+        binary[0x3a..0x3c].copy_from_slice(&64u16.to_le_bytes());
+        binary[0x3c..0x3e].copy_from_slice(&count.to_le_bytes());
+        binary[0x3e..0x40].copy_from_slice(&index.to_le_bytes());
+        binary
+    }
+
+    #[test]
+    fn a_program_that_keeps_llvm_s_counters_is_measured_and_one_that_does_not_is_not() {
+        let program = || elf(&[(1, 0, 0, 0x200)], &[]);
+        let asked = |names: &[&str]| measured(&sectioned(program(), names, (3, 1, 1), (0, 0)));
+        assert_eq!(asked(&["", ".shstrtab", COUNTERS]), Ok(true));
+        assert_eq!(asked(&["", ".shstrtab", ".text"]), Ok(false));
+        // A name that only begins as the counters' does is another section.
+        assert_eq!(asked(&["", ".shstrtab", "__llvm_prf_cntsx"]), Ok(false));
+        // Without section headers, as a program stripped of them is.
+        assert_eq!(measured(&program()), Ok(false));
+        // And what is no program is said as read says it.
+        assert_eq!(measured(b"MZ"), read(b"MZ").map(|_| false));
+    }
+
+    #[test]
+    fn more_sections_than_the_file_header_holds_are_counted_by_the_first_header() {
+        // A count of none and the index SHN_XINDEX in the file header: the
+        // first header holds three, and the table's index, 2.
+        let binary = sectioned(
+            elf(&[(1, 0, 0, 0x200)], &[]),
+            &["", COUNTERS, ".shstrtab"],
+            (0, 0xffff, 2),
+            (3, 2),
+        );
+        assert_eq!(measured(&binary), Ok(true));
+    }
+
+    #[test]
+    fn sections_without_a_table_of_names_name_nothing_and_are_read() {
+        // SHN_UNDEF in the file header: the sections are there, their names
+        // are not, and the program is read as one without LLVM's counters.
+        let binary = sectioned(
+            elf(&[(1, 0, 0, 0x200)], &[]),
+            &["", COUNTERS, ".shstrtab"],
+            (3, 0, 2),
+            (0, 0),
+        );
+        assert_eq!(measured(&binary), Ok(false));
+    }
+
+    #[test]
+    fn section_headers_and_names_outside_the_file_are_refused() {
+        let program = || elf(&[(1, 0, 0, 0x200)], &[]);
+        let names = ["", ".shstrtab", COUNTERS];
+        // The headers' start moved past the end of the file.
+        let mut past = sectioned(program(), &names, (3, 1, 1), (0, 0));
+        past[0x28..0x30].copy_from_slice(&u64::MAX.to_le_bytes());
+        assert_eq!(measured(&past), Err(Error::SectionsOutside));
+        // One header more than the file holds.
+        let more = sectioned(program(), &names, (4, 1, 1), (0, 0));
+        assert_eq!(measured(&more), Err(Error::SectionsOutside));
+        // The table of names said to be a section there is not.
+        let unnamed = sectioned(program(), &names, (3, 7, 1), (0, 0));
+        assert_eq!(measured(&unnamed), Err(Error::SectionNamesOutside));
+        // A name past the end of its table.
+        let mut long = sectioned(program(), &names, (3, 1, 1), (0, 0));
+        let at = long.len() - 64;
+        long[at..at + 4].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert_eq!(measured(&long), Err(Error::SectionNamesOutside));
+        // Headers that say they are of no size, which would be read at one
+        // place for as many as the first header counts.
+        let mut sizeless = sectioned(program(), &names, (0, 1, 1), (u64::MAX, 0));
+        sizeless[0x3a..0x3c].copy_from_slice(&0u16.to_le_bytes());
+        assert_eq!(measured(&sizeless), Err(Error::SectionHeaderSize));
+        // Every truncation is an answer, never a panic.
+        let whole = sectioned(program(), &names, (3, 1, 1), (0, 0));
+        for length in 0..whole.len() {
+            let _ = measured(&whole[..length]);
+        }
+        // And none of it is read's to refuse: the loader reads no section
+        // header, and neither does read, of a library out of a package or
+        // of a program (the review of M0.101).
+        for broken in [&past, &more, &unnamed, &long, &sizeless] {
+            assert_eq!(read(broken), read(&program()));
+        }
     }
 
     #[test]

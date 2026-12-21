@@ -442,6 +442,7 @@ impl Machine<'_> {
                 Vec::new()
             },
             display: Display::None,
+            measurement: None,
         }
     }
 }
@@ -1033,6 +1034,7 @@ mod tests {
                     socket: PathBuf::from("/run/gw.asked.sock")
                 }],
                 display: Display::None,
+                measurement: None,
             }
         );
         // Its disk in the first slot, the stand-in after it, the bound card

@@ -540,6 +540,8 @@ BREAKERS=(
     "check_links|breaker_links_encoding|-|z.md:1 links to \"gone.md\": no such file"
     "check_links|breaker_links_spaced_name|-|a page.md:1 links to \"gone.md\": no such file"
     "check_fuzz_lock|breaker_fuzz_lock_moved|-|fuzz/Cargo.toml is not there"
+    "check_temporary_exceptions|breaker_temporary_outlived|-|crates/a/src/b.rs outlived M0.7, which removes it and has landed"
+    "check_temporary_exceptions|breaker_temporary_moved|-|docs/planning/roadmap.md is not there"
     "check_api_standard|breaker_api_standard_moved|-|docs/api/standard.md is not there"
     "check_database_standards|breaker_database_standards_moved|-|docs/database/design.md is not there"
     "check_database_standards|breaker_database_standards_unnamed|-|docs/database/access.md: DDS-999 is named but is no rule of the standard"
@@ -5971,6 +5973,48 @@ check_uninterrupted_streams() {
     note "$count Rust source(s): $refused socket(s) given a timeout outside atomos_cryptography::tls::Uninterrupted, or ureq agent(s) made outside atomos-https"
 }
 
+# A temporary coverage exception names the roadmap row that removes it
+# ("removed by M<row>", the owner's approvals of 2026-12-21): once that row
+# has landed -- built, 90 or more in its Done column -- the exception has
+# outlived it and fails, so that it goes with the work that made it
+# unneeded, or is tied to the row that truly does. A row the roadmap does
+# not hold yet is said, not failed: it is queued elsewhere.
+check_temporary_exceptions() {
+    ask_breakers check_temporary_exceptions || return
+    local exceptions="$REPO_ROOT/ci/coverage-exceptions.tsv" roadmap="$REPO_ROOT/docs/planning/roadmap.md"
+    [ -f "$exceptions" ] || { missing ci/coverage-exceptions.tsv "the temporary exceptions' check"; return; }
+    [ -f "$roadmap" ] || { missing docs/planning/roadmap.md "the temporary exceptions' check"; return; }
+    local path row landed held=0
+    while IFS=$'\t' read -r path row; do
+        held=$((held + 1))
+        # A cell's escaped `\|` is no column's end.
+        landed="$(awk -v row="$row" '{ line = $0; gsub(/\\\|/, "", line); split(line, cell, "|"); id = cell[2]; gsub(/ /, "", id) }
+            id == row { gsub(/ /, "", cell[5]); print cell[5]; exit }' "$roadmap")"
+        if [ -z "$landed" ]; then
+            note "the coverage exception of $path is removed by $row, which the roadmap does not hold yet"
+        elif [[ "$landed" =~ ^[0-9]+$ ]] && [ "$landed" -ge 90 ]; then
+            fail "the coverage exception of $path outlived $row, which removes it and has landed (§7)"
+            action "cover the lines and take the exception off ci/coverage-exceptions.tsv -- or, where $row cannot reach them, tie it to the row that can, with the owner's approval"
+        fi
+    done < <(grep -v '^#' "$exceptions" | sed -n 's/^\([^\t]*\)\t.*removed by \(M[0-9][0-9.]*[0-9]\).*/\1\t\2/p')
+    note "$held temporary coverage exception(s), each with the row that removes it"
+}
+
+# The breakers: an exception whose row has landed, and the lists moved.
+breaker_temporary_outlived() {
+    mkdir -p "$1/ci" "$1/docs/planning"
+    printf 'crates/a/src/b.rs\tline 3 only, temporary; removed by M0.7 (a machine measured)\n' \
+        >"$1/ci/coverage-exceptions.tsv"
+    printf '| ID | Item | Days | Done | Source |\n|----|------|------|------|--------|\n| M0.7 | a machine measured, `a \\| b` | 1 | 90 | breaker |\n' \
+        >"$1/docs/planning/roadmap.md"
+    check_temporary_exceptions
+}
+breaker_temporary_moved() {
+    mkdir -p "$1/ci"
+    printf 'crates/a/src/b.rs\tremoved by M0.7\n' >"$1/ci/coverage-exceptions.tsv"
+    check_temporary_exceptions
+}
+
 check_bounded_programs() {
     # §5d rule 35 (Q-536): a program of the workspace a test runs to its
     # end is run through atomos_testkit::run::Run, which waits within a
@@ -6730,6 +6774,7 @@ stage_contract() {
         check_released_ports \
         check_uninterrupted_streams \
         check_bounded_programs \
+        check_temporary_exceptions \
         check_error_chains \
         check_text_methods \
         check_identifier_words \
@@ -10730,9 +10775,11 @@ network_test_suite() {
 # the core smaller without anybody seeing it.
 # What is short of 100 % line coverage, and why (§7): the gaps measured when
 # the rule came in, which only shrink, and what only a running machine
-# reaches.
+# reaches -- excepted, or measured in the machines of the tests it names,
+# which the release tier boots for it (M0.101).
 COVERAGE_GAPS="$REPO_ROOT/ci/coverage-gaps.tsv"
 COVERAGE_EXCEPTIONS="$REPO_ROOT/ci/coverage-exceptions.tsv"
+COVERAGE_MACHINES="$REPO_ROOT/ci/coverage-machines.tsv"
 
 CORE_PATHS=(
     "crates/atomos-engine/src/plan.rs"
@@ -11157,6 +11204,246 @@ coverage_breaker_source() {
     printf '\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn kept_adds_one() {\n        assert_eq!(super::kept(1), 2);\n    }\n}\n'
 }
 
+# The arguments cargo builds the programs a release ships with, and the
+# tools a release is made with, the way they ship (ci/release-flags.sh):
+# into RELEASE_ARGUMENTS -- the release's `--config` pairs and a `-p` for
+# each program -- and RELEASE_SHIPPED, release_programs' lines. With
+# `unmapped`, all but the pair of the target's flags, which remaps the
+# source paths: a build for measuring names its lines where the checkout
+# is. Where they cannot be made, `who` -- the stage that asks -- says why.
+release_arguments() {
+    local who="$1" unmapped="${2:-}" configured line pending="" program
+    RELEASE_ARGUMENTS=()
+    # shellcheck source=ci/release-flags.sh
+    . "$REPO_ROOT/ci/release-flags.sh"
+    if ! configured="$(release_build_config "$REPO_ROOT")"; then
+        fail "$who: the release's build arguments could not be made; ci/revision.py says why above"
+        return 1
+    fi
+    while IFS= read -r line; do
+        if [ "$line" = --config ]; then
+            pending="$line"
+        elif [ -n "$pending" ]; then
+            [ -n "$unmapped" ] && [[ "$line" == target.* ]] || RELEASE_ARGUMENTS+=("$pending" "$line")
+            pending=""
+        else
+            RELEASE_ARGUMENTS+=("$line")
+        fi
+    done <<<"$configured"
+    if ! RELEASE_SHIPPED="$(release_programs "$REPO_ROOT")" || [ -z "$RELEASE_SHIPPED" ]; then
+        fail "$who: the programs a release ships could not be read from crates/atomos-cli/Cargo.toml"
+        action "every asset of [package.metadata.deb] under target/release/ names a program of the workspace"
+        return 1
+    fi
+    while read -r program _; do RELEASE_ARGUMENTS+=(-p "$program"); done <<<"$RELEASE_SHIPPED"
+    # And the tools a release is made with, which the release step asks
+    # cargo for again as it asks for the programs; and the atomos Desktop's
+    # programs, which release_desktop gathers into the tree beside them.
+    while read -r program; do RELEASE_ARGUMENTS+=(-p "$program"); done < <(release_tools)
+    while read -r program _; do RELEASE_ARGUMENTS+=(-p "$program"); done < <(release_desktop_programs)
+}
+
+# The machines' part of the release tier's measurement (M0.101), in the
+# build directory $1 that coverage_measure built in: the tests
+# ci/coverage-machines.tsv names, booted with programs built for measuring,
+# and what every program in their machines counted read back -- a run's
+# directory of its own, $2, which coverage_report reports as it reports the
+# host's.
+#
+# Its own, and reported apart: a program of the release's profile and the
+# same program built for the host's tests name their functions alike and
+# count them under different hashes, and one report of both keeps one
+# record a function -- which made thousands of lines the host's tests run
+# read as uncovered (2026-12-21). The two reports are joined line by line
+# (ci/coverage.py): the host's says which lines are measured, and the
+# machines' only adds what they ran.
+#
+# The programs are the release's, built as it builds them -- its profile,
+# its statement of the revision -- with the measurement's flags, and
+# without the release's remapping of source paths, which would name every
+# line where no checkout is. Under the build directory's release/, beside
+# the atomos Manual, they are what the tests take a program from
+# (atomos_testkit::measured::programs, ATOMOS_MEASUREMENT/programs), and
+# what the report reads each program's lines from. The tests' own programs
+# are built for measuring too: what runs around a machine -- the harness,
+# `atomos` building its image -- counts on the host as every test does.
+#
+# In each machine every program counts into a share of its own: a file on
+# the host made an ext4 file system without a journal, given to the machine
+# as persistent memory and mounted there to be written directly
+# (atomos_testkit::measured, atomos_engine::measured). Read back with
+# debugfs, each record named for its share: the counters are exact however
+# the machine ends, a test's SIGKILL included.
+coverage_machines() {
+    local build="$1" run="$2"
+    local said="$run/machines.log" machines="$run/measurement"
+    rm -rf -- "$run"
+    if ! mkdir -p -- "$run/debug"; then
+        fail "the machines' coverage: its run's directory could not be made in $(rel "$run")"
+        return 1
+    fi
+    local line path names test target count=0
+    local -a targets=() order=()
+    local -A chosen=()
+    [ -f "$COVERAGE_MACHINES" ] || { missing ci/coverage-machines.tsv "the machines' coverage"; return 1; }
+    while IFS=$'\t' read -r path names _; do
+        case "$path" in '' | '#'*) continue ;; esac
+        for test in $names; do
+            if ! [[ "$test" =~ ^(atomos-[a-z0-9-]+/qemu[a-z0-9_]*)::([a-z0-9_:]+)$ ]]; then
+                fail "ci/coverage-machines.tsv names $test for $path, where it names <crate>/<qemu target>::<test> (§7)"
+                return 1
+            fi
+            target="${BASH_REMATCH[1]}"
+            [ -n "${chosen[$target]+set}" ] || order+=("$target")
+            # A test named for two files is run once.
+            [[ " ${chosen[$target]:-} " == *" ${BASH_REMATCH[2]} "* ]] \
+                || chosen[$target]+="${chosen[$target]:+ }${BASH_REMATCH[2]}"
+        done
+    done <"$COVERAGE_MACHINES"
+    if [ ${#order[@]} -eq 0 ]; then
+        note "the machines' coverage: ci/coverage-machines.tsv names no file, and no machine is booted for it"
+        return 0
+    fi
+    machine_host_ready "the machines' coverage" \
+        "/usr/sbin/debugfs:e2fsprogs' debugfs, to read the counters off a machine's share" || return 1
+
+    release_arguments "the machines' coverage" unmapped || return 1
+
+    if ! mkdir -p -- "$machines/shares" || ! ln -s -- "$build/release" "$machines/programs"; then
+        fail "the machines' coverage: its directory could not be made in $(rel "$machines")"
+        return 1
+    fi
+    # The programs and every test program, built for measuring in the
+    # measurement's own environment (coverage_measure), each named under the
+    # run's debug/ after the host's.
+    if ! (
+        cd -- "$REPO_ROOT" || exit
+        export CARGO_TARGET_DIR="$build"
+        shown="$(cargo llvm-cov show-env --export-prefix 2>/dev/null)" || exit
+        eval "$shown"
+        export __CARGO_LLVM_COV_RUSTC_WRAPPER_RUSTFLAGS="$__CARGO_LLVM_COV_RUSTC_WRAPPER_RUSTFLAGS"$'\x1f'"-C"$'\x1f'"llvm-args=-runtime-counter-relocation"
+        cargo build --quiet "${RELEASE_ARGUMENTS[@]}" --release \
+            --message-format=json-render-diagnostics >"$machines/programs.json" || exit
+        for target in "${order[@]}"; do
+            asked="${target%%/*}/qemu"
+            grep -q '^network = ' "$REPO_ROOT/crates/${target%%/*}/Cargo.toml" && asked+=",${target%%/*}/network"
+            cargo test --quiet -p "${target%%/*}" --test "${target#*/}" --features "$asked" --no-run \
+                --message-format=json-render-diagnostics >>"$machines/programs.json" || exit
+        done
+    ) >"$said" 2>&1; then
+        cat -- "$said" >&2
+        fail "the machines' coverage: the programs and the tests could not be built for measuring"
+        return 1
+    fi
+    # Each program built for measuring writes its counters where the run's
+    # are: the manual's builder and the tests asked for their names too.
+    local -x LLVM_PROFILE_FILE="$run/atomos-%p-%m%c.profraw"
+    if ! release_manual "$REPO_ROOT" "$build" >>"$said" 2>&1; then
+        cat -- "$said" >&2
+        fail "the machines' coverage: the atomos Manual could not be built beside the programs"
+        return 1
+    fi
+    if ! release_desktop "$build" >>"$said" 2>&1; then
+        cat -- "$said" >&2
+        fail "the machines' coverage: the atomos Desktop could not be gathered beside the programs"
+        return 1
+    fi
+    local programs
+    if ! programs="$(coverage_programs "$machines/programs.json")"; then
+        fail "the machines' coverage: cargo's messages of its build name no program"
+        return 1
+    fi
+    while IFS= read -r program; do
+        count=$((count + 1))
+        if ! { mkdir -- "$run/debug/$count" && ln -s -- "$program" "$run/debug/$count/"; }; then
+            fail "the machines' coverage: $program could not be named in $(rel "$run/debug")"
+            return 1
+        fi
+    done <<<"$programs"
+
+    # Each target's tests, as the effect stage runs its own (run_acceptance),
+    # their times and memory kept apart from theirs: a machine measured is
+    # slower than one that is not.
+    local binary results status seconds failed=0 started took listed
+    acceptance_room
+    started="$(date +%s)"
+    for target in "${order[@]}"; do
+        # By its crate as well as its name: every crate's acceptance
+        # target is named qemu.
+        binary="$(grep -F '"kind":["test"]' "$machines/programs.json" | grep -F "\"name\":\"${target#*/}\"" \
+            | grep -F "/crates/${target%%/*}#" | sed -n 's/.*"executable":"\([^"]*\)".*/\1/p' | tail -1)"
+        if [ -z "$binary" ] || [ ! -x "$binary" ]; then
+            fail "the machines' coverage: cargo built no test program of $target"
+            return 1
+        fi
+        read -ra names <<<"${chosen[$target]}"
+        listed="$("$binary" --list --format terse 2>/dev/null | sed -n 's/: test$//p')"
+        for test in "${names[@]}"; do
+            grep -Fxq -- "$test" <<<"$listed" || {
+                fail "ci/coverage-machines.tsv names $target::$test, which is no test of $target (§7)"
+                return 1
+            }
+        done
+        mkdir -p "$REPO_ROOT/target/acceptance-results"
+        results="$(mktemp -d -p "$REPO_ROOT/target/acceptance-results")"
+        ATOMOS_MEASUREMENT="$machines" LLVM_PROFILE_FILE="$run/atomos-%p-%m%c.profraw" \
+            run_acceptance "$REPO_ROOT/crates/${target%%/*}" "$binary" "$results" \
+            "$TIMES/memory-machines-${target%%/*}-${target#*/}.tsv" \
+            "$TIMES/machines-${target%%/*}-${target#*/}.tsv" "${names[@]}"
+        for test in "${names[@]}"; do
+            if ! read -r status seconds _ 2>/dev/null <"$results/$test.done" \
+                || ! [[ "$status" =~ ^[0-9]+$ && "$seconds" =~ ^[0-9.]+$ ]]; then
+                fail "the machines' coverage: $target::$test did not say how it came out"
+                failed=$((failed + 1))
+                continue
+            fi
+            keep_time "$TIMES/machines-${target%%/*}-${target#*/}.tsv" "$seconds" \
+                "$([ "$status" -eq 0 ] && echo ok || echo failed)" "$test"
+            if [ "$status" -ne 0 ]; then
+                cat -- "$results/$test.log" >&2
+                fail "the machines' coverage: $target::$test failed in a machine measured, after $(awk -v s="$seconds" 'BEGIN { printf "%.1f", s }') s"
+                failed=$((failed + 1))
+            fi
+        done
+        rm -rf -- "$results"
+    done
+    took=$(( $(date +%s) - started ))
+    coverage_shares_read "$machines/shares" "$run" || failed=$((failed + 1))
+    [ "$failed" -eq 0 ] || return 1
+    note "the machines' coverage: ${#order[@]} test target(s) booted for ci/coverage-machines.tsv in $took s, their counters read back"
+}
+
+# Every record of LLVM's on the shares under $1 -- a machine's each, as
+# atomos_testkit::measured makes them -- copied into the run's directory $2,
+# named for its share, and the shares removed. debugfs reads a file system
+# no kernel here mounts: as the machine left it, with no journal to replay.
+# By its path, where machine_host_ready found it: /usr/sbin is on no
+# user's PATH.
+coverage_shares_read() {
+    local shares="$1" run="$2" share name record commands
+    for share in "$shares"/*.ext4; do
+        [ -e "$share" ] || continue
+        name="$(basename "$share" .ext4)"
+        commands="$share.read"
+        if ! /usr/sbin/debugfs -R 'ls -p /' "$share" 2>/dev/null \
+            | awk -F/ -v into="$run/machine-$name-" '$6 ~ /\.profraw$/ { print "dump /" $6 " " into $6 }' >"$commands"; then
+            fail "the machines' coverage: the share $(rel "$share") could not be listed"
+            return 1
+        fi
+        if [ -s "$commands" ] && ! /usr/sbin/debugfs -f "$commands" "$share" >/dev/null 2>&1; then
+            fail "the machines' coverage: the counters on $(rel "$share") could not be read"
+            return 1
+        fi
+        while read -r _ _ record; do
+            [ -s "$record" ] || {
+                fail "the machines' coverage: $(rel "$record") was not read off its share"
+                return 1
+            }
+        done <"$commands"
+        rm -f -- "$commands" "$share"
+    done
+}
+
 stage_coverage() {
     if ! command -v cargo-llvm-cov >/dev/null 2>&1; then
         # A missing tool is a stage that did not run, not a stage that failed.
@@ -11215,11 +11502,32 @@ stage_coverage() {
     local build
     build="$(coverage_build_directory "$REPO_ROOT")"
     local run="$build/measured"
-    if ! coverage_measure "coverage's tests" "$REPO_ROOT" "$build" "$run" "${without_properties[@]}" >"$measured" 2>&1 \
-        || ! coverage_report "$REPO_ROOT" "$run" "$lcov" "$build" >>"$measured" 2>&1; then
+    if ! coverage_measure "coverage's tests" "$REPO_ROOT" "$build" "$run" "${without_properties[@]}" >"$measured" 2>&1; then
         coverage_run_failed "$measured" "coverage run failed"
         rm -f "$measured" "$lcov"
         return
+    fi
+    # In the release tier, and there alone (decision 0059: stage 2 boots no
+    # machine), the machines of the tests ci/coverage-machines.tsv names are
+    # measured into the same run: their programs and their counters beside
+    # the host's, one report of both.
+    local ran=host reports
+    if ! coverage_report "$REPO_ROOT" "$run" "$lcov" "$build" >>"$measured" 2>&1; then
+        coverage_run_failed "$measured" "coverage run failed"
+        rm -f "$measured" "$lcov"
+        return
+    fi
+    reports="$lcov"
+    if [ "$TIER" = release ]; then
+        local machines_lcov="$lcov.machines"
+        coverage_machines "$build" "$build/machines" || { rm -f "$measured" "$lcov"; return; }
+        if ! coverage_report "$REPO_ROOT" "$build/machines" "$machines_lcov" "$build" >>"$measured" 2>&1; then
+            coverage_run_failed "$measured" "the machines' coverage could not be reported"
+            rm -f "$measured" "$lcov" "$machines_lcov"
+            return
+        fi
+        reports+=":$machines_lcov"
+        ran=machines
     fi
     rm -f "$measured"
     # The depth guards only where the tests' CARGO_TARGET_TMPDIR was the
@@ -11235,16 +11543,18 @@ stage_coverage() {
     done <"$run/programs"
 
     # One rule (the owner's decision of 2026-12-05): every line of every
-    # crate's own source covered, an item marked #[cfg(test)] aside. Two lists
-    # say otherwise: the exceptions, code only a running machine reaches,
-    # each with what it is, why and how it is covered instead; and the gaps,
-    # what each file was measured short of 100 % by when the rule came in --
-    # a number that only goes down, until the list is empty (M0.8). A core
-    # path is in neither.
+    # crate's own source covered, an item marked #[cfg(test)] aside. Three
+    # lists say otherwise: the exceptions, code only a running machine
+    # reaches, each with what it is, why and how it is covered instead; the
+    # machines' list, code only a running machine reaches whose machines the
+    # release tier measures, excepted below it and whole in it; and the
+    # gaps, what each file was measured short of 100 % by when the rule came
+    # in -- a number that only goes down, until the list is empty (M0.8). A
+    # core path is on none.
     local said
-    said="$(python3 -I "$REPO_ROOT/ci/coverage.py" "$lcov" "$REPO_ROOT" "$COVERAGE_GAPS" \
-        "$COVERAGE_EXCEPTIONS" "${ATOMOS_COVERAGE_GAPS:-}" "${CORE_PATHS[@]}")"
-    rm -f "$lcov"
+    said="$(python3 -I "$REPO_ROOT/ci/coverage.py" "$reports" "$REPO_ROOT" "$COVERAGE_GAPS" \
+        "$COVERAGE_EXCEPTIONS" "$COVERAGE_MACHINES" "$ran" "${ATOMOS_COVERAGE_GAPS:-}" "${CORE_PATHS[@]}")"
+    rm -f "$lcov" "$lcov.machines"
     local kind text
     while IFS=$'\t' read -r kind text; do
         case "$kind" in
@@ -11385,28 +11695,15 @@ stage_fuzz() {
 # Stage: effect — §7 levels 3 and 4, the load-bearing acceptance tests
 # ---------------------------------------------------------------------------
 
-# L3 and L4: the setting is effective, and the whole stack does what it should.
-# A machine is booted, which is why this is the release tier.
-stage_effect() {
-    if ! have_workspace; then skip "L3-L4 tests: no workspace yet"; return; fi
-    # The acceptance tests are the test targets named qemu*, and nothing else.
-    # Running the whole workspace here instead would report "acceptance
-    # tests passed" on the strength of unit tests that the `unit` stage has
-    # already run -- a green line for work that did not happen, which is the
-    # one thing §10 is about.
-    # A target is a file directly in a crate's tests/: by git's glob magic,
-    # whose `*` stays within one directory. A plain pathspec's `*` crosses
-    # them, and took the modules qemu.rs keeps in tests/qemu/ for targets of
-    # a crate named "tests", which never built (from 758cedc9 on).
-    local targets=() target
-    while IFS= read -r target; do
-        targets+=("$target")
-    done < <(tracked_files ':(glob)crates/*/tests/qemu*.rs' | sort)
-
-    if [ ${#targets[@]} -eq 0 ]; then
-        skip "L3-L4 tests: none are written yet"
-        return
-    fi
+# Whether this machine can boot atomos's test machines, as `who` (the stage
+# that asks) says where it cannot: the hypervisor, its firmware and KVM, and
+# the host's programs the tests run around a machine, with whatever the
+# caller adds (`<path>:<what it is, for what>`). A skip where one is
+# missing, which no row of ci/skips-allowed.tsv allows: a stage that boots
+# machines fails on a machine that cannot.
+machine_host_ready() {
+    local who="$1"
+    shift
     # The hypervisor and its firmware where atomos-qemu says they are, the
     # one place their paths are written: the product and the harness start a
     # machine by those paths and never along PATH, so one found on PATH
@@ -11423,22 +11720,22 @@ stage_effect() {
     for constant in "QEMU:QEMU" "SECURE_FIRMWARE:OVMF built for Secure Boot" "VARIABLES:OVMF's empty variables, to enrol a db key in"; do
         values="$(sed -n "s/^pub const ${constant%%:*}: &str = \"\(.*\)\";$/\1/p" "${qemu_sources[@]}" 2>/dev/null)"
         if [ -z "$values" ] || [ "$(printf '%s\n' "$values" | wc -l)" -ne 1 ]; then
-            fail "L3-L4 tests: atomos-qemu's src/ names the path ${constant%%:*} $(printf '%s\n' "$values" | grep -c .) times, where the effect stage needs it once"
+            fail "$who: atomos-qemu's src/ names the path ${constant%%:*} $(printf '%s\n' "$values" | grep -c .) times, where the effect stage needs it once"
             action "keep each of QEMU, SECURE_FIRMWARE and VARIABLES one \`pub const NAME: &str = \"/path\";\` line in crates/atomos-qemu/src/, or change this check with it"
-            return
+            return 1
         fi
         value="$values"
         hypervisor+=("$value:${constant#*:}")
     done
     for entry in "${hypervisor[@]}"; do
         if [ ! -e "${entry%%:*}" ]; then
-            skip "L3-L4 tests: ${entry#*:} (${entry%%:*}) is not installed"
-            return
+            skip "$who: ${entry#*:} (${entry%%:*}) is not installed"
+            return 1
         fi
     done
     if [ ! -e /dev/kvm ]; then
-        skip "L3-L4 tests: /dev/kvm is unavailable (nested virtualisation is required)"
-        return
+        skip "$who: /dev/kvm is unavailable (nested virtualisation is required)"
+        return 1
     fi
 
     # What booting a machine needs from this one. None of it is a build
@@ -11480,14 +11777,40 @@ stage_effect() {
         # The relay QEMU starts for each connection a machine opens to the
         # address it takes its updates from (decision 0067).
         "/usr/bin/socat:socat, to carry a machine's connection to the test's update server"
+        # And what the caller asks for besides.
+        "$@"
     )
-    local entry
     for entry in "${needs[@]}"; do
         if [ ! -e "${entry%%:*}" ]; then
-            skip "L3-L4 tests: ${entry#*:} (${entry%%:*}) is not installed"
-            return
+            skip "$who: ${entry#*:} (${entry%%:*}) is not installed"
+            return 1
         fi
     done
+}
+
+# L3 and L4: the setting is effective, and the whole stack does what it should.
+# A machine is booted, which is why this is the release tier.
+stage_effect() {
+    if ! have_workspace; then skip "L3-L4 tests: no workspace yet"; return; fi
+    # The acceptance tests are the test targets named qemu*, and nothing else.
+    # Running the whole workspace here instead would report "acceptance
+    # tests passed" on the strength of unit tests that the `unit` stage has
+    # already run -- a green line for work that did not happen, which is the
+    # one thing §10 is about.
+    # A target is a file directly in a crate's tests/: by git's glob magic,
+    # whose `*` stays within one directory. A plain pathspec's `*` crosses
+    # them, and took the modules qemu.rs keeps in tests/qemu/ for targets of
+    # a crate named "tests", which never built (from 758cedc9 on).
+    local targets=() target
+    while IFS= read -r target; do
+        targets+=("$target")
+    done < <(tracked_files ':(glob)crates/*/tests/qemu*.rs' | sort)
+
+    if [ ${#targets[@]} -eq 0 ]; then
+        skip "L3-L4 tests: none are written yet"
+        return
+    fi
+    machine_host_ready "L3-L4 tests" || return
     # The programs a release ships, built here rather than from inside a
     # test: a cargo build nested in a cargo test waits on the outer run's
     # lock on the target directory, which made the acceptance tests pass most
@@ -11501,27 +11824,9 @@ stage_effect() {
     # stage built is (2026-12-17): the stage is whole on a checkout of its
     # own. Built as a release ships them, with ci/release-flags.sh's flags:
     # the release step takes these very bytes.
-    local release_config=() configured shipped packages=() program
-    # shellcheck source=ci/release-flags.sh
-    . "$REPO_ROOT/ci/release-flags.sh"
-    if ! configured="$(release_build_config "$REPO_ROOT")"; then
-        fail "L3-L4 tests: the release's build arguments could not be made; ci/revision.py says why above"
-        return
-    fi
-    mapfile -t release_config <<<"$configured"
-    if ! shipped="$(release_programs "$REPO_ROOT")" || [ -z "$shipped" ]; then
-        fail "L3-L4 tests: the programs a release ships could not be read from crates/atomos-cli/Cargo.toml"
-        action "every asset of [package.metadata.deb] under target/release/ names a program of the workspace"
-        return
-    fi
-    while read -r program _; do packages+=(-p "$program"); done <<<"$shipped"
-    # And the tools a release is made with, which the release step asks
-    # cargo for again as it asks for the programs; and the atomos Desktop's
-    # programs, which release_desktop gathers into the tree beside them.
-    while read -r program; do packages+=(-p "$program"); done < <(release_tools)
-    while read -r program _; do packages+=(-p "$program"); done < <(release_desktop_programs)
-    if ! cargo_step "the programs a release ships, the way they ship: $(cut -d' ' -f2 <<<"$shipped" | paste -sd' ')" cargo \
-         cargo build --quiet "${release_config[@]}" "${packages[@]}" --release; then
+    release_arguments "L3-L4 tests" || return
+    if ! cargo_step "the programs a release ships, the way they ship: $(cut -d' ' -f2 <<<"$RELEASE_SHIPPED" | paste -sd' ')" cargo \
+         cargo build --quiet "${RELEASE_ARGUMENTS[@]}" --release; then
         return
     fi
     # The atomos Manual's HTML beside them, where `atomos` takes it from for
