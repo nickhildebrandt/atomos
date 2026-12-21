@@ -5,25 +5,27 @@
 // the four conditions of a takeover. Not built yet: every step is planned.
 
 digraph "How a copy takes a volume over" {
-    node [shape=box, style=dashed];
-    edge [fontsize=12, style=dashed];
+    node [class="planned"];
+    edge [class="planned"];
 
     subgraph cluster_holder {
         label="The holder (planned)";
-        holder [label="Serves the volume\nrenews the Lease every 5 s", class="accent"];
-        fence [label="May hold no more:\nstops its workload,\ntakes a final snapshot"];
+        holder [label="Serves the volume\nrenews the Lease every 5 s", class="accent planned"];
+        fence [label="May hold no more\nstops its workload,\ntakes a final snapshot"];
     }
 
     subgraph cluster_cluster {
-        label="Its site's Kubernetes (planned)";
-        lease [label="The Lease\nholder and generation"];
-        verdict [label="The server declared lost"];
+        label="Kubernetes (planned)";
+        labelloc=t;
+        labeljust=l;
+        lease [label="The Lease\nholder and generation", class="store planned"];
+        verdict [label="The server declared lost", class="check planned"];
     }
 
     subgraph cluster_copy {
         label="A copy (planned)";
         copy [label="Pulls the holder's snapshots\nincremental raw ZFS sends"];
-        takeover [label="Takes over: waited the Lease out,\nholds the newest copy,\nraises the generation"];
+        takeover [label="Takes over\nwaited the Lease out, holds the newest copy,\nraises the generation"];
     }
 
     holder -> lease [label="renewals"];

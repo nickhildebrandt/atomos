@@ -17,12 +17,21 @@ font, so no font licence applies to it.
 
 ## The page layout and its scripts
 
-The page layout, the style sheets in `css/`, the favicon and the scripts
-`book.js`, `searcher.js` and `toc.js` are mdBook's, by the mdBook authors,
-under the Mozilla Public License 2.0. Each script is its own source, as
-mdBook publishes it, unchanged. The licence's text is at
-<https://mozilla.org/MPL/2.0/>; on a Debian system it is in
-`/usr/share/common-licenses/MPL-2.0`.
+The page layout, the style sheets in `css/`, the style sheets that colour
+the code of each theme -- `highlight.css`, `tomorrow-night.css` and
+`ayu-highlight.css` -- the favicon, `favicon.png` and `favicon.svg`, the
+scripts `book.js`, `searcher.js` and `toc.js`, and `.nojekyll`, a note for
+GitHub Pages, are mdBook's, by the mdBook authors, under the Mozilla
+Public License 2.0. Each is its own source, as mdBook publishes it,
+unchanged. The licence's text is at <https://mozilla.org/MPL/2.0/>; on a
+Debian system it is in `/usr/share/common-licenses/MPL-2.0`.
+
+The colours of those three style sheets follow colour schemes of others,
+as the head of each sheet names them: `highlight.css` follows Bram de
+Haan's Atelier Dune Light, itself after Chris Kempson's Base16;
+`tomorrow-night.css` follows Chris Kempson's Tomorrow Night, as
+jmblog's themes for highlight.js set it; `ayu-highlight.css`
+follows dempfi's ayu.
 
 ## The search engine
 

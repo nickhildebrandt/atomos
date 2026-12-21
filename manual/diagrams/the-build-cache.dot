@@ -4,15 +4,13 @@
 // entry of the cache, and what a collection at the end of a build takes.
 
 digraph "What keeps an entry of the build cache" {
-    node [shape=box];
-    edge [fontsize=12];
-
     subgraph cluster_roots {
         label="Roots";
+        labelloc=t;
         record [label="A build's record\nbeside its image", class="accent"];
         image [label="An image file\na test was made from"];
         scan [label="The last fetch\n(named)"];
-        report [label="A kept\nscan report"];
+        report [label="A scan report\nkept"];
     }
     lease [label="A running build's lease\nwhat it used since it began"];
 
@@ -27,7 +25,7 @@ digraph "What keeps an entry of the build cache" {
     }
 
     unreached [label="Reached by nothing\nused over an hour ago", class="refused"];
-    gone [label="Taken at the end\nof the next build", class="refused"];
+    gone [label="Taken\nat the end of the next build", class="refused"];
 
     record -> step [label="reaches"];
     step -> references;

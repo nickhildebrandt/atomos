@@ -1,319 +1,120 @@
-/* The atomos theme: mdBook's layout, atomos's colours and type.
+/* What atomos adds to mdBook's own theme (Q-503): the width, the
+   colours of mdBook's five themes where a measurement found one below
+   WCAG 2.2 AA, the system's font and a link's underline -- nothing else
+   of mdBook's look is changed.
 
-   Two palettes, light and dark, each held to WCAG 2.2 AA: every text colour
-   below has a contrast ratio of at least 4.5 to the background it is read
-   on, which `cargo xtask manual check` computes from this file. mdBook's own
-   five themes are mapped onto the two, so that whichever the reader picks,
-   they read atomos's -- its code too: mdBook's three highlighting sheets
-   are replaced by empty ones in this directory, and the code's colours are
-   the palette's, below. No font is loaded: the system's sans-serif and
-   monospace faces are used, so nothing is fetched from anywhere. */
+   - Every rule sets one of mdBook's own variables, the way mdBook's theme
+     documentation says to change a theme, but two, each an override of a
+     rule of mdBook's that CONTRIBUTING 8a names: the system's font, as no
+     font is loaded, and the underline of a link in the text (WCAG 2.2,
+     1.4.1). `cargo xtask manual check` fails any other override, and
+     either of the two gone.
+   - `cargo xtask manual check` holds each correction to what it corrects:
+     the variable is one mdBook sets in that theme, mdBook's own value of it
+     is below the ratio it needs, and this one is at or above it. A
+     correction mdBook no longer needs, or one that no longer applies, fails
+     the check (`crates/atomos-xtask/src/manual/contrast.rs`).
+   - `ci/manual-layout.py` opens the built pages in a browser and holds the
+     width and the colours to what the browser computes.
 
+   No font is loaded: the system's sans-serif and monospace faces are used,
+   so nothing is fetched from anywhere (theme/fonts/fonts.css is empty). */
+
+/* The width (Q-503): the text, the search bar and the search results all
+   follow mdBook's one variable. Where mdBook shows its page-turn arrows
+   beside the text -- above 1080 pixels, and above 1380 with the sidebar
+   open -- the text leaves them 120 pixels on each side; where it moves them
+   below the text, the text takes the whole column. The two breakpoints are
+   mdBook's own (chrome.css). */
 :root {
-    --content-max-width: 46rem;
-    --mono-font: ui-monospace, "DejaVu Sans Mono", "Liberation Mono", Menlo, Consolas, monospace;
-    --code-font-size: 0.875em;
+    --content-max-width: calc(100% - 240px);
+}
+
+@media only screen and (max-width: 1080px) {
+    :root {
+        --content-max-width: 100%;
+    }
+}
+
+@media only screen and (max-width: 1380px) {
+    #mdbook-sidebar-toggle-anchor:checked ~ .page-wrapper {
+        --content-max-width: 100%;
+    }
 }
 
 html {
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "DejaVu Sans", sans-serif;
 }
 
-.light, .rust, html:not(.js) {
-    --bg: #ffffff;
-    --fg: #1b1f24;
-
-    --sidebar-bg: #f3f5f7;
-    --sidebar-fg: #1b1f24;
-    --sidebar-non-existant: #5b6570;
-    --sidebar-active: #0b5394;
-    --sidebar-spacer: #d8dde3;
-
-    --scrollbar: #8a949e;
-
-    --icons: #4e5862;
-    --icons-hover: #1b1f24;
-
-    --links: #0b5394;
-
-    --inline-code-color: #8a2a12;
-
-    --theme-popup-bg: #ffffff;
-    --theme-popup-border: #c4cbd3;
-    --theme-hover: #e8ecf0;
-
-    --quote-bg: #f3f5f7;
-    --quote-border: #d8dde3;
-
-    --warning-border: #b35900;
-
-    --table-border-color: #d8dde3;
-    --table-header-bg: #e8ecf0;
-    --table-alternate-bg: #f8f9fa;
-
-    --searchbar-border-color: #8a949e;
-    --searchbar-bg: #ffffff;
-    --searchbar-fg: #1b1f24;
-    --searchbar-shadow-color: #c4cbd3;
-    --searchresults-header-fg: #4e5862;
-    --searchresults-border-color: #c4cbd3;
-    --searchresults-li-bg: #f3f5f7;
-    --search-mark-bg: #ffe08a;
-
-    --color-scheme: light;
-
-    --footnote-highlight: #0b5394;
-    --overlay-bg: rgba(27, 31, 36, 0.2);
-
-    --blockquote-note-color: #0b5394;
-    --blockquote-tip-color: #1a6b32;
-    --blockquote-important-color: #6a3fa0;
-    --blockquote-warning-color: #8a5300;
-    --blockquote-caution-color: #a4161a;
-
-    --sidebar-header-border-color: #0b5394;
-
-    --code-bg: #f3f5f7;
-    --code-fg: #1b1f24;
-    --code-comment: #575e66;
-    --code-variable: #b0001e;
-    --code-number: #a01b00;
-    --code-string: #1a6b32;
-    --code-title: #0b47c4;
-    --code-keyword: #7a1fb0;
-    --code-addition: #1a6b32;
-    --code-deletion: #a4161a;
+:root {
+    --mono-font: ui-monospace, "DejaVu Sans Mono", "Liberation Mono", Menlo, Consolas, monospace;
 }
 
-.navy, .coal, .ayu {
-    --bg: #11161c;
-    --fg: #e3e8ee;
-
-    --sidebar-bg: #171e26;
-    --sidebar-fg: #d5dce4;
-    --sidebar-non-existant: #8a96a3;
-    --sidebar-active: #8cc4ff;
-    --sidebar-spacer: #2a3440;
-
-    --scrollbar: #5b6774;
-
-    --icons: #a3afbc;
-    --icons-hover: #e3e8ee;
-
-    --links: #8cc4ff;
-
-    --inline-code-color: #ffb38a;
-
-    --theme-popup-bg: #171e26;
-    --theme-popup-border: #3a4654;
-    --theme-hover: #212b36;
-
-    --quote-bg: #171e26;
-    --quote-border: #2a3440;
-
-    --warning-border: #f0a43a;
-
-    --table-border-color: #2a3440;
-    --table-header-bg: #212b36;
-    --table-alternate-bg: #141a21;
-
-    --searchbar-border-color: #64707d;
-    --searchbar-bg: #171e26;
-    --searchbar-fg: #e3e8ee;
-    --searchbar-shadow-color: #000000;
-    --searchresults-header-fg: #a3afbc;
-    --searchresults-border-color: #3a4654;
-    --searchresults-li-bg: #171e26;
-    --search-mark-bg: #806000;
-
-    --color-scheme: dark;
-
-    --footnote-highlight: #8cc4ff;
-    --overlay-bg: rgba(0, 0, 0, 0.4);
-
-    --blockquote-note-color: #8cc4ff;
-    --blockquote-tip-color: #7fd69a;
-    --blockquote-important-color: #c9a8ff;
-    --blockquote-warning-color: #f0c060;
-    --blockquote-caution-color: #ff8a8a;
-
-    --sidebar-header-border-color: #8cc4ff;
-
-    --code-bg: #171e26;
-    --code-fg: #d5dce4;
-    --code-comment: #a3afbc;
-    --code-variable: #ff9a9a;
-    --code-number: #f5b27a;
-    --code-string: #b9d77a;
-    --code-title: #8cc4ff;
-    --code-keyword: #d3b0ff;
-    --code-addition: #7fd69a;
-    --code-deletion: #ff8a8a;
-}
-
-/* Type: a calm measure, headings set apart by weight and space rather than
-   by colour, so that colour carries meaning only where it is a link. */
-.content main {
-    line-height: 1.6;
-}
-
-.content h1, .content h2, .content h3 {
-    font-weight: 650;
-    letter-spacing: -0.01em;
-    line-height: 1.25;
-}
-
-.content h1 {
-    font-size: 2rem;
-    margin-block-end: 0.75em;
-}
-
-.content h2 {
-    border-block-end: 1px solid var(--table-border-color);
-    padding-block-end: 0.25em;
-    margin-block-start: 2em;
-}
-
-.content a:link, .content a:visited {
+/* A link in the text is underlined: in four of mdBook's themes, with the
+   corrections in, and in its colours without scripts, its colour alone
+   does not set it 3:1 apart from the text around it (WCAG 2.2, success
+   criterion 1.4.1). */
+.content main a:link, .content main a:visited {
     text-decoration: underline;
     text-underline-offset: 0.15em;
-    text-decoration-thickness: 1px;
 }
 
-.content a:hover {
-    text-decoration-thickness: 2px;
+/* The corrections, each a variable of mdBook's in the theme mdBook sets
+   it in, measured 2026-12-21 against mdBook 0.5.4 (ci/manual-layout.py
+   and `cargo xtask manual check`). Each value keeps mdBook's hue and saturation
+   and moves its lightness the least that sets the pair at 4.6:1 or more;
+   the links and the sidebar's open entry of navy, coal and rust are the
+   values Q-503 recorded. Light needs none. */
+
+/* Rust: the links (3.67:1 on the page), the menu bar's title (3.52:1) and
+   the count of search results (4.37:1). */
+.rust {
+    --links: #1d5677;
+    --icons: #60616b;
+    --searchresults-header-fg: #616161;
 }
 
-/* A visible focus for whoever moves by keyboard (WCAG 2.4.7). */
-a:focus-visible, button:focus-visible, input:focus-visible {
-    outline: 2px solid var(--links);
-    outline-offset: 2px;
+/* Coal: the links (3.80:1), the sidebar's open entry (2.81:1), the menu
+   bar's title (1.98:1), the count of search results (3.19:1), a table's
+   header (3.57:1) and a search hit (2.98:1). */
+.coal {
+    --links: #5ba4d4;
+    --sidebar-active: #6db3e0;
+    --icons: #7a838b;
+    --searchresults-header-fg: #808080;
+    --table-header-bg: #313739;
+    --search-mark-bg: #477ca8;
 }
 
-/* Definitions -- an option, a term -- read as a list of entries. */
-.content dt {
-    font-weight: 600;
-    margin-block-start: 1em;
+/* Navy: the links (3.64:1), the sidebar's open entry (2.84:1), the menu
+   bar's title (3.79:1) and the count of search results (2.81:1). */
+.navy {
+    --links: #5ba4d4;
+    --sidebar-active: #6db3e0;
+    --icons: #82838f;
+    --searchresults-header-fg: #828296;
 }
 
-.content dd {
-    margin-inline-start: 1.5em;
+/* Ayu: a link on a search result (4.34:1), the menu bar's title (4.00:1)
+   and the count of search results (3.22:1). */
+.ayu {
+    --links: #009dd9;
+    --icons: #7d7e8a;
+    --searchresults-header-fg: #808080;
 }
 
-.content pre > code {
-    border-radius: 6px;
-}
-
-.content table {
-    border-collapse: collapse;
-}
-
-/* Code, highlighted in the palette's colours: each token class of
-   highlight.js that mdBook's own three sheets colour, by what it is. */
-.hljs {
-    display: block;
-    overflow-x: auto;
-    background: var(--code-bg);
-    color: var(--code-fg);
-}
-
-.hljs-comment, .hljs-quote {
-    color: var(--code-comment);
-}
-
-.hljs-variable, .hljs-template-variable, .hljs-attribute, .hljs-attr, .hljs-tag,
-.hljs-name, .hljs-regexp, .hljs-link, .hljs-selector-id, .hljs-selector-class {
-    color: var(--code-variable);
-}
-
-.hljs-number, .hljs-meta, .hljs-built_in, .hljs-builtin-name, .hljs-literal,
-.hljs-type, .hljs-params, .hljs-preprocessor, .hljs-pragma, .hljs-constant {
-    color: var(--code-number);
-}
-
-.hljs-string, .hljs-symbol, .hljs-bullet, .hljs-value, .hljs-inheritance,
-.hljs-header {
-    color: var(--code-string);
-}
-
-.hljs-title, .hljs-section, .hljs-function {
-    color: var(--code-title);
-}
-
-.hljs-keyword, .hljs-selector-tag {
-    color: var(--code-keyword);
-}
-
-.hljs-addition {
-    color: var(--code-addition);
-}
-
-.hljs-deletion {
-    color: var(--code-deletion);
-}
-
-.hljs-emphasis {
-    font-style: italic;
-}
-
-.hljs-strong {
-    font-weight: bold;
-}
-
-/* Diagrams (decision 0087): Graphviz's drawing, inline, so that it is in
-   the palette of whichever theme the reader picks. The build draws black as
-   the text's colour and leaves the canvas out; the two classes a source may
-   give stand out in colours the palette already holds to WCAG 2.2 AA. The
-   labels are set in a face of Helvetica's widths, which Graphviz measured
-   them in. */
-.content figure.diagram {
-    margin: 1.5em 0;
-    color: var(--fg);
-}
-
-.content figure.diagram svg {
-    display: block;
-    max-width: 100%;
-    height: auto;
-    margin-inline: auto;
-    font-family: Helvetica, Arial, "Liberation Sans", "Nimbus Sans", sans-serif;
-}
-
-.content figure.diagram text {
-    fill: var(--fg);
-}
-
-.content figure.diagram .accent > polygon,
-.content figure.diagram .accent > ellipse {
-    stroke: var(--links);
-    fill: var(--quote-bg);
-}
-
-.content figure.diagram .accent > path {
-    stroke: var(--links);
-}
-
-.content figure.diagram .edge.accent > polygon {
-    fill: var(--links);
-}
-
-.content figure.diagram .refused > polygon,
-.content figure.diagram .refused > ellipse,
-.content figure.diagram .refused > path {
-    stroke: var(--blockquote-caution-color);
-}
-
-.content figure.diagram .edge.refused > polygon {
-    fill: var(--blockquote-caution-color);
-}
-
-.content figure.diagram figcaption {
-    margin-block-start: 0.5em;
-    text-align: center;
-    font-style: italic;
-}
-
-.content figure.diagram details {
-    margin-block-start: 0.5em;
-    font-size: 0.9em;
+/* A reader who prefers dark and runs no scripts: mdBook gives them a copy
+   of coal's colours under `html:not(.js)`, within its dark media query,
+   and coal's corrections are made there as well, within the same query --
+   outside it they would reach a reader who prefers light. Without
+   scripts code is not highlighted, and is set as the text around it is. */
+@media (prefers-color-scheme: dark) {
+    html:not(.js) {
+        --links: #5ba4d4;
+        --sidebar-active: #6db3e0;
+        --icons: #7a838b;
+        --searchresults-header-fg: #808080;
+        --table-header-bg: #313739;
+        --search-mark-bg: #477ca8;
+    }
 }

@@ -2706,9 +2706,62 @@ markers below -- is [`manual/STYLE.md`](manual/STYLE.md).
 - **The manual asks nothing of anyone else.** No font, script, stylesheet,
   image or import -- in a page or in a style sheet -- is loaded from another
   site, no analytics, nothing a reader's browser fetches beyond the
-  manual's own files. Its palettes, the code's highlighting among them,
-  meet WCAG 2.2 AA on every background their text is set on. A link out of
-  the manual is counted, not followed, by the build.
+  manual's own files. A link out of the manual is counted, not followed,
+  by the build.
+- **The sidebar is numbered and folded** (Q-503): parts with titles of
+  their own, every chapter numbered as every book of the Rust project's
+  is -- the pages the build generates too, nested as what they are
+  generated from nests them -- and folded to the parts and their
+  chapters. No part opens on a chapter of its own name, no two chapters
+  share a title, no chapter is more than four levels deep, the folded
+  sidebar shows at most 50 lines, and a page names another by a link to
+  it, never by its number. Each page is headed by its title in the
+  sidebar, and a link that reads a part's title opens the part's first
+  chapter. A part that is to come is in its place, its chapters planned
+  pages.
+- **mdBook's theme, with the least added** (Q-503). What atomos adds is
+  `manual/theme/atomos.css` and the diagrams' `manual/theme/diagrams.css`,
+  every rule of which is within a diagram's figure. `atomos.css` sets
+  mdBook's own variables, the way mdBook's theme documentation says to
+  change a theme -- never a palette of its own: a colour in the theme
+  mdBook sets it in, and the width and the monospace face where they
+  apply. It overrides two rules of mdBook's and no other. `cargo xtask
+  manual check` holds all of it: it fails any other override or variable
+  set elsewhere, a rule of `diagrams.css` outside a diagram, and anything
+  it names that is gone:
+  - *The font:* `html`'s `font-family`, the system's own sans-serif face,
+    named, as no font is loaded (M14.10).
+  - *A link's underline:* `.content main a:link` and `a:visited` are
+    underlined, as in four of mdBook's themes, with the corrections in, and
+    in its colours without scripts, a link's colour alone does not set it
+    3:1 apart from the text around it (WCAG 2.2, success criterion 1.4.1).
+    It changes how mdBook's themes look, where Q-503 takes them as they
+    are; the owner is asked to keep it (M14.37).
+  - *The width:* `--content-max-width` is `calc(100% - 240px)`, the whole
+    column where mdBook moves its page-turn arrows below the text (at
+    1080 pixels and narrower, and at 1380 with the sidebar open); the
+    text, the search bar and the search results follow that one variable.
+  - *The colours:* mdBook's five themes as mdBook ships them, the code's
+    highlighting among them, and its sixth set of colours, a copy of
+    coal's for a reader who prefers dark and runs no scripts
+    (`html:not(.js)` within its dark media query), corrected as coal is
+    within the same query. A colour measured below WCAG 2.2 AA on what it
+    is read on is corrected through mdBook's variable in the theme mdBook
+    sets it in, its hue kept; a correction that applies to nothing, or
+    that mdBook no longer needs, fails. The highlighting
+    sheets have no variables and are taken as they are; their measured
+    shortfalls are named in roadmap M14.37.
+  - *The notices:* every file the build writes that is not atomos's --
+    mdBook's front end, the libraries it bundles, a file of `theme/` that
+    replaces one of mdBook's -- is named on the page of third-party
+    notices, by its file name or its directory; the check fails a file it
+    does not name.
+  - *The tests are of this alone*, never of mdBook: the variables apply,
+    the text clears the arrows with the search open at five widths, and
+    the colours, every diagram's labels and lines, and the links without
+    scripts in the dark hold as a browser computes them. The browser's
+    check asks its breakers first, views broken on purpose it must
+    catch.
 - **The manual explains the principles beneath every feature**
   ([decision 0087](docs/decisions/0087-the-documentation-explains-the-principles.md)):
   the standards, protocols and technology a feature rests on, its caveats
@@ -2717,28 +2770,48 @@ markers below -- is [`manual/STYLE.md`](manual/STYLE.md).
   pasted as pictures nobody can make again.
 - **A diagram is a Graphviz source**, `manual/diagrams/<name>.dot`
   ([`manual/STYLE.md`](manual/STYLE.md#diagrams) says how to write one).
+  Graphviz is the one tool for every kind, sequence diagrams too (Q-502).
   - *The source:* one page shows it, the page that explains it, with the
     line `{{#diagram <name>}}` at the start of a line and outside a code
-    block. The graph's name is the caption. It sets no colour and no font.
-    Where something stands out it has a class, `accent` or `refused`, which
-    the words say as well as the colour. Its labels are its text
+    block. The graph's name is the caption. It sets no colour, no font and
+    no style of its own. What stands out has a class by its meaning --
+    `accent`, `check`, `good`, `refused`, `atomos`, `external`, `store`,
+    `planned` -- which the words say as well as the colour. A node's label
+    is its title and, below it, its detail. Its labels are its text
     equivalent.
+  - *A sequence diagram* is a graph of the class `sequence`, drawn from the
+    house template in STYLE.md: participants, a lifeline of instants under
+    each, named `<participant>_<n>` and of the class `instant`, lifelines of
+    the class `lifeline`, the messages between them, a reply of the class
+    `reply`. Its words are the participants, then each message in order.
   - *Drawing it:* run `ci/manual-diagrams.sh` before
     `cargo xtask manual build` or `check`. The script draws every source
     into the target directory, and the task draws that drawing inline into
-    the page, in the theme's colours, with its caption and the diagram in
-    words. Graphviz is run by the CI scripting and never by the task (§3).
+    the page with its caption, the drawing's accessible name by
+    `aria-labelledby` -- no SVG `<title>`, which a browser shows as a
+    tooltip -- and the diagram in words within it as its SVG description,
+    for screen readers alone (WCAG 2.2, 1.1.1). The theme's
+    `theme/diagrams.css` fills and strokes every shape from the variables
+    of the theme the reader picks, by its class. Graphviz is run by the CI
+    scripting and never by the task (§3).
   - *The recipe:* `manual/diagrams.recipe` pins Debian 13's Graphviz
     (2.42.4-3) and its packages, its plugins (the core renderer and the dot
     layout alone, so that labels are measured by Graphviz's own tables and
-    not by a machine's fonts) and its arguments. Each drawing is named by
-    the SHA-256 of the recipe and the source together, so a change to
-    either draws anew. A diagram can therefore be drawn only on Debian 13
-    with that Graphviz: another version is refused.
+    not by a machine's fonts) and its arguments, the house style among
+    them. Each drawing is named by the SHA-256 of the recipe and the source
+    together, so a change to either draws anew. A diagram can therefore be
+    drawn only on Debian 13 with that Graphviz: another version is refused.
   - *What fails the build:* a source Graphviz refuses or warns about; a
     drawing with a link, a picture, a script, a colour, a font or a class
-    of its own; one with no caption; a directive that names no source; and
-    a source no page shows.
+    of its own, a dashed line or one wider than the recipe draws among
+    them; one with no caption; a default set at the source's root that the
+    recipe sets, which Graphviz would ignore; an instant named after no
+    participant, or a sequence diagram's class in a graph that is none; a
+    directive that names no source; and a source no page shows. The
+    `docbuild` stage's browser check fails, besides, a label below 4.5:1
+    on what it is set on, a line, arrow or outline below 3:1 on what is
+    around it (WCAG 2.2, 1.4.11), and a node's label past its box, in any
+    of the five themes or without scripts.
 - **The same sources give the same manual**, to the byte and the mode,
   wherever they are.
 - **A build empties only what is its own**: `--into` is read from the
@@ -2754,11 +2827,15 @@ every command, argument and option with its page and manual page, every
 page's front matter and shape, a directive mdBook left unresolved, two
 builds from two copies of the sources compared to the byte and the mode,
 every link and anchor of the built pages and their style sheets followed
-and a request to a third party refused, the theme's contrast and its
-highlighting -- then Vale on the pages the build generates, the diagrams'
-words among them, and the manual's examples (`atomos-cli`'s
-`tests/manual.rs`). Stage 3 follows the pages (`tests/qemu.rs`). The
-mechanism stage asks `mandoc` and `groff` about every manual page. The `deps`
+and a request to a third party refused, the sidebar's structure, and
+mdBook's five themes with the corrections against WCAG 2.2 AA, read from
+the style sheets the build wrote -- then `ci/manual-layout.py`, which opens
+that build in Chromium, headless and off the network, run by the CI
+scripting as Graphviz is (§3) and a failure where it is missing, and holds
+the width, the arrows and the colours to what the browser computes; then
+Vale on the pages the build generates, the diagrams' words among them, and
+the manual's examples (`atomos-cli`'s `tests/manual.rs`). Stage 3 follows
+the pages (`tests/qemu.rs`). The mechanism stage asks `mandoc` and `groff` about every manual page. The `deps`
 stage holds every crate excepted from the licence policy fenced in to
 `atomos-xtask`.
 

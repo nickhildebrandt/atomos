@@ -506,6 +506,8 @@ BREAKERS=(
     "check_one_colour_policy|breaker_colour_through_a_member|-|clap has its color feature in a program a release ships"
     "check_one_colour_policy|breaker_colour_unlocked|-|because --locked was passed to prevent this"
     "check_one_colour_policy|breaker_colour_nothing_shipped|-|could not be read (ci/release-flags.sh): FileNotFoundError"
+    "check_manual_in_a_browser|breaker_manual_browser_unbuilt|-|target/manual/check/first is not there"
+    "check_manual_in_a_browser|breaker_manual_browser_stale|-|was built before this run's check, which built nothing"
 )
 
 ask_breakers() {
@@ -7079,6 +7081,19 @@ breaker_manual_style_moved() {
 breaker_manual_moved() {
     check_manual
 }
+# The browser's check over a build that is not where it looks: it once
+# looked only where a directory was, and passed in silence where none was
+# (the review of 2026-12-21, finding 4).
+breaker_manual_browser_unbuilt() {
+    check_manual_in_a_browser "$1/target/manual/check/first" "$(date +%s)"
+}
+# And over a build an earlier run left, where this run's check built
+# nothing -- cargo skipped, say: it once measured that build as this one's.
+breaker_manual_browser_stale() {
+    mkdir -p "$1/target/manual/check/first"
+    touch -d @1 "$1/target/manual/check/first/.atomos-manual-build"
+    check_manual_in_a_browser "$1/target/manual/check/first" "$(date +%s)"
+}
 
 # Vale on the text under <directory> -- a path from manual/, where its
 # configuration is -- every warning a finding, as check_manual_style says;
@@ -7162,8 +7177,15 @@ check_manual() {
         action "each source Graphviz refused or warned about is named above; mend it in manual/diagrams/"
         return
     fi
-    cargo_step "the manual, checked" cargo \
-        env CARGO_TARGET_DIR="$target" nice -n 19 cargo xtask manual check
+    # The browser looks at what the check built, and only once it did: a
+    # step skipped returns as one passed, and a build left by an earlier
+    # run is refused by its time.
+    local since
+    since="$(date +%s)"
+    if cargo_step "the manual, checked" cargo \
+        env CARGO_TARGET_DIR="$target" nice -n 19 cargo xtask manual check; then
+        check_manual_in_a_browser "$target/manual/check/first" "$since"
+    fi
     # What the build generates -- the command reference from the program's
     # help, the glossary from the terminology -- is the manual's prose as
     # much as src/ is, and `check` wrote it under that target directory.
@@ -7175,6 +7197,35 @@ check_manual() {
     fi
     cargo_test_step --nothing-fails "the manual's examples" "no example was run or read" \
         cargo test -p atomos-cli --test manual
+}
+
+# What atomos adds to mdBook's theme, seen in a browser (Q-503), in the
+# manual `cargo xtask manual check` built into <directory> at or after
+# <since>, seconds since the epoch, as its mark's time says: the width by
+# mdBook's one variable, nothing under the page-turn arrows with the search
+# open, the corrected colours as the browser computes them in each of the
+# five themes, and every label of a diagram on what it is drawn on.
+# Chromium is the CI scripting's, as Graphviz is (§3); without it, or
+# without the build, the manual is not checked whole, and that is a
+# failure, not a skip.
+check_manual_in_a_browser() {
+    ask_breakers check_manual_in_a_browser || return
+    local built="$1" since="$2" marked
+    marked="$(stat -c %Y "$built/.atomos-manual-build" 2>/dev/null || echo 0)"
+    if [ ! -d "$built" ]; then
+        missing "$(rel "$built")" "the manual's check in a browser"
+    elif [ "$marked" -lt "$since" ]; then
+        fail "the manual's check in a browser: $(rel "$built") was built before this run's check, which built nothing (§8a)"
+        action "its build is not measured as this one's; the check's own failure or skip is above"
+    elif ! command -v chromium >/dev/null 2>&1; then
+        fail "the manual's width and colours: Chromium is not installed (§8a, Q-503)"
+        action "apt install chromium, as ci/host-setup.sh does"
+    elif nice -n 19 timeout 900 python3 -I "$REPO_ROOT/ci/manual-layout.py" "$built"; then
+        note "the manual's width, arrows, colours and diagrams held in a browser"
+    else
+        fail "the manual's width, colours or diagrams do not hold in a browser (§8a, Q-503)"
+        action "each view that broke is named above; mend manual/theme/ or the diagram"
+    fi
 }
 
 # §8: an example that goes stale fails the build.

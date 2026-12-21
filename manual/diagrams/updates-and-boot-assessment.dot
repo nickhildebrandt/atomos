@@ -6,14 +6,12 @@
 // falls back to the version it ran before.
 
 digraph "How a machine writes an update, tries it, and keeps or leaves it" {
-    node [shape=box];
-    edge [fontsize=12];
-
     subgraph cluster_write {
         label="While the running version serves";
+        labelloc=t;
         publish [label="atomos publish\nsystem, verity, boot image, signed manifest"];
         receive [label="Hand it to the writer\nover mutual TLS, by a certificate for this machine"];
-        check [label="Check the manifest\nan administrator's signature, this machine, newer, not expired"];
+        check [label="Check the manifest\nan administrator's signature, this machine, newer, not expired", class="check"];
         write [label="Write the free system slot\nevery part held to its SHA-256"];
         entry [label="Add its boot entry\nwith three tries"];
     }
@@ -21,8 +19,8 @@ digraph "How a machine writes an update, tries it, and keeps or leaves it" {
     subgraph cluster_try {
         label="On the next start";
         boot [label="systemd-boot starts it\nand counts one try"];
-        complete [label="boot-complete.target\nno unit failed", class="accent"];
-        kept [label="Marked good\nit stays", class="accent"];
+        complete [label="boot-complete.target\nno unit failed", class="good"];
+        kept [label="Marked good\nit stays", class="good accent"];
         failed [label="Restarted\nno good mark within 15 minutes, or a failure", class="refused"];
         previous [label="The previous version starts\nthis one is never written again", class="refused"];
     }

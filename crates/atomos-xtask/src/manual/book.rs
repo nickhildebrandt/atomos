@@ -10,12 +10,14 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use mdbook_driver::MDBook;
-use mdbook_driver::book::{Book, BookItem, Chapter};
+use mdbook_driver::book::Book;
 use mdbook_driver::config::Config;
 use mdbook_preprocessor::{Preprocessor, PreprocessorContext};
 use serde::de::IgnoredAny;
 
-use super::{Error, commands, configuration, diagrams, pages, read, terminology, terms, write};
+use super::{
+    Error, commands, configuration, diagrams, pages, read, structure, terminology, terms, write,
+};
 
 /// The chapter the command reference is put under, one page a command.
 const COMMANDS: &str = "reference/commands.md";
@@ -78,6 +80,10 @@ impl Preprocessor for Atomos {
             );
             chapter.content = drawn;
             found.faults.extend(faults);
+            found.faults.extend(structure::cited(
+                &source.display().to_string(),
+                &chapter.content,
+            ));
             match pages::page(&source, &chapter.content, &self.root) {
                 Ok(page) => chapter.content = page,
                 Err(faults) => found.faults.extend(faults),
@@ -99,16 +105,11 @@ impl Preprocessor for Atomos {
                 _ => BTreeMap::new(),
             };
             found.generated += generated.len();
-            let mut parents = chapter.parent_names.clone();
-            parents.push(chapter.name.clone());
-            chapter
-                .sub_items
-                .extend(generated.into_iter().map(|(path, page)| {
-                    let mut made = Chapter::new(&page.title, page.content, path, parents.clone());
-                    made.source_path = None;
-                    BookItem::Chapter(made)
-                }));
+            let (items, faults) = structure::nested(&generated, chapter);
+            chapter.sub_items.extend(items);
+            found.faults.extend(faults);
         });
+        found.faults.extend(structure::faults(&book));
         found.faults.extend(
             sources
                 .iter()
@@ -154,9 +155,7 @@ const MARKED: &str = "Built by `cargo xtask manual`: the next build empties this
 /// is refused; a `book.toml` that asks for a program to be run; or what
 /// mdBook says when it cannot build.
 pub(super) fn build(root: &Path, into: &Path, target: &Path) -> Result<usize, Error> {
-    let mut config: Config = read(&root.join("book.toml"))?
-        .parse::<Config>()
-        .map_err(|error| Error::Book(atomos_journal::said(error.as_ref())))?;
+    let mut config = config(root)?;
     runs_nothing(&config)?;
     let into = destination(root, into, target)?;
     write(&into.join(MARK), MARKED.as_bytes())?;
@@ -253,6 +252,37 @@ fn resolved(path: &Path) -> Result<PathBuf, Error> {
     }
 }
 
+/// The `book.toml` of the book in `root`, read as mdBook reads it.
+pub(super) fn config(root: &Path) -> Result<Config, Error> {
+    read(&root.join("book.toml"))?
+        .parse::<Config>()
+        .map_err(|error| Error::Book(atomos_journal::said(error.as_ref())))
+}
+
+/// Every way `config` would not show the manual's sidebar as Q-503 decided
+/// it, a line each: its chapters' numbers shown, and folded to the parts
+/// and their chapters -- which the rules of the sidebar's structure count
+/// on, and which nothing else would hold.
+pub(super) fn sidebar(config: &Config) -> Vec<String> {
+    let html = config.html_config().unwrap_or_default();
+    let mut found = Vec::new();
+    if html.no_section_label {
+        found.push(
+            "book.toml: `no-section-label = true` hides the chapters' numbers, which the sidebar \
+             shows (Q-503)"
+                .to_owned(),
+        );
+    }
+    if !html.fold.enable || html.fold.level != 0 {
+        found.push(format!(
+            "book.toml: `[output.html.fold]` is `enable = {}`, `level = {}`; the sidebar is \
+             folded to the parts and their chapters, `enable = true`, `level = 0` (Q-503)",
+            html.fold.enable, html.fold.level
+        ));
+    }
+    found
+}
+
 /// Refused: a `book.toml` with a preprocessor or a renderer of its own,
 /// which mdBook would start as a program -- the manual is built by this
 /// task and the HTML renderer alone (§3).
@@ -293,7 +323,7 @@ mod tests {
     use mdbook_driver::config::Config;
     use mdbook_preprocessor::{Preprocessor as _, PreprocessorContext};
 
-    use super::{Atomos, Error, Found, MARK, build, resolved, runs_nothing};
+    use super::{Atomos, Error, Found, MARK, build, resolved, runs_nothing, sidebar};
 
     /// A book of its own in a directory of the test's own: `book.toml`,
     /// the terminology and the pages given.
@@ -431,6 +461,27 @@ mod tests {
     }
 
     #[test]
+    fn a_sidebar_numbered_and_folded_is_what_the_manual_s_book_toml_asks_for() {
+        let read = |toml: &str| sidebar(&toml.parse::<Config>().expect("a configuration"));
+        assert_eq!(
+            read(include_str!("../../../../manual/book.toml")),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            read(
+                "[output.html]\nno-section-label = true\n[output.html.fold]\nenable = true\nlevel = 1\n"
+            ),
+            [
+                "book.toml: `no-section-label = true` hides the chapters' numbers, which the \
+                 sidebar shows (Q-503)",
+                "book.toml: `[output.html.fold]` is `enable = true`, `level = 1`; the sidebar is \
+                 folded to the parts and their chapters, `enable = true`, `level = 0` (Q-503)",
+            ]
+        );
+        assert_eq!(read("[book]\n").len(), 1);
+    }
+
+    #[test]
     fn a_book_toml_that_would_run_a_program_is_refused_before_anything_is_built() {
         let directory = book(
             "[book]\ntitle = \"A test\"\n[preprocessor.mermaid]\ncommand = \"mdbook-mermaid\"\n\
@@ -524,7 +575,8 @@ mod tests {
     #[test]
     fn a_chapter_no_file_was_read_for_is_left_as_it_is() {
         // A chapter of no file of `src/` -- one another step made -- is no
-        // page of the manual's to check.
+        // page of the manual's to check, but for the sidebar's rules, which
+        // hold every page it shows: it is headed by its title.
         let directory = book(TOML, &[]);
         let found = Rc::new(RefCell::new(Found::default()));
         let atomos = Atomos {
@@ -532,7 +584,12 @@ mod tests {
             rendered: directory.path().join("rendered"),
             found: Rc::clone(&found),
         };
-        let mut made = Chapter::new("Made", "made elsewhere".into(), "made.md", Vec::new());
+        let mut made = Chapter::new(
+            "Made",
+            "# Made\n\nmade elsewhere".into(),
+            "made.md",
+            Vec::new(),
+        );
         made.source_path = None;
         let context = PreprocessorContext::new(
             directory.path().to_owned(),
@@ -548,7 +605,7 @@ mod tests {
         let Some(BookItem::Chapter(chapter)) = book.items.first() else {
             panic!("the chapter, kept: {book:?}");
         };
-        assert_eq!(chapter.content, "made elsewhere");
+        assert_eq!(chapter.content, "# Made\n\nmade elsewhere");
         assert_eq!(found.borrow().written, 0);
     }
 

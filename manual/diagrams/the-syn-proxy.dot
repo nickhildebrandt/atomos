@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// The SYN proxy (manual/src/concepts/floods-and-forgeries.md): the
+// handshake atomos answers itself under a flood, and the one it opens to
+// the service only once the client has answered the cookie. A sequence
+// diagram from the house template (manual/STYLE.md, "Sequence diagrams").
+
+digraph "How the SYN proxy answers a handshake before anything records it" {
+    class="sequence";
+
+    client [label="Client\nopens a connection"];
+    proxy [label="SYN proxy\nin the firewall, keeps no state", class="accent"];
+    service [label="The service\nbehind the loopback"];
+
+    // Where the messages meet the lifelines: a row an instant, each
+    // participant's instants named after it, in order.
+    edge [style=invis];
+    {rank=same; client -> proxy -> service;}
+    subgraph instants {
+        node [shape=point, class="instant"];
+        {rank=same; client_1 -> proxy_1 -> service_1;}
+        {rank=same; client_2 -> proxy_2 -> service_2;}
+        {rank=same; client_3 -> proxy_3 -> service_3;}
+        {rank=same; client_4 -> proxy_4 -> service_4;}
+        {rank=same; client_5 -> proxy_5 -> service_5;}
+        {rank=same; client_6 -> proxy_6 -> service_6;}
+        {rank=same; client_7 -> proxy_7 -> service_7;}
+        {rank=same; client_8 -> proxy_8 -> service_8;}
+    }
+
+    edge [style=solid, class="lifeline", arrowhead=none, weight=100];
+    client -> client_1 -> client_2 -> client_3 -> client_4 -> client_5 -> client_6 -> client_7 -> client_8;
+    proxy -> proxy_1 -> proxy_2 -> proxy_3 -> proxy_4 -> proxy_5 -> proxy_6 -> proxy_7 -> proxy_8;
+    service -> service_1 -> service_2 -> service_3 -> service_4 -> service_5 -> service_6 -> service_7 -> service_8;
+
+    edge [class="", arrowhead=normal, weight=1];
+    client_1 -> proxy_1 [label="SYN\nkept from the connection table"];
+    proxy_2 -> client_2 [label="SYN-ACK\nits sequence number the cookie, a window of 0", class="reply"];
+    client_3 -> proxy_3 [label="ACK\nthe cookie answered, checked"];
+    proxy_4 -> service_4 [label="SYN\nonly now, over the loopback"];
+    service_5 -> proxy_5 [label="SYN-ACK", class="reply"];
+    proxy_6 -> service_6 [label="ACK"];
+    client_7 -> proxy_7 [label="data"];
+    proxy_8 -> service_8 [label="data, the two halves joined"];
+}

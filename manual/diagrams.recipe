@@ -14,8 +14,17 @@
 #            whatever fonts the machine has.
 # arguments  What dot is told, besides where it reads and writes: SVG, and
 #            every label measured in Helvetica, which the theme sets in a
-#            face of the same widths.
+#            face of the same widths; then the house style (Q-502), so that
+#            a source says its structure and its words and nothing of how
+#            it looks -- 13-point labels and 11-point edge labels, rounded
+#            boxes with room around their words, the space between ranks
+#            and nodes, `newrank` so that a rank holds across clusters, and
+#            a cluster's label at its foot, where no edge entering
+#            it from above runs through it, its corners rounded as the
+#            boxes' are. No colour is set here: the theme's stylesheet
+#            fills and strokes every shape by its class, in the colours of
+#            the theme the reader picks.
 graphviz 2.42.4-3
 packages graphviz libgvc6 libcgraph6 libcdt5 libpathplan4
 plugins libgvplugin_core.so.6 libgvplugin_dot_layout.so.6
-arguments -Tsvg -Gfontname=Helvetica -Nfontname=Helvetica -Efontname=Helvetica
+arguments -Tsvg -Gfontname=Helvetica -Nfontname=Helvetica -Efontname=Helvetica -Gfontsize=13 -Gnodesep=0.45 -Granksep=0.5 -Gpad=0.2 -Gnewrank=true -Glabelloc=b -Gstyle=rounded -Nshape=box -Nstyle=rounded -Nfontsize=13 -Nmargin=0.28,0.08 -Npenwidth=1.4 -Efontsize=11 -Epenwidth=1.2 -Earrowsize=0.7

@@ -5,7 +5,8 @@
 //!
 //! A page names a diagram on a line of its own, `{{#diagram <name>}}`, and
 //! the build puts the drawing of `manual/diagrams/<name>.dot` in its place:
-//! a figure with the drawing inline, its caption, and the diagram in words.
+//! a figure with the drawing inline and its caption, the diagram in words
+//! within the drawing for whoever cannot see it.
 //!
 //! - **Drawn by Graphviz, never by this task** (§3): `ci/manual-diagrams.sh`
 //!   renders every source to SVG under the target directory by the recipe
@@ -15,23 +16,39 @@
 //!   is now, drawn as the recipe now says, or is not there at all -- never
 //!   a stale one. Graphviz draws with its own estimates of the type's
 //!   widths, not with the machine's fonts, so the same source and the same
-//!   Graphviz draw the same bytes on every machine.
-//! - **Drawn in the palette's colours**: a source sets no colour and no
-//!   font of its own; black is drawn as the text's colour and the canvas
-//!   is left out, so the drawing is the page's in the light theme and the
-//!   dark alike, and `theme/atomos.css` gives the two classes a source may
-//!   use -- `accent` and `refused` -- their colours. Colour is never the
-//!   only carrier: the words say each class too (WCAG 2.2, success
-//!   criterion 1.4.1).
+//!   Graphviz draw the same bytes on every machine. The recipe's arguments
+//!   are the house style (Q-502): rounded boxes, their spacing, the labels'
+//!   sizes, a cluster's label at its foot -- a source says its structure
+//!   and its words, nothing of how it looks.
+//! - **Drawn in the theme's colours**: a source sets no colour and no font
+//!   of its own; black is drawn as the text's colour and the canvas is left
+//!   out, and `theme/diagrams.css` fills and strokes every shape from the
+//!   variables of whichever of mdBook's themes the reader picks, by the
+//!   class a source gives it -- [`CLASSES`], each a meaning. A node's first
+//!   line is its title and the lines below it its detail, which the build
+//!   marks for the stylesheet. Colour is never the only carrier: the words
+//!   say each class too (WCAG 2.2, success criterion 1.4.1).
+//! - **Sequence diagrams in the same tool**: a graph of the class
+//!   `sequence` is a protocol's exchange drawn from the house template --
+//!   participants, a column of instants under each, named
+//!   `<participant>_<n>`, joined by lifelines, and the messages between
+//!   them -- and its words are the participants and then each message, in
+//!   order.
+//! - **The house style holds**: Graphviz lets the recipe's defaults win
+//!   over a default a source sets at its root -- `node [shape=point]`
+//!   there draws boxes all the same -- so a source that sets one of them
+//!   there is refused, naming the subgraph where it holds.
 //! - **Nothing but a drawing**: no link, picture, script or style -- only
 //!   the elements and attributes Graphviz draws a graph with, each held to
 //!   what it may say; anything else is refused by name.
-//! - **Accessible**: the graph's name is the figure's caption and the
-//!   drawing's accessible name, and the diagram in words -- each cluster
-//!   with what is in it, each edge from its tail to its head with its label
-//!   -- is beside it, from the same drawing, so it cannot say anything else,
-//!   and is the drawing's accessible description (WCAG 2.2, success
-//!   criterion 1.1.1).
+//! - **Accessible, and nothing shown twice**: the graph's name is the
+//!   figure's caption and, by `aria-labelledby`, the drawing's accessible
+//!   name -- no SVG `<title>`, which a browser shows as a tooltip; the
+//!   diagram in words -- each cluster with what is in it, each edge from its
+//!   tail to its head with its label -- is the drawing's `<desc>`, its
+//!   accessible description, which a screen reader reads and nobody sees
+//!   (WCAG 2.2, success criterion 1.1.1; Q-502). It is made from the same
+//!   drawing, so it cannot say anything else.
 //!
 //! [decision 0087]: ../../../../docs/decisions/0087-the-documentation-explains-the-principles.md
 
@@ -62,14 +79,35 @@ pub(super) const RECIPE: &str = "diagrams.recipe";
 /// The line a page names a diagram with, before and after its name.
 const DIRECTIVE: (&str, &str) = ("{{#diagram ", "}}");
 
-/// The classes a source may give a node, an edge or a cluster, which the
-/// theme colours: the subject of the diagram, and what is refused or
-/// dropped.
-const CLASSES: [&str; 2] = ["accent", "refused"];
+/// The classes a source may give a node, an edge or a cluster, each a
+/// meaning the theme colours, with what the words say of it -- which the
+/// drawing says by colour and line alone -- unless its label says so
+/// already.
+const CLASSES: [(&str, &str); 9] = [
+    ("accent", "the subject"),
+    ("check", "a check"),
+    ("good", "succeeds"),
+    ("refused", "refused"),
+    ("atomos", "an atomos machine"),
+    ("external", "outside atomos"),
+    ("store", "stored data"),
+    ("planned", "planned"),
+    ("reply", "a reply"),
+];
 
-/// What the words say of a group of each class, which the drawing says by
-/// colour alone.
-const MARKED: [(&str, &str); 2] = [("accent", "the subject"), ("refused", "refused")];
+/// The classes of a sequence diagram's structure, which the words never
+/// say: the graph that is one, an instant on a lifeline, a lifeline. A
+/// reply, of [`CLASSES`], is a sequence diagram's alone too.
+const SEQUENCE: [&str; 3] = ["sequence", "instant", "lifeline"];
+
+/// The classes only a sequence diagram has, but the graph's own.
+const OF_A_SEQUENCE: [&str; 3] = ["instant", "lifeline", "reply"];
+
+/// Whether `class` is one a source may give: a meaning, or a sequence
+/// diagram's structure.
+fn known(class: &str) -> bool {
+    CLASSES.iter().any(|(name, _)| *name == class) || SEQUENCE.contains(&class)
+}
 
 /// The classes Graphviz gives the groups it draws.
 const GROUPS: [&str; 4] = ["graph", "node", "edge", "cluster"];
@@ -85,7 +123,7 @@ const ELEMENTS: [&str; 8] = [
 
 /// The attributes those elements may have, as the HTML tokenizer names
 /// them (in lower case).
-const ATTRIBUTES: [&str; 23] = [
+const ATTRIBUTES: [&str; 22] = [
     "width",
     "height",
     "viewbox",
@@ -97,7 +135,6 @@ const ATTRIBUTES: [&str; 23] = [
     "fill",
     "stroke",
     "stroke-width",
-    "stroke-dasharray",
     "points",
     "d",
     "cx",
@@ -200,7 +237,7 @@ fn tokens(svg: &str) -> Vec<Read> {
 struct Group {
     /// Its class: `graph`, `node`, `edge` or `cluster`.
     kind: String,
-    /// The classes a source gave it, of [`CLASSES`].
+    /// The classes a source gave it, of [`CLASSES`] and [`SEQUENCE`].
     marks: Vec<String>,
     /// Its title: the graph's name, a node's, an edge's `tail->head`.
     title: String,
@@ -224,11 +261,28 @@ impl Group {
         named
     }
 
-    /// What its classes say, in parentheses, where it has any.
-    fn marked(&self) -> String {
-        let said: Vec<&str> = MARKED
+    /// Its label's first line, or its title where it has none: what a
+    /// sequence diagram's message names a participant by.
+    fn headline(&self) -> String {
+        self.label
             .iter()
-            .filter(|(class, _)| self.marks.iter().any(|mark| mark == class))
+            .map(|line| line.trim())
+            .find(|line| !line.is_empty())
+            .map_or_else(|| self.title.clone(), str::to_owned)
+    }
+
+    /// Whether it has the class `class`.
+    fn is(&self, class: &str) -> bool {
+        self.marks.iter().any(|mark| mark == class)
+    }
+
+    /// What its classes say, in parentheses, where it has any its label
+    /// does not say already.
+    fn marked(&self) -> String {
+        let label = joined(&self.label).to_lowercase();
+        let said: Vec<&str> = CLASSES
+            .iter()
+            .filter(|(class, said)| self.is(class) && !label.contains(said))
             .map(|(_, said)| *said)
             .collect();
         if said.is_empty() {
@@ -333,8 +387,18 @@ fn escaped(text: &str) -> String {
     out
 }
 
+/// The widths Graphviz draws lines in by the recipe, as `stroke-width`:
+/// a node's outline and an edge, `-Npenwidth` and `-Epenwidth`.
+const PEN_WIDTHS: [&str; 2] = ["1.4", "1.2"];
+
 /// What is wrong with one attribute of a drawing, where anything is.
 fn attribute_fault(element: &str, name: &str, value: &str) -> Option<String> {
+    if name == "stroke-dasharray" {
+        return Some(format!(
+            "it draws a dashed `{element}`, a style of its own: what is decided and not built \
+             is `class=\"planned\"`, which the theme dashes and the words say"
+        ));
+    }
     if !ATTRIBUTES.contains(&name) {
         return Some(format!(
             "it has an attribute `{name}` on a `{element}`, which no diagram of the manual has"
@@ -342,9 +406,18 @@ fn attribute_fault(element: &str, name: &str, value: &str) -> Option<String> {
     }
     match name {
         "fill" | "stroke" if !matches!(value, "black" | "none") => Some(format!(
-            "it sets the colour `{value}`: a diagram is drawn in the palette's, a node, an edge \
-             or a cluster marked with a class of {} where it stands out",
-            CLASSES.join(" or ")
+            "it sets the colour `{value}`: a diagram is drawn in the theme's, a node, an edge or \
+             a cluster given a class by its meaning, {}",
+            CLASSES
+                .iter()
+                .map(|(name, _)| *name)
+                .collect::<Vec<_>>()
+                .join(", ")
+        )),
+        "stroke-width" if !PEN_WIDTHS.contains(&value) => Some(format!(
+            "it draws a line {value} wide, a style of its own: lines are as wide as {RECIPE} \
+             draws them, {}",
+            PEN_WIDTHS.join(" and ")
         )),
         "font-family" if value != FONT => Some(format!(
             "it sets the font `{value}`: every label is measured in the one the theme sets, so \
@@ -352,12 +425,14 @@ fn attribute_fault(element: &str, name: &str, value: &str) -> Option<String> {
         )),
         "class" => value
             .split_whitespace()
-            .find(|class| !GROUPS.contains(class) && !CLASSES.contains(class))
+            .find(|class| !GROUPS.contains(class) && !known(class))
             .map(|class| {
+                let meanings: Vec<&str> = CLASSES.iter().map(|(name, _)| *name).collect();
                 format!(
                     "it has the class `{class}`, which the theme does not colour: a diagram's \
-                     classes are {}",
-                    CLASSES.join(" and ")
+                     classes are {}, and a sequence diagram's {}",
+                    meanings.join(", "),
+                    SEQUENCE.join(", ")
                 )
             }),
         _ => None,
@@ -394,8 +469,9 @@ struct Reader {
     /// Whether the text read is a title's, or a label's.
     in_title: bool,
     in_text: bool,
-    /// How many `<svg>` it holds.
-    svgs: usize,
+    /// Where in the body each `<svg>` element's content begins: where its
+    /// title and its description go.
+    opened: Vec<usize>,
 }
 
 impl Reader {
@@ -440,7 +516,7 @@ impl Reader {
             self.groups.push(Group {
                 kind: kind.to_owned(),
                 marks: classes
-                    .filter(|class| CLASSES.contains(class))
+                    .filter(|class| known(class))
                     .map(str::to_owned)
                     .collect(),
                 ..Group::default()
@@ -448,18 +524,29 @@ impl Reader {
             self.groups.len() - 1
         });
         let shaped = matches!(element, "polygon" | "polyline" | "path" | "ellipse");
+        // A node's or a cluster's first line is its title, the lines below
+        // it its detail, which the stylesheet sets apart.
+        let mut line = None;
         if let Some(group) = current.map(|at| &mut self.groups[at]) {
             match element {
                 // One line of the label, which the tokenizer may hand over
                 // in pieces.
-                "text" => group.label.push(String::new()),
+                "text" => {
+                    if matches!(group.kind.as_str(), "node" | "cluster") {
+                        line = Some(if group.label.is_empty() {
+                            "title"
+                        } else {
+                            "detail"
+                        });
+                    }
+                    group.label.push(String::new());
+                }
                 _ if shaped && group.extent.is_none() => {
                     group.extent = extent(&coordinates(attributes));
                 }
                 _ => {}
             }
         }
-        self.svgs += usize::from(element == "svg");
         self.in_title |= element == "title";
         self.in_text |= element == "text";
         if !closed {
@@ -473,8 +560,11 @@ impl Reader {
             let _ = write!(
                 self.body,
                 " role=\"img\" aria-labelledby=\"diagram-{name}-caption\" \
-                 aria-describedby=\"diagram-{name}-words\""
+                 aria-describedby=\"diagram-{name}-desc\""
             );
+        }
+        if let Some(line) = line {
+            let _ = write!(self.body, " class=\"{line}\"");
         }
         for (attribute, value) in attributes {
             if ATTRIBUTES.contains(&attribute.as_str()) {
@@ -482,6 +572,9 @@ impl Reader {
             }
         }
         self.body.push_str(if closed { "/>" } else { ">" });
+        if element == "svg" {
+            self.opened.push(self.body.len());
+        }
     }
 
     /// An element closed.
@@ -537,13 +630,14 @@ pub(super) fn drawn(name: &str, svg: &str) -> Result<Drawing, Vec<String>> {
     let Reader {
         mut faults,
         groups,
-        body,
-        svgs,
+        mut body,
+        opened,
         ..
     } = reader;
-    if svgs != 1 {
+    if opened.len() != 1 {
         faults.push(format!(
-            "it holds {svgs} drawings: Graphviz draws one, `<svg>`, of a source"
+            "it holds {} drawings: Graphviz draws one, `<svg>`, of a source",
+            opened.len()
         ));
     }
     let caption = groups
@@ -559,21 +653,27 @@ pub(super) fn drawn(name: &str, svg: &str) -> Result<Drawing, Vec<String>> {
         );
     }
     let words = words(&groups, &mut faults);
-    if !faults.is_empty() {
+    let (&[at], true) = (opened.as_slice(), faults.is_empty()) else {
         return Err(faults);
-    }
+    };
+    // The drawing's accessible description, first in it as SVG has it:
+    // read by a screen reader, shown to nobody. Its accessible name is the
+    // figure's caption, which the drawing names by its id: an SVG `<title>`
+    // would show as a tooltip besides.
+    body.insert_str(
+        at,
+        &format!(
+            "<desc id=\"diagram-{name}-desc\">{}</desc>",
+            escaped(&description(&words))
+        ),
+    );
     // The drawing on one line, and no line empty: a blank line would end
     // the page's HTML block, and the rest would be read as Markdown.
-    let mut figure = format!(
+    let figure = format!(
         "<figure class=\"diagram\" id=\"diagram-{name}\">\n{body}\n<figcaption \
-         id=\"diagram-{name}-caption\">{}</figcaption>\n<details><summary>The diagram in \
-         words</summary>\n<ul id=\"diagram-{name}-words\">\n",
+         id=\"diagram-{name}-caption\">{}</figcaption>\n</figure>\n",
         escaped(&caption)
     );
-    for line in &words {
-        let _ = writeln!(figure, "<li>{}</li>", escaped(line));
-    }
-    figure.push_str("</ul>\n</details>\n</figure>\n");
     Ok(Drawing {
         caption,
         figure,
@@ -587,12 +687,51 @@ pub(super) fn drawn(name: &str, svg: &str) -> Result<Drawing, Vec<String>> {
 /// style would have a label begin in lower case. What a class colours is
 /// said in parentheses after it. An edge whose ends are not two nodes of
 /// the drawing is a fault.
+///
+/// A sequence diagram's words are its participants, then each message in
+/// the order drawn, from the participant whose instant it leaves to the one
+/// whose instant it reaches, each by its title: its lifelines and its
+/// instants are its drawing's structure, and say nothing. An instant not
+/// named `<participant>_<n>`, after a participant of the drawing, is a
+/// fault, and so is a class of a sequence diagram's in a graph that is
+/// none.
 fn words(groups: &[Group], faults: &mut Vec<String>) -> Vec<String> {
+    let sequence = groups
+        .iter()
+        .any(|group| group.kind == "graph" && group.is("sequence"));
+    if !sequence {
+        for group in groups {
+            if let Some(class) = OF_A_SEQUENCE.iter().find(|class| group.is(class)) {
+                faults.push(format!(
+                    "its {} `{}` has the class `{class}`, which only a sequence diagram has: \
+                     `digraph \"What it shows\" {{ class=\"sequence\"; ...`",
+                    group.kind, group.title
+                ));
+            }
+        }
+    }
     let nodes: BTreeMap<&str, &Group> = groups
         .iter()
         .filter(|group| group.kind == "node")
         .map(|node| (node.title.as_str(), node))
         .collect();
+    // What each end of an edge stands for: a node itself, or in a sequence
+    // diagram, for an instant, the participant whose lifeline it is on.
+    let mut standing = nodes.clone();
+    if sequence {
+        for (name, instant) in nodes.iter().filter(|(_, node)| node.is("instant")) {
+            match participant(name, &nodes) {
+                Some(participant) => {
+                    standing.insert(name, participant);
+                }
+                None => faults.push(format!(
+                    "its instant `{}` is named after no participant: name each instant \
+                     `<participant>_<n>`, after a node of the drawing that is no instant",
+                    instant.title
+                )),
+            }
+        }
+    }
     let mut words = Vec::new();
     for cluster in groups.iter().filter(|group| group.kind == "cluster") {
         let within: Vec<String> = groups
@@ -603,13 +742,27 @@ fn words(groups: &[Group], faults: &mut Vec<String>) -> Vec<String> {
             .collect();
         words.push(format!("{} ({})", cluster.named(), within.join("; ")));
     }
+    if sequence {
+        words.extend(
+            groups
+                .iter()
+                .filter(|group| group.kind == "node" && !group.is("instant"))
+                .map(Group::named),
+        );
+    }
+    if sequence {
+        faults.extend(crowded(groups, &nodes));
+    }
     let mut met = BTreeSet::new();
-    for edge in groups.iter().filter(|group| group.kind == "edge") {
+    for edge in groups
+        .iter()
+        .filter(|group| group.kind == "edge" && !(sequence && group.is("lifeline")))
+    {
         let ends = [("->", "\u{2192}"), ("--", "\u{2013}")]
             .iter()
             .find_map(|(between, said)| {
                 edge.title.split_once(between).and_then(|(tail, head)| {
-                    Some((nodes.get(tail)?, nodes.get(head)?, *said, tail, head))
+                    Some((standing.get(tail)?, standing.get(head)?, *said, tail, head))
                 })
             });
         let Some((tail, head, said, tail_name, head_name)) = ends else {
@@ -622,26 +775,85 @@ fn words(groups: &[Group], faults: &mut Vec<String>) -> Vec<String> {
         };
         met.insert(tail_name);
         met.insert(head_name);
+
         let label = joined(&edge.label);
         let label = if label.is_empty() {
             String::new()
         } else {
             format!(" ({label})")
         };
-        words.push(format!(
-            "{} {said} {}{label}{}",
-            tail.named(),
-            head.named(),
-            edge.marked()
-        ));
+        let (tail, head) = if sequence {
+            (tail.headline(), head.headline())
+        } else {
+            (tail.named(), head.named())
+        };
+        words.push(format!("{tail} {said} {head}{label}{}", edge.marked()));
     }
-    words.extend(
-        groups
-            .iter()
-            .filter(|group| group.kind == "node" && !met.contains(group.title.as_str()))
-            .map(Group::named),
-    );
+    if !sequence {
+        words.extend(
+            groups
+                .iter()
+                .filter(|group| group.kind == "node" && !met.contains(group.title.as_str()))
+                .map(Group::named),
+        );
+    }
     words
+}
+
+/// Every row of a sequence diagram, of `groups` and its `nodes`, that holds
+/// a second message, a line each: a message is an edge from an instant,
+/// its row the instant's number.
+fn crowded(groups: &[Group], nodes: &BTreeMap<&str, &Group>) -> Vec<String> {
+    let mut rows: BTreeMap<&str, &str> = BTreeMap::new();
+    let mut found = Vec::new();
+    let messages = groups
+        .iter()
+        .filter(|group| group.kind == "edge" && !group.is("lifeline"))
+        .filter_map(|edge| {
+            let tail = edge.title.split(['-', '>']).next()?;
+            let (_, row) = tail.rsplit_once('_')?;
+            nodes
+                .get(tail)
+                .filter(|node| node.is("instant"))
+                .map(|_| (row, edge.title.as_str()))
+        });
+    for (row, title) in messages {
+        if let Some(before) = rows.insert(row, title) {
+            found.push(format!(
+                "its row {row} holds two messages, `{before}` and `{title}`: one message a row, a \
+                 message past a participant drawn as two hops, each on its own row"
+            ));
+        }
+    }
+    found
+}
+
+/// The participant an instant named `name` is on: the node before its
+/// last `_`, followed by digits alone, where that node is no instant.
+fn participant<'a>(name: &str, nodes: &BTreeMap<&str, &'a Group>) -> Option<&'a Group> {
+    let (participant, number) = name.rsplit_once('_')?;
+    if number.is_empty() || !number.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    nodes
+        .get(participant)
+        .copied()
+        .filter(|node| !node.is("instant"))
+}
+
+/// The diagram in words as the drawing's description: a sentence a line.
+fn description(words: &[String]) -> String {
+    words
+        .iter()
+        .map(|line| {
+            if line.ends_with(['.', '?', '!']) {
+                line.clone()
+            } else {
+                format!("{line}.")
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// The names of the diagrams in `root`'s `diagrams/`, each a `<name>.dot`;
@@ -742,6 +954,16 @@ pub(super) fn diagram(root: &Path, rendered: &Path, name: &str) -> Result<Drawin
             "{RECIPE} is not there: it says how every diagram is drawn"
         )]);
     };
+    let overridden = overridden(
+        &String::from_utf8_lossy(&text),
+        &String::from_utf8_lossy(&recipe),
+    );
+    if !overridden.is_empty() {
+        return Err(overridden
+            .into_iter()
+            .map(|fault| format!("{source}: {fault}"))
+            .collect());
+    }
     let Ok(svg) = std::fs::read_to_string(rendering(rendered, &recipe, &text)) else {
         return Err(vec![format!(
             "{source} is not rendered as it is now: `ci/manual-diagrams.sh` renders it, as \
@@ -754,6 +976,154 @@ pub(super) fn diagram(root: &Path, rendered: &Path, name: &str) -> Result<Drawin
             .map(|fault| format!("{source}: {fault}"))
             .collect()
     })
+}
+
+/// A word of a DOT source, as Graphviz's grammar reads one: a name or a
+/// number, as `Name`; a quoted string, as `Quoted`, which is never a
+/// keyword; or one of `{ } [ ] = ; ,`, as `Mark`. Edge operators, comments
+/// and HTML strings are left out.
+#[derive(Debug, PartialEq)]
+enum Word {
+    Name(String),
+    Quoted(String),
+    Mark(char),
+}
+
+/// The words of a DOT source, its comments, its preprocessor lines and its
+/// HTML strings left out.
+fn dot_words(text: &str) -> Vec<Word> {
+    let mut words = Vec::new();
+    let mut chars = text.chars().peekable();
+    let mut line_start = true;
+    while let Some(c) = chars.next() {
+        let starts = line_start;
+        line_start = c == '\n' || (line_start && c.is_whitespace());
+        match c {
+            '#' if starts => {
+                chars.by_ref().find(|&c| c == '\n');
+                line_start = true;
+            }
+            '/' if chars.peek() == Some(&'/') => {
+                chars.by_ref().find(|&c| c == '\n');
+                line_start = true;
+            }
+            '/' if chars.peek() == Some(&'*') => {
+                chars.next();
+                let mut last = ' ';
+                for c in chars.by_ref() {
+                    if last == '*' && c == '/' {
+                        break;
+                    }
+                    last = c;
+                }
+            }
+            '"' => {
+                let mut quoted = String::new();
+                while let Some(c) = chars.next() {
+                    match c {
+                        '"' => break,
+                        '\\' => quoted.extend(chars.next()),
+                        _ => quoted.push(c),
+                    }
+                }
+                words.push(Word::Quoted(quoted));
+            }
+            '<' => {
+                let mut depth = 1;
+                for c in chars.by_ref() {
+                    depth += match c {
+                        '<' => 1,
+                        '>' => -1,
+                        _ => 0,
+                    };
+                    if depth == 0 {
+                        break;
+                    }
+                }
+            }
+            '{' | '}' | '[' | ']' | '=' | ';' | ',' => words.push(Word::Mark(c)),
+            _ if c.is_alphanumeric() || c == '_' || c == '.' => {
+                let mut name = String::from(c);
+                while let Some(&next) = chars.peek() {
+                    if !(next.is_alphanumeric() || next == '_' || next == '.') {
+                        break;
+                    }
+                    name.push(next);
+                    chars.next();
+                }
+                words.push(Word::Name(name));
+            }
+            _ => {}
+        }
+    }
+    words
+}
+
+/// Every default the DOT source `text` sets at its root that the recipe
+/// `recipe` sets too -- a graph's attribute, or one of `node [...]`,
+/// `edge [...]` or `graph [...]` -- where the recipe's wins and the
+/// source's does nothing, a line each. The recipe is read as
+/// `ci/manual-diagrams.sh` reads it: a setting a line, its name and its
+/// value parted by white space, the last `arguments` line the one used.
+fn overridden(text: &str, recipe: &str) -> Vec<String> {
+    let set: BTreeSet<(char, &str)> = recipe
+        .lines()
+        .filter_map(|line| {
+            let mut words = line.split_whitespace();
+            (words.next() == Some("arguments")).then_some(words)
+        })
+        .next_back()
+        .into_iter()
+        .flatten()
+        .filter_map(|argument| {
+            let argument = argument.strip_prefix('-')?;
+            let kind = argument
+                .chars()
+                .next()
+                .filter(|kind| "GNE".contains(*kind))?;
+            Some((kind, argument[1..].split('=').next().unwrap_or_default()))
+        })
+        .collect();
+    let words = dot_words(text);
+    let mut found = Vec::new();
+    let mut depth = 0_usize;
+    let mut kind = None;
+    let mut listed = false;
+    for (at, word) in words.iter().enumerate() {
+        let next = words.get(at + 1);
+        match word {
+            Word::Mark('{') => depth += 1,
+            Word::Mark('}') => depth = depth.saturating_sub(1),
+            Word::Mark('[') => listed = true,
+            Word::Mark(']') => (listed, kind) = (false, None),
+            Word::Name(name) if depth == 1 && !listed && next == Some(&Word::Mark('[')) => {
+                kind = match name.to_ascii_lowercase().as_str() {
+                    "node" => Some('N'),
+                    "edge" => Some('E'),
+                    "graph" => Some('G'),
+                    _ => None,
+                };
+            }
+            Word::Name(name) | Word::Quoted(name)
+                if depth == 1 && next == Some(&Word::Mark('=')) =>
+            {
+                let kind = if listed { kind } else { Some('G') };
+                if let Some(kind) = kind.filter(|kind| set.contains(&(*kind, name.as_str()))) {
+                    let whose = match kind {
+                        'N' => "the nodes'",
+                        'E' => "the edges'",
+                        _ => "the graph's",
+                    };
+                    found.push(format!(
+                        "at its root it sets {whose} `{name}`, which {RECIPE} sets for every \
+                         drawing and which wins there: set it in a subgraph, where it holds"
+                    ));
+                }
+            }
+            _ => {}
+        }
+    }
+    found
 }
 
 /// The fence a line of Markdown opens or closes a fenced code block with,
@@ -840,8 +1210,9 @@ pub(crate) mod tests {
     use proptest::prelude::{Just, Strategy as _, any, prop_assert, prop_assert_eq, proptest};
 
     use super::{
-        Drawing, Error, RECIPE, SOURCES, coordinates, diagram, drawn, escaped, extent, fence,
-        inline, joined, named, rendering, sorted_out, sources, worded,
+        CLASSES, Drawing, Error, Group, PEN_WIDTHS, RECIPE, SEQUENCE, SOURCES, Word, coordinates,
+        description, diagram, dot_words, drawn, escaped, extent, fence, inline, joined, known,
+        named, overridden, rendering, sorted_out, sources, worded,
     };
 
     /// What Graphviz 2.42 draws of
@@ -880,7 +1251,7 @@ pub(crate) mod tests {
 <g id="edge1" class="edge accent">
 <title>tpm&#45;&gt;key</title>
 <path fill="none" stroke="black" d="M80.22,-60C100.02,-50 124.69,-30 145.53,-19"/>
-<polygon fill="black" stroke="black" stroke-dasharray="5,2" points="145.73,-22.5 155.73,-19 145.73,-15.5 145.73,-22.5"/>
+<polygon fill="black" stroke="black" points="145.73,-22.5 155.73,-19 145.73,-15.5 145.73,-22.5"/>
 <text text-anchor="middle" x="118" y="-42.8" font-family="Helvetica,sans-Serif" font-size="14.00">unseals</text>
 </g>
 <!-- lone -->
@@ -888,6 +1259,96 @@ pub(crate) mod tests {
 <title>lone</title>
 <ellipse fill="none" stroke="black" cx="100" cy="-18" rx="27" ry="18"/>
 <text text-anchor="middle" x="100" y="-14.3" font-family="Helvetica,sans-Serif" font-size="14.00">lone</text>
+</g>
+</g>
+</svg>
+"#;
+
+    /// What Graphviz 2.42 draws, by the manual's recipe, of a sequence
+    /// diagram from the house template: participants `a` ("Asker", "wants
+    /// to know") and `b` ("Answerer"), the instants `a_1`, `b_1`, `a_2`,
+    /// `b_2` on their lifelines, the message `a_1 -> b_1` ("ask") and the
+    /// reply `b_2 -> a_2` ("answer").
+    pub(crate) const SEQUENCE_SVG: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 2.42.4 (0)
+ -->
+<!-- Title: Ask and answer Pages: 1 -->
+<svg width="317pt" height="152pt"
+ viewBox="0.00 0.00 316.80 151.85" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph sequence" transform="scale(1 1) rotate(0) translate(14.4 137.45)">
+<title>Ask and answer</title>
+<polygon fill="white" stroke="transparent" points="-14.4,14.4 -14.4,-137.45 302.4,-137.45 302.4,14.4 -14.4,14.4"/>
+<!-- a -->
+<g id="node1" class="node">
+<title>a</title>
+<path fill="none" stroke="black" stroke-width="1.4" d="M114,-123.05C114,-123.05 12,-123.05 12,-123.05 6,-123.05 0,-117.05 0,-111.05 0,-111.05 0,-95.05 0,-95.05 0,-89.05 6,-83.05 12,-83.05 12,-83.05 114,-83.05 114,-83.05 120,-83.05 126,-89.05 126,-95.05 126,-95.05 126,-111.05 126,-111.05 126,-117.05 120,-123.05 114,-123.05"/>
+<text text-anchor="middle" x="63" y="-106.65" font-family="Helvetica,sans-Serif" font-size="13.00">Asker</text>
+<text text-anchor="middle" x="63" y="-92.65" font-family="Helvetica,sans-Serif" font-size="13.00">wants to know</text>
+</g>
+<!-- b -->
+<g id="node2" class="node">
+<title>b</title>
+<path fill="none" stroke="black" stroke-width="1.4" d="M276,-121.05C276,-121.05 202,-121.05 202,-121.05 196,-121.05 190,-115.05 190,-109.05 190,-109.05 190,-97.05 190,-97.05 190,-91.05 196,-85.05 202,-85.05 202,-85.05 276,-85.05 276,-85.05 282,-85.05 288,-91.05 288,-97.05 288,-97.05 288,-109.05 288,-109.05 288,-115.05 282,-121.05 276,-121.05"/>
+<text text-anchor="middle" x="239" y="-99.65" font-family="Helvetica,sans-Serif" font-size="13.00">Answerer</text>
+</g>
+<!-- a&#45;&gt;b -->
+<!-- a_1 -->
+<g id="node3" class="node instant">
+<title>a_1</title>
+<ellipse fill="black" stroke="black" stroke-width="1.4" cx="63" cy="-44.25" rx="1.8" ry="1.8"/>
+</g>
+<!-- a&#45;&gt;a_1 -->
+<g id="edge4" class="edge lifeline">
+<title>a&#45;&gt;a_1</title>
+<path fill="none" stroke="black" stroke-width="1.2" d="M63,-82.82C63,-68.4 63,-50.45 63,-46.18"/>
+</g>
+<!-- b_1 -->
+<g id="node4" class="node instant">
+<title>b_1</title>
+<ellipse fill="black" stroke="black" stroke-width="1.4" cx="239" cy="-44.25" rx="1.8" ry="1.8"/>
+</g>
+<!-- b&#45;&gt;b_1 -->
+<g id="edge6" class="edge lifeline">
+<title>b&#45;&gt;b_1</title>
+<path fill="none" stroke="black" stroke-width="1.2" d="M239,-85C239,-70.36 239,-50.9 239,-46.27"/>
+</g>
+<!-- a_1&#45;&gt;b_1 -->
+<!-- a_1&#45;&gt;b_1 -->
+<g id="edge8" class="edge">
+<title>a_1&#45;&gt;b_1</title>
+<path fill="none" stroke="black" stroke-width="1.2" d="M64.98,-44.25C81.48,-44.25 196.54,-44.25 229.94,-44.25"/>
+<polygon fill="black" stroke="black" stroke-width="1.2" points="230.04,-46.7 237.04,-44.25 230.04,-41.8 230.04,-46.7"/>
+<text text-anchor="middle" x="151" y="-50.45" font-family="Helvetica,sans-Serif" font-size="11.00">ask</text>
+</g>
+<!-- a_2 -->
+<g id="node5" class="node instant">
+<title>a_2</title>
+<ellipse fill="black" stroke="black" stroke-width="1.4" cx="63" cy="-3.65" rx="1.8" ry="1.8"/>
+</g>
+<!-- a_1&#45;&gt;a_2 -->
+<g id="edge5" class="edge lifeline">
+<title>a_1&#45;&gt;a_2</title>
+<path fill="none" stroke="black" stroke-width="1.2" d="M63,-42.29C63,-37.09 63,-12.17 63,-6.02"/>
+</g>
+<!-- b_2 -->
+<g id="node6" class="node instant">
+<title>b_2</title>
+<ellipse fill="black" stroke="black" stroke-width="1.4" cx="239" cy="-3.65" rx="1.8" ry="1.8"/>
+</g>
+<!-- b_1&#45;&gt;b_2 -->
+<g id="edge7" class="edge lifeline">
+<title>b_1&#45;&gt;b_2</title>
+<path fill="none" stroke="black" stroke-width="1.2" d="M239,-42.29C239,-37.09 239,-12.17 239,-6.02"/>
+</g>
+<!-- a_2&#45;&gt;b_2 -->
+<!-- b_2&#45;&gt;a_2 -->
+<g id="edge9" class="edge reply">
+<title>b_2&#45;&gt;a_2</title>
+<path fill="none" stroke="black" stroke-width="1.2" d="M237.04,-3.65C220.6,-3.65 105.54,-3.65 72.09,-3.65"/>
+<polygon fill="black" stroke="black" stroke-width="1.2" points="71.98,-1.2 64.98,-3.65 71.98,-6.1 71.98,-1.2"/>
+<text text-anchor="middle" x="151" y="-9.85" font-family="Helvetica,sans-Serif" font-size="11.00">answer</text>
 </g>
 </g>
 </svg>
@@ -905,7 +1366,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_drawing_is_made_a_figure_in_the_palette_with_its_caption_and_its_words() {
+    fn a_drawing_is_made_a_figure_with_its_caption_its_words_hidden_within_it() {
         let Drawing {
             caption,
             figure,
@@ -920,28 +1381,46 @@ pub(crate) mod tests {
                 "lone",
             ]
         );
-        assert!(figure.starts_with("<figure class=\"diagram\" id=\"diagram-vault\">\n<svg role=\"img\" aria-labelledby=\"diagram-vault-caption\" aria-describedby=\"diagram-vault-words\" width=\"241pt\" height=\"139pt\" viewBox=\"0.00 0.00 241.00 139.00\">"), "{figure}");
         assert!(
-            figure.contains("<ul id=\"diagram-vault-words\">\n<li>"),
-            "the words are the drawing's description: {figure}"
+            figure.starts_with(
+                "<figure class=\"diagram\" id=\"diagram-vault\">\n<svg role=\"img\" \
+                 aria-labelledby=\"diagram-vault-caption\" aria-describedby=\"diagram-vault-desc\" \
+                 width=\"241pt\" height=\"139pt\" viewBox=\"0.00 0.00 241.00 139.00\"><desc \
+                 id=\"diagram-vault-desc\">At boot (TPM, PCR 7). TPM, PCR 7 \u{2192} key (unseals) \
+                 (the subject). lone.</desc><g class=\"graph\""
+            ),
+            "the caption the drawing's name, the words its description: {figure}"
         );
         assert!(figure.contains("<g class=\"edge accent\">"), "{figure}");
         assert!(figure.contains("stroke=\"currentColor\""), "{figure}");
         assert!(
-            figure.contains(
-                "<figcaption id=\"diagram-vault-caption\">How a vault opens</figcaption>"
+            figure.ends_with(
+                "\n<figcaption id=\"diagram-vault-caption\">How a vault opens</figcaption>\n\
+                 </figure>\n"
             ),
             "{figure}"
         );
+        // A node's first line is its title, the lines below its detail; a
+        // cluster's label is its title; an edge's label is neither.
         assert!(
-            figure.contains("<li>TPM, PCR 7 \u{2192} key (unseals) (the subject)</li>"),
+            figure.contains("<text class=\"title\" text-anchor=\"middle\" x=\"43\" y=\"-77.8\" font-size=\"14.00\">TPM</text><text class=\"detail\" text-anchor=\"middle\" x=\"43\" y=\"-62.8\" font-size=\"14.00\">PCR 7</text>"),
+            "{figure}"
+        );
+        assert!(
+            figure.contains("<text class=\"title\" text-anchor=\"middle\" x=\"116.5\""),
+            "{figure}"
+        );
+        assert!(
+            figure.contains("<text text-anchor=\"middle\" x=\"118\""),
             "{figure}"
         );
         for gone in [
             "black",
             "white",
-            "<title",
+            "<details",
+            "<ul",
             "id=\"graph0\"",
+            "<title>",
             "font-family",
             "<!--",
             "<?xml",
@@ -950,11 +1429,44 @@ pub(crate) mod tests {
         ] {
             assert!(!figure.contains(gone), "{gone}: {figure}");
         }
+        assert_eq!(
+            figure.matches("<title").count(),
+            0,
+            "no tooltip, the caption the drawing's name: {figure}"
+        );
         assert!(
             figure.lines().all(|line| !line.trim().is_empty()),
             "no line ends the page's HTML block: {figure}"
         );
-        assert!(figure.ends_with("</figure>\n"));
+    }
+
+    #[test]
+    fn the_description_is_a_sentence_a_line() {
+        assert_eq!(
+            description(&["one".into(), "two.".into(), "three?".into(), "four!".into()]),
+            "one. two. three? four!"
+        );
+        assert_eq!(description(&[]), "");
+    }
+
+    #[test]
+    fn a_class_the_label_says_already_is_not_said_again() {
+        let svg = changed(
+            "class=\"node\">\n<title>tpm",
+            "class=\"node refused planned\">\n<title>tpm",
+        )
+        .replacen(">PCR 7<", ">refused, as planned<", 1);
+        let drawing = drawn("vault", &svg).expect("drawn");
+        assert_eq!(drawing.words[0], "At boot (TPM, refused, as planned)");
+        let svg = changed(
+            "class=\"node\">\n<title>tpm",
+            "class=\"node check good atomos external store\">\n<title>tpm",
+        );
+        assert_eq!(
+            drawn("vault", &svg).expect("drawn").words[0],
+            "At boot (TPM, PCR 7 (a check, succeeds, an atomos machine, outside atomos, stored \
+             data))"
+        );
     }
 
     #[test]
@@ -1079,6 +1591,50 @@ pub(crate) mod tests {
             found[0].starts_with("it has the class `loud`, which the theme does not colour"),
             "{found:?}"
         );
+    }
+
+    #[test]
+    fn a_line_dashed_or_as_wide_as_the_recipe_does_not_draw_is_refused() {
+        let found = faults(&changed(
+            "<path fill=\"none\" stroke=\"black\" d=\"M80.22",
+            "<path fill=\"none\" stroke=\"black\" stroke-dasharray=\"5,2\" d=\"M80.22",
+        ));
+        assert_eq!(
+            found,
+            [
+                "it draws a dashed `path`, a style of its own: what is decided and not built is \
+              `class=\"planned\"`, which the theme dashes and the words say"
+            ]
+        );
+        let found = faults(&changed(
+            "<path fill=\"none\" stroke=\"black\" d=\"M80.22",
+            "<path fill=\"none\" stroke=\"black\" stroke-width=\"3\" d=\"M80.22",
+        ));
+        assert_eq!(
+            found,
+            [format!(
+                "it draws a line 3 wide, a style of its own: lines are as wide as {RECIPE} draws \
+                 them, 1.4 and 1.2"
+            )]
+        );
+        assert!(
+            drawn(
+                "vault",
+                &changed(
+                    "<path fill=\"none\" stroke=\"black\" d=\"M80.22",
+                    "<path fill=\"none\" stroke=\"black\" stroke-width=\"1.2\" d=\"M80.22",
+                ),
+            )
+            .is_ok()
+        );
+        // The widths are the recipe's own.
+        let recipe = include_str!("../../../../manual/diagrams.recipe");
+        for (kind, width) in [("N", PEN_WIDTHS[0]), ("E", PEN_WIDTHS[1])] {
+            assert!(
+                recipe.contains(&format!(" -{kind}penwidth={width} ")),
+                "{kind}"
+            );
+        }
     }
 
     #[test]
@@ -1295,10 +1851,106 @@ pub(crate) mod tests {
         .expect("written");
         let found = diagram(root.path(), &rendered, "vault").expect_err("no caption");
         assert!(found[0].starts_with("diagrams/vault.dot: it "), "{found:?}");
+        // A default at the root that the recipe sets, refused before the
+        // drawing is looked at.
+        std::fs::write(
+            root.path().join(RECIPE),
+            "graphviz 2.42.4\narguments -Tsvg -Nshape=box\n",
+        )
+        .expect("written");
+        std::fs::write(
+            root.path().join("diagrams/vault.dot"),
+            "digraph y { node [shape=point]; a }\n",
+        )
+        .expect("written");
+        assert_eq!(
+            diagram(root.path(), &rendered, "vault").expect_err("overridden"),
+            [format!(
+                "diagrams/vault.dot: at its root it sets the nodes' `shape`, which {RECIPE} sets \
+                 for every drawing and which wins there: set it in a subgraph, where it holds"
+            )]
+        );
         std::fs::remove_file(root.path().join(RECIPE)).expect("removed");
         assert_eq!(
             diagram(root.path(), &rendered, "vault").expect_err("no recipe"),
             ["diagrams.recipe is not there: it says how every diagram is drawn"]
+        );
+    }
+
+    #[test]
+    fn a_default_the_recipe_sets_is_refused_at_the_root_and_kept_in_a_subgraph() {
+        let recipe = "graphviz 2.42.4\narguments -Tsvg -Gnodesep=0.45 -Glabelloc=b -Nshape=box \
+                      -Nstyle=rounded -Epenwidth=1.2 -Earrowsize=0.7\n";
+        let source = "digraph \"A caption\" {\n\
+                      # a preprocessor line, labelloc=t\n\
+                      class=\"sequence\"; labelloc=t;\n\
+                      // node [shape=point];\n\
+                      /* edge [penwidth=3] */\n\
+                      NODE [shape=point, label=<<b>shape=x</b>>];\n\
+                      edge [style=invis, arrowsize=1];\n\
+                      graph [nodesep=1, rankdir=LR];\n\
+                      a -> b [penwidth=2, shape=box];\n\
+                      subgraph cluster_a { labelloc=t; node [shape=point]; edge [penwidth=2]; c }\n\
+                      x [label=\"say \\\"shape=1\\\"\"];\n\
+                      }\n";
+        let said = |whose: &str, name: &str| {
+            format!(
+                "at its root it sets {whose} `{name}`, which {RECIPE} sets for every drawing and \
+                 which wins there: set it in a subgraph, where it holds"
+            )
+        };
+        assert_eq!(
+            overridden(source, recipe),
+            [
+                said("the graph's", "labelloc"),
+                said("the nodes'", "shape"),
+                said("the edges'", "arrowsize"),
+                said("the graph's", "nodesep"),
+            ]
+        );
+        assert_eq!(
+            overridden(source, "graphviz 2.42.4\n"),
+            Vec::<String>::new()
+        );
+        // The recipe read as the shell reads it: white space of any kind
+        // after the setting's name, the last `arguments` line the one used.
+        assert_eq!(
+            overridden(
+                "digraph x { labelloc=t; nodesep=1 }",
+                "arguments -Gnodesep=1\n  arguments\t-Glabelloc=b\n# arguments -Gpad=1\n"
+            ),
+            [said("the graph's", "labelloc")]
+        );
+        // A quoted word is a name, never a keyword; a quoted attribute is
+        // the attribute.
+        assert_eq!(
+            overridden(
+                "digraph x { \"node\" [shape=point]; \"labelloc\"=t }",
+                "arguments -Nshape=box -Glabelloc=b\n"
+            ),
+            [said("the graph's", "labelloc")]
+        );
+        // The recipe as it is sets 18 defaults, each refused at a root.
+        let every = "digraph x { fontname=a; fontsize=1; nodesep=1; ranksep=1; pad=1; newrank=1; \
+                     labelloc=t; style=a; node [fontname=a, fontsize=1, shape=a, style=a, \
+                     margin=1, penwidth=1]; edge [fontname=a, fontsize=1, penwidth=1, \
+                     arrowsize=1] }";
+        assert_eq!(
+            overridden(every, include_str!("../../../../manual/diagrams.recipe")).len(),
+            18
+        );
+        assert_eq!(
+            dot_words("x [label=\"a \\\"b\\\"\"] /* c */ <d<e>> -> y;"),
+            [
+                Word::Name("x".to_owned()),
+                Word::Mark('['),
+                Word::Name("label".to_owned()),
+                Word::Mark('='),
+                Word::Quoted("a \"b\"".to_owned()),
+                Word::Mark(']'),
+                Word::Name("y".to_owned()),
+                Word::Mark(';'),
+            ]
         );
     }
 
@@ -1401,6 +2053,133 @@ pub(crate) mod tests {
             used.contains("absent"),
             "a name the page uses, there or not"
         );
+    }
+
+    #[test]
+    fn a_sequence_diagram_says_its_participants_then_each_message_in_order() {
+        let drawing = drawn("ask", SEQUENCE_SVG).expect("drawn");
+        assert_eq!(
+            drawing.words,
+            [
+                "Asker, wants to know",
+                "Answerer",
+                "Asker \u{2192} Answerer (ask)",
+                "Answerer \u{2192} Asker (answer) (a reply)",
+            ]
+        );
+        assert!(
+            drawing.figure.contains("<g class=\"graph sequence\""),
+            "{}",
+            drawing.figure
+        );
+        assert!(drawing.figure.contains("<g class=\"node instant\">"));
+        assert!(drawing.figure.contains("<g class=\"edge lifeline\">"));
+        assert!(drawing.figure.contains("<g class=\"edge reply\">"));
+    }
+
+    #[test]
+    fn two_messages_on_one_row_are_refused() {
+        let svg = SEQUENCE_SVG.replacen(
+            "<title>b_2&#45;&gt;a_2</title>",
+            "<title>b_1&#45;&gt;a_1</title>",
+            1,
+        );
+        assert_ne!(svg, SEQUENCE_SVG);
+        assert_eq!(
+            drawn("ask", &svg).expect_err("refused"),
+            [
+                "its row 1 holds two messages, `a_1->b_1` and `b_1->a_1`: one message a row, a \
+                 message past a participant drawn as two hops, each on its own row"
+            ]
+        );
+    }
+
+    #[test]
+    fn an_instant_named_after_no_participant_is_refused() {
+        let svg = SEQUENCE_SVG.replacen("<title>b_2</title>", "<title>c_2</title>", 1);
+        let found = drawn("ask", &svg).expect_err("refused");
+        assert_eq!(
+            found,
+            [
+                "its instant `c_2` is named after no participant: name each instant \
+                 `<participant>_<n>`, after a node of the drawing that is no instant",
+                "its edge `b_2->a_2` does not join two of its nodes by their names: name each \
+                 node with letters, digits and `_` alone, and draw no edge to a port",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_sequence_diagram_s_classes_in_another_graph_are_refused() {
+        let svg = SEQUENCE_SVG.replacen("class=\"graph sequence\"", "class=\"graph\"", 1);
+        let found = drawn("ask", &svg).expect_err("refused");
+        assert!(
+            found.contains(
+                &"its node `a_1` has the class `instant`, which only a sequence diagram has: \
+                  `digraph \"What it shows\" { class=\"sequence\"; ...`"
+                    .to_owned()
+            ),
+            "{found:?}"
+        );
+        assert!(
+            found
+                .iter()
+                .any(|fault| fault.starts_with("its edge `a->a_1` has the class `lifeline`")),
+            "{found:?}"
+        );
+        assert!(
+            found
+                .iter()
+                .any(|fault| fault.starts_with("its edge `b_2->a_2` has the class `reply`")),
+            "{found:?}"
+        );
+        assert_eq!(
+            found.len(),
+            9,
+            "four instants, four lifelines, a reply: {found:?}"
+        );
+    }
+
+    #[test]
+    fn an_instant_is_on_the_participant_before_its_last_underscore_and_digits() {
+        let node = |title: &str, marks: &[&str]| Group {
+            kind: "node".into(),
+            title: title.into(),
+            marks: marks.iter().map(|mark| (*mark).to_owned()).collect(),
+            ..Group::default()
+        };
+        let (client, instant) = (node("client", &[]), node("client_1", &["instant"]));
+        let nodes = std::collections::BTreeMap::from([("client", &client), ("client_1", &instant)]);
+        let on = |name: &str| super::participant(name, &nodes).map(|group| group.title.clone());
+        assert_eq!(on("client_12").as_deref(), Some("client"));
+        for none in ["client", "client_", "client_1x", "server_1", "client_1_2"] {
+            assert_eq!(on(none), None, "{none}");
+        }
+    }
+
+    #[test]
+    fn a_message_names_a_participant_by_its_first_line_or_its_name() {
+        let mut group = Group {
+            title: "client".into(),
+            ..Group::default()
+        };
+        assert_eq!(group.headline(), "client");
+        group.label = vec![" ".into(), "Client ".into(), "detail".into()];
+        assert_eq!(group.headline(), "Client");
+    }
+
+    #[test]
+    fn the_classes_known_are_the_meanings_and_a_sequence_s_structure() {
+        for (class, said) in CLASSES {
+            assert!(known(class), "{class}");
+            assert!(!said.is_empty(), "{class} says what its colour says");
+        }
+        for class in SEQUENCE {
+            assert!(known(class), "{class}");
+        }
+        for unknown in ["graph", "node", "loud", ""] {
+            assert!(!known(unknown), "{unknown}");
+        }
     }
 
     proptest! {

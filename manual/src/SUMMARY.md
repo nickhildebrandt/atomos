@@ -2,22 +2,21 @@
 
 [The atomos Manual](index.md)
 
-# Overview
+# Start here
 
-- [What is atomos](overview/what-is-atomos.md)
-- [Use cases](overview/use-cases.md)
-- [How atomos works](overview/how-atomos-works.md)
-- [Requirements](overview/requirements.md)
-- [Feature status](overview/feature-status.md)
-
-# Get started
-
-- [Install atomos](get-started/install.md)
-- [Your first image](get-started/first-image.md)
-- [Add a network and a service](get-started/network-and-service.md)
-- [Keep a secret](get-started/keep-a-secret.md)
-- [Put it on real hardware](get-started/real-hardware.md)
-- [Update the machine](get-started/update-the-machine.md)
+- [Overview](overview/index.md)
+  - [What is atomos](overview/what-is-atomos.md)
+  - [Use cases](overview/use-cases.md)
+  - [How atomos works](overview/how-atomos-works.md)
+  - [Requirements](overview/requirements.md)
+  - [Feature status](overview/feature-status.md)
+- [Get started](get-started/index.md)
+  - [Install atomos](get-started/install.md)
+  - [Your first image](get-started/first-image.md)
+  - [Add a network and a service](get-started/network-and-service.md)
+  - [Keep a secret](get-started/keep-a-secret.md)
+  - [Put it on real hardware](get-started/real-hardware.md)
+  - [Update the machine](get-started/update-the-machine.md)
 
 # Guides
 
@@ -60,60 +59,71 @@
 
 # The atomos Desktop
 
-- [The atomos Desktop](desktop/index.md)
+- [Desktop apps](desktop/index.md)
   - [Calculator](desktop/calculator.md)
   - [Clocks](desktop/clocks.md)
   - [Sound Recorder](desktop/sound-recorder.md)
   - [Archive Manager](desktop/archive-manager.md)
   - [Text Editor](desktop/text-editor.md)
 
+# Foundations
+
+- [Linux from the ground up](foundations/linux/index.md)
+- [Networking from the ground up](foundations/networking/index.md)
+- [Network services](foundations/services/index.md)
+- [Cryptography](foundations/cryptography/index.md)
+- [Storage and data](foundations/storage/index.md)
+- [Availability and replication](foundations/availability/index.md)
+
 # Concepts
 
-- [Concepts](concepts/index.md)
+- [The model](concepts/the-model.md)
   - [Image-based and stateless](concepts/image-based-and-stateless.md)
   - [Projects, machines and settings](concepts/projects-machines-and-settings.md)
   - [The configuration language](concepts/the-configuration-language.md)
-  - [Closed by default](concepts/closed-by-default.md)
-  - [Floods and forged senders](concepts/floods-and-forgeries.md)
   - [Expectations and claims](concepts/expectations-and-claims.md)
+- [Trust, keys and updates](concepts/trust-keys-and-updates.md)
   - [Trust and keys](concepts/trust-and-keys.md)
   - [Administrators and their rights](concepts/administrators-and-rights.md)
   - [Updates and boot assessment](concepts/updates-and-boot-assessment.md)
-  - [Rate limits and floods](concepts/rate-limits-and-floods.md)
-  - [Backups](concepts/backups.md)
-  - [Replication and failover](concepts/replication-and-failover.md)
-  - [Sealed journals](concepts/sealed-journals.md)
-  - [XDP before the network stack](concepts/xdp-before-the-stack.md)
-  - [The network manager](concepts/the-network-manager.md)
-  - [Router pairs](concepts/router-pairs.md)
   - [The velocity brake](concepts/the-velocity-brake.md)
+- [The network and its protection](concepts/the-network-and-its-protection.md)
+  - [The network manager](concepts/the-network-manager.md)
+  - [Closed by default](concepts/closed-by-default.md)
+  - [Floods and forged senders](concepts/floods-and-forgeries.md)
+  - [Rate limits and floods](concepts/rate-limits-and-floods.md)
+  - [XDP before the network stack](concepts/xdp-before-the-stack.md)
+  - [DNS threat protection](concepts/dns-threat-protection.md)
+  - [IP reputation and countries](concepts/ip-reputation-and-countries.md)
+- [Data and availability](concepts/data-and-availability.md)
+  - [Backups](concepts/backups.md)
+  - [Sealed journals](concepts/sealed-journals.md)
+  - [Replication and failover](concepts/replication-and-failover.md)
+  - [Router pairs](concepts/router-pairs.md)
+- [How atomos builds](concepts/how-atomos-builds.md)
   - [Debian underneath](concepts/debian-underneath.md)
   - [What is not free: one consent](concepts/what-is-not-free.md)
   - [The build cache](concepts/the-build-cache.md)
   - [How a build fetches](concepts/how-a-build-fetches.md)
-  - [Security model and hardening](concepts/security-model.md)
-  - [DNS threat protection](concepts/dns-threat-protection.md)
-  - [IP reputation and countries](concepts/ip-reputation-and-countries.md)
+- [Security model and hardening](concepts/security-model.md)
   - [How atomos compares](concepts/atomos-compared.md)
 
 # Reference
 
-- [Reference](reference/index.md)
-  - [Commands](reference/commands.md)
-  - [Configuration](reference/configuration.md)
-  - [Value syntax](reference/value-syntax.md)
-  - [Files and directories](reference/files-and-directories.md)
-  - [Environment variables and exit codes](reference/environment-and-exit-codes.md)
-  - [Warnings](reference/warnings.md)
-  - [Claims](reference/claims.md)
-  - [Directives](reference/directives.md)
-  - [Glossary](reference/glossary.md)
-  - [Third-party notices](reference/third-party-notices.md)
+- [Commands](reference/commands.md)
+- [Configuration](reference/configuration.md)
+- [Value syntax](reference/value-syntax.md)
+- [Files and directories](reference/files-and-directories.md)
+- [Environment variables and exit codes](reference/environment-and-exit-codes.md)
+- [Warnings](reference/warnings.md)
+- [Claims](reference/claims.md)
+- [Directives](reference/directives.md)
+- [Glossary](reference/glossary.md)
+- [Third-party notices](reference/third-party-notices.md)
 
 # Releases
 
-- [Releases](releases/index.md)
-  - [Release notes](releases/release-notes.md)
-  - [Upgrading](releases/upgrading.md)
-  - [Verify a release](releases/verify-a-release.md)
-  - [Support policy](releases/support-policy.md)
+- [Release notes](releases/release-notes.md)
+- [Upgrading](releases/upgrading.md)
+- [Verify a release](releases/verify-a-release.md)
+- [Support policy](releases/support-policy.md)
