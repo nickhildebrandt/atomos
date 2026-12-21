@@ -48,8 +48,9 @@ impl<'template, 'env> State<'template, 'env> {
         instructions: &'template Instructions<'env>,
     ) -> State<'template, 'env> {
         State {
-            // Jinja2's default: escaped only in an `autoescape` block.
-            auto_escape: Cell::new(AutoEscape::None),
+            // Jinja2's default, escaped only in an `autoescape` block, unless
+            // the environment says every template is HTML.
+            auto_escape: Cell::new(ctx.env().auto_escape()),
             instructions,
             fuel_tracker: FuelTracker::new(ctx.env().fuel()),
             ctx,

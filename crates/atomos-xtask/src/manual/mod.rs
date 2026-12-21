@@ -14,9 +14,9 @@
 mod book;
 mod commands;
 mod configuration;
-mod contrast;
+pub(crate) mod contrast;
 mod diagrams;
-mod links;
+pub(crate) mod links;
 mod pages;
 pub(crate) mod terminology;
 
@@ -31,6 +31,11 @@ pub(crate) use diagrams::tests::{RECIPED, rendered_for};
 
 /// The manual's sources: `book.toml`, `src/`, the theme, the listings.
 pub(crate) const SOURCE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../manual");
+
+/// The file a build of the manual leaves in the directory it built into:
+/// what the website, which is built with the manual (CONTRIBUTING §8b),
+/// takes as the sign that a directory holds one.
+pub(crate) const BUILT: &str = book::MARK;
 
 /// What the manual's tasks fail with.
 #[derive(Debug, thiserror::Error)]
@@ -203,7 +208,7 @@ pub(crate) fn check(
         copied_generated(source, &grammar, target, &generated)
     })?;
     let links = route.run(linked, || {
-        let (found, counted) = links::broken(&contents(tree(&first)?));
+        let (found, counted) = links::broken(&contents(tree(&first)?), "/");
         faults(found).map(|()| counted)
     })?;
     route.run(coloured, || {
@@ -240,7 +245,7 @@ pub(crate) fn links(directory: &Path, output: &Output) -> Result<(), Error> {
     ));
     route.plan();
     let counted = route.run(step, || {
-        let (found, counted) = links::broken(&contents(tree(directory)?));
+        let (found, counted) = links::broken(&contents(tree(directory)?), "/");
         faults(found).map(|()| counted)
     })?;
     let mut summary = Summary::new("Links followed");

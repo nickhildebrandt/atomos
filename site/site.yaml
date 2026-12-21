@@ -1,0 +1,417 @@
+# The atomos website (roadmap M14.47, CONTRIBUTING §8b): what the pages say
+# that is not prose -- the project's addresses, the measured figures it quotes,
+# and the claims it makes, each with the roadmap rows and decisions it rests
+# on. The manual build reads this file; `cargo xtask site build` says how.
+
+# What atomos is, in the words its structured data (JSON-LD) gives search
+# engines.
+description: "atomos builds each machine of a project as an immutable, signed Linux-based operating system image from one declarative YAML file, on Debian 13 as its base, and boots it beside a test machine that checks every claim its configuration makes before it is delivered."
+
+# The public repository, and where a file of it is shown: each figure links
+# to the measurement it is read from, each claim's rows to the roadmap.
+repository: https://github.com/nickhildebrandt/atomos
+files: https://github.com/nickhildebrandt/atomos/blob/main/
+
+# The pages: each a template of `templates/`, set into `templates/layout.html`,
+# written to its address beneath the site's, which the build is given
+# (`--url`; `download/` is `download/index.html`). A page that is not `indexed` is left out of the
+# sitemap and asks search engines not to keep it.
+pages:
+  - template: index.html
+    address: ""
+    title: atomos -- immutable Linux-based operating systems, signed and proven before they run
+    description: "Describe every machine in one YAML file. atomos builds each as a signed, read-only Linux-based system image, proves it in a virtual machine against every claim the file makes, and updates it with rollback."
+  - template: download.html
+    address: download/
+    title: Download atomos
+    description: "The latest atomos release for Debian 13 on amd64, its SHA-256 sums and how to check both of its signatures, Ed25519 and ML-DSA-87, before installing it."
+  - template: missing.html
+    address: 404.html
+    title: Page not found -- atomos
+    description: There is no page at this address.
+    indexed: false
+  - template: impressum.html
+    address: impressum/
+    title: Impressum -- atomos
+    description: Who publishes this site, as Section 5 of the German Digital Services Act asks.
+    indexed: false
+
+# The page the server answers an address that has none with (`.htaccess`'s
+# `ErrorDocument`): its links are written from the site's root on the
+# server, as it is sent at any address.
+missing: 404.html
+
+# The terminals the start page plays, each a transcript of the
+# documentation, whose tests hold it to what the program says: from the
+# line that is `command` to the line before the first that starts with
+# `until`, then `…`, or to the end of its block. What the transcript does
+# not hold to a value (`[..]`), such as the time a step took, is left out,
+# and the boxes and the steps' times are drawn as wide as what they hold.
+# `title` is what the terminal's bar says, `about` what it shows, for a
+# reader who does not see it.
+terminals:
+  - id: init
+    source: docs/cli.md
+    command: "$ mkdir office && cd office && atomos init --administrator ada --mail ada@example.org --proprietary true"
+    title: "atomos init"
+    about: "a project made: its administrator, its vault, its Secure Boot keys"
+  - id: validate
+    source: docs/cli.md
+    command: $ atomos validate examples/office/gw01.atomos.yaml
+    until: "│ upstream"
+    title: "atomos validate"
+    about: "every decision derived from the file, and why"
+  - id: refused
+    source: docs/cli.md
+    command: $ atomos validate docs/listings/refused/misspelled/gw.atomos.yaml
+    title: "atomos validate, a misspelled key"
+    about: "refused before anything is built"
+  - id: build
+    source: docs/cli.md
+    command: $ atomos build examples/office/gw01.atomos.yaml --output gw.efi
+    until: "├─ Decisions"
+    title: "atomos build"
+    about: "every step from the configuration to a signed image"
+  - id: test
+    source: docs/cli.md
+    command: $ atomos test gw.qcow2
+    title: "atomos test"
+    about: "every claim asked of a booted gateway, and every one held"
+  - id: publish
+    source: docs/cli.md
+    command: $ atomos publish office/gw.atomos.yaml --image build/gw.efi --at gw.office.example.com
+    title: "atomos publish"
+    about: "a version signed, pushed over mutual TLS and proven on the machine"
+  - id: studio
+    source: docs/cli.md
+    command: $ atomos validate examples/studio
+    title: "atomos validate, a whole project"
+    about: "each machine told what the others are to it"
+
+# The pictures the start page shows. Each is written at each of `widths`
+# it is as wide as, the browser taking the one the screen needs, and loaded
+# only as the reader scrolls to it. A picture not made yet says only who
+# makes it, `pending`, and what it is to show: the page marks it as a gap,
+# and only a draft is built with one (`--draft`). None yet: the desktop
+# strip shows the atomos Desktop as it runs once a capture with its shell
+# exists (roadmap M14.48), and stands without a picture until then.
+pictures: []
+
+# Figures, read from a measurement at every build, so that a page never
+# shows a number the measurement does not hold. A figure is found one of two
+# ways: `row` and `cell`, the cell of the table row that starts with `row`,
+# counted from 1 after the row's first cell; or `between`, the text between
+# two strings on one line -- the first of either, or the first after the line
+# that holds `after`, where a measurement holds it more than once. Emphasis (`**`) and a parenthesised range after
+# the value are not part of it. A measurement that no longer holds the text
+# fails the build, naming the figure. The date shown is the measurement's
+# own `**Date:**` line. A figure not measured yet says only who measures it,
+# `pending`: the page marks it as a gap, and only a draft is built with one
+# (`--draft`).
+figures:
+  - id: desktop_image
+    source: docs/measurements/0159-the-size-of-a-desktop-image.md
+    row: "| **Delivered, in all** |"
+    cell: 2
+  - id: build_cold
+    source: docs/measurements/0091-a-root-from-debians-packages.md
+    after: After, the same machine
+    row: "| Build |"
+    cell: 1
+  - id: build_warm
+    source: docs/measurements/0091-a-root-from-debians-packages.md
+    after: After, the same machine
+    row: "| Build |"
+    cell: 4
+  - id: boot_kernel
+    source: docs/measurements/0063-the-kernels-command-line.md
+    row: "| The kernel's part of the boot |"
+    cell: 2
+  - id: boot_systemd
+    source: docs/measurements/0063-the-kernels-command-line.md
+    row: "| systemd's part |"
+    cell: 2
+  - id: image_runner
+    source: docs/measurements/0092-erofs-or-squashfs.md
+    row: "| **squashfs, zstd 15, 128 KiB -- atomos's writer** |"
+    cell: 1
+  - id: image_gateway
+    source: docs/measurements/0092-erofs-or-squashfs.md
+    row: "| **squashfs, zstd 15, 128 KiB -- atomos's writer** |"
+    cell: 2
+  - id: image_files
+    source: docs/measurements/0092-erofs-or-squashfs.md
+    row: "| **squashfs, zstd 15, 128 KiB -- atomos's writer** |"
+    cell: 3
+  - id: image_kiosk
+    source: docs/measurements/0092-erofs-or-squashfs.md
+    row: "| **squashfs, zstd 15, 128 KiB -- atomos's writer** |"
+    cell: 4
+  - id: image_laptop
+    source: docs/measurements/0092-erofs-or-squashfs.md
+    row: "| **squashfs, zstd 15, 128 KiB -- atomos's writer** |"
+    cell: 5
+  - id: kernel_image
+    source: docs/measurements/0092-erofs-or-squashfs.md
+    between: ["a UKI without the system is ", ","]
+  - id: reproducible_entries
+    source: docs/measurements/0086-subordinate-ids.md
+    between: ["of its ", " entries."]
+  - id: vault_seconds
+    source: docs/measurements/0071-the-vault-at-128-mib.md
+    between: ["**Answer:** **", " seconds, and"]
+  - id: vault_memory
+    source: docs/measurements/0071-the-vault-at-128-mib.md
+    between: [" seconds, and ", ".**"]
+  - id: replication_runs
+    source: docs/measurements/0113-the-replication-model-check.md
+    between: ["hold over **", " runs**"]
+  - id: replication_schedules
+    source: docs/measurements/0113-the-replication-model-check.md
+    between: ["in all, from ", " fault schedules"]
+  - id: syn_flood
+    source: docs/measurements/0097-floods-forgeries-and-the-connection-table.md
+    between: ["**Answer:** **", " forged SYNs"]
+  - id: journal_epochs
+    source: docs/measurements/0098-what-a-journal-s-verification-costs.md
+    between: ["Ninety days of one-minute epochs (", ")"]
+  - id: journal_span
+    source: docs/measurements/0098-what-a-journal-s-verification-costs.md
+    between: ["| File (49,632 bytes) | ", " of 1-min epochs |"]
+  - id: journal_chain
+    source: docs/measurements/0098-what-a-journal-s-verification-costs.md
+    row: "| 1 |"
+    cell: 4
+  - id: journal_files_time
+    source: docs/measurements/0098-what-a-journal-s-verification-costs.md
+    between: ["of journal files take about ", ". The master"]
+  - id: journal_files_size
+    source: docs/measurements/0098-what-a-journal-s-verification-costs.md
+    between: ["byte, ", " of journal files take"]
+  - id: mutants
+    source: docs/measurements/0062-mutants-of-the-core.md
+    between: ["**Answer:** **", " mutants of the core"]
+  - id: mutant_files
+    source: docs/measurements/0062-mutants-of-the-core.md
+    between: ["mutants of the core's ", " files in"]
+  - id: yaml_speed
+    source: docs/measurements/0111-atomos-yaml.md
+    between: ["alike, and ", " times as fast"]
+  - id: dyndns_memory
+    source: docs/measurements/0044-dyndns.md
+    between: ["**Answer:** **", " resident"]
+
+  - id: write_image
+    source: docs/measurements/0028-writing-an-image.md
+    row: "| `atomos write-image --yes runner.img copy.img` |"
+    cell: 1
+  - id: write_dd
+    source: docs/measurements/0028-writing-an-image.md
+    row: "| `dd if=runner.img of=copy.img bs=4M conv=sparse,fsync` |"
+    cell: 1
+  - id: forwarding
+    source: docs/measurements/0043-firewall.md
+    between: ["bottleneck here.** ", " is what QEMU"]
+  - id: forwarding_cpu
+    source: docs/measurements/0043-firewall.md
+    between: ["across it took ", " of its two processors"]
+  - id: syn_clients
+    source: docs/measurements/0097-floods-forgeries-and-the-connection-table.md
+    between: ["a real client made ", " connections"]
+  - id: ssh_mlkem
+    source: docs/measurements/0037-ssh.md
+    between: ["it replaces** — ", " against 99 ms"]
+  - id: ssh_x25519
+    source: docs/measurements/0037-ssh.md
+    between: ["105 ms against ", ", median of 30"]
+  - id: verity_block
+    source: docs/measurements/0092-erofs-or-squashfs.md
+    between: ["dm-verity's SHA-256: ", " a 4 KiB block"]
+  - id: smartd_before
+    source: docs/measurements/0079-smartd-confined.md
+    between: ["scores Debian's unit ", " and the confined"]
+  - id: smartd_after
+    source: docs/measurements/0079-smartd-confined.md
+    between: ["the confined one ", ".**"]
+  - id: zed_before
+    source: docs/measurements/0088-zed-confined.md
+    between: ["scores OpenZFS's unit ", " and the confined"]
+  - id: zed_after
+    source: docs/measurements/0088-zed-confined.md
+    between: ["the confined one ", ".**"]
+  - id: mutants_survived
+    source: docs/measurements/0062-mutants-of-the-core.md
+    between: ["survived** -- ", ". Most were"]
+  - id: replication_time
+    source: docs/measurements/0113-the-replication-model-check.md
+    between: ["The test target takes **", "** of"]
+  - id: ha_standby
+    source: docs/measurements/0114-a-router-pair-s-dhcp-failover.md
+    between: ["new clients served by the standby ", " after the kill"]
+  - id: ha_alone
+    source: docs/measurements/0114-a-router-pair-s-dhcp-failover.md
+    between: ["alone after ", ". Without the client count"]
+  - id: yaml_throughput
+    source: docs/measurements/0111-atomos-yaml.md
+    between: ["corpus reads at ", " against 27-29 MB/s"]
+  - id: squashfs_atomos
+    source: docs/measurements/0004-squashfs-writer-against-mksquashfs.md
+    between: ["same tree in ", " against `mksquashfs`'s"]
+  - id: squashfs_upstream
+    source: docs/measurements/0004-squashfs-writer-against-mksquashfs.md
+    between: ["against `mksquashfs`'s ", ". Both figures"]
+  - id: journal_file
+    source: docs/measurements/0098-what-a-journal-s-verification-costs.md
+    between: ["objects) costs about ", " whole**"]
+  - id: journalctl_file
+    source: docs/measurements/0098-what-a-journal-s-verification-costs.md
+    between: ["journalctl: ", " per file, 50 runs"]
+  - id: compositor_p99
+    source: docs/measurements/0106-the-compositor-s-frame-time-headless.md
+    row: "| The machine's GPU (radeonsi) |"
+    cell: 5
+  - id: compositor_budget
+    source: docs/measurements/0106-the-compositor-s-frame-time-headless.md
+    between: ["At 60 Hz (", "): both fit"]
+  - id: recorder_port
+    source: docs/measurements/0105-the-sound-recorder-s-start-and-memory.md
+    between: ["warm (median of 20 runs each), and ", " against 3,796"]
+  - id: recorder_upstream
+    source: docs/measurements/0105-the-sound-recorder-s-start-and-memory.md
+    between: ["and 1,496 ms against ", " with the page"]
+  - id: cyclonedx_agree
+    source: docs/measurements/0112-the-cyclonedx-checker-against-jsonschema.md
+    between: ["They agree on ", " of 18,090 documents"]
+  - id: cyclonedx_documents
+    source: docs/measurements/0112-the-cyclonedx-checker-against-jsonschema.md
+    between: ["They agree on 18,047 of ", " documents"]
+  - id: dyndns_follow
+    source: docs/measurements/0044-dyndns.md
+    between: ["a new address kept within ", " of the change"]
+
+# Claims: what the site says atomos is and does, as atomos 1.0 is decided
+# (the owner, 2026-12-20). Each element of a page that makes one carries
+# `data-claim="<id>"`; each claim names the roadmap rows that build it and
+# the decisions its words were written from. The build fails a claim no page
+# makes, a page's claim not listed here, and a row or decision that does
+# not exist. It never fails one whose rows are not done yet: it lists them,
+# and the decisions changed since `cargo xtask site pin` last recorded them,
+# so that whoever keeps the site knows which words to read again.
+claims:
+  - id: declare
+    rows: [M3.6, M3.30, M5.16]
+    decisions: [0100-no-implicit-choices, 0023-the-command-line-shows-and-says]
+  - id: build
+    rows: [M15.21, M15.28, M15.29]
+    decisions: [0055-packages-extracted-and-installed-by-dpkg, 0064-the-package-free-image]
+  - id: reproducible
+    rows: [M15.22, M2.7]
+    decisions: [0115-a-release-is-signed-only-where-an-independent-rebuild-agrees]
+  - id: verified_boot
+    rows: [M20.5, M8.15, M8.5]
+    decisions:
+      - 0061-the-system-on-partitions-of-its-own
+      - 0063-one-machine-type
+      - 0065-the-signed-pcr-policy
+  - id: vault
+    rows: [M18.25, M8.13, M8.4]
+    decisions: [0031-the-vault-opened-at-boot, 0065-the-signed-pcr-policy]
+  - id: administrators
+    rows: [M18.28, M18.29, M18.43]
+    decisions: [0057-the-administrators-trust-model, 0096-the-administrators-rights]
+  - id: tested
+    rows: [M3.24, M3.16]
+    decisions: [0059-the-test-strategy]
+  - id: updates
+    rows: [M9.1, M9.19, M9.5]
+    decisions:
+      - 0067-atomos-writes-its-own-updates
+      - 0098-versions-pushed-without-a-management-server
+  - id: scan
+    rows: [M4.3]
+    decisions: [0075-the-vulnerability-scan]
+  - id: gateways
+    rows: [M5.4, M5.6, M5.53, M5.55, M4.55]
+    decisions:
+      - 0089-dns-threat-feeds
+      - 0092-ip-reputation-and-country-narrowing
+      - 0086-xdp-and-the-dhcp-limit
+      - 0128-a-router-pair-shares-its-leases-through-kea
+  - id: storage
+    rows: [M19.4, M19.5, M19.6, M10.24]
+    decisions: [0054-zfs-the-one-filesystem, 0058-the-backup-role]
+  - id: install
+    rows: [M8.24, M8.6, M8.15]
+    decisions: [0133-the-installer-lays-out-the-disk-s-own-sectors]
+  - id: desktop
+    rows: [M22.5, M22.3, M12.12, M12.13]
+    decisions:
+      - 0103-the-desktop-s-licence-boundary
+      - 0104-gtk-4-and-libadwaita-through-gtk-rs
+  - id: kiosk
+    rows: [M20.6, M12.1]
+    decisions: [0063-one-machine-type]
+  - id: network_manager
+    rows: [M21.1, M21.27]
+    decisions: [0121-the-network-manager-speaks-route-netlink-itself]
+  - id: releases
+    rows: [M2.4, M2.9]
+    decisions:
+      - 0069-a-debian-package-for-debian-13
+      - 0115-a-release-is-signed-only-where-an-independent-rebuild-agrees
+  - id: manual
+    rows: [M14.4, M14.12]
+    decisions:
+      - 0070-the-manual-built-by-mdbook-as-a-library
+      - 0087-the-documentation-explains-the-principles
+  - id: management_plane
+    rows: [M9.2, M9.4, M9.5, M14.44]
+    decisions: [0098-versions-pushed-without-a-management-server]
+  - id: cluster
+    rows: [M5.1, M5.9, M23.1]
+    decisions: [0047-k3s-and-the-cluster-stack, 0127-volumes-replicated-by-atomos]
+  - id: virtual_machines
+    rows: [M11.1, M11.2]
+    decisions: [0047-k3s-and-the-cluster-stack]
+  - id: identity
+    rows: [M6.5, M6.6]
+    decisions: [0048-kanidm]
+  - id: authority
+    rows: [M18.2, M18.7]
+    decisions: [0057-the-administrators-trust-model]
+  - id: observability
+    rows: [M7.2, M7.6]
+    decisions: [0122-the-journal-shipped-by-atomos-node]
+  - id: components
+    rows: [M13.1]
+    decisions: [0049-modules-as-webassembly-components]
+  - id: post_quantum
+    rows: [M4.12, M2.9]
+    decisions: [0066-post-quantum-key-exchange]
+  - id: hardened
+    rows: [M4.76]
+    decisions: [0088-the-norms-atomos-follows]
+  - id: brake
+    rows: [M4.56]
+    decisions: [0097-the-velocity-brake]
+  - id: norms
+    rows: [M4.8]
+    decisions: [0088-the-norms-atomos-follows]
+  - id: yaml
+    rows: [M3.103]
+    decisions: [0126-atomos-yaml]
+  - id: journal
+    rows: [M4.46]
+    decisions: [0095-journal-verification-in-rust]
+  - id: compositor
+    rows: [M12.9, M22.6]
+    decisions: [0116-the-compositor-s-input-through-logind-and-libinput]
+  - id: cyclonedx
+    rows: [M3.102]
+    decisions: [0119-cyclonedx-held-to-its-schema-by-atomos-s-own-checker]
+  - id: router_pair
+    rows: [M5.5, M5.120, M21.11]
+    decisions: [0128-a-router-pair-shares-its-leases-through-kea]
+  - id: own_protocols
+    rows: [M21.8, M21.11]
+    decisions: [0121-the-network-manager-speaks-route-netlink-itself]

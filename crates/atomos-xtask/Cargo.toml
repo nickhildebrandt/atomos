@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The workspace's own tasks, run as `cargo xtask`: the manual built and checked; the Debian packages the oracles ask pinned and laid out; never shipped"
+description = "The workspace's own tasks, run as `cargo xtask`: the manual built and checked; the website built with it; the Debian packages the oracles ask pinned and laid out; never shipped"
 
 [[bin]]
 name = "atomos-xtask"
@@ -26,6 +26,9 @@ atomos-cryptography = { workspace = true }
 # fetched and checked by the engine as a build's are, from the archive the
 # package module describes, and unpacked by its reader of Debian packages.
 atomos-engine = { workspace = true }
+# The website's pages, rendered from their templates by the template engine
+# atomos renders with everywhere (decision 0030).
+atomos-jinja = { workspace = true }
 # An error said with every cause under it, as every program says its
 # last word (§5d rule 39).
 atomos-journal = { workspace = true }
@@ -41,11 +44,17 @@ atomos-removal = { workspace = true }
 # project is (decision 0070), read by the project's reader (decision 0126).
 atomos-yaml = { workspace = true }
 clap = { workspace = true, features = ["derive"] }
+# The website's preview card and icon, written as PNG: zlib's stream and its
+# CRC, as the format asks them.
+flate2 = { workspace = true }
 # The digest a laid-out environment is named by, written in hexadecimal.
 hex = { workspace = true }
 # The built manual's links and anchors, read by the HTML tokenizer mdBook
 # itself writes the pages with (decision 0070).
 html5ever = { workspace = true }
+# The website's pictures as lossless WebP beside their PNG, which a browser
+# that reads WebP loads instead.
+image-webp = { workspace = true }
 # The manual: mdBook 0.5 as a library, with its offline search (decision
 # 0070); the parser it reads Markdown with, so that a page is checked as it
 # is rendered; and the interface a preprocessor implements.

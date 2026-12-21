@@ -27,13 +27,16 @@ use html5ever::tokenizer::{
     BufferQueue, Tag, TagKind, Token, TokenSink, TokenSinkResult, Tokenizer, TokenizerOpts,
 };
 
-/// How many links were followed, and how many lead out of the manual.
+/// How many links were followed, and how many lead out of the manual; and
+/// every file of the build a link reached.
 #[derive(Debug, PartialEq, Eq, Default)]
-pub(super) struct Counted {
+pub(crate) struct Counted {
     /// Followed to a file of the build, and its anchor.
-    pub(super) internal: usize,
+    pub(crate) internal: usize,
     /// Leading out: `https:`, `mailto:`.
-    pub(super) external: usize,
+    pub(crate) external: usize,
+    /// The files of the build reached, each as a path from its root.
+    pub(crate) reached: BTreeSet<String>,
 }
 
 /// One page's anchors and links.
@@ -84,6 +87,18 @@ impl TokenSink for Collector {
             _ => return TokenSinkResult::Continue,
         };
         let mut page = self.page.borrow_mut();
+        // A link that names the page's canonical or another address of it
+        // is said, not fetched -- unless any of its kinds is one a browser
+        // fetches, `canonical stylesheet`.
+        let named = &*name == "link"
+            && attrs.iter().any(|attribute| {
+                &*attribute.name.local == "rel"
+                    && !attribute.value.trim().is_empty()
+                    && attribute.value.split_ascii_whitespace().all(|rel| {
+                        rel.eq_ignore_ascii_case("canonical")
+                            || rel.eq_ignore_ascii_case("alternate")
+                    })
+            });
         for attribute in &attrs {
             let value = attribute.value.to_string();
             match &*attribute.name.local {
@@ -94,7 +109,7 @@ impl TokenSink for Collector {
                     page.anchors.insert(value);
                 }
                 "href" => {
-                    let loaded = matches!(&*name, "link" | "use" | "image");
+                    let loaded = matches!(&*name, "link" | "use" | "image") && !named;
                     page.links.push((value, loaded));
                 }
                 "src" | "poster" => page.links.push((value, true)),
@@ -188,10 +203,12 @@ fn ends_with(path: &str, ending: &str) -> bool {
 }
 
 /// Every link of the built tree that leads nowhere -- a file the build did
-/// not make, an anchor not on the page it names -- and everything a page
-/// or a style sheet loads from another site, a line each; and how many
+/// not make, an anchor not on the page it names, a path from the server's
+/// root outside `served`, the path the tree is served at (`/`, or
+/// `/atomos/` for a site in a directory of its server) -- and everything a
+/// page or a style sheet loads from another site, a line each; and how many
 /// were followed.
-pub(super) fn broken(tree: &BTreeMap<String, Vec<u8>>) -> (Vec<String>, Counted) {
+pub(crate) fn broken(tree: &BTreeMap<String, Vec<u8>>, served: &str) -> (Vec<String>, Counted) {
     let mut pages: BTreeMap<&str, Page> = tree
         .iter()
         .filter(|(path, _)| ends_with(path, "html"))
@@ -257,15 +274,12 @@ pub(super) fn broken(tree: &BTreeMap<String, Vec<u8>>) -> (Vec<String>, Counted)
             counted.internal += 1;
             let (file, fragment) = link.split_once('#').unwrap_or((link, ""));
             let file = file.split_once('?').map_or(file, |(file, _)| file);
-            let target = if file.is_empty() {
-                (*from).to_owned()
-            } else {
-                resolved(from, file)
-            };
-            let target = if target.is_empty() || target.ends_with('/') {
-                format!("{target}index.html")
-            } else {
-                target
+            let Some(target) = target(from, file, served) else {
+                found.push(format!(
+                    "{from} links to {link}: the build is served at {served}, and the link leads \
+                     outside it"
+                ));
+                continue;
             };
             if !tree.contains_key(&target) {
                 found.push(format!(
@@ -273,6 +287,7 @@ pub(super) fn broken(tree: &BTreeMap<String, Vec<u8>>) -> (Vec<String>, Counted)
                 ));
                 continue;
             }
+            counted.reached.insert(target.clone());
             if fragment.is_empty() || !anchored {
                 continue;
             }
@@ -289,14 +304,31 @@ pub(super) fn broken(tree: &BTreeMap<String, Vec<u8>>) -> (Vec<String>, Counted)
     (found, counted)
 }
 
+/// The file of the tree a link's `file` names from the page `from`, a
+/// directory's its `index.html`, the tree served at `served` on its host;
+/// nothing where a path from the server's root leads outside it.
+fn target(from: &str, file: &str, served: &str) -> Option<String> {
+    let target = if file.is_empty() {
+        from.to_owned()
+    } else if file.starts_with('/') {
+        let within = file
+            .strip_prefix(served)
+            .or_else(|| (format!("{file}/") == served).then_some(""))?;
+        resolved("", within)
+    } else {
+        resolved(from, file)
+    };
+    Some(if target.is_empty() || target.ends_with('/') {
+        format!("{target}index.html")
+    } else {
+        target
+    })
+}
+
 /// A link's file, from the page it is on, as a path from the build's root;
 /// `..` past the root stays, and finds nothing.
 fn resolved(from: &str, file: &str) -> String {
-    let mut parts: Vec<&str> = if let Some(absolute) = file.strip_prefix('/') {
-        return absolute.to_owned();
-    } else {
-        from.split('/').collect()
-    };
+    let mut parts: Vec<&str> = from.split('/').collect();
     parts.pop();
     let trailing = file.ends_with('/');
     for part in file.split('/') {
@@ -313,7 +345,8 @@ fn resolved(from: &str, file: &str) -> String {
         }
     }
     let mut joined = parts.join("/");
-    if trailing {
+    // A directory of the root itself is the root, `` -- not `/`.
+    if trailing && !joined.is_empty() {
         joined.push('/');
     }
     joined
@@ -325,7 +358,7 @@ mod tests {
 
     use proptest::prelude::{any, proptest};
 
-    use super::{Counted, broken, css_links, page, resolved};
+    use super::{broken, css_links, page, resolved};
 
     fn tree(files: &[(&str, &str)]) -> BTreeMap<String, Vec<u8>> {
         files
@@ -367,14 +400,42 @@ mod tests {
             ("guides/index.html", ""),
             ("css/a.css", "a{}"),
         ]);
-        let (found, counted) = broken(&built);
+        let (found, counted) = broken(&built, "/");
         assert!(found.is_empty(), "{found:?}");
+        assert_eq!((counted.internal, counted.external), (5, 2));
         assert_eq!(
-            counted,
-            Counted {
-                internal: 5,
-                external: 2
-            }
+            counted.reached.into_iter().collect::<Vec<_>>(),
+            [
+                "css/a.css",
+                "guides/a.html",
+                "guides/index.html",
+                "index.html"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_path_from_the_servers_root_is_read_beneath_the_path_the_build_is_served_at() {
+        let built = tree(&[
+            (
+                "404.html",
+                "<a href=\"/atomos/\">s</a><a href=\"/atomos\">t</a>\
+                 <img src=\"/atomos/assets/a.svg\"><a href=\"/elsewhere/\">e</a>",
+            ),
+            ("index.html", ""),
+            ("assets/a.svg", ""),
+        ]);
+        let (found, counted) = broken(&built, "/atomos/");
+        assert_eq!(
+            found,
+            [
+                "404.html links to /elsewhere/: the build is served at /atomos/, and the link \
+                 leads outside it"
+            ]
+        );
+        assert_eq!(
+            counted.reached.into_iter().collect::<Vec<_>>(),
+            ["assets/a.svg", "index.html"]
         );
     }
 
@@ -387,7 +448,7 @@ mod tests {
             ),
             ("b.html", "<p id=\"here\"></p>"),
         ]);
-        let (found, _) = broken(&built);
+        let (found, _) = broken(&built, "/");
         assert_eq!(
             found,
             [
@@ -403,19 +464,27 @@ mod tests {
             "index.html",
             "<script src=\"https://cdn.example.com/x.js\"></script>\
              <link rel=\"stylesheet\" href=\"//fonts.example.com/f.css\">\
-             <img src=\"data:image/png;base64,AAAA\"><a href=\"https://example.com/\">e</a>",
+             <img src=\"data:image/png;base64,AAAA\"><a href=\"https://example.com/\">e</a>\
+             <link rel=\"canonical\" href=\"https://example.com/index.html\">\
+             <link rel=\"canonical stylesheet\" href=\"https://example.com/s.css\">\
+             <link rel=\" \" href=\"https://example.com/t.css\">",
         )]);
-        let (found, counted) = broken(&built);
+        let (found, counted) = broken(&built, "/");
         assert_eq!(
             found,
             [
                 "index.html loads https://cdn.example.com/x.js: no page makes a request to a \
                  third party, and the copy on a disk works without the network (§8a)",
                 "index.html loads //fonts.example.com/f.css: no page makes a request to a third \
+                 party, and the copy on a disk works without the network (§8a)",
+                "index.html loads https://example.com/s.css: no page makes a request to a third \
+                 party, and the copy on a disk works without the network (§8a)",
+                "index.html loads https://example.com/t.css: no page makes a request to a third \
                  party, and the copy on a disk works without the network (§8a)"
             ]
         );
-        assert_eq!(counted.external, 1);
+        // The page's canonical address is said, not fetched: counted.
+        assert_eq!(counted.external, 2);
     }
 
     #[test]
@@ -467,7 +536,7 @@ mod tests {
             ),
             ("fonts/f.woff2", ""),
         ]);
-        let (found, counted) = broken(&built);
+        let (found, counted) = broken(&built, "/");
         let third = |from: &str, link: &str| {
             format!(
                 "{from} loads {link}: no page makes a request to a third party, and the copy on \
@@ -499,7 +568,7 @@ mod tests {
         assert_eq!(resolved("a/b/c.html", "../d.html"), "a/d.html");
         assert_eq!(resolved("a/b/c.html", "./e/"), "a/b/e/");
         assert_eq!(resolved("c.html", "../../x.html"), "../../x.html");
-        assert_eq!(resolved("a/c.html", "/x.html"), "x.html");
+        assert_eq!(resolved("a/c.html", "../"), "");
     }
 
     proptest! {

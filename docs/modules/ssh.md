@@ -461,7 +461,7 @@ about either.
 | A configuration that gains a pool changes the server step's key, and every step's built on it | A machine that starts keeping its key is not served the server whose agent read it from `/etc/ssh` (§13) |
 | `/usr/lib/openssh/sftp-server` and `/etc/ssh/sshd_config` are still there | A file a package installed is not this project's to delete |
 | `/etc/nftables.conf` has `iifname "private" tcp dport 22 accept` with its reason, and no `dport 22` without the block | The port is the block's statement, though the firewall writes it |
-| A generated public key is the line in `/home/nick/.ssh/authorized_keys`, and two different keys give two different plans | The account gets the key this build made, and the cache cannot serve the previous one |
+| A generated public key is the line in the account's `~/.ssh/authorized_keys`, and two different keys give two different plans | The account gets the key this build made, and the cache cannot serve the previous one |
 | A build with no key for a `generate` account fails, naming `nick` and `ssh-nick`; validating plans without one | A machine locked against its own operator is a defect, not a configuration |
 | The server is installed by a step of its own, which lets nobody in | Who may log in is the other step's, so that changing it does not install the server again (Q-106) |
 

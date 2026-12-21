@@ -151,7 +151,7 @@ fn palettes(stylesheet: &str) -> Vec<(String, BTreeMap<String, [u8; 3]>)> {
 }
 
 /// The stylesheet without its comments.
-fn uncommented(stylesheet: &str) -> String {
+pub(crate) fn uncommented(stylesheet: &str) -> String {
     let mut kept = String::new();
     let mut rest = stylesheet;
     while let Some(start) = rest.find("/*") {
@@ -165,7 +165,7 @@ fn uncommented(stylesheet: &str) -> String {
 }
 
 /// A colour written `#rrggbb`.
-fn colour(value: &str) -> Option<[u8; 3]> {
+pub(crate) fn colour(value: &str) -> Option<[u8; 3]> {
     let hex = value.strip_prefix('#')?;
     if hex.len() != 6 || !hex.is_ascii() {
         return None;
@@ -188,7 +188,7 @@ fn luminance(colour: [u8; 3]) -> f64 {
 }
 
 /// WCAG's contrast ratio of two colours, the lighter's over the darker's.
-fn ratio(one: [u8; 3], two: [u8; 3]) -> f64 {
+pub(crate) fn ratio(one: [u8; 3], two: [u8; 3]) -> f64 {
     let (one, two) = (luminance(one), luminance(two));
     (one.max(two) + 0.05) / (one.min(two) + 0.05)
 }

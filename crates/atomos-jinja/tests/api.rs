@@ -65,6 +65,47 @@ fn a_default_environment_is_a_new_one() {
 }
 
 #[test]
+fn an_environment_of_html_escapes_every_template_without_a_block() {
+    let context = context(&[("a", Value::from("<b & 'c'>"))]);
+    // As Jinja2 has it by default: nothing escaped outside a block.
+    assert_eq!(
+        rendered("{{ a }}", context.clone()),
+        "<b & 'c'>",
+        "the default"
+    );
+    let mut environment = Environment::new();
+    environment.set_html_escaped();
+    for (template, written) in [
+        ("{{ a }}", "&lt;b &amp; &#39;c&#39;&gt;"),
+        ("{{ a|safe }}", "<b & 'c'>"),
+        (
+            "{% set b %}{{ a }}{% endset %}{{ b }}",
+            "&lt;b &amp; &#39;c&#39;&gt;",
+        ),
+        (
+            "{% autoescape false %}{{ a }}{% endautoescape %}",
+            "<b & 'c'>",
+        ),
+        (
+            "{% autoescape false %}{% endautoescape %}{{ a }}",
+            "&lt;b &amp; &#39;c&#39;&gt;",
+        ),
+        (
+            "{{ a|tojson }}",
+            "\"\\u003cb \\u0026 \\u0027c\\u0027\\u003e\"",
+        ),
+    ] {
+        assert_eq!(
+            render_with(&environment, template, context.clone())
+                .ok()
+                .as_deref(),
+            Some(written),
+            "{template}"
+        );
+    }
+}
+
+#[test]
 fn the_final_line_break_is_kept() {
     assert_eq!(rendered("a\n", Value::from(())), "a\n");
     // As every line break in the template's text, Jinja2's way.

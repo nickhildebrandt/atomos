@@ -157,3 +157,22 @@ offline in the Debian package.
   Python, no network.
 - Raising mdBook is raising a workspace dependency: the reproducibility and
   the link check say at once whether it changed the output.
+
+## Amended 2026-12-21: the website's pictures as lossless WebP
+
+The website (M14.47) is built by the same task, and shows the atomos
+Desktop's screenshots and the apps' golden window pictures, made at the
+build at each width a page offers them. Each width is written twice: as
+PNG, which every browser reads, and as lossless WebP (RFC 9649), which a
+`<picture>` offers first and every current browser loads instead -- the
+same pixels in fewer bytes. The encoder is `image-webp`, the image-rs
+project's own, in safe Rust, MIT or Apache-2.0, with two small
+dependencies of the same licences; it is a dependency of `atomos-xtask`
+alone and never of an image. The Image Editor will write WebP with it too.
+
+- **Alternatives:** `cwebp` from Debian's `webp` package, a program the
+  build would run, which it does not (§3); `libwebp-sys`, a C library
+  bound for one encoder of a format a safe Rust one writes exactly; AVIF,
+  smaller still, but its encoders are C or slow and lossy, and a
+  screenshot of text is to stay sharp. Lossy WebP was not taken for the
+  same reason.

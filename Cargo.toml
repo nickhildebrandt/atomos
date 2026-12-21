@@ -138,6 +138,9 @@ gstreamer = { version = "0.25.4", features = ["v1_26"] }
 gstreamer-pbutils = { version = "0.25.4", features = ["v1_26"] }
 hex = "0.4.3"
 html5ever = "0.39.0"
+# Lossless WebP, image-rs's own encoder in safe Rust: the website's pictures
+# at build time, and later the Image Editor's; never in an image.
+image-webp = "0.2.5"
 indoc = "2.0.7"
 # libinput, Debian's, through its udev backend: the compositor's keyboards,
 # mice and touchpads, each opened through logind (the input decision of

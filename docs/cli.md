@@ -930,7 +930,7 @@ Build examples/office/gw01.atomos.yaml · 54 steps
  ✓ [ 4/54] Check secret references against the vault                                           0.0 s
  ✓ [ 5/54] Bind networks to their sockets                                                      0.0 s
  ✓ [ 6/54] Check output paths and boot programs                                                0.0 s
- ✓ [ 7/54] Open build cache in /home/nick/.cache/atomos                                        0.0 s
+ ✓ [ 7/54] Open build cache in [..]/.cache/atomos                                              0.0 s
  ✓ [ 8/54] Derive build plan                                                                   0.0 s
  ✓ [ 9/54] Check build sandbox                                                                 0.0 s
  ✓ [10/54] Verify signed Debian archive release                                                1.5 s
@@ -1643,7 +1643,7 @@ image, or a [configuration](#a-configuration) whose image is built first.
 
 ```
 $ atomos test gw.qcow2
-Build /home/nick/.cache/atomos/prober/prober.atomos.yaml · 34 steps
+Build [..]/.cache/atomos/prober/prober.atomos.yaml · 34 steps
  ✓ [ 1/34] Read configuration and resolve variables                                            0.0 s
  ...
  ✓ [33/34] Move outputs into place                                                             0.2 s

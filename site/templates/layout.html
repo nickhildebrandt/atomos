@@ -1,0 +1,118 @@
+{#- The frame of every page: its head -- the title, the description, the
+    canonical address, the policy, the icons and the manifest, the fonts the
+    first view draws with, loaded at once, the preview card and the
+    structured data -- the bar at the top and the foot. `body` is the page, rendered first;
+    `root` leads from the page back to the site's root. Every value is
+    escaped for HTML by the environment the site is rendered in; `body` is
+    the one written as it is, a page already rendered so. -#}
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="{{ policy }}">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#161a21" media="(prefers-color-scheme: dark)">
+<title>{{ page.title }}</title>
+<meta name="description" content="{{ page.description }}">
+{%- if page.indexed %}
+<link rel="canonical" href="{{ page.canonical }}">
+{%- else %}
+<meta name="robots" content="noindex">
+{%- endif %}
+<link rel="icon" href="{{ root }}favicon.ico" sizes="32x32">
+<link rel="icon" href="{{ root }}{{ assets['mark.svg'] }}" type="image/svg+xml">
+<link rel="apple-touch-icon" href="{{ root }}{{ assets['touch-icon.png'] }}">
+<link rel="manifest" href="{{ root }}manifest.webmanifest">
+<link rel="preload" href="{{ root }}{{ assets['sora-600.woff2'] }}" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="{{ root }}{{ assets['jetbrains-mono-400.woff2'] }}" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{ root }}{{ assets['site.css'] }}">
+<script src="{{ root }}{{ assets['site.js'] }}" defer></script>
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="atomos">
+<meta property="og:locale" content="en_GB">
+<meta property="og:title" content="{{ page.title }}">
+<meta property="og:description" content="{{ page.description }}">
+<meta property="og:url" content="{{ page.canonical }}">
+<meta property="og:image" content="{{ site.url }}{{ assets['card.png'] }}">
+<meta property="og:image:width" content="{{ card.width }}">
+<meta property="og:image:height" content="{{ card.height }}">
+<meta property="og:image:alt" content="The atomos mark and name: a nucleus in a broken orbit, on the site's colours.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{ page.title }}">
+<meta name="twitter:description" content="{{ page.description }}">
+<meta name="twitter:image" content="{{ site.url }}{{ assets['card.png'] }}">
+{%- set application = {
+  "@type": "SoftwareApplication",
+  "name": "atomos",
+  "description": site.description,
+  "url": site.url,
+  "applicationCategory": "DeveloperApplication",
+  "applicationSubCategory": "Operating system image builder",
+  "operatingSystem": "Debian 13 (trixie), amd64",
+  "license": "https://www.apache.org/licenses/LICENSE-2.0",
+  "downloadUrl": site.url ~ "download/",
+  "softwareHelp": site.url ~ "manual/",
+  "image": site.url ~ assets['card.png'],
+  "isAccessibleForFree": true,
+  "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"},
+  "author": {"@id": site.url ~ "#project"}
+} %}
+{%- set structured = {
+  "@context": "https://schema.org",
+  "@graph": [
+    dict(application, softwareVersion=release.version) if release else application,
+    {
+      "@type": "SoftwareSourceCode",
+      "name": "atomos",
+      "codeRepository": site.repository,
+      "programmingLanguage": "Rust",
+      "license": "https://www.apache.org/licenses/LICENSE-2.0"
+    },
+    {
+      "@type": "Organization",
+      "@id": site.url ~ "#project",
+      "name": "The atomos project",
+      "url": site.url,
+      "logo": site.url ~ assets['touch-icon.png'],
+      "sameAs": [site.repository]
+    },
+    {
+      "@type": "WebSite",
+      "name": "atomos",
+      "url": site.url,
+      "inLanguage": "en-GB"
+    }
+  ]
+} %}
+<script type="application/ld+json">{{ structured|tojson }}</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="bar">
+  <nav class="bar__inner" aria-label="Site">
+    <a class="bar__home" href="{{ root }}" aria-label="atomos, the start page"{% if page.address == "" %} aria-current="page"{% endif %}>
+      <img src="{{ root }}{{ assets['mark.svg'] }}" width="28" height="28" alt="">
+      <span>atomos</span>
+    </a>
+    <ul class="bar__links">
+      <li><a href="{{ root }}manual/" target="_blank" rel="noopener">Manual<span class="outward" aria-hidden="true"></span><span class="visually-hidden"> (opens in a new tab)</span></a></li>
+      <li><a href="{{ root }}download/"{% if page.address == "download/" %} aria-current="page"{% endif %}>Download</a></li>
+      <li><a href="{{ site.repository }}" rel="noopener">Source<span class="visually-hidden"> on GitHub</span></a></li>
+    </ul>
+  </nav>
+</header>
+<main id="main" tabindex="-1">
+{{ body|safe }}
+</main>
+<footer class="foot">
+  <div class="foot__inner">
+    <p class="foot__mark"><img src="{{ root }}{{ assets['mark.svg'] }}" width="20" height="20" alt=""> atomos{% if release %} {{ release.version }}{% endif %}</p>
+    <p>Free software under the Apache License 2.0. <a href="{{ site.repository }}">The source</a>, every decision and every measurement are public.</p>
+    <p>This site sets no cookies and loads nothing from any other site. <a href="{{ root }}impressum/"{% if page.address == "impressum/" %} aria-current="page"{% endif %}>Impressum</a></p>
+  </div>
+</footer>
+</body>
+</html>

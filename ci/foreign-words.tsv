@@ -40,3 +40,4 @@ crates/atomos-graphics/src/raw.rs:initialize	the Khronos headers' eglInitialize 
 minimized	wayland-protocols' generated xdg_toplevel::Request::SetMinimized and XdgToplevel::set_minimized, from xdg-shell.xml's request set_minimized
 crates/atomos-syscall/src/errno.rs:canceled	the kernel's ECANCELED, errno(3)'s name for it
 crates/atomos-syscall/src/net/mod.rs:msg	the kernel's MSG_* flags of a receive, as recv(2) and linux-raw-sys name them
+crates/atomos-xtask/src/site/pictures.rs:color	image-webp's ColorType, the kind of pixels its WebPEncoder::encode is given (ColorType::Rgb8, ColorType::Rgba8)

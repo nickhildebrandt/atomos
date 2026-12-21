@@ -1,0 +1,14 @@
+{#- The Impressum (Section 5 of the German Digital Services Act, DDG):
+    the publisher's details, given at the build from a file kept outside
+    the repository (`--impressum`); until they are, the page says so, and
+    a release build refuses to go without them. -#}
+<div class="page">
+  <h1 class="page__title">Impressum</h1>
+  {%- if impressum %}
+  {%- for lines in impressum %}
+  <p>{% for line in lines %}{{ line }}{% if not loop.last %}<br>{% endif %}{% endfor %}</p>
+  {%- endfor %}
+  {%- else %}
+  <p class="page__lede">The publisher's details are not filled in yet. This build is not published.</p>
+  {%- endif %}
+</div>

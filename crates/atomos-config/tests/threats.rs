@@ -853,6 +853,10 @@ fn reached_by_nobody(host: &str) -> bool {
             // `http://json-schema.org/draft-07/schema#`: a URI the draft
             // names itself by, compared as text (decision 0119).
             "json-schema.org",
+            // The SVG and sitemap namespaces the website's generator writes,
+            // names that nothing fetches (CONTRIBUTING §8b).
+            "www.w3.org",
+            "www.sitemaps.org",
         ]
         .contains(&host)
         || Feed::ALL.iter().any(|feed| feed.host() == host)
