@@ -7,7 +7,9 @@
 //! and no machine's logind is anywhere near.
 
 use std::fs::File;
+use std::io::Read as _;
 use std::os::fd::OwnedFd;
+use std::os::unix::net::UnixStream;
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -38,6 +40,12 @@ pub(crate) const SESSION: &str = "/org/freedesktop/login1/session/_31";
 /// Its seat.
 pub(crate) const SEAT: &str = "/org/freedesktop/login1/seat/seat0";
 
+/// logind's manager.
+pub(crate) const MANAGER: &str = "/org/freedesktop/login1";
+
+/// The manager's interface.
+const MANAGER_INTERFACE: &str = "org.freedesktop.login1.Manager";
+
 /// `/dev/null`'s numbers, the one device the test's logind gives.
 pub(crate) const NULL: DeviceNumber = DeviceNumber { major: 1, minor: 3 };
 
@@ -57,6 +65,12 @@ pub(crate) struct Keeping {
     /// The call answered with a body of no method's shape, and how: a
     /// method's name, or `Get` and the property's.
     pub(crate) misanswers: Option<(&'static str, Misanswer)>,
+    /// The methods of the manager and the session refused as not
+    /// permitted: `Inhibit`, `SetLockedHint`.
+    pub(crate) refused: &'static [&'static str],
+    /// Whether a sleep runs: an inhibitor of it is refused, as logind
+    /// refuses one then.
+    pub(crate) sleeping: bool,
 }
 
 /// Who floods the compositor ([`Keeping::floods_before`]).
@@ -86,11 +100,14 @@ impl Default for Keeping {
             active: true,
             floods_before: None,
             misanswers: None,
+            refused: &[],
+            sleeping: false,
         }
     }
 }
 
 /// What the test asks its logind to say.
+#[derive(Clone, Copy)]
 pub(crate) enum Say {
     /// `PauseDevice` of `/dev/null`, of this kind.
     Pause(&'static str),
@@ -111,7 +128,21 @@ pub(crate) enum Say {
     PropertiesMalformed,
     /// A signal of the session's interface the compositor does not read,
     /// sent to it by name.
+    Unread,
+    /// `Lock` on the session.
     Lock,
+    /// `Unlock` on the session.
+    Unlock,
+    /// `PrepareForSleep` on the manager: about to sleep, or woke.
+    Sleep(bool),
+    /// `PrepareForSleep` with an argument of the wrong type.
+    SleepMalformed,
+    /// A signal of the manager's the compositor does not read
+    /// (`SessionNew`), sent to it by name, past its match rules.
+    ManagerOther,
+    /// `PrepareForSleep` on the session's object rather than the
+    /// manager's, sent to it by name, past its match rules.
+    SleepOnTheSession,
     /// A method call to the compositor, which it does not serve.
     Call,
     /// logind lets its name go: it stopped.
@@ -121,24 +152,32 @@ pub(crate) enum Say {
     ForgedOwner,
 }
 
+/// What the test's logind keeps for the test to read: every call made,
+/// and the far end of every inhibitor it handed out.
+#[derive(Default)]
+struct Logged {
+    calls: Mutex<Vec<String>>,
+    inhibitors: Mutex<Vec<UnixStream>>,
+}
+
 /// The test's logind, on a thread of its own.
 pub(crate) struct FakeLogind {
-    calls: Arc<Mutex<Vec<String>>>,
+    logged: Arc<Logged>,
     say: Option<mpsc::Sender<Say>>,
     thread: Option<JoinHandle<()>>,
 }
 
 impl FakeLogind {
     pub(crate) fn start(bus: &Bus, keeping: Keeping) -> Self {
-        let calls = Arc::new(Mutex::new(Vec::new()));
+        let logged = Arc::new(Logged::default());
         let (say, heard) = mpsc::channel();
         let (ready, started) = mpsc::channel();
         let address = bus.address().to_owned();
-        let kept = Arc::clone(&calls);
+        let kept = Arc::clone(&logged);
         let thread = std::thread::spawn(move || play(&address, &keeping, &kept, &heard, &ready));
         started.recv_timeout(PATIENCE).expect("logind on the bus");
         Self {
-            calls,
+            logged,
             say: Some(say),
             thread: Some(thread),
         }
@@ -146,7 +185,25 @@ impl FakeLogind {
 
     /// Every call made so far.
     pub(crate) fn calls(&self) -> Vec<String> {
-        self.calls.lock().expect("the calls' lock").clone()
+        self.logged.calls.lock().expect("the calls' lock").clone()
+    }
+
+    /// How many inhibitors were handed out, and how many of them the
+    /// compositor still holds: one whose far end reads no end of file.
+    pub(crate) fn inhibitors(&self) -> (usize, usize) {
+        let inhibitors = self.logged.inhibitors.lock().expect("the inhibitors' lock");
+        let held = inhibitors
+            .iter()
+            .filter(|far| {
+                far.set_nonblocking(true).expect("non-blocking");
+                let mut byte = [0_u8; 1];
+                matches!(
+                    (&**far).read(&mut byte),
+                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock
+                )
+            })
+            .count();
+        (inhibitors.len(), held)
     }
 
     pub(crate) fn say(&self, said: Say) {
@@ -190,7 +247,12 @@ fn driver(member: &str, body: Vec<Value>) -> Message {
 
 /// A signal on the test's session, of `interface`'s `member`, of `body`.
 fn signal(interface: &str, member: &str, body: Vec<Value>) -> Message {
-    Message::signal(SESSION, interface, member)
+    signal_on(SESSION, interface, member, body)
+}
+
+/// A signal on the object `path`, of `interface`'s `member`, of `body`.
+fn signal_on(path: &str, interface: &str, member: &str, body: Vec<Value>) -> Message {
+    Message::signal(path, interface, member)
         .and_then(|signal| signal.with_body(body))
         .expect("a signal")
 }
@@ -229,7 +291,7 @@ const FLOOD: usize = 20;
 fn play(
     address: &str,
     keeping: &Keeping,
-    calls: &Arc<Mutex<Vec<String>>>,
+    logged: &Logged,
     heard: &mpsc::Receiver<Say>,
     ready: &mpsc::Sender<()>,
 ) {
@@ -262,7 +324,7 @@ fn play(
                 flooded_then_said(&mut connection, address, to, flooder);
                 active = false;
             }
-            let answer = answer(&call, keeping, active, calls);
+            let answer = answer(&call, keeping, active, logged);
             let _ = connection.send(&answer, PATIENCE);
         }
         // What the test asked to be said, after every call too: a
@@ -282,56 +344,90 @@ fn play(
             }
         };
         let to = compositor.clone().expect("the compositor known");
-        let session = "org.freedesktop.login1.Session";
-        let null = || vec![NULL.major.into(), NULL.minor.into()];
-        let message = match said {
-            Say::Pause(kind) => {
-                let mut body = null();
-                body.push(kind.into());
-                signal(session, "PauseDevice", body)
-            }
-            Say::PauseMalformed => signal(session, "PauseDevice", vec!["pause".into()]),
-            Say::Resume => {
-                let mut body = null();
-                body.push(Value::UnixFd(0));
-                signal(session, "ResumeDevice", body).with_fds(vec![self::null()])
-            }
-            Say::ResumeMalformed => signal(session, "ResumeDevice", null()),
-            Say::Active(value, said) => {
-                active = value;
-                changed(session, "Active", said.then_some(value))
-            }
-            Say::OtherInterface => changed("org.freedesktop.login1.Seat", "Active", Some(false)),
-            Say::OtherProperty => changed(session, "IdleHint", None),
-            Say::PropertiesMalformed => signal(PROPERTIES, "PropertiesChanged", vec![7_u32.into()]),
-            Say::Lock => signal(session, "Lock", Vec::new())
-                .with_destination(&to)
-                .expect("addressed"),
-            Say::Call => Message::method_call(SESSION, "Hello")
-                .and_then(|call| call.with_interface("org.example"))
-                .and_then(|call| call.with_destination(&to))
-                .map(|call| call.with_flags(atomos_dbus::message::Flags::NO_REPLY_EXPECTED))
-                .expect("a call"),
-            Say::Leave => {
-                connection
-                    .call(
-                        &driver("ReleaseName", vec![logind::LOGIND.into()]),
-                        PATIENCE,
-                    )
-                    .expect("logind's name let go");
-                continue;
-            }
-            Say::ForgedOwner => Message::signal(BUS_PATH, BUS, "NameOwnerChanged")
-                .and_then(|forged| {
-                    forged.with_body(vec![logind::LOGIND.into(), "".into(), "".into()])
-                })
-                .and_then(|forged| forged.with_destination(&to))
-                .expect("a signal"),
+        if let Say::Active(value, _) = said {
+            active = value;
+        }
+        // Every word but logind's leaving is a message to send.
+        let Some(message) = message_of(said, &to) else {
+            connection
+                .call(
+                    &driver("ReleaseName", vec![logind::LOGIND.into()]),
+                    PATIENCE,
+                )
+                .expect("logind's name let go");
+            continue;
         };
         connection
             .send(&message, PATIENCE)
             .expect("the signal sent");
     }
+}
+
+/// What logind sends to say `said`, to the compositor at `to` where it is
+/// sent by name: none where logind leaves the bus instead.
+fn message_of(said: Say, to: &str) -> Option<Message> {
+    let session = "org.freedesktop.login1.Session";
+    let null = || vec![NULL.major.into(), NULL.minor.into()];
+    let message = match said {
+        Say::Pause(kind) => {
+            let mut body = null();
+            body.push(kind.into());
+            signal(session, "PauseDevice", body)
+        }
+        Say::PauseMalformed => signal(session, "PauseDevice", vec!["pause".into()]),
+        Say::Resume => {
+            let mut body = null();
+            body.push(Value::UnixFd(0));
+            signal(session, "ResumeDevice", body).with_fds(vec![self::null()])
+        }
+        Say::ResumeMalformed => signal(session, "ResumeDevice", null()),
+        Say::Active(value, with_value) => changed(session, "Active", with_value.then_some(value)),
+        Say::OtherInterface => changed("org.freedesktop.login1.Seat", "Active", Some(false)),
+        Say::OtherProperty => changed(session, "IdleHint", None),
+        Say::PropertiesMalformed => signal(PROPERTIES, "PropertiesChanged", vec![7_u32.into()]),
+        Say::Unread => signal(session, "Unread", Vec::new())
+            .with_destination(to)
+            .expect("addressed"),
+        Say::Lock => signal(session, "Lock", Vec::new()),
+        Say::Unlock => signal(session, "Unlock", Vec::new()),
+        Say::Sleep(sleeping) => signal_on(
+            MANAGER,
+            MANAGER_INTERFACE,
+            "PrepareForSleep",
+            vec![sleeping.into()],
+        ),
+        Say::SleepMalformed => signal_on(
+            MANAGER,
+            MANAGER_INTERFACE,
+            "PrepareForSleep",
+            vec!["now".into()],
+        ),
+        Say::ManagerOther => signal_on(
+            MANAGER,
+            MANAGER_INTERFACE,
+            "SessionNew",
+            vec![
+                "32".into(),
+                Value::ObjectPath(atomos_dbus::names::ObjectPath::read(SESSION).expect("a path")),
+            ],
+        )
+        .with_destination(to)
+        .expect("addressed"),
+        Say::SleepOnTheSession => signal(MANAGER_INTERFACE, "PrepareForSleep", vec![true.into()])
+            .with_destination(to)
+            .expect("addressed"),
+        Say::Call => Message::method_call(SESSION, "Hello")
+            .and_then(|call| call.with_interface("org.example"))
+            .and_then(|call| call.with_destination(to))
+            .map(|call| call.with_flags(atomos_dbus::message::Flags::NO_REPLY_EXPECTED))
+            .expect("a call"),
+        Say::Leave => return None,
+        Say::ForgedOwner => Message::signal(BUS_PATH, BUS, "NameOwnerChanged")
+            .and_then(|forged| forged.with_body(vec![logind::LOGIND.into(), "".into(), "".into()]))
+            .and_then(|forged| forged.with_destination(to))
+            .expect("a signal"),
+    };
+    Some(message)
 }
 
 /// The flood [`Keeping::floods_before`] asks for, sent to `to` by
@@ -416,7 +512,7 @@ pub(crate) fn null() -> OwnedFd {
 }
 
 /// logind's answer to `call`, which is kept.
-fn answer(call: &Message, keeping: &Keeping, active: bool, calls: &Mutex<Vec<String>>) -> Message {
+fn answer(call: &Message, keeping: &Keeping, active: bool, logged: &Logged) -> Message {
     let member = call.member().map_or_default(ToString::to_string);
     let path = call.path().map_or_default(ToString::to_string);
     let arguments: Vec<String> = call
@@ -430,7 +526,7 @@ fn answer(call: &Message, keeping: &Keeping, active: bool, calls: &Mutex<Vec<Str
             _ => String::new(),
         })
         .collect();
-    calls.lock().expect("the calls' lock").push(
+    logged.calls.lock().expect("the calls' lock").push(
         format!("{member} {}", arguments.join(" "))
             .trim_end()
             .to_owned(),
@@ -453,15 +549,13 @@ fn answer(call: &Message, keeping: &Keeping, active: bool, calls: &Mutex<Vec<Str
     let path_of =
         |text: &str| Value::ObjectPath(atomos_dbus::names::ObjectPath::read(text).expect("a path"));
     match (path.as_str(), member.as_str()) {
-        ("/org/freedesktop/login1", "GetSession") if arguments == ["31"] => {
-            reply(call, vec![path_of(SESSION)])
-        }
-        ("/org/freedesktop/login1", "GetSession") => error(
+        (MANAGER, "GetSession") if arguments == ["31"] => reply(call, vec![path_of(SESSION)]),
+        (MANAGER, "GetSession") => error(
             call,
             "org.freedesktop.login1.NoSuchSession",
             "No session '99' known",
         ),
-        ("/org/freedesktop/login1", "GetSessionByPID") => reply(call, vec![path_of(SESSION)]),
+        (MANAGER, "GetSessionByPID") => reply(call, vec![path_of(SESSION)]),
         (SESSION, "Get") => {
             let value = match arguments[1].as_str() {
                 "Seat" => Value::Struct(vec![keeping.seat.0.into(), path_of(keeping.seat.1)]),
@@ -482,6 +576,25 @@ fn answer(call: &Message, keeping: &Keeping, active: bool, calls: &Mutex<Vec<Str
         ),
         (SESSION, "TakeDevice") => {
             reply(call, vec![Value::UnixFd(0), (!active).into()]).with_fds(vec![null()])
+        }
+        (MANAGER | SESSION, member) if keeping.refused.contains(&member) => error(
+            call,
+            "org.freedesktop.DBus.Error.AccessDenied",
+            "Permission denied",
+        ),
+        (MANAGER, "Inhibit") if keeping.sleeping => error(
+            call,
+            "org.freedesktop.login1.OperationInProgress",
+            "The operation inhibition has been requested for is already running",
+        ),
+        (MANAGER, "Inhibit") => {
+            let (near, far) = UnixStream::pair().expect("a socket pair");
+            logged
+                .inhibitors
+                .lock()
+                .expect("the inhibitors' lock")
+                .push(far);
+            reply(call, vec![Value::UnixFd(0)]).with_fds(vec![OwnedFd::from(near)])
         }
         (SEAT, "SwitchTo") if arguments != ["3"] => error(
             call,

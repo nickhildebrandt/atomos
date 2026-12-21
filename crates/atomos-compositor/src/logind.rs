@@ -33,6 +33,25 @@
 //!   using the device ([`Logind::paused`]).
 //! - **A switch of the virtual terminal** is the seat's `SwitchTo`, for
 //!   Ctrl+Alt+F1 to F12.
+//! - **Locking** is asked by logind's `Lock` on the session -- `loginctl
+//!   lock-session`, a lock of every session, the person's idle policy
+//!   (the settings daemon, roadmap M22.19) -- and is a [`Change::Lock`],
+//!   as gnome-shell's screen shield takes it. logind's `Unlock` is read as
+//!   well, a [`Change::Unlock`] that is to be said and refused, never
+//!   followed (the session acts on both from roadmap M22.109): logind lets
+//!   every process of the session's own person call `UnlockSession`
+//!   without asking polkit, so an unlock by it would be an unlock without
+//!   the password (rules R22.36). gnome-shell honours it.
+//! - **Sleep** is logind's `PrepareForSleep` on the manager, a
+//!   [`Change::Sleep`]; the compositor holds a `delay` inhibitor of sleep
+//!   ([`Logind::inhibit_sleep`]) and lets it go once the lock is on the
+//!   screen, so that the machine never sleeps with the session shown and
+//!   wakes showing it (desktop-quality SE-22). logind refuses the
+//!   inhibitor once a sleep runs ([`Error::SleepUnderway`]), which tells
+//!   the compositor of the sleep before `PrepareForSleep` is read; an
+//!   unlock then is undone (`screen_lock`). `LockedHint`
+//!   ([`Logind::set_locked_hint`]) tells logind and every program asking it
+//!   whether the session is locked.
 //! - **logind leaving the bus** -- stopped, or restarted under a name of
 //!   another owner -- is the bus's `NameOwnerChanged` for logind's name,
 //!   taken only from the bus itself. It is [`Change::Lost`]: every signal
@@ -81,6 +100,9 @@ const SESSION_INTERFACE: &str = "org.freedesktop.login1.Session";
 /// A seat's interface.
 const SEAT_INTERFACE: &str = "org.freedesktop.login1.Seat";
 
+/// logind's error for an inhibitor of an operation already running.
+const OPERATION_IN_PROGRESS: &str = "org.freedesktop.login1.OperationInProgress";
+
 /// Where the kernel says what it knows of its devices: a class directory
 /// per kind of device (`class/input/event3`), and every character device
 /// by its numbers (`dev/char/13:67`).
@@ -106,6 +128,9 @@ pub enum Error {
         #[source]
         source: connection::Error,
     },
+    /// logind refused an inhibitor of sleep, as the sleep runs already.
+    #[error("logind did not let the compositor delay sleep: the sleep runs already")]
+    SleepUnderway(#[source] connection::Error),
     /// The bus refused to send the compositor its session's signals.
     #[error("the bus refused to send the compositor its session's signals")]
     Listen(#[source] connection::Error),
@@ -280,6 +305,13 @@ pub enum Change {
         /// Its new descriptor.
         fd: OwnedFd,
     },
+    /// logind asked the session to lock.
+    Lock,
+    /// logind asked the session to unlock, which only the lock screen does,
+    /// once the person's password was right: said, and refused.
+    Unlock,
+    /// The machine is about to sleep (`true`), or woke (`false`).
+    Sleep(bool),
     /// logind left the bus, or its name has another owner now: logind
     /// stopped or restarted, and what it says from now on is not taken.
     Lost,
@@ -370,20 +402,23 @@ impl Logind {
         let path = call(&mut connection, asked, "name the compositor's session")?;
         let path = text(&path, member, "name the compositor's session")?;
         // Listened for before anything is read, so that nothing said in
-        // between is missed: logind's signals on the session, and the
-        // bus's that logind's name changed hands.
-        let session_signal = |interface: &str, member: &str| {
+        // between is missed: logind's signals on the session and the
+        // manager, and the bus's that logind's name changed hands.
+        let logind_signal = |path: &str, interface: &str, member: &str| {
             MatchRule::new()
                 .kind(Kind::Signal)
                 .interface(interface)
                 .and_then(|rule| rule.member(member))
                 .and_then(|rule| rule.sender(LOGIND))
-                .and_then(|rule| rule.path(&path))
+                .and_then(|rule| rule.path(path))
         };
         let rules = [
-            session_signal(SESSION_INTERFACE, "PauseDevice"),
-            session_signal(SESSION_INTERFACE, "ResumeDevice"),
-            session_signal(PROPERTIES, "PropertiesChanged"),
+            logind_signal(&path, SESSION_INTERFACE, "PauseDevice"),
+            logind_signal(&path, SESSION_INTERFACE, "ResumeDevice"),
+            logind_signal(&path, SESSION_INTERFACE, "Lock"),
+            logind_signal(&path, SESSION_INTERFACE, "Unlock"),
+            logind_signal(&path, PROPERTIES, "PropertiesChanged"),
+            logind_signal(MANAGER, MANAGER_INTERFACE, "PrepareForSleep"),
             MatchRule::new()
                 .kind(Kind::Signal)
                 .interface(BUS)
@@ -524,6 +559,71 @@ impl Logind {
         self.gather()
     }
 
+    /// A `delay` inhibitor of sleep, held as long as the descriptor is open:
+    /// logind waits for it to close, or for `InhibitDelayMaxSec` (5 s by
+    /// default), before the machine sleeps, so that the compositor can lock
+    /// the screen first. Taken while the screen is not shown locked, and let
+    /// go once it is.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::SleepUnderway`] when logind refuses it as the sleep runs
+    /// already, and [`Error::Refused`] when it refuses it otherwise.
+    pub fn inhibit_sleep(&mut self) -> Result<OwnedFd, Error> {
+        let asked = "let the compositor delay sleep";
+        let mut answer = call(
+            &mut self.connection,
+            Call::new(
+                LOGIND,
+                MANAGER,
+                MANAGER_INTERFACE,
+                "Inhibit",
+                vec![
+                    "sleep".into(),
+                    "atomos Desktop".into(),
+                    "The screen is locked before the machine sleeps".into(),
+                    "delay".into(),
+                ],
+            ),
+            asked,
+        )
+        .map_err(|refused| match refused {
+            Error::Refused { source, .. } if in_progress(&source) => Error::SleepUnderway(source),
+            other => other,
+        })?;
+        let index = answer.body().ok().and_then(|body| match body {
+            [fd] => fd.unix_fd(),
+            _ => None,
+        });
+        let inhibitor = index
+            .and_then(|index| usize::try_from(index).ok())
+            .and_then(|index| answer.take_fds().into_iter().nth(index))
+            .ok_or_else(|| unexpected("Inhibit", asked))?;
+        self.gather()?;
+        Ok(inhibitor)
+    }
+
+    /// Tells logind whether the session is locked: `true` once the lock
+    /// screen is on the screen, `false` once it unlocked.
+    ///
+    /// # Errors
+    ///
+    /// When logind refuses it.
+    pub fn set_locked_hint(&mut self, locked: bool) -> Result<(), Error> {
+        call(
+            &mut self.connection,
+            Call::new(
+                LOGIND,
+                &self.session,
+                SESSION_INTERFACE,
+                "SetLockedHint",
+                vec![locked.into()],
+            ),
+            "take whether the session is locked",
+        )?;
+        self.gather()
+    }
+
     /// A descriptor of the connection's socket, which is readable when the
     /// bus said something: what the compositor's event loop waits on before
     /// it asks for [`Logind::changes`]. What arrives while a call of this
@@ -630,12 +730,26 @@ impl Logind {
             self.changes.push(Change::Lost);
             return Ok(());
         }
-        if path.as_deref() != Some(self.session.as_str())
-            || sender.as_deref() != Some(self.owner.as_str())
-        {
+        if sender.as_deref() != Some(self.owner.as_str()) {
+            return Ok(());
+        }
+        // The manager says only that the machine sleeps or woke.
+        if path.as_deref() == Some(MANAGER) {
+            if interface.as_deref() == Some(MANAGER_INTERFACE)
+                && member.as_deref() == Some("PrepareForSleep")
+                && let [sleeping] = body
+                && let Some(sleeping) = sleeping.boolean()
+            {
+                self.changes.push(Change::Sleep(sleeping));
+            }
+            return Ok(());
+        }
+        if path.as_deref() != Some(self.session.as_str()) {
             return Ok(());
         }
         match (interface.as_deref(), member.as_deref()) {
+            (Some(SESSION_INTERFACE), Some("Lock")) => self.changes.push(Change::Lock),
+            (Some(SESSION_INTERFACE), Some("Unlock")) => self.changes.push(Change::Unlock),
             (Some(SESSION_INTERFACE), Some("PauseDevice")) => {
                 if let [major, minor, kind] = body
                     && let (Some(major), Some(minor), Some(kind)) =
@@ -741,6 +855,12 @@ fn call(
             asked: what,
             source,
         })
+}
+
+/// Whether `refused` is logind's refusal of an inhibitor of an operation
+/// that runs already.
+fn in_progress(refused: &connection::Error) -> bool {
+    matches!(refused, connection::Error::Refused { name, .. } if name == OPERATION_IN_PROGRESS)
 }
 
 /// The text -- a string or an object path -- an answer to `method` is.
