@@ -37,6 +37,11 @@
 //! kind, never by how many fields it has, which [`read`] has held to the
 //! kind already.
 //!
+//! ## The world's clock
+//!
+//! On the virtual clock the prober asks the world's time a line at a time,
+//! and `atomos test` answers it; that line is held here too ([`clock`]).
+//!
 //! ## The test's own slice
 //!
 //! What a test lays over the machine it boots runs apart from what the
@@ -49,6 +54,8 @@
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
+
+pub mod clock;
 
 /// A kind of line the world holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]

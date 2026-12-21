@@ -159,7 +159,7 @@ atomos-settings = { path = "../crates/atomos-settings" }
 atomos-syscall = { path = "../crates/atomos-syscall" }
 atomos-template = { path = "../crates/atomos-template" }
 # The world file the prober is handed, as both its readers read it
-# (`read_world`).
+# (`read_world`), and the world's clock as a line (`read_world_clock`).
 atomos-test-world = { path = "../crates/atomos-test-world" }
 # The head of an HTTP answer as the TLS checker reads it (`read_https_head`),
 # a TCP segment as the prober reads it off a wire (`read_tcp_segment`),
@@ -648,6 +648,10 @@ path = "targets/read_cache_root.rs"
 [[bin]]
 name = "read_world"
 path = "targets/read_world.rs"
+
+[[bin]]
+name = "read_world_clock"
+path = "targets/read_world_clock.rs"
 
 [[bin]]
 name = "read_xdp_attachment"

@@ -43,8 +43,8 @@ use atomos_cryptography::secret::SecretBox;
 use atomos_error::said;
 use atomos_qemu::directory::Directory;
 use atomos_qemu::machine::{
-    self, Accelerator, BLOCK, Bus, Card, Credential, Disk, Display, Format, Handed, Identity, Port,
-    QEMU, QEMU_PACKAGE, Reboot, Serial, Start, TESTD_PORT, Written,
+    self, Accelerator, BLOCK, Bus, CLOCK_PORT, Card, Credential, Disk, Display, Format, Handed,
+    Identity, Port, QEMU, QEMU_PACKAGE, Reboot, Serial, Start, TESTD_PORT, Written,
 };
 use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_LOCALCA, SWTPM_SETUP, Tpm};
 use atomos_qemu::{SECURE_FIRMWARE, VARIABLES, monitor};
@@ -203,12 +203,26 @@ pub(crate) struct Machine<'a> {
     /// each `io.systemd.credential:<name>=<value>`: systemd keeps them under
     /// `/run/credentials/@system` (the claims a run leaves out, Q-187).
     pub(crate) credentials: Vec<PathBuf>,
-    /// Whether it has a line to its daemon: a port of QEMU's virtio console
-    /// the daemon is asked on (docs/boot/testd.md, "Asked on its line").
-    pub(crate) asked: bool,
+    /// Its lines to the harness: ports of QEMU's virtio console.
+    pub(crate) lines: Lines,
     /// The blank disks the test stands in for the file systems it mounts by
     /// label or UUID (M3.24): raw files of the run's own, which it writes.
     pub(crate) stood_in: Vec<PathBuf>,
+}
+
+/// A machine's lines to the harness: ports of QEMU's virtio console, none
+/// by default.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Lines {
+    /// Whether its daemon is asked on one (docs/boot/testd.md, "Asked on its
+    /// line").
+    pub(crate) asked: bool,
+    /// The hypervisor's socket of the machine on the virtual clock whose
+    /// time it keeps as the world's, where it keeps one: a port the harness
+    /// answers that machine's time on ([`super::timekeeping`]) -- a
+    /// prober's, where the machine it stands beside keeps a time no clock
+    /// outside it keeps pace with.
+    pub(crate) timekeeping: Option<PathBuf>,
 }
 
 /// What a machine's hypervisor or a person at its console would hand its
@@ -292,6 +306,27 @@ pub(crate) struct Running {
 }
 
 impl Machine<'_> {
+    /// Its hypervisor's socket, its files in `at`: what a disturbance asks
+    /// it on, and the harness its clock where the world keeps that.
+    pub(crate) fn monitor_in(&self, at: &Path) -> PathBuf {
+        at.join(format!("{}.qmp.sock", self.name))
+    }
+
+    /// The world's clock answered on its port, where it has one: the time
+    /// of the machine it keeps (decision 0132), from a thread of its own.
+    ///
+    /// # Errors
+    ///
+    /// `directory`, the run's, cannot be opened.
+    fn timekept(&self, directory: &Path, described: &machine::Machine) -> Result<()> {
+        match (described.port(CLOCK_PORT), &self.lines.timekeeping) {
+            (Some(port), Some(machine)) => {
+                super::timekeeping::answering(directory, port.socket.clone(), machine.clone())
+            }
+            _ => Ok(()),
+        }
+    }
+
     /// Start it in `directory`, the run's, which every socket of its is below
     /// -- its wires, its switches' and its providers' ends among them -- with
     /// its files in `at`, `directory` itself or a directory below it: its
@@ -316,6 +351,7 @@ impl Machine<'_> {
         let asked = described
             .port(TESTD_PORT)
             .map(|port| (port.socket.clone(), None));
+        self.timekept(directory, &described)?;
         let (serial, socket) = match described.serial {
             Serial::Socket { socket, log, .. } => (log, Some(socket)),
             Serial::Logged { log } => (log, None),
@@ -421,7 +457,7 @@ impl Machine<'_> {
             },
             // Its hypervisor, which a disturbance asks (Q-187): its cables,
             // its reset button, what a reboot does.
-            monitor: file("qmp.sock"),
+            monitor: self.monitor_in(at),
             disks,
             cards: self.cards.clone(),
             handed: self
@@ -433,14 +469,17 @@ impl Machine<'_> {
                 })
                 .collect(),
             credentials,
-            ports: if self.asked {
-                vec![Port {
-                    name: TESTD_PORT.to_owned(),
-                    socket: file("asked.sock"),
-                }]
-            } else {
-                Vec::new()
-            },
+            ports: [
+                (self.lines.asked, TESTD_PORT, "asked.sock"),
+                (self.lines.timekeeping.is_some(), CLOCK_PORT, "clock.sock"),
+            ]
+            .into_iter()
+            .filter(|(wanted, _, _)| *wanted)
+            .map(|(_, name, socket)| Port {
+                name: name.to_owned(),
+                socket: file(socket),
+            })
+            .collect(),
             display: Display::None,
             measurement: None,
         }
@@ -830,7 +869,7 @@ mod tests {
     use atomos_qemu::tpm::Tpm;
     use atomos_testkit::timeout::Timeout;
 
-    use super::{ASKED, Emulator, Machine, Opened, Running, Typing, said_last};
+    use super::{ASKED, Emulator, Lines, Machine, Opened, Running, Typing, said_last};
 
     /// A process to stand for a machine's TPM, its state named in `at`.
     fn stand_in_tpm(at: &Path) -> Emulator {
@@ -924,7 +963,7 @@ mod tests {
             handed: Vec::new(),
             vault: None,
             credentials: Vec::new(),
-            asked: false,
+            lines: Lines::default(),
             stood_in: Vec::new(),
         }
     }
@@ -963,7 +1002,10 @@ mod tests {
             ],
             handed: vec![("claims", PathBuf::from("/run/claims"))],
             stood_in: vec![PathBuf::from("/run/standin0.raw")],
-            asked: true,
+            lines: Lines {
+                asked: true,
+                timekeeping: None,
+            },
             ..gateway(&FIRMWARE)
         };
         let tpm = Tpm::named(Path::new("/run"), "gw.tpm").expect("a name");
@@ -1244,6 +1286,12 @@ mod tests {
             clock: super::Clock::Real,
         };
         let once = format!("booting\n{ASKED}\n");
+        // What is typed is told no one.
+        let told = format!("{running:?}");
+        assert!(
+            told.contains("Typing") && !told.contains("abc123"),
+            "{told}"
+        );
         running.answer(&once).expect("nothing typed yet");
         std::thread::sleep(std::time::Duration::from_millis(1100));
         running.answer(&once).expect("typed");
@@ -1500,10 +1548,13 @@ mod tests {
         let line = SecretBox::new(Box::from("its passphrase"));
         let machine = Machine {
             name: &name,
-            // Its passphrase typed at its console, and a line to its daemon:
-            // every socket a machine has.
+            // Its passphrase typed at its console, a line to its daemon and
+            // one it reads the world's time on: every socket a machine has.
             vault: Some(Opened::Typed(&line)),
-            asked: true,
+            lines: Lines {
+                asked: true,
+                timekeeping: Some(run.join("image.qmp.sock")),
+            },
             cards: vec![card(
                 "52:54:00:00:30:01",
                 None,
@@ -1535,6 +1586,7 @@ mod tests {
             tpm,
             beside.join(format!("{name}.serial.sock")),
             beside.join(format!("{name}.asked.sock")),
+            beside.join(format!("{name}.clock.sock")),
             run.join("lan-0.card.sock"),
         ];
         for socket in &sockets {
@@ -1561,6 +1613,14 @@ mod tests {
                 .any(|said| said.contains("path=/") && said.contains(".sock")),
             "no socket by its path: {told:?}"
         );
+        // The world's clock answered on its port, which only the machine
+        // that keeps one has.
+        machine
+            .timekept(&run, &described)
+            .expect("answered from a thread of its own");
+        gateway(&firmware)
+            .timekept(&run, &described)
+            .expect("nothing to answer");
         emulator.stopped();
         assert!(!emulator.tpm.state().exists(), "its state gone with it");
     }

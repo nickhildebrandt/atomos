@@ -2666,8 +2666,8 @@ fn a_router_lives_some_eight_hours_on_the_virtual_clock_and_every_claim_holds() 
     // nothing else moved.
     if !release_tier() {
         println!(
-            "\nskipped: the long run is the release tier's: an hour, the machine's processor \
-             emulated"
+            "\nskipped: the long run is the release tier's: over an hour, the machine's \
+             processor emulated"
         );
         return;
     }

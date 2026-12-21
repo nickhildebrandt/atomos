@@ -815,10 +815,7 @@ pub(super) fn handed_until(
     let mut packet = vec![0_u8; usize::from(u16::MAX)];
     loop {
         let left = until.saturating_duration_since(Instant::now());
-        let timeout = Timespec {
-            tv_sec: i64::try_from(left.as_secs()).unwrap_or(i64::MAX),
-            tv_nsec: i64::from(left.subsec_nanos()),
-        };
+        let timeout = Timespec::from(left);
         let mut ready = [PollFd::new(&socket, PollFlags::IN)];
         let woke = woken(poll(&mut ready, Some(&timeout)))?;
         if woke > 0 {

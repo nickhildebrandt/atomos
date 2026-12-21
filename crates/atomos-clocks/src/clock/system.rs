@@ -275,7 +275,7 @@ impl Deadline {
                 tv_sec: 0,
                 tv_nsec: 0,
             },
-            it_value: timespec(at),
+            it_value: Timespec::from(at),
         };
         atomos_syscall::time::timerfd_settime(&timer, TimerfdTimerFlags::ABSTIME, &setting)
             .map_err(refused)?;
@@ -295,14 +295,6 @@ impl Drop for Deadline {
     }
 }
 
-/// A duration as the kernel's time; at most `i64::MAX` seconds.
-fn timespec(at: Duration) -> Timespec {
-    Timespec {
-        tv_sec: i64::try_from(at.as_secs()).unwrap_or(i64::MAX),
-        tv_nsec: i64::from(at.subsec_nanos()),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::os::fd::OwnedFd;
@@ -315,9 +307,7 @@ mod tests {
     use gio::prelude::*;
     use jiff::tz::TimeZone;
 
-    use super::{
-        Watch, duration, expired, fired, known, monitored, reread_zone, said, timespec, zone_read,
-    };
+    use super::{Watch, duration, expired, fired, known, monitored, reread_zone, said, zone_read};
     use crate::clock::Clock;
 
     /// A descriptor that is no timer: `/dev/null`, opened for writing.
@@ -480,7 +470,7 @@ mod tests {
     }
 
     #[test]
-    fn kernel_times_become_durations_and_back() {
+    fn kernel_times_become_durations() {
         assert_eq!(
             duration(&Timespec {
                 tv_sec: 3,
@@ -495,8 +485,5 @@ mod tests {
             }),
             Duration::ZERO
         );
-        let back = timespec(Duration::new(7, 9));
-        assert_eq!((back.tv_sec, back.tv_nsec), (7, 9));
-        assert_eq!(timespec(Duration::MAX).tv_sec, i64::MAX);
     }
 }
