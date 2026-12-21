@@ -1078,7 +1078,7 @@ fn in_order(work: &Path) {
 /// since no command line carries them, a word the way in once could not --
 /// the marks the parts are told apart by -- is carried as any other.
 fn on_no_command_line(work: &Path) {
-    let seen = seen_while_held(work, CARRIED);
+    let seen = seen_while_held(work, &carried_in(work));
     assert!(
         seen.carrying.is_empty(),
         "a part of the sandbox carries a word of the command: {:?}",
@@ -1094,7 +1094,8 @@ fn on_no_command_line(work: &Path) {
 /// does carry the word -- in the path of its directory, which is on each
 /// one's command line -- each of the four is found carrying it.
 fn a_command_line_that_carries_is_found(work: &Path) {
-    let seen = seen_while_held(&work.join(CARRIED), CARRIED);
+    let carried = carried_in(work);
+    let seen = seen_while_held(&work.join(&carried), &carried);
     assert_eq!(seen.parts, 4, "{:?}", seen.carrying);
     assert_eq!(seen.carrying.len(), 4, "{:?}", seen.carrying);
 }
@@ -1139,8 +1140,21 @@ fn stopped_before_its_namespace(work: &Path) {
     }
 }
 
-/// The word [`on_no_command_line`] looks for.
+/// The word [`on_no_command_line`] looks for, before what makes it this
+/// run's.
 const CARRIED: &str = "a-word-no-command-line-of-the-sandbox-carries";
+
+/// The word a run in `work` carries: [`CARRIED`] and the name of the run's
+/// own directory, which no other run in the same temporary directory has
+/// while this one runs, and a run in another only by a chance of one in
+/// 62^6 -- a second guard, behind finding the program by descent, against
+/// taking a program another run holds for this one's. Each part's command
+/// line names the directory, never [`CARRIED`] before it: the word stays
+/// one no part carries but where its directory is made to.
+fn carried_in(work: &Path) -> String {
+    let name = work.file_name().expect("a directory of its own");
+    format!("{CARRIED}-{}", name.to_string_lossy())
+}
 
 /// The name, in the programs' tree, of the pipe the program is held at.
 const HELD: &str = "/held";
@@ -1153,17 +1167,26 @@ struct Seen {
     carrying: Vec<Vec<String>>,
 }
 
-/// Every process of the machine read while a program carrying `carried`
+/// Every process this test started read while a program carrying `carried`
 /// runs in a sandbox in `work`.
 ///
 /// Held, not timed: the program makes a pipe in its tree and waits to read
 /// a line from it, and the line is written from out here only once every
 /// process has been read -- so each part of the sandbox, which starts before
 /// the program and ends after it, is running while it is read, however
-/// loaded the machine. It is found through `/proc`, by the word it carries,
-/// and its pipe through its root there, as any process of the person
-/// building's can be.
+/// loaded the machine. It is found among the processes this test started
+/// ([`atomos_testkit::processes`]), never among the machine's, where
+/// another run of this test holds a program of its own: by the word it
+/// carries, and its pipe through its root in `/proc`, as any process of the
+/// person building's can be.
 fn seen_while_held(work: &Path, carried: &str) -> Seen {
+    // Where the kernel lists no children the program could never be found,
+    // and would be held for ever: a failure said, not a wait.
+    assert!(
+        atomos_testkit::processes::listed(),
+        "this kernel lists no task's children (CONFIG_PROC_CHILDREN), and the program \
+         held could not be found"
+    );
     let sandbox = sandbox_in(work);
     let directory = work.display().to_string();
     let running = std::sync::atomic::AtomicBool::new(true);
@@ -1195,8 +1218,8 @@ fn seen_while_held(work: &Path, carried: &str) -> Seen {
     })
 }
 
-/// Read every process until the program carrying `carried` is held at its
-/// pipe, then once more, and let it go.
+/// Read every process this test started until the program carrying
+/// `carried` is held at its pipe, then once more, and let it go.
 ///
 /// A program not yet there, or not yet at its pipe, is asked for again: the
 /// program cannot end before this lets it, so nothing here waits against a
@@ -1250,14 +1273,14 @@ fn hold(directory: &str, carried: &str, running: &std::sync::atomic::AtomicBool)
     panic!("the run ended without its program having been held");
 }
 
-/// Every process this account can see, and its command line, a word each.
+/// Every process this test started, and theirs, and its command line, a
+/// word each: the sandbox it runs and nothing of any other run's. Tests
+/// here run one at a time, so no other test's sandbox is among them.
 fn processes() -> Vec<(u32, Vec<String>)> {
-    std::fs::read_dir("/proc")
-        .expect("/proc is there to read")
-        .filter_map(Result::ok)
-        .filter_map(|entry| {
-            let process = entry.file_name().to_str()?.parse().ok()?;
-            let line = std::fs::read(entry.path().join("cmdline")).ok()?;
+    atomos_testkit::processes::descendants(std::process::id())
+        .into_iter()
+        .filter_map(|process| {
+            let line = std::fs::read(format!("/proc/{process}/cmdline")).ok()?;
             let words = line
                 .split(|byte| *byte == 0)
                 .filter(|word| !word.is_empty())
