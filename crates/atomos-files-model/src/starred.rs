@@ -214,12 +214,16 @@ impl Starred {
     }
 
     /// Stars `path`, made lexical; whether it was not starred before. A
-    /// relative path, or one past [`MOST_STARRED`], is not starred.
+    /// path no `file:` URI names ([`location::nameable`]: relative, with a
+    /// zero byte, or too long), or one past [`MOST_STARRED`], is not
+    /// starred: the list never holds what [`Starred::read`] refuses.
     pub fn star(&mut self, path: &Path) -> bool {
+        // Made lexical, a relative path would read as one below the root.
         if !path.is_absolute() || self.paths.len() >= MOST_STARRED {
             return false;
         }
-        self.paths.insert(location::lexical(path))
+        let path = location::lexical(path);
+        location::nameable(&path) && self.paths.insert(path)
     }
 
     /// Takes the star from `path`; whether it had one.
@@ -258,7 +262,12 @@ impl Starred {
         for path in moving {
             self.paths.remove(&path);
             let below = path.strip_prefix(&from).unwrap_or(Path::new(""));
-            self.paths.insert(location::lexical(&to.join(below)));
+            // A file moved where no `file:` URI names it -- deeper than a
+            // path may be -- keeps no star.
+            let moved = location::lexical(&to.join(below));
+            if location::nameable(&moved) {
+                self.paths.insert(moved);
+            }
         }
     }
 }

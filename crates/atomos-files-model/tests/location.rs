@@ -134,6 +134,16 @@ fn malformed_file_uris_are_refused() {
         path_of_uri("http://x/"),
         Err(Error::Malformed { .. })
     ));
+    // A zero byte, which no C string holds, unescaped or in a query: the
+    // fuzz target read_starred's crashes (2026-12-21).
+    for uri in [
+        "file:///a\0b",
+        "file:/a\0",
+        "file://localhost/\0",
+        "file:///a?\0",
+    ] {
+        assert_eq!(path_of_uri(uri), Err(Error::Zero), "{uri:?}");
+    }
     assert!(matches!(
         path_of_uri("fil\u{e9}:/x"),
         Err(Error::Malformed { .. })

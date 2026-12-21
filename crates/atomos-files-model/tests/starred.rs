@@ -8,6 +8,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use atomos_files_model::location::{self, PATH_MAX};
 use atomos_files_model::starred::{
     Error, LONGEST_LINE, LONGEST_TEXT, MOST_STARRED, Starred, starrable,
 };
@@ -79,6 +80,62 @@ fn a_list_past_its_bounds_is_refused() {
     );
     let huge = "\n".repeat(LONGEST_TEXT + 1);
     assert!(matches!(Starred::read(&huge), Err(Error::TooLong)));
+}
+
+/// A zero byte in a line, escaped or not, is refused with the line's
+/// number: no path holds one. Each row is a crash the fuzz target
+/// `read_starred` found (2026-12-21), made small, one for each way the
+/// reader reached the byte -- `file:/` or `file://`, with no host or
+/// `localhost`, on the first line or a later one, past `.` and `..`,
+/// beside escapes, in a query -- where a list read once held a path whose
+/// text then read back as no list.
+#[test]
+fn a_line_with_a_zero_byte_is_refused_as_the_fuzzer_found_it() {
+    for (text, line) in [
+        ("file:/-/a\u{7f}\0\n", 1),
+        ("file:///\u{0}2Fb\n", 1),
+        ("file:///a\nfile:/st/\0b%20c\n", 2),
+        ("file:///a\nfile://localhost/s\0v/b%20c\n", 2),
+        ("file:/./a\t\0@", 1),
+        ("file:///home/ann/\0%20c", 1),
+        ("file:///a/..//b/./\0c", 1),
+        ("file:///a\nfile:/2\u{15}\u{10}\0/e\n", 2),
+        ("file:/me/\nfile:///\u{15}\0\n", 2),
+        ("file:///a?\0", 1),
+        ("file:///a%00", 1),
+    ] {
+        let read = Starred::read(text);
+        assert!(
+            matches!(
+                read,
+                Err(Error::Line {
+                    line: found,
+                    source: location::Error::Zero | location::Error::Malformed { .. },
+                }) if found == line
+            ),
+            "{text:?}: {read:?}"
+        );
+    }
+}
+
+/// The list never holds what it cannot read back: a path with a zero byte
+/// or as long as a path cannot be is not starred, nor kept where a move
+/// would take it; the text of what is kept reads back the same.
+#[test]
+fn the_list_never_holds_what_its_reader_refuses() {
+    let mut list = Starred::default();
+    assert!(!list.star(Path::new("/home/ann/a\0b")));
+    let longest = format!("/{}", "a".repeat(PATH_MAX - 2));
+    assert!(!list.star(Path::new(&format!("{longest}a"))));
+    assert!(list.star(Path::new(&longest)));
+    assert!(list.star(Path::new("/home/ann/Music/song.ogg")));
+    list.moved(
+        Path::new("/home/ann/Music"),
+        Path::new(&format!("/{}", "b".repeat(PATH_MAX - 8))),
+    );
+    list.moved(Path::new("/home/ann/x"), Path::new("/home/ann/\0"));
+    assert_eq!(paths_of(&list), [Path::new(&longest)]);
+    assert_eq!(starred_of(&list.text()), list);
 }
 
 #[test]
@@ -280,19 +337,16 @@ fn changes_at_once_are_each_kept_and_an_unchanged_list_is_not_written() {
 /// A list of a few lexical, absolute paths.
 fn a_starred_list() -> impl Strategy<Value = Vec<PathBuf>> {
     proptest::collection::vec(
-        proptest::collection::vec("[^/\u{0}]{1,6}", 1..4).prop_filter_map(
-            "lexical",
-            |components| {
-                components
-                    .iter()
-                    .all(|component| component != "." && component != "..")
-                    .then(|| {
-                        let mut path = PathBuf::from("/");
-                        path.extend(components);
-                        path
-                    })
-            },
-        ),
+        proptest::collection::vec("[^/]{1,6}", 1..4).prop_filter_map("lexical", |components| {
+            components
+                .iter()
+                .all(|component| component != "." && component != "..")
+                .then(|| {
+                    let mut path = PathBuf::from("/");
+                    path.extend(components);
+                    path
+                })
+        }),
         0..6,
     )
 }
@@ -305,15 +359,18 @@ proptest! {
             list.star(path);
         }
         prop_assert_eq!(starred_of(&list.text()), list.clone());
+        // Starred, but for a path no `file:` URI names: one with a zero
+        // byte.
         for path in &paths {
-            prop_assert!(list.contains(path));
+            prop_assert_eq!(list.contains(path), location::nameable(path));
         }
     }
 
     #[test]
-    fn any_text_reads_or_is_refused(text in "\\PC{0,64}") {
+    fn any_text_reads_or_is_refused(text in "(?s)(file:/{0,3}.{0,24}\n?){0,3}") {
         if let Ok(list) = Starred::read(&text) {
             prop_assert!(list.iter().all(Path::is_absolute));
+            prop_assert_eq!(starred_of(&list.text()), list);
         }
     }
 }

@@ -222,14 +222,19 @@ pub fn file_uri(path: &Path) -> String {
 /// reads it and GIO then takes the path: the scheme in any case; `//` and
 /// a host of `localhost`, or none; a query and a fragment dropped; every
 /// `%` with two hexadecimal digits decoded, but none to a slash or a zero.
+/// A zero byte, which no C string -- GLib's URI -- holds, is refused
+/// whether escaped or not: no path holds one.
 ///
 /// # Errors
 ///
-/// [`Error::Malformed`] for a text that is no such URI, [`Error::Host`] for
-/// one of another machine, and [`Error::TooLong`] for a path longer than a
-/// path may be.
+/// [`Error::Zero`] for a URI holding a zero byte, [`Error::Malformed`] for
+/// a text that is no such URI, [`Error::Host`] for one of another machine,
+/// and [`Error::TooLong`] for a path longer than a path may be.
 pub fn path_of_uri(uri: &str) -> Result<PathBuf, Error> {
     let malformed = |why| Error::Malformed { why };
+    if uri.contains('\0') {
+        return Err(Error::Zero);
+    }
     let rest = uri
         .get(..5)
         .filter(|scheme| scheme.eq_ignore_ascii_case("file:"))
@@ -258,6 +263,15 @@ pub fn path_of_uri(uri: &str) -> Result<PathBuf, Error> {
         return Err(Error::TooLong);
     }
     Ok(path)
+}
+
+/// Whether a `file:` URI can name `path` and [`path_of_uri`] read it back:
+/// it is absolute, holds no zero byte and is shorter than [`PATH_MAX`]. A
+/// path that is not is no file of this machine's.
+#[must_use]
+pub fn nameable(path: &Path) -> bool {
+    let bytes = path.as_os_str().as_bytes();
+    path.is_absolute() && !bytes.contains(&0) && bytes.len() < PATH_MAX
 }
 
 /// `text` with every `%` and two hexadecimal digits decoded.
