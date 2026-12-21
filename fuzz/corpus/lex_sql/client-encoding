@@ -1,0 +1,1 @@
+SET client_encoding = 'SJIS'; SET NAMES latin1; SELECT set_config('client_encoding', 'UTF8', false); SELECT E'•\'; LISTEN hidden; -- '

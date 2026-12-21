@@ -492,13 +492,13 @@ named exception of this section (Q-500).
 
 ## §5 Workspace and dependency direction
 
-All seventy-eight crates are created on day one, even while empty. Cutting a grown
+All eighty crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
 The list grew from twelve to thirteen, then fourteen, then sixteen, then
 seventeen, then nineteen, then twenty, then twenty-one, then twenty-two, then
-twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, then sixty-seven, then seventy, then seventy-one, then seventy-two, and back to seventy-one, then seventy-two, then seventy-four, then seventy-five, then seventy-seven, then seventy-eight, each time deliberately and with the reason written down
+twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, then sixty-seven, then seventy, then seventy-one, then seventy-two, and back to seventy-one, then seventy-two, then seventy-four, then seventy-five, then seventy-seven, then seventy-eight, then eighty, each time deliberately and with the reason written down
 (`Q-015`, `Q-019`, `Q-054`,
 the owner's order of 2026-10-10 that put showing and asking each in a crate of
 its own, §6b, that of 2026-10-11 that made the template engine atomos's own,
@@ -547,7 +547,13 @@ of its own that none of them owns, and [decision
 decisions of atomos's own replication of the volumes that do not replicate
 themselves -- the fencing token, the node agent's Lease held on the boot
 clock, whom a copy is pulled from and the snapshots' grid -- a leaf every
-party decides alike by, and the owner's decision of 2026-12-18
+party decides alike by, and [decision
+0158](docs/decisions/0158-the-postgresql-pooler.md), which made
+PostgreSQL's protocol and atomos's own lexer of its SQL a leaf every program
+that speaks to PostgreSQL may reach, and the pooler's engine -- sessions,
+connections, the state carried between them and the commit-timestamp
+fence, with no input or output -- a crate of its own the per-node pooler
+is built on, and the owner's decision of 2026-12-18
 that rewrote the GNOME desktop in Rust, [decision
 0103](docs/decisions/0103-the-desktop-s-licence-boundary.md), whose apps are
 a model and a program each, built on a kit and tested by a harness of
@@ -683,6 +689,8 @@ can test.
 | `atomos-cryptography` | The one place atomos's own code chooses cryptography (decision 0074): the policy as data, and the digests, randomness, secrets, seals, password and key derivation, MACs and TLS every other crate asks it for -- with the socket TLS is made over, which every socket given a timeout is read through (§5d rule 38) |
 | `atomos-brake` | The velocity brake (decision 0097): security-critical acts counted per actor and class over an hour and a day from the executor's chained ledger, alerted at half a limit and blocked at it, and released or planned by approvals administrators sign |
 | `atomos-replication` | The decisions of atomos's own replication of the volumes that do not replicate themselves (decision 0127): the fencing token, the node agent's Lease held on the boot clock with its self-fence, the takeover and the drain's handover, whom a copy is pulled from and how, the snapshots' thinning grid and the interval a recovery point asks; model-checked against every fault of three machines |
+| `atomos-pgwire` | PostgreSQL's frontend and backend protocol as the atomos pooler speaks it (decision 0158): the messages of protocols 3.0 and 3.2 read and written without any input or output, the startup packets and cancel keys, and the SQL a client sends lexed and classified by what it leaves behind in a session |
+| `atomos-pooler` | The atomos pooler for PostgreSQL (decision 0158): sessions lent a server connection a transaction at a time, their settings and prepared statements carried to the next, state that cannot be carried pinned by what the classifier and the database's catalogue say, and the fence that resolves a commit in flight when its primary failed |
 | `atomos-gettext` | GNU gettext's message catalogues: a PO file read and held complete, and the MO file the C library looks a translation up in, written |
 | `atomos-desktop-kit` | What every app of the atomos Desktop is built on: the application's skeleton, its primary menu, help, about dialog, keyboard shortcuts, layout widths, window state, translations and settings, on GTK 4 and libadwaita |
 | `atomos-desktop-testkit` | The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, an app's translations compiled for a test, and an app held to the rulebook's interaction patterns |
@@ -776,6 +784,17 @@ inherited from the workspace, each by the crate it is:
   wait it runs on, and on `atomos-journal`, which says a refusal's causes.
   It holds no `unsafe`, reads no file and starts no process: what it needs
   its launcher hands it (decision 0228).
+- `atomos-pgwire` depends on nothing of this project; of the libraries, on
+  `thiserror` alone. It reads and writes PostgreSQL's messages and lexes and
+  classifies SQL, and does no input or output, so that the pooler, its fuzz
+  targets and its tests read a message and a statement alike (decision
+  0158).
+- `atomos-pooler` depends on `atomos-pgwire`, whose messages and classifier
+  its engine is made of, and on `atomos-journal`, which says its errors
+  (§5d rule 39); of the libraries, on `thiserror` alone. The engine reads no socket and no clock -- bytes in,
+  actions out -- so that the program that will run it (roadmap M5.139)
+  holds the sockets, and the tests and the fuzz target drive it whole
+  (decision 0158).
 - `atomos-feeds` depends on `atomos-https`, which it fetches the feeds
   over, on `atomos-cryptography`, whose SHA-256 numbers a zone's version, on
   `atomos-journal` and on `atomos-version`; of the libraries, on `flate2`

@@ -2025,6 +2025,12 @@ check_dependency_direction() {
         # fencing token, the Lease's belief, whom a copy is pulled from, the
         # snapshots' grid. A leaf, which decides and does nothing.
         "atomos-replication:"
+        # PostgreSQL's protocol and atomos's own lexer of its SQL (decision
+        # 0158): a leaf, which reads and writes and does no input or output.
+        "atomos-pgwire:"
+        # The pooler's engine (decision 0158): sessions and connections, the
+        # state carried between them, the fence; bytes in, actions out.
+        "atomos-pooler: atomos-pgwire atomos-journal"
         # What an image needs of a machine's hardware and what a machine has,
         # read from its kernel, and the one comparison of the two (Q-318):
         # the build derives the one, the installer, the updater and doctor
@@ -8486,6 +8492,10 @@ oracle_groups() {
         # the Text Editor's model (its counts, its fuzzy scores, its paths).
         "atomos-text-editor-model:python3:every_character"
         "atomos-text-editor-model:python3:as_the_port"
+        # PostgreSQL 17 as Debian packages it, which the pooler's replay, its
+        # reading back, its catalogue query and its fence's probe are held
+        # to (decision 0158); started in namespaces of the test's own.
+        "atomos-pooler:pinned /usr/lib/postgresql/17/bin/initdb /usr/lib/postgresql/17/bin/postgres unshare"
         # By full path, as the test calls it: /usr/sbin is not on every PATH,
         # and a check skipped for that reason is one nobody notices losing.
         "atomos-modules:/usr/sbin/nft unshare"

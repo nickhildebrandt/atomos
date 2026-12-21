@@ -1,0 +1,3 @@
+/* outer /* inner */ */ SELECT 1 -- line
+; SELECT 'a'
+ 'b'

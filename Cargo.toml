@@ -1,4 +1,4 @@
-# The seventy-eight crates of CONTRIBUTING.md §5, each added deliberately and
+# The eighty crates of CONTRIBUTING.md §5, each added deliberately and
 # with its reason written down. Cutting a grown monolith into crates afterwards
 # does not work: by the time you try, everything depends on everything.
 
@@ -46,6 +46,8 @@ members = [
     "crates/atomos-hardware",
     "crates/atomos-brake",
     "crates/atomos-replication",
+    "crates/atomos-pgwire",
+    "crates/atomos-pooler",
     "crates/atomos-gettext",
     "crates/atomos-desktop-kit",
     "crates/atomos-desktop-testkit",
@@ -257,6 +259,7 @@ atomos-hardware = { path = "crates/atomos-hardware", version = "0.1.0" }
 atomos-https = { path = "crates/atomos-https", version = "0.1.0" }
 atomos-image = { path = "crates/atomos-image", version = "0.1.0" }
 atomos-init = { path = "crates/atomos-init", version = "0.1.0" }
+atomos-pgwire = { path = "crates/atomos-pgwire", version = "0.1.0" }
 atomos-pools = { path = "crates/atomos-pools", version = "0.1.0" }
 atomos-jinja = { path = "crates/atomos-jinja", version = "0.1.0" }
 atomos-journal = { path = "crates/atomos-journal", version = "0.1.0" }

@@ -283,6 +283,8 @@ dependencies = [
  "atomos-node",
  "atomos-oci",
  "atomos-peer",
+ "atomos-pgwire",
+ "atomos-pooler",
  "atomos-pools",
  "atomos-power",
  "atomos-pppoe",
@@ -526,6 +528,22 @@ name = "atomos-peer"
 version = "0.1.0"
 dependencies = [
  "atomos-syscall",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-pgwire"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-pooler"
+version = "0.1.0"
+dependencies = [
+ "atomos-journal",
+ "atomos-pgwire",
  "thiserror",
 ]
 

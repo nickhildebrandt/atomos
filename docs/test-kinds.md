@@ -69,6 +69,8 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-mounts | yes | no -- one parser and the file it reads, held by its unit tests and its callers' | yes | yes |
 | atomos-oci | yes | yes | yes | yes |
 | atomos-output | yes | no -- what it prints is read in the command line's transcripts | yes | no -- reads nothing |
+| atomos-pgwire | yes | yes | yes | yes |
+| atomos-pooler | yes | yes | yes | yes |
 | atomos-pools | yes | yes | yes | yes |
 | atomos-pppoe | yes | yes | yes | yes |
 | atomos-removal | yes | no -- four functions over the file system, held by their unit tests and by their callers' tests of what they take away | yes | no -- reads nothing a person or a file hands it |

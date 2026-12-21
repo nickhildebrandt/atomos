@@ -881,6 +881,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-pgwire"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-pooler"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-journal",
+ "atomos-pgwire",
+ "atomos-testkit",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-pools"
 version = "0.1.0"
 dependencies = [

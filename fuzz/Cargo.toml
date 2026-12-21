@@ -97,7 +97,14 @@ atomos-oci = { path = "../crates/atomos-oci" }
 # The files a peer is judged by: a control group's processes, a pidfd's
 # information and logind's record of a person (`read_wake_request`).
 atomos-peer = { path = "../crates/atomos-peer" }
+# PostgreSQL's protocol as the pooler reads it: a client's first packet
+# (`read_pgwire_startup`), a stream of messages (`read_pgwire_messages`),
+# and SQL lexed and classified (`lex_sql`).
+atomos-pgwire = { path = "../crates/atomos-pgwire" }
 atomos-pools = { path = "../crates/atomos-pools" }
+# The pooler's engine driven by its clients' and servers' bytes
+# (`drive_pooler_engine`).
+atomos-pooler = { path = "../crates/atomos-pooler" }
 atomos-pppoe = { path = "../crates/atomos-pppoe" }
 atomos-qemu = { path = "../crates/atomos-qemu" }
 # A replicated volume's generation, its fencing token
@@ -630,6 +637,22 @@ path = "targets/read_replication_generation.rs"
 [[bin]]
 name = "read_directory_entries"
 path = "targets/read_directory_entries.rs"
+
+[[bin]]
+name = "read_pgwire_startup"
+path = "targets/read_pgwire_startup.rs"
+
+[[bin]]
+name = "read_pgwire_messages"
+path = "targets/read_pgwire_messages.rs"
+
+[[bin]]
+name = "lex_sql"
+path = "targets/lex_sql.rs"
+
+[[bin]]
+name = "drive_pooler_engine"
+path = "targets/drive_pooler_engine.rs"
 
 [[bin]]
 name = "read_socket_address"
