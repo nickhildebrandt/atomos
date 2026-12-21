@@ -135,6 +135,10 @@ atomos-multiprecision = { path = "../crates/atomos-multiprecision" }
 atomos-clocks-model = { path = "../crates/atomos-clocks-model" }
 # The Sound Recorder's waveform cache (`read_waveform`).
 atomos-sound-recorder-model = { path = "../crates/atomos-sound-recorder-model" }
+# The Image Viewer's draft of an edit, and a photo's metadata read
+# through the allow-list (`read_image_viewer_draft`,
+# `read_picture_metadata`).
+atomos-image-viewer-model = { path = "../crates/atomos-image-viewer-model" }
 # An archive the Archive Manager opens, tests and extracts
 # (`extract_archive`).
 atomos-archive-manager-model = { path = "../crates/atomos-archive-manager-model" }
@@ -570,6 +574,14 @@ path = "targets/read_clocks_records.rs"
 [[bin]]
 name = "read_waveform"
 path = "targets/read_waveform.rs"
+
+[[bin]]
+name = "read_image_viewer_draft"
+path = "targets/read_image_viewer_draft.rs"
+
+[[bin]]
+name = "read_picture_metadata"
+path = "targets/read_picture_metadata.rs"
 
 [[bin]]
 name = "extract_archive"

@@ -9,6 +9,9 @@ rust-version.workspace = true
 description = "squashfs, initramfs and UKI encoders"
 
 [dependencies]
+# A GPT's CRC-32 and btrfs's CRC-32C, the one CRC of atomos (§5d rule
+# 28).
+atomos-crc = { workspace = true }
 # SHA-256 for a verity partition's hash tree, a GPT's GUIDs and a PCR's
 # measurement, and base64: the policy's (decision 0074).
 atomos-cryptography = { workspace = true }

@@ -49,6 +49,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-cyclonedx | yes | yes | yes | yes |
 | atomos-dbus | yes | yes | yes | yes |
 | atomos-textdomain | yes | no -- one function over two foreign calls, held by unit tests that ask the C library back what it holds; a translation read through the binding is `atomos-desktop-kit`'s test | no -- a domain and a directory, each refused before the call or bound, a case each in its unit tests | no -- it reads nothing: it hands two strings to the C library |
+| atomos-crc | yes | yes | yes | no -- it reads no structure: a total function of any bytes, held to the bitwise definition on arbitrary input by its property tests, and run on every chunk `read_picture_metadata` reads of a PNG |
 | atomos-graph | yes | yes | yes | yes |
 | atomos-graphics | yes | yes | yes | yes |
 | atomos-multiprecision | yes | yes | yes | yes |
@@ -56,6 +57,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-https | yes | yes | yes | yes |
 | atomos-qemu | yes | yes | yes | yes |
 | atomos-image | yes | yes | yes | yes |
+| atomos-image-viewer-model | yes | yes | yes | yes |
 | atomos-ingress | yes | yes | yes | yes |
 | atomos-init | yes | yes | yes | yes |
 | atomos-jinja | yes | yes | yes | yes |

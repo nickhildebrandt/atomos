@@ -1,0 +1,12 @@
+atomos-image-viewer draft
+source-length 10
+source-modified 1 0
+orientation 1 mirrored
+perspective 0.1,0 1,0 1,1 0,1
+crop 0.1 0.1 0.8 0.8
+size 640 480
+red-eye 0.4 0.3 0.01
+straighten -2.5
+exposure 0.7
+mix-blue-hue -0.25
+curve-master 0,0 0.4,0.5 1,1

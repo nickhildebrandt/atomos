@@ -1,0 +1,49 @@
+# Attribution
+
+This crate is the model of the Image Viewer of the atomos Desktop, whose
+program is a port of **GNOME Image Viewer** (Loupe, by Christopher Davis
+and Sophie Herold, <https://gitlab.gnome.org/GNOME/loupe>), roadmap row
+M22.27. Loupe has no editor; this crate's first slice is the editor's
+model the owner asked for on 2026-12-21 (`research/image-editor.md` of the
+coordination), and it takes **no code of Loupe's yet**: the version of
+Loupe ported is recorded here when M22.27 takes Loupe's model parts in.
+GNOME is named here as the origin of the program only.
+
+## Licence
+
+GPL-3.0-or-later, as every crate of the atomos Desktop that belongs to a
+port of GNOME is (decision 0103); the text is in
+`LICENSES/GPL-3.0-or-later.txt`. Loupe is GPL-3.0-or-later.
+
+## Methods implemented from their publications
+
+No code of another program is taken. The methods are written from their
+publications, and credited:
+
+- OKLab, its matrices and its lightness, chroma and hue: Björn Ottosson,
+  "A perceptual color space for image processing", 2020
+  (<https://bottosson.github.io/posts/oklab/>).
+- The monotone cubic of the tone curve: F. N. Fritsch and R. E. Carlson,
+  "Monotone Piecewise Cubic Interpolation", SIAM Journal on Numerical
+  Analysis 17(2), 1980.
+- The square-to-quadrilateral mapping of the perspective correction: Paul
+  S. Heckbert, "Fundamentals of Texture Mapping and Image Warping",
+  University of California, Berkeley, 1989, section 2.2.3.
+- The noise reduction: the "a trous" wavelet transform with the B3 spline
+  (J.-L. Starck and F. Murtagh, 1994; J.-L. Starck, F. Murtagh and A.
+  Bijaoui, "Image Processing and Data Analysis", 1998), and soft
+  thresholding (D. L. Donoho, "De-noising by soft-thresholding", IEEE
+  Transactions on Information Theory 41(3), 1995).
+- The red-eye correction's model -- red against the mean of green and
+  blue inside a circle a person places, then desaturated and darkened --
+  follows the description of Shotwell's (GNOME, LGPL-2.1-or-later); no
+  code of Shotwell's is taken.
+- The sRGB transfer function: IEC 61966-2-1:1999. The EXIF tags and their
+  structure: CIPA DC-008-2023 (Exif 3.0) and TIFF 6.0. The `eXIf` chunk:
+  W3C PNG Specification, third edition.
+
+## Learned from, not taken
+
+The owner's earlier Rust image editor (`ref-image-editor`) was read for
+what to keep and what to avoid, as the research's §9 lists; no line of it
+is taken.
