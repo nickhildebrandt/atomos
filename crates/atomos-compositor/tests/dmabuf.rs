@@ -515,3 +515,48 @@ fn a_buffer_destroyed_before_a_frame_showed_it_is_said_and_the_window_stays() {
     );
     assert!(!world.told.ended);
 }
+
+#[test]
+fn a_dmabuf_committed_again_repaints_what_its_damage_says_and_nothing_without_it() {
+    // A client says by its damage what it drew (`wl_surface.damage_buffer`):
+    // a DMA-BUF buffer committed again repaints its damage, which the scene
+    // takes as the texture's next revision, and nothing where the commit
+    // damaged nothing, whatever its memory holds by then.
+    let (mut world, queue, _shared, dmabuf) = served();
+    let (pages, exported) = shared_page(0xffff_0000);
+    let (_params, buffer) = buffer(&dmabuf, &queue, &exported, 128);
+    let window = world.window();
+    let commit = |world: &mut World, damaged: bool| {
+        window.surface.attach(Some(&buffer), 0, 0);
+        if damaged {
+            window.surface.damage_buffer(0, 0, SIDE, SIDE);
+        }
+        let frames = world.told.done.len();
+        let _frame = window.surface.frame(&world.handle(), ());
+        window.surface.commit();
+        world.until(|told| told.done.len() > frames, "the frame answered");
+    };
+    let red = [0xff, 0, 0, 0xff];
+    let green = [0, 0xff, 0, 0xff];
+    commit(&mut world, true);
+    assert!(
+        near(world.pixel(160, 120), red),
+        "{:?}",
+        world.pixel(160, 120)
+    );
+    // Drawn into, and committed without damage: nothing is repainted.
+    paint(&pages, 0xff00_ff00);
+    commit(&mut world, false);
+    assert!(
+        near(world.pixel(160, 120), red),
+        "{:?}",
+        world.pixel(160, 120)
+    );
+    // Committed with its damage: repainted from the memory as it is.
+    commit(&mut world, true);
+    assert!(
+        near(world.pixel(160, 120), green),
+        "{:?}",
+        world.pixel(160, 120)
+    );
+}
