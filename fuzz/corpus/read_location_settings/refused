@@ -1,0 +1,3 @@
+service google
+service beacondb
+url http://x?key=1

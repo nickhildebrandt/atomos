@@ -7,18 +7,18 @@
 //!   request reads from eight bytes and from nothing else, and is the
 //!   record it reads from when written again;
 //! - `1`: the rest as a control group's `cgroup.procs`, through
-//!   `peer::members::read`: every process read is positive and one line of
-//!   the text, in its order;
+//!   `atomos_peer::members::read`: every process read is positive and one
+//!   line of the text, in its order;
 //! - `2`: the rest as a pidfd's `/proc/self/fdinfo/<fd>`, through
-//!   `peer::fdinfo::read`: a process read is a positive number the text
-//!   says;
+//!   `atomos_peer::fdinfo::read`: a process read is a positive number the
+//!   text says;
 //! - `3`: the rest as logind's record of a person, through
-//!   `peer::logind::read`: a state read is one the text names.
+//!   `atomos_peer::logind::read`: a state read is one the text names.
 //!
 //! The records come from any process that connects, the files from the
 //! kernel and logind, which any process names in part.
 
-use atomos_wake::peer::{fdinfo, logind, members};
+use atomos_peer::{fdinfo, logind, members};
 use atomos_wake::protocol::{self, REQUEST_LENGTH};
 
 /// The rest as a record on the socket.

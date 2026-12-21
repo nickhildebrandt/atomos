@@ -1,0 +1,31 @@
+[package]
+name = "atomos-peer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "A peer judged by its pidfd (decision 0216): whether the process at the other end of a Unix socket is in one of the units of a logged-in person's own service manager that a system service lets ask it, still there once judged -- the one way the wake broker and the location service judge who connected"
+
+[dependencies]
+# The kernel: a socket's peer as a pidfd, and whether its process is still
+# there (decision 0125).
+atomos-syscall = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A refusal said whole, as a service reports it (§5d rule 39).
+atomos-journal = { workspace = true }
+# Every wait of a test bounded by its category (§7, §5d rule 35).
+atomos-testkit = { workspace = true }
+# The readers of a control group, a descriptor's information and logind's
+# record of a person held to any input (§7); the afl target is
+# fuzz/targets/read_wake_request.rs.
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

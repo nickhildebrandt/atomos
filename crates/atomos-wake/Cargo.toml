@@ -11,8 +11,11 @@ description = "The one process that holds CAP_WAKE_ALARM (decision 0138): a susp
 [dependencies]
 # Its journal lines' priorities, and an error said whole (§5d rules 27, 39).
 atomos-journal = { workspace = true }
-# The kernel: its socket's peer as a pidfd, the timers that wake the
-# machine, and the wait on all of them (decision 0125).
+# Who connected judged by its pidfd, the one way every system service
+# judges it (decision 0216).
+atomos-peer = { workspace = true }
+# The kernel: its socket's peer's user, the timers that wake the machine,
+# and the wait on all of them (decision 0125).
 atomos-syscall = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
@@ -21,9 +24,9 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # Every wait of a test bounded by its category (§7, §5d rule 35).
 atomos-testkit = { workspace = true }
-# The readers of a request, a control group, a descriptor's information and
-# logind's record of a person held to any input (§7); the afl target is
-# fuzz/targets/read_wake_request.rs.
+# The table of wakes held to any run of connections, requests, ends and
+# expiries (§7); the reader of a request is held to any input by the afl
+# target fuzz/targets/read_wake_request.rs.
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).

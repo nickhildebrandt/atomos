@@ -16,7 +16,8 @@
 //! keeps its own copy of the protocol (CONTRIBUTING §11).
 //!
 //! - [`protocol`]: the request and the answer, read and written.
-//! - [`peer`]: who may ask, and the files that say it.
+//! - [`peer`]: who may ask -- the one unit it allows, judged by
+//!   `atomos_peer`.
 //! - [`wakes`]: the wakes held, one per person, and the bounds.
 //! - [`serving`]: the socket, the timers and the loop.
 

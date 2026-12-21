@@ -57,6 +57,9 @@ const PERIODS: &[(&str, Per)] = &[
     ("d", Per::Day),
 ];
 
+/// The units a distance is written in, in metres.
+const DISTANCES: &[(&str, u64)] = &[("m", 1), ("km", 1_000)];
+
 /// The units a line's speed is written in, in bits a second: powers of ten,
 /// as lines are sold.
 const SPEEDS: &[(&str, u64)] = &[
@@ -314,6 +317,53 @@ impl fmt::Display for Duration {
 }
 
 impl<'de> Deserialize<'de> for Duration {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        read(deserializer, Self::EXPECTED)
+    }
+}
+
+/// How far: a whole number and `m` or `km`, `100m`, `2km` -- a site's
+/// radius.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Distance {
+    metres: u64,
+    written: String,
+}
+
+impl Distance {
+    /// What a distance is.
+    pub const EXPECTED: &'static str = "a distance: a whole number and m or km -- 100m, 2km";
+
+    /// How many metres.
+    #[must_use]
+    pub fn metres(&self) -> u64 {
+        self.metres
+    }
+}
+
+impl FromStr for Distance {
+    type Err = Malformed;
+
+    /// Read one from its text.
+    fn from_str(text: &str) -> Result<Self, Malformed> {
+        let error = Malformed {
+            expected: Self::EXPECTED,
+        };
+        let (count, factor) = counted(text, DISTANCES).ok_or(error)?;
+        Ok(Self {
+            metres: count.checked_mul(factor).ok_or(error)?,
+            written: text.to_owned(),
+        })
+    }
+}
+
+impl fmt::Display for Distance {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.written)
+    }
+}
+
+impl<'de> Deserialize<'de> for Distance {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         read(deserializer, Self::EXPECTED)
     }
@@ -762,9 +812,36 @@ pub fn named(
 #[cfg(test)]
 mod tests {
     use super::{
-        Counted, Duration, Limit, MAIL, Malformed, NAME, NETWORK_NAME, Per, Rate, Share, Size,
-        Speed, TimeOfDay, is_mail, is_name,
+        Counted, Distance, Duration, Limit, MAIL, Malformed, NAME, NETWORK_NAME, Per, Rate, Share,
+        Size, Speed, TimeOfDay, is_mail, is_name,
     };
+
+    #[test]
+    fn a_distance_is_whole_metres_or_kilometres() {
+        for (text, metres) in [("1m", 1), ("100m", 100), ("2km", 2_000)] {
+            let distance: Distance = text.parse().expect(text);
+            assert_eq!(distance.metres(), metres);
+            assert_eq!(distance.to_string(), text);
+        }
+        for text in [
+            "100",
+            "0m",
+            "1.5km",
+            "2 km",
+            "5mi",
+            "km",
+            "-3m",
+            "18446744073709552km",
+        ] {
+            assert_eq!(
+                text.parse::<Distance>(),
+                Err(Malformed {
+                    expected: Distance::EXPECTED
+                }),
+                "{text}"
+            );
+        }
+    }
 
     #[test]
     fn a_share_is_a_whole_number_of_hundredths_from_one_to_all() {

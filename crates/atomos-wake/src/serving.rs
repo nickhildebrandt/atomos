@@ -27,13 +27,13 @@
 
 use std::collections::BTreeMap;
 use std::io::Write;
-use std::os::fd::{AsFd, AsRawFd as _, OwnedFd};
+use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
-use std::path::Path;
 use std::time::Duration;
 
 use atomos_journal::accepting::Backoff;
 use atomos_journal::{Priority, said};
+use atomos_peer::{Refusal, Roots};
 use atomos_syscall::Errno;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::fs::OFlags;
@@ -42,7 +42,7 @@ use atomos_syscall::time::{
     ClockId, Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec,
 };
 
-use crate::peer::{self, Refusal, Roots, fdinfo};
+use crate::peer;
 use crate::protocol::{Answer, REQUEST_LENGTH};
 use crate::wakes::{Connection, Crowded, Effect, Table};
 
@@ -255,12 +255,10 @@ impl Broker {
     /// The user of a connection just accepted, where the bounds admit
     /// another of theirs and the process that connected may ask.
     fn admitted(&mut self, stream: &UnixStream) -> Result<u32, Refused> {
-        let uid = atomos_syscall::net::sockopt::socket_peercred(stream)
-            .map_err(untold)?
-            .uid
-            .as_raw();
+        let uid = atomos_peer::user_of(stream)?;
         self.table.may_connect(uid, boot_time())?;
-        judged(stream, uid, &self.roots)?;
+        // The one unit allowed: which one passed tells nothing more.
+        atomos_peer::judged(stream, uid, &self.roots, &[peer::UNIT])?;
         Ok(uid)
     }
 
@@ -400,33 +398,6 @@ impl Broker {
     }
 }
 
-/// Whether the process at the other end of `stream`, running as `uid`,
-/// may ask: named by its pidfd, judged under `roots`, and still there.
-///
-/// # Errors
-///
-/// [`Refusal`] for anything that is not the alarm service of a person who
-/// is logged in, or that cannot be told.
-pub fn judged(stream: &impl AsFd, uid: u32, roots: &Roots) -> Result<(), Refusal> {
-    let pidfd = atomos_syscall::net::sockopt::socket_peerpidfd(stream).map_err(untold)?;
-    let text = peer::read(&Path::new("/proc/self/fdinfo").join(pidfd.as_raw_fd().to_string()))?;
-    let pid = fdinfo::read(&text).map_err(Refusal::Unnamed)?;
-    peer::judged(uid, pid, roots)?;
-    // The pidfd is readable once its process ended: what was judged was the
-    // process that connected only if it is still there now.
-    let mut watched = [PollFd::new(&pidfd, PollFlags::IN)];
-    let nought = Timespec {
-        tv_sec: 0,
-        tv_nsec: 0,
-    };
-    atomos_syscall::event::poll(&mut watched, Some(&nought)).map_err(untold)?;
-    if watched[0].revents().is_empty() {
-        Ok(())
-    } else {
-        Err(Refusal::Gone)
-    }
-}
-
 /// A connection just accepted, made one whose answers never wait:
 /// non-blocking, its send buffer the least the kernel keeps.
 fn readied(stream: OwnedFd) -> Result<UnixStream, Errno> {
@@ -465,11 +436,6 @@ fn boot_time() -> Duration {
             u32::try_from(now.tv_nsec).unwrap_or(0),
         )
     })
-}
-
-/// What the kernel answered where it was asked who connected.
-fn untold(errno: Errno) -> Refusal {
-    Refusal::Untold(errno.into())
 }
 
 /// Why a connection is not taken.

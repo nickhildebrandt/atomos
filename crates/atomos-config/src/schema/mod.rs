@@ -23,6 +23,7 @@ pub mod firewall;
 pub mod hardware;
 pub mod journal;
 pub mod kiosk;
+pub mod location;
 pub mod mounts;
 pub mod networks;
 pub mod operator_tests;
@@ -274,6 +275,16 @@ pub struct Config {
     /// it writes one -- which it does where a machine of it resolves
     /// upstream or forwards.
     pub threats: Option<Spanned<Vec<threats::Threat>>>,
+
+    /// Whom the machine's desktop asks where it is (decision 0201): the
+    /// project's `location`, taken from the project as the machine is
+    /// assembled, where it writes one -- which it does where a machine of it
+    /// has a desktop session.
+    pub location: Option<Spanned<location::Location>>,
+
+    /// Where the machine is, as the project writes it: its room's
+    /// position, or its site's (decision 0201).
+    pub position: Option<Spanned<location::Position>>,
 
     /// Whether the machine's image takes what is proprietary -- codecs
     /// under patent pools, non-free firmware, processor microcode: the
@@ -1173,6 +1184,15 @@ impl Config {
         for key in crate::threats::keys(self) {
             out.push(Reference {
                 field: "threats.key",
+                at: at(key),
+                entry: key.value.entry().into(),
+            });
+        }
+        // The location service's key, which the keyring gives its unit
+        // (decision 0201): where the machine has a desktop session.
+        if let Some(key) = location::key(self) {
+            out.push(Reference {
+                field: "location.key",
                 at: at(key),
                 entry: key.value.entry().into(),
             });

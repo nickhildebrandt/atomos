@@ -290,6 +290,11 @@ Upstream has none. The port's:
   change of zone and of the 12-hour setting -- a departure asked for by the
   desktop machine's block (2026-12-21) after the live demonstration, whose
   World page was hidden behind other windows and read as blank.
+
+  Since the owner's P-1 to P-4 (2026-12-20) atomos has a location service
+  of its own ([decision 0201](../../decisions/0201-the-location-service.md));
+  the clock comes back on the portal's Location with M12.67, never on
+  GeoClue.
 - **The GNOME Shell search provider** (`search-provider.vala`, the
   `.search-provider.ini`) and **`org.gnome.Shell.ClocksIntegration`**
   (`world-shell-world-clocks.vala`), with `app.add-location`: there is no

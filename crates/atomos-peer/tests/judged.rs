@@ -1,0 +1,343 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A peer judged on a socket of the kernel's: the process at the other end
+//! named by its pidfd, judged by the files under the roots, and still there
+//! -- or refused, each case with a control that shows what the judgement
+//! stopped.
+//!
+//! The files a peer is judged by -- a control group's `cgroup.procs` and
+//! logind's record -- are the test's own directories, which say that the
+//! process at the other end runs in a unit allowed of a person logged in,
+//! or that it does not. What the kernel says -- the pidfd and whether its
+//! process is still there -- is the kernel's.
+
+use std::os::fd::OwnedFd;
+use std::os::unix::net::UnixStream;
+use std::path::{Path, PathBuf};
+
+use atomos_journal::said;
+use atomos_peer::{
+    Refusal, Roots, UserUnit, group_of, judged, judged_pidfd, judged_process, user_of,
+};
+use atomos_syscall::net::{AddressFamily, SocketAddrUnix, SocketType};
+use atomos_syscall::process::{Pid, PidfdFlags};
+use atomos_testkit::peers::{connected_and_ended, own_uid, waiting, written};
+use atomos_testkit::run::{ended, test_started};
+use atomos_testkit::timeout::Timeout;
+
+/// The variable that makes this test binary a client that connects to the
+/// socket it names and ends at once: a process that connected and is gone.
+const CHILD: &str = "ATOMOS_PEER_JUDGED_CHILD";
+
+/// The test that is the child's part.
+const CONNECTING: &str = "a_connecting_child_connects_and_ends_when_it_is_one";
+
+/// The unit the tests allow.
+const ASKING: UserUnit<'static> = UserUnit {
+    slice: "session.slice",
+    name: "atomos-asking.service",
+};
+
+/// A unit the tests do not allow.
+const OTHER: UserUnit<'static> = UserUnit {
+    slice: "app.slice",
+    name: "atomos-other.service",
+};
+
+/// A test's socket and files. The directory is under the system's
+/// temporary one, not `CARGO_TARGET_TMPDIR`: a child connects to the socket
+/// by its path, which a deeper directory could make longer than an address
+/// holds (`sun_path`, 108 bytes).
+struct Place {
+    /// The directory.
+    directory: tempfile::TempDir,
+}
+
+impl Place {
+    /// A new place.
+    fn new() -> Self {
+        Self {
+            directory: tempfile::tempdir().expect("a directory"),
+        }
+    }
+
+    /// The socket's path.
+    fn socket(&self) -> PathBuf {
+        self.directory.path().join("socket")
+    }
+
+    /// A listening socket at [`Place::socket`].
+    fn listening(&self) -> OwnedFd {
+        let socket = atomos_syscall::net::socket(AddressFamily::UNIX, SocketType::STREAM, None)
+            .expect("a socket");
+        let address = SocketAddrUnix::new(self.socket()).expect("an address");
+        atomos_syscall::net::bind(&socket, &address).expect("bound");
+        atomos_syscall::net::listen(&socket, 8).expect("listening");
+        socket
+    }
+
+    /// Roots that say process `pid` runs in `unit`, and that the person
+    /// `uid` is in `state` (no record for `None`).
+    fn roots(&self, uid: u32, pid: u32, unit: &UserUnit<'_>, state: Option<&str>) -> Roots {
+        let written = written(
+            self.directory.path(),
+            (uid, pid),
+            &[&group_of(uid, unit)],
+            state,
+        );
+        Roots {
+            groups: written.groups,
+            users: written.users,
+        }
+    }
+}
+
+/// The child's part: connect to the socket its variable names, and end.
+#[test]
+fn a_connecting_child_connects_and_ends_when_it_is_one() {
+    if let Some(path) = std::env::var_os(CHILD) {
+        let socket = atomos_syscall::net::socket(AddressFamily::UNIX, SocketType::STREAM, None)
+            .expect("a socket");
+        let address = SocketAddrUnix::new(Path::new(&path)).expect("an address");
+        atomos_syscall::net::connect(&socket, &address).expect("connected");
+        drop(socket);
+        std::process::exit(0);
+    }
+}
+
+#[test]
+fn a_peer_in_a_unit_allowed_of_a_logged_in_person_passes() {
+    // Both ends of a socket pair are this process's: the peer is this
+    // process, still there.
+    let place = Place::new();
+    let uid = own_uid();
+    let (ours, _theirs) = UnixStream::pair().expect("a pair");
+    let roots = place.roots(uid, std::process::id(), &ASKING, Some("active"));
+    assert!(matches!(judged(&ours, uid, &roots, &[ASKING]), Ok(0)));
+    // As which unit: its index among those allowed.
+    assert!(matches!(
+        judged(&ours, uid, &roots, &[OTHER, ASKING]),
+        Ok(1)
+    ));
+}
+
+#[test]
+fn a_peer_in_a_unit_not_allowed_or_of_a_person_not_logged_in_is_refused() {
+    let uid = own_uid();
+    let pid = std::process::id();
+    let (ours, _theirs) = UnixStream::pair().expect("a pair");
+    // Each case, and its control: the same but for the one thing the
+    // judgement refuses -- the unit allowed, or the person logged in.
+    for (unit, state, why) in [
+        (
+            OTHER,
+            Some("active"),
+            format!("process {pid} of user {uid} is in none of the units that may ask"),
+        ),
+        (
+            ASKING,
+            Some("lingering"),
+            format!("user {uid} is not logged in: logind says lingering"),
+        ),
+        (
+            ASKING,
+            None,
+            format!("user {uid} is not logged in: logind says offline"),
+        ),
+    ] {
+        let place = Place::new();
+        let roots = place.roots(uid, pid, &unit, state);
+        assert_eq!(
+            judged(&ours, uid, &roots, &[ASKING]).map_err(|refusal| said(&refusal)),
+            Err(why.clone())
+        );
+        let place = Place::new();
+        let roots = place.roots(uid, pid, &ASKING, Some("active"));
+        assert!(
+            judged(&ours, uid, &roots, &[ASKING]).is_ok(),
+            "{why}: the control"
+        );
+    }
+}
+
+#[test]
+fn a_descriptor_that_is_no_socket_names_nobody() {
+    let place = Place::new();
+    let uid = own_uid();
+    let roots = place.roots(uid, std::process::id(), &ASKING, Some("active"));
+    let file = std::fs::File::open("/dev/null").expect("a file");
+    assert_eq!(
+        judged(&file, uid, &roots, &[ASKING]).map_err(|refusal| said(&refusal)),
+        Err(
+            "the kernel could not say who connected: Socket operation on non-socket (os error 88)"
+                .to_owned()
+        )
+    );
+    assert_eq!(
+        user_of(&file).map_err(|refusal| said(&refusal)),
+        Err(
+            "the kernel could not say who connected: Socket operation on non-socket (os error 88)"
+                .to_owned()
+        )
+    );
+}
+
+#[test]
+fn a_unit_allowed_that_is_none_is_refused_before_the_kernel_is_asked() {
+    // A descriptor that is no socket: asked, the kernel would refuse it.
+    let place = Place::new();
+    let uid = own_uid();
+    let roots = place.roots(uid, std::process::id(), &ASKING, Some("active"));
+    let file = std::fs::File::open("/dev/null").expect("a file");
+    let unnamed = UserUnit {
+        slice: ASKING.slice,
+        name: "../escape.service",
+    };
+    assert_eq!(
+        judged(&file, uid, &roots, &[ASKING, unnamed]).map_err(|refusal| said(&refusal)),
+        Err("\"../escape.service\" is no unit's name".to_owned())
+    );
+    // The control: on a socket of this process, every unit named, it passes.
+    let (ours, _theirs) = UnixStream::pair().expect("a pair");
+    assert!(matches!(judged(&ours, uid, &roots, &[ASKING]), Ok(0)));
+    assert!(matches!(
+        judged(&ours, uid, &roots, &[ASKING, unnamed]),
+        Err(Refusal::Unnamable { .. })
+    ));
+}
+
+#[test]
+fn the_user_of_a_connection_is_the_one_its_process_ran_as() {
+    let (ours, theirs) = UnixStream::pair().expect("a pair");
+    assert_eq!(user_of(&ours).ok(), Some(own_uid()));
+    assert_eq!(user_of(&theirs).ok(), Some(own_uid()));
+}
+
+#[test]
+fn a_process_that_connected_and_ended_is_refused_though_its_number_passes() {
+    // The child connects and ends before the connection is accepted. Its
+    // number may be another process's by then, and the files under the
+    // roots say that number is in the unit allowed: only the pidfd, which
+    // names the process that connected, tells the two apart.
+    let place = Place::new();
+    let listener = place.listening();
+    let uid = own_uid();
+    // Started, not run to its end: unwaited until it is judged.
+    let mut child = test_started(CONNECTING, CHILD, place.socket()).expect("started");
+    let pid = child.id();
+    // Ended and not yet waited for, the child is a zombie.
+    assert!(
+        ended(&child, Timeout::Start).expect("waited for"),
+        "the child ended"
+    );
+    assert!(waiting(&listener), "the child connected");
+    let roots = place.roots(uid, pid, &ASKING, Some("active"));
+    // The control: by its number, the process is in the unit allowed.
+    assert!(judged_process(uid, pid, &roots, &[ASKING]).is_ok());
+    let accepted = atomos_syscall::net::accept(&listener).expect("the child's connection");
+    assert_eq!(
+        judged(&accepted, uid, &roots, &[ASKING]).map_err(|refusal| said(&refusal)),
+        Err("the process that connected ended while it was judged".to_owned())
+    );
+    assert!(child.wait().expect("waited for").success());
+}
+
+#[test]
+fn a_peer_that_was_waited_for_is_named_by_nobody() {
+    // Waited for, the child's number is free for anybody: the kernel names
+    // no process for the connection at all.
+    let place = Place::new();
+    let listener = place.listening();
+    let uid = own_uid();
+    assert!(connected_and_ended(CONNECTING, CHILD, &place.socket()));
+    assert!(waiting(&listener), "the child connected");
+    let accepted = atomos_syscall::net::accept(&listener).expect("the child's connection");
+    // Its number, as the kernel kept it when the child connected.
+    let pid = atomos_syscall::net::sockopt::socket_peercred(&accepted)
+        .expect("its credentials")
+        .pid
+        .expect("a process of this namespace")
+        .as_raw_nonzero()
+        .get()
+        .unsigned_abs();
+    let roots = place.roots(uid, pid, &ASKING, Some("active"));
+    // The control: by its number, the process is in the unit allowed.
+    assert!(judged_process(uid, pid, &roots, &[ASKING]).is_ok());
+    let refusal = judged(&accepted, uid, &roots, &[ASKING]).expect_err("refused");
+    assert!(
+        matches!(refusal, Refusal::Untold(_) | Refusal::Gone),
+        "{}",
+        said(&refusal)
+    );
+}
+
+/// A pidfd of the process numbered `pid`, as a bus hands one over.
+fn pidfd_of(pid: u32) -> OwnedFd {
+    let pid = Pid::from_raw(i32::try_from(pid).expect("a process number")).expect("not zero");
+    atomos_syscall::process::pidfd_open(pid, PidfdFlags::empty()).expect("a pidfd")
+}
+
+#[test]
+fn a_pidfd_handed_over_is_judged_as_a_socket_peer_is() {
+    // A bus hands over the sender's pidfd (`GetConnectionCredentials`'
+    // `ProcessFD`): this process, still there, in the unit allowed.
+    let place = Place::new();
+    let uid = own_uid();
+    let pid = std::process::id();
+    let roots = place.roots(uid, pid, &ASKING, Some("active"));
+    let pidfd = pidfd_of(pid);
+    assert!(matches!(
+        judged_pidfd(&pidfd, uid, &roots, &[OTHER, ASKING]),
+        Ok(1)
+    ));
+    // In none of the units allowed, it is refused as a socket's peer is.
+    assert_eq!(
+        judged_pidfd(&pidfd, uid, &roots, &[OTHER]).map_err(|refusal| said(&refusal)),
+        Err(format!(
+            "process {pid} of user {uid} is in none of the units that may ask"
+        ))
+    );
+    // A unit allowed that is none is refused before anything is read.
+    let unnamed = UserUnit {
+        slice: "..",
+        name: ASKING.name,
+    };
+    assert!(matches!(
+        judged_pidfd(&pidfd, uid, &roots, &[unnamed]),
+        Err(Refusal::Unnamable { .. })
+    ));
+}
+
+#[test]
+fn a_pidfd_of_a_process_that_ended_is_refused_though_its_number_passes() {
+    let place = Place::new();
+    let listener = place.listening();
+    let uid = own_uid();
+    let mut child = test_started(CONNECTING, CHILD, place.socket()).expect("started");
+    let pid = child.id();
+    // Opened while the child runs or is a zombie: it names that process.
+    let pidfd = pidfd_of(pid);
+    assert!(
+        ended(&child, Timeout::Start).expect("waited for"),
+        "the child ended"
+    );
+    let roots = place.roots(uid, pid, &ASKING, Some("active"));
+    // The control: by its number, the process is in the unit allowed.
+    assert!(judged_process(uid, pid, &roots, &[ASKING]).is_ok());
+    assert_eq!(
+        judged_pidfd(&pidfd, uid, &roots, &[ASKING]).map_err(|refusal| said(&refusal)),
+        Err("the process that connected ended while it was judged".to_owned())
+    );
+    assert!(child.wait().expect("waited for").success());
+    drop(listener);
+}
+
+#[test]
+fn a_descriptor_that_is_no_pidfd_names_no_process() {
+    let place = Place::new();
+    let uid = own_uid();
+    let roots = place.roots(uid, std::process::id(), &ASKING, Some("active"));
+    let file = std::fs::File::open("/dev/null").expect("a file");
+    let refusal = judged_pidfd(&file, uid, &roots, &[ASKING]).expect_err("refused");
+    assert!(matches!(refusal, Refusal::Unnamed(_)), "{}", said(&refusal));
+}

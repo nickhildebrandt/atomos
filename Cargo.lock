@@ -685,6 +685,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-location"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-https",
+ "atomos-journal",
+ "atomos-peer",
+ "atomos-syscall",
+ "atomos-testkit",
+ "atomos-varlink",
+ "atomos-version",
+ "hex",
+ "proptest",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "ureq",
+]
+
+[[package]]
 name = "atomos-modulekit"
 version = "0.1.0"
 dependencies = [
@@ -830,6 +850,18 @@ dependencies = [
  "proptest",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "atomos-peer"
+version = "0.1.0"
+dependencies = [
+ "atomos-journal",
+ "atomos-syscall",
+ "atomos-testkit",
+ "proptest",
+ "tempfile",
+ "thiserror",
 ]
 
 [[package]]
@@ -1157,6 +1189,7 @@ name = "atomos-wake"
 version = "0.1.0"
 dependencies = [
  "atomos-journal",
+ "atomos-peer",
  "atomos-syscall",
  "atomos-testkit",
  "atomos-version",

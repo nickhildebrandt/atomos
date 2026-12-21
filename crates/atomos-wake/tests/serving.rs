@@ -15,23 +15,25 @@ use std::io::{Read as _, Write as _};
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
-use atomos_journal::said;
-use atomos_syscall::event::{PollFd, PollFlags};
+use atomos_peer::{Roots, judged_process};
 use atomos_syscall::net::{AddressFamily, SocketAddrUnix, SocketType};
-use atomos_syscall::process::{Pid, PidfdFlags};
-use atomos_syscall::time::{ClockId, TimerfdClockId, Timespec};
+use atomos_syscall::time::{ClockId, TimerfdClockId};
+use atomos_testkit::peers::{own_uid, waiting, written};
+use atomos_testkit::run::test_started;
 use atomos_testkit::timeout::Timeout;
-use atomos_wake::peer::{self, Refusal, Roots, group_of};
+use atomos_wake::peer::UNIT;
 use atomos_wake::protocol::{Answer, Request};
-use atomos_wake::serving::{Broker, judged};
+use atomos_wake::serving::Broker;
 use atomos_wake::wakes::{CONNECTIONS_A_MINUTE, REQUESTS_A_MINUTE};
 
 /// The variable that makes this test binary a client that connects to the
 /// socket it names and ends at once: a process that connected and is gone.
 const CHILD: &str = "ATOMOS_WAKE_SERVING_CHILD";
+
+/// The test that is the child's part.
+const CONNECTING: &str = "a_connecting_child_connects_and_ends_when_it_is_one";
 
 /// A test's socket and files. The directory is a shallow directory under
 /// `/tmp`, not under `CARGO_TARGET_TMPDIR` (§5d rule 31): a child connects
@@ -68,45 +70,19 @@ impl Place {
     /// Roots that say process `pid` runs in `group`, and that the person
     /// `uid` is in `state` (no record for `None`).
     fn roots(&self, uid: u32, pid: u32, group: &str, state: Option<&str>) -> Roots {
-        let roots = Roots {
-            groups: self.directory.path().join("cgroup"),
-            users: self.directory.path().join("users"),
-        };
-        let listed = roots.groups.join(group.trim_start_matches('/'));
-        std::fs::create_dir_all(&listed).expect("a group");
-        std::fs::write(listed.join("cgroup.procs"), format!("{pid}\n")).expect("its process");
-        std::fs::create_dir_all(&roots.users).expect("logind's directory");
-        if let Some(state) = state {
-            std::fs::write(
-                roots.users.join(uid.to_string()),
-                format!("STATE={state}\n"),
-            )
-            .expect("a record");
+        let written = written(self.directory.path(), (uid, pid), &[group], state);
+        Roots {
+            groups: written.groups,
+            users: written.users,
         }
-        roots
     }
 
     /// A broker on a socket of its own whose roots say this process is the
     /// alarm service of a person logged in, its timers on `clock`.
     fn broker(&self, clock: TimerfdClockId) -> Broker {
         let uid = own_uid();
-        let roots = self.roots(uid, std::process::id(), &group_of(uid), Some("active"));
+        let roots = self.roots(uid, std::process::id(), &service_group(uid), Some("active"));
         Broker::new(self.listening(), roots, clock)
-    }
-
-    /// A child of this test that connects to [`Place::socket`] and ends.
-    fn connecting_child(&self) -> Child {
-        Command::new(std::env::current_exe().expect("this test"))
-            .args([
-                "--exact",
-                "a_connecting_child_connects_and_ends_when_it_is_one",
-                "--test-threads=1",
-            ])
-            .env(CHILD, self.socket())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .expect("started")
     }
 }
 
@@ -121,9 +97,10 @@ fn connected(path: &Path) -> UnixStream {
     UnixStream::from(socket)
 }
 
-/// This process's user.
-fn own_uid() -> u32 {
-    atomos_syscall::process::getuid().as_raw()
+/// The control group of user `uid`'s alarm service, the one unit the broker
+/// allows.
+fn service_group(uid: u32) -> String {
+    atomos_peer::group_of(uid, &UNIT)
 }
 
 /// The boot clock now, plus `later`.
@@ -183,21 +160,6 @@ fn held_where(uid: u32, group: &str, state: Option<&str>) -> bool {
     let at = boot_in(Duration::from_mins(1));
     asked(&mut client, &mut broker, &Request::Wake(at).encoded()) == Some(Answer::Held)
         && broker.held(uid) == Some(at)
-}
-
-/// Whether a connection waits on `listener`, within a bound: a child
-/// that failed to connect fails the test, not hangs it.
-fn waiting(listener: &OwnedFd) -> bool {
-    let mut watched = [PollFd::new(listener, PollFlags::IN)];
-    atomos_syscall::event::poll(&mut watched, Some(&bound(Timeout::Start))).expect("waited") == 1
-}
-
-/// `timeout` as `poll(2)` takes it.
-fn bound(timeout: Timeout) -> Timespec {
-    Timespec {
-        tv_sec: i64::try_from(timeout.duration().as_secs()).expect("seconds"),
-        tv_nsec: 0,
-    }
 }
 
 /// The child's part: connect to the socket its variable names, and end.
@@ -434,7 +396,7 @@ fn another_unit_another_person_s_service_or_a_person_not_logged_in_is_refused() 
     let pid = std::process::id();
     let impostor =
         format!("/user.slice/user-{uid}.slice/user@{uid}.service/app.slice/impostor.service");
-    let other = group_of(uid + 1);
+    let other = service_group(uid + 1);
     // Each case, and its control: the same but for the one thing the check
     // refuses -- the process moved into the person's own service, or the
     // person logged in.
@@ -442,26 +404,26 @@ fn another_unit_another_person_s_service_or_a_person_not_logged_in_is_refused() 
         (
             impostor.clone(),
             Some("active"),
-            format!("process {pid} of user {uid} is not in user {uid}'s alarm service"),
-            (group_of(uid), Some("active")),
+            format!("process {pid} of user {uid} is in none of the units that may ask"),
+            (service_group(uid), Some("active")),
         ),
         (
             other.clone(),
             Some("active"),
-            format!("process {pid} of user {uid} is not in user {uid}'s alarm service"),
-            (group_of(uid), Some("active")),
+            format!("process {pid} of user {uid} is in none of the units that may ask"),
+            (service_group(uid), Some("active")),
         ),
         (
-            group_of(uid),
+            service_group(uid),
             Some("lingering"),
             format!("user {uid} is not logged in: logind says lingering"),
-            (group_of(uid), Some("active")),
+            (service_group(uid), Some("active")),
         ),
         (
-            group_of(uid),
+            service_group(uid),
             None,
             format!("user {uid} is not logged in: logind says offline"),
-            (group_of(uid), Some("online")),
+            (service_group(uid), Some("online")),
         ),
     ] {
         let place = Place::new();
@@ -491,25 +453,19 @@ fn a_process_that_connected_and_ended_is_refused_though_its_number_passes() {
     let place = Place::new();
     let listener = place.listening();
     let uid = own_uid();
-    let mut child = place.connecting_child();
+    // Started, not run to its end: unwaited until it is judged.
+    let mut child = test_started(CONNECTING, CHILD, place.socket()).expect("started");
     let pid = child.id();
-    // Not yet waited for, the child is a zombie once its pidfd is readable.
-    let pidfd = atomos_syscall::process::pidfd_open(
-        Pid::from_child(pid).expect("a process"),
-        PidfdFlags::empty(),
-    )
-    .expect("its pidfd");
-    let mut watched = [PollFd::new(&pidfd, PollFlags::IN)];
-    assert_eq!(
-        atomos_syscall::event::poll(&mut watched, Some(&bound(Timeout::Start))).expect("waited"),
-        1,
+    // Ended and not yet waited for, the child is a zombie.
+    assert!(
+        atomos_testkit::run::ended(&child, Timeout::Start).expect("waited for"),
         "the child ended"
     );
     assert!(waiting(&listener), "the child connected");
-    let roots = place.roots(uid, pid, &group_of(uid), Some("active"));
+    let roots = place.roots(uid, pid, &service_group(uid), Some("active"));
     // The control: by its number, the process is the alarm service, and
     // the table would hold its wake.
-    assert!(peer::judged(uid, pid, &roots).is_ok());
+    assert!(judged_process(uid, pid, &roots, &[UNIT]).is_ok());
     let mut broker = Broker::new(listener, roots, TimerfdClockId::Boottime);
     let mut journal = Vec::new();
     broker.serve_once(&mut journal).expect("judged");
@@ -519,29 +475,6 @@ fn a_process_that_connected_and_ended_is_refused_though_its_number_passes() {
     );
     assert_eq!(broker.held(uid), None);
     assert!(child.wait().expect("waited for").success());
-}
-
-#[test]
-fn a_peer_that_was_waited_for_is_named_by_nobody() {
-    // Waited for, the child's number is free for anybody: the kernel names
-    // no process for the connection at all.
-    let place = Place::new();
-    let listener = place.listening();
-    let uid = own_uid();
-    let mut child = place.connecting_child();
-    let pid = child.id();
-    assert!(child.wait().expect("waited for").success());
-    assert!(waiting(&listener), "the child connected");
-    let roots = place.roots(uid, pid, &group_of(uid), Some("active"));
-    // The control: by its number, the process is the alarm service.
-    assert!(peer::judged(uid, pid, &roots).is_ok());
-    let accepted = atomos_syscall::net::accept(&listener).expect("the child's connection");
-    let refusal = judged(&accepted, uid, &roots).expect_err("refused");
-    assert!(
-        matches!(refusal, Refusal::Untold(_) | Refusal::Gone),
-        "{}",
-        said(&refusal)
-    );
 }
 
 #[test]
@@ -757,7 +690,7 @@ fn a_socket_shut_down_ends_the_broker_s_service() {
     let kept = listener
         .try_clone()
         .expect("a descriptor of the test's own");
-    let roots = place.roots(uid, std::process::id(), &group_of(uid), Some("active"));
+    let roots = place.roots(uid, std::process::id(), &service_group(uid), Some("active"));
     let mut broker = Broker::new(listener, roots, TimerfdClockId::Boottime);
     UnixStream::from(kept)
         .shutdown(std::net::Shutdown::Both)

@@ -158,6 +158,7 @@ reason at every build, as every acknowledged warning is. They are marked
 | [`account-id-displaced`](account-id-displaced.md) | configuration sense | An account has another id than its name leads to | yes |
 | [`account-id-held-by-the-image`](account-id-held-by-the-image.md) | configuration sense | An account's id is held by one the image already had | yes |
 | [`acknowledged-but-not-raised`](acknowledged-but-not-raised.md) | configuration sense | A warning is acknowledged that nothing raises | no |
+| [`location-on-google-maps-only`](location-on-google-maps-only.md) | configuration sense | Google's terms allow the positions it finds on Google's maps alone | yes |
 | [`unbuilt-storage-pools`](unbuilt-storage-pools.md) | not built yet | An encrypted pool's keys are not loaded at boot | yes |
 | [`unbuilt-network-sockets`](unbuilt-network-sockets.md) | not built yet | A network without a socket does not come up | yes |
 | [`unbuilt-vault-at-boot`](unbuilt-vault-at-boot.md) | not built yet | The vault is not opened at boot | yes |

@@ -41,6 +41,7 @@ pub fn derive(config: &Config) -> Vec<Warning> {
     out.extend(root_over_ssh(config));
     out.extend(updates_by_stick_alone(config));
     out.extend(proprietary_left_out(config));
+    out.extend(location_on_google_maps_only(config));
     out.extend(reached_from_the_internet(config));
     out.extend(unproved(config));
     out.extend(external_administrators(config));
@@ -282,6 +283,28 @@ fn proprietary_left_out(config: &Config) -> Option<Warning> {
         )
         .at("proprietary", crate::schema::at(written)),
     )
+}
+
+/// A desktop that looks its position up with Google (decision 0201): the
+/// Geolocation API's terms allow what it finds on Google's maps alone, and
+/// the applications a person allows show it on any -- said at the project's
+/// `location.lookup`, on every machine of it with a desktop session.
+fn location_on_google_maps_only(config: &Config) -> Option<Warning> {
+    config.desktop.as_ref()?;
+    let lookup = config.location.as_ref()?.value.lookup.as_ref()?;
+    (lookup.value == crate::schema::location::Lookup::Google).then(|| {
+        Warning::new(
+            &warnings::LOCATION_ON_GOOGLE_MAPS_ONLY,
+            format!(
+                "this desktop looks its position up with Google (location.lookup: google, line \
+                 {} of the project's file), whose Geolocation API terms allow the positions it \
+                 finds to be shown on Google's maps alone -- and a map application or web page \
+                 a person allows may show them on any",
+                lookup.defined.line()
+            ),
+        )
+        .at("location.lookup", crate::schema::at(lookup))
+    })
 }
 
 /// Root logging in over SSH (Q-178): allowed, by key alone, and said, as

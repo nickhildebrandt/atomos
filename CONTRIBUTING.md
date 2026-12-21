@@ -492,13 +492,13 @@ named exception of this section (Q-500).
 
 ## §5 Workspace and dependency direction
 
-All seventy-two crates are created on day one, even while empty. Cutting a grown
+All seventy-four crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
 The list grew from twelve to thirteen, then fourteen, then sixteen, then
 seventeen, then nineteen, then twenty, then twenty-one, then twenty-two, then
-twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, then sixty-seven, then seventy, then seventy-one, then seventy-two, and back to seventy-one, then seventy-two, each time deliberately and with the reason written down
+twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, then sixty-seven, then seventy, then seventy-one, then seventy-two, and back to seventy-one, then seventy-two, then seventy-four, each time deliberately and with the reason written down
 (`Q-015`, `Q-019`, `Q-054`,
 the owner's order of 2026-10-10 that put showing and asking each in a crate of
 its own, §6b, that of 2026-10-11 that made the template engine atomos's own,
@@ -602,7 +602,14 @@ and was never placed: the installer is atomos Setup (roadmap M8.24), and
 and [decision 0159](docs/decisions/0159-the-dependency-model-s-engine.md),
 which made the one place atomos's graphs are read -- an order with every
 cycle and why, closures, the structure function of what fails with what --
-a pure leaf every side reaches, in place of a walk written for each place).
+a pure leaf every side reaches, in place of a walk written for each place);
+and [decision 0201](docs/decisions/0201-the-location-service.md), which made
+where the machine is a system service of its own, `atomos-location`, in
+place of GeoClue: one process that holds the access points, the lookup's
+key and the true position, and hands an application only what its grant
+allows; and [decision 0216](docs/decisions/0216-a-peer-s-identity-by-its-pidfd.md),
+which made the judgment of a caller by its pidfd a crate of its own,
+`atomos-peer`, so that every service that judges one judges it one way).
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -639,6 +646,8 @@ can test.
 | `atomos-network-manager` | The atomos Network Manager (decision 0121): the one writer of a machine's links, their addresses, routes and rules, driving the kernel towards the network plan over route netlink, telling systemd when it holds it, and serving its model over Varlink -- a stream of whole objects, the facts agents tell and the enforcement they ask for, each made in one transaction (decision 0136) |
 | `atomos-wake` | The one process that holds CAP_WAKE_ALARM (decision 0138): a suspended machine woken at the instant a logged-in person's alarm service asks for, one instant on the boot clock per person, kept as long as the service's connection, and asked by nobody else |
 | `atomos-varlink` | Varlink, synchronous (decision 0136): its messages read and written, a connection over a Unix stream socket that passes descriptors beside its messages, a client that waits by its deadline, and the service interface every Varlink service answers |
+| `atomos-location` | The location service of the atomos Desktop (decision 0201): where the machine is, for the applications a person granted it precisely or approximately, from the access points around, the site's position, the public address or the timezone -- a coarsened position for an approximate grant, and access points sent only for a precise one |
+| `atomos-peer` | A peer judged by its pidfd (decision 0216): whether the process at the other end of a Unix socket is in one of the units of a logged-in person's own service manager that a system service lets ask it, still there once judged -- the one way the wake broker and the location service judge who connected |
 | `atomos-testd` | Assertion daemon running inside the guest |
 | `atomos-vault` | Secrets, keys and TPM sealing |
 | `atomos-keyring` | The open vault on a running machine (Q-115), and the runtime Unix socket: networks, WireGuard profiles, access |
@@ -705,8 +714,9 @@ inherited from the workspace, each by the crate it is:
   impossible.
 - `atomos-modules` depends on `atomos-modulekit`, never the other way round.
 - `atomos-init`, `atomos-pools`, `atomos-update`, `atomos-feeds`, `atomos-ingress`,
-  `atomos-wake`, `atomos-testd`, `atomos-vault`, `atomos-keyring`,
-  `atomos-dyndns` and `atomos-node` depend on nothing from the build side.
+  `atomos-wake`, `atomos-peer`, `atomos-location`, `atomos-testd`,
+  `atomos-vault`, `atomos-keyring`, `atomos-dyndns` and `atomos-node`
+  depend on nothing from the build side.
   They run on the target
   system and must stay small and independently auditable.
 - `atomos-pools` depends on `atomos-init`, whose reader of a partition table
@@ -778,9 +788,10 @@ inherited from the workspace, each by the crate it is:
   `atomos-modules` reads its writer of the shipper's settings and the name
   of its credential -- pure functions and data -- so that what the build
   writes and what the shipper reads are one format.
-- `atomos-wake` depends on `atomos-journal`, `atomos-version` and
-  `atomos-syscall`, whose pidfds, timers and `poll(2)` it judges a caller
-  and holds a wake by (decision 0125). It runs on the target as the one
+- `atomos-wake` depends on `atomos-journal`, `atomos-version`,
+  `atomos-peer`, by which it judges a caller (decision 0216), and
+  `atomos-syscall`, whose timers and `poll(2)` it holds a wake by
+  (decision 0125). It runs on the target as the one
   holder of `CAP_WAKE_ALARM`, started by its socket (decision 0138). Its
   `protocol` -- a pure reader and writer of a request and an answer -- is
   the format decision 0138 states; the alarm service writes the same eight
@@ -790,6 +801,12 @@ inherited from the workspace, each by the crate it is:
   (`serving::SOCKET`, `serving::PROGRAM`) -- constants, no process -- so
   that the units the desktop writes and the program the build lays are
   where the broker is.
+- `atomos-peer` depends on `atomos-syscall` alone, whose `SO_PEERPIDFD`
+  and `poll(2)` name the peer and tell that it is still there (decision
+  0216). It reads the files that say who a process is -- its pidfd's
+  information, logind's record of its person, the processes of a control
+  group -- and decides nothing else: whoever judges a caller by it
+  inherits no policy through it.
 - `atomos-settings` depends on nothing of this project but
   `atomos-cryptography`, whose digest names a profile,
   `atomos-network-plan`, the plan it writes for the Network Manager,
@@ -811,6 +828,16 @@ inherited from the workspace, each by the crate it is:
   serves its model (decision 0136). It runs on the target, the one writer of
   a machine's links, their addresses, routes and rules, and nothing from the
   build side reaches it.
+- `atomos-location` depends on `atomos-varlink`, over which it serves
+  `org.atomos.Location`, on `atomos-peer`, by which it judges a caller
+  (decision 0216), on `atomos-syscall`, the socket and the loop's
+  wait, on `atomos-https`, the one way a lookup leaves the machine, on
+  `atomos-cryptography`, whose randomness draws the machine's offset, and
+  on `atomos-journal` and `atomos-version`, as every program of atomos does
+  (decision 0201). It runs on the target, a system service and no GTK
+  program: none of the atomos Desktop's crates is its, and it is none of
+  theirs. The portal and the shell reach it over its socket alone, and are
+  judged by their pidfds as they connect.
 - `atomos-dhcp` depends on nothing of this project but `atomos-journal`,
   which says a refused option with its causes. It decides and does
   nothing -- no socket, no clock, no randomness of its own (decision 0137)
@@ -1434,8 +1461,8 @@ only shrinks: four files that read another crate's source as source), and a
     once, at the root, with a comment saying why (`atomos_config::Spanned`).
     A crate whose modules are its vocabulary has `pub` modules and at its root
     only what `lib.rs` defines: archive, config, confinement, cryptography,
-    dyndns, engine, hardware, image, init, keyring, modulekit, modules, oci,
-    qemu, scan, testkit. A crate with
+    dyndns, engine, hardware, image, init, keyring, location, modulekit,
+    modules, oci, peer, qemu, scan, testkit. A crate with
     a small surface keeps its modules private behind the root: jinja, output,
     settings, template. A crate may have a module of each kind -- pppoe's
     `frame` and vault's `authority` are `pub` beside a

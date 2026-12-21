@@ -130,6 +130,8 @@ pub enum Fill {
     Threats(Vec<String>),
     /// The project's `proprietary`.
     Proprietary(bool),
+    /// The project's `location.lookup`.
+    Location(crate::schema::location::Lookup),
     /// The project's `backup` block: `every` and `keep`, in days.
     Backup(u64, u64),
     /// The project's `backup.every`, in days.
@@ -818,6 +820,7 @@ fn project_choices(
     proprietary(project, path, missing);
     time(project, path, read, missing);
     threats(project, path, read, missing)?;
+    location(project, path, read, missing)?;
     tunnels(project, path, missing);
     Ok(backup(project, path, read, missing))
 }
@@ -978,6 +981,93 @@ fn threats(
         _ => {}
     }
     Ok(())
+}
+
+/// The project's `location`, where a machine of it has a desktop session,
+/// and refused where none of the whole project has (decision 0201).
+fn location(
+    project: &Project,
+    path: &str,
+    read: &[(&Entry, &str, &MachineFile)],
+    missing: &mut Vec<Missing>,
+) -> Result<(), Error> {
+    use crate::schema::location::Lookup;
+    let desktops = read.iter().any(|(_, _, machine)| machine.desktop.is_some());
+    match (&project.location, desktops) {
+        (Some(location), false) if read.len() == project.machines.len() => Err(refused(
+            path,
+            at(location),
+            "location",
+            (
+                "a location lookup no machine of the project makes",
+                "location where a machine has a desktop session",
+            ),
+            "no machine writes `desktop`".to_owned(),
+            "take it out: a desktop session asks where it is, for the applications a person \
+             allows, and the project has none",
+        )),
+        (None, true) => {
+            missing.push(lookup_missing(
+                path,
+                project.ends,
+                "location:\n  lookup: ",
+                Lookup::RECOMMENDED,
+            ));
+            Ok(())
+        }
+        // A block is never written empty (D1): its key is there, and only
+        // Google takes one.
+        (
+            Some(Spanned {
+                value:
+                    crate::schema::location::Location {
+                        lookup: None,
+                        key: Some(key),
+                    },
+                ..
+            }),
+            true,
+        ) => {
+            missing.push(lookup_missing(
+                path,
+                key.defined.line(),
+                &format!("{}lookup: ", indent_at(key.defined.column(), "key")),
+                Lookup::Google,
+            ));
+            Ok(())
+        }
+        _ => Ok(()),
+    }
+}
+
+/// `location.lookup` not written, `before` the value on the line written
+/// after line `after`: `recommended` proposed.
+fn lookup_missing(
+    path: &str,
+    after: u64,
+    before: &str,
+    recommended: crate::schema::location::Lookup,
+) -> Missing {
+    let word = recommended.word();
+    Missing {
+        path: path.to_owned(),
+        field: "location.lookup".to_owned(),
+        after,
+        text: format!(
+            "{before}{word}  # beacondb free, no key; google with the project's key; none asks \
+             nobody"
+        ),
+        recommended: Some(word.to_owned()),
+        why: "a machine of the project has a desktop session, and whom it asks where it is is \
+              the project's: beaconDB, free and keyless, the service Debian's own location \
+              service asks; google with a key of the project's, whose answers its terms allow \
+              on Google's maps alone; none, which leaves a desktop its site's position and its \
+              timezone's. Access points leave a machine only for an application granted its \
+              precise position, while it asks"
+            .to_owned(),
+        command: format!("atomos project set location.lookup={word}"),
+        fill: Fill::Location(recommended),
+    }
 }
 
 /// The project's `backup.every` and `backup.keep`, where a pool of it holds

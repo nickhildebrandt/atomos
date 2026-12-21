@@ -15,7 +15,8 @@
 //!   the instance's domain, every name the configuration serves or reaches
 //!   (its tests' sites, its clock's servers, its backup target, the server
 //!   that keeps its domain), the name its resolvers prove over TLS, each
-//!   feed's own host, and every host atomos's own tools reach from a
+//!   feed's own host, the service the project's desktops look their
+//!   position up with, and every host atomos's own tools reach from a
 //!   network the machine serves ([`REACHED`]): Debian's archive, the
 //!   scanner's sources, the certificate authorities' issuance and
 //!   revocation. The resolver asks them first, and
@@ -529,6 +530,20 @@ fn passed(config: &Config, feeds: &[Feed]) -> Vec<Passed> {
                 format!("the other end of the site link {}", link.name),
             ));
         }
+    }
+    // The service the project's desktops look their position up with, where
+    // it chose one (decision 0201): its host alone, and nobody else's.
+    if let Some(host) = config
+        .location
+        .as_ref()
+        .and_then(|location| location.value.lookup.as_ref())
+        .and_then(|lookup| lookup.value.url())
+        .and_then(crate::schema::url_host)
+    {
+        wanted.push((
+            host.to_owned(),
+            "where the project's desktops look their position up".to_owned(),
+        ));
     }
     for (host, what) in REACHED {
         wanted.push(((*host).to_owned(), (*what).to_owned()));

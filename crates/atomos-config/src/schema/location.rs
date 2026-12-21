@@ -1,0 +1,301 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The project's `location` -- whom its desktops ask where they are -- and
+//! the `position` a site or a room of one writes (decision 0201; the
+//! owner's P-1 and P-3, 2026-12-20).
+//!
+//! ```yaml
+//! location:
+//!   lookup: beacondb   # beaconDB: free, no key; google: with key; none
+//! sites:
+//!   - name: office
+//!     timezone: Europe/Berlin
+//!     position: { latitude: 52.5200, longitude: 13.4050, radius: 100m }
+//!     rooms:
+//!       - name: server-room
+//! ```
+//!
+//! **`location.lookup`** is a choice, written where a machine of the
+//! project has a desktop session ([`crate::choices`]) and refused where none
+//! has: who a desktop asks the position of the access points around it, and
+//! of its public address. `beacondb` is recommended -- free, with no key,
+//! the service Debian's own `GeoClue` asks; `google` takes the project's own
+//! key from the vault, and its terms allow its answers on Google's maps
+//! alone ([`crate::warnings::LOCATION_ON_GOOGLE_MAPS_ONLY`]); `none` asks
+//! nobody, and a desktop then knows its site's position and its timezone's
+//! alone. Access points leave a machine only for an application a person
+//! granted its precise position, while it asks, and never for one granted
+//! the approximate one (P-2) -- the service's rule, not the project's.
+//!
+//! **A site's `position`** is the project's word: where the site is, and the
+//! radius its machines are within -- what a machine on a cable is placed
+//! at, which no lookup of its access points can find. A portable machine
+//! that left its site is placed there too, until a precise grant's access
+//! points say otherwise (decision 0201, the owner's question). Optional: a
+//! site without one is a site whose machines know their timezone's
+//! position and what a lookup finds.
+//! **Rooms** are a site's parts -- server rooms, floors, buildings -- each
+//! a name a machine's entry names (`room`), with a position of its own
+//! where one is written; a room without one stands at its site's. A
+//! device's own position never leaves it: no machine reports one, and
+//! nothing central collects one (the owner, 2026-12-20).
+
+use std::fmt;
+
+use atomos_yaml::Spanned;
+use serde::Deserialize;
+
+use super::at;
+use super::units::Distance;
+use super::vault_ref::VaultRef;
+use crate::error::Error;
+
+/// The widest radius a site's position may have: a site is a place, and a
+/// region wider than this is no position worth saying.
+pub const WIDEST_RADIUS: u64 = 1_000_000;
+
+/// The project's `location` block.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Location {
+    /// Whom positions are looked up with. A choice: unwritten, refused
+    /// with the others where a machine has a desktop session.
+    #[serde(default)]
+    pub lookup: Option<Spanned<Lookup>>,
+    /// The key a service that needs one is asked with: a vault entry.
+    /// Required beside `google`, refused beside the others.
+    #[serde(default)]
+    pub key: Option<Spanned<VaultRef>>,
+}
+
+/// Whom positions are looked up with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Lookup {
+    /// beaconDB: free, with no key; one operator's service. Recommended.
+    Beacondb,
+    /// Google's Geolocation API, with the project's own key.
+    Google,
+    /// Nobody: a desktop knows its site's position and its timezone's.
+    None,
+}
+
+impl Lookup {
+    /// The recommendation `init` writes and a refusal proposes.
+    pub const RECOMMENDED: Self = Self::Beacondb;
+
+    /// The word a file writes.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Beacondb => "beacondb",
+            Self::Google => "google",
+            Self::None => "none",
+        }
+    }
+
+    /// Where the service answers the Geolocation API: none for `none`.
+    #[must_use]
+    pub fn url(self) -> Option<&'static str> {
+        match self {
+            Self::Beacondb => Some("https://api.beacondb.net/v1/geolocate"),
+            Self::Google => Some("https://www.googleapis.com/geolocation/v1/geolocate"),
+            Self::None => None,
+        }
+    }
+
+    /// Whether it is asked with a key.
+    #[must_use]
+    pub fn keyed(self) -> bool {
+        matches!(self, Self::Google)
+    }
+}
+
+impl fmt::Display for Lookup {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.word())
+    }
+}
+
+/// Where a site or a room is: a latitude and a longitude in degrees on WGS
+/// 84, as a map shows them, and the radius its machines are within.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Position {
+    /// Degrees north, -90 to 90.
+    pub latitude: Spanned<f64>,
+    /// Degrees east, -180 to 180.
+    pub longitude: Spanned<f64>,
+    /// How far from that point its machines may be.
+    pub radius: Spanned<Distance>,
+}
+
+/// A part of a site: a server room, a floor, a building.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Room {
+    /// Its name, unique within its site.
+    pub name: Spanned<String>,
+    /// Where it is, where that is not its site's position.
+    #[serde(default)]
+    pub position: Option<Spanned<Position>>,
+}
+
+/// The key `config`'s desktop asks its service with: where the machine has a
+/// desktop session and the project names one.
+#[must_use]
+pub fn key(config: &super::Config) -> Option<&Spanned<VaultRef>> {
+    config.desktop.as_ref()?;
+    config.location.as_ref()?.value.key.as_ref()
+}
+
+/// Check the block on its own terms: a key beside the service that takes
+/// one, and beside no other.
+///
+/// # Errors
+///
+/// [`Error::Invalid`] at `google` without a key, at a key beside a service
+/// that takes none, or at a key that is no vault reference.
+pub fn validate(path: &str, location: &Spanned<Location>) -> Result<(), Error> {
+    let Some(written) = &location.value.lookup else {
+        // Unwritten, the choice is refused with every other one not
+        // written; a key beside it is a reference all the same.
+        return location.value.key.as_ref().map_or(Ok(()), |key| {
+            super::vault_ref::validate(path, "location.key", key)
+        });
+    };
+    let lookup = written.value;
+    match (&location.value.key, lookup.keyed()) {
+        (Some(key), true) => super::vault_ref::validate(path, "location.key", key),
+        (None, true) => Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location: at(written),
+            field: "location.key".to_owned(),
+            problem: format!("{lookup} is asked with the project's own key, and none is named"),
+            expected: "key: vault:<entry>, the entry the project's Google API key is kept in"
+                .to_owned(),
+            found: "google without a key".to_owned(),
+            remedy: "Google answers its Geolocation API for a key of a Google Cloud project \
+                     alone, billed to it: put the project's key in the vault and name its \
+                     entry, or take beacondb, which asks for none"
+                .to_owned(),
+        }
+        .at()),
+        (Some(key), false) => Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location: at(key),
+            field: "location.key".to_owned(),
+            problem: format!("a key for {lookup}, which is asked with none"),
+            expected: "no key beside beacondb or none".to_owned(),
+            found: "a key".to_owned(),
+            remedy: "take the key out: it would be sent nowhere".to_owned(),
+        }
+        .at()),
+        (None, false) => Ok(()),
+    }
+}
+
+/// Check a position: a place on the Earth, within a radius of a site's
+/// size; `field` is where the file writes it, `sites.position` or
+/// `sites.rooms.position`.
+///
+/// # Errors
+///
+/// [`Error::Invalid`] at the first value out of its range.
+pub fn validate_position(
+    path: &str,
+    field: &str,
+    position: &Spanned<Position>,
+) -> Result<(), Error> {
+    let refuse = |location, part: &str, expected: &str, found: String, remedy: &str| {
+        Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location,
+            field: format!("{field}.{part}"),
+            problem: format!("no {part} on the Earth"),
+            expected: expected.to_owned(),
+            found,
+            remedy: remedy.to_owned(),
+        }
+        .at())
+    };
+    let Position {
+        latitude,
+        longitude,
+        radius,
+    } = &position.value;
+    if !(-90.0..=90.0).contains(&latitude.value) {
+        return refuse(
+            at(latitude),
+            "latitude",
+            "degrees north from -90 to 90, as a map shows them: 52.5200",
+            latitude.value.to_string(),
+            "write the latitude in decimal degrees, south negative; a latitude and a \
+             longitude swapped are the commonest slip",
+        );
+    }
+    if !(-180.0..=180.0).contains(&longitude.value) {
+        return refuse(
+            at(longitude),
+            "longitude",
+            "degrees east from -180 to 180, as a map shows them: 13.4050",
+            longitude.value.to_string(),
+            "write the longitude in decimal degrees, west negative",
+        );
+    }
+    if radius.value.metres() > WIDEST_RADIUS {
+        return refuse(
+            at(radius),
+            "radius",
+            "how far from the point the site's machines are, at most 1000km",
+            radius.value.to_string(),
+            "a site is a place: give the radius its machines are within; a region wider than \
+             1000 km is no position worth saying, and the site writes none",
+        );
+    }
+    Ok(())
+}
+
+/// Check a site's rooms: each named as every name is, and once.
+///
+/// # Errors
+///
+/// [`Error::Invalid`] at a name that is no name, or at one written twice,
+/// and at a room's position out of its range.
+pub fn validate_rooms(path: &str, rooms: &[Room]) -> Result<(), Error> {
+    let names: Vec<Spanned<String>> = rooms.iter().map(|room| room.name.clone()).collect();
+    super::once(path, &names, "sites.rooms.name", "room")?;
+    for room in rooms {
+        super::units::named(
+            path,
+            "sites.rooms.name",
+            &room.name,
+            super::units::NAME,
+            "names a part of a site",
+        )?;
+        if let Some(position) = &room.position {
+            validate_position(path, "sites.rooms.position", position)?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Lookup;
+
+    #[test]
+    fn each_lookup_is_its_word_and_says_where_it_answers() {
+        for (lookup, word, keyed) in [
+            (Lookup::Beacondb, "beacondb", false),
+            (Lookup::Google, "google", true),
+            (Lookup::None, "none", false),
+        ] {
+            assert_eq!(lookup.word(), word);
+            assert_eq!(lookup.to_string(), word);
+            assert_eq!(lookup.keyed(), keyed);
+            assert_eq!(lookup.url().is_some(), lookup != Lookup::None);
+        }
+        assert_eq!(Lookup::RECOMMENDED, Lookup::Beacondb);
+    }
+}

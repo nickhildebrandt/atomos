@@ -1,0 +1,157 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A lookup asked of the project's service over HTTPS, the one way out of
+//! the service: a request [`crate::lookup::request`] made, posted to the
+//! service's `geolocate` address with the program's name as its
+//! User-Agent, and the answer read by [`crate::lookup::read`], at most
+//! [`crate::lookup::LARGEST_ANSWER`] bytes of it.
+//!
+//! The key a service takes rides in the address's query, as Google's
+//! Geolocation API asks it; so the address is never said: what fails is
+//! said with the service's host alone, and never with what was sent.
+
+use std::fmt;
+
+use crate::lookup::{self, Answer, LARGEST_ANSWER};
+
+/// What a lookup could not do.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The service could not be asked.
+    #[error("{host} could not be asked")]
+    Unasked {
+        /// The service's host.
+        host: String,
+        /// Why.
+        #[source]
+        why: ureq::Error,
+    },
+    /// The service answered with an HTTP status other than its answer's.
+    #[error("{host} answered with HTTP {status}")]
+    Status {
+        /// The service's host.
+        host: String,
+        /// The status.
+        status: u16,
+    },
+    /// The answer could not be read whole.
+    #[error("{host}'s answer could not be read")]
+    Unread {
+        /// The service's host.
+        host: String,
+        /// Why.
+        #[source]
+        why: ureq::Error,
+    },
+    /// The answer is none the protocol has.
+    #[error("{host}'s answer")]
+    Answer {
+        /// The service's host.
+        host: String,
+        /// Why.
+        #[source]
+        why: lookup::Error,
+    },
+}
+
+/// The service a lookup is asked of.
+pub struct Asker {
+    agent: ureq::Agent,
+    url: String,
+    host: String,
+}
+
+/// Its host alone: the address may carry a key.
+impl fmt::Debug for Asker {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Asker")
+            .field("host", &self.host)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Asker {
+    /// A service at `url`, asked with `key` where it takes one, over
+    /// `agent`.
+    #[must_use]
+    pub fn new(agent: ureq::Agent, url: &str, key: Option<&str>) -> Self {
+        let host = url
+            .split_once("://")
+            .map_or(url, |(_, rest)| rest)
+            .split(['/', ':'])
+            .next()
+            .unwrap_or_default()
+            .to_owned();
+        let url = key.map_or_else(|| url.to_owned(), |key| format!("{url}?key={key}"));
+        Self { agent, url, host }
+    }
+
+    /// The answer to the request `body`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`], where the service could not be asked, answered with
+    /// another status than its answer's, or answered what is none.
+    pub fn ask(&self, body: &[u8]) -> Result<Answer, Error> {
+        let host = || self.host.clone();
+        let answered = self
+            .agent
+            .post(&self.url)
+            .header("User-Agent", crate::USER_AGENT)
+            .content_type("application/json")
+            .send(body);
+        let mut answer = match answered {
+            Ok(answer) => answer,
+            // The Geolocation API answers "not found" with 404, and that is
+            // an answer.
+            Err(ureq::Error::StatusCode(404)) => return Ok(Answer::NotFound),
+            Err(ureq::Error::StatusCode(status)) => {
+                return Err(Error::Status {
+                    host: host(),
+                    status,
+                });
+            }
+            Err(why) => return Err(Error::Unasked { host: host(), why }),
+        };
+        let body = answer
+            .body_mut()
+            .with_config()
+            .limit(LARGEST_ANSWER)
+            .read_to_vec()
+            .map_err(|why| Error::Unread { host: host(), why })?;
+        lookup::read(&body).map_err(|why| Error::Answer { host: host(), why })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Asker;
+
+    fn agent() -> ureq::Agent {
+        atomos_https::agent(ureq::Agent::config_builder())
+    }
+
+    #[test]
+    fn the_host_is_said_and_the_key_never() {
+        let asker = Asker::new(
+            agent(),
+            "https://www.googleapis.com/geolocation/v1/geolocate",
+            Some("secret-key"),
+        );
+        let debug = format!("{asker:?}");
+        assert!(!debug.contains("secret-key"), "{debug}");
+        assert_eq!(debug, r#"Asker { host: "www.googleapis.com", .. }"#);
+        assert_eq!(
+            format!(
+                "{:?}",
+                Asker::new(agent(), "http://127.0.0.1:8080/v1/geolocate", None)
+            ),
+            r#"Asker { host: "127.0.0.1", .. }"#
+        );
+        assert_eq!(
+            format!("{:?}", Asker::new(agent(), "nowhere", None)),
+            r#"Asker { host: "nowhere", .. }"#
+        );
+    }
+}

@@ -1880,9 +1880,12 @@ check_dependency_direction() {
         # and its version; nothing from the build side.
         "atomos-node: atomos-cryptography atomos-https atomos-journal atomos-version atomos-syscall"
         # The broker of a person's wake (decision 0138): what it says, its
-        # version, and the pidfds, timers and poll(2) it judges a caller and
-        # holds a wake by; nothing from the build side.
-        "atomos-wake: atomos-journal atomos-syscall atomos-version"
+        # version, the judgment of a caller by its pidfd, and the timers and
+        # poll(2) it holds a wake by; nothing from the build side.
+        "atomos-wake: atomos-journal atomos-peer atomos-syscall atomos-version"
+        # A peer's identity by its pidfd (rulebook R22.35, decision 0216):
+        # the kernel's interface alone, and the files it reads.
+        "atomos-peer: atomos-syscall"
         # One HTTPS client (Q-237): both sides ask over it, so it depends on
         # nothing of this project but the policy's TLS client.
         "atomos-https: atomos-cryptography"
@@ -1926,6 +1929,12 @@ check_dependency_direction() {
         # daemon's server and the installer's probe. It decides and does
         # nothing, and says an error with its causes as every crate does.
         "atomos-dhcp: atomos-journal"
+        # The location service (decision 0201): its interface over
+        # atomos's own Varlink, the kernel's interface for its socket and
+        # loop, a lookup over atomos's HTTPS, the machine's randomness for
+        # its offset, a journal line and what it says to --version, and the
+        # judgment of a caller by its pidfd; nothing from the build side.
+        "atomos-location: atomos-cryptography atomos-https atomos-journal atomos-peer atomos-syscall atomos-varlink atomos-version"
         # The workspace's own tasks, never shipped (decision 0070): the
         # manual built from atomos-cli's grammar (decision 0071), shown as
         # every tool shows what it does, and its last word said as every
@@ -6000,7 +6009,7 @@ check_one_way_of_speaking() {
     # and a helper's one line, that it could not confine itself and ends
     # (decision 0139), in the one file that lays its layers -- a helper
     # links no GTK, so not the kit's.
-    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|pools|update|feeds|ingress|network-manager|node|wake|clocks-alarms)/|^crates/atomos-desktop-kit/src/journal\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
+    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|pools|update|feeds|ingress|network-manager|node|wake|clocks-alarms|location)/|^crates/atomos-desktop-kit/src/journal\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
     # The compositor is a program inside an image too, which the unit that
     # runs it reads; its journal lines are written in one file, as the kit's.
     exempt="$exempt|^crates/atomos-compositor/src/journal\\.rs\$"
@@ -8666,6 +8675,9 @@ oracle_groups() {
         # The Network Manager's interface description and socket, as
         # systemd's own Varlink client reads them.
         "atomos-network-manager:varlinkctl:systemd_s_varlinkctl_"
+        # The location service's interface description and socket, as
+        # systemd's own Varlink client reads them (decision 0201).
+        "atomos-location:varlinkctl:systemd_s_varlinkctl_"
         # The archive's signature, checked here and by the two verifiers that
         # check it elsewhere: sqv, which apt runs, and gpgv (Q-083).
         "atomos-engine:sqv gpgv:every_verdict_is_the_one_sqv_and_gpgv_give"

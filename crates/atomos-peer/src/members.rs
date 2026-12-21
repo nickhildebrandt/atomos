@@ -5,10 +5,10 @@
 //! The kernel writes the file. Under a person's own service manager it says
 //! less than it seems: `user@.service` is delegated (`Delegate=yes`), the
 //! person owns every `cgroup.procs` beneath it, and any process of theirs
-//! may write its own ID into the alarm service's group while that unit
-//! runs. The list tells the person's unit from another person's, never
+//! may write its own ID into the group of any unit of theirs while that
+//! unit runs. The list tells the person's unit from another person's, never
 //! from another process of the same person. The file is everyone's to
-//! read, so the broker learns a process's unit without seeing another
+//! read, so a service learns a process's unit without seeing another
 //! user's `/proc` (`ProtectProc=invisible` kept).
 
 /// Why a list of processes does not read.

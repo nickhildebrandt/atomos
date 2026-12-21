@@ -80,6 +80,8 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-feeds | yes | yes | yes | yes |
 | atomos-network-plan | yes | yes | yes | yes |
 | atomos-network-manager | yes | yes | yes | yes |
+| atomos-location | yes | yes | yes | yes |
+| atomos-peer | yes | yes | yes | yes |
 | atomos-dhcp | no -- every module held through its public interface, by the tests of `tests/`, as the engine, the test daemon and the probe use it | yes | yes | yes |
 | atomos-varlink | yes | yes | yes | yes |
 | atomos-tui | yes | no -- the installer's interface, not built yet (V4) | no -- reads only keys | no -- reads only keys |

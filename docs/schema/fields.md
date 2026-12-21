@@ -324,10 +324,14 @@ row of each.
 | `links.between` | fact | Refused: the two machines it joins |
 | `links.name` | identity | Refused: the link's own name, its interface's |
 | `links.port` | fact | 51820, WireGuard's own: the UDP port a router in front of the end forwards |
+| `location` | part | choice-not-written: where a machine of the project has a desktop session, its `lookup`; refused where none has (decision 0201) |
+| `location.key` | fact | none, beside `beacondb` or `none`, where it is refused; refused where not written beside `google`, which is asked with the project's own key |
+| `location.lookup` | choice | choice-not-written: where a machine of the project has a desktop session, whom it asks the position of the access points around it and of its public address; `beacondb` is recommended, `google` is `location-on-google-maps-only` |
 | `machines` | list | Refused: a project of no machine builds nothing |
 | `machines.file` | fact | <name>.atomos.yaml, the file named after the machine |
 | `machines.instances` | fact | Refused: `one`, `many` or `pair` -- a router pair, two machines `<name>-a` and `<name>-b` from one file (Q-378, decision 0128), read and assembled but refused where it would be built until roadmap M21.11; a member's name may be no other machine's or network's, the pair provides only networks with a `range`, and its virtual address lies outside the `dhcp` run and is no other machine's: a wrong guess silently clones one identity or renames a server (D4) |
 | `machines.name` | identity | Refused: the machine's name, its host name and its file's |
+| `machines.room` | fact | none: the machine stands at its site's position; refused where its site has no room of the name (decision 0201) |
 | `machines.site` | fact | the project's one site; refused where it has several |
 | `name` | identity | Refused: what the file builds; nothing names it otherwise |
 | `networks` | list | none, and no network at all |
@@ -381,6 +385,16 @@ row of each.
 | `sites` | list | choice-not-written: a project writes its sites, each its clock |
 | `sites.country` | fact | derived from the timezone where tzdata names it one country's alone, else 00, the world domain; refused where a machine at the site has a radio and the zone is several countries' (D4) |
 | `sites.name` | identity | Refused: the site's name, which a machine's `site` names |
+| `sites.position` | feature | none: the site's machines know their timezone's position and what a lookup finds (decision 0201) |
+| `sites.position.latitude` | fact | Refused: where the site is, degrees north on WGS 84; atomos cannot know it |
+| `sites.position.longitude` | fact | Refused: where the site is, degrees east on WGS 84; atomos cannot know it |
+| `sites.position.radius` | fact | Refused: how far from the point the site's machines are; a position without it would claim a certainty nobody has |
+| `sites.rooms` | list | none |
+| `sites.rooms.name` | identity | Refused: the room's name, which a machine's `room` names |
+| `sites.rooms.position` | feature | none: the room stands at its site's position |
+| `sites.rooms.position.latitude` | fact | Refused: where the room is, degrees north on WGS 84; atomos cannot know it |
+| `sites.rooms.position.longitude` | fact | Refused: where the room is, degrees east on WGS 84; atomos cannot know it |
+| `sites.rooms.position.radius` | fact | Refused: how far from the point the room's machines are; a position without it would claim a certainty nobody has |
 | `sites.timezone` | fact | Refused: the site's clock, the one thing a site is for |
 | `telemetry` | feature | none: no machine ships its journal |
 | `telemetry.to` | fact | Refused: the receiver every machine of the project ships its journal to, `https://` with a domain (decision 0122); atomos cannot know where it is |

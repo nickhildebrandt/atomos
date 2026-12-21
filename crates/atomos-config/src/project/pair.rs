@@ -200,6 +200,7 @@ pub(super) fn expanded(
                         .map_or(entry.name.defined, |file| file.defined),
                 )),
                 site: entry.site.clone(),
+                room: entry.room.clone(),
                 instances: entry.instances.clone(),
                 pair: Some(Membership {
                     pair: entry.name.clone(),

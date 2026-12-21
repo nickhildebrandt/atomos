@@ -32,3 +32,10 @@ machines:
 
 time:
   servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se]  # keepers of legal time in two countries, so one that lies is outvoted
+
+# Whom the desktop asks where it is (decision 0201): beaconDB, free and
+# keyless, the service Debian's own GeoClue asks. The access points around
+# the laptop leave it only for an application a person granted its precise
+# position, while that application asks.
+location:
+  lookup: beacondb  # beacondb free, no key; google with the project's key; none asks nobody

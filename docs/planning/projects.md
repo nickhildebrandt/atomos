@@ -102,9 +102,10 @@ tests:
 | --- | --- |
 | `name`, `description` | The project's |
 | `domain` | The one name the instance answers to, inside and out; every site and machine below it |
-| `sites` | Each place: `name`, `timezone`, and `country` where the timezone does not settle it. A machine's clock is its site's: `timezone` goes from the machine's file |
+| `sites` | Each place: `name`, `timezone`, and `country` where the timezone does not settle it. A machine's clock is its site's: `timezone` goes from the machine's file. Where it is: a `position` -- `latitude`, `longitude` and the `radius` it is within -- and its `rooms`, each a `name` and a `position` of its own where it has one ([where a machine is](../schema/README.md#where-a-machine-is)) |
 | `networks` | Each network, once ([below](#networks)) |
-| `machines` | Each machine: `name`, `file`, `site`, `instances` |
+| `machines` | Each machine: `name`, `file`, `site`, `instances`, and the `room` of its site it stands in |
+| `location` | Whom a desktop's position is looked up with, where a machine has a desktop: `lookup`, `beacondb`, `google` with the project's `key`, or `none` ([where a machine is](../schema/README.md#where-a-machine-is)) |
 | `links` | WireGuard between two sites' machines, declared once ([below](#links-between-sites)) |
 | `backups` | Where the machines back up, each target once: `name`, `url` (`sftp://user@host/path`), `host_key` -- a machine's `backup.to` names one, and is that name and nothing else: an address or a host key in a machine's `backup` is refused ([the backup](backup.md), Q-297, Q-271) |
 | `tests` | Tests between machines ([below](#testing-a-project)) |
