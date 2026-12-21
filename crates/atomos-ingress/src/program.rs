@@ -40,7 +40,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use atomos_journal::{Priority, said};
+use atomos_error::said;
+use atomos_journal::Priority;
 
 use crate::xdp::{Attachment, Mode, layout, leases, ports, read};
 

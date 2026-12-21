@@ -52,7 +52,7 @@ msgstr "Apfel"
 "#;
 
 fn catalogue(written: &str) -> Catalogue {
-    read(written.as_bytes()).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+    read(written.as_bytes()).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// An MO file, read as `dcigettext.c` reads one.
@@ -242,7 +242,7 @@ fn the_mo_file_is_msgfmt_s_byte_for_byte() {
     let directory = tempfile::Builder::new()
         .prefix("gettext-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let mut cases = vec![
         GERMAN.to_owned(),
         "msgid \"\"\nmsgstr \"Language: x\\n\"\n".to_owned(),
@@ -260,17 +260,16 @@ fn the_mo_file_is_msgfmt_s_byte_for_byte() {
     for (index, case) in cases.iter().enumerate() {
         let po = directory.path().join(format!("{index}.po"));
         let mo = directory.path().join(format!("{index}.mo"));
-        std::fs::write(&po, case)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        std::fs::write(&po, case).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let status = Command::new("msgfmt")
             .arg("--output-file")
             .arg(&mo)
             .arg(&po)
             .status()
-            .unwrap_or_else(|error| panic!("msgfmt: {}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("msgfmt: {}", atomos_error::said(&error)));
         assert!(status.success(), "msgfmt read case {index}");
         let theirs =
-            std::fs::read(&mo).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            std::fs::read(&mo).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(catalogue(case).mo(), theirs, "case {index}");
     }
 }

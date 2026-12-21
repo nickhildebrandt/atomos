@@ -244,20 +244,20 @@ fn table_of(xml: &str) -> String {
 #[ignore = "an oracle: needs /usr/share/libgweather-4/Locations.xml, and the mechanism stage runs it"]
 fn the_table_is_libgweather_s() {
     let xml = std::fs::read_to_string(LOCATIONS_XML)
-        .unwrap_or_else(|error| panic!("{LOCATIONS_XML} reads: {}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{LOCATIONS_XML} reads: {}", atomos_error::said(&error)));
     let made = table_of(&xml);
     if std::env::var_os("ATOMOS_BLESS").is_some() {
         std::fs::write(TABLE_PATH, &made)
-            .unwrap_or_else(|error| panic!("{TABLE_PATH}: {}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{TABLE_PATH}: {}", atomos_error::said(&error)));
     }
     let committed = std::fs::read_to_string(TABLE_PATH)
-        .unwrap_or_else(|error| panic!("{TABLE_PATH}: {}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{TABLE_PATH}: {}", atomos_error::said(&error)));
     assert!(
         committed == made,
         "data/locations.tsv is not what {LOCATIONS_XML} makes; ATOMOS_BLESS=1 writes it"
     );
     let read = Table::read(Box::leak(made.into_boxed_str()))
-        .unwrap_or_else(|error| panic!("the table made reads: {}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("the table made reads: {}", atomos_error::said(&error)));
     let cities = read
         .places()
         .iter()
@@ -296,14 +296,14 @@ fn zdump_line(line: &str) -> Option<(Timestamp, i32)> {
 #[ignore = "an oracle: needs /usr/bin/zdump, and the mechanism stage runs it"]
 fn every_zone_of_the_table_changes_as_zdump_says() {
     let table = Table::embedded()
-        .unwrap_or_else(|error| panic!("the table reads: {}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("the table reads: {}", atomos_error::said(&error)));
     let zones: BTreeSet<&str> = table.places().iter().map(|place| place.zone).collect();
     let output = Command::new("/usr/bin/zdump")
         .args(["-v", "-c", "2026,2028"])
         .args(&zones)
         .env("LC_ALL", "C.UTF-8")
         .output()
-        .unwrap_or_else(|error| panic!("zdump runs: {}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("zdump runs: {}", atomos_error::said(&error)));
     assert!(output.status.success(), "zdump succeeds");
     let text = String::from_utf8_lossy(&output.stdout);
     let mut said: BTreeMap<&str, Vec<(Timestamp, i32)>> = BTreeMap::new();
@@ -316,7 +316,7 @@ fn every_zone_of_the_table_changes_as_zdump_says() {
     let mut compared = 0;
     for zone in &zones {
         let jiff_zone = TimeZone::get(zone)
-            .unwrap_or_else(|error| panic!("{zone}: {}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{zone}: {}", atomos_error::said(&error)));
         let lines = said.get(zone).cloned().unwrap_or_default();
         for (instant, offset) in &lines {
             compared += 1;

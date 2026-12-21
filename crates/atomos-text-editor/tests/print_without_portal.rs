@@ -41,7 +41,7 @@ fn main() -> ExitCode {
     .environment("GDK_DEBUG", "default-settings:portals")
     .environment("DBUS_SESSION_BUS_ADDRESS", bus)
     .run()
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// What `future` gives, run on the main loop until it ends, within an
@@ -73,14 +73,14 @@ fn ended_within_bound<T: 'static>(what: &str, future: impl Future<Output = T> + 
 fn portal_unreachable() {
     let drafts = tempfile::Builder::new()
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let document = Document::new(drafts.path());
     document.set_text("printed nowhere\n");
     let page = Page::new(&document, &gio::Settings::new(settings::SCHEMA));
     let window = adw::Window::new();
     window.set_default_size(640, 480);
     window.set_content(Some(&page));
-    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 
     let printing = {
         let window = window.clone().upcast::<gtk::Window>();

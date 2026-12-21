@@ -520,7 +520,7 @@ fn the_sbom_is_valid_cyclonedx() {
     // CycloneDX's own schema, as published and pinned, read by the checker
     // whose one job that is (decisions 0046 and 0119).
     let schema = atomos_cyclonedx::published()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         atomos_cyclonedx::VERSION,
         atomos_engine::sbom::SPEC_VERSION,
@@ -529,7 +529,7 @@ fn the_sbom_is_valid_cyclonedx() {
     let violations = |document: &serde_json::Value| -> Vec<String> {
         schema
             .violations(document)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
             .iter()
             .map(ToString::to_string)
             .collect()

@@ -265,10 +265,10 @@ mod tests {
             })
             .expect_err("past the key's days");
         assert!(
-            atomos_journal::said(undated.as_ref())
+            atomos_error::said(undated.as_ref())
                 .contains("no writer took it while that key signed"),
             "{}",
-            atomos_journal::said(undated.as_ref())
+            atomos_error::said(undated.as_ref())
         );
     }
 
@@ -294,7 +294,7 @@ mod tests {
             day("2026-12-14"),
         )
         .expect_err("not admitted");
-        let said = atomos_journal::said(refused.as_ref());
+        let said = atomos_error::said(refused.as_ref());
         assert!(
             said.starts_with(
                 "gw's build signs the manifest that proves its version with the key of an \
@@ -309,9 +309,9 @@ mod tests {
         )
         .expect_err("past its days");
         assert!(
-            atomos_journal::said(expired.as_ref()).starts_with("nick's key: "),
+            atomos_error::said(expired.as_ref()).starts_with("nick's key: "),
             "{}",
-            atomos_journal::said(expired.as_ref())
+            atomos_error::said(expired.as_ref())
         );
     }
 

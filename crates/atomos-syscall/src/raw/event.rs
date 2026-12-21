@@ -6,8 +6,9 @@
 
 //! Waiting for descriptors.
 
+use atomos_syscall_process::Errno;
+
 use super::checked;
-use crate::Errno;
 
 /// `ppoll(2)`, with no signal mask: `None` waits for as long as it takes.
 pub(crate) fn ppoll(

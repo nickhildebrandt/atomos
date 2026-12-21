@@ -176,7 +176,7 @@ fn followed(page: &Path, at: &Path) -> Followed {
                         .stdin(typed_to(arguments))
                         .timeout(Timeout::Scenario)
                         .output()
-                        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
                     let wrong = held(&block.at, &shown, &ran);
                     followed.said.push((
                         shown.command.clone(),

@@ -102,7 +102,7 @@ fn keygen_conditions() -> Conditions<'static> {
 fn drop_in() -> String {
     let mut rootfs = Rootfs::new();
     systemd::condition(&mut rootfs, &keygen_conditions())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     String::from_utf8(
         rootfs
             .read("/etc/systemd/system/sshd-keygen.service.d/10-atomos.conf")

@@ -20,8 +20,9 @@ use std::time::Duration;
 
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
+use atomos_syscall::io;
 use atomos_syscall::time::Timespec;
-use atomos_syscall::{Errno, io};
+use atomos_syscall_process::Errno;
 
 /// The journal's directory, watched.
 #[derive(Debug)]
@@ -165,7 +166,7 @@ mod tests {
             refused.raw_os_error(),
             Some(20),
             "ENOTDIR: {}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
     }
 }

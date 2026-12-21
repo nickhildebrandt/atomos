@@ -13,7 +13,7 @@ use atomos_config::schema::Config;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
-use atomos_journal::said;
+use atomos_error::said;
 use atomos_modulekit::rootfs::{Content, Rootfs};
 use atomos_modulekit::sources::Sources;
 

@@ -105,7 +105,7 @@ fn a_step_that_does_not_say_the_wires_it_answers_on_is_refused() {
     assert!(
         error.to_string().contains("no wires to answer on"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 

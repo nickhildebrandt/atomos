@@ -169,7 +169,7 @@ fn an_ssh_grant_s_name_is_no_key_and_its_user_is_said() {
         "networks:\n  - name: lan\n    internet: none\n",
         &granted("      user: nick\n"),
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }
 
 #[test]

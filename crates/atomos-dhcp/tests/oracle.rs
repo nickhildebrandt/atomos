@@ -137,7 +137,7 @@ fn run(program: &str, arguments: &[&str]) {
     let out = Command::new(program)
         .args(arguments)
         .output()
-        .unwrap_or_else(|error| panic!("{program} runs: {}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{program} runs: {}", atomos_error::said(&error)));
     assert!(
         out.status.success(),
         "{program} {arguments:?}: {}",
@@ -204,7 +204,7 @@ fn heard(
                 }
             }
             Err(error) if error.kind() == ErrorKind::TimedOut => return None,
-            Err(error) => panic!("the wire unread: {}", atomos_journal::said(&error)),
+            Err(error) => panic!("the wire unread: {}", atomos_error::said(&error)),
         }
     }
 }

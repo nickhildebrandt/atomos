@@ -166,7 +166,7 @@ fn main() -> ExitCode {
     ];
     Harness::new(tests)
         .run()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// The fakes, started once, before the application: GTK looks for the
@@ -182,7 +182,7 @@ fn fakes() -> Arc<Mutex<Asked>> {
             started
                 .recv_timeout(Timeout::Answer.duration())
                 .unwrap_or_else(|error| {
-                    panic!("the fakes did not start: {}", atomos_journal::said(&error))
+                    panic!("the fakes did not start: {}", atomos_error::said(&error))
                 });
             asked
         })
@@ -199,7 +199,7 @@ fn serve(asked: &Arc<Mutex<Asked>>, ready: &mpsc::Sender<()>) {
             let address =
                 gio::dbus_address_get_for_bus_sync(gio::BusType::Session, gio::Cancellable::NONE)
                     .unwrap_or_else(|error| {
-                        panic!("no session bus: {}", atomos_journal::said(&error))
+                        panic!("no session bus: {}", atomos_error::said(&error))
                     });
             let connection = gio::DBusConnection::for_address_sync(
                 &address,
@@ -208,7 +208,7 @@ fn serve(asked: &Arc<Mutex<Asked>>, ready: &mpsc::Sender<()>) {
                 None,
                 gio::Cancellable::NONE,
             )
-            .unwrap_or_else(|error| panic!("no connection: {}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("no connection: {}", atomos_error::said(&error)));
             served(
                 &connection,
                 asked,
@@ -235,20 +235,20 @@ fn serve(asked: &Arc<Mutex<Asked>>, ready: &mpsc::Sender<()>) {
                         gio::Cancellable::NONE,
                     )
                     .unwrap_or_else(|error| {
-                        panic!("{name} not taken: {}", atomos_journal::said(&error))
+                        panic!("{name} not taken: {}", atomos_error::said(&error))
                     });
             }
             let _ = ready.send(());
             main_loop.run();
         })
-        .unwrap_or_else(|error| panic!("the fakes' context: {}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("the fakes' context: {}", atomos_error::said(&error)));
 }
 
 /// Serves the one interface of `node` at `path`, writing what it is asked
 /// into `asked`.
 fn served(connection: &gio::DBusConnection, asked: &Arc<Mutex<Asked>>, node: &str, path: &str) {
     let info = gio::DBusNodeInfo::for_xml(node)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let interface = info
         .interfaces()
         .first()
@@ -293,7 +293,7 @@ fn served(connection: &gio::DBusConnection, asked: &Arc<Mutex<Asked>>, node: &st
             }
         })
         .build()
-        .unwrap_or_else(|error| panic!("{path} not served: {}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{path} not served: {}", atomos_error::said(&error)));
 }
 
 thread_local! {
@@ -309,7 +309,7 @@ fn test_app() -> adw::Application {
     let application = APPLICATION.with(Clone::clone);
     application
         .register(gio::Cancellable::NONE)
-        .unwrap_or_else(|error| panic!("not registered: {}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("not registered: {}", atomos_error::said(&error)));
     application
 }
 
@@ -386,7 +386,7 @@ fn window_with(indicator: &Indicator, width: i32) -> adw::ApplicationWindow {
         .height_request(294)
         .content(&view)
         .build();
-    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     window
 }
 
@@ -410,7 +410,7 @@ fn sidebar_window(indicator: &Indicator, width: i32) -> adw::ApplicationWindow {
         .default_height(400)
         .content(&split)
         .build();
-    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     window
 }
 
@@ -774,7 +774,7 @@ fn sidebar_indicator() {
         })
         .collect();
     awaited("four shown", || operations.model().n_items() == 4);
-    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let drawn: Vec<String> = all::<gtk::Label>(&indicator)
         .iter()
         .filter(|label| label.is_drawable())
@@ -794,7 +794,7 @@ fn sidebar_indicator() {
     assert_eq!(ellipsis, [gtk::AccessibleRole::Presentation]);
     started[3].finish();
     awaited("one left out", || operations.model().n_items() == 3);
-    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(
         !all::<gtk::Label>(&indicator)
             .iter()
@@ -849,7 +849,7 @@ fn row_cancelled() {
 fn outside() {
     let indicator = Indicator::default();
     let window = gtk::Window::builder().child(&indicator).build();
-    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(indicator.operations(), None);
     assert!(!indicator.is_visible());
     let button = all::<gtk::MenuButton>(&indicator)
@@ -865,9 +865,9 @@ fn german() {
         PROGRAM.domain,
         Path::new(env!("CARGO_TARGET_TMPDIR")),
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     translation::bind(PROGRAM.domain, german.path())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let operations = operations();
     let indicator = Indicator::new(Placement::Header);
     let window = window_with(&indicator, 600);
@@ -892,7 +892,7 @@ fn german() {
     // Bound back to where the image keeps it -- no catalogue there -- so
     // that the tests after this one read English.
     translation::bind(PROGRAM.domain, Path::new(program::LOCALE_DIRECTORY))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(read.0.as_deref(), Some("Aufgaben"));
     assert_eq!(read.1, "Abgebrochen");
     assert_eq!(cancel.as_deref(), Some("Abbrechen"));
@@ -938,10 +938,10 @@ fn late_application() {
 /// `widget` drawn as it is now, held to `golden(topic, picture)`.
 #[track_caller]
 fn drawn(widget: &impl IsA<gtk::Widget>, topic: &str, picture: &str) {
-    let drawn = picture::rendered(widget)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let drawn =
+        picture::rendered(widget).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     picture::compare(&drawn, &golden(topic, picture))
-        .unwrap_or_else(|error| panic!("{topic} {picture}: {}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{topic} {picture}: {}", atomos_error::said(&error)));
 }
 
 fn pictures() {
@@ -972,7 +972,7 @@ fn pictures() {
         &accessibility::tree(&popover),
         &golden("operations-header", "tree.txt"),
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(accessibility::unnamed(&popover), Vec::<String>::new());
     popover.popdown();
     narrow.destroy();
@@ -981,15 +981,15 @@ fn pictures() {
     drawn(&wide, "operations-sidebar", "window.png");
     let styles = adw::StyleManager::default();
     styles.set_color_scheme(adw::ColorScheme::ForceDark);
-    picture::presented(&wide).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    picture::presented(&wide).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     drawn(&wide, "operations-sidebar", "dark.png");
     styles.set_color_scheme(adw::ColorScheme::Default);
     let contrast = gio::Settings::new("org.gnome.desktop.a11y.interface");
     contrast
         .set_boolean("high-contrast", true)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     awaited("high contrast", || styles.is_high_contrast());
-    picture::presented(&wide).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    picture::presented(&wide).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     drawn(&wide, "operations-sidebar", "high-contrast.png");
     contrast.reset("high-contrast");
     awaited("normal contrast", || !styles.is_high_contrast());

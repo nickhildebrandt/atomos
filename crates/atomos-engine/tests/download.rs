@@ -219,7 +219,7 @@ fn a_download_the_lock_list_pins_is_taken_as_it_is_and_nothing_is_asked() {
             &fetching,
             december(),
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(
             pins,
             BTreeMap::from([("dbip-country-lite".to_owned(), pin.clone())]),
@@ -256,7 +256,7 @@ fn a_build_that_keeps_the_lock_list_fetches_this_month_s_file_and_pins_and_keeps
     };
     let taking = locking(Lock::default(), Mode::Kept);
     let pins = download::resolved(&plan, Some(&taking), &fetching, december())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let pin = pin_of(&wanted, "2026-12", b"DE,1.0.0.0\n");
     assert_eq!(pins["dbip-country-lite"], pin, "this month's");
     let paths: Vec<String> = published
@@ -342,7 +342,7 @@ fn a_download_posted_in_neither_month_or_refused_otherwise_fails_the_build_namin
     let refused = || {
         download::resolved(&plan, None, &fetching, december())
             .map(|_| ())
-            .map_err(|error| atomos_journal::said(&error))
+            .map_err(|error| atomos_error::said(&error))
     };
     assert_eq!(
         refused(),
@@ -391,7 +391,7 @@ fn a_download_larger_than_its_module_takes_is_refused_and_not_kept() {
     // A byte more than it takes, which the client reads to tell.
     posted(&published, "2026-12", b"hello");
     let refused = download::resolved(&plan, None, &fetching, december())
-        .map_err(|error| atomos_journal::said(&error));
+        .map_err(|error| atomos_error::said(&error));
     assert_eq!(
         refused,
         Err(format!(
@@ -409,9 +409,9 @@ fn a_download_larger_than_its_module_takes_is_refused_and_not_kept() {
         .map(|_| ())
         .expect_err("longer");
     assert!(
-        atomos_journal::said(&refused).ends_with(": longer than the 5 bytes it may be"),
+        atomos_error::said(&refused).ends_with(": longer than the 5 bytes it may be"),
         "{}",
-        atomos_journal::said(&refused)
+        atomos_error::said(&refused)
     );
 }
 
@@ -433,7 +433,7 @@ fn a_build_held_to_the_lock_list_refuses_a_step_whose_download_it_does_not_pin()
             december(),
         )
         .map(|_| ())
-        .map_err(|error| atomos_journal::said(&error))
+        .map_err(|error| atomos_error::said(&error))
     };
     let mends = ": a build held to it (--locked) fetches nothing it does not pin for the image. \
                  `atomos build` without --locked, or `atomos lock update`, pins it";
@@ -474,7 +474,7 @@ fn a_build_held_to_the_lock_list_refuses_a_step_whose_download_it_does_not_pin()
     )
     .expect_err("refused");
     assert_eq!(
-        atomos_journal::said(&unused),
+        atomos_error::said(&unused),
         format!(
             "not as locked: the lock list pins the download dbip-country-lite, {} with the \
              SHA-256 {} for gw, which no step of the image downloads",
@@ -597,10 +597,10 @@ fn a_download_whose_address_names_no_month_is_fetched_at_that_address_alone() {
         .map(|_| ())
         .expect_err("not there");
     assert!(
-        atomos_journal::said(&refused)
+        atomos_error::said(&refused)
             .contains("/gone.csv: each answered that it has not got it (404 or 410)"),
         "{}",
-        atomos_journal::said(&refused)
+        atomos_error::said(&refused)
     );
 }
 
@@ -638,7 +638,7 @@ fn a_pinned_download_keys_its_step_and_a_plan_that_fetches_nothing_keys_it_unres
             &fetching,
             december(),
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     };
     let (pinned, pins) = keyed(&pin);
     assert_eq!(pins["dbip-country-lite"], pin);
@@ -701,7 +701,7 @@ fn a_build_says_the_stage_that_pins_its_downloads_and_fails_there_naming_the_dow
     )
     .map(|_| ())
     .expect_err("nothing answers");
-    let said = atomos_journal::said(&refused);
+    let said = atomos_error::said(&refused);
     assert!(
         said.starts_with(&format!(
             "the download dbip-country-lite of geography, at https://{at}/dbip-country-lite-"
@@ -741,7 +741,7 @@ fn ran(
         &Cache::none(),
         &atomos_engine::progress::Silent,
     )
-    .map_err(|error| atomos_journal::said(&error))?;
+    .map_err(|error| atomos_error::said(&error))?;
     Ok(image.read(PLACED).map_or_else(Vec::new, <[u8]>::to_vec))
 }
 
@@ -924,7 +924,7 @@ fn a_download_named_or_addressed_amiss_or_one_name_for_two_files_is_refused_by_t
         let registry = common::registry(vec![Box::new(Wanting(wanted))]);
         plan::derive(&common::config(""), &registry, &Auxiliary::new())
             .map(|_| ())
-            .map_err(|error| atomos_journal::said(&error))
+            .map_err(|error| atomos_error::said(&error))
     };
     let countries = Wanted {
         name: "dbip-country-lite",

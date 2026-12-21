@@ -1,0 +1,940 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The one place the workspace's own tasks start a program: CONTRIBUTING
+//! §15.15, granted by the owner on 2026-12-20 (decision 0200).
+//!
+//! §3 forbids starting a program, and the CI's driver cannot do its work
+//! without starting cargo, Git and the tools of the stages. So it does it
+//! here and nowhere else -- `atomos-conformance`'s rule §15.15 fails a way
+//! to start one named anywhere else in the four crates -- and always the
+//! same way:
+//!
+//! - **a fixed environment**: the caller's, but its locale `C.UTF-8` and
+//!   its time zone UTC whatever the person's are, so that no check reads
+//!   text under another locale than the one it was written for (defect D3
+//!   of the CI research) and no time is said in another zone, and without
+//!   what `cargo run` set for the driver alone -- its package's variables
+//!   and its libraries' path; the run's mask of permissions is `022`
+//!   ([`fixed_mask`]);
+//! - **a process group of its own**, its standard input closed, so that a
+//!   job and everything it starts is ended as one ([`Started::end`]), and
+//!   nothing waits for a person;
+//! - **a deadline** where one is given: past it the group is asked to end
+//!   (`SIGTERM`), and ended (`SIGKILL`) a grace later -- and so on a signal
+//!   the driver noted, which ends a wait at once ([`Waited::Interrupted`]);
+//! - **an end learnt without reaping** (`waitid(2)` with `WNOWAIT`): until
+//!   the driver reaps a program, its ID -- its group's -- is no other
+//!   process's, so that what signals its group after it ended reaches its
+//!   group and nothing else;
+//! - a program the driver hands its terminal to -- the manual's task --
+//!   stays in the driver's group, so that `Ctrl-C` reaches it as it reaches
+//!   the driver ([`Program::run_in_place`]);
+//! - the driver, as its reaper starts it, leads a group of its own too, so
+//!   that what ends the reaper's group -- `kill -KILL -- -<group>`,
+//!   `timeout -k` -- ends the reaper alone, whose end the driver hears and
+//!   ends its jobs on ([`Program::start_leading_a_group`]).
+
+use std::ffi::{OsStr, OsString};
+use std::fs::File;
+use std::io::Read as _;
+use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+use atomos_syscall_process::process::{
+    Pid, Signal, WaitId, WaitIdOptions, kill_process_group, noted_signal, waitid,
+};
+
+/// The environment every program is started in, over the caller's.
+pub const FIXED: [(&str, &str); 2] = [("LC_ALL", "C.UTF-8"), ("TZ", "UTC")];
+
+/// The variables of the caller's locale, which [`FIXED`] replaces.
+const LOCALE: &[&str] = &[
+    "LANG",
+    "LANGUAGE",
+    "LC_ADDRESS",
+    "LC_COLLATE",
+    "LC_CTYPE",
+    "LC_IDENTIFICATION",
+    "LC_MEASUREMENT",
+    "LC_MESSAGES",
+    "LC_MONETARY",
+    "LC_NAME",
+    "LC_NUMERIC",
+    "LC_PAPER",
+    "LC_TELEPHONE",
+    "LC_TIME",
+];
+
+/// The variables `cargo run` sets for the driver, of the package that
+/// holds it, which no program of the run is to read as its own: under them
+/// cargo-machete takes itself for a package's program, and its arguments
+/// for paths -- and the path cargo's own libraries are found on,
+/// `LD_LIBRARY_PATH`, under which a job's programs would load what the
+/// driver's build left rather than the machine's. `CARGO`, the cargo that
+/// runs, is kept. And the driver's own: the reaper it reports to
+/// ([`REAPER`]), which a driver a job starts must not take for its own.
+const RUNNER: &[&str] = &[
+    "CARGO_BIN_NAME",
+    "CARGO_CRATE_NAME",
+    "CARGO_PRIMARY_PACKAGE",
+    "LD_LIBRARY_PATH",
+    REAPER,
+];
+
+/// The variable the reaper of a run starts its driver with: the reaper's
+/// own ID, which the driver checks is its parent's ([`crate::reaper`]).
+pub const REAPER: &str = "ATOMOS_CI_REAPER";
+
+/// The beginnings of the names of the other variables of [`RUNNER`]'s kind.
+const RUNNER_PREFIXES: &[&str] = &["CARGO_PKG_", "CARGO_MANIFEST_"];
+
+/// Whether `name` is a variable `cargo run` set for the driver.
+fn of_the_runner(name: &OsStr) -> bool {
+    let name = name.to_string_lossy();
+    RUNNER.contains(&name.as_ref())
+        || RUNNER_PREFIXES
+            .iter()
+            .any(|prefix| name.starts_with(prefix))
+}
+
+/// How long a group asked to end has before it is ended.
+pub const GRACE: Duration = Duration::from_secs(10);
+
+/// How often a wait looks whether a program ended.
+const LOOK: Duration = Duration::from_millis(20);
+
+/// The mask of permissions every program of the run starts with: `022`, a
+/// file the run makes readable by all and written by its owner, whatever
+/// the person's own mask is (§13).
+pub fn fixed_mask() {
+    let _ = atomos_syscall_process::process::umask(0o022);
+}
+
+/// A program to start, and how.
+#[derive(Debug, Clone)]
+pub struct Program {
+    file: OsString,
+    arguments: Vec<OsString>,
+    directory: Option<PathBuf>,
+    set: Vec<(OsString, OsString)>,
+    removed: Vec<OsString>,
+    input: Option<Vec<u8>>,
+}
+
+/// Why a program could not be started or waited for.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// It could not be started.
+    #[error("{program} could not be started")]
+    Start {
+        /// The program, with its arguments.
+        program: String,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
+    /// It could not be waited for, or what it said could not be read.
+    #[error("{program} could not be waited for")]
+    Wait {
+        /// The program, with its arguments.
+        program: String,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
+    /// It ran past its deadline and was ended.
+    #[error("{program} ran past its deadline of {} s and was ended", within.as_secs())]
+    Overran {
+        /// The program, with its arguments.
+        program: String,
+        /// The deadline.
+        within: Duration,
+    },
+    /// The driver was asked to end while it ran, and ended it.
+    #[error("{program} was ended, as the driver was asked to end by signal {signal}")]
+    Interrupted {
+        /// The program, with its arguments.
+        program: String,
+        /// The signal's number.
+        signal: i32,
+    },
+}
+
+/// How a wait for a program ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Waited {
+    /// It ended, so.
+    Exited(Exit),
+    /// It ran past its deadline, and was ended.
+    Overran,
+    /// The driver noted this signal while it ran, and ended it.
+    Interrupted(i32),
+}
+
+/// How a program ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Exit {
+    /// With this status.
+    Code(i32),
+    /// Ended by this signal.
+    Signal(i32),
+}
+
+impl Exit {
+    /// How a program the standard library waited for ended.
+    pub(crate) fn of(status: std::process::ExitStatus) -> Self {
+        status.code().map_or_else(
+            || Self::Signal(status.signal().unwrap_or_default()),
+            Self::Code,
+        )
+    }
+
+    /// Whether it ended well: with status 0.
+    #[must_use]
+    pub fn success(self) -> bool {
+        self == Self::Code(0)
+    }
+
+    /// The status a shell would report for it: its own, or 128 and the
+    /// signal's number.
+    #[must_use]
+    pub fn status(self) -> i32 {
+        match self {
+            Self::Code(code) => code,
+            Self::Signal(signal) => 128 + signal,
+        }
+    }
+}
+
+/// What a program said, and how it ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Said {
+    /// How it ended.
+    pub exit: Exit,
+    /// Its standard output.
+    pub output: Vec<u8>,
+    /// Its standard error.
+    pub errors: Vec<u8>,
+}
+
+impl Program {
+    /// `program`, to be started with no arguments in the caller's directory.
+    #[must_use]
+    pub fn new(program: impl AsRef<OsStr>) -> Self {
+        Self {
+            file: program.as_ref().to_owned(),
+            arguments: Vec::new(),
+            directory: None,
+            set: Vec::new(),
+            removed: Vec::new(),
+            input: None,
+        }
+    }
+
+    /// What [`Program::output`] hands it on its standard input, which is
+    /// closed otherwise.
+    #[must_use]
+    pub fn input(mut self, bytes: impl Into<Vec<u8>>) -> Self {
+        self.input = Some(bytes.into());
+        self
+    }
+
+    /// An argument more.
+    #[must_use]
+    pub fn arg(mut self, argument: impl AsRef<OsStr>) -> Self {
+        self.arguments.push(argument.as_ref().to_owned());
+        self
+    }
+
+    /// Arguments more.
+    #[must_use]
+    pub fn args<I, S>(mut self, arguments: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<OsStr>,
+    {
+        self.arguments.extend(
+            arguments
+                .into_iter()
+                .map(|argument| argument.as_ref().to_owned()),
+        );
+        self
+    }
+
+    /// Started in `directory`.
+    #[must_use]
+    pub fn current_dir(mut self, directory: impl AsRef<Path>) -> Self {
+        self.directory = Some(directory.as_ref().to_owned());
+        self
+    }
+
+    /// A variable set, over the caller's and the fixed ones.
+    #[must_use]
+    pub fn env(mut self, name: impl AsRef<OsStr>, value: impl AsRef<OsStr>) -> Self {
+        self.set
+            .push((name.as_ref().to_owned(), value.as_ref().to_owned()));
+        self
+    }
+
+    /// A variable of the caller's not handed on.
+    #[must_use]
+    pub fn env_remove(mut self, name: impl AsRef<OsStr>) -> Self {
+        self.removed.push(name.as_ref().to_owned());
+        self
+    }
+
+    /// The program and its arguments, as a person would type them.
+    #[must_use]
+    pub fn said(&self) -> String {
+        std::iter::once(&self.file)
+            .chain(&self.arguments)
+            .map(|word| word.to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    /// The command, its environment fixed.
+    fn command(&self) -> Command {
+        let mut command = Command::new(&self.file);
+        command.args(&self.arguments);
+        if let Some(directory) = &self.directory {
+            command.current_dir(directory);
+        }
+        for name in LOCALE
+            .iter()
+            .map(OsStr::new)
+            .chain(self.removed.iter().map(OsString::as_os_str))
+        {
+            command.env_remove(name);
+        }
+        for (name, _) in std::env::vars_os().filter(|(name, _)| of_the_runner(name)) {
+            command.env_remove(name);
+        }
+        for (name, value) in FIXED {
+            command.env(name, value);
+        }
+        for (name, value) in &self.set {
+            command.env(name, value);
+        }
+        command
+    }
+
+    /// Started in a group of its own, its standard input closed, what it
+    /// says written to `log` -- its output and its errors, in the order it
+    /// wrote them -- and handed the jobserver's tokens where `jobserver` is
+    /// given.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Start`] where it could not be started.
+    pub fn start(
+        &self,
+        log: &File,
+        jobserver: Option<&jobserver::Client>,
+    ) -> Result<Started, Error> {
+        let started = |source| Error::Start {
+            program: self.said(),
+            source,
+        };
+        let mut command = self.command();
+        command
+            .stdin(Stdio::null())
+            .stdout(log.try_clone().map_err(started)?)
+            .stderr(log.try_clone().map_err(started)?)
+            .process_group(0);
+        if let Some(jobserver) = jobserver {
+            jobserver.configure_make(&mut command);
+        }
+        let child = command.spawn().map_err(started)?;
+        Ok(Started::new(self.said(), child))
+    }
+
+    /// Run to its end, in a group of its own, its standard input closed
+    /// after what [`Program::input`] gave it, what it says kept -- and ended
+    /// at `within`.
+    ///
+    /// # Errors
+    ///
+    /// Where it could not be started or waited for, or overran.
+    pub fn output(&self, within: Duration) -> Result<Said, Error> {
+        let mut command = self.command();
+        command
+            .stdin(if self.input.is_some() {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            })
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .process_group(0);
+        let mut child = self.spawned(&mut command)?;
+        // Written on a thread of its own, while what it says is read: a
+        // program that answers as it reads never waits for either.
+        let writer = child
+            .stdin
+            .take()
+            .zip(self.input.clone())
+            .map(|(mut stdin, bytes)| {
+                std::thread::spawn(move || {
+                    use std::io::Write as _;
+                    // A program that stops reading early says why itself.
+                    let _ = stdin.write_all(&bytes);
+                })
+            });
+        let waited = |source| Error::Wait {
+            program: self.said(),
+            source,
+        };
+        // Both streams read as they come, so that a program that says much
+        // on one never waits for the other to be read.
+        let mut output = child.stdout.take().map(drained);
+        let mut errors = child.stderr.take().map(drained);
+        let mut started = Started::new(self.said(), child);
+        let waited_for = started.wait(Some(within)).map_err(waited)?;
+        if let Some(writer) = writer {
+            let _ = writer.join();
+        }
+        let exit = match waited_for {
+            Waited::Exited(exit) => exit,
+            Waited::Overran => {
+                return Err(Error::Overran {
+                    program: self.said(),
+                    within,
+                });
+            }
+            Waited::Interrupted(signal) => {
+                return Err(Error::Interrupted {
+                    program: self.said(),
+                    signal,
+                });
+            }
+        };
+        // Each stream read to its end on its thread; one that panicked
+        // read nothing.
+        let take = |reader: &mut Option<std::thread::JoinHandle<std::io::Result<Vec<u8>>>>| {
+            reader
+                .take()
+                .map(|reader| reader.join().unwrap_or_else(|_| Ok(Vec::new())))
+                .transpose()
+                .map(Option::unwrap_or_default)
+        };
+        Ok(Said {
+            exit,
+            output: take(&mut output).map_err(waited)?,
+            errors: take(&mut errors).map_err(waited)?,
+        })
+    }
+
+    /// Run to its end in the driver's own group, its standard streams the
+    /// driver's: a task the driver hands the terminal to, which `Ctrl-C`
+    /// reaches as it reaches the driver.
+    ///
+    /// # Errors
+    ///
+    /// Where it could not be started or waited for.
+    pub fn run_in_place(&self) -> Result<Exit, Error> {
+        let mut child = self.spawned(&mut self.command())?;
+        child.wait().map(Exit::of).map_err(|source| Error::Wait {
+            program: self.said(),
+            source,
+        })
+    }
+
+    /// Started as the leader of a process group of its own, its standard
+    /// streams the caller's, and left to the caller to wait for: the
+    /// driver, as its reaper starts it ([`crate::reaper`]), which a signal
+    /// to the reaper's group -- `SIGKILL` included -- does not reach, so
+    /// that the reaper outlives it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Start`] where it could not be started.
+    pub fn start_leading_a_group(&self) -> Result<Child, Error> {
+        self.spawned(self.command().process_group(0))
+    }
+
+    /// `command`, this program's, started: [`Error::Start`] where it could
+    /// not be.
+    fn spawned(&self, command: &mut Command) -> Result<Child, Error> {
+        command.spawn().map_err(|source| Error::Start {
+            program: self.said(),
+            source,
+        })
+    }
+}
+
+/// A stream read to its end on a thread of its own.
+fn drained(
+    mut stream: impl std::io::Read + Send + 'static,
+) -> std::thread::JoinHandle<std::io::Result<Vec<u8>>> {
+    std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        stream.read_to_end(&mut bytes).map(|_| bytes)
+    })
+}
+
+/// A program started in a group of its own. Dropped before it was reaped
+/// -- the driver gave up on it, on an error of its own --, its group is
+/// ended and it is reaped: nothing the driver started outlives the value
+/// that holds it, a reaper or none.
+#[derive(Debug)]
+pub struct Started {
+    said: String,
+    child: Child,
+    /// Its group: its own ID, as it leads it.
+    group: Option<Pid>,
+    began: Instant,
+    /// Whether it has ended, as a wait that did not reap it learnt.
+    exited: bool,
+    /// Whether it was reaped: its ID, and its group's, then no longer its
+    /// own to signal.
+    reaped: bool,
+    /// Whether the driver asked it to end, or ended it, before it had.
+    asked: bool,
+}
+
+impl Drop for Started {
+    fn drop(&mut self) {
+        if !self.reaped {
+            self.kill();
+            let _ = self.child.wait();
+        }
+    }
+}
+
+impl Started {
+    /// `child`, started as `said` says, in a group of its own.
+    fn new(said: String, child: Child) -> Self {
+        Self {
+            said,
+            group: Pid::from_child(child.id()),
+            child,
+            began: Instant::now(),
+            exited: false,
+            reaped: false,
+            asked: false,
+        }
+    }
+
+    /// Whether it has ended, learnt without reaping it (`waitid(2)` with
+    /// `WNOWAIT`): until [`Started::waited`] reaps it, its ID is no other
+    /// process's, and its group is still the one to signal.
+    ///
+    /// # Errors
+    ///
+    /// What the kernel answered the wait with.
+    pub fn ended(&mut self) -> std::io::Result<bool> {
+        if !self.exited {
+            self.exited = match self.group {
+                Some(pid) => waitid(
+                    WaitId::Pid(pid),
+                    WaitIdOptions::EXITED | WaitIdOptions::NOWAIT | WaitIdOptions::NOHANG,
+                )?
+                .is_some(),
+                // No ID a process has: the standard library's own wait.
+                None => self.child.try_wait()?.is_some(),
+            };
+        }
+        Ok(self.exited)
+    }
+
+    /// How it ended, waited for and reaped: at once where
+    /// [`Started::ended`] said it had.
+    ///
+    /// # Errors
+    ///
+    /// What the kernel answered the wait with.
+    pub fn waited(&mut self) -> std::io::Result<Exit> {
+        let exit = self.child.wait().map(Exit::of)?;
+        self.exited = true;
+        self.reaped = true;
+        Ok(exit)
+    }
+
+    /// Whether the driver asked it to end, or ended it, before it had: an
+    /// end of the driver's, not of its own.
+    #[must_use]
+    pub fn asked(&self) -> bool {
+        self.asked
+    }
+
+    /// Its group asked to end, `SIGTERM` to every process in it.
+    pub fn end(&mut self) {
+        self.signal(Signal::TERM);
+    }
+
+    /// Its group ended at once, `SIGKILL` to every process in it.
+    pub fn kill(&mut self) {
+        self.signal(Signal::KILL);
+    }
+
+    fn signal(&mut self, signal: Signal) {
+        if self.reaped {
+            // Its ID may be another process's by now.
+            return;
+        }
+        self.asked |= !self.exited;
+        if let Some(group) = self.group {
+            // A group that is gone already has nothing left to end.
+            let _ = kill_process_group(group, signal);
+        }
+    }
+
+    /// Waited for, to its end, until `within` of its start is gone, or
+    /// until the driver notes a signal: then its group is asked to end,
+    /// ended a [`GRACE`] later, and said so.
+    ///
+    /// # Errors
+    ///
+    /// What the kernel answered a wait with.
+    pub fn wait(&mut self, within: Option<Duration>) -> std::io::Result<Waited> {
+        loop {
+            if self.ended()? {
+                return self.waited().map(Waited::Exited);
+            }
+            if let Some(signal) = noted_signal() {
+                self.stop()?;
+                return Ok(Waited::Interrupted(signal.as_raw()));
+            }
+            if within.is_some_and(|within| self.began.elapsed() >= within) {
+                self.stop()?;
+                return Ok(Waited::Overran);
+            }
+            std::thread::sleep(LOOK);
+        }
+    }
+
+    /// Its group asked to end, and ended a [`GRACE`] later where it has
+    /// not; reaped.
+    ///
+    /// # Errors
+    ///
+    /// What the kernel answered a wait with.
+    pub fn stop(&mut self) -> std::io::Result<Exit> {
+        self.end();
+        let asked = Instant::now();
+        loop {
+            if self.ended()? {
+                // What it started may outlive it in its group: ended too,
+                // before it is reaped and its group's ID is free.
+                self.kill();
+                return self.waited();
+            }
+            if asked.elapsed() >= GRACE {
+                self.kill();
+                return self.waited();
+            }
+            std::thread::sleep(LOOK);
+        }
+    }
+
+    /// The program and its arguments, as a person would type them.
+    #[must_use]
+    pub fn said(&self) -> &str {
+        &self.said
+    }
+
+    /// How long it has run.
+    #[must_use]
+    pub fn elapsed(&self) -> Duration {
+        self.began.elapsed()
+    }
+}
+
+/// What `path` holds from `offset` on, and where it ends: the new part of a
+/// job's log, read as it grows.
+///
+/// # Errors
+///
+/// What the file system answered.
+pub fn grown(path: &Path, offset: u64) -> std::io::Result<(Vec<u8>, u64)> {
+    use std::io::Seek as _;
+    let mut file = File::open(path)?;
+    file.seek(std::io::SeekFrom::Start(offset))?;
+    let mut bytes = Vec::new();
+    let read = file.read_to_end(&mut bytes)?;
+    Ok((bytes, offset + read as u64))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use atomos_testkit::timeout::Timeout;
+
+    use super::{Error, Exit, Program, Started, Waited, fixed_mask, grown};
+
+    #[test]
+    fn a_program_runs_in_the_fixed_environment_and_says_what_it_says() {
+        let said = Program::new("/bin/sh")
+            .args([
+                "-c",
+                "printf '%s %s %s %s %s %s' \"$LC_ALL\" \"$TZ\" \"${LANG:-none}\" \
+                 \"${CARGO_PKG_NAME:-none}\" \"${CARGO_CRATE_NAME:-none}\" \
+                 \"${LD_LIBRARY_PATH:-none}\"; echo oops >&2; exit 3",
+            ])
+            .env("LANG", "de_DE.UTF-8")
+            .env_remove("HOME")
+            .output(Timeout::Start.duration())
+            .expect("ran");
+        assert_eq!(said.exit, Exit::Code(3));
+        // The test runs under cargo, which set its package's variables and
+        // its libraries' path, as `cargo run` sets them for the driver: none
+        // reaches the program.
+        assert_eq!(std::env::var("CARGO_PKG_NAME").as_deref(), Ok("atomos-ci"));
+        assert!(std::env::var_os("LD_LIBRARY_PATH").is_some());
+        assert_eq!(
+            String::from_utf8_lossy(&said.output),
+            "C.UTF-8 UTC de_DE.UTF-8 none none none"
+        );
+        assert_eq!(said.errors, b"oops\n");
+        assert_eq!(said.exit.status(), 3);
+        assert!(!said.exit.success());
+    }
+
+    #[test]
+    fn a_program_is_handed_its_input() {
+        let said = Program::new("/bin/sh")
+            .args(["-c", "tr a-z A-Z"])
+            .input("loud\n".repeat(100_000))
+            .output(Timeout::Start.duration())
+            .expect("ran");
+        assert_eq!(said.output.len(), 500_000);
+        assert!(said.output.starts_with(b"LOUD\n"));
+    }
+
+    #[test]
+    fn a_program_past_its_deadline_is_ended_with_its_group() {
+        let started = std::time::Instant::now();
+        let error = Program::new("/bin/sh")
+            .args(["-c", "sleep 600 & sleep 600"])
+            .output(Duration::from_millis(300))
+            .expect_err("overran");
+        assert!(
+            matches!(error, Error::Overran { .. }),
+            "{}",
+            atomos_error::said(&error)
+        );
+        assert_eq!(
+            error.to_string(),
+            "/bin/sh -c sleep 600 & sleep 600 ran past its deadline of 0 s and was ended"
+        );
+        assert!(
+            started.elapsed() < super::GRACE,
+            "ended at once, not after the grace"
+        );
+    }
+
+    #[test]
+    fn a_program_deaf_to_the_end_is_ended_after_the_grace() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let log = std::fs::File::create(directory.path().join("log")).expect("made");
+        let mut started = Program::new("/bin/sh")
+            .args(["-c", "trap '' TERM; echo ready; sleep 600"])
+            .start(&log, None)
+            .expect("started");
+        while grown(&directory.path().join("log"), 0)
+            .expect("read")
+            .0
+            .is_empty()
+        {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(!started.ended().expect("looked"));
+        assert!(!started.asked());
+        let exit = started.stop().expect("stopped");
+        assert!(started.asked(), "ended by the driver, before its own end");
+        assert_eq!(exit, Exit::Signal(9));
+        assert_eq!(exit.status(), 137);
+        assert!(started.elapsed() >= super::GRACE);
+        assert!(started.said().starts_with("/bin/sh -c trap"));
+    }
+
+    /// The name this module's tests run under.
+    const WAITED: &str = "process::tests::a_wait_the_kernel_refuses_is_said";
+
+    #[test]
+    fn a_wait_the_kernel_refuses_is_said() {
+        if std::env::var_os("ATOMOS_CI_UNWAITED").is_some() {
+            // Here SIGCHLD is ignored: the kernel takes every child's status
+            // itself, and a wait for one is refused.
+            let error = Program::new("/bin/true")
+                .output(Timeout::Start.duration())
+                .expect_err("no status to wait for");
+            assert!(
+                matches!(error, Error::Wait { .. }),
+                "{}",
+                atomos_error::said(&error)
+            );
+            let error = Program::new("/bin/true")
+                .run_in_place()
+                .expect_err("no status to wait for");
+            let said = atomos_error::said(&error);
+            assert!(
+                said.starts_with("/bin/true could not be waited for"),
+                "{said}"
+            );
+            return;
+        }
+        // The test again, in a process that ignores SIGCHLD -- a disposition
+        // a program inherits through exec, which coreutils' env sets.
+        let program = std::env::current_exe().expect("the test's own program");
+        let status = std::process::Command::new("/usr/bin/env")
+            .arg("--ignore-signal=CHLD")
+            .arg(program)
+            .args(["--exact", WAITED, "--test-threads", "1"])
+            .env("ATOMOS_CI_UNWAITED", "1")
+            .status()
+            .expect("run");
+        assert!(status.success(), "{status:?}");
+    }
+
+    #[test]
+    fn a_started_program_is_waited_for_and_one_without_a_group_is_signalled_nothing() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let log = std::fs::File::create(directory.path().join("log")).expect("made");
+        let mut started = Program::new("/bin/sh")
+            .args(["-c", "exit 4"])
+            .start(&log, None)
+            .expect("started");
+        assert_eq!(started.waited().expect("waited"), Exit::Code(4));
+        // Reaped, its ID may be another's: no signal is sent, nor is it
+        // said to have been asked to end.
+        started.end();
+        started.kill();
+        assert!(!started.asked());
+        let child = std::process::Command::new("/bin/sh")
+            .args(["-c", "sleep 1"])
+            .spawn()
+            .expect("started");
+        let mut alone = Started::new("sleep".to_owned(), child);
+        alone.group = None;
+        alone.end();
+        alone.kill();
+        // Without an ID, its end is the standard library's own wait's.
+        while !alone.ended().expect("looked") {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(
+            alone.waited().expect("waited"),
+            Exit::Code(0),
+            "nothing reached it"
+        );
+    }
+
+    /// The state `/proc/<pid>/stat` says `pid` is in, `'-'` where it is
+    /// gone.
+    fn state(pid: u32) -> char {
+        std::fs::read_to_string(format!("/proc/{pid}/stat")).map_or('-', |stat| {
+            stat.rsplit_once(") ")
+                .and_then(|(_, rest)| rest.chars().next())
+                .unwrap_or('?')
+        })
+    }
+
+    #[test]
+    fn an_ended_leader_is_left_unreaped_until_its_group_is_signalled() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let log_path = directory.path().join("log");
+        let log = std::fs::File::create(&log_path).expect("made");
+        // The leader ends at once, and leaves a sleep behind in its group.
+        let mut started = Program::new("/bin/sh")
+            .args(["-c", "sleep 600 & echo $!"])
+            .start(&log, None)
+            .expect("started");
+        let leader = started.child.id();
+        while !started.ended().expect("looked") {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        // Ended and not reaped: a zombie, its ID -- its group's -- no
+        // other process's while the group is signalled.
+        assert_eq!(state(leader), 'Z');
+        assert!(started.ended().expect("looked again"), "it stays ended");
+        let (said, _) = grown(&log_path, 0).expect("read");
+        let left: u32 = String::from_utf8_lossy(&said)
+            .trim()
+            .parse()
+            .expect("the sleep's ID");
+        started.kill();
+        assert!(!started.asked(), "it had ended of its own");
+        assert_eq!(started.waited().expect("reaped"), Exit::Code(0));
+        assert_eq!(state(leader), '-', "reaped");
+        let deadline = std::time::Instant::now() + Timeout::Answer.duration();
+        while !matches!(state(left), '-' | 'Z') {
+            assert!(std::time::Instant::now() < deadline, "the sleep lived on");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    #[test]
+    fn the_run_s_mask_is_022() {
+        fixed_mask();
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let path = directory.path().join("made");
+        std::fs::write(&path, "").expect("written");
+        let mode = std::os::unix::fs::PermissionsExt::mode(
+            &std::fs::metadata(&path).expect("read").permissions(),
+        );
+        assert_eq!(mode & 0o777, 0o644);
+    }
+
+    #[test]
+    fn a_job_s_log_is_read_as_it_grows() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let path = directory.path().join("log");
+        let log = std::fs::File::create(&path).expect("made");
+        let jobserver = jobserver::Client::new(2).expect("a jobserver");
+        let mut started = Program::new("/bin/sh")
+            .args([
+                "-c",
+                "echo one; echo \"$CARGO_MAKEFLAGS\" | grep -q jobserver && echo tokens >&2",
+            ])
+            .current_dir(directory.path())
+            .start(&log, Some(&jobserver))
+            .expect("started");
+        assert_eq!(
+            started.wait(None).expect("waited"),
+            Waited::Exited(Exit::Code(0))
+        );
+        let (bytes, end) = grown(&path, 0).expect("read");
+        assert_eq!(bytes, b"one\ntokens\n");
+        assert_eq!(grown(&path, 4).expect("read"), (b"tokens\n".to_vec(), end));
+    }
+
+    #[test]
+    fn a_program_that_is_not_there_is_said_with_why() {
+        let error = Program::new("/nonexistent/program")
+            .output(Timeout::Answer.duration())
+            .expect_err("not there");
+        assert_eq!(
+            atomos_error::said(&error),
+            "/nonexistent/program could not be started: No such file or directory (os error 2)"
+        );
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let log = std::fs::File::create(directory.path().join("log")).expect("made");
+        assert!(matches!(
+            Program::new("/nonexistent/program").start(&log, None),
+            Err(Error::Start { .. })
+        ));
+        assert!(matches!(
+            Program::new("/nonexistent/program").run_in_place(),
+            Err(Error::Start { .. })
+        ));
+        assert!(matches!(
+            Program::new("/nonexistent/program").start_leading_a_group(),
+            Err(Error::Start { .. })
+        ));
+        assert_eq!(
+            Program::new("/bin/true").run_in_place().expect("ran"),
+            Exit::Code(0)
+        );
+    }
+
+    #[test]
+    fn a_signal_is_said_as_a_shell_says_it() {
+        assert_eq!(Exit::Signal(15).status(), 143);
+        assert!(Exit::Code(0).success());
+    }
+}

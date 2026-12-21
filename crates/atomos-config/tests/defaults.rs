@@ -256,7 +256,7 @@ fn no_example_writes_a_default() {
 /// `text`, read as the block of the type `T`, as a file writes it.
 fn block<T: for<'de> Deserialize<'de>>(text: &str) -> T {
     atomos_yaml::read(text)
-        .unwrap_or_else(|error| panic!("{text:?} reads: {}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{text:?} reads: {}", atomos_error::said(&error)))
 }
 
 /// A value's word as a file writes it: its variant, in lower case.
@@ -439,7 +439,7 @@ fn providing_lan(lan: &str) -> atomos_config::schema::Config {
             "networks:\n  - network: lan\n    role: provider\nvault:\n  unlock: passphrase\n",
         )],
     )
-    .unwrap_or_else(|error| panic!("it assembles: {}", atomos_journal::said(&error)))
+    .unwrap_or_else(|error| panic!("it assembles: {}", atomos_error::said(&error)))
     .remove(0)
 }
 

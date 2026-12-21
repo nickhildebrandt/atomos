@@ -55,7 +55,7 @@ services:
 
 /// A machine of [`OFFICE`] whose file is `source`, read.
 fn forwarding(source: &str) -> atomos_config::schema::Config {
-    on(OFFICE, source).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+    on(OFFICE, source).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// The project of a club, whose feeds are `threats`, its `threats` block
@@ -142,7 +142,7 @@ fn a_feed_of_addresses_left_out_is_a_risk_the_project_acknowledges() {
     // Acknowledged: nothing dropped, and said at every build with why.
     let config = club_gateway(&club("threats: []\n", true), true).expect("assembled");
     atomos_config::warnings::weakening("gw.atomos.yaml", &config)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(blocking(&config), []);
     let said =
         atomos_config::warnings::said(&config, atomos_config::caveats::derive(&config), true);
@@ -675,7 +675,7 @@ fn every_address_the_machine_reaches_by_its_address_is_needed() {
         &format!("{OFFICE}time:\n  servers: [192.53.103.108, ptbtime1.ptb.de]\n"),
         GATEWAY,
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let needed: Vec<(String, String)> = atomos_config::threats::needed(&config)
         .into_iter()
         .map(|needed| (needed.address.to_string(), needed.what))
@@ -721,7 +721,7 @@ fn machines_of(source: &str, files: &[(&str, &str)]) -> Vec<atomos_config::schem
         })
         .collect();
     atomos_config::recommended::assembled(atomos_config::project::FILE, source, &machines)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// What `config` needs, as address and what it is.

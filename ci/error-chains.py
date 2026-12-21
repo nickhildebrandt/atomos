@@ -16,7 +16,7 @@ string, as `source()` when it is an error a caller might inspect. Its
 `Display` alone therefore leaves out why whenever it has a source -- a
 sandbox's `Error::Io` says "the sandbox at <path>", and the full disk under
 it is its source. Where an error stops being an error, it is said as
-`atomos_journal::said` says it: its message, then each cause under it, each
+`atomos_error::said` says it: its message, then each cause under it, each
 once. Every error value is held to that one form, whether it has a source
 or not -- which a reading cannot know, and a source added later must not
 silently go unsaid -- and anyhow's `{error:#}`, which does say the chain,
@@ -397,7 +397,7 @@ FIXED = [
 # written, in the file as it is now, the reading must find it there.
 INCIDENT = (
     "crates/atomos-engine/tests/sandbox.rs",
-    'panic!("the next run: {}", atomos_journal::said(&error))',
+    'panic!("the next run: {}", atomos_error::said(&error))',
     'panic!("the next run: {error}")',
 )
 

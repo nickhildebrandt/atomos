@@ -183,7 +183,7 @@ fn a_malformed_stream_is_a_message_rather_than_a_panic() {
         assert!(
             error.to_string().contains(expected),
             "for {stream:?} expected {expected:?}, got: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }
@@ -204,7 +204,7 @@ fn a_block_claiming_to_decompress_past_the_ceiling_is_refused() {
     assert!(
         error.to_string().contains("more than") || error.to_string().contains("past the"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -234,7 +234,7 @@ fn a_stored_block_larger_than_the_ceiling_is_refused_too() {
     assert!(
         error.to_string().contains("past the"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 

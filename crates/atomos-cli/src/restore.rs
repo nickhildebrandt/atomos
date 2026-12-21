@@ -203,7 +203,7 @@ fn carried(file: &Path) -> Result<Vec<Order>> {
                 "line {} of {} is no restore order: {}; take it away, and order again",
                 index + 1,
                 file.display(),
-                atomos_journal::said(&unordered)
+                atomos_error::said(&unordered)
             )
         })?);
     }

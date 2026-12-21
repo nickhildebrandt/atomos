@@ -330,15 +330,15 @@ mod tests {
                 let alone = Rc::new(Bell::new(Sink::Silent));
                 alone
                     .ring(SHORT, false)
-                    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
                 until(&context, "the sound's end", || !alone.is_ringing());
                 let (bell, silenced) = counted();
                 bell.ring(SHORT, false)
-                    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
                 until(&context, "the sound's end", || !bell.is_ringing());
                 assert_eq!(silenced.get(), 1);
             })
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     }
 
     #[test]
@@ -348,7 +348,7 @@ mod tests {
             .with_thread_default(|| {
                 let (bell, silenced) = counted();
                 bell.ring(SHORT, true)
-                    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
                 let first = playing(&bell);
                 assert!(first.is_some());
                 assert_eq!(bell.plays(), 1);
@@ -361,7 +361,7 @@ mod tests {
                 assert!(!bell.is_ringing());
                 assert_eq!(silenced.get(), 0, "stopped is not fallen silent");
             })
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     }
 
     #[test]
@@ -370,20 +370,20 @@ mod tests {
         context
             .with_thread_default(|| {
                 let (bell, silenced) = counted();
-                super::started().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                super::started().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
                 bell.play(&glib::Bytes::from_static(b"no Ogg Vorbis at all"), true)
-                    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
                 until(&context, "the failure", || !bell.is_ringing());
                 assert_eq!(silenced.get(), 1);
                 assert_eq!(
-                    atomos_journal::said(&Error::Played(glib::Error::new(
+                    atomos_error::said(&Error::Played(glib::Error::new(
                         glib::FileError::Failed,
                         "x"
                     ))),
                     "the bell's sound failed as it played: x"
                 );
             })
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     }
 
     #[test]
@@ -411,7 +411,7 @@ mod tests {
                     "Bell { sink: Silent, ringing: RefCell { value: None }, plays: Cell { value: 0 }, .. }"
                 );
                 bell.ring("beep-beep.oga", true)
-                    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
                 assert!(bell.is_ringing());
                 bell.stop();
                 assert!(!bell.is_ringing());
@@ -421,7 +421,7 @@ mod tests {
                 ));
                 assert!(!bell.is_ringing());
             })
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(Sink::Speakers.word(), "autoaudiosink");
     }
 }

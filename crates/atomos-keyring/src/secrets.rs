@@ -201,14 +201,14 @@ mod tests {
             assert!(
                 error.to_string().contains(why),
                 "{text:?}: {}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
         }
         let error = read(&format!("# a remark\n\n{UUID}\tx")).expect_err("a short line");
         assert!(
             error.to_string().starts_with("line 3 of "),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 

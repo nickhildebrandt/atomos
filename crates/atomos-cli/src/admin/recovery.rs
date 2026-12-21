@@ -485,7 +485,7 @@ fn taken_back(done: Result<()>, file: &Path) -> Result<()> {
             "and {} could not be taken away -- {}: it holds a key the project does not \
              name; take it away",
             file.display(),
-            atomos_journal::said(left.as_ref())
+            atomos_error::said(left.as_ref())
         )),
     })
 }
@@ -1001,7 +1001,7 @@ mod tests {
         std::fs::write(&file, "a key").expect("written");
         let error =
             taken_back(Err(anyhow::anyhow!("the disk is full")), &file).expect_err("failed");
-        let said = atomos_journal::said(error.as_ref());
+        let said = atomos_error::said(error.as_ref());
         assert!(
             said.contains("was taken away again") && said.contains("the disk is full"),
             "{said}"
@@ -1024,7 +1024,7 @@ mod tests {
         assert!(
             error.to_string().contains("was made meanwhile"),
             "{}",
-            atomos_journal::said(error.as_ref())
+            atomos_error::said(error.as_ref())
         );
         assert_eq!(std::fs::read_to_string(&file).expect("there"), "another's");
         assert_eq!(
@@ -1038,9 +1038,9 @@ mod tests {
         let error =
             taken_back(Err(anyhow::anyhow!("the disk is full")), &file).expect_err("failed");
         assert!(
-            atomos_journal::said(error.as_ref()).contains("could not be taken away"),
+            atomos_error::said(error.as_ref()).contains("could not be taken away"),
             "{}",
-            atomos_journal::said(error.as_ref())
+            atomos_error::said(error.as_ref())
         );
     }
 }

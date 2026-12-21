@@ -48,7 +48,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use atomos_journal::said;
+use atomos_error::said;
 
 /// Where the tables are: a file for each part of the image that asks.
 pub const TABLES: &str = "/etc/atomos/credentials.d";
@@ -549,7 +549,7 @@ mod tests {
             assert!(
                 refused.to_string().contains(why),
                 "{line}: {}",
-                atomos_journal::said(&refused)
+                atomos_error::said(&refused)
             );
         }
     }
@@ -626,7 +626,7 @@ mod tests {
             assert!(
                 refused.to_string().contains(why),
                 "{line}: {}",
-                atomos_journal::said(&refused)
+                atomos_error::said(&refused)
             );
         }
     }
@@ -660,7 +660,7 @@ mod tests {
             assert!(
                 refused.to_string().contains(why),
                 "{line}: {}",
-                atomos_journal::said(&refused)
+                atomos_error::said(&refused)
             );
         }
     }
@@ -685,12 +685,12 @@ mod tests {
             assert!(
                 error.to_string().starts_with("ssh, line "),
                 "{}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
             assert!(
                 error.to_string().contains(why),
                 "{text:?}: {}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
         }
     }

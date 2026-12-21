@@ -19,13 +19,13 @@ use common::moments::{instant, zone};
 /// zone at an instant.
 fn reading(identifier: &str, local: &str, at: &str) -> atomos_clocks_model::world::Reading {
     let table = Table::embedded()
-        .unwrap_or_else(|error| panic!("the table reads: {}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("the table reads: {}", atomos_error::said(&error)));
     let place = table
         .find(identifier)
         .unwrap_or_else(|| panic!("{identifier} is a place"));
     let there = place
         .time_zone()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     read(place, &there, &zone(local), instant(at), '.')
 }
 

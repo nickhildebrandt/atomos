@@ -263,7 +263,7 @@ fn a_file_that_is_not_there_says_which_path_the_configuration_wrote() {
     assert!(
         error.to_string().contains("./motd"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -291,7 +291,7 @@ fn something_the_build_cannot_look_at_is_an_error_rather_than_an_empty_copy() {
     assert!(
         error.to_string().contains("site/secret"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 
     let Err(error) = workspace.sources().walk("site", false) else {
@@ -300,7 +300,7 @@ fn something_the_build_cannot_look_at_is_an_error_rather_than_an_empty_copy() {
     assert!(
         error.to_string().contains("site/secret"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 
     let Err(error) = workspace.sources().walk("shut", false) else {
@@ -310,7 +310,7 @@ fn something_the_build_cannot_look_at_is_an_error_rather_than_an_empty_copy() {
     assert!(
         error.to_string().contains("shut/inside"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 
     // Put it back, or the workspace cannot be cleaned up.
@@ -337,7 +337,7 @@ fn a_name_that_is_not_text_is_refused_rather_than_changed() {
     assert!(
         error.to_string().contains(r"site/caf\\xe9"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     fs::remove_file(&odd).expect("removed");
 
@@ -353,12 +353,12 @@ fn a_name_that_is_not_text_is_refused_rather_than_changed() {
     assert!(
         error.to_string().contains("site/menu"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert!(
         error.to_string().contains("not UTF-8"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -381,7 +381,7 @@ fn a_trees_top_is_the_directory_it_leads_to_and_nothing_else() {
     assert!(
         error.to_string().contains("not one"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     let Err(error) = sources.tree_root("nowhere") else {
         panic!("nothing is not a tree");
@@ -389,7 +389,7 @@ fn a_trees_top_is_the_directory_it_leads_to_and_nothing_else() {
     assert!(
         error.to_string().contains("nowhere"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -415,6 +415,6 @@ fn something_a_copy_cannot_carry_is_refused_by_name() {
     assert!(
         error.to_string().contains("cannot carry"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }

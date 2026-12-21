@@ -290,7 +290,7 @@ mod tests {
             "{unread:?}"
         );
         assert_eq!(
-            atomos_journal::said(&unread),
+            atomos_error::said(&unread),
             "its table: does not read: line 1, \"1.0.0.0,AU\", is no range of a country: not three \
              fields, `first,last,country`"
         );

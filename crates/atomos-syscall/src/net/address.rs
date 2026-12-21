@@ -17,8 +17,9 @@
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6};
 use std::path::Path;
 
+use atomos_syscall_process::Errno;
+
 use super::AddressFamily;
-use crate::Errno;
 
 /// The longest address of any family: `struct sockaddr_storage`.
 pub(crate) const LONGEST: usize = 128;
@@ -326,10 +327,10 @@ mod tests {
     use std::mem::{offset_of, size_of};
     use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6};
 
+    use atomos_syscall_process::Errno;
     use proptest::prelude::{any, prop, proptest};
 
     use super::{LONGEST, SocketAddrAlg, SocketAddrAny, SocketAddrUnix, SocketAddress};
-    use crate::Errno;
     use crate::net::AddressFamily;
     use crate::net::netlink::SocketAddrNetlink;
 

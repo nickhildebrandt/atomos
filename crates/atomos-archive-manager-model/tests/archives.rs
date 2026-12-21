@@ -409,6 +409,33 @@ fn a_single_file_cannot_be_changed_or_saved_as_another_type() {
 }
 
 #[test]
+fn an_archive_written_names_no_owner_whoever_writes_it() {
+    // The entries carry their permission bits and times, and no owner --
+    // the fields of its number and its name left empty, as the writer
+    // sets none: an archive, and every golden that shows one, its size
+    // among them, is the same byte for byte whether root on a build VM
+    // wrote it or a person of ID 1000.
+    let root = scratch();
+    let path = project_archive(root.path(), ".tar.gz");
+    let file = fs::File::open(&path).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let mut archive = tar::Reader::new(flate2::read::GzDecoder::new(file));
+    let mut seen = 0;
+    while let Some(member) = archive
+        .next_member()
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+    {
+        assert_eq!((member.uid, member.gid), (0, 0), "{:?}", member.name);
+        assert!(
+            member.user.is_empty() && member.group.is_empty(),
+            "{:?}",
+            member.name
+        );
+        seen += 1;
+    }
+    assert!(seen >= TREE.len(), "{seen}");
+}
+
+#[test]
 fn a_changed_archive_keeps_its_permission_bits() {
     let root = scratch();
     let path = project_archive(root.path(), ".zip");

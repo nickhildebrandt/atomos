@@ -119,9 +119,9 @@ fn a_socket_that_cannot_be_written_or_enabled_says_which() {
     let error = systemd::install(&mut occupied, &listening_at("/run/thing", 0o666))
         .expect_err("not written");
     assert!(
-        atomos_journal::said(&error).contains("thing.socket"),
+        atomos_error::said(&error).contains("thing.socket"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     let mut blocked = Rootfs::new();
     blocked
@@ -130,8 +130,8 @@ fn a_socket_that_cannot_be_written_or_enabled_says_which() {
     let error = systemd::install(&mut blocked, &listening_at("/run/thing", 0o666))
         .expect_err("not enabled");
     assert!(
-        atomos_journal::said(&error).contains("enabling thing.socket for sockets.target"),
+        atomos_error::said(&error).contains("enabling thing.socket for sockets.target"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }

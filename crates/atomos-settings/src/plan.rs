@@ -101,7 +101,7 @@ pub fn plan(declared: &[Declared], settings: &Settings) -> Result<Plan, Unbound>
     // Held to the reader the machine reads it with: a plan it would refuse
     // is refused here, at the build, not at the machine's boot.
     atomos_network_plan::read(plan.json().as_bytes()).map_err(|refused| Unbound::Unheld {
-        why: atomos_journal::said(&refused),
+        why: atomos_error::said(&refused),
     })
 }
 

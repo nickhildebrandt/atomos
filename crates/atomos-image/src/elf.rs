@@ -331,7 +331,7 @@ mod tests {
 
     #[test]
     fn what_is_not_a_program_for_this_machine_says_so() {
-        let said = |binary: &[u8]| read(binary).map_err(|error| atomos_journal::said(&error));
+        let said = |binary: &[u8]| read(binary).map_err(|error| atomos_error::said(&error));
         assert_eq!(
             said(b"#!/bin/sh\n"),
             Err("it is not an ELF binary".to_owned())

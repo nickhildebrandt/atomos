@@ -41,7 +41,8 @@ use std::io::Write;
 use std::os::unix::fs::MetadataExt;
 use std::time::{Duration, Instant};
 
-use atomos_journal::{Priority, said};
+use atomos_error::said;
+use atomos_journal::Priority;
 
 use crate::program::{Asked, Context, Kernel, Unprotected, arrivals, say};
 use crate::xdp::{Attachment, Protection, ports, read};

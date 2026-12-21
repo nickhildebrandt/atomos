@@ -502,7 +502,7 @@ mod tests {
         assert!(
             matches!(refused, Refusal::Tampered(_)),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
         assert_eq!(
             refused.to_string(),
@@ -525,13 +525,13 @@ mod tests {
         assert!(
             matches!(refused, Refusal::Signer(_)),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
         let fingerprint = stranger.public().expect("public").fingerprint();
         assert!(
-            atomos_journal::said(&refused).contains(&fingerprint),
+            atomos_error::said(&refused).contains(&fingerprint),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
         // The administrator's key, on a day after it expired.
         let late = judged(
@@ -542,9 +542,9 @@ mod tests {
         )
         .expect_err("expired");
         assert!(
-            atomos_journal::said(&late).contains("expired key signs nothing new"),
+            atomos_error::said(&late).contains("expired key signs nothing new"),
             "{}",
-            atomos_journal::said(&late)
+            atomos_error::said(&late)
         );
     }
 
@@ -566,7 +566,7 @@ mod tests {
         assert!(
             matches!(refused, Refusal::Requires { .. }),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
         assert_eq!(
             refused.to_string(),
@@ -606,7 +606,7 @@ mod tests {
             today(),
         )
         .expect_err("unproven");
-        let said = atomos_journal::said(&unproven);
+        let said = atomos_error::said(&unproven);
         assert!(said.contains("and a version nothing proves runs"), "{said}");
         // The system that runs is nothing to do, barrier or not.
         let same = Manifest {
@@ -666,14 +666,14 @@ mod tests {
         assert!(
             matches!(older, Refusal::Older { .. }),
             "{}",
-            atomos_journal::said(&older)
+            atomos_error::said(&older)
         );
         assert!(
             older
                 .to_string()
                 .contains("20261201T0759Z, which is older than 20261201T0800Z"),
             "{}",
-            atomos_journal::said(&older)
+            atomos_error::said(&older)
         );
     }
 
@@ -695,7 +695,7 @@ mod tests {
         assert!(
             matches!(refused, Refusal::Floor { .. }),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
         assert_eq!(
             refused.to_string(),
@@ -857,13 +857,13 @@ mod tests {
         assert!(
             matches!(late, Refusal::Expired { .. }),
             "{}",
-            atomos_journal::said(&late)
+            atomos_error::said(&late)
         );
         assert!(
             late.to_string()
                 .starts_with("the manifest expired on 2027-01-12, and today is 2027-01-13"),
             "{}",
-            atomos_journal::said(&late)
+            atomos_error::said(&late)
         );
         // Built tomorrow, by a clock a little ahead, is taken; later is not.
         assert!(on(&manifest("20261214T2359Z"), "2026-12-13").is_ok());
@@ -871,19 +871,19 @@ mod tests {
         assert!(
             matches!(ahead, Refusal::Future { .. }),
             "{}",
-            atomos_journal::said(&ahead)
+            atomos_error::said(&ahead)
         );
         assert!(
             ahead.to_string().contains("built after 2026-12-14"),
             "{}",
-            atomos_journal::said(&ahead)
+            atomos_error::said(&ahead)
         );
         // A moment of no day at all.
         let nonsense = on(&manifest("20261399T0000Z"), "2026-12-13").expect_err("no day");
         assert!(
             matches!(nonsense, Refusal::Future { .. }),
             "{}",
-            atomos_journal::said(&nonsense)
+            atomos_error::said(&nonsense)
         );
     }
 
@@ -928,14 +928,14 @@ mod tests {
         assert!(
             matches!(&refused, Refusal::Proof { version } if version == "20261213T1200Z"),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
         assert!(
             refused
                 .to_string()
                 .starts_with("the manifest of 20261213T1200Z is a build's proof of its version"),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
         // After its signature: a proof signed by a stranger is refused as
         // unsigned, not as a proof.

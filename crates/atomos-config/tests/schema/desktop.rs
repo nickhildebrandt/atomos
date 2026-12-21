@@ -14,7 +14,7 @@ fn person(desktop: &str) -> String {
 #[test]
 fn a_desktop_session_names_the_people_it_is_for() {
     let config = alone(&person("desktop:\n  users: [ada]\n"))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let desktop = config.desktop.expect("a desktop session");
     assert_eq!(desktop.value.users[0].value, "ada");
     // And a machine that writes none has none.

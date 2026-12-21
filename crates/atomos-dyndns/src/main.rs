@@ -118,7 +118,7 @@ enum Error {
     #[error(transparent)]
     Dyndns2(#[from] dyndns2::Error),
     /// An update that failed, said with every cause under it.
-    #[error("{}", atomos_journal::said(why))]
+    #[error("{}", atomos_error::said(why))]
     Unkept {
         /// What the update said.
         why: update::Error,
@@ -180,7 +180,7 @@ fn main() -> ExitCode {
     match run() {
         Ok(never) => match never {},
         Err(error) => {
-            say!(Priority::Error, "{}", atomos_journal::said(&error));
+            say!(Priority::Error, "{}", atomos_error::said(&error));
             ExitCode::FAILURE
         }
     }
@@ -288,7 +288,7 @@ impl Record {
                 to journal;
                 Priority::Error,
                 "the address could not be learned: {}; the record stays {}",
-                atomos_journal::said(&error),
+                atomos_error::said(&error),
                 said(self.address)
             ),
             Ok(None) => {}
@@ -360,7 +360,7 @@ impl Record {
                         to journal;
                         Priority::Warning,
                         "{}; the record stays {}, asked again in a minute",
-                        atomos_journal::said(&error),
+                        atomos_error::said(&error),
                         said(self.address)
                     );
                     self.not_before = Some(now + RETRY);

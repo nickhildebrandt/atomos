@@ -779,8 +779,7 @@ mod tests {
 
     /// The number `value` writes.
     fn number(value: &str) -> Number {
-        serde_json::from_str(value)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        serde_json::from_str(value).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
     #[test]
@@ -868,7 +867,7 @@ mod tests {
     #[test]
     fn twenty_thousand_components_take_a_small_part_of_their_budget() {
         let published =
-            crate::published().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            crate::published().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let components: Vec<_> = (0..20_000)
             .map(|index| {
                 json!({
@@ -914,7 +913,7 @@ mod tests {
     #[test]
     fn whether_a_schema_holds_is_known_at_its_first_violation() {
         let read = crate::read(r#"{"items": {"type": "string"}}"#, &[])
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let document = json!(vec![1; 1000]);
         let mut walk = Walk::new(&read, BUDGET);
         assert!(!walk.holds(0, &document));

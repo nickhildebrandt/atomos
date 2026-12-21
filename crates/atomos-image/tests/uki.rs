@@ -359,7 +359,7 @@ fn a_section_written_in_place_cannot_be_one_given_already() {
     assert!(
         matches!(error, Error::Duplicate(".linux")),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -377,16 +377,13 @@ fn a_stub_whose_headers_are_full_says_so_in_those_terms() {
         wanted,
     } = error
     else {
-        panic!(
-            "expected NoHeaderRoom, got {}",
-            atomos_journal::said(&error)
-        );
+        panic!("expected NoHeaderRoom, got {}", atomos_error::said(&error));
     };
     assert_eq!((capacity, used, wanted), (3, 3, 3));
     assert!(
         error.to_string().contains("property of the stub"),
         "the message must say what will not help: {}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -410,7 +407,7 @@ fn the_same_section_twice_is_refused_rather_than_written_twice() {
     assert!(
         matches!(error, Error::Duplicate(".cmdline")),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -455,7 +452,7 @@ fn something_that_is_not_a_pe_binary_says_which_part_was_wrong() {
         assert!(
             error.to_string().contains(expected),
             "expected the message to mention {expected:?}, got: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }
@@ -475,7 +472,7 @@ fn an_alignment_of_zero_is_refused_rather_than_divided_by() {
     assert!(
         error.to_string().contains("alignment of zero"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -531,7 +528,7 @@ fn what_a_stub_carries_past_its_last_section_is_refused_rather_than_cut_off() {
     assert!(
         error.to_string().contains("64 bytes past its last section"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 
     // Zero padding is nothing to lose.
@@ -550,7 +547,7 @@ fn a_stub_no_real_one_resembles_is_refused_rather_than_added_up_past_four_gigaby
     assert!(
         error.to_string().contains("ends past"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 
     let mut huge = Stub::new(1, 67).bytes;
@@ -559,7 +556,7 @@ fn a_stub_no_real_one_resembles_is_refused_rather_than_added_up_past_four_gigaby
     assert!(
         error.to_string().contains("not a stub"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -574,7 +571,7 @@ fn a_stub_cut_short_after_its_headers_is_refused_rather_than_padded() {
     assert!(
         error.to_string().contains("cut short"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -874,14 +871,14 @@ fn a_signed_image_reads_apart_into_what_was_signed_and_its_signature() {
         assert!(
             error.to_string().contains(said),
             "{said}: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
     let error = signed(&cut).expect_err("refused");
     assert!(
         matches!(error, Refused::NotAnImage(_)),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 

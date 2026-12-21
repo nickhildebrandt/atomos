@@ -303,7 +303,7 @@ fn kernel_with(modules: Vec<(&'static str, Vec<u8>)>) -> Result<Rootfs, String> 
             },
         )
         .map(|()| image)
-        .map_err(|error| atomos_journal::said(&error))
+        .map_err(|error| atomos_error::said(&error))
 }
 
 #[test]
@@ -505,7 +505,7 @@ fn what_is_no_module_s_object_is_refused_for_what_it_lacks() {
         assert!(
             error.to_string().contains(wanted),
             "{} for {wanted}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }
@@ -595,7 +595,7 @@ fn every_module_of_the_running_kernel_is_read_as_modinfo_reads_it() {
                 bytes
             };
             let ours = atomos_modules::kernel::modinfo::read(&object)
-                .unwrap_or_else(|error| panic!("{file}: {}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("{file}: {}", atomos_error::said(&error)));
             let theirs: Vec<&str> = std::str::from_utf8(theirs[at])
                 .expect("text")
                 .split(',')

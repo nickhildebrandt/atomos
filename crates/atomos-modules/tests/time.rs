@@ -155,7 +155,7 @@ fn a_network_with_its_own_clock_names_it_and_plain_ntp_only_where_it_says_so() {
     assert!(
         plain.to_string().contains("unknown field `nts`"),
         "{}",
-        atomos_journal::said(&plain)
+        atomos_error::said(&plain)
     );
 }
 
@@ -469,7 +469,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         assert!(
             error.to_string().contains("not even no"),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }
@@ -503,9 +503,9 @@ fn a_clock_that_cannot_be_installed_is_not_a_clock() {
         panic!("a machine whose clock could not be installed is not a machine");
     };
     assert!(
-        atomos_journal::said(&error).contains("verified no index of the archive"),
+        atomos_error::said(&error).contains("verified no index of the archive"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 

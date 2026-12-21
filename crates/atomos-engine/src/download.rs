@@ -182,7 +182,7 @@ fn digest_of(pin: &Pin) -> Result<Digest, Refusal> {
         Refusal(format!(
             "the pinned SHA-256 of {}: {}",
             pin.url,
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         ))
     })
 }
@@ -191,7 +191,7 @@ fn digest_of(pin: &Pin) -> Result<Digest, Refusal> {
 fn keep(cache: &Cache, pin: &Pin, bytes: &[u8]) -> Result<(), Refusal> {
     cache
         .keep_blob(&digest_of(pin)?, bytes)
-        .map_err(|error| Refusal(atomos_journal::said(&error)))
+        .map_err(|error| Refusal(atomos_error::said(&error)))
 }
 
 /// The plan, keyed with every download its steps want pinned: each resolved

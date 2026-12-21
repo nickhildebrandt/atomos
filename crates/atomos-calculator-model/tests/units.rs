@@ -27,14 +27,14 @@ fn rational(written: &str) -> Rational {
     }
     let (whole, fraction) = written.split_once('.').unwrap_or((written, ""));
     let places = u32::try_from(fraction.len())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let digits = integer(&format!("{whole}{fraction}"));
     Rational::fraction(digits, Integer::natural_power(10, places))
 }
 
 /// An integer as written.
 fn integer(written: &str) -> Integer {
-    Integer::read(written, 10).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+    Integer::read(written, 10).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// A number of an exact rational, at the program's precision.
@@ -71,7 +71,7 @@ fn rows() -> impl Iterator<Item = Vec<&'static str>> {
 fn converted(units: &Units, value: &Number, from: &str, to: &str) -> Number {
     units
         .convert(value, from, to)
-        .unwrap_or_else(|error| panic!("{from} to {to}: {}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{from} to {to}: {}", atomos_error::said(&error)))
 }
 
 #[test]

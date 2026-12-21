@@ -29,8 +29,8 @@
 //! program, so the text of a run is leaked: AFL's persistent loop starts a
 //! new process every thousand runs, which bounds what a process leaks.
 
-use atomos_clocks_model::locations::{Kind, Name, Table, folded};
 use atomos_clocks_model::Timestamp;
+use atomos_clocks_model::locations::{Kind, Name, Table, folded};
 use atomos_clocks_model::moment::Moment;
 use atomos_clocks_model::record::{self, Value};
 use atomos_clocks_model::stopwatch::{LAP_LIMIT, State};
@@ -178,7 +178,11 @@ fn read_records(rest: &[u8]) {
             "a start exactly while it runs"
         );
         let again = record::stopwatch(&record::stopwatch_record(&named));
-        assert_eq!(again.ok(), Some(named), "a stopwatch written reads back equal");
+        assert_eq!(
+            again.ok(),
+            Some(named),
+            "a stopwatch written reads back equal"
+        );
     }
 }
 

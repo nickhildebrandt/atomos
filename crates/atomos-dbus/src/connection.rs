@@ -40,12 +40,12 @@ use std::num::NonZeroU32;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::time::{Duration, Instant};
 
-use atomos_syscall::Errno;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::fs::OFlags;
 use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::net::{AddressFamily, RecvFlags, SendFlags, SocketAddrUnix, SocketType};
 use atomos_syscall::time::Timespec;
+use atomos_syscall_process::Errno;
 
 use crate::address::{self, Place};
 use crate::authentication::{self, Client, GREETING};

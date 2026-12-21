@@ -8,7 +8,8 @@
 
 use std::os::fd::AsFd as _;
 
-use atomos_journal::{Priority, said};
+use atomos_error::said;
+use atomos_journal::Priority;
 use atomos_wake::serving::{Broker, say};
 
 fn main() -> std::process::ExitCode {

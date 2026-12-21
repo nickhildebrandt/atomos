@@ -318,7 +318,7 @@ mod tests {
                     .to_string()
                     .starts_with("the security tracker's data does not read: "),
                 "{}",
-                atomos_journal::said(&refused)
+                atomos_error::said(&refused)
             );
         }
     }

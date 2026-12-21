@@ -108,7 +108,7 @@ impl Recorder {
         }
         builder
             .build()
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 }
 
@@ -473,7 +473,7 @@ fn the_engine_on_a_project_of_a_hundred_thousand_nodes() {
     let (ordered, order) = measured(|| {
         graph
             .order(Relation::orders)
-            .map_err(|error| atomos_journal::said(&error))
+            .map_err(|error| atomos_error::said(&error))
     });
     let order = order.unwrap_or_else(|why| panic!("{why}"));
     assert_eq!(order.iter().count(), graph.len());
@@ -528,7 +528,7 @@ fn the_engine_on_a_project_of_a_hundred_thousand_nodes() {
     assert_eq!(
         again
             .order(Relation::orders)
-            .map_err(|error| atomos_journal::said(&error)),
+            .map_err(|error| atomos_error::said(&error)),
         Ok(order)
     );
     assert_eq!(again.structure().cut_sets(&candidates, &targets), sets);
@@ -538,7 +538,7 @@ fn the_engine_on_a_project_of_a_hundred_thousand_nodes() {
         cyclic
             .order(Relation::orders)
             .map(|order| order.levels().len())
-            .map_err(|error| atomos_journal::said(&error))
+            .map_err(|error| atomos_error::said(&error))
     });
     let error = error.expect_err("three kinds that need each other");
     println!(

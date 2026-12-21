@@ -21,7 +21,7 @@ fn of_gw01(blocks: &str) -> Vec<atomos_config::expectations::Expectation> {
             "gw01",
             "",
         )
-        .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_journal::said(&error))),
+        .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error))),
     )
 }
 

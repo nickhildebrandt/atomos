@@ -17,7 +17,7 @@ use common::projects::{alone, on};
 fn unbuilt_on(blocks: &str, source: &str) -> Vec<&'static str> {
     derive(
         &on(blocks, source)
-            .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_journal::said(&error))),
+            .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_error::said(&error))),
     )
     .into_iter()
     .map(|part| part.about)
@@ -120,7 +120,7 @@ fn a_tpm_s_vault_keeps_the_root_of_a_served_clock_and_says_it_is_plain_ntp_until
         "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    vlan: 10\n",
         source,
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         config
             .references()
@@ -274,7 +274,7 @@ fn a_machine_that_ships_no_journal_to_the_project_s_receiver_says_why() {
     let telemetry = |source: &str| {
         derive(
             &on(RECEIVER, source)
-                .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_journal::said(&error))),
+                .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_error::said(&error))),
         )
         .into_iter()
         .find(|part| part.about == "telemetry")
@@ -322,7 +322,7 @@ fn a_class_s_device_ships_no_journal_and_says_why() {
          instances: many\n"
     );
     let every = atomos_config::recommended::every(&project, &["", ""])
-        .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_error::said(&error)));
     let desk = every
         .iter()
         .find(|config| config.name.value == "desk")
@@ -355,7 +355,7 @@ fn desk_of_an_office(class: bool) -> atomos_config::schema::Config {
         "networks:\n  - network: lan\n",
     ];
     atomos_config::recommended::every(&source, &files)
-        .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_error::said(&error)))
         .into_iter()
         .find(|config| config.name.value == "desk")
         .expect("the desk")

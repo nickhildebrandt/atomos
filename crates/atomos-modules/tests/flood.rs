@@ -55,7 +55,7 @@ fn main() -> ExitCode {
         return match atomos_engine::sandbox::inside(&work, &arguments[3..]) {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
-                eprintln!("{}", atomos_journal::said(&error));
+                eprintln!("{}", atomos_error::said(&error));
                 ExitCode::FAILURE
             }
         };
@@ -135,7 +135,7 @@ fn measure() -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(error) => {
-            println!("the sandbox: {}", atomos_journal::said(&error));
+            println!("the sandbox: {}", atomos_error::said(&error));
             println!("test result: FAILED. 0 passed; 1 failed;");
             ExitCode::FAILURE
         }

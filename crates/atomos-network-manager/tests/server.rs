@@ -1257,7 +1257,7 @@ fn the_socket_is_bound_in_place_of_what_a_stop_left_behind() {
         error.raw_os_error(),
         Some(21),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 

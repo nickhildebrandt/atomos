@@ -37,7 +37,7 @@ fn main() -> ExitCode {
         return match atomos_engine::sandbox::inside(&work, &arguments[3..]) {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
-                eprintln!("{}", atomos_journal::said(&error));
+                eprintln!("{}", atomos_error::said(&error));
                 ExitCode::FAILURE
             }
         };
@@ -837,7 +837,7 @@ fn as_their_packages_say(
         Err(why) => (
             format!(
                 "the packages could not be held to: {}",
-                atomos_journal::said(&why)
+                atomos_error::said(&why)
             ),
             false,
         ),

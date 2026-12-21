@@ -46,7 +46,7 @@ pub(super) fn of(devices: &Path, (major, minor): (u32, u32)) -> Result<Vec<Node>
         format!(
             "the kernel shows no device at {} ({})",
             link.display(),
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         )
     })?;
     named(&real)
@@ -81,7 +81,7 @@ pub(super) fn confirmed(
                 said.join("/")
             )),
         ),
-        Err(error) => (Vec::new(), Err(atomos_journal::said(error.as_ref()))),
+        Err(error) => (Vec::new(), Err(atomos_error::said(error.as_ref()))),
     }
 }
 
@@ -261,7 +261,7 @@ fn usb(hub: &Path, beneath: &[String]) -> Result<Vec<Node>, String> {
         .map_err(|error| {
             format!(
                 "reading the logical units of {target} ({})",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             )
         })?
         .filter_map(Result::ok)
@@ -284,7 +284,7 @@ fn root_port(device: &Path) -> Result<u64, String> {
         format!(
             "the kernel names no port for {} ({})",
             device.display(),
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         )
     })?;
     value(&port.join("firmware_node/adr"), sysfs::acpi_address).map_err(|why| {
@@ -319,7 +319,7 @@ fn value<T>(file: &Path, reader: fn(&str) -> Option<T>) -> Result<T, String> {
         format!(
             "reading {} ({})",
             file.display(),
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         )
     })?;
     reader(&text).ok_or_else(|| {

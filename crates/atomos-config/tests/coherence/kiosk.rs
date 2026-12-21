@@ -18,12 +18,12 @@ fn a_kiosk_runs_as_a_declared_service_account() {
     assert!(
         error.to_string().contains("no account declares"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert!(
         error.to_string().contains("service: true"),
         "and how: {}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert_eq!(error.primary.field, "kiosk.user");
 
@@ -35,14 +35,14 @@ fn a_kiosk_runs_as_a_declared_service_account() {
             .to_string()
             .contains("the service users declared are: screen."),
         "only the service accounts are offered: {}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 
     let error = expect_contradiction(&kiosk("users:\n  - name: kiosk\n    service: false\n"));
     assert!(
         error.to_string().contains("a person's account"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert_eq!(error.related[0].field, "users.name");
 }
@@ -111,7 +111,7 @@ fn a_kiosk_runs_as_its_account_and_never_as_root() {
     assert!(
         said.to_string().contains("needs_root"),
         "{}",
-        atomos_journal::said(&said)
+        atomos_error::said(&said)
     );
     let as_root = expect_contradiction(
         "kiosk:\n  user: root\n  command: [/usr/bin/console-app]\n  display: text\n",
@@ -124,6 +124,6 @@ fn a_kiosk_runs_as_its_account_and_never_as_root() {
         matches!(&nobody, atomos_config::error::Error::Parse { message, .. }
             if message.contains("missing field `user`")),
         "{}",
-        atomos_journal::said(&nobody)
+        atomos_error::said(&nobody)
     );
 }

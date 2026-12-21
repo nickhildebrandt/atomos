@@ -74,7 +74,7 @@ pub(crate) fn configurations() -> Vec<(String, atomos_config::schema::Config)> {
                 let at = format!("{name}:{line}");
                 let config =
                     documented_in(&at, &block, project.as_deref()).unwrap_or_else(|error| {
-                        panic!("{at} does not check out: {}", atomos_journal::said(&error))
+                        panic!("{at} does not check out: {}", atomos_error::said(&error))
                     });
                 found.push((at, config));
             }
@@ -213,10 +213,7 @@ fn projects(root: &Path, admitting: bool) -> Vec<(String, atomos_config::schema:
             source = administrators::admitted(&source);
         }
         let read = project::read(&shown, &source).unwrap_or_else(|error| {
-            panic!(
-                "{shown} does not check out: {}",
-                atomos_journal::said(&error)
-            )
+            panic!("{shown} does not check out: {}", atomos_error::said(&error))
         });
         let machines = read
             .machines
@@ -226,16 +223,13 @@ fn projects(root: &Path, admitting: bool) -> Vec<(String, atomos_config::schema:
                 let source =
                     std::fs::read_to_string(directory.join(entry.file())).expect("readable");
                 let machine = project::machine(&at, &source).unwrap_or_else(|error| {
-                    panic!("{at} does not check out: {}", atomos_journal::said(&error))
+                    panic!("{at} does not check out: {}", atomos_error::said(&error))
                 });
                 (entry, at, machine)
             })
             .collect();
         let assembled = project::assemble_every(&read, &shown, machines).unwrap_or_else(|error| {
-            panic!(
-                "{shown} does not check out: {}",
-                atomos_journal::said(&error)
-            )
+            panic!("{shown} does not check out: {}", atomos_error::said(&error))
         });
         found.extend(assembled.into_iter().map(|(_, at, config)| (at, config)));
     }

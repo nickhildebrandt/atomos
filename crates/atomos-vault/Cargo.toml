@@ -13,6 +13,7 @@ description = "Secrets, keys and TPM sealing"
 # runtime vault's and the pools' keys, randomness and base64: the policy's
 # (decision 0074).
 atomos-cryptography = { workspace = true }
+atomos-error = { workspace = true }
 # An error made text, said with every cause under it (§5d rule 39).
 atomos-journal = { workspace = true }
 # Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate

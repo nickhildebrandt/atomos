@@ -172,7 +172,7 @@ fn a_step_for_a_kind_that_does_not_exist_is_refused() {
     assert!(
         error.to_string().contains("\"cat\""),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 

@@ -23,7 +23,7 @@ pub(crate) const ONES_FOR: Duration = Duration::from_millis(250);
 pub(crate) fn told(arguments: &[String]) -> Result<Vec<u8>, String> {
     match arguments {
         [frame] => {
-            hex::decode(frame).map_err(|error| format!("{frame}: {}", atomos_journal::said(&error)))
+            hex::decode(frame).map_err(|error| format!("{frame}: {}", atomos_error::said(&error)))
         }
         _ => Err(format!("{COMMAND} <the frame, in hexadecimal>")),
     }
@@ -54,7 +54,7 @@ pub(crate) fn serve(
 ) -> Result<(), String> {
     for command in commands.lines() {
         let command =
-            command.map_err(|error| format!("what to run: {}", atomos_journal::said(&error)))?;
+            command.map_err(|error| format!("what to run: {}", atomos_error::said(&error)))?;
         let came = match command.as_str() {
             MANY => say(out, &Said::Running).map(|()| {
                 runs.run(frame, STOPPED)
@@ -85,7 +85,7 @@ fn ones(frame: &[u8], runs: &mut dyn Runs) -> Result<Said, String> {
 fn say(out: &mut dyn Write, said: &Said) -> Result<(), String> {
     writeln!(out, "{said}")
         .and_then(|()| out.flush())
-        .map_err(|error| format!("what came of the runs: {}", atomos_journal::said(&error)))
+        .map_err(|error| format!("what came of the runs: {}", atomos_error::said(&error)))
 }
 
 #[cfg(test)]

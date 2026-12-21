@@ -80,7 +80,7 @@ pub fn judged(
             // The records were taken; only what the receiver said of them
             // does not read.
             Err(error) => Outcome::Taken {
-                refused: Some((0, atomos_journal::said(&error))),
+                refused: Some((0, atomos_error::said(&error))),
             },
         },
         // The receiver's own "these records are wrong" answers in OTLP's
@@ -171,7 +171,7 @@ pub fn sent(agent: &ureq::Agent, url: &str, body: &[u8], now: u64) -> Outcome {
         Err(error) => {
             return Outcome::Later {
                 after: None,
-                why: atomos_journal::said(&error),
+                why: atomos_error::said(&error),
             };
         }
     };

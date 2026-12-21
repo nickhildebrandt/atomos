@@ -45,7 +45,7 @@ fn what_would_make_a_virtual_machine_contradict_itself_is_refused() {
         assert!(
             error.to_string().contains(says),
             "{}\nfor:\n{source}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }

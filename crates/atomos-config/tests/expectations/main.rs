@@ -42,7 +42,7 @@ use indoc::indoc;
 /// The machine `gw`, built from its file `source` alone.
 fn built(source: &str) -> atomos_config::schema::Config {
     common::projects::alone(source)
-        .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)))
 }
 
 /// The project blocks [`COHERENT`] is on: a network it provides and one

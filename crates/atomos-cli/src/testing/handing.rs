@@ -633,7 +633,7 @@ mod tests {
         assert_eq!(proven("").expect("read"), Vec::<String>::new());
         let refused = proven("resolver\t9.9.9.9\n").expect_err("a line short");
         assert_eq!(
-            atomos_journal::said(refused.as_ref()),
+            atomos_error::said(refused.as_ref()),
             "reading the world the prober is handed: world, line 1: a `resolver` line has 2 \
              field(s) after its word, not 1"
         );
@@ -661,9 +661,9 @@ mod tests {
         ];
         let refused = fed(&carried, None, "gw").expect_err("no vault");
         assert!(
-            atomos_journal::said(refused.as_ref()).contains("a vault the test does not open"),
+            atomos_error::said(refused.as_ref()).contains("a vault the test does not open"),
             "{}",
-            atomos_journal::said(refused.as_ref())
+            atomos_error::said(refused.as_ref())
         );
         let passphrase: SecretBox<str> = SecretBox::from(String::from("a test's own"));
         let mut vault =
@@ -681,9 +681,9 @@ mod tests {
         };
         let missing = fed(&carried, Some(&shadow), "gw").expect_err("no key in it");
         assert!(
-            atomos_journal::said(missing.as_ref()).contains("\"abuse-ch\" in the vault"),
+            atomos_error::said(missing.as_ref()).contains("\"abuse-ch\" in the vault"),
             "{}",
-            atomos_journal::said(missing.as_ref())
+            atomos_error::said(missing.as_ref())
         );
         vault
             .put("abuse-ch", &SecretBox::new(Box::new(b"sesame\n".to_vec())))
@@ -720,9 +720,9 @@ mod tests {
             .expect("kept");
         let said = fed(carried, Some(&shadow), "gw").expect_err("bytes");
         assert!(
-            atomos_journal::said(said.as_ref()).contains("is not text"),
+            atomos_error::said(said.as_ref()).contains("is not text"),
             "{}",
-            atomos_journal::said(said.as_ref())
+            atomos_error::said(said.as_ref())
         );
     }
 
@@ -774,9 +774,9 @@ mod tests {
         let refused =
             super::pulled_by(&carried, None, ("files", Some(&hub_vault))).expect_err("no vault");
         assert!(
-            atomos_journal::said(refused.as_ref()).contains("a vault the test does not open"),
+            atomos_error::said(refused.as_ref()).contains("a vault the test does not open"),
             "{}",
-            atomos_journal::said(refused.as_ref())
+            atomos_error::said(refused.as_ref())
         );
         let mut shadow = super::Shadow {
             written: String::new(),
@@ -799,9 +799,9 @@ mod tests {
         let missing = super::pulled_by(&carried, Some(&shadow), ("files", Some(&shadow.vault)))
             .expect_err("the machine's vault holds no hub's key");
         assert!(
-            atomos_journal::said(missing.as_ref()).contains("\"backup_pull_keeper\""),
+            atomos_error::said(missing.as_ref()).contains("\"backup_pull_keeper\""),
             "{}",
-            atomos_journal::said(missing.as_ref())
+            atomos_error::said(missing.as_ref())
         );
         shadow
             .vault
@@ -809,7 +809,7 @@ mod tests {
             .expect("kept");
         let bytes = super::pulled_by(&carried, Some(&shadow), ("files", Some(&hub_vault)))
             .expect_err("bytes");
-        assert!(atomos_journal::said(bytes.as_ref()).contains("is not text"));
+        assert!(atomos_error::said(bytes.as_ref()).contains("is not text"));
         shadow
             .vault
             .put(
@@ -820,9 +820,9 @@ mod tests {
         let unread = super::pulled_by(&carried, Some(&shadow), ("files", Some(&hub_vault)))
             .expect_err("no key");
         assert!(
-            atomos_journal::said(unread.as_ref()).contains("the public half"),
+            atomos_error::said(unread.as_ref()).contains("the public half"),
             "{}",
-            atomos_journal::said(unread.as_ref())
+            atomos_error::said(unread.as_ref())
         );
     }
 
@@ -849,9 +849,9 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&again).expect("read"), "another\n");
         let unwritable = hand(&run.join("absent"), "logins", "x").expect_err("no directory");
         assert!(
-            atomos_journal::said(unwritable.as_ref()).contains("writing"),
+            atomos_error::said(unwritable.as_ref()).contains("writing"),
             "{}",
-            atomos_journal::said(unwritable.as_ref())
+            atomos_error::said(unwritable.as_ref())
         );
     }
 
@@ -876,9 +876,9 @@ mod tests {
         std::fs::create_dir_all(elsewhere.join("ca-root.crt")).expect("a directory");
         let error = instance_root(Some(&elsewhere)).expect_err("not a file");
         assert!(
-            atomos_journal::said(error.as_ref()).contains("ca-root.crt"),
+            atomos_error::said(error.as_ref()).contains("ca-root.crt"),
             "{}",
-            atomos_journal::said(error.as_ref())
+            atomos_error::said(error.as_ref())
         );
     }
 
@@ -988,9 +988,9 @@ mod tests {
             )
             .expect_err("refused");
             assert!(
-                atomos_journal::said(refused.as_ref()).contains(said),
+                atomos_error::said(refused.as_ref()).contains(said),
                 "{borrowed}: {}",
-                atomos_journal::said(refused.as_ref())
+                atomos_error::said(refused.as_ref())
             );
         }
         for written in [

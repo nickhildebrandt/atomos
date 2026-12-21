@@ -186,7 +186,7 @@ fn main() -> ExitCode {
         .schemas(fixture("settings"))
         .data(fixture("help/broken"))
         .run()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 thread_local! {
@@ -204,7 +204,7 @@ fn registered() -> adw::Application {
         .unwrap_or_else(|error| {
             panic!(
                 "the test app could not be registered: {}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             )
         });
     application
@@ -217,7 +217,7 @@ fn window(application: &adw::Application) -> adw::ApplicationWindow {
         .default_width(800)
         .default_height(640)
         .build();
-    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     window
 }
 
@@ -231,7 +231,7 @@ fn shown(
     let dialog = window
         .visible_dialog()
         .unwrap_or_else(|| panic!("app.{action} showed no dialog over the window"));
-    picture::presented(window).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    picture::presented(window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     dialog
 }
 
@@ -429,9 +429,9 @@ fn about_translated() {
         PROGRAM.domain,
         Path::new(env!("CARGO_TARGET_TMPDIR")),
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     translation::bind(PROGRAM.domain, german.path())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let about = atomos_desktop_kit::about::dialog(&PROGRAM);
     let read = (
         about.application_name(),
@@ -441,7 +441,7 @@ fn about_translated() {
     // Bound back to where the image keeps it -- no catalogue there -- so
     // that the tests after this one read English.
     translation::bind(PROGRAM.domain, Path::new(program::LOCALE_DIRECTORY))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         (read.0.as_str(), read.1.as_str(), read.2.as_str()),
         (
@@ -459,7 +459,7 @@ fn shortcuts_dialog() {
     assert_eq!(dialog.title(), "Keyboard Shortcuts");
     let tree = accessibility::tree(&dialog);
     accessibility::compare(&tree, &golden("shortcuts", "tree.txt"))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(tree.contains("\"Ctrl+Q\""), "{tree}");
     assert!(tree.contains("\"Ctrl+Z\""), "{tree}");
     assert!(
@@ -468,10 +468,10 @@ fn shortcuts_dialog() {
     );
     assert_eq!(accessibility::unnamed(&dialog), Vec::<String>::new());
     // A dialog is drawn as part of its window, over the window dimmed.
-    let drawn = picture::rendered(&window)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let drawn =
+        picture::rendered(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     picture::compare(&drawn, &golden("shortcuts", "dialog.png"))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(dialog.close());
     window.destroy();
 }
@@ -483,7 +483,7 @@ fn stylesheets() {
         .css_classes(["kit-test"])
         .build();
     let window = gtk::Window::builder().child(&label).build();
-    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let colour = label.color();
     assert_eq!(
         (colour.red(), colour.green(), colour.blue()),
@@ -494,7 +494,7 @@ fn stylesheets() {
         .css_classes(["keycap"])
         .build();
     window.set_child(Some(&key));
-    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(
         key.height() >= 25,
         "a key cap is at least 25 pixels high: {}",
@@ -505,12 +505,12 @@ fn stylesheets() {
 
 fn settings_opened() {
     let opened = settings::open("de.ts13.atomos.KitTest")
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(opened.int("accuracy"), 9);
     opened.set_int("accuracy", 12).unwrap_or_else(|error| {
         panic!(
             "the accuracy could not be set: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         )
     });
     assert_eq!(opened.int("accuracy"), 12);
@@ -535,9 +535,9 @@ fn messages() {
         PROGRAM.domain,
         Path::new(env!("CARGO_TARGET_TMPDIR")),
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     translation::bind(PROGRAM.domain, german.path())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let matches = Message {
         context: Some("search"),
         identifier: "%d match",
@@ -564,7 +564,7 @@ fn messages() {
         translation::counted(PROGRAM.domain, &Message::new("Open"), 2),
     ];
     translation::bind(PROGRAM.domain, Path::new(program::LOCALE_DIRECTORY))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         read,
         [
@@ -602,7 +602,7 @@ fn refused_domain() {
         assert!(
             matches!(&error.source, atomos_textdomain::Error::Domain { domain: named } if named == domain),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
     let error = translation::bind(PROGRAM.domain, Path::new("/usr/share/\0locale"))
@@ -611,10 +611,10 @@ fn refused_domain() {
     assert!(
         matches!(error.source, atomos_textdomain::Error::Directory { .. }),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert_eq!(
-        atomos_journal::said(&error),
+        atomos_error::said(&error),
         "the app's translations could not be bound: the directory \"/usr/share/\\0locale\" holds \
          a zero byte, which the C library cannot be told",
         "each name said once"
@@ -625,7 +625,7 @@ fn compiled_schema() {
     let directory = tempfile::Builder::new()
         .prefix("schemas-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let status = std::process::Command::new("/usr/bin/glib-compile-schemas")
         .arg("--strict")
         .arg("--targetdir")
@@ -635,13 +635,13 @@ fn compiled_schema() {
         .unwrap_or_else(|error| {
             panic!(
                 "glib-compile-schemas could not be started: {}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             )
         });
     assert!(status.success(), "glib-compile-schemas: {status}");
     let compiled = |path: &Path| {
         std::fs::read(path)
-            .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_journal::said(&error)))
+            .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)))
     };
     assert!(
         compiled(&directory.path().join("gschemas.compiled"))
@@ -707,7 +707,7 @@ fn menu_completed() {
     // first drawn.
     let window = menu_window(&application, &menu);
     assert_eq!(menu.n_items(), 1);
-    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         last_group(&menu),
         ["app.preferences", "app.shortcuts", "app.help", "app.about"]
@@ -757,7 +757,7 @@ fn menu_under_overview() {
         atomos_desktop_testkit::menu::violations(&window)
             .contains(&"the tab overview shows a menu other than the primary menu".to_owned())
     );
-    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         last_group(&menu),
         ["app.preferences", "app.shortcuts", "app.help", "app.about"]
@@ -774,7 +774,7 @@ fn menu_in_popover() {
     button.set_popover(Some(&gtk::PopoverMenu::from_model(Some(&menu))));
     assert_eq!(button.menu_model(), None);
     assert_eq!(menu::model(&button), Some(menu.clone().upcast()));
-    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         last_group(&menu),
         ["app.preferences", "app.shortcuts", "app.help", "app.about"]
@@ -789,7 +789,7 @@ fn menu_edges() {
     let application = registered();
     let menu = gio::Menu::new();
     let window = menu_window(&application, &menu);
-    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     // Once is enough: a menu that ends with About is left as it is.
     let items = menu.n_items();
     assert_eq!(items, 1);
@@ -835,7 +835,7 @@ fn toasted(window: &impl IsA<gtk::Widget>, title: &str) -> bool {
 fn help_missing() {
     let application = registered();
     let window = menu_window(&application, &gio::Menu::new());
-    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let page = help::page(&fixture("help/absent"), &PROGRAM);
     assert_eq!(page, fixture("help/absent/desktop/kit-test.html"));
     glib::MainContext::default().block_on(help::said(
@@ -860,7 +860,7 @@ fn help_missing() {
 fn help_unopened() {
     let application = registered();
     let window = menu_window(&application, &gio::Menu::new());
-    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let page = help::page(&fixture("help/manual"), &PROGRAM);
     let opened =
         glib::MainContext::default().block_on(help::opened(Some(window.upcast_ref()), &page));
@@ -869,9 +869,9 @@ fn help_unopened() {
         .expect_err("the browser cannot start");
     assert_eq!(error.message(), translation::MANUAL_UNOPENED);
     assert!(
-        atomos_journal::said(&error).starts_with("the manual's page file://"),
+        atomos_error::said(&error).starts_with("the manual's page file://"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     glib::MainContext::default().block_on(help::said(
         Some(window.clone().upcast()),
@@ -885,7 +885,7 @@ fn help_unopened() {
 fn help_installed() {
     let application = registered();
     let window = menu_window(&application, &gio::Menu::new());
-    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         help::page(Path::new(help::DIRECTORY), &PROGRAM),
         Path::new("/usr/share/doc/atomos/html/desktop/kit-test.html")
@@ -905,7 +905,7 @@ fn toastless() {
     window.set_child(Some(&overlay));
     // Text, never markup: an ampersand is shown as it is.
     assert!(toast::show(&window, "Tom & Jerry <here>"));
-    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(
         until(|| toasted(&window, "Tom & Jerry <here>")),
         "{:#?}",
@@ -942,7 +942,7 @@ fn quitting() {
     refusing.connect_close_request(|_| glib::Propagation::Stop);
     // A plain GTK window, with no dialogs of libadwaita's, is closed too.
     let plain = gtk::Window::builder().application(&application).build();
-    picture::presented(&plain).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    picture::presented(&plain).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     application.activate_action("quit", None);
     assert!(!closed.is_visible());
     assert_eq!(closed.dialogs().n_items(), 0);
@@ -954,17 +954,17 @@ fn quitting() {
 
 fn window_remembered() {
     let settings = settings::open("de.ts13.atomos.KitTest")
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let first = gtk::Window::builder()
         .default_width(400)
         .default_height(300)
         .build();
     window_state::remember(&first, &settings)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     // Never written, the window keeps its own size.
     assert_eq!(first.default_size(), (400, 300));
     first.set_default_size(520, 410);
-    picture::presented(&first).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    picture::presented(&first).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     first.close();
     assert_eq!(
         (
@@ -976,12 +976,12 @@ fn window_remembered() {
     );
     settings
         .set_boolean(window_state::MAXIMIZED, true)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let second = gtk::Window::new();
     window_state::remember(&second, &settings)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(second.default_size(), (520, 410));
-    picture::presented(&second).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    picture::presented(&second).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(
         until(|| second.is_maximized()),
         "a window remembered maximised is maximised"
@@ -1006,7 +1006,7 @@ fn window_unremembered() {
         .map(|()| "remembered")
         .expect_err("the schema has no window keys");
     assert_eq!(
-        atomos_journal::said(&error),
+        atomos_error::said(&error),
         "the settings schema de.ts13.atomos.KitTest.Relocatable has no key window-width, which a window's state is kept in"
     );
     window.destroy();

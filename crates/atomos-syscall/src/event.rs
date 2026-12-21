@@ -8,10 +8,11 @@
 use std::marker::PhantomData;
 use std::os::fd::{AsFd, AsRawFd as _, BorrowedFd};
 
+use atomos_syscall_process::Errno;
 use bitflags::bitflags;
 
+use crate::raw;
 use crate::time::Timespec;
-use crate::{Errno, raw};
 
 bitflags! {
     /// `POLL*`: what a descriptor is waited to be ready for, and what it
@@ -90,8 +91,9 @@ pub fn poll(descriptors: &mut [PollFd<'_>], timeout: Option<&Timespec>) -> Resul
 mod tests {
     use std::io::Write as _;
 
+    use atomos_syscall_process::Errno;
+
     use super::{PollFd, PollFlags};
-    use crate::Errno;
     use crate::time::Timespec;
 
     #[test]

@@ -115,14 +115,14 @@ pub(crate) fn entry(number: usize, text: &str) -> Result<Administrator, Error> {
         written
             .parse()
             .map_err(|error: atomos_vault::administrator::Error| {
-                refused(atomos_journal::said(&error))
+                refused(atomos_error::said(&error))
             })
     };
     Ok(Administrator {
         name: name.to_owned(),
         created: day(created)?,
         expires: day(expires)?,
-        key: PublicKey::read(key).map_err(|error| refused(atomos_journal::said(&error)))?,
+        key: PublicKey::read(key).map_err(|error| refused(atomos_error::said(&error)))?,
     })
 }
 

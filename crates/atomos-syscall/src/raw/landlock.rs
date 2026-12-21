@@ -6,8 +6,9 @@
 
 use std::os::fd::{AsRawFd as _, BorrowedFd, OwnedFd};
 
+use atomos_syscall_process::Errno;
+
 use super::{checked_long, owned_long};
-use crate::Errno;
 
 /// `struct landlock_ruleset_attr` as Linux 6.12's `<linux/landlock.h>`
 /// lays it out: the rights a ruleset handles, ABI 1's, 4's and 6's fields.

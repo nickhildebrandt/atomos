@@ -965,12 +965,12 @@ mod tests {
         assert!(
             matches!(refused, Error::Foreign { .. }),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
         assert!(
             refused.to_string().contains("could write lower"),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
         // Another handle, or nothing said.
         assert_eq!(
@@ -1080,7 +1080,7 @@ mod tests {
                 .to_string()
                 .contains("its owner hierarchy has an authorization value"),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         let full = refused("defined\nERROR: Esys_NV_DefineSpace(0x14B) - tpm:error(2.0)\n");
         assert!(full.to_string().contains("NV memory is full"), "{full}");

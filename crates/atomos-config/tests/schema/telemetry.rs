@@ -27,7 +27,7 @@ const POOLED: &str = "vault:\n  unlock: passphrase\npools:\n  - name: data\n    
 /// The machine `gw`'s file `source` on a project that names [`RECEIVER`].
 fn shipping(source: &str) -> Config {
     on(&received_at(RECEIVER), source)
-        .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_error::said(&error)))
 }
 
 /// The entries `config`'s references name, by the field that names each.
@@ -49,7 +49,7 @@ fn a_receiver_over_https_is_taken_with_its_host_port_and_path() {
         "https://192.0.2.10:4318",
     ] {
         let config = on(&received_at(to), POOLED)
-            .unwrap_or_else(|error| panic!("{to} is taken:\n{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{to} is taken:\n{}", atomos_error::said(&error)));
         let telemetry = config.telemetry.as_ref().expect("copied into the machine");
         assert_eq!(telemetry.value.to.value, to);
         assert!(config.ships_its_journal(), "{to}");
@@ -109,7 +109,7 @@ fn a_receiver_that_is_no_https_address_is_refused_with_what_to_write() {
 #[test]
 fn a_receiver_is_refused_a_field_it_does_not_have() {
     let error = on(&format!("{}  from: gw\n", received_at(RECEIVER)), POOLED).expect_err("refused");
-    let said = atomos_journal::said(&error);
+    let said = atomos_error::said(&error);
     assert!(
         matches!(&error, Error::Parse { location: Some(at), .. } if at.line == 4),
         "{said}"
@@ -206,7 +206,7 @@ fn a_machine_without_a_domain_ships_nothing() {
 #[test]
 fn a_project_without_a_receiver_ships_nothing_and_carries_no_certificate() {
     let config = on("domain: office.example.com\n", POOLED)
-        .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_error::said(&error)));
     assert!(config.telemetry.is_none());
     assert!(!config.ships_its_journal());
     assert_eq!(references(&config), Vec::<(&str, String)>::new());
@@ -222,7 +222,7 @@ fn a_class_s_devices_neither_ship_nor_carry_one_certificate_between_them() {
         received_at(RECEIVER)
     );
     let every = atomos_config::recommended::every(&project, &[POOLED, POOLED])
-        .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_error::said(&error)));
     let [gw, desk] = every.as_slice() else {
         panic!("two machines");
     };
@@ -257,7 +257,7 @@ fn every_machine_of_a_project_with_a_receiver_trusts_the_internal_ca_s_root() {
     );
     // A project without one trusts nothing of it for this.
     let config = on("domain: office.example.com\n", POOLED)
-        .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_error::said(&error)));
     assert!(config.trust.is_none());
 }
 

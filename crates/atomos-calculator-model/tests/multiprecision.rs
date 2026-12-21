@@ -158,14 +158,14 @@ fn every_sampled_expression_gives_the_golden_result_to_the_bit() {
             }
         }
         std::fs::write(&path, text)
-            .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)));
         return;
     }
     let committed = std::fs::read_to_string(&path).unwrap_or_else(|error| {
         panic!(
             "{}: {}; write it with ATOMOS_BLESS=1",
             path.display(),
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         )
     });
     let committed: Vec<&str> = uncommented(&committed).collect();

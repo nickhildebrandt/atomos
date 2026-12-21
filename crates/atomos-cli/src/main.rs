@@ -76,7 +76,7 @@ fn main() -> ExitCode {
             // the parser worked to keep. Each cause is said once, by the layer
             // that returns it (§6), and said as every program says its last
             // word (§5d rule 39).
-            output.error(&atomos_journal::said(error.as_ref()));
+            output.error(&atomos_error::said(error.as_ref()));
             ExitCode::FAILURE
         }
     }
@@ -880,7 +880,7 @@ pub(crate) fn shipped_program(named: Option<&PathBuf>, program: &str) -> Result<
             "{} is not usable: {}. It runs on the machine the image is for -- build it with \
              `cargo build -p {program} --release`",
             path.display(),
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
     Ok(binary)

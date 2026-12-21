@@ -11,8 +11,9 @@
 use std::ffi::CStr;
 use std::os::fd::{AsRawFd as _, BorrowedFd};
 
+use atomos_syscall_process::Errno;
+
 use super::{checked, checked_long, zeroed};
-use crate::Errno;
 
 /// `sethostname(2)`.
 pub(crate) fn sethostname(name: &[u8]) -> Result<(), Errno> {

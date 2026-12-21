@@ -622,7 +622,7 @@ fn reference(kind: Kind) -> BTreeSet<Vec<String>> {
             panic!(
                 "{} does not read: {}",
                 file.display(),
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             )
         });
         let tree = Tree::of(&read, &mut 0);
@@ -971,7 +971,7 @@ fn every_field_no_file_writes_is_one_the_schema_reads_and_the_reader_refuses() {
                 refused_at(&error),
                 unwritten.refused,
                 "{}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             ),
             Ok(()) => panic!("{}: read, not refused", unwritten.field),
         }

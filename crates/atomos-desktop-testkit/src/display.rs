@@ -396,7 +396,7 @@ fn tail(log: &Path) -> String {
         Err(error) => format!(
             "({} could not be read: {})",
             log.display(),
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         ),
     }
 }
@@ -545,7 +545,7 @@ mod tests {
         tempfile::Builder::new()
             .prefix("display-")
             .tempdir()
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
     #[test]
@@ -559,7 +559,7 @@ mod tests {
         .map(|_| ())
         .expect_err("no such program");
         assert_eq!(
-            atomos_journal::said(&refused),
+            atomos_error::said(&refused),
             "absent could not be started: install it (ci/host-setup.sh): No such file or directory (os error 2)"
         );
         let unwritable = started(
@@ -581,7 +581,7 @@ mod tests {
             orphanless("/usr/bin/sh").args(["-c", "echo it ended"]),
             &log,
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let deadline = Instant::now() + Timeout::Start.duration();
         let ended = listening(
             "sh",
@@ -593,9 +593,9 @@ mod tests {
         .expect_err("it never listens");
         assert!(matches!(ended, Error::Ended { .. }), "{ended:?}");
         assert!(
-            atomos_journal::said(&ended).ends_with("; it said: it ended"),
+            atomos_error::said(&ended).ends_with("; it said: it ended"),
             "{}",
-            atomos_journal::said(&ended)
+            atomos_error::said(&ended)
         );
     }
 
@@ -604,7 +604,7 @@ mod tests {
         let directory = directory();
         let log = directory.path().join("sleep.log");
         let mut child = started("sleep", orphanless("/usr/bin/sleep").arg("600"), &log)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let silent = listening(
             "sleep",
             &mut child.0,
@@ -615,9 +615,9 @@ mod tests {
         .expect_err("the deadline has passed");
         assert!(matches!(silent, Error::Silent { .. }), "{silent:?}");
         assert!(
-            atomos_journal::said(&silent).ends_with("; it said: nothing"),
+            atomos_error::said(&silent).ends_with("; it said: nothing"),
             "{}",
-            atomos_journal::said(&silent)
+            atomos_error::said(&silent)
         );
     }
 
@@ -626,7 +626,7 @@ mod tests {
         let directory = directory();
         let log = directory.path().join("weston.log");
         std::fs::write(&log, "short\nlog\n")
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(tail(&log), "short\nlog");
         // Lines longer than the tail together: what is said begins where
         // the first whole line within the last LOG_TAIL bytes does.
@@ -636,7 +636,7 @@ mod tests {
             format!("{line}\n").repeat(LOG_TAIL / 100 + 1)
         );
         std::fs::write(&log, &lines)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let said = tail(&log);
         assert!(said.len() < LOG_TAIL && said.starts_with(&line), "{said}");
         assert!(said.ends_with("last") && !said.contains("first"), "{said}");
@@ -644,16 +644,16 @@ mod tests {
         // whether or not a line's end ends the log.
         for ending in ["", "\n"] {
             std::fs::write(&log, format!("first\n{}{ending}", "y".repeat(LOG_TAIL * 2)))
-                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             assert_eq!(tail(&log), "y".repeat(LOG_TAIL), "{ending:?}");
         }
         // A line that begins exactly where the tail does is said whole.
         let whole = "z".repeat(LOG_TAIL);
         std::fs::write(&log, format!("first\n{whole}\n"))
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(tail(&log), whole);
         std::fs::write(&log, "\n\n")
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(tail(&log), "nothing");
         let absent = directory.path().join("absent.log");
         assert_eq!(
@@ -670,29 +670,28 @@ mod tests {
         let runtime = directory();
         let path = runtime.path().to_owned();
         std::fs::create_dir_all(path.join("doc/nested"))
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         std::fs::write(path.join("doc/nested/written"), "written")
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
-        removed(runtime).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        removed(runtime).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert!(!path.exists(), "{} is left", path.display());
         // A directory taken away from under the display is not one it
         // removed: said, with the path, never passed over.
         let runtime = directory();
         let path = runtime.path().to_owned();
-        std::fs::remove_dir(&path)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        std::fs::remove_dir(&path).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let refused = removed(runtime).expect_err("nothing to remove");
         assert!(
             matches!(&refused, Error::Removal { directory, .. } if *directory == path),
             "{refused:?}"
         );
         assert!(
-            atomos_journal::said(&refused).starts_with(&format!(
+            atomos_error::said(&refused).starts_with(&format!(
                 "the display's runtime directory {} could not be removed: ",
                 path.display()
             )),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
     }
 
@@ -722,12 +721,12 @@ mod tests {
         let log = directory.path().join("sleep.log");
         let socket = directory.path().join("socket");
         std::fs::write(&socket, "")
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let mut child = started("sleep", orphanless("/usr/bin/sleep").arg("600"), &log)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let heard = listening("sleep", &mut child.0, &socket, &log, Instant::now());
         drop(child);
-        heard.unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        heard.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     }
 
     #[test]
@@ -735,7 +734,7 @@ mod tests {
         let directory = directory();
         let log = directory.path().join("sleep.log");
         let child = started("sleep", orphanless("/usr/bin/sleep").arg("600"), &log)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let process = Path::new("/proc").join(child.0.id().to_string());
         assert!(process.exists(), "{}", process.display());
         drop(child);

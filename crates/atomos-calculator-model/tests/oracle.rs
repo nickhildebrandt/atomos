@@ -102,7 +102,7 @@ fn upstream_answer(expression: &str) -> Option<String> {
         .env("LC_ALL", "C.UTF-8")
         .env("GSETTINGS_BACKEND", "memory")
         .output()
-        .unwrap_or_else(|error| panic!("gnome-calculator runs: {}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("gnome-calculator runs: {}", atomos_error::said(&error)));
     output.status.success().then(|| {
         String::from_utf8_lossy(&output.stdout)
             .trim_end()

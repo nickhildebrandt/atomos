@@ -7,7 +7,7 @@
 # depends on. Made by cargo-deb from the metadata in
 # crates/atomos-cli/Cargo.toml, out of the very programs the effect stage
 # built and tested, and the atomos Manual's HTML, built here by the
-# atomos-xtask the effect stage built with them (ci/release-flags.sh's
+# atomos-manual-build the effect stage built with them (ci/release-flags.sh's
 # release_manual) and installed at /usr/share/atomos/manual, which
 # /usr/share/doc/atomos/html and /usr/lib/atomos/manual name (M14.22).
 #

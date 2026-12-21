@@ -288,7 +288,7 @@ mod tests {
             assert!(
                 error.to_string().contains(said),
                 "{source}: {}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
         }
         // Where it is wrong, not where the block begins.
@@ -296,7 +296,7 @@ mod tests {
         assert!(
             error.to_string().contains(":4:"),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 

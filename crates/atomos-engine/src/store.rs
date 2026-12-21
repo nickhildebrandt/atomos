@@ -115,7 +115,7 @@ pub struct Remembered {
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// The store refused the entry; said with every cause under it.
-    #[error("{}", atomos_journal::said(why))]
+    #[error("{}", atomos_error::said(why))]
     Unkept {
         /// What the store said.
         why: atomos_cache::Error,

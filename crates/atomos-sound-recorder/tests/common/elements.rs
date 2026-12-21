@@ -95,5 +95,5 @@ pub(crate) fn posted(message: impl FnOnce(&gstreamer::Element) -> gstreamer::Mes
     let source = kept();
     source
         .post_message(message(&source))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }

@@ -457,7 +457,7 @@ fn view_options_sort() {
     for shown in [true, false] {
         written
             .set_boolean(setting::SHOW_HIDDEN, shown)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         settled();
     }
     glib::log_remove_handler(Some("GLib-GIO"), handler);

@@ -86,8 +86,9 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 
 use atomos_syscall::event::{PollFd, PollFlags};
-use atomos_syscall::process::{Pid, PidfdFlags, Signal, WaitId, WaitIdOptions};
+use atomos_syscall::process::PidfdFlags;
 use atomos_syscall::time::Timespec;
+use atomos_syscall_process::process::{Pid, Signal, WaitId, WaitIdOptions};
 
 use crate::timeout::Timeout;
 
@@ -434,7 +435,7 @@ fn waited(pid: Receiver<Option<Pid>>, to: Sender<Heard>) -> std::io::Result<()> 
     std::thread::Builder::new()
         .spawn(move || {
             if let Ok(Some(pid)) = pid.recv() {
-                let waited = atomos_syscall::process::waitid(
+                let waited = atomos_syscall_process::process::waitid(
                     WaitId::Pid(pid),
                     WaitIdOptions::EXITED | WaitIdOptions::NOWAIT,
                 );
@@ -454,7 +455,7 @@ fn waited(pid: Receiver<Option<Pid>>, to: Sender<Heard>) -> std::io::Result<()> 
 /// is left a zombie until the test process ends.
 fn ended_whole(mut child: Child) {
     let _ = Pid::from_child(child.id())
-        .map(|group| atomos_syscall::process::kill_process_group(group, Signal::KILL));
+        .map(|group| atomos_syscall_process::process::kill_process_group(group, Signal::KILL));
     let _ = std::thread::Builder::new().spawn(move || {
         let _ = child.wait();
     });
@@ -541,7 +542,7 @@ fn killed(child: &Child) {
         .and_then(|stat| stat_field(&stat, GROUP))
         == Some(u64::from(child.id()));
     if leads && let Some(group) = Pid::from_child(child.id()) {
-        let _ = atomos_syscall::process::kill_process_group(group, Signal::KILL);
+        let _ = atomos_syscall_process::process::kill_process_group(group, Signal::KILL);
     }
 }
 
@@ -753,7 +754,7 @@ mod tests {
     /// test.
     fn ran(run: Run) -> std::process::Output {
         run.output()
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
     /// Whether the process `pid` has ended: no longer there, or a zombie
@@ -841,7 +842,7 @@ mod tests {
             .args(["an argument"])
             .output()
             .expect_err("nothing to start");
-        let said = atomos_journal::said(&error);
+        let said = atomos_error::said(&error);
         assert!(matches!(error, Error::NotStarted { .. }), "{said}");
         assert!(
             said.starts_with(&format!(
@@ -868,7 +869,7 @@ mod tests {
             said,
         } = &error
         else {
-            panic!("{}", atomos_journal::said(&error));
+            panic!("{}", atomos_error::said(&error));
         };
         assert_eq!(*within, Timeout::Answer);
         assert!(overrun.wall >= Timeout::Answer.duration(), "{overrun}");
@@ -889,7 +890,7 @@ mod tests {
                      then:\n{said}"
                 )),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert_ended(pid);
     }
@@ -904,7 +905,7 @@ mod tests {
             .output()
             .expect_err("its output never ends");
         let Error::TimedOut { said, .. } = &error else {
-            panic!("{}", atomos_journal::said(&error));
+            panic!("{}", atomos_error::said(&error));
         };
         assert_ended(said.trim_end());
     }
@@ -925,7 +926,7 @@ mod tests {
             let error = following
                 .followed(child, open, &heard)
                 .expect_err("not followed");
-            let said = atomos_journal::said(&error);
+            let said = atomos_error::said(&error);
             assert!(matches!(error, Error::NotFollowed { .. }), "{said}");
             assert!(
                 said.starts_with("`/bin/sh -c exit 0` could not be followed to its end")
@@ -1057,7 +1058,7 @@ mod tests {
         let ran = shell("i=0; while [ $i -lt 1200000 ]; do i=$((i+1)); done").output();
         let wall = began.elapsed();
         drop(busy);
-        let ran = ran.unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let ran = ran.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert!(ran.status.success());
         assert!(
             wall > Timeout::Answer.duration(),

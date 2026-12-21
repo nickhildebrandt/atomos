@@ -499,7 +499,7 @@ fn threats_ran_in(step: &Step, image: &mut Rootfs, sandbox: &dyn Sandbox) -> Res
                 written: &Written::default(),
             },
         )
-        .map_err(|error| atomos_journal::said(&error))
+        .map_err(|error| atomos_error::said(&error))
 }
 
 /// A sandbox that runs everything and gives no download.

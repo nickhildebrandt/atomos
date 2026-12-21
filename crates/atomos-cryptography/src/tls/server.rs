@@ -262,11 +262,11 @@ mod tests {
             let (accepted, _) = listener.accept().expect("a connection");
             let mut tls = server
                 .accept(Uninterrupted::new(accepted, Timeout::Answer.duration()))
-                .map_err(|error| atomos_journal::said(&error))?;
+                .map_err(|error| atomos_error::said(&error))?;
             let mut asked = [0_u8; 64];
             let _ = tls.read(&mut asked);
             tls.write_all(answer)
-                .map_err(|error| atomos_journal::said(&error))?;
+                .map_err(|error| atomos_error::said(&error))?;
             tls.close();
             Ok(())
         });
@@ -302,10 +302,10 @@ mod tests {
             .map_err(unmet)
             .and_then(|mut tls| {
                 tls.write_all(b"?\n")
-                    .map_err(|error| atomos_journal::said(&error))?;
+                    .map_err(|error| atomos_error::said(&error))?;
                 let mut answer = Vec::new();
                 tls.read_to_end(&mut answer)
-                    .map_err(|error| atomos_journal::said(&error))?;
+                    .map_err(|error| atomos_error::said(&error))?;
                 assert_eq!(answer, b"ok");
                 let suite = tls
                     .ssl()
@@ -529,7 +529,7 @@ mod tests {
             assert!(
                 matches!(refused, Error::Unmade { .. }),
                 "{}",
-                atomos_journal::said(&refused)
+                atomos_error::said(&refused)
             );
         }
     }
@@ -544,7 +544,7 @@ mod tests {
         assert!(
             matches!(refused, Error::Unmade { .. }),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
     }
 
@@ -588,18 +588,18 @@ mod tests {
         let (port, serving) = serving_once(server, b"answered");
         let answer = client
             .connect("localhost", connected(port))
-            .map_err(|error| atomos_journal::said(&error))
+            .map_err(|error| atomos_error::said(&error))
             .and_then(|mut stream| {
                 // TLS 1.3: the client's handshake ends before the server
                 // judged its certificate, and a refusal is met by what it
                 // writes or reads next.
                 stream
                     .write_all(b"asked\n")
-                    .map_err(|error| atomos_journal::said(&error))?;
+                    .map_err(|error| atomos_error::said(&error))?;
                 let mut answer = Vec::new();
                 stream
                     .read_to_end(&mut answer)
-                    .map_err(|error| atomos_journal::said(&error))?;
+                    .map_err(|error| atomos_error::said(&error))?;
                 Ok(answer)
             });
         (answer, serving.join().expect("the server's thread"))

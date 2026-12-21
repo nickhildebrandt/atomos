@@ -34,7 +34,7 @@
 #    of the manual's desktop part there, as manual/src/SUMMARY.md names
 #    them, each with the search index it loads; the page of third-party
 #    notices; and every link and anchor of it followed in the unpacked
-#    package, offline (`atomos-xtask manual links`).
+#    package, offline (`atomos-manual-build manual links`).
 # 3. Installed as a user installs it, `apt install ./atomos_<version>_amd64.deb`,
 #    on a new Debian 13 made for the check with mmdebstrap in a user
 #    namespace, no root and no virtual machine (ci/package-machine.sh):
@@ -309,7 +309,7 @@ while IFS= read -r line; do
 done <<<"$found"
 [ -f "$manual/reference/third-party-notices.html" ] \
     || failed "the manual has no page of third-party notices, reference/third-party-notices.html"
-if ! followed="$(CARGO_TARGET_DIR="$target" "$target/release/atomos-xtask" manual links "$manual" 2>&1)"; then
+if ! followed="$(CARGO_TARGET_DIR="$target" "$target/release/atomos-manual-build" manual links "$manual" 2>&1)"; then
     printf '%s\n' "$followed" | sed 's/^/    /' >&2
     failed "the manual in the package has a link that leads nowhere (above)"
 fi

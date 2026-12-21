@@ -43,9 +43,8 @@ pub(super) fn echoed(namespace: &str, address: Ipv4Addr) -> bool {
 pub(crate) fn listen(address: Ipv4Addr, ports: &[String]) -> Result<(), String> {
     let mut answering = Vec::new();
     for written in ports {
-        let held = |error: std::io::Error| {
-            format!("{address}:{written}: {}", atomos_journal::said(&error))
-        };
+        let held =
+            |error: std::io::Error| format!("{address}:{written}: {}", atomos_error::said(&error));
         match port(written) {
             Some(("tcp", number)) => {
                 let listener = std::net::TcpListener::bind((address, number)).map_err(held)?;

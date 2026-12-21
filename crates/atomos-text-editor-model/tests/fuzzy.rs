@@ -32,7 +32,7 @@ fn score_of(field: &str, line: usize) -> Option<u32> {
     (field != "-").then(|| {
         field
             .parse()
-            .unwrap_or_else(|error| panic!("line {line}: {}", atomos_journal::said(&error)))
+            .unwrap_or_else(|error| panic!("line {line}: {}", atomos_error::said(&error)))
     })
 }
 
@@ -239,7 +239,7 @@ fn ask_glib(operation: &str, items: &serde_json::Value) -> Vec<serde_json::Value
     let request = serde_json::json!({ "op": operation, "items": items });
     let answers = ask(ORACLE, &[request]).remove(0);
     serde_json::from_value(answers)
-        .unwrap_or_else(|error| panic!("the oracle's answer: {}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("the oracle's answer: {}", atomos_error::said(&error)))
 }
 
 /// A text of the characters a search meets: letters of both cases, digits,

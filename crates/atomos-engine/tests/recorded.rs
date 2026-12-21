@@ -213,7 +213,7 @@ fn a_snapshot_that_does_not_verify_or_cannot_be_asked_is_refused() {
     assert!(
         offline.0.ends_with(": offline"),
         "{}",
-        atomos_journal::said(&offline)
+        atomos_error::said(&offline)
     );
 }
 
@@ -296,7 +296,7 @@ fn a_package_missing_from_every_import_is_refused_naming_each() {
         into: directory.path().join(format!("{}.deb", "e".repeat(64))),
         need: 0,
     };
-    let refused = atomos_journal::said(
+    let refused = atomos_error::said(
         &atomos_engine::pool::Fetcher::have(&given, &wanted).expect_err("in no import"),
     );
     // The import the record's state is in, named with its answer.
@@ -365,6 +365,6 @@ fn a_prepared_build_is_the_record_s_only_with_the_same_plan() {
             .0
             .starts_with("the plan has 0 steps, and the record's 1: "),
         "{}",
-        atomos_journal::said(&refused)
+        atomos_error::said(&refused)
     );
 }

@@ -992,7 +992,7 @@ mod tests {
             .arg("-f")
             .arg(&file)
             .output()
-            .unwrap_or_else(|error| panic!("efibootdump: {}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("efibootdump: {}", atomos_error::said(&error)));
         let said = String::from_utf8_lossy(&produced.stdout);
         assert!(produced.status.success(), "{said}");
         assert_eq!(
@@ -1044,7 +1044,7 @@ mod tests {
                 .arg("-f")
                 .arg(&file)
                 .output()
-                .unwrap_or_else(|error| panic!("efibootdump: {}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("efibootdump: {}", atomos_error::said(&error)));
             let said = String::from_utf8_lossy(&produced.stdout);
             assert!(produced.status.success(), "{said}");
             assert_eq!(

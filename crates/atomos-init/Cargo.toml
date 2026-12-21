@@ -9,6 +9,7 @@ rust-version.workspace = true
 description = "PID 1 inside the built image, and an ESP read and written in place: FAT32 with its long names"
 
 [dependencies]
+atomos-error = { workspace = true }
 atomos-journal = { workspace = true }
 # The system calls PID 1 makes -- mount(2), finit_module(2), the
 # device-mapper's requests, the kernel's SHA-256 over AF_ALG, chroot(2),
@@ -29,6 +30,7 @@ thiserror = { workspace = true }
 # What writes the command line this reads the verified root from (decision
 # 0061): one set of words on both sides.
 atomos-image = { workspace = true }
+atomos-syscall-process = { workspace = true }
 # What the program is linked against (tests/linked.rs, decision 0039).
 atomos-testkit = { workspace = true }
 # The kernel command line is a parser boundary (§7): fuzzed through the

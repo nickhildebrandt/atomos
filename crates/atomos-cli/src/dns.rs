@@ -1569,9 +1569,9 @@ mod tests {
         let unnamed = super::why_asking("localhost", Some(&gateway), &Output::new(false), &asking)
             .expect_err("no name a feed lists");
         assert!(
-            atomos_journal::said(unnamed.as_ref()).starts_with("the name to ask about: "),
+            atomos_error::said(unnamed.as_ref()).starts_with("the name to ask about: "),
             "{}",
-            atomos_journal::said(unnamed.as_ref())
+            atomos_error::said(unnamed.as_ref())
         );
         let (summary, lines) = explained(
             &router(Path::new(OFFICE)),

@@ -37,7 +37,7 @@ fn refused_open(fake: &Fake) -> Error {
 /// A connection to `fake`, authenticated and greeted.
 fn opened(fake: &Fake) -> Connection {
     Connection::open(&fake.address, PATIENCE)
-        .unwrap_or_else(|error| panic!("opened: {}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("opened: {}", atomos_error::said(&error)))
 }
 
 /// A signal `member` carrying the descriptor of index `index`.
@@ -596,7 +596,7 @@ fn each_error_says_what_went_wrong() {
             address: "unix:path=/a".to_owned(),
             source: ErrorKind::NotFound.into(),
         },
-        Error::Socket(atomos_syscall::Errno::IO),
+        Error::Socket(atomos_syscall_process::Errno::IO),
         Error::Authentication(authentication::Error::Early),
         Error::Message(message::Error::Truncated),
         Error::Rule(atomos_dbus::matching::Error::Malformed {

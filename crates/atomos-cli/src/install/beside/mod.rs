@@ -577,11 +577,11 @@ fn written(
     let mut failed = firmware.map_or_else(Vec::new, |(efivars, ..)| efivars.undo());
     for undone in [journals.1.undo(), journals.0.undo()] {
         if let Err(why) = undone {
-            failed.push(atomos_journal::said(&why));
+            failed.push(atomos_error::said(&why));
         }
     }
     if let Err(why) = settled(&journals) {
-        failed.push(atomos_journal::said(why.as_ref()));
+        failed.push(atomos_error::said(why.as_ref()));
     }
     if failed.is_empty() {
         return Err(error.context(format!(
@@ -1290,13 +1290,13 @@ pub(crate) mod tests {
         let refused = finished(ready, &uki_at, (true, at), &Output::new(false))
             .expect_err("no manifest beside the build");
         assert!(
-            atomos_journal::said(refused.as_ref()).starts_with(&format!(
+            atomos_error::said(refused.as_ref()).starts_with(&format!(
                 "no {} lies beside {}: the manifest that proves its version",
                 at.join("laptop.update-manifest").display(),
                 uki_at.display()
             )),
             "{}",
-            atomos_journal::said(refused.as_ref())
+            atomos_error::said(refused.as_ref())
         );
         let held = |bytes: &[u8]| atomos_update::manifest::Held {
             bytes: bytes.len() as u64,
@@ -1618,13 +1618,13 @@ pub(crate) mod tests {
         assert!(
             table.to_string().contains("partition table read back"),
             "{}",
-            atomos_journal::said(table.as_ref())
+            atomos_error::said(table.as_ref())
         );
         let slot = slots_read_back(&file, &plan, system).expect_err("nothing written yet");
         assert!(
             slot.to_string().contains("slot A read back"),
             "{}",
-            atomos_journal::said(slot.as_ref())
+            atomos_error::said(slot.as_ref())
         );
         let image_at = atomos_image::disk::boot_image(system.version);
         let proof_at = atomos_image::disk::boot_manifest(system.version);
@@ -1658,7 +1658,7 @@ pub(crate) mod tests {
         assert!(
             other.to_string().contains("UKI read back"),
             "{}",
-            atomos_journal::said(other.as_ref())
+            atomos_error::said(other.as_ref())
         );
         let another = Files {
             loader: b"another",
@@ -1669,7 +1669,7 @@ pub(crate) mod tests {
         assert!(
             other.to_string().contains("boot loader read back"),
             "{}",
-            atomos_journal::said(other.as_ref())
+            atomos_error::said(other.as_ref())
         );
         // The manifest that proves the version, beside the UKI (decision
         // 0078): read back as the build signed it, and another refused.
@@ -1989,7 +1989,7 @@ pub(crate) mod tests {
                 .args(arguments)
                 .env("MTOOLS_SKIP_CHECK", "1")
                 .output()
-                .unwrap_or_else(|error| panic!("{program}: {}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("{program}: {}", atomos_error::said(&error)));
             let said = format!(
                 "{}{}",
                 String::from_utf8_lossy(&produced.stdout),
@@ -2152,7 +2152,7 @@ pub(crate) mod tests {
         let (installed, settles, ..) = attempt("counted.raw", Vec::new(), false);
         assert_eq!(installed.expect("installed"), None);
         let (failed, _, before, after) = attempt("unsettled.raw", vec![settles], true);
-        let said = atomos_journal::said(failed.expect_err("unsettled").as_ref());
+        let said = atomos_error::said(failed.expect_err("unsettled").as_ref());
         assert!(
             said.contains("every byte written was put back as it was")
                 && said.ends_with("making sure it reached the disk: a disk that did not settle"),
@@ -2166,7 +2166,7 @@ pub(crate) mod tests {
         );
         // And where what was put back does not settle either, said.
         let (failed, ..) = attempt("unsettled-twice.raw", vec![settles, settles + 1], true);
-        let said = atomos_journal::said(failed.expect_err("unsettled").as_ref());
+        let said = atomos_error::said(failed.expect_err("unsettled").as_ref());
         assert!(
             said.contains(
                 "putting it back failed too (making sure it reached the disk: a disk \
@@ -2232,7 +2232,7 @@ pub(crate) mod tests {
             let Err(error) = attempt(vec![at]) else {
                 break;
             };
-            let said = atomos_journal::said(error.as_ref());
+            let said = atomos_error::said(error.as_ref());
             assert!(
                 said.contains("every byte written was put back as it was")
                     && said.ends_with("a write that failed"),
@@ -2265,9 +2265,9 @@ pub(crate) mod tests {
         // putting it back fails at once too.
         let undone = attempt(vec![3, 4]).expect_err("failed, and not put back");
         assert!(
-            atomos_journal::said(undone.as_ref()).contains("putting it back failed too"),
+            atomos_error::said(undone.as_ref()).contains("putting it back failed too"),
             "{}",
-            atomos_journal::said(undone.as_ref())
+            atomos_error::said(undone.as_ref())
         );
     }
 
@@ -2396,9 +2396,9 @@ pub(crate) mod tests {
         )
         .expect_err("nobody there");
         assert!(
-            atomos_journal::said(unconfirmed.as_ref()).contains("laptop"),
+            atomos_error::said(unconfirmed.as_ref()).contains("laptop"),
             "{}",
-            atomos_journal::said(unconfirmed.as_ref())
+            atomos_error::said(unconfirmed.as_ref())
         );
         let ready = prepared_here(&place, &settings, &disk);
         let carrying = directory.path().join("carrying.efi");
@@ -2418,9 +2418,9 @@ pub(crate) mod tests {
         )
         .expect_err("no slot");
         assert!(
-            atomos_journal::said(slotless.as_ref()).contains("names no slot"),
+            atomos_error::said(slotless.as_ref()).contains("names no slot"),
             "{}",
-            atomos_journal::said(slotless.as_ref())
+            atomos_error::said(slotless.as_ref())
         );
     }
 
@@ -2654,7 +2654,7 @@ pub(crate) mod tests {
             &Output::new(false),
         )
         .expect_err("no boot order to put it first in");
-        let said = atomos_journal::said(failed.as_ref());
+        let said = atomos_error::said(failed.as_ref());
         assert!(
             said.contains("every byte written was put back as it was")
                 && said.contains("is no list of entries"),

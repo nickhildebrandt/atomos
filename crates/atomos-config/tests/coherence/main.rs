@@ -36,13 +36,13 @@ use crate::common::projects::{alone, on};
 /// The machine `gw`'s file `source`, read alone, accepted.
 fn accepts(source: &str) -> Config {
     alone(source)
-        .unwrap_or_else(|error| panic!("should be accepted:\n{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("should be accepted:\n{}", atomos_error::said(&error)))
 }
 
 /// The machine `gw`'s file `source`, in a project of `blocks`, accepted.
 fn accepts_on(blocks: &str, source: &str) -> Config {
     on(blocks, source)
-        .unwrap_or_else(|error| panic!("should be accepted:\n{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("should be accepted:\n{}", atomos_error::said(&error)))
 }
 
 /// A project under `home.arpa` with a network `private` its machine may

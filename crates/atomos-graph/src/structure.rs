@@ -347,7 +347,7 @@ mod tests {
         }
         builder
             .build()
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
     fn at(graph: &Graph<&'static str>, name: &'static str) -> Node {
@@ -414,7 +414,7 @@ mod tests {
         }
         let graph = builder
             .build()
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(
             down(&graph, &["feed"]),
             ["feed", "group", "one", "three", "two"]
@@ -439,7 +439,7 @@ mod tests {
         builder.edge("rider", Relation::Requires(Strength::Hard), "m2", "");
         let graph = builder
             .build()
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let candidates: Vec<Node> = ["m1", "m2", "m3"]
             .iter()
             .map(|&name| at(&graph, name))

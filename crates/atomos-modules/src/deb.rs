@@ -22,7 +22,7 @@
 use std::fmt::Write as _;
 
 use atomos_archive::tar;
-use atomos_journal::said;
+use atomos_error::said;
 use atomos_modulekit::rootfs::{Content, Rootfs};
 
 /// Why a package could not be written.

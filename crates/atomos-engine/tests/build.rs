@@ -87,7 +87,7 @@ fn a_configuration_becomes_a_filesystem_of_what_its_steps_wrote() {
         &material::Given::new(),
         &atomos_engine::progress::Silent,
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 
     // From nothing (Q-375): no base image, and no step here lays a root --
     // the package module does that -- so the tree is what the step wrote.
@@ -142,7 +142,7 @@ fn two_builds_of_one_configuration_pack_to_the_same_bytes() {
             &material::Given::new(),
             &atomos_engine::progress::Silent,
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 
         let tree = atomos_engine::bootstrap::tree(&built.rootfs).expect("a packable tree");
         let mut image = Cursor::new(Vec::new());

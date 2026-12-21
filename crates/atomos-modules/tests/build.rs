@@ -54,7 +54,7 @@ impl Tree {
 /// `source`.
 fn machine_called(name: &str, source: &str) -> Config {
     atomos_config::recommended::alone(&format!("{name}.atomos.yaml"), name, source)
-        .unwrap_or_else(|error| panic!("the fixture reads: {}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("the fixture reads: {}", atomos_error::said(&error)))
 }
 
 /// `config` planned and run onto `workspace`.
@@ -192,7 +192,7 @@ fn every_program_runs_before_any_step_that_only_writes_files() {
     .expect("what the steps read");
     let derived = || {
         plan::derive(&config, &registry, &auxiliary)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     };
     let plan = derived();
     let steps: Vec<(&str, &str, bool)> = plan
@@ -296,12 +296,12 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
     assert!(
         error.to_string().contains("contributes none"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert!(
         error.to_string().contains("systemfile::install"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -324,7 +324,7 @@ fn a_link_the_tree_refuses_says_which_link() {
     assert!(
         error.to_string().contains("linking /etc/resolv.conf"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     // And put in the place of what is there, by the same name.
     let error = atomos_modules::systemfile::replace(
@@ -339,7 +339,7 @@ fn a_link_the_tree_refuses_says_which_link() {
     assert!(
         error.to_string().contains("linking /etc/resolv.conf"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -368,7 +368,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     assert!(
         error.to_string().contains("the planner does not produce"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -416,7 +416,7 @@ fn a_step_any_module_is_given_without_what_it_needs_is_refused() {
         assert!(
             error.to_string().contains(id),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         // Each says the planner never writes such a step: two in words of
         // their own.
@@ -428,7 +428,7 @@ fn a_step_any_module_is_given_without_what_it_needs_is_refused() {
         assert!(
             error.to_string().contains(said),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
     // What a step needs past its first input: identity's target after its
@@ -460,7 +460,7 @@ fn a_step_any_module_is_given_without_what_it_needs_is_refused() {
                 .to_string()
                 .contains(&format!("a step with {missing} in it")),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
     // A backup whose hub's key no build read from beside the project:
@@ -476,7 +476,7 @@ fn a_step_any_module_is_given_without_what_it_needs_is_refused() {
             .to_string()
             .contains("is not one the build read from beside the project"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -557,7 +557,7 @@ fn a_backup_step_whose_pool_s_datasets_are_not_the_planner_s_is_refused() {
                 .to_string()
                 .contains("the pool data's datasets said as"),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }
@@ -583,7 +583,7 @@ fn a_pool_s_backup_unit_that_cannot_be_written_stops_the_step_and_says_which() {
             .to_string()
             .contains("atomos-backup-snapshot-data.service"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -868,7 +868,7 @@ fn a_user_step_without_what_it_needs_is_refused() {
         assert!(
             error.to_string().contains(missing),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }
@@ -962,9 +962,9 @@ fn a_receiver_s_key_table_that_cannot_be_written_stops_the_step_and_says_which()
         panic!("a table written over a directory");
     };
     assert!(
-        atomos_journal::said(&error).contains("the table of the receiver's key"),
+        atomos_error::said(&error).contains("the table of the receiver's key"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     // And an account of the receiver's name the image has already: never
     // taken for the receiver's own.
@@ -987,9 +987,9 @@ fn a_receiver_s_key_table_that_cannot_be_written_stops_the_step_and_says_which()
         panic!("a second account of the receiver's name");
     };
     assert!(
-        atomos_journal::said(&error).contains("already has an account called \"atomos-receive\""),
+        atomos_error::said(&error).contains("already has an account called \"atomos-receive\""),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     // A machine pushed to whose vault does not open at boot: no receiver,
     // so neither its account nor its table (decision 0098, M8.4).

@@ -249,7 +249,7 @@ mod tests {
         assert!(
             refused.to_string().contains("the atomos Manual"),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
         let mut rootfs = Rootfs::new();
         rootfs
@@ -264,14 +264,14 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let missing = Manual::read(&directory.path().join("nowhere")).expect_err("missing");
         assert!(matches!(missing, Unread::Io { .. }), "{missing:?}");
-        let said = atomos_journal::said(&missing);
+        let said = atomos_error::said(&missing);
         assert!(said.starts_with("reading "), "{said}");
 
         laid(directory.path());
         let page = pages().pop().expect("a page");
         std::fs::remove_file(directory.path().join(&page)).expect("removed");
         let unpaged = Manual::read(directory.path()).expect_err("unpaged");
-        let said = atomos_journal::said(&unpaged);
+        let said = atomos_error::said(&unpaged);
         assert!(
             said.ends_with(&format!(
                 "has no {page}, a page of its desktop part: it is no manual this atomos built"
@@ -311,7 +311,7 @@ mod tests {
         let listening = std::os::unix::net::UnixListener::bind(&socket).expect("a socket");
         let foreign = Manual::read(directory.path()).expect_err("foreign");
         assert!(matches!(foreign, Unread::Foreign { .. }), "{foreign:?}");
-        let said = atomos_journal::said(&foreign);
+        let said = atomos_error::said(&foreign);
         assert!(said.contains("no file of the manual's"), "{said}");
         drop(listening);
         std::fs::remove_file(&socket).expect("removed");

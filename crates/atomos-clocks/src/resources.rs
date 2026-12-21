@@ -57,9 +57,9 @@ mod tests {
 
     #[test]
     fn every_sound_of_the_engine_is_in_the_resource() {
-        register().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        register().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         // Twice is once.
-        register().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        register().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let files = atomos_clocks_model::sound::Sound::ALL
             .into_iter()
             .filter_map(atomos_clocks_model::sound::Sound::file)
@@ -67,7 +67,7 @@ mod tests {
         for file in files {
             let path = sound(file);
             let bytes = gio::resources_lookup_data(&path, gio::ResourceLookupFlags::NONE)
-                .unwrap_or_else(|error| panic!("{path}: {}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("{path}: {}", atomos_error::said(&error)));
             assert!(bytes.starts_with(b"OggS"), "{path} is no Ogg stream");
         }
     }

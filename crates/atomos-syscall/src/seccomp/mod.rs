@@ -21,7 +21,9 @@ use std::fmt;
 use std::os::fd::{AsFd, OwnedFd};
 use std::str::FromStr;
 
-use crate::{Errno, raw};
+use atomos_syscall_process::Errno;
+
+use crate::raw;
 
 /// `AUDIT_ARCH_X86_64`: the architecture a call of x86-64's 64-bit ABI is
 /// made in, as `seccomp_data` says it.
@@ -273,12 +275,13 @@ mod tests {
     use std::sync::OnceLock;
     use std::sync::atomic::{AtomicI32, Ordering};
 
+    use atomos_syscall_process::Errno;
+
     use super::{
         AUDIT_ARCH_X86_64, Action, Instruction, Notification, SystemCall, Unknown,
         X32_SYSTEM_CALL_BIT, seccomp_notify_continue, seccomp_notify_receive,
         seccomp_set_mode_filter, seccomp_set_mode_filter_listener, table,
     };
-    use crate::Errno;
     use crate::event::{PollFd, PollFlags, poll};
     use crate::raw::process::forked;
     use crate::time::Timespec;

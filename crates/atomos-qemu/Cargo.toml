@@ -9,15 +9,14 @@ rust-version.workspace = true
 description = "The hypervisor a machine under test runs on: QEMU, its firmware and swtpm, where Debian installs them, the virtual PC described once and told to QEMU by one function, every machine's TPM, manufactured as a PC's, the firmware's variables with a project's Secure Boot certificate enrolled, and QMP, the protocol it is asked over, for `atomos test` and the acceptance tests"
 
 [dependencies]
+# A failure said whole, with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
 # A card's hardware address said as its six octets in hexadecimal: the one
 # encoder of the workspace's (decision 0053).
 hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error a test reports, said with every cause under it
-# (§5d rule 39).
-atomos-journal = { workspace = true }
 # Stores of any variables, read back as they were laid out.
 proptest = { workspace = true }
 # A directory of a test's own, for a TPM's state and socket.

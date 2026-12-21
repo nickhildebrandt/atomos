@@ -1,0 +1,350 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// The interface follows rustix 1.1.6's `process` by Dan Gohman and the
+// rustix contributors, under the Apache License 2.0 (ATTRIBUTION.md).
+
+//! A process's own: its ID, the signals it sends and notes, the children
+//! and the process groups it ends and waits for, the orphans it takes in,
+//! the parent whose end it hears, and its mask of permissions.
+
+use std::num::NonZeroI32;
+
+use bitflags::bitflags;
+
+use crate::{Errno, raw};
+
+/// A process's ID: never nought.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Pid(NonZeroI32);
+
+impl Pid {
+    /// The ID of `raw`, where it is one: positive.
+    #[must_use]
+    pub fn from_raw(raw: i32) -> Option<Self> {
+        NonZeroI32::new(raw).filter(|raw| raw.get() > 0).map(Self)
+    }
+
+    /// The ID of a child the standard library started, as its `id()`
+    /// says it; `None` for a number no process has (above `i32::MAX`), which
+    /// as a `Pid` would name a process group, or every process.
+    #[must_use]
+    pub fn from_child(id: u32) -> Option<Self> {
+        Self::from_raw(i32::try_from(id).ok()?)
+    }
+
+    /// The ID itself.
+    #[must_use]
+    pub const fn as_raw_nonzero(self) -> NonZeroI32 {
+        self.0
+    }
+}
+
+/// A signal, as signal(7) numbers it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Signal(i32);
+
+impl Signal {
+    /// `SIGKILL`: ended at once.
+    pub const KILL: Self = Self(libc::SIGKILL);
+    /// `SIGTERM`: asked to end.
+    pub const TERM: Self = Self(libc::SIGTERM);
+    /// `SIGSTOP`: stopped where it is, until `SIGCONT`; it cannot be
+    /// caught.
+    pub const STOP: Self = Self(libc::SIGSTOP);
+    /// `SIGCONT`: a stopped process continued.
+    pub const CONT: Self = Self(libc::SIGCONT);
+    /// `SIGINT`: interrupted from the terminal, `Ctrl-C`.
+    pub const INT: Self = Self(libc::SIGINT);
+    /// `SIGHUP`: the terminal, or the connection it came over, is gone.
+    pub const HUP: Self = Self(libc::SIGHUP);
+    /// `SIGSYS`: a system call a seccomp filter refuses, which ends the
+    /// process.
+    pub const SYS: Self = Self(libc::SIGSYS);
+    /// `SIGXFSZ`: a file written beyond the process's limit of a file's
+    /// size, which ends the process.
+    pub const XFSZ: Self = Self(libc::SIGXFSZ);
+
+    /// The signal of a number the kernel said.
+    #[must_use]
+    pub const fn from_raw(raw: i32) -> Self {
+        Self(raw)
+    }
+
+    /// The number itself.
+    #[must_use]
+    pub const fn as_raw(self) -> i32 {
+        self.0
+    }
+}
+
+/// Which child [`waitid`] waits for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum WaitId {
+    /// `P_PID`: the one with this ID.
+    Pid(Pid),
+    /// `P_ALL`: any of them.
+    All,
+}
+
+bitflags! {
+    /// `W*`: what [`waitid`] waits for, and what it leaves.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub struct WaitIdOptions: u32 {
+        /// `WEXITED`: a child that ended.
+        const EXITED = libc::WEXITED as u32;
+        /// `WNOWAIT`: left to be waited for again; the child stays a zombie
+        /// until it is.
+        const NOWAIT = libc::WNOWAIT as u32;
+        /// `WNOHANG`: answered at once, with no child where none has ended
+        /// yet.
+        const NOHANG = libc::WNOHANG as u32;
+    }
+}
+
+/// `kill(2)`: `signal` sent to a process.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::SRCH`] for no such process,
+/// [`Errno::PERM`] for one this process may not signal.
+pub fn kill_process(pid: Pid, signal: Signal) -> Result<(), Errno> {
+    raw::process::kill(pid.0.get(), signal.0)
+}
+
+/// `kill(2)` with a negated ID: `signal` sent to every process of a group.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn kill_process_group(group: Pid, signal: Signal) -> Result<(), Errno> {
+    raw::process::kill(-group.0.get(), signal.0)
+}
+
+/// `signals` noted rather than ending the process (`sigaction(2)`): each
+/// caught by a handler that keeps its number for [`noted_signal`], the
+/// calls it interrupts restarted. A program started after starts with every
+/// signal's default: the kernel resets a caught signal across `execve(2)`
+/// -- where a blocked one stays blocked, which the standard library passes
+/// on to every child it starts, and which no child that waits for `SIGTERM`
+/// to end it would ever see.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::INVAL`] for a number that is no
+/// signal, or one no handler can catch; the signals before it are noted.
+pub fn note_signals(signals: &[Signal]) -> Result<(), Errno> {
+    signals
+        .iter()
+        .try_for_each(|signal| raw::process::note_signal(signal.0))
+}
+
+/// The signal [`note_signals`]' handler last took, if one has been.
+#[must_use]
+pub fn noted_signal() -> Option<Signal> {
+    match raw::process::NOTED.load(std::sync::atomic::Ordering::SeqCst) {
+        0 => None,
+        signal => Some(Signal(signal)),
+    }
+}
+
+/// How many signals [`note_signals`]' handler has taken: a signal that
+/// comes again, the same as the one before, counted again.
+#[must_use]
+pub fn times_noted() -> u64 {
+    raw::process::TIMES_NOTED.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// `waitid(2)`: the child `child` names once it is in the state `options`
+/// names -- by its ID, or `None` where [`WaitIdOptions::NOHANG`] found
+/// none in it yet.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::INTR`] where a signal came first,
+/// [`Errno::CHILD`] where there is no such child.
+pub fn waitid(child: WaitId, options: WaitIdOptions) -> Result<Option<Pid>, Errno> {
+    let (kind, id) = match child {
+        WaitId::Pid(pid) => (libc::P_PID, pid.0.get().cast_unsigned()),
+        WaitId::All => (libc::P_ALL, 0),
+    };
+    raw::process::waitid(kind, id, options.bits().cast_signed())
+        .map(|ended| ended.and_then(Pid::from_raw))
+}
+
+/// `umask(2)`: the mask of the permissions new files are made without, as
+/// a file's mode bits, set; the one before. atomos-syscall's `umask` is
+/// this call, its mode typed as that crate types modes.
+#[must_use = "the mask before is what a caller puts back"]
+pub fn umask(mask: u32) -> u32 {
+    raw::process::umask(mask)
+}
+
+/// `prctl(PR_SET_CHILD_SUBREAPER)`: this process made the reaper of the
+/// orphans among its descendants -- a process whose parent ends is handed
+/// to it, rather than to the init of its namespace, and it alone can end
+/// and reap what its children left behind.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn set_child_subreaper() -> Result<(), Errno> {
+    raw::process::set_child_subreaper(true)
+}
+
+/// `prctl(PR_SET_PDEATHSIG)`: `signal` sent to this process when the
+/// thread that started it ends -- the thread, not its process: a process
+/// started from a thread that ends before it is sent the signal then --
+/// or none. Kept across `execve` but for a program that raises its
+/// privileges; a child of this process's does not inherit it.
+///
+/// # Errors
+///
+/// [`Errno::INVAL`] for a number no signal has.
+pub fn set_parent_process_death_signal(signal: Option<Signal>) -> Result<(), Errno> {
+    raw::process::set_parent_death_signal(signal.map_or(0, Signal::as_raw))
+}
+
+/// `prctl(PR_GET_PDEATHSIG)`: the signal the end of the thread that started
+/// this process sends it, if any.
+///
+/// # Errors
+///
+/// What the kernel answered, which for this question is nothing it is known
+/// to answer.
+pub fn parent_process_death_signal() -> Result<Option<Signal>, Errno> {
+    raw::process::parent_death_signal().map(|number| (number != 0).then_some(Signal(number)))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
+    use std::process::Command;
+
+    use super::{Pid, Signal, WaitId, WaitIdOptions};
+    use crate::Errno;
+
+    #[test]
+    fn an_id_is_positive_and_a_child_s_is_its_own() {
+        assert_eq!(Pid::from_raw(0), None);
+        assert_eq!(Pid::from_raw(-4), None);
+        assert_eq!(Pid::from_child(u32::MAX), None);
+        assert_eq!(
+            Pid::from_raw(42).map(|pid| pid.as_raw_nonzero().get()),
+            Some(42)
+        );
+        let mut child = Command::new("/bin/sleep")
+            .arg("60")
+            .spawn()
+            .expect("started");
+        let pid = Pid::from_child(child.id()).expect("a child's ID");
+        assert_eq!(pid.as_raw_nonzero().get().cast_unsigned(), child.id());
+        super::kill_process(pid, Signal::KILL).expect("killed");
+        let status = child.wait().expect("waited");
+        assert_eq!(status.signal(), Some(Signal::KILL.as_raw()));
+    }
+
+    /// The state `/proc/<pid>/stat` says `child` is in, once it is
+    /// `wanted` or its deadline of a minute is gone.
+    fn state_once(child: u32, wanted: char) -> char {
+        let mut state = '?';
+        for _ in 0..6000 {
+            let stat = std::fs::read_to_string(format!("/proc/{child}/stat")).expect("its status");
+            // The state follows the command's name, which is in parentheses.
+            state = stat
+                .rsplit_once(") ")
+                .and_then(|(_, rest)| rest.chars().next())
+                .expect("a state");
+            if state == wanted {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        state
+    }
+
+    #[test]
+    fn a_stopped_process_waits_until_it_is_continued() {
+        use linux_raw_sys::general as kernel;
+        for (ours, theirs) in [
+            (Signal::KILL, kernel::SIGKILL),
+            (Signal::TERM, kernel::SIGTERM),
+            (Signal::STOP, kernel::SIGSTOP),
+            (Signal::CONT, kernel::SIGCONT),
+            (Signal::INT, kernel::SIGINT),
+            (Signal::HUP, kernel::SIGHUP),
+        ] {
+            assert_eq!(ours.as_raw().cast_unsigned(), theirs);
+        }
+        let mut child = Command::new("/bin/sleep")
+            .arg("60")
+            .spawn()
+            .expect("started");
+        let pid = Pid::from_child(child.id()).expect("a child's ID");
+        super::kill_process(pid, Signal::STOP).expect("stopped");
+        assert_eq!(state_once(child.id(), 'T'), 'T');
+        super::kill_process(pid, Signal::CONT).expect("continued");
+        assert_eq!(state_once(child.id(), 'S'), 'S');
+        super::kill_process(pid, Signal::KILL).expect("killed");
+        assert_eq!(child.wait().expect("waited").signal(), Some(libc::SIGKILL));
+    }
+
+    #[test]
+    fn a_process_group_is_signalled_whole() {
+        let mut child = Command::new("/bin/sleep")
+            .arg("60")
+            .process_group(0)
+            .spawn()
+            .expect("started");
+        let group = Pid::from_child(child.id()).expect("a child's ID");
+        super::kill_process_group(group, Signal::TERM).expect("signalled");
+        assert_eq!(child.wait().expect("waited").signal(), Some(libc::SIGTERM));
+        assert_eq!(
+            super::kill_process_group(group, Signal::TERM),
+            Err(Errno::SRCH)
+        );
+        assert_eq!(super::kill_process(group, Signal::TERM), Err(Errno::SRCH));
+    }
+
+    #[test]
+    fn an_ended_child_is_named_and_left_to_be_reaped() {
+        let mut child = Command::new("/bin/sleep")
+            .arg("60")
+            .spawn()
+            .expect("started");
+        let pid = Pid::from_child(child.id()).expect("a child's ID");
+        // Asked at once, it has not ended: no child named.
+        let at_once = WaitIdOptions::EXITED | WaitIdOptions::NOWAIT | WaitIdOptions::NOHANG;
+        assert_eq!(super::waitid(WaitId::Pid(pid), at_once), Ok(None));
+        super::kill_process(pid, Signal::KILL).expect("killed");
+        // Waited for without reaping: the child stays a zombie, named
+        // whether asked for by its ID or as any child.
+        assert_eq!(
+            super::waitid(
+                WaitId::Pid(pid),
+                WaitIdOptions::EXITED | WaitIdOptions::NOWAIT
+            ),
+            Ok(Some(pid))
+        );
+        assert_eq!(super::waitid(WaitId::All, at_once), Ok(Some(pid)));
+        // Its group is still its own: no other process has its ID.
+        assert_eq!(super::kill_process(pid, Signal::KILL), Ok(()));
+        assert_eq!(child.wait().expect("waited").signal(), Some(libc::SIGKILL));
+        assert_eq!(
+            super::waitid(WaitId::Pid(pid), WaitIdOptions::EXITED),
+            Err(Errno::CHILD)
+        );
+    }
+
+    #[test]
+    fn a_number_no_signal_has_is_refused_unnoted() {
+        assert_eq!(super::note_signals(&[Signal(0)]), Err(Errno::INVAL));
+        assert_eq!(
+            super::set_parent_process_death_signal(Some(Signal(-1))),
+            Err(Errno::INVAL)
+        );
+        assert_eq!(
+            super::set_parent_process_death_signal(Some(Signal(4096))),
+            Err(Errno::INVAL)
+        );
+    }
+}

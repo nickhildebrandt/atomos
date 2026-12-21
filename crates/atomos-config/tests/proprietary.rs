@@ -17,7 +17,7 @@ use atomos_config::warnings::{self, Warning};
 /// The machine `gw`, its file `source`, in a project of `blocks`.
 fn on(blocks: &str, source: &str) -> Config {
     common::projects::on(blocks, source)
-        .unwrap_or_else(|error| panic!("the fixture assembles:\n{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("the fixture assembles:\n{}", atomos_error::said(&error)))
 }
 
 /// A project that takes nothing proprietary, and more of its blocks.
@@ -61,7 +61,7 @@ fn the_consent_is_true_or_false_and_nothing_else() {
     assert!(
         error.to_string().contains("proprietary"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -322,7 +322,7 @@ fn a_machine_alone_takes_what_atomos_recommends() {
         "prober",
         "target: vm\nkeyboard: us\nlocale: C.UTF-8\njournal: { keep: 90d }\nsleep: allowed\n",
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(config.proprietary.value);
 }
 
@@ -367,7 +367,7 @@ fn a_graphical_kiosk_is_refused_where_the_project_takes_nothing_proprietary() {
     let said = |shows: &str| {
         let refused = common::projects::on(&without(""), &kiosk(shows))
             .expect_err("a graphical kiosk without consent");
-        atomos_journal::said(&refused)
+        atomos_error::said(&refused)
     };
     // Weston draws every graphical kiosk, and its library is linked with
     // FFmpeg; a page is Chromium's besides.

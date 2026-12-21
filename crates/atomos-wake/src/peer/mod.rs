@@ -205,7 +205,7 @@ pub(crate) fn read(path: &Path) -> Result<String, Refusal> {
 mod tests {
     use std::path::Path;
 
-    use atomos_journal::said;
+    use atomos_error::said;
 
     use super::logind::State;
     use super::{Refusal, Roots, group_of, judged};

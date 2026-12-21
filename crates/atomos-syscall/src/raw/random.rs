@@ -6,8 +6,9 @@
 
 //! The kernel's randomness.
 
+use atomos_syscall_process::Errno;
+
 use super::counted;
-use crate::Errno;
 
 /// `getrandom(2)` into `buffer`, without flags: the bytes written.
 pub(crate) fn getrandom(buffer: &mut [u8]) -> Result<usize, Errno> {

@@ -12,6 +12,7 @@ description = "Varlink, synchronous (decision 0136): its messages read and writt
 # The socket's messages with the descriptors beside them, and the peer's
 # credentials, without unsafe code of its own (§3, decision 0125).
 atomos-syscall = { workspace = true }
+atomos-syscall-process = { workspace = true }
 # A Varlink message is a JSON object (decision 0136). A number is read to the
 # double nearest it, so that what is relayed is what was sent: serde_json's
 # faster reading may be a step of the last digit off, and the message

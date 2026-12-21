@@ -248,7 +248,7 @@ def main(argv):
                 "# Each file measured short of 100 % line coverage, and the uncovered\n"
                 "# lines it may keep -- only ever fewer (CONTRIBUTING.md 7, M0.8). A third\n"
                 "# column, `varies: <why>`, for a file a test reaches by its timing.\n"
-                "# Written by ATOMOS_COVERAGE_GAPS=write ci/run-all.sh coverage.\n"
+                "# Written by ATOMOS_COVERAGE_GAPS=write cargo xtask ci coverage.\n"
             )
             for name in sorted(uncovered):
                 if uncovered[name] and name not in exceptions and name not in core:

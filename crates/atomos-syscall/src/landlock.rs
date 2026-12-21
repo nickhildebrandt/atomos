@@ -14,10 +14,11 @@
 
 use std::os::fd::{AsFd, OwnedFd};
 
+use atomos_syscall_process::Errno;
 use bitflags::bitflags;
 
+use crate::raw;
 use crate::raw::landlock::RulesetAttr;
-use crate::{Errno, raw};
 
 bitflags! {
     /// `LANDLOCK_ACCESS_FS_*`: what may be done with a file or a directory.
@@ -143,11 +144,12 @@ pub fn landlock_restrict_self(ruleset: impl AsFd) -> Result<(), Errno> {
 mod tests {
     use std::io::ErrorKind;
 
+    use atomos_syscall_process::Errno;
+
     use super::{
         AccessFs, AccessNet, Handled, Scope, landlock_abi_version, landlock_create_ruleset,
         landlock_restrict_self,
     };
-    use crate::Errno;
 
     /// Every right of ABI 6.
     fn everything() -> Handled {

@@ -80,10 +80,10 @@ use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use atomos_journal::said;
+use atomos_error::said;
 use atomos_modulekit::rootfs::{Mark, Rootfs};
 use atomos_syscall::fs::Locked;
-use atomos_syscall::process::{WaitId, WaitIdOptions};
+use atomos_syscall_process::process::{WaitId, WaitIdOptions};
 
 use tree::empty;
 
@@ -718,11 +718,11 @@ impl Sandbox {
         });
         // Ended, and not yet reaped: forgotten first, so that an id the set
         // holds is never one the kernel has given to another process.
-        let ended = atomos_syscall::process::Pid::from_child(child.id());
+        let ended = atomos_syscall_process::process::Pid::from_child(child.id());
         while ended.is_some_and(|ended| {
             let exited = WaitIdOptions::EXITED | WaitIdOptions::NOWAIT;
-            atomos_syscall::process::waitid(WaitId::Pid(ended), exited)
-                .is_err_and(|error| error == atomos_syscall::Errno::INTR)
+            atomos_syscall_process::process::waitid(WaitId::Pid(ended), exited)
+                .is_err_and(|error| error == atomos_syscall_process::Errno::INTR)
         }) {}
         self.running_now().remove(&helper);
         let status = child.wait().map_err(at)?;
@@ -1162,8 +1162,8 @@ fn map_the_ids(ready: &std::fs::File, child: &std::process::Child) -> Result<Map
 fn said_ready(ready: &std::fs::File, child: &std::process::Child) -> Result<bool, Error> {
     use atomos_syscall::event::{PollFd, PollFlags};
 
-    let process = atomos_syscall::process::Pid::from_child(child.id())
-        .ok_or(atomos_syscall::Errno::SRCH)
+    let process = atomos_syscall_process::process::Pid::from_child(child.id())
+        .ok_or(atomos_syscall_process::Errno::SRCH)
         .and_then(|pid| {
             atomos_syscall::process::pidfd_open(pid, atomos_syscall::process::PidfdFlags::empty())
         })
@@ -1641,7 +1641,7 @@ fn withhold_from_the_programs(limit: &Path) -> Result<(), Error> {
 /// `chroot` by making a second one below where it stands. After `pivot_root`
 /// and the old root detached, there is nothing above the tree to climb to.
 fn become_the_root(root: &Path) -> Result<(), Error> {
-    let failed = |what: &str, error: atomos_syscall::Errno| {
+    let failed = |what: &str, error: atomos_syscall_process::Errno| {
         unavailable(
             format_args!("the tree could not become the root: {what}"),
             &error,
@@ -1849,7 +1849,9 @@ fn take_away_what_was_made(merged: &Path, made: &[String]) -> Result<(), Error> 
     for place in made.iter().rev() {
         let (parent, name) = parent_in_the_tree(merged, place)?;
         match atomos_syscall::fs::unlinkat(&parent, name, atomos_syscall::fs::AtFlags::REMOVEDIR) {
-            Ok(()) | Err(atomos_syscall::Errno::NOTEMPTY | atomos_syscall::Errno::EXIST) => {}
+            Ok(())
+            | Err(atomos_syscall_process::Errno::NOTEMPTY | atomos_syscall_process::Errno::EXIST) =>
+                {}
             Err(error) => {
                 return Err(Error::Io {
                     path: merged.join(place).display().to_string(),
@@ -1872,7 +1874,7 @@ fn parent_in_the_tree<'a>(
     place: &'a str,
 ) -> Result<(std::os::fd::OwnedFd, &'a str), Error> {
     let (parent, name) = place.rsplit_once('/').unwrap_or(("", place));
-    let io = |source: atomos_syscall::Errno| Error::Io {
+    let io = |source: atomos_syscall_process::Errno| Error::Io {
         path: merged.join(place).display().to_string(),
         source: source.into(),
     };
@@ -1937,7 +1939,7 @@ struct Mounted {
 /// pointed.
 fn mount_the_system(work: &Path, root: &Path) -> Result<(PathBuf, Mounted), Error> {
     let failed = |what: String| {
-        move |error: atomos_syscall::Errno| Error::Unavailable {
+        move |error: atomos_syscall_process::Errno| Error::Unavailable {
             why: format!("{what}: {}{}", said(&error), denied(error)),
         }
     };
@@ -2034,7 +2036,8 @@ fn a_dev_of_its_own(dev: &Path) -> Result<(), Error> {
         let path = path.display().to_string();
         move |source| Error::Io { path, source }
     };
-    let failing = |what: String| move |error: atomos_syscall::Errno| unavailable(&what, &error);
+    let failing =
+        |what: String| move |error: atomos_syscall_process::Errno| unavailable(&what, &error);
     atomos_syscall::mount::mount(
         "tmpfs",
         dev,
@@ -2383,10 +2386,10 @@ impl<T, E: std::error::Error> OrUnavailable<T> for Result<T, E> {
 /// for most errors, and for a refusal (`EPERM`, `EACCES`) what on this machine
 /// takes capabilities away there -- Ubuntu's `AppArmor` moves an unconfined
 /// program's namespace into a profile that refuses every mount.
-fn denied(error: atomos_syscall::Errno) -> String {
+fn denied(error: atomos_syscall_process::Errno) -> String {
     if matches!(
         error,
-        atomos_syscall::Errno::PERM | atomos_syscall::Errno::ACCESS
+        atomos_syscall_process::Errno::PERM | atomos_syscall_process::Errno::ACCESS
     ) {
         format!("; {}", refusing_namespaces())
     } else {
@@ -2529,9 +2532,9 @@ mod tests {
                 panic!("{arguments:?} was taken");
             };
             assert!(
-                atomos_journal::said(&refused).contains("takes its commands on its standard input"),
+                atomos_error::said(&refused).contains("takes its commands on its standard input"),
                 "{}",
-                atomos_journal::said(&refused)
+                atomos_error::said(&refused)
             );
         }
     }
@@ -2556,14 +2559,14 @@ mod tests {
         );
         let refused = super::decoded(b"[[1]]").expect_err("no words");
         assert!(
-            atomos_journal::said(&refused).contains("the commands on standard input"),
+            atomos_error::said(&refused).contains("the commands on standard input"),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
         // What cannot be read of the standard input is said as such.
         let refused = super::handed(Unreadable).expect_err("unread");
         assert_eq!(
-            atomos_journal::said(&refused),
+            atomos_error::said(&refused),
             "the sandbox at the commands on standard input: the pipe broke"
         );
         assert_eq!(
@@ -2586,7 +2589,7 @@ mod tests {
             "the sandbox at /var/tmp/atomos-sandbox/2330087-0"
         );
         assert_eq!(
-            atomos_journal::said(&full),
+            atomos_error::said(&full),
             "the sandbox at /var/tmp/atomos-sandbox/2330087-0: No space left on device (os error \
              28)"
         );
@@ -2723,9 +2726,10 @@ mod tests {
         // And as this machine says it, where a mount is refused.
         assert!(super::refusing_namespaces().starts_with("a kernel with unprivileged"));
         assert!(
-            super::denied(atomos_syscall::Errno::ACCESS).contains("a kernel with unprivileged")
+            super::denied(atomos_syscall_process::Errno::ACCESS)
+                .contains("a kernel with unprivileged")
         );
-        assert_eq!(super::denied(atomos_syscall::Errno::NOENT), "");
+        assert_eq!(super::denied(atomos_syscall_process::Errno::NOENT), "");
     }
 
     #[test]

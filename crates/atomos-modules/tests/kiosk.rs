@@ -129,7 +129,7 @@ fn the_browser_s_policy_is_json_and_takes_away_what_a_kiosk_has_no_use_for() {
     let read: serde_json::Value = serde_json::from_str(&policy).unwrap_or_else(|error| {
         panic!(
             "JSON, with no comment on top: {}\n{policy}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         )
     });
     for (name, value) in [
@@ -231,7 +231,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     assert!(
         error.to_string().contains("no user"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 

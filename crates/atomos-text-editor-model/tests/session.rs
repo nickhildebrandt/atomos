@@ -24,7 +24,7 @@ where
     T: std::str::FromStr<Err = Malformed>,
 {
     text.parse()
-        .unwrap_or_else(|error: Malformed| panic!("{text:?}: {}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error: Malformed| panic!("{text:?}: {}", atomos_error::said(&error)))
 }
 
 /// The draft identifier of a number, in the canonical form.
@@ -94,10 +94,10 @@ fn full_session() -> State {
             uri: None,
             stashed: 150,
         })
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     drafts
         .stash(draft(10, Some("notes.md"), 120))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     State {
         windows: vec![
             Window {
@@ -135,20 +135,19 @@ fn full_session() -> State {
 fn written(state: &State) -> Vec<u8> {
     state
         .json()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// A session's JSON, written by the writer, to be changed.
 fn written_value(state: &State) -> Value {
     serde_json::from_slice(&written(state))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// What reading a changed document answers.
 fn read_value(value: &Value) -> Result<State, Error> {
     read(
-        &serde_json::to_vec(value)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error))),
+        &serde_json::to_vec(value).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
     )
 }
 
@@ -379,7 +378,7 @@ mod sizes {
     fn a_size_read_beyond_the_bounds_is_refused() {
         let mut value = written_value(&State::default());
         value["default_window_size"] = json!({ "width": 9000, "height": 600 });
-        let said = atomos_journal::said(&refusal(&value));
+        let said = atomos_error::said(&refusal(&value));
         assert!(
             said.contains("a window of 9000 by 600 pixels has a side outside 1 to 8000"),
             "{said}"
@@ -404,7 +403,7 @@ mod reading_and_writing {
             let bytes = written(&state);
             assert!(bytes.len() <= LARGEST_FILE);
             let again =
-                read(&bytes).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                read(&bytes).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             assert_eq!(again, state);
             assert_eq!(written(&again), bytes, "written again, byte for byte");
         }
@@ -493,9 +492,9 @@ mod reading_and_writing {
             assert!(
                 matches!(error, Error::Json { .. }),
                 "{bytes:?}: {}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
-            let said = atomos_journal::said(&error);
+            let said = atomos_error::said(&error);
             assert!(
                 said.starts_with("the session is not JSON of the session's form"),
                 "{said}"
@@ -512,7 +511,7 @@ mod reading_and_writing {
         assert!(
             matches!(error, Error::Version { found: 2 }),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert_eq!(
             error.to_string(),
@@ -543,7 +542,7 @@ mod reading_and_writing {
                 .and_then(Value::as_object_mut)
                 .unwrap_or_else(|| panic!("{place} is an object"))
                 .insert("unknown".to_owned(), json!(true));
-            let said = atomos_journal::said(&refusal(&value));
+            let said = atomos_error::said(&refusal(&value));
             assert!(said.contains("unknown field `unknown`"), "{place}: {said}");
         }
     }
@@ -562,7 +561,7 @@ mod reading_and_writing {
                 .and_then(Value::as_object_mut)
                 .unwrap_or_else(|| panic!("{place} is an object"))
                 .remove(field);
-            let said = atomos_journal::said(&refusal(&value));
+            let said = atomos_error::said(&refusal(&value));
             assert!(
                 said.contains(&format!("missing field `{field}`")),
                 "{place}: {said}"
@@ -578,7 +577,7 @@ mod reading_and_writing {
             .unwrap_or_else(|| panic!("a page"))
             .remove("encoding");
         let state =
-            read_value(&value).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            read_value(&value).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(state.windows[0].pages[0].encoding, None);
     }
 
@@ -590,7 +589,7 @@ mod reading_and_writing {
             *value
                 .pointer_mut(place)
                 .unwrap_or_else(|| panic!("{place}")) = json!("../../.bashrc");
-            let said = atomos_journal::said(&refusal(&value));
+            let said = atomos_error::said(&refusal(&value));
             assert!(
                 said.contains("the value holds a character it may not hold, at byte 0"),
                 "{place}: {said}"
@@ -640,7 +639,7 @@ mod bounds_and_meaning {
         assert!(
             matches!(error, Error::TooManyWindows { count: 65 }),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert_eq!(
             error.to_string(),
@@ -678,7 +677,7 @@ mod bounds_and_meaning {
         assert!(
             matches!(error, Error::TooManyPages { count } if count == MOST_PAGES + 1),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert_eq!(
             error.to_string(),
@@ -706,7 +705,7 @@ mod bounds_and_meaning {
                 }
             ),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert_eq!(
             error.to_string(),
@@ -732,7 +731,7 @@ mod bounds_and_meaning {
                 }
             ),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert_eq!(error.to_string(), "window 1 shows two pages, 0 and 1");
     }
@@ -745,7 +744,7 @@ mod bounds_and_meaning {
         assert!(
             matches!(&error, Error::PagesShareDraft { id } if *id == draft_id(1)),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert_eq!(
             error.to_string(),
@@ -772,7 +771,7 @@ mod bounds_and_meaning {
         assert!(
             matches!(&error, Error::DraftTwice { id } if *id == draft_id(9)),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert_eq!(
             error.to_string(),
@@ -790,7 +789,7 @@ mod bounds_and_meaning {
         assert!(
             matches!(error, Error::TooManyDrafts { count: 1025 }),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert_eq!(
             error.to_string(),
@@ -808,7 +807,7 @@ mod bounds_and_meaning {
         assert!(
             matches!(error, Error::RecentTwice { .. }),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert_eq!(
             error.to_string(),
@@ -820,7 +819,7 @@ mod bounds_and_meaning {
         assert!(
             matches!(error, Error::Unordered { position: 1 }),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert_eq!(
             error.to_string(),
@@ -842,7 +841,7 @@ mod bounds_and_meaning {
         assert!(
             matches!(error, Error::TooManyRecents { count: 1001 }),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert_eq!(
             error.to_string(),
@@ -897,7 +896,7 @@ mod bounds_and_meaning {
             state
                 .drafts
                 .stash(listed)
-                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         }
         let spelling: super::SpellingLanguage = word(&"s".repeat(LONGEST_LANGUAGE));
         for number in 0..MOST_RECENTS {
@@ -929,7 +928,7 @@ mod bounds_and_meaning {
             "the bound is tight: {} of {LARGEST_FILE}",
             bytes.len()
         );
-        let again = read(&bytes).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let again = read(&bytes).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(again, state);
     }
 }
@@ -1090,7 +1089,7 @@ mod open_popover {
             state
                 .drafts
                 .stash(draft(number, name, stashed))
-                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         }
         let mut history = History::new();
         for (name, visited) in [
@@ -1333,7 +1332,7 @@ mod drafts {
         for listed in [draft(1, None, 10), draft(2, Some("b"), 20)] {
             drafts
                 .stash(listed)
-                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         }
         let updated = Draft {
             id: draft_id(1),
@@ -1343,7 +1342,7 @@ mod drafts {
         };
         drafts
             .stash(updated.clone())
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(drafts.len(), 2);
         assert_eq!(drafts.iter().next(), Some(&updated));
         assert_eq!(
@@ -1358,7 +1357,7 @@ mod drafts {
         for number in 0..MOST_DRAFTS as u64 {
             drafts
                 .stash(draft(number, None, 0))
-                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         }
         let refused = drafts.stash(draft(MOST_DRAFTS as u64, None, 0));
         assert_eq!(refused, Err(Full));
@@ -1380,7 +1379,7 @@ mod drafts {
         ] {
             drafts
                 .stash(listed)
-                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         }
         assert_eq!(
             drafts.for_uri(&uri("a")).map(|listed| listed.id.clone()),
@@ -1554,7 +1553,7 @@ fn any_state() -> impl Strategy<Value = State> {
                     state
                         .drafts
                         .stash(listed)
-                        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
                 }
                 for (visited, at, cursor, language) in visits {
                     state.history.visit(&visited, at);

@@ -100,10 +100,10 @@ impl Error {
     pub fn told(&self) -> String {
         match self {
             Self::Print(Some(failure)) if !failure.message().trim().is_empty() => {
-                atomos_journal::said(failure)
+                atomos_error::said(failure)
             }
             Self::Print(_) => translated(PRINT_NO_REASON),
-            Self::Keep(failure) => filled(PRINT_SETTINGS_UNKEPT, &[&atomos_journal::said(failure)]),
+            Self::Keep(failure) => filled(PRINT_SETTINGS_UNKEPT, &[&atomos_error::said(failure)]),
         }
     }
 }
@@ -435,7 +435,7 @@ mod tests {
         let refused = glib::Error::new(gio::IOErrorEnum::NotDirectory, "Not a directory");
         let failed = Error::Print(Some(refused.clone()));
         assert_eq!(failed.heading(), PRINT_FAILED);
-        assert_eq!(failed.told(), atomos_journal::said(&refused));
+        assert_eq!(failed.told(), atomos_error::said(&refused));
         let unexplained = Error::Print(None);
         assert_eq!(unexplained.heading(), PRINT_FAILED);
         assert_eq!(unexplained.told(), translated(PRINT_NO_REASON));
@@ -448,7 +448,7 @@ mod tests {
         assert_eq!(unkept.heading(), PRINT_SETTINGS_NOT_KEPT);
         assert_eq!(
             unkept.told(),
-            filled(PRINT_SETTINGS_UNKEPT, &[&atomos_journal::said(&refused)])
+            filled(PRINT_SETTINGS_UNKEPT, &[&atomos_error::said(&refused)])
         );
     }
 }

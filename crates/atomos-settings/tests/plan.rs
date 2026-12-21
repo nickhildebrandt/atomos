@@ -185,8 +185,7 @@ fn golden(case: &str, written: &str) {
 
 /// The plan of a machine that binds.
 fn planned(declared: &[Declared], settings: &Settings) -> Plan {
-    plan(declared, settings)
-        .unwrap_or_else(|error| panic!("bound: {}", atomos_journal::said(&error)))
+    plan(declared, settings).unwrap_or_else(|error| panic!("bound: {}", atomos_error::said(&error)))
 }
 
 #[test]
@@ -201,7 +200,7 @@ fn every_machine_s_plan_reads_back_as_it_was_written() {
     for (case, declared, settings) in machines() {
         let made = planned(&declared, &settings);
         let back = read(made.json().as_bytes())
-            .unwrap_or_else(|error| panic!("{case}: {}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{case}: {}", atomos_error::said(&error)));
         assert_eq!(back, made, "{case}");
     }
 }
@@ -223,7 +222,7 @@ fn networks_that_come_to_one_link_s_name_are_refused_at_the_build() {
     .expect("settings");
     let refused = plan(&networks, &settings).expect_err("one name twice");
     assert_eq!(
-        atomos_journal::said(&refused),
+        atomos_error::said(&refused),
         "the networks make a network plan the Network Manager would refuse: the network plan \
          declares the link networkalpha-_0 twice"
     );
@@ -841,7 +840,7 @@ proptest! {
     ) {
         let made = planned(&declared, &settings);
         let back = read(made.json().as_bytes())
-            .unwrap_or_else(|error| panic!("{case}: {}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{case}: {}", atomos_error::said(&error)));
         prop_assert_eq!(back, made, "{}", case);
     }
 }

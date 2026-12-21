@@ -23,8 +23,7 @@ fn kiosk_of(name: &str, instances: &str) -> Config {
 
 /// The machine `gw`, its file `source` in a project of `blocks`.
 fn wired_on(blocks: &str, source: &str) -> Config {
-    on(blocks, source)
-        .unwrap_or_else(|error| panic!("assembles:\n{}", atomos_journal::said(&error)))
+    on(blocks, source).unwrap_or_else(|error| panic!("assembles:\n{}", atomos_error::said(&error)))
 }
 
 fn wiring(hostname: &str) -> Machine {

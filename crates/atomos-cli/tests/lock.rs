@@ -58,7 +58,7 @@ fn exited_and_said(at: &Path, arguments: &[&str]) -> (Option<i32>, String) {
         .current_dir(at)
         .timeout(Timeout::Start)
         .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let mut said = String::from_utf8_lossy(&produced.stdout).into_owned();
     said.push_str(&String::from_utf8_lossy(&produced.stderr));
     (produced.status.code(), said)

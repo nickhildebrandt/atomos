@@ -42,9 +42,8 @@ impl Workspace {
     /// Write a configuration and require the input check to pass it.
     fn passes(&self, body: &str) {
         let path = self.config(body);
-        check(&path).unwrap_or_else(|error| {
-            panic!("should be accepted:\n{}", atomos_journal::said(&error))
-        });
+        check(&path)
+            .unwrap_or_else(|error| panic!("should be accepted:\n{}", atomos_error::said(&error)));
     }
 }
 
@@ -61,7 +60,7 @@ fn expect_invalid_inputs(config_path: &Path) -> atomos_config::error::Invalid {
         Err(Error::Invalid(invalid)) => *invalid,
         Err(other) => panic!(
             "expected an input error, got: {}",
-            atomos_journal::said(&other)
+            atomos_error::said(&other)
         ),
         Ok(()) => panic!("expected the inputs to be rejected"),
     }
@@ -192,7 +191,7 @@ fn a_dot_file_the_copy_excludes_is_not_looked_at() {
     // removed afterwards.
     fs::set_permissions(&closed, fs::Permissions::from_mode(0o755)).expect("chmod back");
 
-    without.unwrap_or_else(|error| panic!("should be accepted:\n{}", atomos_journal::said(&error)));
+    without.unwrap_or_else(|error| panic!("should be accepted:\n{}", atomos_error::said(&error)));
     match with {
         Err(Error::Invalid(invalid)) => {
             assert!(invalid.found.contains(".closed"), "{}", invalid.found);

@@ -56,7 +56,7 @@ pub fn read(bytes: &[u8]) -> Result<Answer, Error> {
 
 #[cfg(test)]
 mod tests {
-    use atomos_journal::said;
+    use atomos_error::said;
     use proptest::collection::vec;
     use proptest::prelude::{any, proptest};
 

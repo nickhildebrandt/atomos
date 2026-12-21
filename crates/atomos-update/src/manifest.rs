@@ -859,7 +859,7 @@ mod tests {
         assert!(
             said.to_string().contains("line 28"),
             "{}",
-            atomos_journal::said(&said)
+            atomos_error::said(&said)
         );
         // After one that reads, at the line it begins on.
         let signature = &written[manifest().statement().len()..];
@@ -916,7 +916,7 @@ mod tests {
         assert!(
             matches!(said, Error::Signature(_)),
             "{}",
-            atomos_journal::said(&said)
+            atomos_error::said(&said)
         );
     }
 
@@ -1115,7 +1115,7 @@ mod tests {
             assert!(
                 matches!(error, Error::Line { line: at, .. } if at == line),
                 "{to}: {}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
         }
         // None at all: nobody the version would take a signature of.
@@ -1129,9 +1129,9 @@ mod tests {
         assert!(
             matches!(error, Error::Line { line: 13, .. }),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
-        let said = atomos_journal::said(&error);
+        let said = atomos_error::said(&error);
         assert!(
             said.contains("the administrators the version carries"),
             "{said}"
@@ -1179,7 +1179,7 @@ mod tests {
         assert!(
             matches!(proof, Error::Unsigned),
             "{}",
-            atomos_journal::said(&proof)
+            atomos_error::said(&proof)
         );
         let update = read(&seed("unsigned.txt")).expect_err("its signature is no signature");
         assert_eq!(update.to_string(), "the manifest's signature does not read");

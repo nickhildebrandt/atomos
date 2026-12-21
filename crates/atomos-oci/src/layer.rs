@@ -657,7 +657,7 @@ mod tests {
         assert!(
             error.to_string().contains("1048576 MiB"),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 

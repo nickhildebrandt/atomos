@@ -30,7 +30,7 @@ fn check(path: &Path) -> (bool, String) {
     let produced = Run::new(env!("CARGO_BIN_EXE_atomos"))
         .args(["settings".as_ref(), "check".as_ref(), path.as_os_str()])
         .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let mut said = String::from_utf8_lossy(&produced.stdout).into_owned();
     said.push_str(&String::from_utf8_lossy(&produced.stderr));
     (produced.status.success(), said)

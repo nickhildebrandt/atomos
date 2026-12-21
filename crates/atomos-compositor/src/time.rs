@@ -3,8 +3,8 @@
 //! `CLOCK_MONOTONIC` in microseconds: the clock a page flip's timestamp,
 //! the frame clock and Wayland's frame callbacks count in.
 
-use atomos_syscall::Errno;
 use atomos_syscall::time::{ClockId, clock_gettime};
+use atomos_syscall_process::Errno;
 
 /// Now, in microseconds of `CLOCK_MONOTONIC`.
 ///

@@ -90,7 +90,7 @@ fn a_zone_the_image_does_not_have_is_refused_rather_than_linked_to() {
     ) else {
         panic!("a zone that is not in the image should be refused");
     };
-    let rendered = atomos_journal::said(&error);
+    let rendered = atomos_error::said(&error);
     assert!(rendered.contains("Europe/Atlantis"), "{rendered}");
     assert!(rendered.contains("quietly run on UTC"), "{rendered}");
 }
@@ -115,7 +115,7 @@ fn a_region_is_not_a_zone() {
     ) else {
         panic!("a region should be refused");
     };
-    let rendered = atomos_journal::said(&error);
+    let rendered = atomos_error::said(&error);
     assert!(rendered.contains("a directory of zones"), "{rendered}");
 }
 
@@ -228,7 +228,7 @@ fn a_locale_that_has_to_be_compiled_brings_the_package_that_compiles_it() {
             &recording,
             &Cache::none(),
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let asked = recording.0.lock().expect("nothing else holds it").clone();
         asked.contains(&"locales".to_owned())
     };
@@ -280,12 +280,12 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         assert!(
             error.to_string().contains(id),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert!(
             error.to_string().contains("the planner does not produce"),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }
@@ -304,7 +304,7 @@ fn a_machine_can_resolve_its_own_name() {
             "gw01",
             "",
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error))),
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
         &Nothing,
     );
     let hosts = text(&image, "/etc/hosts");
@@ -374,7 +374,7 @@ fn a_tree_that_refuses_the_hostname_says_which_file() {
     assert!(
         error.to_string().contains("/etc/hostname"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -391,7 +391,7 @@ fn asked(program: &str, arguments: &[&str], environment: &[(&str, &str)]) -> (bo
         .unwrap_or_else(|error| {
             panic!(
                 "{program} runs; the mechanism stage checks it is installed: {}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             )
         });
     (

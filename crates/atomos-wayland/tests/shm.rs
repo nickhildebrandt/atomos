@@ -11,8 +11,8 @@ use std::os::fd::{AsFd, AsRawFd, BorrowedFd};
 use std::os::unix::fs::FileExt;
 use std::os::unix::net::UnixStream;
 
-use atomos_syscall::Errno;
 use atomos_syscall::fs::{FileType, MemfdFlags, Mode, OFlags, SealFlags};
+use atomos_syscall_process::Errno;
 use atomos_wayland::geometry::{Point, Rectangle, Size};
 use atomos_wayland::shm::{self, BufferData, FORMATS, Layout, Unreadable};
 use wayland_client::WEnum;
@@ -123,7 +123,7 @@ fn a_rectangle_outside_the_buffer_is_not_read() {
         assert!(
             matches!(refused, Unreadable::Outside { asked: said, size } if said == asked && size == Size::new(2, 3)),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
     }
     let refused = shm::read_rows(
@@ -133,7 +133,7 @@ fn a_rectangle_outside_the_buffer_is_not_read() {
     )
     .expect_err("outside");
     assert_eq!(
-        atomos_journal::said(&refused),
+        atomos_error::said(&refused),
         "3x1 at (0, 0) lies outside the buffer of 2x3"
     );
 }
@@ -150,7 +150,7 @@ fn a_file_shrunk_under_its_pool_ends_only_its_client_with_invalid_fd() {
     assert!(
         matches!(refused, Unreadable::Truncated(20)),
         "{}",
-        atomos_journal::said(&refused)
+        atomos_error::said(&refused)
     );
     assert_eq!(
         world.assert_refused("wl_buffer", INVALID_FD),
@@ -338,10 +338,10 @@ fn a_file_that_cannot_be_read_ends_only_its_client_with_invalid_fd() {
     assert!(
         matches!(refused, Unreadable::Read(_)),
         "{}",
-        atomos_journal::said(&refused)
+        atomos_error::said(&refused)
     );
     // Said whole: what could not be done, then the system's own reason.
-    let said = atomos_journal::said(&refused);
+    let said = atomos_error::said(&refused);
     assert!(
         said.starts_with("the pool's file could not be read: "),
         "{said}"
@@ -362,10 +362,10 @@ fn a_buffer_of_another_kind_is_not_read() {
     assert!(
         matches!(refused, Unreadable::Foreign),
         "{}",
-        atomos_journal::said(&refused)
+        atomos_error::said(&refused)
     );
     assert_eq!(
-        atomos_journal::said(&refused),
+        atomos_error::said(&refused),
         "the buffer is not a shared-memory buffer"
     );
 }

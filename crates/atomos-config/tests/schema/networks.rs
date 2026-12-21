@@ -98,9 +98,8 @@ fn the_three_ways_of_having_an_address_are_accepted() {
         ),
         ("10.0.0.2/8", "    address: 10.0.0.2/8\n"),
     ] {
-        let config = on(&theirs("lan", ""), &joins("lan", written)).unwrap_or_else(|error| {
-            panic!("{good} should parse: {}", atomos_journal::said(&error))
-        });
+        let config = on(&theirs("lan", ""), &joins("lan", written))
+            .unwrap_or_else(|error| panic!("{good} should parse: {}", atomos_error::said(&error)));
         assert_eq!(config.networks[0].address.value, good);
     }
 }
@@ -233,7 +232,7 @@ fn what_the_internet_is_to_a_network_is_one_of_three_and_absent_none() {
     assert!(
         matches!(error, Error::Parse { .. }),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -294,7 +293,7 @@ fn vlan_ids_outside_the_standard_are_rejected() {
         assert!(
             error.to_string().contains("VLAN"),
             "for {bad}: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }
@@ -309,12 +308,12 @@ fn a_network_this_machine_runs_says_which_vlan_it_is() {
     assert!(
         error.to_string().contains("does not say which VLAN"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert!(
         error.to_string().contains("1 to 4094"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -324,7 +323,7 @@ fn a_network_this_machine_only_joins_may_leave_it_out() {
     // write down. It may still be set -- with PPPoE a provider often insists.
     for network in ["", "    vlan: 7\n"] {
         on(&theirs("wan", network), &joins("wan", ""))
-            .unwrap_or_else(|error| panic!("{network}: {}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{network}: {}", atomos_error::said(&error)));
     }
 }
 
@@ -335,7 +334,7 @@ fn a_subdomain_is_one_label() {
         assert!(
             error.to_string().contains("DNS label"),
             "for {bad:?}: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }
@@ -352,7 +351,7 @@ fn dhcp_ranges_that_are_not_ranges_are_rejected() {
         assert!(
             error.to_string().contains("range"),
             "for {bad:?}: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }
@@ -368,7 +367,7 @@ fn an_ssid_has_to_be_something_an_access_point_could_broadcast() {
         assert!(
             error.to_string().contains("SSID"),
             "for {bad:?}: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }
@@ -385,9 +384,8 @@ fn a_pppoe_account_name_is_one_that_survives_a_line_of_a_file() {
                  vault:\n  unlock: passphrase\n"
             ),
         );
-        on(&theirs("wan", ""), &source).unwrap_or_else(|error| {
-            panic!("{good} should parse: {}", atomos_journal::said(&error))
-        });
+        on(&theirs("wan", ""), &source)
+            .unwrap_or_else(|error| panic!("{good} should parse: {}", atomos_error::said(&error)));
     }
 
     for bad in ["", "with space", "with\"quote", "back\\slash"] {
@@ -399,7 +397,7 @@ fn a_pppoe_account_name_is_one_that_survives_a_line_of_a_file() {
         assert!(
             error.to_string().contains("PPPoE account name"),
             "for {bad:?}: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }
@@ -425,7 +423,7 @@ fn a_pppoe_method_is_one_of_three_and_the_two_never_admitted_are_refused_saying_
         ("ms_chap_v2", Authentication::MsChapV2),
     ] {
         let config = written(method)
-            .unwrap_or_else(|error| panic!("{method}: {}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{method}: {}", atomos_error::said(&error)));
         let pppoe = config.networks[0].pppoe.as_ref().expect("the block");
         assert_eq!(
             pppoe.authentication.as_ref().map(|m| m.value),
@@ -468,7 +466,7 @@ fn the_pppoe_password_is_a_vault_reference_and_not_a_password() {
     assert!(
         error.to_string().contains("vault:"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 

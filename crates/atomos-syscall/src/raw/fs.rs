@@ -9,8 +9,9 @@
 use std::ffi::CStr;
 use std::os::fd::{AsRawFd as _, BorrowedFd, OwnedFd, RawFd};
 
+use atomos_syscall_process::Errno;
+
 use super::{checked, checked_long, counted, owned, owned_long, zeroed};
-use crate::Errno;
 
 /// `openat(2)`. `directory` is an open descriptor or `AT_FDCWD`, as
 /// `fs::Directory` alone makes it.

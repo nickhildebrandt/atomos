@@ -60,7 +60,7 @@ fn build_cached(config: &Config, cache: &Cache) -> (Rootfs, run::Report) {
         &common::sandboxes::Nothing,
         cache,
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     (image, report)
 }
 

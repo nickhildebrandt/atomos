@@ -137,7 +137,7 @@ impl Pointer {
                     Priority::Warning,
                     format!(
                         "the pointer's image could not be uploaded: {}",
-                        atomos_journal::said(&error)
+                        atomos_error::said(&error)
                     ),
                 ));
             }

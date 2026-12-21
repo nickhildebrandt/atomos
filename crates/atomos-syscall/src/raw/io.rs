@@ -8,8 +8,9 @@
 
 use std::os::fd::{AsRawFd as _, BorrowedFd, FromRawFd as _, OwnedFd};
 
+use atomos_syscall_process::Errno;
+
 use super::{checked, counted, owned};
-use crate::Errno;
 
 /// `read(2)` into `buffer`.
 pub(crate) fn read(file: BorrowedFd<'_>, buffer: &mut [u8]) -> Result<usize, Errno> {

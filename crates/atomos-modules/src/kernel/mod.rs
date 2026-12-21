@@ -64,7 +64,7 @@ use std::collections::BTreeSet;
 use std::io::Read as _;
 
 use atomos_config::schema::Config;
-use atomos_journal::said;
+use atomos_error::said;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};

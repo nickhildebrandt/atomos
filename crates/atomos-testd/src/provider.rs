@@ -210,7 +210,7 @@ pub(crate) fn serve_request(
         .ok()
         .and_then(|peer| peer.parse().ok());
     https(Path::new(directory), address, peer, input, output)
-        .map_err(|error| atomos_journal::said(&error))
+        .map_err(|error| atomos_error::said(&error))
 }
 
 /// One request, read from `input` as socat hands it once it holds the TLS,
@@ -318,10 +318,10 @@ fn answered(
 /// The terms could not be read, or the address could not be had.
 pub(crate) fn serve(at: &str, directory: &Path) -> Result<(), String> {
     let terms = std::fs::read_to_string(directory.join(TERMS))
-        .map_err(|error| format!("the provider's terms: {}", atomos_journal::said(&error)))
+        .map_err(|error| format!("the provider's terms: {}", atomos_error::said(&error)))
         .and_then(|text| Terms::read(&text))?;
     let listener =
-        TcpListener::bind(at).map_err(|error| format!("{at}: {}", atomos_journal::said(&error)))?;
+        TcpListener::bind(at).map_err(|error| format!("{at}: {}", atomos_error::said(&error)))?;
     conversing(
         listener.incoming(),
         at,

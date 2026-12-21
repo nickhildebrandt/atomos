@@ -1330,7 +1330,7 @@ impl Inner {
         let Some(entry) = state.files.get_mut(sha256) else {
             return;
         };
-        tracing::debug!("{}", atomos_journal::said(&error));
+        tracing::debug!("{}", atomos_error::said(&error));
         entry.tried.push(error);
         // The last place's answer is the file's: one place's as itself,
         // several as each.
@@ -1369,7 +1369,7 @@ impl Inner {
         let Some(entry) = state.files.get_mut(sha256) else {
             return;
         };
-        let why = atomos_journal::said(&error);
+        let why = atomos_error::said(&error);
         tracing::debug!("{}: {why}", entry.wanted.sources[entry.source]);
         let ahead: Vec<u64> = entry
             .askers

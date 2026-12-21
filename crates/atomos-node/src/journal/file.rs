@@ -444,7 +444,7 @@ impl<S: Source> File<S> {
         match why {
             Unread::Broken(broken) if self.written() => Err(Error::Broken(broken)),
             why => {
-                unread.push(atomos_journal::said(&why));
+                unread.push(atomos_error::said(&why));
                 Ok(())
             }
         }
@@ -891,19 +891,19 @@ mod tests {
 
     /// The file `bytes` opened.
     fn opened(bytes: &[u8]) -> File<&[u8]> {
-        File::open(bytes).unwrap_or_else(|error| panic!("opened: {}", atomos_journal::said(&error)))
+        File::open(bytes).unwrap_or_else(|error| panic!("opened: {}", atomos_error::said(&error)))
     }
 
     /// Entry `index` of `bytes`.
     fn entry(bytes: &[u8], index: u64) -> Entry {
         opened(bytes)
             .entry(index)
-            .unwrap_or_else(|error| panic!("entry {index}: {}", atomos_journal::said(&error)))
+            .unwrap_or_else(|error| panic!("entry {index}: {}", atomos_error::said(&error)))
     }
 
     /// Why entry `index` of `bytes` cannot be read, said whole.
     fn refused(bytes: &[u8], index: u64) -> String {
-        atomos_journal::said(&opened(bytes).entry(index).expect_err("refused"))
+        atomos_error::said(&opened(bytes).entry(index).expect_err("refused"))
     }
 
     /// `fields` as an entry holds them.
@@ -1427,7 +1427,7 @@ mod tests {
             failure,
             length,
         };
-        let said = |error: Error| atomos_journal::said(&error);
+        let said = |error: Error| atomos_error::said(&error);
         assert_eq!(
             said(File::open(failing(1, std::io::ErrorKind::Other, false)).expect_err("no length")),
             "the file could not be read: no length"
@@ -1487,7 +1487,7 @@ mod tests {
     fn an_entry_that_cannot_be_had_says_where_and_why() {
         // No journal file.
         assert_eq!(
-            atomos_journal::said(&File::open(b"LPKSHHRH".as_slice()).expect_err("refused")),
+            atomos_error::said(&File::open(b"LPKSHHRH".as_slice()).expect_err("refused")),
             "its header is not one journalctl reads: shorter than a header (No data available)"
         );
         // Past what the header counts.
@@ -1565,7 +1565,7 @@ mod tests {
             .and_then(|cut| cut.set_len(last + 8))
             .expect("cut");
         assert_eq!(
-            atomos_journal::said(&file.entry(7).expect_err("cut")),
+            atomos_error::said(&file.entry(7).expect_err("cut")),
             format!(
                 "an object in it is not as the format says: {last:06x}: an object beyond the \
                  end of the file"
@@ -1580,7 +1580,7 @@ mod tests {
         let first = number(ARCHIVED, 176);
         let mut file_again = file;
         assert_eq!(
-            atomos_journal::said(&file_again.entry(0).expect_err("cut")),
+            atomos_error::said(&file_again.entry(0).expect_err("cut")),
             format!(
                 "an object in it is not as the format says: {first:06x}: an object beyond the \
                  end of the file"

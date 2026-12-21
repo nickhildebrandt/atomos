@@ -8,8 +8,9 @@
 
 use std::ffi::CStr;
 
+use atomos_syscall_process::Errno;
+
 use super::checked;
-use crate::Errno;
 
 /// `mount(2)`: a string not given is a null pointer, which the call takes
 /// as "none" for every use here.

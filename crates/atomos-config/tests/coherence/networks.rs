@@ -1203,7 +1203,7 @@ fn a_network_s_rate_and_ceilings_are_its_provider_s_alone() {
             ("desk", "networks:\n  - network: hall\n"),
         ],
     )
-    .unwrap_or_else(|error| panic!("accepted: {}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("accepted: {}", atomos_error::said(&error)));
     let of = |name: &str| {
         assembled
             .iter()

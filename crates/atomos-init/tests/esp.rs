@@ -19,10 +19,7 @@ fn ran(program: &str, arguments: &[&str]) -> Vec<u8> {
         .env("MTOOLS_SKIP_CHECK", "1")
         .output()
         .unwrap_or_else(|error| {
-            panic!(
-                "{program} could not be run: {}",
-                atomos_journal::said(&error)
-            )
+            panic!("{program} could not be run: {}", atomos_error::said(&error))
         });
     assert!(
         produced.status.success(),
@@ -245,7 +242,7 @@ fn a_file_put_in_place_takes_its_clusters_and_what_it_replaced_is_given_back_or_
         assert!(
             matches!(error, Error::NotADirectory { .. }),
             "{from} {to}: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
     // A long name put in place, and over: its entry, with the pieces it
@@ -265,7 +262,7 @@ fn a_file_put_in_place_takes_its_clusters_and_what_it_replaced_is_given_back_or_
     assert!(
         matches!(error, Error::Name { .. }),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     // Taken away, its clusters given back; what is not there, nothing; a
     // long name, refused as one put in place is.
@@ -504,7 +501,7 @@ fn a_chain_that_runs_past_the_volume_loops_or_is_shorter_than_its_file_is_refuse
     assert!(
         error.to_string().contains("longer than its chain"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     // Its first cluster made to point at itself.
     let first = u32::from(u16::from_le_bytes([original[26], original[27]]));
@@ -517,7 +514,7 @@ fn a_chain_that_runs_past_the_volume_loops_or_is_shorter_than_its_file_is_refuse
     assert!(
         error.to_string().contains("comes back on itself"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -555,7 +552,7 @@ fn a_directory_longer_than_fat_lets_one_be_is_refused_before_it_is_read() {
     assert!(
         error.to_string().contains("longer than FAT lets one be"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -849,7 +846,7 @@ fn a_directory_that_names_no_cluster_is_refused_and_an_information_sector_not_on
     assert!(
         error.to_string().contains("names no cluster"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 

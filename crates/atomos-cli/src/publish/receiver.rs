@@ -273,9 +273,9 @@ mod tests {
         let refused = asking(port, &pin, &key, |receiver| receiver.push(&Nothing))
             .expect_err("nothing it can hand over");
         assert!(
-            !atomos_journal::said(refused.as_ref()).contains("took no certificate"),
+            !atomos_error::said(refused.as_ref()).contains("took no certificate"),
             "{}",
-            atomos_journal::said(refused.as_ref())
+            atomos_error::said(refused.as_ref())
         );
     }
 
@@ -295,11 +295,11 @@ mod tests {
             .expect_err("refused");
             let principal = if push { "update:gw" } else { "report:gw" };
             assert!(
-                atomos_journal::said(refused.as_ref()).starts_with(&format!(
+                atomos_error::said(refused.as_ref()).starts_with(&format!(
                     "gw took no certificate of yours for {principal} -- "
                 )),
                 "{}",
-                atomos_journal::said(refused.as_ref())
+                atomos_error::said(refused.as_ref())
             );
         }
     }
@@ -314,9 +314,9 @@ mod tests {
         })
         .expect_err("an impostor");
         assert!(
-            atomos_journal::said(impostor.as_ref()).contains("where the project made"),
+            atomos_error::said(impostor.as_ref()).contains("where the project made"),
             "{}",
-            atomos_journal::said(impostor.as_ref())
+            atomos_error::said(impostor.as_ref())
         );
         // Port 0, which nothing listens on: refused at once.
         let gone = 0;
@@ -325,10 +325,10 @@ mod tests {
         })
         .expect_err("nothing there");
         assert!(
-            atomos_journal::said(unreached.as_ref())
+            atomos_error::said(unreached.as_ref())
                 .starts_with(&format!("reaching gw at 127.0.0.1, port {gone}")),
             "{}",
-            atomos_journal::said(unreached.as_ref())
+            atomos_error::said(unreached.as_ref())
         );
     }
 }

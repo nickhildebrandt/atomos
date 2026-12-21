@@ -272,7 +272,7 @@ mod tests {
     /// An instant from its RFC 3339 text.
     fn instant(text: &str) -> Timestamp {
         text.parse()
-            .unwrap_or_else(|error| panic!("{text}: {}", atomos_journal::said(&error)))
+            .unwrap_or_else(|error| panic!("{text}: {}", atomos_error::said(&error)))
     }
 
     #[test]

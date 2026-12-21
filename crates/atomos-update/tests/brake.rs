@@ -248,7 +248,7 @@ fn a_burst_of_publishes_alerts_at_half_is_blocked_past_and_stays_blocked_until_a
         matches!(&error, Error::Blocked { version: held, signer, blocked }
             if *held == version(5) && signer == "nick" && blocked.statement == statement),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert!(machine.slot_b() == slot_b, "slot B changed");
     // Two days on, below every limit: still blocked, as waiting is no
@@ -1157,9 +1157,9 @@ fn what_the_image_carries_that_does_not_read_judges_nothing() {
     )
     .expect_err("unjudged");
     assert!(
-        atomos_journal::said(&error).contains(atomos_brake::limits::IN_IMAGE),
+        atomos_error::said(&error).contains(atomos_brake::limits::IN_IMAGE),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     // Nor a recovery key that is no file to read.
     let machine = Machine::new(None);
@@ -1174,9 +1174,9 @@ fn what_the_image_carries_that_does_not_read_judges_nothing() {
     )
     .expect_err("unjudged");
     assert!(
-        atomos_journal::said(&error).contains(&recovery.display().to_string()),
+        atomos_error::said(&error).contains(&recovery.display().to_string()),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 

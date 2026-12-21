@@ -14,7 +14,7 @@ mod common;
 use std::collections::BTreeSet;
 use std::net::{IpAddr, Ipv4Addr};
 
-use atomos_journal::said;
+use atomos_error::said;
 use atomos_network_manager::control::{
     CAUSE, Called, DESCRIPTION, ElementRequest, Error, Fact, INTERFACE, KEY, LONGEST, MOST,
     REFUSED, RESYNC_REQUIRED, Request, TOO_MANY, called, is_host_name, is_set_name, read,

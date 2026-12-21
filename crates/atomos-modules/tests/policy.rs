@@ -71,7 +71,7 @@ fn main() -> ExitCode {
         return match atomos_engine::sandbox::inside(&work, &arguments[3..]) {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
-                eprintln!("{}", atomos_journal::said(&error));
+                eprintln!("{}", atomos_error::said(&error));
                 ExitCode::FAILURE
             }
         };
@@ -229,7 +229,7 @@ fn every_claim(work: &Path) -> (usize, usize) {
     if let Err(error) = installed {
         println!(
             "FAILED: the root and the package: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         return (0, 1);
     }

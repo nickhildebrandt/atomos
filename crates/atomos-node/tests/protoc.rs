@@ -54,7 +54,7 @@ fn pinned() {
             .split_once("  ")
             .unwrap_or_else(|| panic!("not a line of SHA256SUMS: {line}"));
         let bytes = std::fs::read(format!("{SCHEMA}/{name}"))
-            .unwrap_or_else(|error| panic!("{name}: {}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)));
         assert_eq!(
             sha256(&bytes),
             hash,
@@ -105,7 +105,7 @@ fn protoc(arguments: &[&str], input: &[u8]) -> Vec<u8> {
         .unwrap_or_else(|error| {
             panic!(
                 "protoc (is protobuf-compiler installed?): {}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             )
         });
     let mut stdin = child.stdin.take().expect("its input");

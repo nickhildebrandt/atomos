@@ -214,7 +214,7 @@ fn read_value(field: &Field<'_>, within: &'static str) -> Result<Option<Value>, 
 
 #[cfg(test)]
 mod tests {
-    use atomos_journal::said;
+    use atomos_error::said;
     use proptest::collection::vec;
     use proptest::prelude::{Just, Strategy, any, prop_oneof, proptest};
 

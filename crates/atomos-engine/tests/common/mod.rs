@@ -96,7 +96,7 @@ pub(crate) fn on(blocks: &str, source: &str) -> Config {
 
 /// A registry of the modules given.
 pub(crate) fn registry(modules: Vec<Box<dyn Module>>) -> Registry {
-    Registry::new(modules).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+    Registry::new(modules).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// A moment, as the seconds since 1970 that OpenPGP and Debian count in.
@@ -205,7 +205,7 @@ pub(crate) fn sandbox_inside(arguments: &[String]) -> std::process::ExitCode {
     match atomos_engine::sandbox::inside(&work, &arguments[3..]) {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("{}", atomos_journal::said(&error));
+            eprintln!("{}", atomos_error::said(&error));
             std::process::ExitCode::FAILURE
         }
     }

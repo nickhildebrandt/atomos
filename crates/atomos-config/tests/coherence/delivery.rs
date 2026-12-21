@@ -39,9 +39,9 @@ fn outputs_is_no_field_of_either_target() {
         assert!(
             matches!(error, Error::Parse { .. }),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
-        let said = atomos_journal::said(&error);
+        let said = atomos_error::said(&error);
         assert!(said.contains("unknown field `outputs`"), "{said}");
     }
 }

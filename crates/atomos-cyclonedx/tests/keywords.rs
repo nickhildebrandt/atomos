@@ -11,14 +11,14 @@ use serde_json::{Value, json};
 /// The schema `schema`, read alone.
 fn schema(schema: &Value) -> Schema {
     atomos_cyclonedx::read(&schema.to_string(), &[])
-        .unwrap_or_else(|error| panic!("{schema}: {}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{schema}: {}", atomos_error::said(&error)))
 }
 
 /// What `document` breaks of `schema`.
 fn violations(schema: &Schema, document: &Value) -> Vec<Violation> {
     schema
         .violations(document)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// Each violation of `document`, as its keyword and where in the document.
@@ -249,7 +249,7 @@ fn a_reference_finds_another_document_by_its_identifier() {
         "definitions": {"x": {"type": "string"}, "x/y": {"const": 1}}
     });
     let schema = atomos_cyclonedx::read(&root.to_string(), &[&other.to_string()])
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         violations(
             &schema,
@@ -340,7 +340,7 @@ fn a_fan_out_onto_a_long_pattern_ends_within_its_budget() {
     // built for release).
     let document = fan_out(20, 600);
     let read = atomos_cyclonedx::read(&document.to_string(), &[])
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let checked = read.violations(&document).map(|_| "checked");
     assert_eq!(
         checked,
@@ -356,8 +356,8 @@ fn the_fuzz_target_s_fan_out_seed_is_that_shape_small() {
     // takes a second -- and ends in the violation at the bottom.
     let text =
         include_str!("../../../fuzz/corpus/read_json_schema/fan-out-onto-a-long-pattern.json");
-    let document: Value = serde_json::from_str(text)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let document: Value =
+        serde_json::from_str(text).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(document, fan_out(6, 60));
     assert_eq!(
         broken(&document, &document),
@@ -411,7 +411,7 @@ fn every_keyword_this_checker_does_not_hold_is_refused_where_it_stands() {
         assert!(
             matches!(&error, Error::Keyword { keyword: found, at } if found == keyword && at == "#/definitions/unused"),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
     assert_eq!(
@@ -466,7 +466,7 @@ fn a_value_draft_7_does_not_take_is_refused_by_its_keyword() {
         assert!(
             matches!(&error, Error::Value { keyword: found, expected: wanted, .. } if found == keyword && *wanted == expected),
             "{schema}: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
     assert_eq!(

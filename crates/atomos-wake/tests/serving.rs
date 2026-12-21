@@ -18,11 +18,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
-use atomos_journal::said;
+use atomos_error::said;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::{AddressFamily, SocketAddrUnix, SocketType};
-use atomos_syscall::process::{Pid, PidfdFlags};
+use atomos_syscall::process::PidfdFlags;
 use atomos_syscall::time::{ClockId, TimerfdClockId, Timespec};
+use atomos_syscall_process::process::Pid;
 use atomos_testkit::timeout::Timeout;
 use atomos_wake::peer::{self, Refusal, Roots, group_of};
 use atomos_wake::protocol::{Answer, Request};

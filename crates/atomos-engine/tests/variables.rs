@@ -49,7 +49,7 @@ fn block(source: &str) -> BTreeMap<String, Spanned<Variable>> {
 
 fn resolve(source: &str, beside: &Path) -> Resolved {
     variables::resolve("gw.yaml", &block(source), beside)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 #[test]
@@ -160,7 +160,7 @@ variables:
     assert!(
         error.to_string().contains("inherited"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 
     // And the locale is the one the build chose rather than the one the machine
@@ -659,13 +659,13 @@ fn a_variable_that_the_check_step_would_have_refused_is_refused_here_too() {
     assert!(
         error.to_string().contains("nothing"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     // Where the variable is, since it has no part of its own that failed.
     assert!(
         error.to_string().starts_with("gw.yaml:3:"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 
     let mut empty = block("variables:\n  empty:\n    command: [/usr/bin/true]\n");
@@ -677,7 +677,7 @@ fn a_variable_that_the_check_step_would_have_refused_is_refused_here_too() {
     assert!(
         error.to_string().contains("empty"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 

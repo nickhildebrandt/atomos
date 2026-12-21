@@ -13,12 +13,12 @@ use jiff::{SignedDuration, Timestamp, ZonedDateTime};
 /// An instant from its RFC 3339 text.
 pub(crate) fn instant(text: &str) -> Timestamp {
     text.parse()
-        .unwrap_or_else(|error| panic!("{text}: {}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{text}: {}", atomos_error::said(&error)))
 }
 
 /// A zone of the system's tz database.
 pub(crate) fn zone(name: &str) -> TimeZone {
-    TimeZone::get(name).unwrap_or_else(|error| panic!("{name}: {}", atomos_journal::said(&error)))
+    TimeZone::get(name).unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)))
 }
 
 /// A wall-clock time (`2026-03-29T01:30`) in a zone, a time in a gap or a
@@ -26,11 +26,11 @@ pub(crate) fn zone(name: &str) -> TimeZone {
 pub(crate) fn local(zone_name: &str, wall: &str) -> ZonedDateTime {
     let datetime: DateTime = wall
         .parse()
-        .unwrap_or_else(|error| panic!("{wall}: {}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{wall}: {}", atomos_error::said(&error)));
     zone(zone_name)
         .to_ambiguous_zoned_datetime(datetime)
         .compatible()
-        .unwrap_or_else(|error| panic!("{wall} in {zone_name}: {}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{wall} in {zone_name}: {}", atomos_error::said(&error)))
 }
 
 /// A moment since boot, in milliseconds.

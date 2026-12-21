@@ -71,7 +71,7 @@ fn the_machine() -> (String, Reaches) {
          private\n    role: provider\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  \
          unlock: hypervisor\n",
     )
-    .unwrap_or_else(|error| panic!("the machine: {}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("the machine: {}", atomos_error::said(&error)));
     let world = atomos_config::expectations::wire::world(&config);
     assert!(
         world.starts_with(

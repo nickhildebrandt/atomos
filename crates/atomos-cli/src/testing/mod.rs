@@ -628,7 +628,7 @@ pub(crate) fn project(
         let run = workspace(&crate::cache_root(asked.building.cache)?, &machine.file)?;
         let hubbed = (&neighbours[..], Some(*name), hub_vault.as_ref());
         if let Err(error) = machine.tested(&run, hubbed, asked, output) {
-            output.note(&format!("{name}: {}", atomos_journal::said(error.as_ref())));
+            output.note(&format!("{name}: {}", atomos_error::said(error.as_ref())));
             failed.get_or_insert(error);
         }
     }
@@ -1254,7 +1254,7 @@ mod tests {
         // A name it puts at what is no address: refused, and said.
         std::fs::write(&path, uki_of("name\tfiles.example.net\tsomewhere\n")).expect("written");
         let refused = super::carried(&path).map(drop).expect_err("no address");
-        let told = atomos_journal::said(refused.as_ref());
+        let told = atomos_error::said(refused.as_ref());
         assert!(
             told.contains("its world names files.example.net at \"somewhere\", no address"),
             "{told}"
@@ -1569,7 +1569,7 @@ mod tests {
                     .to_string()
                     .contains("the list of its pools' members"),
                 "{}",
-                atomos_journal::said(refused.as_ref())
+                atomos_error::said(refused.as_ref())
             );
         }
     }

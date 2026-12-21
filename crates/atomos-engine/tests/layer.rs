@@ -350,7 +350,7 @@ fn a_layer_naming_something_that_is_not_a_kind_of_thing_is_refused() {
     assert!(
         error.to_string().contains("not a layer"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -371,7 +371,7 @@ fn a_length_larger_than_the_layer_is_refused_rather_than_allocated_for() {
     assert!(
         error.to_string().contains("ends in the middle"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -398,7 +398,7 @@ fn a_layer_naming_a_path_an_image_cannot_hold_is_refused() {
     assert!(
         error.to_string().contains("outside"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -470,7 +470,7 @@ fn a_note_no_record_could_name_a_package_by_is_refused() {
         assert!(
             error.to_string().contains(why),
             "{bad:?}: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert_eq!(image.built(), [], "nothing noted");
     }
@@ -501,7 +501,7 @@ fn a_mode_past_the_permission_bits_is_refused_when_the_tree_is_packed() {
     assert!(
         error.to_string().contains("/etc/odd has mode 100644"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -588,7 +588,7 @@ fn a_writer_that_refuses_is_said_rather_than_a_layer_cut_short() {
         assert!(
             error.to_string().contains("no space left"),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }
@@ -603,7 +603,7 @@ fn a_layer_that_cannot_be_read_is_not_mistaken_for_one_that_is_wrong() {
     assert!(
         matches!(error, layer::Error::Unread(_)),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 
     // And bytes that end before the length they were given is a layer cut
@@ -618,7 +618,7 @@ fn a_layer_that_cannot_be_read_is_not_mistaken_for_one_that_is_wrong() {
     assert!(
         matches!(error, layer::Error::Truncated { .. }),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 
     // And in the middle of a file's contents, which are read as a run of
@@ -636,6 +636,6 @@ fn a_layer_that_cannot_be_read_is_not_mistaken_for_one_that_is_wrong() {
     assert!(
         matches!(error, layer::Error::Truncated { .. }),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }

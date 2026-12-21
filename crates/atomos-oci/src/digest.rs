@@ -139,18 +139,18 @@ mod tests {
             panic!("the wrong bytes should be refused");
         };
         let Error::Mismatch { expected } = &error else {
-            panic!("expected a mismatch, got {}", atomos_journal::said(&error));
+            panic!("expected a mismatch, got {}", atomos_error::said(&error));
         };
         assert_eq!(expected, EMPTY);
         assert!(
             !error.to_string().contains("5a800fc6"),
             "and the digest of bytes nobody should trust is not printed: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert!(
             error.to_string().contains("Nothing from it is used"),
             "the message has to say what happened next: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 

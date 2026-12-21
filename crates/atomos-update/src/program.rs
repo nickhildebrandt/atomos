@@ -156,7 +156,7 @@ fn free(machine: &Machine, slot: &str) -> u8 {
     let free = match machine.free_slot() {
         Ok(free) => free,
         Err(error) => {
-            say(Priority::Error, atomos_journal::said(&error));
+            say(Priority::Error, atomos_error::said(&error));
             return 255;
         }
     };
@@ -320,7 +320,7 @@ fn newer(machine: &Machine, fetcher: &Fetcher, today: Day) -> u8 {
         }
         // The version that runs on trial: written once it is marked good.
         Err(error @ written::Error::OnTrial { .. }) => {
-            say(Priority::Info, atomos_journal::said(&error));
+            say(Priority::Info, atomos_error::said(&error));
             1
         }
         // Nothing wrong on the machine: the address unreachable for now, or
@@ -330,11 +330,11 @@ fn newer(machine: &Machine, fetcher: &Fetcher, today: Day) -> u8 {
             error @ (written::Error::Asked { .. }
             | written::Error::Refused(crate::judged::Refusal::Expired { .. })),
         ) => {
-            say(Priority::Warning, atomos_journal::said(&error));
+            say(Priority::Warning, atomos_error::said(&error));
             1
         }
         Err(error) => {
-            say(Priority::Error, atomos_journal::said(&error));
+            say(Priority::Error, atomos_error::said(&error));
             255
         }
     }
@@ -357,7 +357,7 @@ fn hardware(machine: &Machine) -> u8 {
                 format_args!(
                     "{}: nothing is recorded for the writer, which holds each version to what \
                      the version that runs needs alone",
-                    atomos_journal::said(&error)
+                    atomos_error::said(&error)
                 ),
             );
             return 1;
@@ -418,7 +418,7 @@ fn hardware(machine: &Machine) -> u8 {
                 Priority::Notice,
                 format_args!(
                     "{}: what it needs of the machine is not known, and not compared",
-                    atomos_journal::said(&unproven)
+                    atomos_error::said(&unproven)
                 ),
             ),
         },
@@ -428,7 +428,7 @@ fn hardware(machine: &Machine) -> u8 {
                 Priority::Critical,
                 format_args!(
                     "{}: what the version that runs needs of the machine is not compared",
-                    atomos_journal::said(&error)
+                    atomos_error::said(&error)
                 ),
             );
         }
@@ -489,7 +489,7 @@ fn trial(machine: &Machine) -> u8 {
                 Priority::Error,
                 format_args!(
                     "{}, so the machine is not started again",
-                    atomos_journal::said(&error)
+                    atomos_error::said(&error)
                 ),
             );
             255
@@ -538,7 +538,7 @@ fn write(machine: &Machine, fetcher: &Fetcher, today: Day, slot: &str) -> u8 {
             0
         }
         Err(error) => {
-            say(Priority::Error, atomos_journal::said(&error));
+            say(Priority::Error, atomos_error::said(&error));
             1
         }
     }
@@ -559,7 +559,7 @@ fn fetching(today: Day) -> Result<written::Pass, written::Error> {
 /// # Errors
 ///
 /// Where the kernel would not say `CLOCK_BOOTTIME`.
-fn now() -> Result<crate::braked::Clocks, atomos_syscall::Errno> {
+fn now() -> Result<crate::braked::Clocks, atomos_syscall_process::Errno> {
     let wall = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| {
@@ -575,10 +575,10 @@ fn now() -> Result<crate::braked::Clocks, atomos_syscall::Errno> {
 
 /// What is said where the boot's clock, which the velocity brake counts
 /// by, did not read: `error`, the kernel's answer.
-fn unclocked(error: atomos_syscall::Errno) -> String {
+fn unclocked(error: atomos_syscall_process::Errno) -> String {
     format!(
         "reading the boot's clock (CLOCK_BOOTTIME), which the velocity brake counts by: {}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     )
 }
 
@@ -770,18 +770,18 @@ fn brake(machine: &Machine, shown: Shown, output: &mut dyn Write) -> u8 {
         .map_err(unclocked)
         .and_then(|sensing| {
             esp.read_ledger()
-                .map_err(|error| atomos_journal::said(&error))
+                .map_err(|error| atomos_error::said(&error))
                 .map(|read| (read, sensing))
         })
         .and_then(|(read, sensing)| {
             read.map(|ledger| (ledger, sensing))
-                .map_err(|error| atomos_journal::said(&error))
+                .map_err(|error| atomos_error::said(&error))
         })
         .and_then(|(ledger, sensing)| {
             machine
                 .declared()
                 .map(|declared| (ledger, declared, sensing))
-                .map_err(|error| atomos_journal::said(&error))
+                .map_err(|error| atomos_error::said(&error))
         });
     let (ledger, declared, sensing) = match read {
         Ok(read) => read,
@@ -813,7 +813,7 @@ fn brake(machine: &Machine, shown: Shown, output: &mut dyn Write) -> u8 {
     match output.write_all(text.as_bytes()) {
         Ok(()) => 0,
         Err(error) => {
-            say(Priority::Error, atomos_journal::said(&error));
+            say(Priority::Error, atomos_error::said(&error));
             1
         }
     }
@@ -867,7 +867,7 @@ fn fetched(
             0
         }
         Err(error) => {
-            say(Priority::Error, atomos_journal::said(&error));
+            say(Priority::Error, atomos_error::said(&error));
             1
         }
     }
@@ -887,7 +887,7 @@ fn slot_of(machine: &Machine, device: &str, output: &mut dyn Write) -> u8 {
             }
         }
         Ok(None) => {}
-        Err(error) => say(Priority::Info, atomos_journal::said(&error)),
+        Err(error) => say(Priority::Info, atomos_error::said(&error)),
     }
     0
 }
@@ -911,7 +911,7 @@ fn floor_held(machine: &Machine, today: Day) -> u8 {
     let (floor, runs) = match held() {
         Ok(held) => held,
         Err(error) => {
-            say(Priority::Error, atomos_journal::said(&error));
+            say(Priority::Error, atomos_error::said(&error));
             return 1;
         }
     };
@@ -931,7 +931,7 @@ fn floor_held(machine: &Machine, today: Day) -> u8 {
                 format_args!(
                     "{}: {} is not the version a manifest proves, and the check of this start \
                      fails -- a version on trial is not kept, and the version before starts",
-                    atomos_journal::said(&unproven),
+                    atomos_error::said(&unproven),
                     runs.version
                 ),
             );
@@ -958,7 +958,7 @@ fn floor_held(machine: &Machine, today: Day) -> u8 {
                     Priority::Warning,
                     format_args!(
                         "{}: {running} is held to the minimum alone on this start",
-                        atomos_journal::said(unread)
+                        atomos_error::said(unread)
                     ),
                 );
             }
@@ -975,7 +975,7 @@ fn floor_held(machine: &Machine, today: Day) -> u8 {
             say(Priority::Critical, Ahead { day, tomorrow });
             if let (Proven::Lost(lost), Some((expires, signed))) = (recorded, taken) {
                 if let Err(unread) = &record {
-                    say(Priority::Critical, atomos_journal::said(unread));
+                    say(Priority::Critical, atomos_error::said(unread));
                 }
                 say(
                     Priority::Critical,
@@ -995,7 +995,7 @@ fn floor_held(machine: &Machine, today: Day) -> u8 {
             | crate::floor::Error::Unrecorded { .. }),
         ) => {
             if let Err(unread) = &record {
-                say(Priority::Critical, atomos_journal::said(unread));
+                say(Priority::Critical, atomos_error::said(unread));
             }
             say(Priority::Critical, error);
             1
@@ -1038,7 +1038,7 @@ impl std::fmt::Display for Unanchored<'_> {
              update is held to the minimum and that name, until an update brings a version \
              with its manifest; installing the machine again from a build of this atomos \
              lays the manifest at once (decision 0078)",
-            atomos_journal::said(self.0)
+            atomos_error::said(self.0)
         )
     }
 }
@@ -1058,7 +1058,7 @@ impl std::fmt::Display for Refuted<'_> {
              update is judged by the minimum this machine's TPM holds alone, and proves itself \
              by its own manifest on its trial, and the minimum is raised by no version until \
              one is proven (decision 0078)",
-            atomos_journal::said(self.0)
+            atomos_error::said(self.0)
         )
     }
 }
@@ -1083,7 +1083,7 @@ fn floor_record(machine: &Machine, today: Day) -> u8 {
         }) => version,
         Ok(_) => return 0,
         Err(error) => {
-            say(Priority::Warning, atomos_journal::said(&error));
+            say(Priority::Warning, atomos_error::said(&error));
             return 0;
         }
     };
@@ -1109,7 +1109,7 @@ fn floor_record(machine: &Machine, today: Day) -> u8 {
                 Priority::Warning,
                 format_args!(
                     "{}: {running} is not recorded as the last version proven",
-                    atomos_journal::said(&error)
+                    atomos_error::said(&error)
                 ),
             );
             return 0;
@@ -1130,7 +1130,7 @@ fn floor_record(machine: &Machine, today: Day) -> u8 {
             format_args!(
                 "{}: a version is held to an earlier record while the minimum is ahead of the \
                  clock",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             ),
         ),
     }
@@ -1147,7 +1147,7 @@ fn floor_raise(machine: &Machine, today: Day, output: &mut dyn Write) -> u8 {
     let (floor, runs) = match read() {
         Ok(read) => read,
         Err(error) => {
-            say(Priority::Error, atomos_journal::said(&error));
+            say(Priority::Error, atomos_error::said(&error));
             return 1;
         }
     };
@@ -1165,7 +1165,7 @@ fn floor_raise(machine: &Machine, today: Day, output: &mut dyn Write) -> u8 {
                 Priority::Error,
                 format_args!(
                     "{}: the minimum version is raised to no version that is not proven",
-                    atomos_journal::said(&unproven)
+                    atomos_error::said(&unproven)
                 ),
             );
             return 1;
@@ -1317,18 +1317,18 @@ pub fn take(
                     blocked_by_the_brake(version, signer, blocked);
                     (
                         Verdict::Refused {
-                            said: atomos_journal::said(error),
+                            said: atomos_error::said(error),
                         },
                         REFUSED,
                     )
                 }
                 Err(error) if refused(&error) => {
-                    let said = atomos_journal::said(&error);
+                    let said = atomos_error::said(&error);
                     say(Priority::Notice, &said);
                     (Verdict::Refused { said }, REFUSED)
                 }
                 Err(error) => {
-                    let said = atomos_journal::said(&error);
+                    let said = atomos_error::said(&error);
                     say(Priority::Error, &said);
                     (Verdict::Failed { said }, 1)
                 }
@@ -1406,7 +1406,7 @@ fn report(machine: &Machine, output: &mut dyn Write) -> u8 {
             }
         },
         Err(error) => {
-            say(Priority::Error, atomos_journal::said(&error));
+            say(Priority::Error, atomos_error::said(&error));
             1
         }
     }
@@ -1444,10 +1444,10 @@ mod tests {
     #[test]
     fn a_boot_clock_that_did_not_read_is_said_with_the_kernel_s_answer() {
         assert_eq!(
-            unclocked(atomos_syscall::Errno::INVAL),
+            unclocked(atomos_syscall_process::Errno::INVAL),
             format!(
                 "reading the boot's clock (CLOCK_BOOTTIME), which the velocity brake counts by: {}",
-                atomos_syscall::Errno::INVAL
+                atomos_syscall_process::Errno::INVAL
             )
         );
     }

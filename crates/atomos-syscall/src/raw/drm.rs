@@ -23,8 +23,9 @@
 
 use std::os::fd::{AsRawFd as _, BorrowedFd};
 
+use atomos_syscall_process::Errno;
+
 use super::checked;
-use crate::Errno;
 
 /// `DRM_IOCTL_BASE`, `'d'`: the type byte of every DRM request.
 const BASE: libc::Ioctl = 0x64;
@@ -419,8 +420,9 @@ pub(crate) fn destroy_dumb(card: BorrowedFd<'_>, handle: u32) -> Result<(), Errn
 
 #[cfg(test)]
 mod tests {
+    use atomos_syscall_process::Errno;
+
     use super::{ModeInfo, connector_request, count, crtc_request, read_write, resources_request};
-    use crate::Errno;
 
     /// A slice's address, as the kernel is to follow it.
     fn at<T>(slice: &[T]) -> u64 {

@@ -322,7 +322,7 @@ fn feeds_of(step: &Step, name: &str) -> Result<Vec<Feed>, Error> {
         .map(|word| {
             word.parse::<Feed>().map_err(|error| Error::Unsupported {
                 module: ID,
-                problem: atomos_journal::said(&error),
+                problem: atomos_error::said(&error),
             })
         })
         .collect()
@@ -346,7 +346,7 @@ fn settings_of(step: &Step, feeds: Vec<Feed>, protected: &Protected) -> Result<S
                 line.split(' ')
                     .map(|code| {
                         code.parse()
-                            .map_err(|error| unsupported(atomos_journal::said(&error)))
+                            .map_err(|error| unsupported(atomos_error::said(&error)))
                     })
                     .collect::<Result<_, _>>()
             })
@@ -376,7 +376,7 @@ fn settings_of(step: &Step, feeds: Vec<Feed>, protected: &Protected) -> Result<S
                 atomos_feeds::name::read(name).map_err(|error| {
                     unsupported(format!(
                         "a name never refused: {}",
-                        atomos_journal::said(&error)
+                        atomos_error::said(&error)
                     ))
                 })
             })
@@ -698,7 +698,7 @@ fn floored(
     let unusable = |error: floor::Unusable| {
         refused(atomos_modulekit::sandbox::Refusal(format!(
             "{url} is no floor of the countries: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         )))
     };
     let read = floor::read(&url, &packed).map_err(unusable)?;

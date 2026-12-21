@@ -100,7 +100,7 @@ pub(crate) fn settings_for(
         refused(
             path,
             config,
-            &atomos_journal::said(&error),
+            &atomos_error::said(&error),
             named(&error),
             "the sockets a configuration names are held to the same rules as a settings file's",
         )
@@ -742,7 +742,7 @@ mod tests {
                     mode.word()
                 ),
             )
-            .unwrap_or_else(|error| panic!("{}: {}", mode.word(), atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}: {}", mode.word(), atomos_error::said(&error)));
             assert_eq!(super::mode(config.bonds[0].mode.value), mode);
         }
     }
@@ -1163,7 +1163,7 @@ mod tests {
         assert!(
             unnamed.to_string().contains("hostname is not written"),
             "{}",
-            atomos_journal::said(unnamed.as_ref())
+            atomos_error::said(unnamed.as_ref())
         );
     }
 

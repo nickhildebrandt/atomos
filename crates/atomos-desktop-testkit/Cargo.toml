@@ -24,11 +24,11 @@ adw = { workspace = true }
 # What an app is, and the keys, widths and smallest size the rulebook
 # gives every app, which the conformance check holds an app to (§23).
 atomos-desktop-kit = { workspace = true }
+# An error a check finds, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
 # An app's PO file compiled into the MO file the C library reads, for a
 # test that shows the app in a language (decision 0105).
 atomos-gettext = { workspace = true }
-# An error a check finds, said with every cause under it (§5d rule 39).
-atomos-journal = { workspace = true }
 # A harness built on the harness (§5d rule 3): how long the harness waits
 # for its display and for its tests, the categories every test of atomos
 # waits by, never a literal (§5d rule 35).

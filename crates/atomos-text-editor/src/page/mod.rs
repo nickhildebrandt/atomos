@@ -327,7 +327,7 @@ impl Page {
         if let Some(failure) = &failure {
             banner.set_title(&filled(
                 messages::DRAFT_UNKEPT,
-                &[&self.document().title(), &atomos_journal::said(failure)],
+                &[&self.document().title(), &atomos_error::said(failure)],
             ));
         }
         banner.set_revealed(failure.is_some());

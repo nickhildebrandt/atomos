@@ -650,7 +650,7 @@ fn an_answer_too_long_for_the_fixed_format_says_so() {
     let mut budget = Budget::new(Limits::interactive());
     let huge = whole_number(10)
         .power_integer(700, &mut budget)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let mut editor = blank_editor();
     editor.set_number(&huge);
     assert_eq!(editor.status(), None);

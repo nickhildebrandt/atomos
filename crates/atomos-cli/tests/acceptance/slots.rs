@@ -521,7 +521,7 @@ fn built_proven(at: &Path, version: &str) {
         },
         SIGNED_FOR,
     )
-    .unwrap_or_else(|why| panic!("{}", atomos_journal::said(&why)));
+    .unwrap_or_else(|why| panic!("{}", atomos_error::said(&why)));
     assert_eq!(signer, "tester");
 }
 

@@ -39,10 +39,11 @@
 use std::io::{self, Write as _};
 
 use atomos_journal::Priority;
-use atomos_syscall::Errno;
 use atomos_syscall::landlock::{self, AccessFs, AccessNet, Handled, Scope};
-use atomos_syscall::process::{self, Resource, Rlimit, Signal};
+use atomos_syscall::process::{self, Resource, Rlimit};
 use atomos_syscall::seccomp;
+use atomos_syscall_process::Errno;
+use atomos_syscall_process::process::{Signal, set_parent_process_death_signal};
 
 use crate::system_calls::AllowList;
 
@@ -208,7 +209,7 @@ pub fn limit_resources(limits: &Limits) -> Result<(), Error> {
             source,
         })?;
     }
-    process::set_parent_process_death_signal(Some(Signal::KILL)).map_err(Error::Orphan)
+    set_parent_process_death_signal(Some(Signal::KILL)).map_err(Error::Orphan)
 }
 
 /// Whether `bytes` is a limit the kernel reads as the bound it is: at most
@@ -284,7 +285,7 @@ pub fn restrict_system_calls(list: &AllowList) -> Result<(), Error> {
 /// so that no caller can go on to the work without it.
 pub fn confine(confinement: &Confinement<'_>) {
     if let Err(error) = laid(confinement) {
-        say(Priority::Critical, &atomos_journal::said(&error));
+        say(Priority::Critical, &atomos_error::said(&error));
         std::process::exit(UNCONFINED);
     }
 }
@@ -309,7 +310,7 @@ fn say(priority: Priority, text: &str) {
 mod tests {
     use std::io::ErrorKind;
 
-    use atomos_syscall::Errno;
+    use atomos_syscall_process::Errno;
 
     use super::{
         Error, LANDLOCK_ABI, alone, bounded, restrict_system_calls, single_threaded, supported,

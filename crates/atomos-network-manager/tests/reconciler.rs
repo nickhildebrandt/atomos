@@ -311,7 +311,7 @@ fn a_refused_write_blocks_its_link_for_the_pass() {
         "adding the address 192.168.10.1/24 to lan"
     );
     assert_eq!(
-        atomos_journal::said(error),
+        atomos_error::said(error),
         "the kernel refused adding the address 192.168.10.1/24 to lan: Input/output error (os \
          error 5)"
     );
@@ -796,7 +796,7 @@ fn an_unreadable_kernel_ends_the_pass_with_its_error() {
         .pass(&mut fake, &wanted())
         .expect_err("an unreadable kernel");
     assert_eq!(
-        atomos_journal::said(&error),
+        atomos_error::said(&error),
         "the route netlink socket failed: Input/output error (os error 5)"
     );
 }

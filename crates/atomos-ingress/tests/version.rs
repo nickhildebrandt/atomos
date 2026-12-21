@@ -12,7 +12,7 @@ fn the_program_says_its_version_and_the_commit_it_was_built_from() {
     let out = Run::new(env!("CARGO_BIN_EXE_atomos-ingress"))
         .args(["--version"])
         .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(out.status.success(), "{out:?}");
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
@@ -27,7 +27,7 @@ fn refuses(words: &[&str]) {
     let out = Run::new(env!("CARGO_BIN_EXE_atomos-ingress"))
         .args(words)
         .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(out.status.code(), Some(2), "{out:?}");
     assert_eq!(String::from_utf8_lossy(&out.stdout), "");
     let said = String::from_utf8_lossy(&out.stderr);

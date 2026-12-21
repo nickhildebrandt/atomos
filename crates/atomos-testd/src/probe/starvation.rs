@@ -275,7 +275,7 @@ fn new_client(randomness: &std::path::Path) -> Result<String, String> {
     let mut drawn = [0_u8; 2];
     std::fs::File::open(randomness)
         .and_then(|mut source| source.read_exact(&mut drawn))
-        .map_err(|error| atomos_journal::said(&error))?;
+        .map_err(|error| atomos_error::said(&error))?;
     Ok(format!("02:00:00:a7:{:02x}:{:02x}", drawn[0], drawn[1]))
 }
 
@@ -449,7 +449,7 @@ pub(crate) fn flood_discoveries(
             ExitCode::SUCCESS
         }
         Err(error) => {
-            eprintln!("flood-discoveries: {}", atomos_journal::said(&error));
+            eprintln!("flood-discoveries: {}", atomos_error::said(&error));
             ExitCode::FAILURE
         }
     }
@@ -463,7 +463,7 @@ fn card_of_a_client(socket: impl AsFd, until: Instant) -> std::io::Result<Socket
         let (_, length, from) =
             atomos_syscall::net::recvfrom(&socket, &mut frame[..], RecvFlags::DONTWAIT).or_else(
                 |error| {
-                    if error == atomos_syscall::Errno::AGAIN {
+                    if error == atomos_syscall_process::Errno::AGAIN {
                         std::thread::sleep(Duration::from_millis(10));
                         Ok((0, 0, None))
                     } else {

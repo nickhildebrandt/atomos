@@ -191,7 +191,7 @@ fn start_rescue_shell() {
     if let Err(error) = sys::console_as_standard_streams() {
         last_words(&format!(
             "atomos-init: the console could not be given to the shell: {}\n",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         ));
     }
     for candidate in SHELLS {
@@ -208,7 +208,7 @@ fn start_rescue_shell() {
         let error = sys::exec(path, "sh");
         last_words(&format!(
             "atomos-init: {candidate} could not be started: {}\n",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         ));
     }
     last_words(
@@ -595,7 +595,7 @@ fn laid_over(root: &Path) -> std::io::Result<Vec<String>> {
             error.kind(),
             format!(
                 "reading /{RESCUED_ON_TRIAL}: {}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             ),
         )
     })?;
@@ -875,7 +875,7 @@ fn free_the_initramfs() {
                     "atomos-init: {} could not be freed ({}); the machine starts with \
                      that much less memory\n",
                     path.display(),
-                    atomos_journal::said(&error)
+                    atomos_error::said(&error)
                 ),
             );
         }
@@ -893,15 +893,15 @@ fn arc_most(root: &Path) {
         return;
     };
     let worked = std::fs::read_to_string("/proc/meminfo")
-        .map_err(|error| format!("/proc/meminfo: {}", atomos_journal::said(&error)))
+        .map_err(|error| format!("/proc/meminfo: {}", atomos_error::said(&error)))
         .and_then(|meminfo| {
-            arc::arc(&written, &meminfo).map_err(|error| atomos_journal::said(&error))
+            arc::arc(&written, &meminfo).map_err(|error| atomos_error::said(&error))
         });
     let options = root.join(arc::OPTIONS);
     match worked.and_then(|most| {
         std::fs::write(&options, most.options())
             .map(|()| most)
-            .map_err(|error| format!("{}: {}", options.display(), atomos_journal::said(&error)))
+            .map_err(|error| format!("{}: {}", options.display(), atomos_error::said(&error)))
     }) {
         Ok(most) => say(
             Priority::Info,
@@ -931,16 +931,16 @@ fn connection_table(root: &Path) {
         return;
     };
     let worked = std::fs::read_to_string("/proc/meminfo")
-        .map_err(|error| format!("/proc/meminfo: {}", atomos_journal::said(&error)))
+        .map_err(|error| format!("/proc/meminfo: {}", atomos_error::said(&error)))
         .and_then(|meminfo| {
-            connections::table(&written, &meminfo).map_err(|error| atomos_journal::said(&error))
+            connections::table(&written, &meminfo).map_err(|error| atomos_error::said(&error))
         });
     let settings = root.join(connections::SETTINGS);
     let handshakes = root.join(connections::HANDSHAKES);
     match worked.and_then(|table| {
         let written = |path: &Path, text: String| {
             std::fs::write(path, text)
-                .map_err(|error| format!("{}: {}", path.display(), atomos_journal::said(&error)))
+                .map_err(|error| format!("{}: {}", path.display(), atomos_error::said(&error)))
         };
         written(&settings, table.settings())?;
         // The SYN proxy's thresholds, where the image proxies a port: of
@@ -977,7 +977,7 @@ fn hand_over() -> Result<(), Failure> {
             continue;
         }
         let error = sys::exec(path, candidate);
-        tried.push(format!("{candidate}: {}", atomos_journal::said(&error)));
+        tried.push(format!("{candidate}: {}", atomos_error::said(&error)));
     }
     Err(Failure::new(
         "starting the real init",
@@ -1024,7 +1024,7 @@ mod tests {
                 atomos_init::slot::RESCUED_ON_TRIAL
             )),
             "{}",
-            atomos_journal::said(&missing)
+            atomos_error::said(&missing)
         );
         assert!(!root.join(atomos_init::slot::RUNTIME_UNITS).exists());
         std::fs::write(

@@ -20,7 +20,7 @@ pub(crate) fn directives(unit: &str) -> std::collections::BTreeMap<String, Strin
 pub(crate) fn unit_of(service: &Service) -> String {
     let mut rootfs = Rootfs::new();
     systemd::install(&mut rootfs, service)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let file = format!("/etc/systemd/system/{}.service", service.name);
     String::from_utf8(rootfs.read(&file).expect("the unit is written").to_vec())
         .expect("a unit is text")

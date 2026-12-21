@@ -185,7 +185,7 @@ fn refused(command: &Shown) -> Option<String> {
             "{}: `{}` is not a command atomos takes: {}",
             command.at,
             command.words.join(" "),
-            atomos_journal::said(&error).trim_end()
+            atomos_error::said(&error).trim_end()
         )
     })
 }

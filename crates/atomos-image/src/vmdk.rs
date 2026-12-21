@@ -346,7 +346,7 @@ mod tests {
             assert!(!super::names(name), "{name:?}");
             let mut out = Vec::new();
             let refused = super::write(&disk, name, 1, &mut out).expect_err("refused");
-            let said = atomos_journal::said(&refused);
+            let said = atomos_error::said(&refused);
             assert!(
                 said.contains("no name a VMDK's description holds"),
                 "{said}"

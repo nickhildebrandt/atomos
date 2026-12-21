@@ -211,7 +211,7 @@ fn a_way_out_is_never_said_beside_one_or_on_one_that_cannot_be_it() {
         let desk =
             format!("networks:\n  - network: {network}\n    role: consumer\n    way_out: true\n");
         let machines = routed(&desk)
-            .unwrap_or_else(|error| panic!("{network}: {}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{network}: {}", atomos_error::said(&error)));
         assert_eq!(machines[1].networks[0].internet(), internet, "{network}");
     }
 }

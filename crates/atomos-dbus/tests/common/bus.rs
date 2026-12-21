@@ -47,7 +47,7 @@ impl Bus {
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
-            .unwrap_or_else(|error| panic!("dbus-daemon: {}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("dbus-daemon: {}", atomos_error::said(&error)));
         let said = daemon.stdout.take().expect("its standard output");
         let (sender, received) = mpsc::channel();
         std::thread::spawn(move || {
@@ -71,7 +71,7 @@ impl Bus {
     /// A connection to it.
     pub(crate) fn connect(&self) -> Connection {
         Connection::open(&self.address, PATIENCE)
-            .unwrap_or_else(|error| panic!("a connection: {}", atomos_journal::said(&error)))
+            .unwrap_or_else(|error| panic!("a connection: {}", atomos_error::said(&error)))
     }
 
     /// Stops it: its connections see their socket closed.

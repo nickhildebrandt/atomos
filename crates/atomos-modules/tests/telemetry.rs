@@ -60,7 +60,7 @@ fn what_the_build_writes_is_what_the_program_reads() {
         let read = Settings::read(&text(&image, FILE)).unwrap_or_else(|why| {
             panic!(
                 "the program reads its settings: {}",
-                atomos_journal::said(&why)
+                atomos_error::said(&why)
             )
         });
         assert_eq!(
@@ -255,7 +255,7 @@ fn a_step_without_what_it_names_is_refused() {
     let refused = atomos_modules::telemetry::Telemetry
         .run(&step, &mut build)
         .expect_err("no entry");
-    let said = atomos_journal::said(&refused);
+    let said = atomos_error::said(&refused);
     assert!(said.contains("no entry"), "{said}");
     assert!(said.contains("the planner does not produce"), "{said}");
     // Whole, where the table's directory is a link: refused rather than
@@ -273,7 +273,7 @@ fn a_step_without_what_it_names_is_refused() {
     let refused = atomos_modules::telemetry::Telemetry
         .run(&step.with("entry", "telemetry_desk"), &mut build)
         .expect_err("a link");
-    let said = atomos_journal::said(&refused);
+    let said = atomos_error::said(&refused);
     assert!(said.contains("its part of the keyring's table"), "{said}");
 }
 

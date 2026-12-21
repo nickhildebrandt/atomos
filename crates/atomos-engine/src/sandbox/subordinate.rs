@@ -286,19 +286,19 @@ mod tests {
         assert!(
             matches!(none, Unready::NoRange { file } if file == "/etc/subuid"),
             "{}",
-            atomos_journal::said(&none)
+            atomos_error::said(&none)
         );
         assert!(
             none.to_string().contains("usermod --add-subuids"),
             "{}",
-            atomos_journal::said(&none)
+            atomos_error::said(&none)
         );
         // A file that could not be read gives no range either.
         let unread = with(Some("builder:100000:65536\n"), None).expect_err("no range");
         assert!(
             matches!(unread, Unready::NoRange { file } if file == "/etc/subgid"),
             "{}",
-            atomos_journal::said(&unread)
+            atomos_error::said(&unread)
         );
         let few = with(
             Some("builder:100000:1000\nbuilder:200000:4000\nbuilder:300000:10\n"),
@@ -315,12 +315,12 @@ mod tests {
                 }
             ),
             "{}",
-            atomos_journal::said(&few)
+            atomos_error::said(&few)
         );
         assert!(
             few.to_string().contains(&MAPPED.to_string()),
             "{}",
-            atomos_journal::said(&few)
+            atomos_error::said(&few)
         );
     }
 
@@ -336,12 +336,12 @@ mod tests {
         assert!(
             matches!(nnp, Unready::NoNewPrivileges),
             "{}",
-            atomos_journal::said(&nnp)
+            atomos_error::said(&nnp)
         );
         assert!(
             nnp.to_string().contains("no-new-privileges"),
             "{}",
-            atomos_journal::said(&nnp)
+            atomos_error::said(&nnp)
         );
         for missing in [NEWUIDMAP, NEWGIDMAP] {
             let error = judged(
@@ -354,12 +354,12 @@ mod tests {
             assert!(
                 matches!(error, Unready::Missing { program } if program == missing),
                 "{}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
             assert!(
                 error.to_string().contains("`uidmap` package"),
                 "{}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
         }
     }

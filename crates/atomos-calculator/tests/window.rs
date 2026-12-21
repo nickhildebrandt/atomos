@@ -92,7 +92,7 @@ fn main() -> ExitCode {
         .schemas(fixture("settings"))
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
         .run()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// The tests of the window's parts, in the modules under `tests/window/`.
@@ -583,7 +583,7 @@ fn golden(topic: &str, file: &str) -> PathBuf {
 
 /// Panics with an error said whole.
 fn said(error: &dyn std::error::Error) -> String {
-    atomos_journal::said(error)
+    atomos_error::said(error)
 }
 
 thread_local! {

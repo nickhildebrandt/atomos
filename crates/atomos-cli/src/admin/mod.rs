@@ -1772,7 +1772,7 @@ mod tests {
         let blocked = at.path().join("blocked/id_atomos");
         std::fs::create_dir_all(public_file(&blocked).join("in")).expect("a directory");
         let refused = keep_key(&blocked, "x", &public).expect_err("no place for it");
-        let said = atomos_journal::said(refused.as_ref());
+        let said = atomos_error::said(refused.as_ref());
         assert!(said.contains("id_atomos.pub"), "{said}");
         let mut left: Vec<String> = std::fs::read_dir(at.path().join("blocked"))
             .expect("the directory")
@@ -1922,7 +1922,7 @@ mod tests {
             mode: 0o644,
         };
         let refused = applied(&[replacement("name: other\n")], ADMITTING).expect_err("changed");
-        let said = atomos_journal::said(refused.as_ref());
+        let said = atomos_error::said(refused.as_ref());
         assert!(
             said.starts_with("nobody was admitted") && said.contains("changed since it was read"),
             "{said}"
@@ -1937,14 +1937,14 @@ mod tests {
             why: "b: gone".to_owned(),
             source: std::io::Error::other("full"),
         };
-        let said = atomos_journal::said(undone(unrestored, ADMITTING).as_ref());
+        let said = atomos_error::said(undone(unrestored, ADMITTING).as_ref());
         assert!(said.starts_with("put the project's file"), "{said}");
         // Put in place and not synced: done, said as done.
         let undurable = atomos_config::edit::Error::Undurable {
             path: "a".to_owned(),
             source: std::io::Error::other("full"),
         };
-        let said = atomos_journal::said(undone(undurable, ADMITTING).as_ref());
+        let said = atomos_error::said(undone(undurable, ADMITTING).as_ref());
         assert!(
             said.starts_with("the change was made") && !said.contains("nobody"),
             "{said}"
@@ -1966,7 +1966,7 @@ mod tests {
             atomos_config::edit::Scalar::Text("ssh-ed25519 AAAA".to_owned()),
         )
         .expect_err("filled by a variable");
-        let said = atomos_journal::said(refused.as_ref());
+        let said = atomos_error::said(refused.as_ref());
         assert!(
             said.starts_with(
                 "the entry of \"nick\": its key, administrators[name=nick].key, is \
@@ -1984,9 +1984,9 @@ mod tests {
         )
         .expect_err("not plain");
         assert!(
-            atomos_journal::said(refused.as_ref()).contains("would not read as written"),
+            atomos_error::said(refused.as_ref()).contains("would not read as written"),
             "{}",
-            atomos_journal::said(refused.as_ref())
+            atomos_error::said(refused.as_ref())
         );
     }
 

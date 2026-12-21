@@ -13,6 +13,7 @@ description = "Test harness, QEMU driver, the level hierarchy and the configurat
 # server as the policy's server profile says one speaks, under a certificate
 # of its own -- chosen there and nowhere else (decision 0074).
 atomos-cryptography = { workspace = true }
+atomos-error = { workspace = true }
 # What a program is linked against, from its ELF header. §5 permits exactly
 # this edge, and only here: atomos-testkit holds the harness, so it may
 # depend on the crates it boots.
@@ -30,6 +31,7 @@ atomos-qemu = { workspace = true }
 # caller's; and a program a test runs waited for without being reaped, and
 # its process group killed whole (the run module).
 atomos-syscall = { workspace = true }
+atomos-syscall-process = { workspace = true }
 thiserror = { workspace = true }
 # The log of a test's process, listened to: what its code says, kept for its
 # tests to ask -- one listener, as every crate's tests listen.

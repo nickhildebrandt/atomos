@@ -494,7 +494,7 @@ fn letting_ada_in(rest: &str) -> atomos_config::schema::Config {
              AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop\n{rest}"
         ),
     )
-    .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_journal::said(&error)))
+    .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)))
 }
 
 /// What a machine with a pool and a vault its hypervisor opens is given, after

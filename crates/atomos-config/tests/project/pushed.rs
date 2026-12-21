@@ -268,7 +268,7 @@ fn updates_written_without_its_one_field_is_refused_as_it_is_read() {
     let Err(error) = project::machine("desk.atomos.yaml", "updates: {}\n") else {
         panic!("an empty `updates` taken");
     };
-    let said = atomos_journal::said(&error);
+    let said = atomos_error::said(&error);
     assert!(said.contains("missing field `reachable_from`"), "{said}");
 }
 
@@ -346,7 +346,7 @@ fn a_project_without_an_administrator_who_pushes_is_asked_for_no_networks() {
     let asked = match atomos_config::choices::settle(&project, project::FILE, &files) {
         Ok(_) => Vec::new(),
         Err(Error::Unwritten(unwritten)) => unwritten.missing,
-        Err(other) => panic!("{}", atomos_journal::said(&other)),
+        Err(other) => panic!("{}", atomos_error::said(&other)),
     };
     assert!(
         !asked

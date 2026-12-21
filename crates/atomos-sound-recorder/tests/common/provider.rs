@@ -76,7 +76,7 @@ pub(crate) fn refuse(refusing: bool) {
 
 /// Registers the provider, once a process, `GStreamer` started.
 pub(crate) fn registered() {
-    gstreamer::init().unwrap_or_else(|error| panic!("GStreamer: {}", atomos_journal::said(&error)));
+    gstreamer::init().unwrap_or_else(|error| panic!("GStreamer: {}", atomos_error::said(&error)));
     if gstreamer::DeviceProviderFactory::find(NAME).is_none() {
         gstreamer::DeviceProvider::register(
             None,
@@ -84,7 +84,7 @@ pub(crate) fn registered() {
             gstreamer::Rank::NONE,
             Provider::static_type(),
         )
-        .unwrap_or_else(|error| panic!("the tests' provider: {}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("the tests' provider: {}", atomos_error::said(&error)));
     }
 }
 

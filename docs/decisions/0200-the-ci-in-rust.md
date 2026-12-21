@@ -1,0 +1,340 @@
+# 0200 -- The CI is a Rust program of the workspace's own, `cargo xtask ci`
+
+**Date:** 2026-12-20 · **Status:** accepted 2026-12-20: the CI rebuilt in
+Rust, by the owner's voice ("priority zero"); the §15 exception limited to
+one module (the owner's answer Q2), the read-only rules into stage 1 (Q1),
+stages 1 and 2 offline against an advisory snapshot (Q3), the one-step
+setup and the preflight, the hardware-adaptive ledger and the portability
+to any Debian 13 (the owner's additions of the same evening); the crate
+cut, the names, the `tooling` profile, the history's place, nextest, a
+stage 2 across VMs and sccache not taken, and the order of the slices, the
+coordinator's, as consequences of the owner's decision. Built: slices CI-1
+and CI-2 and the setup (M0.79 to M0.81); CI-3 to CI-8 planned ·
+**Supersedes:** Q-005's "one staged script", roadmap M0.38 and M3.94, the
+regex walk of M14.7 · **Amends:** Q-516 and
+[decision 0059](0059-the-test-strategy.md) (where the read-only rules run),
+[decision 0070](0070-the-manual-built-by-mdbook-as-a-library.md) (the
+manual's program is `atomos-manual-build`, started by `cargo xtask`) ·
+**Paragraphs:** §2, §5, §10, §15.15 · roadmap M0.79 to M0.89 ·
+[the CI](../ci.md) · [the host's tools](../host-tools.md)
+
+## Context
+
+The pipeline was one shell script, `ci/run-all.sh`: 9,049 lines, 166
+functions, about 2,000 lines of Python in 38 inline blocks and twenty
+Python programs beside it, about 90 checks, one stage after another. A research of the whole (the coordinator's, 2026-12-20)
+read it on develop and found seventeen defects, most of them classes a
+typed program with one parser and checked processes does not have: an
+Argon2 floor check that had been dead for months (it looked for names the
+code no longer had and discarded its own exit code), a secrets scan that
+read only the end state of a block, a locale under which the ASCII and
+invisible-character checks passed everything, a check of §3's ban on
+external commands that a renamed import evaded, a dependency direction
+read with awk, a link checker whose crash read as success, silent
+self-disabling, a gate of the working tree rather than of the commit, a
+history kept in `target/` under the wrong tier and lost with it, a stage 1
+that needed the network, and eleven hand-written Rust lexers of which a
+fix reached one. Of 479 commits that touched `ci/`, 37 fixed defects of the
+CI itself, and about 22 of those fall into the classes above. The script
+ran its stages one after another on a 64-core machine: stage 2 took 2,857 s
+as the VMs' median, its three largest parts each using a few cores.
+
+## Decision
+
+**The CI is a Rust program of the workspace, run as `cargo xtask ci`.** The
+stage names, the tiers and the exit codes stay; what runs them changes.
+
+### Crates
+
+| Crate | Holds | Links |
+| --- | --- | --- |
+| `atomos-xtask` | the one entry, `cargo xtask <task>`: `ci`, `judge`, `setup`, and `manual` and `oracles` handed on | `atomos-ci` |
+| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools | `atomos-conformance`, `atomos-error`, `atomos-output`, `atomos-syscall-process`; `jobserver`, `serde`, `serde_json`, `thiserror` |
+| `atomos-syscall-process` | a process's own system calls, moved beneath `atomos-syscall`, named by each caller there: the error number, signals noted and sent, process groups, `waitid`, the subreaper, the parent's death signal, the mask, the terminal | `libc`, `bitflags`, `thiserror` |
+| `atomos-error` | `said`: an error said whole (§5d rule 39), named there by every caller | nothing |
+| `atomos-conformance` | the repository's rules as pure functions over the tree a commit holds, read from the syntax tree, each with breakers and passers a registry test holds | `syn`, `proc-macro2` |
+| `atomos-manual-build` | the manual and the oracles' packages, which link the product: today's `manual` and `oracles` | as `atomos-xtask` did |
+
+**The driver links nothing of the product**, so that a change of the
+product leaves it compiled: after any edit of the engine, stage 1 starts
+in a fraction of a second rather than recompiling mdBook and the engine.
+And so that the commit-msg hook, which builds the driver from the tree it
+commits, commits a tree whose product does not build -- which a commit may
+be ([decision 0059](0059-the-test-strategy.md): a commit need not hold
+working code). The first build of this driver linked `atomos-syscall`,
+`atomos-journal`, `atomos-cryptography` and `atomos-output` for a handful
+of functions, and a commit that broke any of them could not be made (the
+independent review of 2026-12-21, finding 3). The functions are not
+written twice; each moved where both sides reach it:
+
+- **`atomos-syscall-process`**, beneath `atomos-syscall`: the calls the
+  driver and `atomos-output` make -- `Errno`, `Pid` and `Signal`, `kill`
+  of a process and of a group, the noted signals, `waitid`, `umask`, the
+  terminal's settings and size, and two calls added for the reaper,
+  `PR_SET_CHILD_SUBREAPER` and `PR_SET_PDEATHSIG`. Its `raw` module is
+  `atomos-syscall`'s, moved with its SAFETY comments unchanged, and every
+  caller names its items there: a crate does not hand on another workspace
+  crate's item (§5d rule 11), so `atomos-syscall` re-exports none of them,
+  and the crates that match an `Errno` or send a signal depend on
+  `atomos-syscall-process` themselves. §3's exception moved in part,
+  and did not grow (the coordinator's decision of 2026-12-21, as nothing
+  widens). A test holds the count of `unsafe` sites under both `raw`
+  modules to the 121 before the move, and names the five it added: the
+  crate's own `zeroed` and `Zeroable` (the orphan rule gives each crate
+  its own), the ID `waitid` reads, and the two calls. Rejected: `nix`,
+  which the lock has under calloop, a second wrapper of the same calls;
+  a design of cgroup files alone, which can send `SIGKILL` but not
+  `SIGTERM` first, so that a job's traps would never clean up.
+- **`atomos-error`**: `said`, which `atomos-journal` held. Every caller
+  names it as `atomos_error::said` (§5d rule 11 forbids the re-export that
+  would have left the calls as they were), and a crate that depended on
+  `atomos-journal` for `said` alone depends on `atomos-error` instead.
+- **`atomos-output` stays the driver's**: §6b makes it the one crate every
+  tool prints through, and the contract refuses printing anywhere else; a
+  driver with output of its own would be a second way of showing
+  progress. Its one crate of the product, `atomos-syscall` for a
+  terminal's size, is now `atomos-syscall-process`.
+- **The history's key is the host name**, not a digest of the machine ID
+  -- no `atomos-cryptography` (below).
+
+A test commits the tree the index holds through the hook, with
+`atomos-syscall`, `atomos-journal` and `atomos-cryptography` broken in it,
+and holds that the commit is made; broken `atomos-output` instead, the hook
+refuses, which shows the test can fail. The direction table of the `deps`
+stage holds `atomos-ci` to its four crates.
+`cargo xtask manual ...` stays the command; the driver starts
+`atomos-manual-build` in the product's own debug profile, where the crates
+it links are built already, rather than in the `tooling` profile, which
+would compile them a second time. The alias is
+`xtask = "run --quiet --profile tooling --package atomos-xtask --"`, the
+profile `[profile.tooling] inherits = "dev", opt-level = 1`: the full parse
+of the repository's Rust takes 0.39 s at opt-level 1 against 1.70 s in dev
+(measured for the research).
+
+### A run
+
+- **A plan before anything starts.** The tier and the named stages become
+  jobs; each names what it needs of the machine -- cores, memory, whether
+  it runs test programs -- and why it runs. `cargo xtask ci --plan` says
+  the jobs in order and the stages left out and why, deterministically,
+  and starts nothing. A stage not yet ported is one job,
+  `bash ci/legacy.sh <stage>`; `lint` has a second, the conformance rules
+  run in the driver.
+- **The machine measured, never assumed.** Its cores as the scheduler
+  gives them to the process, lowered by `CARGO_BUILD_JOBS` or set by
+  `ATOMOS_CI_CORES`; its memory from `/proc/meminfo`, under the cgroup's
+  `memory.max` where that is lower, walked up the hierarchy; four
+  gigabytes kept for the machine, half of a small one. No host name and
+  no machine's size is written anywhere: the planner's tests plan the same
+  stages on 8 cores and 16 GiB and on 64 cores and 128 GiB.
+- **One jobserver.** The driver owns a GNU make jobserver of a token a core
+  (the `jobserver` crate, in the lock already through `cc`), and every
+  cargo it starts inherits it, so that concurrent builds share the cores
+  instead of each taking all of them. A running job holds one token -- the
+  one a client counts as its own, make's rule for a recipe -- and its cargo
+  draws the rest. The crate answers a pipe's `try_acquire` with
+  `Unsupported`, so tokens are waited for on the crate's helper thread.
+- **The ledger.** A job starts, in the plan's order, where its cores and
+  memory fit beside the running ones, no other job runs test programs
+  -- each test runner of today admits its programs by the whole machine's
+  load, and two side by side would each take it all -- and no other job
+  builds into its build directory (review finding 4): docbuild and the
+  affected tests both built `target/debug/atomos`, side by side, the one
+  waiting on cargo's lock with its cores held and then overwriting what
+  the other ran. A build directory is a resource of the ledger, one job
+  at a time, named per stage as `ci/legacy.sh` builds -- cargo's target
+  directory, or coverage's, fuzzing's and the mutants' own -- rather than
+  a target directory per job, which would build everything twice. One
+  job always runs.
+  The memory a job is given is an estimate until CI-7 reads each job's
+  peak from cgroup v2's `memory.peak`.
+- **Supervision, in one module.** `atomos_ci::process` starts every
+  program: a process group of its own, standard input closed, `LC_ALL` of
+  `C.UTF-8` and `TZ` of `UTC` over the caller's locale, the variables
+  `cargo run` set for the driver removed (cargo-machete took itself for a
+  package's program under them) and `LD_LIBRARY_PATH`, which `cargo run`
+  points at the driver's own build, mask `022`, a deadline after which the
+  group is sent TERM and, ten seconds later, KILL. A program's end is
+  learnt without reaping it (`waitid` with `WNOWAIT`); its group is
+  signalled, then it is reaped, so that a signal to the group can never
+  reach a group whose ID was given to another process meanwhile. The
+  driver catches INT, TERM and HUP with a handler that only notes the
+  number (`atomos_syscall_process::process::note_signals`); a signal ends
+  every job's group, and the run ends with `128 + n`, so vm-gate's TERM to
+  the group still ends everything. A signal noted while the driver waits
+  for a program of its own -- the sweep, the hold, the revision's
+  statement, up to twenty minutes before the first job -- ends that
+  program and the run at once. Caught, never blocked: the standard library
+  passes a blocked signal on to every child it starts, and the first
+  build of this driver, which blocked them to wait for them on a thread,
+  left every job deaf to TERM -- a test of `atomos-syscall` that ends a
+  child with TERM waited out its sleep under it; a caught signal is reset
+  to its default across `execve(2)`. The integration tests read a job's
+  mask.
+- **No job outlives the run: a reaper.** Each job leads a process group
+  of its own, which neither `Ctrl-C` nor a signal to the driver reaches,
+  so a driver that is `SIGKILL`ed, or ends on an error, would leave its
+  jobs running. `cargo xtask ci` is therefore two processes: the process
+  started is the **reaper**, made the subreaper of its descendants
+  (`PR_SET_CHILD_SUBREAPER`), which starts the driver as its child and
+  hands it every signal it notes; once the driver ended, everything
+  handed to the reaper -- a job whose driver was killed is -- is sent TERM
+  with its group, KILL ten seconds later, and reaped, and the reaper ends
+  with the driver's status. The driver hears its reaper's end as TERM
+  (`PR_SET_PDEATHSIG`), and a driver whose reaper ended before it set
+  that does not run. The driver leads a process group of its own: in the
+  reaper's, a `SIGKILL` to that group -- `timeout -k`, a shell's
+  `kill -9 -<group>` -- ended both at once and left every job running
+  (found in the second review). Integration tests `SIGKILL` the driver,
+  the reaper and the reaper's group each while a job sleeps, and see
+  every job's process end. Not covered: the reaper and the driver both
+  `SIGKILL`ed, each by a signal of its own, before the driver heard the
+  reaper's end; the jobs then run on beneath the init process. One
+  control group per run, which the kernel ends as one, was the
+  alternative where systemd delegates one; on the build VMs a gate runs
+  in an SSH session's scope, which is root's and not delegated.
+- **Who ended a job decides its outcome.** A job the driver ended -- on a
+  signal to the run, or on another job's failure -- is cancelled; a job
+  ended by a signal the driver did not send -- the kernel's out-of-memory
+  killer, a person's `kill` -- failed. A run with no signal and no failure
+  in which a job was cancelled or never ran ends with 1, never 0.
+- **What it says.** Each job's lines are shown in the plan's order, once
+  those before it ended, and at the run's end every job that ran is shown
+  whole, past any that never started. They are kept: `target/ci/<run>/`
+  holds the plan, each job's log and `events.jsonl`, each job's start and
+  end; the newest fifty runs are kept, the older removed as a run starts
+  -- a run's directory was 16 to 60 KiB on build5, fifty at most 3 MiB.
+  A failure ends the others and names `cargo xtask ci <stage>` to run it
+  alone.
+- **The history out of `target/`.** Under
+  `$XDG_STATE_HOME/atomos/ci/<machine>/` (`~/.local/state` where unset,
+  `ATOMOS_CI_HISTORY` where named): a sweep or `cargo clean` empties
+  `target/`, and a Spot VM's `/srv/work` does not survive an eviction
+  where its system disk does. The machine's key is its host name, as the
+  kernel says it (`/proc/sys/kernel/hostname`), held to RFC 1123 so that
+  it names one directory: the state directory is the machine's own by
+  the XDG Base Directory specification, so a digest that hid the machine
+  ID kept nothing apart that the directory does not, and a name is no
+  secret where the ID is (machine-id(5)). A host renamed starts a history
+  afresh, which before 1.0 is no loss to migrate (the coordinator,
+  2026-12-21). `ATOMOS_CI_HISTORY` is the person's alone: `vm-gate.sh`
+  hands every other `ATOMOS_*` variable to the VM, and no longer this
+  one, which names a directory of the machine it was set on. A run is kept under the tier that ran: `--tier`'s,
+  or else the cheapest tier that runs every stage named -- a stage of
+  stage 2 named alone is held to stage 2's times (D10). The formats, a
+  tab-separated line a run, stay. No history is moved from the old place
+  (decision 0082): a machine's judge starts again, five runs to its first
+  verdict.
+- **The judge in Rust.** `ci/judge-times.py` is `atomos_ci::judge`, word
+  for word in what it says. Replayed over every history the four build VMs
+  kept -- 301 files, each in the three tiers -- the two answered
+  identically in 717 cases; in the other 186 the Python stopped with a
+  domain error on a time written as `0.0`, and the Rust answered as the
+  Python does once such a time is taken as half a tenth of a second
+  (`SHORTEST`), which it now is. The Python file is removed.
+- **The tree a commit holds.** The rules read the index (`git ls-files
+  --stage` and `git cat-file --batch`), never the working tree, so that
+  after `git add -p` the verdict is the commit's (D9's foundation; the
+  stages still in the script read the working tree until they are
+  ported). An empty tree where the rules read is a failure, never a pass.
+- **Exit codes**: 0 everything passed, 2 something skipped, 1 a failure or
+  a tool missing, 3 a usage error -- now also a second stage given
+  arguments, which only `commit` takes -- and `128 + n` for a signal.
+
+### The host, set up in one step and checked before every run
+
+`ci/tools.tsv` is the one list of what a machine needs to develop and test
+atomos: every Debian package, cargo tool, program, device and setting of
+the kernel, each with its version where one is pinned, the stages that
+need it and why. `docs/host-tools.md` is written from it, held by a golden
+test. `cargo xtask setup` installs what is missing -- the packages, Vale,
+the subordinate IDs, vhost-net and perf through one `sudo bash
+ci/host-setup.sh`, which reads its packages from the list; the cargo tools
+as the person, at their versions -- and only where something is missing;
+`--check` only says. A device only the machine can offer is said, not
+failed: a machine without KVM runs every stage but those that boot one.
+Before a run's first job the driver checks every row the planned stages
+need and stops at once, naming each missing item, what was found and the
+command. Compiling the driver needs Git, a C toolchain, rustup and
+OpenSSL's headers with pkg-config, which the README's first step now
+installs. Two tools named on the evening of this decision as missing on a
+VM, `publicsuffix` and `sqlite3`, are named by no stage of this tree, so
+the list carries no row for them: a row is a stage's need.
+
+### The fifteenth exception (§15.15)
+
+A pipeline is programs run in order, and §3 forbids starting one. The
+exception is one module, `atomos_ci::process`, starting the tools of
+`ci/tools.tsv`, cargo, git and the stages; `atomos-conformance`'s rule of
+§15.15 reads every other file of the four tooling crates from its syntax
+tree -- a renamed import, a glob, an `extern crate` alias, a path through
+`std::os::unix::process::CommandExt`, `libc`'s and `nix`'s starters, a
+macro's tokens -- and fails on any that names one. The `contract` stage's
+check of §3 holds the rest of the workspace as before and names the module
+in its allowlist.
+
+### The owner's answers
+
+- **Q1, yes.** About 45 of the 59 `contract` checks only read the tree; in
+  Rust they cost under a second together. They move into stage 1 as each
+  is ported (CI-3, CI-5), so a violation is caught at the commit; stage 2
+  loses nothing. This amends Q-516 and decision 0059.
+- **Q2, yes**: the one exception above, limited to one module, tools from
+  `ci/tools.tsv`, with a conformance rule.
+- **Q3, yes.** Stages 1 and 2 judge advisories against a local snapshot of
+  the database no older than 24 hours, refreshed by a scheduled job at
+  least daily; an older one fails, naming the refresh. Stage 3 and every
+  release refresh first. The risk accepted: an advisory published within
+  the day is caught at the next refresh rather than at the commit. Built
+  with CI-4 (M0.83).
+- **Every scheduled job of the CI is defined once**, as a portable job: a
+  systemd user timer today, the same definition a GitLab or GitHub
+  schedule tomorrow ([the CI](../ci.md#scheduled-jobs)).
+
+### The slices
+
+Each slice ports whole stages, shows that the new finds what the old found
+on develop and on the old breakers, and deletes the old in the same
+commit; new checks are written only in Rust from CI-2 on. CI-1 and CI-2
+(M0.79, M0.80) and the setup (M0.81) are this decision's first block;
+CI-3 stage 1 (M0.82), CI-4 `deps` (M0.83), CI-5a to c the `contract` rules
+(M0.84 to M0.86), CI-6 the tests (M0.87), CI-7 the release stages (M0.88)
+and CI-8, the script and its shim deleted and the gates calling `cargo
+xtask` directly (M0.89), follow; CI-3 to CI-5 touch disjoint modules and
+run as parallel lanes.
+
+## Alternatives not taken
+
+- **Python, or the script split into stage files** (M3.94's plan): no types,
+  no coverage, and a second language beside the product's; the defect
+  classes stay.
+- **just, Buck2 or Bazel, Dagger, a hosted CI's definition**: no types
+  (just), a second build system for 65 crates (Buck2, Bazel), an
+  experimental Rust SDK (Dagger), a check that lives only in a provider
+  (§10).
+- **nextest**: decision 0144's reasons hold -- a desktop test binary with
+  one compositor is no set of independent processes, `harness = false`
+  targets fall outside its model, and it would be a second runner beside
+  cargo's. Its per-program deadlines and its portable list of programs are
+  taken into CI-6 anyway.
+- **Stage 2 across VMs**: its CPU fits one 64-core VM in about three
+  minutes; syncing a tree took 63 to 357 s. The VMs serve more blocks
+  instead; stage 3's acceptance tests are where several VMs pay.
+- **sccache**: builds are 4 % of a warm stage 2, and §13 would first ask
+  for proof that it changes no output.
+- **The driver linking the product**, as `atomos-xtask` did: every product
+  edit would recompile mdBook and the engine before stage 1.
+
+## Consequences
+
+- `ci/run-all.sh` is a shim that hands its arguments to `cargo xtask ci`
+  until CI-8; `ci/legacy.sh` is the script, run by stage, refusing to run
+  but under the driver; vm-gate, vm-qemu and the commit hook are
+  unchanged.
+- The first run on a machine compiles the driver once -- 12.5 s cold for a
+  light crate, as the research measured -- and every run after that starts
+  in a fraction of a second; [the CI](../ci.md) says what this block
+  measured.
+- A machine's history starts anew in its new place.
+- §5 counts sixty-five crates; §10 describes the driver; §15 grants twelve
+  exceptions.

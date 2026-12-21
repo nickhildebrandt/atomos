@@ -41,8 +41,8 @@ use std::collections::{BTreeMap, HashSet};
 
 use atomos_yaml::events::{self, Event, Notation, Style};
 use atomos_yaml::{
-    Construct, Error, Expected, Found, Kind, LONGEST_KEY, LONGEST_NAMED_WORD, Location,
-    MOST_BYTES, MOST_DEPTH, MOST_VALUES, Resolution, Shape, Span, Spanned, elsewhere, resolution,
+    Construct, Error, Expected, Found, Kind, LONGEST_KEY, LONGEST_NAMED_WORD, Location, MOST_BYTES,
+    MOST_DEPTH, MOST_VALUES, Resolution, Shape, Span, Spanned, elsewhere, resolution,
 };
 use serde::Deserialize;
 use serde_json::Value as Json;
@@ -479,8 +479,7 @@ fn scalar_value(text: &str, at: usize) -> Result<Json, (usize, Kind)> {
                 return Err((
                     at,
                     Kind::ReadOtherwise {
-                        word: (text.chars().count() <= LONGEST_NAMED_WORD)
-                            .then(|| text.to_owned()),
+                        word: (text.chars().count() <= LONGEST_NAMED_WORD).then(|| text.to_owned()),
                         elsewhere,
                     },
                 ));

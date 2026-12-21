@@ -633,7 +633,7 @@ impl Client {
                 }
                 Err(refusal) => out.push(Output::Ignored(format!(
                     "an offer: {}",
-                    atomos_journal::said(&refusal)
+                    atomos_error::said(&refusal)
                 ))),
             },
             (State::Selecting(_), Kind::Ack)
@@ -760,7 +760,7 @@ impl Client {
             }
             Err(refusal) => out.push(Output::Ignored(format!(
                 "an acknowledgement: {}",
-                atomos_journal::said(&refusal)
+                atomos_error::said(&refusal)
             ))),
         }
     }

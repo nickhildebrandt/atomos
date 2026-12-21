@@ -56,7 +56,7 @@ fn read_as_validate_reads(at: &Path) -> Vec<atomos_config::schema::Config> {
         })
         .collect();
     project::assemble_every(&read, project::FILE, files)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
         .into_iter()
         .map(|(_, _, config)| config)
         .collect()
@@ -132,7 +132,7 @@ fn a_machine_s_file_alone_is_the_one_machine_of_a_project_of_nothing_else() {
         "prober",
         &text(directory.path(), "prober.atomos.yaml"),
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(config.name.value, "prober");
     assert_eq!(config.locale.value, "C.UTF-8");
 }
@@ -167,7 +167,7 @@ fn files_the_reader_refuses_are_refused_as_it_says_and_left_as_they_were() {
             at.to_owned()
         };
         let refused = atomos_config::recommended::write(&named).expect_err("refused");
-        let refused = atomos_journal::said(&refused);
+        let refused = atomos_error::said(&refused);
         assert!(refused.contains(said), "{refused}");
         for (name, written) in &files {
             assert_eq!(text(at, name), *written, "left as it was");

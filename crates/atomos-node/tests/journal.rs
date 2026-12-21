@@ -49,7 +49,7 @@ fn compressed(path: &Path, compression: &str) -> usize {
         let at = usize::try_from(offset).expect("an offset");
         let object = header
             .object(offset, &bytes[at..], None)
-            .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)));
         count += usize::from(object.kind() == Kind::Data && object.flags() == flag);
         offset += padded(object.size());
     }
@@ -278,7 +278,7 @@ fn compared(read: &Entry, exported: &Exported, place: &str) -> usize {
 fn file_compared(path: &Path) -> usize {
     let theirs = exported(&format!("--file={}", path.display()));
     let mut file = File::open(std::fs::File::open(path).expect("opened"))
-        .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)));
     assert_eq!(file.entries(), theirs.len() as u64, "{}", path.display());
     let mut lz4 = 0;
     for (index, exported) in theirs.iter().enumerate() {
@@ -286,7 +286,7 @@ fn file_compared(path: &Path) -> usize {
             panic!(
                 "{}, entry {index}: {}",
                 path.display(),
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             )
         });
         lz4 += compared(

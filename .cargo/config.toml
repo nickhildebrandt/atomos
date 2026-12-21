@@ -17,6 +17,9 @@ CFLAGS_x86_64_unknown_linux_gnu = "-march=x86-64-v3"
 
 # `cargo xtask`: the workspace's own tasks (decision 0045), the convention
 # Rust projects follow -- a program of the workspace, run by cargo, so that no
-# script of another language and no tool beyond the toolchain is needed.
+# script of another language and no tool beyond the toolchain is needed. Its
+# own profile, `tooling` (decision 0200): the CI's driver, which reads the
+# whole tree at every commit, optimised a little and compiled apart from the
+# product.
 [alias]
-xtask = "run --quiet --package atomos-xtask --"
+xtask = "run --quiet --profile tooling --package atomos-xtask --"

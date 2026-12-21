@@ -376,7 +376,7 @@ impl Signed {
             if let Err(error) = signature.verify(NAMESPACE, statement.as_bytes()) {
                 approvers.passed_over.push(format!(
                     "signature {number} is not over what the approval says: {}",
-                    atomos_journal::said(&error)
+                    atomos_error::said(&error)
                 ));
                 continue;
             }
@@ -398,7 +398,7 @@ impl Signed {
                 approvers.passed_over.push(format!(
                     "signature {number} is {}'s, whose key does not sign today: {}",
                     administrator.name,
-                    atomos_journal::said(&error)
+                    atomos_error::said(&error)
                 ));
                 continue;
             }
@@ -1060,9 +1060,9 @@ mod tests {
         assert!(
             matches!(error, Error::Line { line: 4, .. }),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
-        let said = atomos_journal::said(&error);
+        let said = atomos_error::said(&error);
         assert!(said.contains("none twice"), "{said}");
         let unsigned = approval().statement();
         assert!(matches!(read(unsigned.as_bytes()), Err(Error::Unsigned)));
@@ -1073,9 +1073,9 @@ mod tests {
         let unknown = text.replacen("signature ed25519", "signature rsa", 1);
         let error = read(unknown.as_bytes()).expect_err("unknown scheme");
         assert!(
-            atomos_journal::said(&error).contains("line 9 names a scheme"),
+            atomos_error::said(&error).contains("line 9 names a scheme"),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert!(matches!(read(&[0xff]), Err(Error::Text)));
         assert_eq!(Error::Text.to_string(), "the approval is not text");

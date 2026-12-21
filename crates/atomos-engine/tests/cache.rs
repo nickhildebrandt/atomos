@@ -24,7 +24,7 @@ use tempfile::TempDir;
 fn restored(cache: &Cache, key: &Key, image: &mut Rootfs) -> bool {
     cache
         .restore(key, image)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
         .is_some()
 }
 
@@ -285,7 +285,7 @@ fn a_layer_that_cannot_go_back_whole_stops_the_build_rather_than_missing() {
     assert!(
         matches!(error, layer::Error::Midway { .. }),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -756,7 +756,7 @@ fn a_build_whose_cached_step_cannot_go_back_stops_and_says_which_step() {
     );
     // Said once, as a whole chain is: as the error's cause it was said again
     // after the remedy.
-    let chain = atomos_journal::said(&error);
+    let chain = atomos_error::said(&error);
     assert_eq!(chain.matches("write a file").count(), 1, "{chain}");
 }
 
@@ -1066,7 +1066,7 @@ fn a_kept_result_read_through_the_tar_reader_is_named_by_the_reader_too() {
             })
             .any(|source| {
                 fs::read_to_string(root.join(source))
-                    .unwrap_or_else(|error| panic!("{source}: {}", atomos_journal::said(&error)))
+                    .unwrap_or_else(|error| panic!("{source}: {}", atomos_error::said(&error)))
                     .contains("atomos_archive::tar")
             });
         if reads_tar {

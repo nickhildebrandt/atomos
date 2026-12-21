@@ -117,7 +117,7 @@ pub fn served<S: Read + Write + Bounded>(
     match serving(machine, key, (stream, peer)) {
         Ok(()) => 0,
         Err(error) => {
-            say(Priority::Error, atomos_journal::said(&error));
+            say(Priority::Error, atomos_error::said(&error));
             1
         }
     }
@@ -189,7 +189,7 @@ fn begun<S: Read>(mut stream: S, peer: &str) -> Option<Begun<S>> {
             });
         }
         Ok(_) => "it went without a word".to_owned(),
-        Err(error) => format!("it said nothing: {}", atomos_journal::said(&error)),
+        Err(error) => format!("it said nothing: {}", atomos_error::said(&error)),
     };
     say(Priority::Warning, format_args!("refused {peer}: {silent}"));
     None
@@ -221,7 +221,7 @@ fn serving<S: Read + Write + Bounded>(
         Err(refused) => {
             say(
                 Priority::Warning,
-                format_args!("refused {peer}: {}", atomos_journal::said(&refused)),
+                format_args!("refused {peer}: {}", atomos_error::said(&refused)),
             );
             return Ok(());
         }
@@ -241,7 +241,7 @@ fn serving<S: Read + Write + Bounded>(
                 Priority::Notice,
                 format_args!(
                     "{administrator} at {peer} asked for the report, and went: {}",
-                    atomos_journal::said(&error)
+                    atomos_error::said(&error)
                 ),
             );
         }
@@ -273,7 +273,7 @@ fn serving<S: Read + Write + Bounded>(
             format_args!(
                 "the push of {administrator} at {peer} ended before the writer said what it did: \
                  {}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             ),
         ),
     }

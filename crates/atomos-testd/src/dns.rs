@@ -40,7 +40,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use atomos_cryptography::tls::{Server, Uninterrupted};
-use atomos_journal::said;
+use atomos_error::said;
 
 /// The port DNS is asked on, over UDP and TCP (RFC 1035, 4.2).
 const PORT: u16 = 53;

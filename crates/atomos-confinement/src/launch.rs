@@ -31,13 +31,12 @@ use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use atomos_syscall::Errno;
 use atomos_syscall::event::{PollFd, PollFlags, poll};
-use atomos_syscall::process::{
-    ChildStatus, Signal, WaitIdOptions, pidfd_send_signal, waitid_pidfd,
-};
+use atomos_syscall::process::{ChildStatus, pidfd_send_signal, waitid_pidfd};
 use atomos_syscall::spawn::{Descriptor, pidfd_spawn};
 use atomos_syscall::time::Timespec;
+use atomos_syscall_process::Errno;
+use atomos_syscall_process::process::{Signal, WaitIdOptions};
 
 /// A helper that could not be started, waited for or ended.
 #[derive(Debug, thiserror::Error)]
@@ -336,8 +335,9 @@ mod tests {
     use std::path::Path;
     use std::time::Duration;
 
-    use atomos_syscall::Errno;
-    use atomos_syscall::process::{ChildStatus, Signal};
+    use atomos_syscall::process::ChildStatus;
+    use atomos_syscall_process::Errno;
+    use atomos_syscall_process::process::Signal;
     use atomos_testkit::timeout::Timeout;
 
     use super::{Error, Helper, Program, again, gone};
@@ -430,7 +430,7 @@ mod tests {
         assert_eq!(
             atomos_syscall::process::waitid_pidfd(
                 &process,
-                atomos_syscall::process::WaitIdOptions::EXITED
+                atomos_syscall_process::process::WaitIdOptions::EXITED
             ),
             Err(Errno::CHILD)
         );

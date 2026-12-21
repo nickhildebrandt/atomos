@@ -216,7 +216,7 @@ fn reach_graph(reaches: &BTreeMap<String, BTreeSet<String>>) -> Graph<String> {
     builder.build().unwrap_or_else(|error| {
         panic!(
             "the modules' reaches make no graph: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         )
     })
 }
@@ -262,7 +262,7 @@ fn foundation() -> Foundation {
     let lock = atomos_epoch::lock::read(&text_of(Path::new(LOCK))).unwrap_or_else(|error| {
         panic!(
             "{LOCK}: {}. The modules' cache epochs are worked out from what they link (§13)",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         )
     });
     // The crates of the workspace, by their packages' names: those its
@@ -306,7 +306,7 @@ fn foundation() -> Foundation {
     let crates = builder.build().unwrap_or_else(|error| {
         panic!(
             "the lock's packages make no graph: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         )
     });
     let this = lock
@@ -371,7 +371,7 @@ fn manifest(path: &Path) -> atomos_epoch::manifest::Manifest {
         panic!(
             "{}: {}. The modules' cache epochs are worked out from what they link (§13)",
             path.display(),
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         )
     })
 }

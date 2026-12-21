@@ -452,7 +452,7 @@ impl<'a> Inputs<'a> {
                     let order = Order::read(value).map_err(|unordered| {
                         unplanned(&format!(
                             "the restore order of the pool {pool}, {}",
-                            atomos_journal::said(&unordered)
+                            atomos_error::said(&unordered)
                         ))
                     })?;
                     if order.pool() != pool || !pools.iter().any(|listed| listed.pool == pool) {
@@ -1176,7 +1176,7 @@ mod tests {
             ),
         ] {
             let error = Inputs::read(&step).map(drop).expect_err(said);
-            let told = atomos_journal::said(&error);
+            let told = atomos_error::said(&error);
             assert!(told.contains(said), "{told}");
         }
     }
@@ -1218,7 +1218,7 @@ mod tests {
             "srv /srv pool\natomos-journal-sealing /var/lib/atomos-journal-sealing early",
         ] {
             let error = Inputs::read(&listed(text)).map(drop).expect_err(text);
-            let told = atomos_journal::said(&error);
+            let told = atomos_error::said(&error);
             assert!(
                 told.contains("the pool data's datasets said as"),
                 "{text}: {told}"
@@ -1246,14 +1246,14 @@ mod tests {
         ] {
             let step = a_machine_s_step(Some((pool, line)));
             let error = Inputs::read(&step).map(drop).expect_err(line);
-            let told = atomos_journal::said(&error);
+            let told = atomos_error::said(&error);
             assert!(told.contains(said), "{told}");
         }
         let unsigned = a_machine_s_step(None).with("signer", "");
         let error = Inputs::read(&unsigned)
             .map(drop)
             .expect_err("a machine without its signing key");
-        let told = atomos_journal::said(&error);
+        let told = atomos_error::said(&error);
         assert!(
             told.contains("the key the machine signs its snapshots with"),
             "{told}"

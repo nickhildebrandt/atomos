@@ -441,15 +441,15 @@ mod tests {
             let (accepted, _) = listener.accept().expect("a connection");
             let (tls, admission) = receiver
                 .accept(Uninterrupted::new(accepted, Timeout::Answer.duration()))
-                .map_err(|error| atomos_journal::said(&error))?;
+                .map_err(|error| atomos_error::said(&error))?;
             let mut reader = BufReader::new(tls);
             let mut line = String::new();
             reader
                 .read_line(&mut line)
-                .map_err(|error| atomos_journal::said(&error))?;
+                .map_err(|error| atomos_error::said(&error))?;
             let mut tls = reader.into_inner();
             tls.write_all(format!("heard {line}").as_bytes())
-                .map_err(|error| atomos_journal::said(&error))?;
+                .map_err(|error| atomos_error::said(&error))?;
             tls.close();
             Ok(admission)
         });
@@ -465,15 +465,15 @@ mod tests {
     /// What a client of `pin` showing `credential` hears at `port` once it
     /// said a line: the answer, or why there is none.
     fn asked(pin: &Pin, credential: &Credential, port: u16) -> Result<String, String> {
-        let client = Pinned::new(pin, credential).map_err(|error| atomos_journal::said(&error))?;
+        let client = Pinned::new(pin, credential).map_err(|error| atomos_error::said(&error))?;
         let mut tls = client
             .connect("gw", connected(port))
-            .map_err(|error| atomos_journal::said(&error))?;
+            .map_err(|error| atomos_error::said(&error))?;
         tls.write_all(b"manifest\n")
-            .map_err(|error| atomos_journal::said(&error))?;
+            .map_err(|error| atomos_error::said(&error))?;
         let mut answer = String::new();
         tls.read_to_string(&mut answer)
-            .map_err(|error| atomos_journal::said(&error))?;
+            .map_err(|error| atomos_error::said(&error))?;
         Ok(answer)
     }
 

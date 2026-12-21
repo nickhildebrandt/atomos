@@ -358,7 +358,7 @@ fn end(helpers: &[u32]) -> bool {
         for first in children_of(*helper) {
             let Some(process) = i32::try_from(first)
                 .ok()
-                .and_then(atomos_syscall::process::Pid::from_raw)
+                .and_then(atomos_syscall_process::process::Pid::from_raw)
             else {
                 continue;
             };
@@ -375,7 +375,7 @@ fn end(helpers: &[u32]) -> bool {
             if parent_of(first) == Some(*helper) {
                 let _ = atomos_syscall::process::pidfd_send_signal(
                     &held,
-                    atomos_syscall::process::Signal::KILL,
+                    atomos_syscall_process::process::Signal::KILL,
                 );
             }
         }

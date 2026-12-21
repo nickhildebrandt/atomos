@@ -179,7 +179,7 @@ mod tests {
         dependencies = []\n";
 
     fn lock() -> Lock {
-        read(LOCK).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        read(LOCK).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
     #[test]
@@ -298,7 +298,7 @@ mod tests {
         // A key the lock reading has no use for, and a dotted one, are read
         // past.
         let lock = read("[[package]]\nname = \"a\"\nversion = \"1\"\nreplace = \"b\"\nx.y = 1\n")
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(lock.packages.len(), 1);
     }
 }

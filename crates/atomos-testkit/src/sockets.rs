@@ -210,10 +210,15 @@ fn dumped(
 /// length, which may be more than the room it was given; [`Unread::Unended`]
 /// where nothing had come, as the kernel queues each part before the call
 /// that asks for it returns.
-fn received(taken: Result<usize, atomos_syscall::Errno>, sequence: u32) -> std::io::Result<usize> {
+fn received(
+    taken: Result<usize, atomos_syscall_process::Errno>,
+    sequence: u32,
+) -> std::io::Result<usize> {
     match taken {
         Ok(length) => Ok(length),
-        Err(atomos_syscall::Errno::AGAIN) => Err(std::io::Error::other(Unread::Unended(sequence))),
+        Err(atomos_syscall_process::Errno::AGAIN) => {
+            Err(std::io::Error::other(Unread::Unended(sequence)))
+        }
         Err(error) => Err(error.into()),
     }
 }
@@ -673,7 +678,8 @@ mod tests {
     #[test]
     fn a_receive_is_its_length_nothing_come_is_an_unended_dump_and_a_failure_is_said() {
         assert_eq!(received(Ok(88), 4).expect("a length"), 88);
-        let unended = received(Err(atomos_syscall::Errno::AGAIN), 4).expect_err("nothing came");
+        let unended =
+            received(Err(atomos_syscall_process::Errno::AGAIN), 4).expect_err("nothing came");
         assert_eq!(
             unended
                 .into_inner()
@@ -681,10 +687,10 @@ mod tests {
                 .map(|unread| *unread),
             Some(Unread::Unended(4))
         );
-        let failed = received(Err(atomos_syscall::Errno::BADF), 4).expect_err("no socket");
+        let failed = received(Err(atomos_syscall_process::Errno::BADF), 4).expect_err("no socket");
         assert_eq!(
             failed.raw_os_error(),
-            Some(atomos_syscall::Errno::BADF.raw_os_error())
+            Some(atomos_syscall_process::Errno::BADF.raw_os_error())
         );
     }
 }

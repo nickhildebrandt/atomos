@@ -389,7 +389,7 @@ mod tests {
     /// Why `text` is refused, said whole.
     fn refused(text: &str) -> String {
         let error = limits("atomos.project.yaml", Some(&brake(text))).expect_err("refused");
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     }
 
     #[test]

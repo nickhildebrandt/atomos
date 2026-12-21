@@ -57,7 +57,7 @@ fn main() -> ExitCode {
     Harness::new(tests)
         .environment("XDG_CACHE_HOME", CACHE)
         .run()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// A golden of this target's.
@@ -73,21 +73,21 @@ fn directory() -> tempfile::TempDir {
     tempfile::Builder::new()
         .prefix("display-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// A window holding `child`, presented and drawn.
 fn shown(child: &impl IsA<gtk::Widget>) -> gtk::Window {
     let window = gtk::Window::builder().child(child).build();
-    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     window
 }
 
 /// A label's window, drawn.
 fn label(text: &str) -> gtk::gdk::Texture {
     let window = shown(&gtk::Label::new(Some(text)));
-    let drawn = picture::rendered(&window)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let drawn =
+        picture::rendered(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     window.destroy();
     drawn
 }
@@ -100,7 +100,7 @@ fn headless() {
     // The runtime directory is its owner's alone (XDG Base Directory
     // Specification).
     let metadata = std::fs::metadata(&runtime)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let mode = std::os::unix::fs::PermissionsExt::mode(&metadata.permissions());
     assert_eq!(mode & 0o7777, 0o700, "{mode:o}");
     let home = std::env::var_os("HOME").unwrap_or_else(|| panic!("no home"));
@@ -144,7 +144,7 @@ fn headless() {
 
 fn label_drawn() {
     picture::compare(&label("atomos"), &golden("picture", "label.png"))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }
 
 fn label_changed() {
@@ -165,7 +165,7 @@ fn label_changed() {
         matches!(differs, picture::Error::Differs { .. }),
         "{differs:?}"
     );
-    assert!(atomos_journal::said(&differs).contains("ATOMOS_BLESS=1"));
+    assert!(atomos_error::said(&differs).contains("ATOMOS_BLESS=1"));
 }
 
 fn other_size() {
@@ -189,7 +189,7 @@ fn missing_reference() {
         matches!(unreadable, picture::Error::Unreadable { .. }),
         "{unreadable:?}"
     );
-    assert!(atomos_journal::said(&unreadable).contains("write it with ATOMOS_BLESS=1"));
+    assert!(atomos_error::said(&unreadable).contains("write it with ATOMOS_BLESS=1"));
 }
 
 fn nothing_drawn() {
@@ -221,25 +221,25 @@ fn blessing() {
             .is_some_and(|extension| extension == "txt")
         {
             accessibility::compare("Generic GtkBox\n", reference)
-                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         } else {
             picture::compare(&label("atomos"), reference)
-                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         }
         return;
     }
     let directory = directory();
     let file = directory.path().join("file");
-    std::fs::write(&file, "").unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    std::fs::write(&file, "").unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let blessed = |reference: &Path| {
         let binary = std::env::current_exe()
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let output = Command::new(binary)
             .args(["--exact", "blessing_writes_the_reference"])
             .env("ATOMOS_BLESS", "1")
             .env(REFERENCE, reference)
             .output()
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         (
             output.status.success(),
             String::from_utf8_lossy(&output.stdout).into_owned(),
@@ -249,12 +249,12 @@ fn blessing() {
     let (blessed_picture, said) = blessed(&picture);
     assert!(blessed_picture, "{said}");
     picture::compare(&label("atomos"), &picture)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let tree = directory.path().join("new/tree.txt");
     let (blessed_tree, said) = blessed(&tree);
     assert!(blessed_tree, "{said}");
     accessibility::compare("Generic GtkBox\n", &tree)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     for (reference, expected) in [
         (file.join("label.png"), "its directory could not be made"),
         (
@@ -343,17 +343,17 @@ fn compiled() {
         &po,
         "msgid \"\"\nmsgstr \"Content-Type: text/plain; charset=UTF-8\\n\"\n\nmsgid \"Solve\"\nmsgstr \"L\u{f6}sen\"\n",
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let locale = translations::compiled(&po, "atomos-testkit-test", directory.path())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let mo = locale
         .path()
         .join(display::LOCALE)
         .join("LC_MESSAGES/atomos-testkit-test.mo");
     let written =
-        std::fs::read(&mo).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        std::fs::read(&mo).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let read =
-        translations::read(&po).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        translations::read(&po).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(written, read.mo());
 }
 
@@ -368,7 +368,7 @@ fn uncompiled() {
     );
     let broken = directory.path().join("broken.po");
     std::fs::write(&broken, "msgid \"unterminated\n")
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let unread = translations::compiled(&broken, "x", directory.path())
         .map(|_| ())
         .expect_err("no PO file");
@@ -377,7 +377,7 @@ fn uncompiled() {
         "{unread:?}"
     );
     let po = directory.path().join("empty.po");
-    std::fs::write(&po, "").unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    std::fs::write(&po, "").unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let unwritten = translations::compiled(&po, "x", &directory.path().join("absent"))
         .map(|_| ())
         .expect_err("no directory");
@@ -398,9 +398,9 @@ fn tree_golden() {
         "{missing:?}"
     );
     std::fs::write(&golden, "Generic GtkBox\n  Button GtkButton\n")
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     accessibility::compare("Generic GtkBox\n  Button GtkButton\n", &golden)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     for (tree, line, written, expected) in [
         (
             "Generic GtkBox\n  Label GtkLabel\n",
@@ -428,7 +428,7 @@ fn tree_golden() {
             (line, written, expected),
             "{tree:?}"
         );
-        assert!(atomos_journal::said(&differs).contains("ATOMOS_BLESS=1"));
+        assert!(atomos_error::said(&differs).contains("ATOMOS_BLESS=1"));
     }
 }
 
@@ -438,7 +438,7 @@ fn tree_golden() {
 /// directory.
 fn portal_asked() -> gtk::glib::Error {
     let bus = gtk::gio::bus_get_sync(gtk::gio::BusType::Session, gtk::gio::Cancellable::NONE)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     bus.call_sync(
         Some("org.freedesktop.portal.Desktop"),
         "/org/freedesktop/portal/desktop",
@@ -456,7 +456,7 @@ fn portal_asked() -> gtk::glib::Error {
 
 fn unactivated() {
     let bus = gtk::gio::bus_get_sync(gtk::gio::BusType::Session, gtk::gio::Cancellable::NONE)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let activatable = bus
         .call_sync(
             Some("org.freedesktop.DBus"),
@@ -466,13 +466,13 @@ fn unactivated() {
             None,
             Some(
                 gtk::glib::VariantTy::new("(as)")
-                    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error))),
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
             ),
             gtk::gio::DBusCallFlags::NONE,
             -1,
             gtk::gio::Cancellable::NONE,
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
         .child_value(0)
         .get::<Vec<String>>();
     assert_eq!(activatable, Some(vec!["org.freedesktop.DBus".to_owned()]));
@@ -480,7 +480,7 @@ fn unactivated() {
     assert!(
         refused.matches(gtk::gio::DBusError::ServiceUnknown),
         "{}",
-        atomos_journal::said(&refused)
+        atomos_error::said(&refused)
     );
 }
 
@@ -498,7 +498,7 @@ fn nothing_left() {
         // the services that kept it.
         let home = std::env::var_os("HOME").unwrap_or_else(|| panic!("no home"));
         std::fs::write(Path::new(&home).join("written"), "a test's file")
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let _ = portal_asked();
         match outcome.to_str() {
             Some("passes") => {}
@@ -508,7 +508,7 @@ fn nothing_left() {
         return;
     }
     let binary =
-        std::env::current_exe().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        std::env::current_exe().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     for (outcome, code, said) in [
         ("passes", 0, "1 passed"),
         ("fails", 101, "the test fails as asked"),
@@ -520,7 +520,7 @@ fn nothing_left() {
         let temporary = tempfile::Builder::new()
             .prefix("display-")
             .tempdir()
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         // The environment written whole: this process is a child of the
         // harness, and the run it starts is a harness's own -- under
         // setpriv, so that it dies with this one.
@@ -533,7 +533,7 @@ fn nothing_left() {
             .env("TMPDIR", temporary.path())
             .env(OUTCOME, outcome)
             .output()
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let written = format!(
             "{}{}",
             String::from_utf8_lossy(&output.stdout),
@@ -551,10 +551,10 @@ fn nothing_left() {
             "{outcome}: {runtime}"
         );
         let left: Vec<_> = std::fs::read_dir(temporary.path())
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
             .map(|entry| entry.map(|entry| entry.file_name()))
             .collect::<Result<_, _>>()
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert!(left.is_empty(), "{outcome}: left {left:?}: {written}");
     }
 }

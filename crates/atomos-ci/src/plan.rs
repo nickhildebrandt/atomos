@@ -1,0 +1,604 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The plan of a run: from the tier and the stages named, every job the run
+//! takes, what each needs of the machine, and why it is in the run
+//! (decision 0200).
+//!
+//! A stage is a set of jobs. Until a stage is ported, its one job is the
+//! stage of the shell script, `bash ci/legacy.sh <stage>`, which runs it as
+//! the script always has; the lint stage has a second job, the repository's
+//! rules read from the syntax tree (`atomos-conformance`), in the driver's
+//! own process. Every job of a run is independent of the others, so they
+//! run side by side as far as the machine has room, the cheapest first.
+//!
+//! The plan is a pure function of what it is handed -- the same command
+//! line and machine give the same plan, which `--plan` says in a form a
+//! test holds to its golden file.
+
+use std::fmt::Write as _;
+
+use crate::machine::Machine;
+use crate::model::{Stage, Tier, kept_under, kept_word};
+
+/// A gibibyte, in bytes.
+pub const GIB: u64 = 1 << 30;
+
+/// The memory the rest of the machine keeps, never handed to a job: the
+/// effect stage's four gigabytes (Q-288).
+pub const RESERVE: u64 = 4 * GIB;
+
+/// cargo's own target directory, where `CARGO_TARGET_DIR` puts it, as a
+/// [`Need::build`]: the workspace's build, every stage's that builds with
+/// no directory of its own.
+pub const TARGET: &str = "target";
+
+/// What a run was asked for.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Asked {
+    /// `--strict`: a skip is a failure.
+    pub strict: bool,
+    /// `--tier`, where it was given.
+    pub tier: Option<Tier>,
+    /// The stages named, in the order named; none for a whole run.
+    pub stages: Vec<Stage>,
+    /// The arguments the one stage named was given: `commit <file>`.
+    pub arguments: Vec<String>,
+}
+
+/// What a job does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Work {
+    /// A stage of the shell script, not yet ported: `bash ci/legacy.sh
+    /// <stage> <arguments>`.
+    Legacy {
+        /// What the stage is handed.
+        arguments: Vec<String>,
+    },
+    /// The repository's rules, read from the index by the driver itself.
+    Rules,
+}
+
+/// What a job needs of the machine while it runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Need {
+    /// The cores it takes of the machine, as the ledger counts them; it
+    /// holds one token of the jobserver, and the cargo it runs draws the
+    /// rest from the same pool.
+    pub cores: usize,
+    /// The memory it may hold at once, in bytes.
+    pub memory: u64,
+    /// Whether it runs test programs, which only one job at a time does:
+    /// each of the runners of today admits its programs by the whole
+    /// machine's load, and two side by side would each take the machine
+    /// for its own (measurement 0133: the desktop's window tests lost
+    /// their race with their timeouts when the machine was asked more of
+    /// than it has).
+    pub tests: bool,
+    /// The build directory its cargo writes, as `ci/legacy.sh` names it,
+    /// which one job at a time holds: two builds into one directory wait
+    /// for each other on cargo's lock and overwrite each other's programs
+    /// -- `target/debug/atomos` built by one stage and run by another --
+    /// so the second waits in the ledger, its cores free for another job,
+    /// rather than holding them at cargo's lock. `target` is cargo's own
+    /// target directory, wherever `CARGO_TARGET_DIR` puts it; a directory
+    /// of a stage's own is named, though no other stage shares it, so that
+    /// the plan says where each stage builds. Never a second directory to
+    /// spare the wait: that is a second build of everything.
+    pub build: Option<&'static str>,
+}
+
+/// A job of a run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Job {
+    /// The stage it is part of.
+    pub stage: Stage,
+    /// Its name within the stage.
+    pub name: &'static str,
+    /// What it does.
+    pub work: Work,
+    /// What it needs.
+    pub need: Need,
+    /// Why it is in the run.
+    pub why: String,
+}
+
+impl Job {
+    /// The job's name in the run: its stage and its own, `lint/rules`.
+    #[must_use]
+    pub fn id(&self) -> String {
+        format!("{}/{}", self.stage, self.name)
+    }
+
+    /// What the job does, as a person reads it in the plan.
+    #[must_use]
+    pub fn does(&self) -> String {
+        match &self.work {
+            Work::Legacy { arguments } if arguments.is_empty() => {
+                format!("bash ci/legacy.sh {}", self.stage)
+            }
+            Work::Legacy { arguments } => {
+                format!("bash ci/legacy.sh {} {}", self.stage, arguments.join(" "))
+            }
+            Work::Rules => "the repository's rules over the index, in the driver".to_owned(),
+        }
+    }
+}
+
+/// A run's plan.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Plan {
+    /// The tier the run behaves as: the one named, or the commit tier.
+    pub tier: Tier,
+    /// The tier its times are kept and judged under.
+    pub kept: Option<Tier>,
+    /// Whether a skip is a failure.
+    pub strict: bool,
+    /// Whether it is a whole tier's run, named by no stage.
+    pub whole: bool,
+    /// The machine it was planned for.
+    pub machine: Machine,
+    /// Its jobs, in the order they are started where they fit.
+    pub jobs: Vec<Job>,
+    /// The stages a whole run of the tier does not run, each with the
+    /// tiers that do.
+    pub left_out: Vec<Stage>,
+}
+
+/// What a stage of the shell script needs of the machine.
+#[must_use]
+pub fn need_of(stage: Stage, machine: &Machine) -> Need {
+    let light = Need {
+        cores: 1,
+        memory: GIB / 4,
+        tests: false,
+        build: None,
+    };
+    let tests = Need {
+        cores: 1,
+        memory: 16 * GIB,
+        tests: true,
+        build: Some(TARGET),
+    };
+    let whole = Need {
+        cores: machine.cores,
+        memory: machine.memory,
+        ..tests
+    };
+    match stage {
+        // Nothing compiled: cargo fmt, cargo deny, audit and machete read
+        // the sources and the lock file, and build nothing.
+        Stage::Commit
+        | Stage::Format
+        | Stage::Lint
+        | Stage::Unsafe
+        | Stage::Secrets
+        | Stage::Docs
+        | Stage::Outstanding => light,
+        Stage::Deps => Need {
+            memory: GIB,
+            ..light
+        },
+        // The contract's checks run side by side, as many as there are
+        // cores (decision 0144); a quarter of the machine is theirs. Its
+        // last builds the README's test of atomos-cli (check_readme).
+        Stage::Contract => Need {
+            cores: (machine.cores / 4).max(1),
+            memory: 4 * GIB,
+            build: Some(TARGET),
+            ..light
+        },
+        // cargo clippy; cargo doc, the manual's task and atomos-cli's
+        // documented tests (stage_docbuild).
+        Stage::Clippy | Stage::Docbuild => Need {
+            memory: 8 * GIB,
+            build: Some(TARGET),
+            ..light
+        },
+        Stage::Affected | Stage::Mechanism => tests,
+        // Built for coverage into a directory of its own, whatever
+        // CARGO_TARGET_DIR says (stage_coverage), its breaker's fixture
+        // below it.
+        Stage::Coverage => Need {
+            build: Some("target/llvm-cov-target"),
+            ..tests
+        },
+        // The package is made of the effect stage's programs, read from
+        // the target directory, and its witness compiled in a checkout of
+        // its own (ci/package-check.sh); the README's way builds on a
+        // machine of its own (ci/readme-install.sh).
+        Stage::Package => Need {
+            memory: 8 * GIB,
+            ..tests
+        },
+        Stage::Readme => Need {
+            memory: 8 * GIB,
+            build: None,
+            ..tests
+        },
+        // The acceptance tests admit themselves by the machine's memory
+        // (Q-288), the programs a release ships built beside them; fuzzing
+        // and the mutants take what they are given, each building in its
+        // own directory: the fuzz workspace's (stage_fuzz), and the copies
+        // cargo-mutants makes under its TMPDIR (stage_mutation).
+        Stage::Effect => whole,
+        Stage::Fuzz => Need {
+            build: Some("fuzz/target"),
+            ..whole
+        },
+        Stage::Mutation => Need {
+            build: Some("target/mutants-tmp"),
+            ..whole
+        },
+    }
+}
+
+/// The plan of what was `asked`, on `machine`.
+#[must_use]
+pub fn plan(asked: &Asked, machine: &Machine) -> Plan {
+    let tier = asked.tier.unwrap_or(Tier::Commit);
+    let whole = asked.stages.is_empty();
+    let (stages, left_out): (Vec<Stage>, Vec<Stage>) = if whole {
+        Stage::ALL
+            .into_iter()
+            .partition(|stage| stage.runs_in(tier))
+    } else {
+        // A stage named twice runs once, where it was first named.
+        let mut named: Vec<Stage> = Vec::new();
+        for stage in &asked.stages {
+            if !named.contains(stage) {
+                named.push(*stage);
+            }
+        }
+        (named, Vec::new())
+    };
+    let mut jobs = Vec::new();
+    for (index, stage) in stages.iter().enumerate() {
+        let why = if whole {
+            format!("the {} tier runs it", tier.word())
+        } else {
+            "named".to_owned()
+        };
+        let arguments = if index == 0 {
+            asked.arguments.clone()
+        } else {
+            Vec::new()
+        };
+        jobs.push(Job {
+            stage: *stage,
+            name: "legacy",
+            work: Work::Legacy { arguments },
+            need: need_of(*stage, machine),
+            why: why.clone(),
+        });
+        if *stage == Stage::Lint {
+            jobs.push(Job {
+                stage: *stage,
+                name: "rules",
+                work: Work::Rules,
+                need: Need {
+                    cores: 1,
+                    memory: GIB / 2,
+                    tests: false,
+                    build: None,
+                },
+                why,
+            });
+        }
+    }
+    Plan {
+        tier,
+        kept: kept_under(asked.tier, &asked.stages),
+        strict: asked.strict,
+        whole,
+        machine: machine.clone(),
+        jobs,
+        left_out,
+    }
+}
+
+impl Plan {
+    /// The plan as `--plan` says it: the machine, each job with what it
+    /// does, needs and why it runs, and what is left out -- the same text
+    /// for the same plan, whatever the order anything was found in.
+    #[must_use]
+    pub fn said(&self) -> String {
+        let mut said = String::new();
+        let _ = writeln!(
+            said,
+            "{} run of the {} tier{}, its times kept under {}",
+            if self.whole { "a whole" } else { "a named" },
+            self.tier.word(),
+            if self.strict { ", strict" } else { "" },
+            kept_word(self.kept),
+        );
+        let _ = writeln!(
+            said,
+            "on {} cores and {} of memory, {} kept for the machine",
+            self.machine.cores,
+            gibibytes(self.machine.memory),
+            gibibytes(RESERVE.min(self.machine.memory)),
+        );
+        let _ = writeln!(
+            said,
+            "\n{} jobs, started in this order as they fit:",
+            self.jobs.len()
+        );
+        let wide = self
+            .jobs
+            .iter()
+            .map(|job| job.id().len())
+            .max()
+            .unwrap_or(0);
+        for (index, job) in self.jobs.iter().enumerate() {
+            let _ = writeln!(
+                said,
+                "  {:>2}  {:wide$}  {} core{}, {}{}{}; {}",
+                index + 1,
+                job.id(),
+                job.need.cores,
+                if job.need.cores == 1 { "" } else { "s" },
+                gibibytes(job.need.memory),
+                if job.need.tests {
+                    ", the tests' turn"
+                } else {
+                    ""
+                },
+                job.need
+                    .build
+                    .map_or_else(String::new, |build| format!(", builds in {build}")),
+                job.why,
+            );
+            let _ = writeln!(said, "      {:wide$}  {}", "", job.does());
+        }
+        if !self.left_out.is_empty() {
+            let _ = writeln!(said, "\nleft out, not in the {} tier:", self.tier.word());
+            for stage in &self.left_out {
+                let tiers: Vec<&str> = stage.tiers().iter().map(|tier| tier.word()).collect();
+                let _ = writeln!(
+                    said,
+                    "  {:wide$}  {}",
+                    stage.word(),
+                    if tiers.is_empty() {
+                        "in no tier: the router's VM runs it, by its name".to_owned()
+                    } else {
+                        format!("run in: {}", tiers.join(", "))
+                    },
+                );
+            }
+        }
+        said
+    }
+}
+
+/// `bytes` in gibibytes, as a person reads them: `16 GiB`, `0.25 GiB`.
+#[must_use]
+pub fn gibibytes(bytes: u64) -> String {
+    let whole = bytes / GIB;
+    let rest = bytes % GIB;
+    if rest == 0 {
+        format!("{whole} GiB")
+    } else {
+        let hundredths = (rest * 100).div_ceil(GIB);
+        format!("{whole}.{hundredths:02} GiB")
+    }
+}
+
+/// What `--list` says: every stage in the order it runs, and the tiers that
+/// run it.
+#[must_use]
+pub fn listed() -> String {
+    let mut said = String::from("stages, in execution order, and the tiers that run them:\n");
+    for stage in Stage::ALL {
+        let tiers: Vec<&str> = stage.tiers().iter().map(|tier| tier.word()).collect();
+        let _ = writeln!(
+            said,
+            "  {:<12} {}",
+            stage.word(),
+            if tiers.is_empty() {
+                "none: the router's VM runs it, by its name".to_owned()
+            } else {
+                tiers.join(" ")
+            }
+        );
+    }
+    said
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::{Asked, GIB, TARGET, Work, gibibytes, listed, need_of, plan};
+    use crate::ledger::Ledger;
+    use crate::machine::Machine;
+    use crate::model::{Stage, Tier};
+
+    fn machine(cores: usize, gibibytes: u64) -> Machine {
+        Machine {
+            cores,
+            memory: gibibytes * GIB,
+            key: "0123456789ab".to_owned(),
+        }
+    }
+
+    #[test]
+    fn a_whole_run_plans_its_tier_s_stages_and_names_the_rest() {
+        let planned = plan(&Asked::default(), &machine(16, 64));
+        let ids: Vec<String> = planned.jobs.iter().map(super::Job::id).collect();
+        assert_eq!(
+            ids,
+            [
+                "commit/legacy",
+                "format/legacy",
+                "lint/legacy",
+                "lint/rules",
+                "unsafe/legacy",
+                "deps/legacy",
+                "secrets/legacy",
+                "docs/legacy"
+            ]
+        );
+        assert!(planned.whole && !planned.strict);
+        assert_eq!(planned.kept, Some(Tier::Commit));
+        assert_eq!(planned.left_out.len(), 12);
+    }
+
+    #[test]
+    fn a_stage_named_twice_runs_once_where_it_was_first_named() {
+        let asked = Asked {
+            stages: vec![Stage::Docs, Stage::Format, Stage::Docs],
+            ..Asked::default()
+        };
+        let ids: Vec<String> = plan(&asked, &machine(8, 16))
+            .jobs
+            .iter()
+            .map(super::Job::id)
+            .collect();
+        assert_eq!(ids, ["docs/legacy", "format/legacy"]);
+    }
+
+    #[test]
+    fn named_stages_run_in_the_order_named_and_only_the_first_takes_arguments() {
+        let asked = Asked {
+            strict: true,
+            tier: None,
+            stages: vec![Stage::Commit, Stage::Docs],
+            arguments: vec!["message".to_owned()],
+        };
+        let planned = plan(&asked, &machine(8, 16));
+        assert_eq!(
+            planned.jobs[0].work,
+            Work::Legacy {
+                arguments: vec!["message".to_owned()]
+            }
+        );
+        assert_eq!(planned.jobs[0].does(), "bash ci/legacy.sh commit message");
+        assert_eq!(planned.jobs[1].does(), "bash ci/legacy.sh docs");
+        assert!(planned.left_out.is_empty() && !planned.whole && planned.strict);
+        assert_eq!(planned.tier, Tier::Commit);
+    }
+
+    #[test]
+    fn the_needs_follow_the_machine() {
+        let small = machine(8, 16);
+        let large = machine(64, 128);
+        assert_eq!(need_of(Stage::Contract, &small).cores, 2);
+        assert_eq!(need_of(Stage::Contract, &large).cores, 16);
+        assert_eq!(need_of(Stage::Contract, &machine(2, 4)).cores, 1);
+        assert_eq!(need_of(Stage::Effect, &small).memory, 16 * GIB);
+        assert_eq!(need_of(Stage::Effect, &large).cores, 64);
+        assert!(need_of(Stage::Coverage, &large).tests && !need_of(Stage::Clippy, &large).tests);
+        for stage in Stage::ALL {
+            let need = need_of(stage, &small);
+            assert!(need.cores >= 1 && need.memory > 0, "{stage}");
+        }
+    }
+
+    #[test]
+    fn stages_that_build_into_one_directory_hold_it_as_legacy_sh_builds() {
+        let large = machine(64, 128);
+        let build = |stage| need_of(stage, &large).build;
+        // cargo's own target directory: clippy, cargo doc and the manual,
+        // the affected and the L1-L2 tests, the README's test of the
+        // contract, the release's programs and the package made of them.
+        for stage in [
+            Stage::Contract,
+            Stage::Clippy,
+            Stage::Docbuild,
+            Stage::Affected,
+            Stage::Mechanism,
+            Stage::Effect,
+            Stage::Package,
+        ] {
+            assert_eq!(build(stage), Some(TARGET), "{stage}");
+        }
+        // Directories of their own.
+        assert_eq!(build(Stage::Coverage), Some("target/llvm-cov-target"));
+        assert_eq!(build(Stage::Fuzz), Some("fuzz/target"));
+        assert_eq!(build(Stage::Mutation), Some("target/mutants-tmp"));
+        // Nothing compiled here.
+        for stage in Stage::ALL.into_iter().filter(|stage| !stage.compiles()) {
+            assert_eq!(build(stage), None, "{stage}");
+        }
+        assert_eq!(build(Stage::Readme), None, "built on a machine of its own");
+        // So the affected tests wait for docbuild's build, and coverage's
+        // build runs beside it.
+        let mut ledger = Ledger::new(large.cores, large.memory);
+        ledger.take(&need_of(Stage::Docbuild, &large));
+        assert!(!ledger.fits(&need_of(Stage::Affected, &large)));
+        assert!(!ledger.fits(&need_of(Stage::Clippy, &large)));
+        assert!(ledger.fits(&need_of(Stage::Coverage, &large)));
+        let planned = plan(
+            &Asked {
+                tier: Some(Tier::Feature),
+                ..Asked::default()
+            },
+            &large,
+        )
+        .said();
+        assert!(
+            planned.contains("8 GiB, builds in target; the feature tier runs it"),
+            "{planned}"
+        );
+    }
+
+    #[test]
+    fn sizes_are_said_in_gibibytes() {
+        assert_eq!(gibibytes(16 * GIB), "16 GiB");
+        assert_eq!(gibibytes(GIB / 4), "0.25 GiB");
+        assert_eq!(gibibytes(GIB + 1), "1.01 GiB");
+    }
+
+    #[test]
+    fn the_list_names_every_stage_and_its_tiers() {
+        let list = listed();
+        assert!(
+            list.contains("  commit       commit feature release\n"),
+            "{list}"
+        );
+        assert!(list.contains("  affected     feature\n"), "{list}");
+        assert!(
+            list.contains("  fuzz         none: the router's VM runs it, by its name\n"),
+            "{list}"
+        );
+        assert_eq!(list.lines().count(), 20);
+    }
+
+    fn any_stages() -> impl Strategy<Value = Vec<Stage>> {
+        proptest::collection::vec(proptest::sample::select(Stage::ALL.to_vec()), 0..6)
+    }
+
+    proptest! {
+        #[test]
+        fn a_plan_is_a_pure_function_of_what_it_is_handed(
+            stages in any_stages(),
+            strict in any::<bool>(),
+            tier in proptest::option::of(proptest::sample::select(Tier::ALL.to_vec())),
+            cores in 1usize..128,
+            memory in 1u64..512,
+        ) {
+            let asked = Asked { strict, tier, stages: stages.clone(), arguments: Vec::new() };
+            let first = plan(&asked, &machine(cores, memory));
+            let second = plan(&asked, &machine(cores, memory));
+            prop_assert_eq!(first.said(), second.said());
+            prop_assert_eq!(&first, &second);
+            // Every stage named, or every stage of the tier, has a job, in
+            // order; nothing else does.
+            let mut planned: Vec<Stage> = first.jobs.iter().map(|job| job.stage).collect();
+            planned.dedup();
+            if stages.is_empty() {
+                let tier = tier.unwrap_or(Tier::Commit);
+                let expected: Vec<Stage> = Stage::ALL.into_iter().filter(|stage| stage.runs_in(tier)).collect();
+                prop_assert_eq!(planned, expected);
+            } else {
+                let mut named: Vec<Stage> = Vec::new();
+                for stage in stages {
+                    if !named.contains(&stage) {
+                        named.push(stage);
+                    }
+                }
+                prop_assert_eq!(planned, named);
+            }
+        }
+    }
+}

@@ -116,7 +116,7 @@ fn a_session_logind_does_not_know_or_no_logind_at_all_is_refused() {
     let _fake = FakeLogind::start(&bus, Keeping::default());
     let refused =
         Logind::connect_to_session(Some(&bus.address), Some("99")).expect_err("an unknown session");
-    let said = atomos_journal::said(&refused);
+    let said = atomos_error::said(&refused);
     assert!(
         said.contains("logind did not name the compositor's session"),
         "{said}"
@@ -155,7 +155,7 @@ fn a_session_on_no_seat_or_controlled_by_another_is_refused() {
     );
     let refused =
         Logind::connect_to_session(Some(&bus.address), Some("31")).expect_err("another controller");
-    let said = atomos_journal::said(&refused);
+    let said = atomos_error::said(&refused);
     assert!(
         said.contains("give the compositor control of its session"),
         "{said}"
@@ -184,7 +184,7 @@ fn a_device_is_taken_by_its_numbers_and_given_back() {
     let refused = logind
         .take_device(Path::new("/dev/zero"))
         .expect_err("not the session's");
-    assert!(atomos_journal::said(&refused).contains("not on the session's seat"));
+    assert!(atomos_error::said(&refused).contains("not on the session's seat"));
     let calls = fake.calls();
     assert_eq!(
         calls[4..],
@@ -350,7 +350,7 @@ fn the_terminal_is_switched_through_the_seat_where_the_session_has_one() {
     logind.switch_to(3).expect("switched");
     assert_eq!(fake.calls().last().map(String::as_str), Some("SwitchTo 3"));
     let refused = logind.switch_to(64).expect_err("no such terminal");
-    assert!(atomos_journal::said(&refused).contains("Invalid virtual terminal"));
+    assert!(atomos_error::said(&refused).contains("Invalid virtual terminal"));
     drop(logind);
     drop(fake);
     let fake = FakeLogind::start(

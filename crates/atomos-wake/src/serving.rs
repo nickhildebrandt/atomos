@@ -32,15 +32,16 @@ use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::time::Duration;
 
+use atomos_error::said;
+use atomos_journal::Priority;
 use atomos_journal::accepting::Backoff;
-use atomos_journal::{Priority, said};
-use atomos_syscall::Errno;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::fs::OFlags;
 use atomos_syscall::net::{AddressFamily, RecvFlags};
 use atomos_syscall::time::{
     ClockId, Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec,
 };
+use atomos_syscall_process::Errno;
 
 use crate::peer::{self, Refusal, Roots, fdinfo};
 use crate::protocol::{Answer, REQUEST_LENGTH};

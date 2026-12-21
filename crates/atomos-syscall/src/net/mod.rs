@@ -20,9 +20,10 @@ pub mod sockopt;
 
 use std::os::fd::{AsFd, OwnedFd};
 
+use atomos_syscall_process::Errno;
 use bitflags::bitflags;
 
-use crate::{Errno, raw};
+use crate::raw;
 
 pub(crate) use address::LONGEST;
 pub use address::{SocketAddrAlg, SocketAddrAny, SocketAddrUnix, SocketAddress};
@@ -290,11 +291,12 @@ mod tests {
     use std::io::{Read as _, Write as _};
     use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6};
 
+    use atomos_syscall_process::Errno;
+
     use super::netlink::SocketAddrNetlink;
     use super::{
         AddressFamily, RecvFlags, SocketAddrAlg, SocketAddrUnix, SocketType, eth, ipproto,
     };
-    use crate::Errno;
 
     #[test]
     fn a_datagram_is_sent_to_a_bound_socket_and_received_with_its_sender() {

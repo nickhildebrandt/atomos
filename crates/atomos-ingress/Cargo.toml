@@ -9,10 +9,12 @@ rust-version.workspace = true
 description = "The XDP ingress program in front of the network stack (decision 0086): compiled by the build; loaded and pinned, and attached to each network's port, by short-lived units that alone hold CAP_BPF; told the clients that hold a lease by a service that holds no capability; and the networks Kea serves held to those it protects"
 
 [dependencies]
+atomos-error = { workspace = true }
 atomos-journal = { workspace = true }
 # Kea's state directory watched by inotify(7), and the wait for it: the
 # clients' table is told as Kea writes, never by a round of its own.
 atomos-syscall = { workspace = true }
+atomos-syscall-process = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
 # The loader of the ingress program: pure Rust over the bpf(2) system call,

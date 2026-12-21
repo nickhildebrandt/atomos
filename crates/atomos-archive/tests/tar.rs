@@ -372,7 +372,7 @@ fn every_kind_a_writer_writes_reads_back_as_that_kind_in_either_format() {
             writer
                 .put(&header, &mut &b"abc"[..])
                 .unwrap_or_else(|error| {
-                    panic!("{format:?} {kind:?}: {}", atomos_journal::said(&error))
+                    panic!("{format:?} {kind:?}: {}", atomos_error::said(&error))
                 });
         }
         let read = read(&writer.finish().expect("finished"));

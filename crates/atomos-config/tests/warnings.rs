@@ -45,7 +45,7 @@ fn isolated(acknowledge: &str) -> String {
 /// The gateway of [`ISOLATING`], its file `source`, accepted.
 fn isolating(source: &str) -> Config {
     on(ISOLATING, source)
-        .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)))
 }
 
 #[test]
@@ -228,7 +228,7 @@ fn a_setting_that_weakens_the_machine_builds_only_acknowledged() {
         ),
     ] {
         let config = on(blocks, &source)
-            .unwrap_or_else(|error| panic!("{id}: {}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{id}: {}", atomos_error::said(&error)));
         let Err(Error::Invalid(refused)) = warnings::weakening(FILE, &config) else {
             panic!("{id} builds unacknowledged");
         };
@@ -240,7 +240,7 @@ fn a_setting_that_weakens_the_machine_builds_only_acknowledged() {
         );
         let config = on(blocks, &acknowledged).expect("acknowledged");
         warnings::weakening(FILE, &config)
-            .unwrap_or_else(|error| panic!("{id}: {}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{id}: {}", atomos_error::said(&error)));
     }
 }
 
@@ -258,9 +258,9 @@ fn where_its_own_path_weighs_little_a_weakening_setting_is_a_warning_and_says_wh
          [generate]\n{PUBLIC}"
     );
     let config =
-        on(LAN_AND_WAN, &source).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        on(LAN_AND_WAN, &source).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     warnings::weakening(FILE, &config)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let root = atomos_config::caveats::derive(&config)
         .into_iter()
         .find(|warning| warning.id() == "root-over-ssh")
@@ -336,10 +336,9 @@ fn a_pool_on_disks_anybody_can_take_out_is_a_warning_where_it_is_encrypted() {
         )
     };
     let raised = |source: &str| {
-        let config =
-            alone(source).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let config = alone(source).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         warnings::weakening(FILE, &config)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         atomos_config::caveats::derive(&config)
             .into_iter()
             .filter(|warning| warning.id() == "pool-on-external-disks")
@@ -511,7 +510,7 @@ fn the_project_s_acknowledgements_are_held_to_a_machine_s_rules() {
         assert!(
             error.to_string().starts_with("atomos.project.yaml:"),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         (common::refusals::refused_at(&error), error.to_string())
     };

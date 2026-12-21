@@ -95,7 +95,7 @@ impl Alignment {
     /// other file, of which nothing is assumed.
     fn of_a_block_device(
         mode: u16,
-        block: impl FnOnce() -> Result<u32, atomos_syscall::Errno>,
+        block: impl FnOnce() -> Result<u32, atomos_syscall_process::Errno>,
     ) -> Result<Option<Self>> {
         if atomos_syscall::fs::FileType::from_raw_mode(u32::from(mode))
             != atomos_syscall::fs::FileType::BlockDevice
@@ -162,7 +162,7 @@ fn opened_as(file: &File) -> Result<OFlags> {
 pub(crate) fn past_the_cache(file: &File) -> Result<Option<Alignment>> {
     let flags = opened_as(file)?;
     match atomos_syscall::fs::fcntl_setfl(file, flags | OFlags::DIRECT) {
-        Err(atomos_syscall::Errno::INVAL) => return Ok(None),
+        Err(atomos_syscall_process::Errno::INVAL) => return Ok(None),
         set => set.context("opening the file past the page cache (fcntl, F_SETFL, O_DIRECT)")?,
     }
     let alignment = Alignment::said_for(file);
@@ -362,7 +362,7 @@ mod tests {
                 return Ok(());
             }
             Err(std::io::Error::from_raw_os_error(
-                atomos_syscall::Errno::INVAL.raw_os_error(),
+                atomos_syscall_process::Errno::INVAL.raw_os_error(),
             ))
         }
     }
@@ -535,7 +535,7 @@ mod tests {
                 let refused = held.read_exact_at(&mut [0; 3], 1).expect_err("refused");
                 assert_eq!(
                     refused.raw_os_error(),
-                    Some(atomos_syscall::Errno::INVAL.raw_os_error())
+                    Some(atomos_syscall_process::Errno::INVAL.raw_os_error())
                 );
             }
         }
@@ -564,7 +564,7 @@ mod tests {
             } else {
                 assert!(!direct(&file), "{}", directory.display());
                 let refused = device_past_the_cache(&file, true, directory).expect_err("refused");
-                let said = atomos_journal::said(refused.as_ref());
+                let said = atomos_error::said(refused.as_ref());
                 assert!(said.contains("says no alignment"), "{said}");
                 assert!(!direct(&file));
             }
@@ -590,7 +590,7 @@ mod tests {
         assert!(!direct(&writing), "given back");
         let refused =
             device_past_the_cache(&writing, true, Path::new("/dev/pipe")).expect_err("refused");
-        let said = atomos_journal::said(refused.as_ref());
+        let said = atomos_error::said(refused.as_ref());
         assert!(said.contains("says no alignment"), "{said}");
         assert!(said.contains("nothing has been read or written"), "{said}");
         assert!(said.contains("on /dev/pipe,"), "{said}");
@@ -616,7 +616,7 @@ mod tests {
         .expect("a path");
         let refused = device_past_the_cache(&File::from(only), true, Path::new("/dev/sdx"))
             .expect_err("EBADF");
-        let said = atomos_journal::said(refused.as_ref());
+        let said = atomos_error::said(refused.as_ref());
         assert!(
             said.starts_with(
                 "cannot read or write /dev/sdx past the page cache, and nothing has been read or \
@@ -627,9 +627,9 @@ mod tests {
         assert_eq!(
             refused
                 .root_cause()
-                .downcast_ref::<atomos_syscall::Errno>()
+                .downcast_ref::<atomos_syscall_process::Errno>()
                 .copied(),
-            Some(atomos_syscall::Errno::BADF),
+            Some(atomos_syscall_process::Errno::BADF),
             "{said}"
         );
     }
@@ -660,9 +660,10 @@ mod tests {
             None
         );
         // A device whose block the kernel does not say: said, by its call.
-        let refused = Alignment::of_a_block_device(device, || Err(atomos_syscall::Errno::NOTTY))
-            .expect_err("unsaid");
-        let said = atomos_journal::said(refused.as_ref());
+        let refused =
+            Alignment::of_a_block_device(device, || Err(atomos_syscall_process::Errno::NOTTY))
+                .expect_err("unsaid");
+        let said = atomos_error::said(refused.as_ref());
         assert!(
             said.starts_with(
                 "asking the kernel the device's logical block size (ioctl, BLKSSZGET): "

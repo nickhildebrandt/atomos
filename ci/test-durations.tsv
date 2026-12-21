@@ -104,7 +104,7 @@ crates/atomos-scan/src/verdict.rs	Duration::from_secs(60)	a feed's age past a wh
 crates/atomos-scan/tests/fetch.rs	Duration::from_secs(1)	the second a moment is recorded to: a feed fetched now is confirmed no earlier
 crates/atomos-testd/src/settling.rs	Duration::from_secs(37)	the claim's time on a virtual clock: a router's clock synchronising took 36.6 s (measurement 0084)
 crates/atomos-testd/src/settling.rs	Duration::from_millis(5)	a pause handed to the code under test, and the claim: the clock moves by it
-crates/atomos-xtask/src/oracles.rs	Duration::from_hours(497_625)	a moment, 2026-10-08T09:00:00Z, after the test archive's release file was signed
+crates/atomos-manual-build/src/oracles.rs	Duration::from_hours(497_625)	a moment, 2026-10-08T09:00:00Z, after the test archive's release file was signed
 crates/atomos-testd/src/probe/forged.rs	Duration::from_micros(95_500)	the least a paced flood takes: its last SYN is due 191 half-milliseconds after its first
 crates/atomos-testd/src/ingress/mod.rs	Duration::from_nanos(1)	what a frame cost the stand-in kernel, which the claim says
 crates/atomos-testd/src/ingress/mod.rs	Duration::from_nanos(38)	what a frame passed cost the stand-in kernel, which the claim says
@@ -259,3 +259,5 @@ crates/atomos-wake/tests/serving.rs	Duration::from_millis(50)	a wake a moment ah
 crates/atomos-wake/tests/serving.rs	Duration::from_millis(20)	a wake a moment ahead, due before the service leaves
 crates/atomos-qemu/src/monitor.rs	Duration::from_secs(30)	the time an event is awaited for, an argument whose use the test is about
 crates/atomos-qemu/src/monitor.rs	Duration::from_millis(200)	a window: the event is never to come within it
+crates/atomos-ci/src/process.rs	Duration::from_millis(300)	a deadline the program is to run past, which ends its group: the subject of the test
+crates/atomos-syscall-process/tests/own.rs	Duration::from_secs(30)	Timeout::Answer's half minute, which this crate cannot name: atomos-testkit is built on atomos-syscall, which is built on it, so its tests bound what a child of their own does by hand

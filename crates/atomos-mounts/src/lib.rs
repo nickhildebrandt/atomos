@@ -237,7 +237,7 @@ mod tests {
             assert!(
                 refused.to_string().contains(why),
                 "{}",
-                atomos_journal::said(&refused)
+                atomos_error::said(&refused)
             );
         }
         for (line, why) in [

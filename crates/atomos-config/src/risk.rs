@@ -550,7 +550,7 @@ mod tests {
             &format!("networks:\n  - name: uplink\n    internet: exposed\n{project}"),
             &format!("networks:\n  - network: uplink\n{more}"),
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
     #[test]
@@ -736,7 +736,7 @@ mod tests {
                       upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\nssh:\n  \
                       reachable_from: [vpn]\n  users:\n    - user: root\n      keys: [generate]\n";
         let config = crate::recommended::on(blocks, source)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let ssh = config.ssh.as_ref().expect("ssh");
         let weighed = super::root_over_ssh(&config, ssh);
         assert_eq!(weighed.weight, 1);

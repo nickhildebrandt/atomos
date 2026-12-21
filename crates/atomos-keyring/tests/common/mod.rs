@@ -39,7 +39,7 @@ impl Bus {
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()
-            .unwrap_or_else(|error| panic!("dbus-daemon: {}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("dbus-daemon: {}", atomos_error::said(&error)));
         let started = Instant::now();
         while !socket.exists() {
             assert!(started.elapsed() < PATIENCE, "the bus did not come up");
@@ -56,7 +56,7 @@ impl Bus {
 /// A connection to the bus at `address`.
 pub(crate) fn connected(address: &str) -> Connection {
     Connection::open(address, Timeout::Answer.duration())
-        .unwrap_or_else(|error| panic!("a connection to the bus: {}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("a connection to the bus: {}", atomos_error::said(&error)))
 }
 
 impl Drop for Bus {

@@ -252,7 +252,7 @@ mod tests {
             assert!(
                 refused.to_string().contains("a manifest's approval alone"),
                 "{}",
-                atomos_journal::said(&refused)
+                atomos_error::said(&refused)
             );
         }
     }
@@ -372,7 +372,7 @@ mod tests {
         assert!(
             matches!(refused, Error::Fetch { .. }),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
         // Nothing handed on, not even the last piece: cut short, to the
         // writer.
@@ -380,7 +380,7 @@ mod tests {
         assert!(
             refused.to_string().ends_with("/office/gw/manifest"),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
 
         let (settings, _asked) = served("200 OK", b"atomos-update 1\n");
@@ -389,7 +389,7 @@ mod tests {
         assert!(
             refused.to_string().starts_with("handing"),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
         // An empty file, its last piece not taken.
         let (settings, _asked) = served("200 OK", b"");
@@ -398,7 +398,7 @@ mod tests {
         assert!(
             matches!(refused, Error::Handed { .. }),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
         // The machine's client asks over HTTPS alone.
         let unaddressed = Settings {
@@ -408,7 +408,7 @@ mod tests {
         let nowhere = fetched(&agent(), &unaddressed, &Request::Manifest, &mut Vec::new())
             .expect_err("no address");
         assert!(matches!(nowhere, Error::Unaddressed), "{nowhere:?}");
-        let said = atomos_journal::said(&nowhere);
+        let said = atomos_error::said(&nowhere);
         assert!(said.contains("`atomos publish`"), "{said}");
         let settings = Settings {
             from: Some("http://127.0.0.1:9/office/".to_owned()),
@@ -419,7 +419,7 @@ mod tests {
         assert!(
             matches!(insecure, Error::Fetch { .. }),
             "{}",
-            atomos_journal::said(&insecure)
+            atomos_error::said(&insecure)
         );
         assert!(
             Error::Asked(std::io::ErrorKind::UnexpectedEof.into())

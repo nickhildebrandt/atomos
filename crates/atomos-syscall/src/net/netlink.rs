@@ -8,9 +8,11 @@
 
 use std::os::fd::OwnedFd;
 
+use atomos_syscall_process::Errno;
+
 use super::address::{Encoded, SocketAddress, sealed};
 use super::{AddressFamily, Protocol, Waiting};
-use crate::{Errno, raw};
+use crate::raw;
 
 /// `NETLINK_ROUTE`: the kernel's links, addresses, routes and rules
 /// (rtnetlink(7)).
@@ -72,8 +74,9 @@ impl SocketAddress for SocketAddrNetlink {
 
 #[cfg(test)]
 mod tests {
+    use atomos_syscall_process::Errno;
+
     use super::{NETFILTER, ROUTE, SOCK_DIAG, SocketAddrNetlink};
-    use crate::Errno;
     use crate::fs::OFlags;
     use crate::io::FdFlags;
     use crate::net::{RecvFlags, Waiting};

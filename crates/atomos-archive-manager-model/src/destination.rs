@@ -463,13 +463,13 @@ impl Destination {
         let parent = path.parent();
         for component in parent.components() {
             folder = match open_folder(&folder, component) {
-                Err(error) if make && error == atomos_syscall::Errno::NOENT => {
+                Err(error) if make && error == atomos_syscall_process::Errno::NOENT => {
                     match atomos_syscall::fs::mkdirat(
                         &folder,
                         component,
                         Mode::from_raw_mode(0o777),
                     ) {
-                        Ok(()) | Err(atomos_syscall::Errno::EXIST) => {}
+                        Ok(()) | Err(atomos_syscall_process::Errno::EXIST) => {}
                         Err(error) => return Err(error.into()),
                     }
                     open_folder(&folder, component)?
@@ -497,7 +497,7 @@ impl Destination {
                 folder: FileType::from_raw_mode(status.st_mode) == FileType::Directory,
                 modified: status.st_mtime,
             })),
-            Err(atomos_syscall::Errno::NOENT) => Ok(None),
+            Err(atomos_syscall_process::Errno::NOENT) => Ok(None),
             Err(error) => Err(error.into()),
         }
     }
@@ -515,7 +515,7 @@ impl Destination {
         let mode = Mode::from_raw_mode(PERMISSIONS);
         match atomos_syscall::fs::mkdirat(&folder, path.last(), mode) {
             Ok(()) => Ok(()),
-            Err(atomos_syscall::Errno::EXIST) => open_folder(&folder, path.last())
+            Err(atomos_syscall_process::Errno::EXIST) => open_folder(&folder, path.last())
                 .map(drop)
                 .map_err(Into::into),
             Err(error) => Err(error.into()),
@@ -633,7 +633,7 @@ impl Destination {
 }
 
 /// The folder `name` in `folder`, open, reached through no link.
-fn open_folder(folder: &OwnedFd, name: &[u8]) -> Result<OwnedFd, atomos_syscall::Errno> {
+fn open_folder(folder: &OwnedFd, name: &[u8]) -> Result<OwnedFd, atomos_syscall_process::Errno> {
     atomos_syscall::fs::openat2(
         folder,
         name,
@@ -647,7 +647,7 @@ fn open_folder(folder: &OwnedFd, name: &[u8]) -> Result<OwnedFd, atomos_syscall:
 /// that is taken: tried again under another where one is.
 fn hidden<T>(
     token: &str,
-    make: impl Fn(&[u8]) -> Result<T, atomos_syscall::Errno>,
+    make: impl Fn(&[u8]) -> Result<T, atomos_syscall_process::Errno>,
 ) -> io::Result<(Vec<u8>, T)> {
     static COUNT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let mut tries = 0;
@@ -661,7 +661,7 @@ fn hidden<T>(
         .into_bytes();
         match make(&name) {
             Ok(result) => return Ok((name, result)),
-            Err(atomos_syscall::Errno::EXIST) if tries + 1 < TRIES => tries += 1,
+            Err(atomos_syscall_process::Errno::EXIST) if tries + 1 < TRIES => tries += 1,
             Err(error) => return Err(error.into()),
         }
     }
@@ -690,8 +690,8 @@ fn named(folder: &OwnedFd, hidden: &[u8], name: &[u8], replace: bool) -> io::Res
 /// the name between the two is replaced, the one race left where the file
 /// system offers no means to close it.
 fn named_by(
-    rename: impl Fn(RenameFlags) -> Result<(), atomos_syscall::Errno>,
-    link: impl FnOnce() -> Result<(), atomos_syscall::Errno>,
+    rename: impl Fn(RenameFlags) -> Result<(), atomos_syscall_process::Errno>,
+    link: impl FnOnce() -> Result<(), atomos_syscall_process::Errno>,
     folder: &OwnedFd,
     hidden: &[u8],
     name: &[u8],
@@ -702,12 +702,12 @@ fn named_by(
         return removed(folder, hidden);
     }
     match rename(RenameFlags::NOREPLACE) {
-        Err(atomos_syscall::Errno::INVAL) => match link() {
+        Err(atomos_syscall_process::Errno::INVAL) => match link() {
             Ok(()) => removed(folder, hidden),
             Err(
-                atomos_syscall::Errno::PERM
-                | atomos_syscall::Errno::NOSYS
-                | atomos_syscall::Errno::OPNOTSUPP,
+                atomos_syscall_process::Errno::PERM
+                | atomos_syscall_process::Errno::NOSYS
+                | atomos_syscall_process::Errno::OPNOTSUPP,
             ) => {
                 if atomos_syscall::fs::statat(folder, name, AtFlags::SYMLINK_NOFOLLOW).is_ok() {
                     return Err(io::ErrorKind::AlreadyExists.into());
@@ -730,7 +730,7 @@ fn synced(folder: &OwnedFd) -> io::Result<()> {
 /// where nothing is.
 fn removed(folder: &OwnedFd, name: &[u8]) -> io::Result<()> {
     match atomos_syscall::fs::unlinkat(folder, name, AtFlags::empty()) {
-        Ok(()) | Err(atomos_syscall::Errno::NOENT) => Ok(()),
+        Ok(()) | Err(atomos_syscall_process::Errno::NOENT) => Ok(()),
         Err(error) => Err(error.into()),
     }
 }
@@ -741,7 +741,7 @@ fn missing(error: &io::Error) -> bool {
     matches!(
         error.kind(),
         io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
-    ) || error.raw_os_error() == Some(atomos_syscall::Errno::LOOP.raw_os_error())
+    ) || error.raw_os_error() == Some(atomos_syscall_process::Errno::LOOP.raw_os_error())
 }
 
 #[cfg(test)]
@@ -759,12 +759,12 @@ mod tests {
         let (name, ()) = hidden("7", |_| {
             calls.set(calls.get() + 1);
             if calls.get() < 3 {
-                Err(atomos_syscall::Errno::EXIST)
+                Err(atomos_syscall_process::Errno::EXIST)
             } else {
                 Ok(())
             }
         })
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(calls.get(), 3);
         let name = String::from_utf8(name).unwrap_or_default();
         assert!(
@@ -775,7 +775,7 @@ mod tests {
         calls.set(0);
         let taken = hidden("7", |_| -> Result<(), _> {
             calls.set(calls.get() + 1);
-            Err(atomos_syscall::Errno::EXIST)
+            Err(atomos_syscall_process::Errno::EXIST)
         });
         assert_eq!(
             taken.map_err(|error| error.kind()),
@@ -783,7 +783,7 @@ mod tests {
         );
         assert_eq!(calls.get(), TRIES);
         let refused = hidden("7", |_| -> Result<(), _> {
-            Err(atomos_syscall::Errno::ACCESS)
+            Err(atomos_syscall_process::Errno::ACCESS)
         });
         assert_eq!(
             refused.map_err(|error| error.kind()),
@@ -794,22 +794,21 @@ mod tests {
     #[test]
     fn a_name_is_removed_unless_it_is_a_folder() {
         let folder =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         std::fs::create_dir(folder.path().join("inner"))
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         std::fs::write(folder.path().join("file"), "x")
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let opened = atomos_syscall::fs::open(
             folder.path(),
             OFlags::DIRECTORY | OFlags::RDONLY | OFlags::CLOEXEC,
             Mode::empty(),
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
-        removed(&opened, b"file")
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        removed(&opened, b"file").unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert!(!folder.path().join("file").exists());
         removed(&opened, b"absent")
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(
             removed(&opened, b"inner").map_err(|error| error.kind()),
             Err(std::io::ErrorKind::IsADirectory)
@@ -821,17 +820,17 @@ mod tests {
     /// its content its name, and the folder open.
     fn folder_of(names: &[&str]) -> (tempfile::TempDir, OwnedFd) {
         let folder =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         for name in names {
             std::fs::write(folder.path().join(name), name)
-                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         }
         let opened = atomos_syscall::fs::open(
             folder.path(),
             OFlags::DIRECTORY | OFlags::RDONLY | OFlags::CLOEXEC,
             Mode::empty(),
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         (folder, opened)
     }
 
@@ -850,7 +849,7 @@ mod tests {
         // What NFS answers to the flag.
         let refused = |flags: RenameFlags| {
             assert_eq!(flags, RenameFlags::NOREPLACE);
-            Err(atomos_syscall::Errno::INVAL)
+            Err(atomos_syscall_process::Errno::INVAL)
         };
         named_by(
             refused,
@@ -860,7 +859,7 @@ mod tests {
             b"new",
             false,
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(read(&folder, "new"), Some(b"hidden".to_vec()));
         assert_eq!(read(&folder, "hidden"), None);
         // A name taken is refused, as the flag refuses it, and the hidden
@@ -880,8 +879,10 @@ mod tests {
         assert_eq!(read(&folder, "taken"), Some(b"taken".to_vec()));
         assert_eq!(read(&folder, "other"), Some(b"other".to_vec()));
         // Any other answer is said as it is.
-        let failed = |_| Err(atomos_syscall::Errno::ACCESS);
-        let unlinked = || -> Result<(), atomos_syscall::Errno> { Err(atomos_syscall::Errno::IO) };
+        let failed = |_| Err(atomos_syscall_process::Errno::ACCESS);
+        let unlinked = || -> Result<(), atomos_syscall_process::Errno> {
+            Err(atomos_syscall_process::Errno::IO)
+        };
         assert_eq!(
             named_by(failed, unlinked, &opened, b"other", b"new", false)
                 .map_err(|error| error.kind()),
@@ -890,7 +891,7 @@ mod tests {
         assert_eq!(
             named_by(refused, unlinked, &opened, b"other", b"fresh", false)
                 .map_err(|error| error.raw_os_error()),
-            Err(Some(atomos_syscall::Errno::IO.raw_os_error()))
+            Err(Some(atomos_syscall_process::Errno::IO.raw_os_error()))
         );
     }
 
@@ -901,14 +902,14 @@ mod tests {
         // rename that refuses the flag and does the plain one.
         let rename = |flags: RenameFlags| {
             if flags == RenameFlags::NOREPLACE {
-                return Err(atomos_syscall::Errno::INVAL);
+                return Err(atomos_syscall_process::Errno::INVAL);
             }
             atomos_syscall::fs::renameat_with(&opened, &b"hidden"[..], &opened, &b"new"[..], flags)
         };
         for refusal in [
-            atomos_syscall::Errno::PERM,
-            atomos_syscall::Errno::NOSYS,
-            atomos_syscall::Errno::OPNOTSUPP,
+            atomos_syscall_process::Errno::PERM,
+            atomos_syscall_process::Errno::NOSYS,
+            atomos_syscall_process::Errno::OPNOTSUPP,
         ] {
             assert_eq!(
                 named_by(rename, || Err(refusal), &opened, b"hidden", b"taken", false)
@@ -919,13 +920,13 @@ mod tests {
         assert_eq!(read(&folder, "taken"), Some(b"taken".to_vec()));
         named_by(
             rename,
-            || Err(atomos_syscall::Errno::PERM),
+            || Err(atomos_syscall_process::Errno::PERM),
             &opened,
             b"hidden",
             b"new",
             false,
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(read(&folder, "new"), Some(b"hidden".to_vec()));
         assert_eq!(read(&folder, "hidden"), None);
     }
@@ -934,11 +935,11 @@ mod tests {
     fn a_file_on_fuse_has_its_data_synced_on_its_own() {
         let (folder, opened) = folder_of(&[]);
         let destination = super::Destination::open(folder.path())
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let mut batch = destination.batch(None);
         // The folder's file system, told as FUSE, as a test cannot mount.
         let id = atomos_syscall::fs::fstat(&opened)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
             .st_dev;
         batch.devices.push(super::Device {
             id,
@@ -949,13 +950,13 @@ mod tests {
             .unwrap_or_else(|refusal| panic!("{refusal:?}"));
         let mut staged = destination
             .file(&path, 0o644, false, None)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         std::io::Write::write_all(staged.file(), b"data")
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         batch
             .add(staged)
             .and_then(|()| batch.publish())
-            .unwrap_or_else(|unpublished| panic!("{}", atomos_journal::said(&unpublished.source)));
+            .unwrap_or_else(|unpublished| panic!("{}", atomos_error::said(&unpublished.source)));
         assert_eq!(read(&folder, "a.txt"), Some(b"data".to_vec()));
         assert_eq!(batch.devices.len(), 1);
     }
@@ -968,10 +969,10 @@ mod tests {
         // plain rename, refused in its turn.
         let (folder, opened) = folder_of(&[]);
         std::fs::create_dir(folder.path().join("d"))
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(
             named(&opened, b"d", b"d/x", false).map_err(|error| error.raw_os_error()),
-            Err(Some(atomos_syscall::Errno::INVAL.raw_os_error()))
+            Err(Some(atomos_syscall_process::Errno::INVAL.raw_os_error()))
         );
         assert!(folder.path().join("d").is_dir());
     }

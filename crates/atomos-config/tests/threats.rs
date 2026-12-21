@@ -76,13 +76,13 @@ fn of_the_club(
 
 /// `gw`'s file `source`, a machine of [`OFFICE`].
 fn machine_read(source: &str) -> atomos_config::schema::Config {
-    on(OFFICE, source).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+    on(OFFICE, source).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// `gw`, the one machine of a project that says nothing else, and its file
 /// nothing at all.
 fn bare() -> atomos_config::schema::Config {
-    alone("").unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+    alone("").unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 #[test]
@@ -128,7 +128,7 @@ fn a_machine_that_asks_nobody_upstream_has_nothing_to_protect() {
 /// written.
 fn not_for_profit(dns: &str) -> atomos_config::schema::Config {
     of_the_club(KEYED, "passphrase", dns)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 #[test]
@@ -187,7 +187,7 @@ fn the_names_never_refused_are_what_the_machine_needs_each_once() {
         &format!("{OFFICE}time:\n  servers: [ntp.example.net]\n"),
         ROUTER,
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error))))
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))))
     .expect("protected");
     assert!(
         !timed
@@ -693,7 +693,7 @@ fn a_project_s_allowances_hold_on_every_machine_whose_clients_they_name() {
         KEYED,
         false,
     ))
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let allowed = of(&config).expect("protected").allowed;
     let said: Vec<(&str, bool, &[String])> = allowed
         .iter()
@@ -754,7 +754,7 @@ fn a_free_feed_left_out_is_a_risk_the_project_acknowledges() {
     let fed = "  allowances:\n    - name: x.example.net\n      because: one\n";
     let drop_alone = "threats:\n  - feed: drop\n";
     let config = gw_of(&club_with(fed, drop_alone, false))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(atomos_config::threats::left_out(&config), [Feed::Feodo]);
     let Err(Error::Invalid(refused)) =
         atomos_config::warnings::weakening("gw.atomos.yaml", &config)
@@ -770,9 +770,9 @@ fn a_free_feed_left_out_is_a_risk_the_project_acknowledges() {
     // Acknowledged by the project: nothing of names is fetched, and it is
     // said at every build, with the reason.
     let config = gw_of(&club_with(fed, drop_alone, true))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     atomos_config::warnings::weakening("gw.atomos.yaml", &config)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(of(&config).expect("asks upstream").feeds, []);
     let said =
         atomos_config::warnings::said(&config, atomos_config::caveats::derive(&config), true);
@@ -824,7 +824,7 @@ fn a_free_feed_left_out_is_a_risk_the_project_acknowledges() {
     assert!(mends.starts_with("rm "), "{mends}");
     // Every free feed taken, nothing is left out and the claim is not made.
     let on = gw_of(&club_with(fed, KEYED, false))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(atomos_config::threats::left_out(&on), []);
     assert!(
         !derive(&on)

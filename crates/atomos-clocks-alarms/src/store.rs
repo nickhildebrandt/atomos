@@ -166,7 +166,7 @@ mod tests {
 
     /// A directory of the test's own.
     fn directory() -> tempfile::TempDir {
-        tempfile::TempDir::new().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        tempfile::TempDir::new().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
     #[test]
@@ -179,7 +179,7 @@ mod tests {
         let alarm = Alarm::new("0123456789abcdef0123456789abcdef".to_owned(), 7, 30);
         let kept = Schedule::new(vec![alarm], vec![timer]);
         write(&file, &schedule_value(&kept, &now()))
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let value = read(&file)
             .ok()
             .flatten()
@@ -193,7 +193,7 @@ mod tests {
         });
         assert_eq!(mode & 0o777, 0o600, "the person's alone");
         write(&file, &schedule_value(&Schedule::default(), &now()))
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let value = read(&file).ok().flatten();
         assert!(value.is_some_and(|value| schedule(&value, &now()).0.is_idle()));
     }
@@ -203,7 +203,7 @@ mod tests {
         let directory = directory();
         let file = directory.path().join("garbage");
         std::fs::write(&file, b"\xff\x00not a variant at all")
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let error = read(&file).map(|_| "read").expect_err("not normal");
         assert!(matches!(error, Error::NotNormal { .. }));
         assert!(
@@ -238,7 +238,7 @@ mod tests {
         assert!(error.to_string().ends_with("could not be read"));
         let blocker = directory.path().join("blocker");
         std::fs::write(&blocker, b"")
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let error = write(&blocker.join("alarms"), &().to_variant())
             .map(|()| "written")
             .expect_err("no directory under a file");

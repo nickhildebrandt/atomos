@@ -7,10 +7,11 @@
 
 use std::os::fd::{AsFd, OwnedFd};
 
+use atomos_syscall_process::Errno;
 use bitflags::bitflags;
 
 use crate::path::Argument;
-use crate::{Errno, raw};
+use crate::raw;
 
 bitflags! {
     /// `IN_*` of inotify_init1(2): how the descriptor is made.
@@ -66,8 +67,9 @@ pub fn add_watch(inotify: impl AsFd, path: impl Argument, flags: WatchFlags) -> 
 
 #[cfg(test)]
 mod tests {
+    use atomos_syscall_process::Errno;
+
     use super::{CreateFlags, WatchFlags};
-    use crate::Errno;
 
     #[test]
     fn a_name_made_in_a_watched_directory_is_told() {

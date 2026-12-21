@@ -398,7 +398,7 @@ pub(crate) fn unpruned(machine: &str, version: &str, refused: &dyn std::error::E
             "{machine} runs {version}, pushed, proven and marked good -- the push succeeded -- \
              and the store could not be pruned of what it no longer keeps: {}; every later \
              publication tries again",
-            atomos_journal::said(refused)
+            atomos_error::said(refused)
         ),
     )
 }
@@ -649,7 +649,7 @@ mod tests {
         let described = || {
             store
                 .described(("office", "gw"), &hop, today)
-                .map_err(|error| atomos_journal::said(error.as_ref()))
+                .map_err(|error| atomos_error::said(error.as_ref()))
         };
         // Not there, not read, or of another version: nothing is described.
         let why = described().expect_err("no manifest of the build's");
@@ -693,7 +693,7 @@ mod tests {
         let described = || {
             store
                 .described(("office", "gw"), &hop, today)
-                .map_err(|error| atomos_journal::said(error.as_ref()))
+                .map_err(|error| atomos_error::said(error.as_ref()))
         };
         let version = at.join(&hop.version);
         std::fs::create_dir(&version).expect("made");
@@ -766,7 +766,7 @@ mod tests {
             let hop = hop.clone();
             store
                 .described(("office", "gw"), &hop, today)
-                .map_err(|error| atomos_journal::said(error.as_ref()))
+                .map_err(|error| atomos_error::said(error.as_ref()))
                 .expect_err("no target kept")
         };
         assert!(why.contains("20250101T0000Z"), "{why}");
@@ -790,7 +790,7 @@ mod tests {
         let at = directory.path();
         // A directory that is another's is never taken for the store.
         let others = super::Store::at("/".into(), super::LOCK_WAIT).expect_err("root's");
-        let said = atomos_journal::said(others.as_ref());
+        let said = atomos_error::said(others.as_ref());
         assert!(said.starts_with("making / its owner's"), "{said}");
         let store = super::Store::at(at.join("published"), super::LOCK_WAIT).expect("made");
         // Passed over: a directory with no record, one whose record names
@@ -825,7 +825,7 @@ mod tests {
         std::fs::create_dir(&build).expect("made");
         let uki = build.join("gw.efi");
         let refused = |why: &str| {
-            let said = atomos_journal::said(store.keep(&uki).expect_err(why).as_ref());
+            let said = atomos_error::said(store.keep(&uki).expect_err(why).as_ref());
             assert!(said.contains(why), "{said}");
         };
         refused("reading ");
@@ -868,7 +868,7 @@ mod tests {
         assert_eq!(kept.version, "20240601T0000Z");
         // A store whose directory is gone cannot be listed.
         std::fs::remove_dir_all(at.join("published")).expect("taken away");
-        let unlisted = atomos_journal::said(store.kept().expect_err("gone").as_ref());
+        let unlisted = atomos_error::said(store.kept().expect_err("gone").as_ref());
         assert!(unlisted.starts_with("listing "), "{unlisted}");
         let unpruned = said_each(&store.pruned("x"));
         assert!(
@@ -881,7 +881,7 @@ mod tests {
     fn said_each(refused: &[anyhow::Error]) -> Vec<String> {
         refused
             .iter()
-            .map(|refused| atomos_journal::said(refused.as_ref()))
+            .map(|refused| atomos_error::said(refused.as_ref()))
             .collect()
     }
 
@@ -1017,7 +1017,7 @@ mod tests {
         let at = directory.path().join("published");
         let store = super::Store::at(at.clone(), std::time::Duration::ZERO).expect("taken");
         let held = super::Store::at(at.clone(), std::time::Duration::ZERO).expect_err("held");
-        let said = atomos_journal::said(held.as_ref());
+        let said = atomos_error::said(held.as_ref());
         assert!(
             said.starts_with(&format!(
                 "{} is held by another command publishing the versions kept in {}, and was not \
@@ -1054,7 +1054,7 @@ mod tests {
         let unput = super::put(at, "planned", true).err();
         std::fs::set_permissions(at, std::fs::Permissions::from_mode(0o700)).expect("unlocked");
         let said =
-            |error: Option<anyhow::Error>| atomos_journal::said(error.expect("refused").as_ref());
+            |error: Option<anyhow::Error>| atomos_error::said(error.expect("refused").as_ref());
         let unkept = said(unkept);
         assert!(unkept.starts_with("keeping "), "{unkept}");
         let unput = said(unput);
@@ -1165,11 +1165,11 @@ mod tests {
     fn a_version_not_kept_or_not_newer_is_no_chain() {
         let kept = kept(STORE);
         let refused = chain(&kept, "20260115T0000Z", "20280101T0000Z").expect_err("not kept");
-        let said = atomos_journal::said(refused.as_ref());
+        let said = atomos_error::said(refused.as_ref());
         assert!(said.contains("is no version kept"), "{said}");
         for running in ["20270201T0000Z", "20280101T0000Z"] {
             let refused = chain(&kept, running, "20270201T0000Z").expect_err("not newer");
-            let said = atomos_journal::said(refused.as_ref());
+            let said = atomos_error::said(refused.as_ref());
             assert!(
                 said.contains("which is not older than 20270201T0000Z"),
                 "{said}"

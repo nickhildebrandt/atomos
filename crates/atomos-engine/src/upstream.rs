@@ -204,7 +204,7 @@ pub enum Error {
 fn said(refused: &[Error]) -> String {
     refused
         .iter()
-        .map(|refusal| atomos_journal::said(refusal))
+        .map(|refusal| atomos_error::said(refusal))
         .collect::<Vec<_>>()
         .join("; ")
 }

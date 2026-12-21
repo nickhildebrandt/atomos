@@ -24,7 +24,8 @@ fn exercise(data: &[u8]) {
         return;
     };
     assert!(
-        text.chars().all(|character| character.is_ascii_digit() || character == ':')
+        text.chars()
+            .all(|character| character.is_ascii_digit() || character == ':')
             && text.matches(':').count() <= 1,
         "only digits and one colon name a position: {text:?}"
     );
@@ -34,10 +35,20 @@ fn exercise(data: &[u8]) {
         Ok(read),
         "{written:?} reads as the position it was written from"
     );
-    assert_eq!(written.parse::<Position>(), Ok(read), "the two ways of reading agree");
-    assert!(read.line_index() <= read.line, "the line index is within the line named");
+    assert_eq!(
+        written.parse::<Position>(),
+        Ok(read),
+        "the two ways of reading agree"
+    );
+    assert!(
+        read.line_index() <= read.line,
+        "the line index is within the line named"
+    );
     if let (Some(column), Some(index)) = (read.column, read.column_index()) {
-        assert!(index <= column, "the column index is within the column named");
+        assert!(
+            index <= column,
+            "the column index is within the column named"
+        );
     }
 }
 

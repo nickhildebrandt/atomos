@@ -255,7 +255,7 @@ pub enum Error {
     /// The boot's clock, `CLOCK_BOOTTIME`, which the velocity brake judges
     /// by, did not read.
     #[error("reading the boot's clock for the velocity brake, and nothing is written")]
-    Clock(#[from] atomos_syscall::Errno),
+    Clock(#[from] atomos_syscall_process::Errno),
     /// Asked to write into the slot the machine runs from.
     #[error(
         "slot {slot} is the one the machine runs from: an update is written only into the free \
@@ -525,7 +525,7 @@ pub fn newest(machine: &Machine, source: &dyn Source, pass: Pass) -> Result<Newe
             };
             let hardware = Hardware {
                 held,
-                unread: hardware.err().map(|error| atomos_journal::said(&error)),
+                unread: hardware.err().map(|error| atomos_error::said(&error)),
             };
             braked_newer(
                 (machine, source),
@@ -845,7 +845,7 @@ fn nothing(why: String) -> Error {
 fn said(tidied: Vec<Result<PathBuf, crate::esp::Error>>) -> Vec<String> {
     tidied
         .into_iter()
-        .filter_map(|tidied| tidied.err().map(|error| atomos_journal::said(&error)))
+        .filter_map(|tidied| tidied.err().map(|error| atomos_error::said(&error)))
         .collect()
 }
 

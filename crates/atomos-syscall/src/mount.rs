@@ -6,10 +6,11 @@
 //! Mounting a file system, binding a tree elsewhere, moving a mount,
 //! changing how mounts propagate, and unmounting: mount(2), umount2(2).
 
+use atomos_syscall_process::Errno;
 use bitflags::bitflags;
 
 use crate::path::Argument;
-use crate::{Errno, raw};
+use crate::raw;
 
 bitflags! {
     /// `MS_*`: how a file system is mounted.
@@ -138,8 +139,9 @@ pub fn unmount(target: impl Argument, flags: UnmountFlags) -> Result<(), Errno> 
 
 #[cfg(test)]
 mod tests {
+    use atomos_syscall_process::Errno;
+
     use super::{MountFlags, MountPropagationFlags, UnmountFlags};
-    use crate::Errno;
     use crate::raw::process::forked;
     use crate::thread::in_namespaces;
 

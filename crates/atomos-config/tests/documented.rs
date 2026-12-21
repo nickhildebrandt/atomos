@@ -124,7 +124,7 @@ fn every_example_in_a_module_page_is_what_it_says_it_is() {
             (Ok(()), None) => {}
             (Err(error), None) => wrong.push(format!(
                 "{at}: does not check out: {}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             )),
             (Ok(()), Some(_)) => wrong.push(format!("{at}: is marked refused and checks out")),
             (Err(error), Some(expected)) => {

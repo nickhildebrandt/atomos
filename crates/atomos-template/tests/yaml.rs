@@ -15,7 +15,7 @@ use proptest::prelude::*;
 
 fn rendered_yaml(template: &str, context: &Context) -> String {
     render_yaml("a.yaml", template, context)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 fn refused(template: &str, context: &Context) -> String {
@@ -27,7 +27,7 @@ fn refused(template: &str, context: &Context) -> String {
 
 fn read<T: serde::de::DeserializeOwned>(text: &str) -> T {
     atomos_yaml::read(text)
-        .unwrap_or_else(|error| panic!("{text:?}: {}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{text:?}: {}", atomos_error::said(&error)))
 }
 
 fn with(value: &str) -> Context {
@@ -263,7 +263,7 @@ fn a_value_where_the_reader_reads_no_value_leaves_the_configuration_refused_ther
             error.location().line(),
             line,
             "{text:?}: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }
@@ -312,7 +312,7 @@ fn a_template_that_is_not_one_says_where() {
     assert!(
         error.to_string().starts_with("a.yaml:2:"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -376,7 +376,7 @@ fn the_bounds_hold_for_a_configuration_too() {
     assert!(
         error.to_string().contains("MiB"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 
     // What it renders to, before a value is placed and after -- the first
@@ -439,7 +439,7 @@ fn a_configuration_prints_at_most_a_hundred_thousand_values() {
         "{said}"
     );
     let at_the_bound = render_yaml("a.yaml", "a: {{ range(99999)|list }}\n", &Context::new())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let read: std::collections::BTreeMap<String, Vec<u32>> = read(&at_the_bound);
     assert_eq!(read["a"].len(), 99_999);
     // Every print of the configuration together, not each alone.

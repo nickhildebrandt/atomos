@@ -306,9 +306,9 @@ fn a_failover_that_says_too_little_is_refused_rather_than_guessed_at() {
             panic!("{said:?} is refused");
         };
         assert!(
-            atomos_journal::said(&error).contains("no failover in it"),
+            atomos_error::said(&error).contains("no failover in it"),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }

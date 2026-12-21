@@ -355,8 +355,7 @@ fn every_limit_is_held_to_and_reached() {
         name,
     };
     let accepted = |table: Table, what: &str| {
-        gpt::write(&table)
-            .unwrap_or_else(|error| panic!("{what}: {}", atomos_journal::said(&error)));
+        gpt::write(&table).unwrap_or_else(|error| panic!("{what}: {}", atomos_error::said(&error)));
     };
     accepted(
         Table {
@@ -599,7 +598,7 @@ fn a_table_that_is_none_fails_its_checksums_or_is_laid_out_unusually_is_not_edit
     assert!(
         elsewhere.to_string().contains("not where they begin"),
         "{}",
-        atomos_journal::said(&elsewhere)
+        atomos_error::said(&elsewhere)
     );
     assert!(matches!(
         resealed(&|front| front[512 + 80] = 64),

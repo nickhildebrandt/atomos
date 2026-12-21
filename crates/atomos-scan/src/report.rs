@@ -184,7 +184,7 @@ struct WrittenResult {
 /// [`Error`], for a document that is no report of this form.
 pub fn read(input: &[u8]) -> Result<Vec<Kept>, Error> {
     let written: Written = serde_json::from_slice(input).map_err(|error| Error::Unread {
-        why: atomos_journal::said(&error),
+        why: atomos_error::said(&error),
     })?;
     if written.version != VERSION {
         return Err(Error::Version(written.version));

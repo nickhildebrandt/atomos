@@ -432,7 +432,7 @@ mod tests {
         std::fs::remove_file(machine.journal().join(SEALING_KEY)).expect("removed");
         let refused = machine.escrowed(PRINTED.as_bytes()).expect_err("no key");
         assert!(matches!(refused, Error::Moved { .. }), "{refused:?}");
-        let said = atomos_journal::said(&refused);
+        let said = atomos_error::said(&refused);
         assert!(said.contains("nothing snapshots"), "{said}");
         let machine = Machine::new(&[&administrator]);
         std::fs::remove_dir(machine.sealing()).expect("removed");

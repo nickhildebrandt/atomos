@@ -56,7 +56,7 @@ fn refused_unread(read: Result<Config, Error>, source: &str) -> String {
         }) => message,
         Err(other) => panic!(
             "expected the value to be unreadable, got: {}",
-            atomos_journal::said(&other)
+            atomos_error::said(&other)
         ),
         Ok(_) => panic!("expected {source:?} to be rejected, but it parsed"),
     }

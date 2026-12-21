@@ -155,7 +155,7 @@ pub fn run(settings: &Settings, context: &Context, journal: &mut dyn Write) -> u
             format_args!(
                 "the firewall's sets could not be written to {}: {}",
                 place.display(),
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             ),
         );
         return 2;
@@ -188,7 +188,7 @@ fn needed(context: &Context, settings: &Settings, journal: &mut dyn Write) -> Ve
                 format_args!(
                     "what the names never refused resolve to does not read, and only the \
                      settings' addresses are kept out of the sets: {}",
-                    atomos_journal::said(&error)
+                    atomos_error::said(&error)
                 ),
             ),
         },
@@ -200,7 +200,7 @@ fn needed(context: &Context, settings: &Settings, journal: &mut dyn Write) -> Ve
             format_args!(
                 "what the names never refused resolve to cannot be read, and only the \
                  settings' addresses are kept out of the sets: {}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             ),
         ),
     }
@@ -272,7 +272,7 @@ fn blocked(feed: Feed, needed: &[Ipv4Addr], context: &Context, journal: &mut dyn
         Err(error) => {
             return open(
                 journal,
-                format_args!("its list does not read: {}", atomos_journal::said(&error)),
+                format_args!("its list does not read: {}", atomos_error::said(&error)),
             );
         }
     };
@@ -371,7 +371,7 @@ fn tables(context: &Context, journal: &mut dyn Write) -> Tables {
                 say(
                     journal,
                     Priority::Error,
-                    format_args!("countries: the version kept {}", atomos_journal::said(&why)),
+                    format_args!("countries: the version kept {}", atomos_error::said(&why)),
                 );
             })
             .ok()
@@ -415,7 +415,7 @@ fn tables(context: &Context, journal: &mut dyn Write) -> Tables {
                 Priority::Error,
                 format_args!(
                     "countries: the database the image carries {}{held}",
-                    atomos_journal::said(&why)
+                    atomos_error::said(&why)
                 ),
             );
             None
@@ -587,7 +587,7 @@ fn believed(feed: Feed, context: &Context, journal: &mut dyn Write) -> Option<(K
                 format_args!(
                     "{}: what is kept of it does not read: {}",
                     feed.word(),
-                    atomos_journal::said(&error)
+                    atomos_error::said(&error)
                 ),
             );
             None
@@ -605,7 +605,7 @@ fn believed(feed: Feed, context: &Context, journal: &mut dyn Write) -> Option<(K
                 format_args!(
                     "{}: its list cannot be read: {}",
                     feed.word(),
-                    atomos_journal::said(&error)
+                    atomos_error::said(&error)
                 ),
             );
             None

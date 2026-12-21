@@ -22,7 +22,7 @@ fn scratch() -> TempDir {
     tempfile::Builder::new()
         .prefix("store-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// A file in a directory that does not yet exist.
@@ -69,9 +69,9 @@ fn variables_are_read_back_exactly_as_written() {
     );
     variables.set("tab\tand\\new\nline", Number::integer(64, -7));
     store::write_variables(&path, &variables)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let read = store::read_variables(&path)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let pairs: Vec<(&str, &Number)> = read.iter().collect();
     assert_eq!(pairs.len(), 3);
     for (name, value) in variables.iter() {
@@ -81,7 +81,7 @@ fn variables_are_read_back_exactly_as_written() {
         assert!(same_number(found, value), "{name:?}");
     }
     let mode = fs::metadata(path.parent().unwrap_or(&path)).map_or_else(
-        |error| panic!("{}", atomos_journal::said(&error)),
+        |error| panic!("{}", atomos_error::said(&error)),
         |metadata| metadata.permissions().mode() & 0o777,
     );
     assert_eq!(mode, 0o700, "the directory is its owner's alone");
@@ -97,9 +97,9 @@ fn functions_are_read_back_with_their_descriptions_intact() {
         definition_of("lines", &["t"], "t\u{d7}2", "one\ttwo\nthree\\", 2),
     ];
     store::write_functions(&path, &definitions)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let read = store::read_functions(&path)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(read, definitions);
 }
 
@@ -175,10 +175,10 @@ fn a_file_that_cannot_be_read_or_written_is_reported() {
     let directory = scratch();
     let blocked = directory.path().join("blocked");
     fs::write(&blocked, "a file where a directory belongs")
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let error = store::write_variables(&blocked.join("variables"), &Variables::new()).err();
     assert!(matches!(&error, Some(Error::File { path, .. }) if path.ends_with("variables")));
-    let said = error.map_or_else(String::new, |error| atomos_journal::said(&error));
+    let said = error.map_or_else(String::new, |error| atomos_error::said(&error));
     assert!(said.contains("blocked"), "{said}");
     let unreadable = store::read_functions(directory.path()).err();
     assert!(
@@ -191,9 +191,9 @@ fn a_file_that_cannot_be_read_or_written_is_reported() {
         "a file where a directory belongs"
     );
     let locked = directory.path().join("locked");
-    fs::create_dir(&locked).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    fs::create_dir(&locked).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     fs::set_permissions(&locked, fs::Permissions::from_mode(0o500))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let error = store::write_functions(&locked.join("functions"), &[]).err();
     assert!(
         matches!(error, Some(Error::File { .. })),
@@ -214,23 +214,21 @@ fn a_file_beyond_the_bound_is_refused() {
     let entry = format!("{FUNCTIONS_HEADER}\nf\t10\tx\tx\t");
     let text = |description: usize| format!("{entry}{}\n", "d".repeat(description));
     let bound = largest - entry.len() - 1;
-    fs::write(&path, text(bound))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    fs::write(&path, text(bound)).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let read = store::read_functions(&path);
     assert!(
         read.is_ok_and(|definitions| definitions[0].description.len() == bound),
         "a file of the bound is read"
     );
     fs::write(&path, text(bound + 1))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let error = store::read_functions(&path).err();
     let said = error
         .as_ref()
-        .map_or_else(String::new, |error| atomos_journal::said(error));
+        .map_or_else(String::new, |error| atomos_error::said(error));
     assert!(matches!(error, Some(Error::TooLarge { .. })), "{said}");
     assert!(said.contains("1048576 bytes"), "{said}");
-    fs::write(&path, [0xff, 0xfe])
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    fs::write(&path, [0xff, 0xfe]).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let error = store::read_functions(&path).err();
     assert!(matches!(error, Some(Error::File { .. })), "no UTF-8");
 }
@@ -241,11 +239,11 @@ fn a_write_replaces_the_file_whole() {
     let path = directory.path().join("functions");
     let first = [definition_of("f", &["x"], "x", "", 10)];
     store::write_functions(&path, &first)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     store::write_functions(&path, &[])
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
-    let text = fs::read_to_string(&path)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let text =
+        fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(text, format!("{FUNCTIONS_HEADER}\n"));
     let entries = fs::read_dir(directory.path()).map(Iterator::count).ok();
     assert_eq!(entries, Some(1), "only the file itself");
@@ -295,7 +293,7 @@ fn a_carriage_return_in_a_field_comes_back_as_written() {
         let text = store::functions_text(&definitions);
         assert!(!text.contains('\r'), "{text:?}");
         let read = store::read_functions_text(&text)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(read, definitions.to_vec());
     }
     // A carriage return written as it is, which no writer writes, is a
@@ -308,7 +306,7 @@ fn a_carriage_return_in_a_field_comes_back_as_written() {
 fn the_settings_most_precision_is_the_most_a_stored_value_claims() {
     let text = format!("{VARIABLES_HEADER}\nx\texact\t65536\t1/3\n");
     let variables = store::read_variables_text(&text)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         variables
             .get("x")

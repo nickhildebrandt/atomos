@@ -18,7 +18,7 @@ pub(crate) fn ask(program: &str, requests: &[serde_json::Value]) -> Vec<serde_js
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
-        .unwrap_or_else(|error| panic!("python3 starts: {}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("python3 starts: {}", atomos_error::said(&error)));
     let mut input = child
         .stdin
         .take()
@@ -27,13 +27,13 @@ pub(crate) fn ask(program: &str, requests: &[serde_json::Value]) -> Vec<serde_js
     let writer = std::thread::spawn(move || {
         for line in lines {
             writeln!(input, "{line}").unwrap_or_else(|error| {
-                panic!("the oracle is asked: {}", atomos_journal::said(&error))
+                panic!("the oracle is asked: {}", atomos_error::said(&error))
             });
         }
     });
     let output = child
         .wait_with_output()
-        .unwrap_or_else(|error| panic!("the oracle answers: {}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("the oracle answers: {}", atomos_error::said(&error)));
     assert!(output.status.success(), "the oracle ends well");
     assert!(writer.join().is_ok(), "every request is written");
     let answers: Vec<serde_json::Value> = output
@@ -42,7 +42,7 @@ pub(crate) fn ask(program: &str, requests: &[serde_json::Value]) -> Vec<serde_js
         .filter(|line| !line.is_empty())
         .map(|line| {
             serde_json::from_slice(line).unwrap_or_else(|error| {
-                panic!("the oracle's answer: {}", atomos_journal::said(&error))
+                panic!("the oracle's answer: {}", atomos_error::said(&error))
             })
         })
         .collect();

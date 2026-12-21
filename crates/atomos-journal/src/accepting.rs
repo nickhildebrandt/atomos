@@ -68,7 +68,7 @@ impl Backoff {
                     "{socket}: a connection could not be accepted, {} time(s) in a row: {}; \
                      asked again in {} ms",
                     self.failed,
-                    crate::said(&error),
+                    atomos_error::said(&error),
                     pause.as_millis()
                 ),
             )

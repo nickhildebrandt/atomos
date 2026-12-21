@@ -12,6 +12,7 @@ description = "The lists a machine that serves or forwards for a network fetches
 # A zone's serial, from the SHA-256 of its entries: the policy's (§4,
 # decision 0074).
 atomos-cryptography = { workspace = true }
+atomos-error = { workspace = true }
 # The feeds fetched over HTTPS, as atomos-update fetches its files: OpenSSL
 # with the machine's own trust store (Q-237).
 atomos-https = { workspace = true }
@@ -20,6 +21,7 @@ atomos-journal = { workspace = true }
 # socket, which the standard library has no type for (decision 0092), as
 # atomos-dyndns asks the kernel's addresses.
 atomos-syscall = { workspace = true }
+atomos-syscall-process = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
 # DB-IP's database of countries, packed with gzip (decision 0092), unpacked

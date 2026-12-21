@@ -201,7 +201,7 @@ fn the_tpm_s_counter_is_defined_raised_and_never_lowered() {
     assert!(
         matches!(refused, floor::Error::Foreign { .. }),
         "{}",
-        atomos_journal::said(&refused)
+        atomos_error::said(&refused)
     );
 }
 
@@ -235,7 +235,7 @@ fn a_tpm_that_does_not_answer_or_refuses_is_named_and_never_counts_a_day() {
     assert!(
         unreached.to_string().contains("the TPM did not answer"),
         "{}",
-        atomos_journal::said(&unreached)
+        atomos_error::said(&unreached)
     );
     assert_eq!(read_by(&tpm, &left, 0), Ok(floor::Floor { count: 1 }));
 
@@ -262,7 +262,7 @@ fn a_tpm_that_does_not_answer_or_refuses_is_named_and_never_counts_a_day() {
             .to_string()
             .contains("its owner hierarchy has an authorization value"),
         "{}",
-        atomos_journal::said(&refused)
+        atomos_error::said(&refused)
     );
     // Set empty again, as the message says: defined, and read.
     let out = fresh.tool("tpm2_changeauth", &["-c", "o", "-p", "another-system-s"]);

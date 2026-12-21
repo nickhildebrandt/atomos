@@ -707,7 +707,7 @@ fn a_tree_that_refuses_a_program_a_setting_or_the_keyring_s_table_says_which() {
             .run(step, &mut build)
             .map(drop)
             .expect_err(in_the_way);
-        let told = atomos_journal::said(&error);
+        let told = atomos_error::said(&error);
         assert!(told.contains(said), "{in_the_way}: {told}");
     }
 }

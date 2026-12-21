@@ -1,0 +1,191 @@
+# The CI
+
+atomos's continuous integration is one program of the workspace's own,
+`cargo xtask ci` ([decision 0200](decisions/0200-the-ci-in-rust.md)). It
+runs on any Debian 13 machine set up as [Building atomos](building.md#3-the-host)
+says, the same way on a developer's machine and on a build VM: there is
+no hosted CI, and no check lives anywhere but here
+([CONTRIBUTING §10](../CONTRIBUTING.md#10-ci-and-quality-tooling)). This
+page explains how a run is planned, how it shares the machine and how it
+can be trusted; §10 is the rule.
+
+## The commands
+
+```sh
+cargo xtask setup --check        # what this machine lacks of ci/tools.tsv
+cargo xtask setup                # ... installed; sudo only for what needs root
+cargo xtask setup --for package  # ... only what the stages named need
+cargo xtask ci                   # stage 1, the commit tier
+cargo xtask ci --tier feature    # stage 2, a finished block
+cargo xtask ci --tier release    # stage 3, everything
+cargo xtask ci clippy docbuild   # those stages alone
+cargo xtask ci --plan --tier feature   # what a run would do, nothing started
+cargo xtask ci --list            # the stages and the tiers that run each
+cargo xtask judge --replay <history> <tier>   # the judge of times over a history
+```
+
+`--strict` makes a skipped stage a failure. The exit code says the outcome:
+0 everything passed, 2 something was skipped, 1 a stage failed or the
+machine lacks a tool, 3 a usage error, `128 + n` the run ended by signal
+`n`.
+
+## From a request to a run
+
+A run is planned before anything starts:
+
+```text
+  tier + stages named           ci/tools.tsv
+          |                          |
+          v                          v
+     the plan: jobs  ---------> the preflight: every row the
+     in order, each                planned stages need, looked at;
+     with its needs                one missing stops the run at once
+          |
+          v
+     the ledger: cores and memory measured on this machine,
+     one jobserver token a core, one job with test programs at a time
+          |
+          v
+     the jobs, each a process group of its own, side by side as they fit
+          |
+          v
+     what each said, shown in the plan's order and kept in target/ci/<run>/;
+     each stage's time kept and judged; one outcome, one exit code
+```
+
+**The plan.** Each stage the tier runs, or each stage named, becomes jobs.
+A job says what it needs of the machine -- cores, memory, whether it runs
+test programs -- and why it runs; `--plan` prints exactly this and starts
+nothing, the same on every run with the same request on the same machine.
+A stage not yet written in Rust is one job, `bash ci/legacy.sh <stage>`,
+the shell script's stage as it always ran; the stages move into Rust slice
+by slice (roadmap M0.79 to M0.89), each shown to find what the script found
+before the script's part is deleted.
+
+**The machine, measured.** The driver reads the cores the scheduler gives
+it and the memory `/proc/meminfo` and the cgroup's `memory.max` allow,
+keeps four gigabytes back -- half of a small machine -- and plans within
+the rest. `CARGO_BUILD_JOBS` lowers the cores; `ATOMOS_CI_CORES` sets them.
+No host name and no machine's size is written in the CI: a laptop of 8
+cores and 16 GiB and a build VM of 64 cores and 128 GiB run the same stages,
+side by side as far as each has room.
+
+**One jobserver for the whole run.** The driver creates a GNU make
+jobserver with a token per core, and every cargo it starts inherits it. A
+running job holds one token, and its cargo draws more from the same pool
+for its compilers; two builds side by side therefore share the cores rather
+than each taking all of them -- the protocol make and cargo have used for
+decades.
+
+**The ledger.** A job starts, in the plan's order, where its cores and
+memory fit beside the running ones, no other job is running test
+programs -- the test runners of today each admit their programs by the
+whole machine's load, and two side by side would each take the machine for
+their own -- and no other job builds into its build directory. Two builds
+into one directory would wait for each other on cargo's lock and overwrite
+each other's programs, so the second waits in the ledger, its cores free
+for another job; `--plan` says where each job builds. contract, clippy,
+docbuild, affected, mechanism, effect and package build in cargo's target
+directory; coverage, fuzz and mutation each in one of their own; the rest
+build nothing. A second target directory is never given to spare the wait:
+that would be a second build of everything. One job always runs, so one
+larger than the machine runs alone.
+
+**Supervision.** Every program the CI starts is started by one module,
+`atomos_ci::process` (CONTRIBUTING §15.15): in a process group of its own,
+standard input closed, `LC_ALL=C.UTF-8` and `TZ=UTC` over the caller's
+locale, without the variables `cargo run` set for the driver and its
+`LD_LIBRARY_PATH`, mask `022`, its output to its job's log, and a deadline
+after which its group is sent TERM and then KILL. A program's end is learnt
+before it is reaped, so that its group is signalled while its ID is still
+its own. A signal to the driver ends every job's group -- and ends at once
+whatever the driver waits for before its first job, the sweep or the hold.
+
+**No job outlives the run.** The process `cargo xtask ci` starts is the
+run's reaper: it starts the driver beneath it, hands it every signal, and
+takes in whatever a job leaves when its parent ends
+(`PR_SET_CHILD_SUBREAPER`). Once the driver ended -- however, `SIGKILL`
+included -- the reaper ends every process left with its group, TERM and
+then KILL, and ends with the driver's status. The driver in turn hears the
+reaper's end as TERM (`PR_SET_PDEATHSIG`), and ends its jobs. The driver
+leads a process group of its own, so that what ends the reaper's group --
+`kill -KILL -- -<group>`, `timeout -k` -- ends the reaper alone, and the
+driver ends the jobs. What this does not cover: the reaper and the driver
+both `SIGKILL`ed, each by a signal of its own, before the driver heard the
+reaper's end -- then no process of the run is left to end the jobs, and
+they run on beneath the init process.
+
+**How a job came out.** A job the driver ended -- on a signal to the run,
+or after another job failed -- is cancelled; a job ended by any other
+signal, the kernel's out-of-memory killer or a person's `kill`, failed. A
+run in which a job was cancelled or never ran, with no signal and no
+failure, does not pass.
+
+**What a run leaves.** `target/ci/<run>/` holds the plan, each job's log
+and `events.jsonl`, each job's start and end with its outcome; the newest
+fifty runs are kept, the older removed as a run starts. A failure ends the
+jobs still running, every job that ran is shown whole at the end, and the
+failure names the command that runs it alone.
+
+## The host's tools, checked first
+
+[`ci/tools.tsv`](../ci/tools.tsv) lists everything a stage needs of the
+machine -- [the host's tools](host-tools.md) is the list as a page. Before
+its first job, a run looks at every row the planned stages need: a Debian
+package installed, a cargo tool or a program along `PATH` that says its
+pinned version, a device it may open, a setting of the kernel. One missing
+stops the run before anything starts, naming each item, what was found, and
+`cargo xtask setup`. Adding a tool to a stage is adding its row, with the
+stages and why, in the same change.
+
+## Times, kept and judged
+
+Each stage's time, each acceptance test's and each test step's are kept
+under `$XDG_STATE_HOME/atomos/ci/<machine>/` (`~/.local/state` where it is
+unset), outside the build directory that a sweep or `cargo clean` empties,
+under the machine's host name -- a host renamed starts afresh -- and under
+the tier that ran. A time is held to what it took
+before on the same machine in the same tier, in its logarithm: its level
+the median of its last twenty passing runs, its spread a robust one never
+below the machine's own; six spreads above and a minute over fails, three
+is said, three runs in a row that agree move the level (Q-269, Q-286).
+`cargo xtask judge --replay` judges a whole history as each run would have
+been judged then.
+
+## Trusting a run
+
+- **The commit, not the working tree.** The rules in Rust read the files
+  the index holds; a run after `git add -p` judges what will be committed.
+  (Stages still in the script read the working tree until they are
+  ported.)
+- **Nothing to inspect is a failure.** A rule that reads no file fails.
+- **Every rule can fail.** Each conformance rule carries breakers -- trees
+  that break it -- and passers; a registry test fails a rule with none, a
+  breaker that passes, or a passer that fails.
+- **No code the rule does not read.** §15.15's rule counts every file
+  under a crate's `src/` as its code -- a module under `src/tests/` too;
+  only `tests/`, `benches/` and `examples/` beside `src/` are tests -- and
+  refuses what the compiler would take unread: a symbolic link in the
+  index, an `include!` or a `#[path]` module of anything but the crates'
+  own Rust it reads, a path a macro assembles from its variable after
+  `std::`, a `process` module or a system-call crate, and every exec,
+  fork, spawn and raw `syscall` of `libc`, `nix` and atomos's own
+  system-call crates.
+- **Every parser is fuzzed.** The history, the tool list, git's answers
+  and the rules' reading of Rust each have a fuzz target.
+
+## Scheduled jobs
+
+Some of the CI runs on a schedule rather than on a commit. Each is defined
+once, here, by its command and its schedule -- what a systemd user timer
+runs today, and what a GitLab or GitHub schedule would run tomorrow, the
+same command at the same times:
+
+| Job | Command | Schedule | Where |
+| --- | --- | --- | --- |
+| Fuzzing | `cargo xtask ci fuzz`, `ATOMOS_FUZZ_SECONDS` long, rebuilt at each new `develop` | always, one campaign after another | the router's VM |
+| Mutation | `cargo xtask ci mutation`, `ATOMOS_MUTATION_SCOPE=all` | always, one round after another | the router's VM |
+| Advisory snapshot | refreshes the local snapshot of the RustSec database that stages 1 and 2 judge against; a snapshot older than 24 hours fails them | daily (`OnCalendar=daily`, cron `0 3 * * *`) | every machine that runs stages 1 and 2 -- built with roadmap M0.83 |
+
+A schedule is written as systemd writes it (`OnCalendar=`) and as cron
+does, so that either kind of scheduler takes it as it is.

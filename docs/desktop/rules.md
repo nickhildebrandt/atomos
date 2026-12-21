@@ -9,7 +9,7 @@ with the kit (`atomos-desktop-kit`) and the harness
 **It extends [CONTRIBUTING.md](../../CONTRIBUTING.md) and never contradicts
 it.** Every rule of CONTRIBUTING holds for desktop crates as for any other:
 `#![forbid(unsafe_code)]`, no `unwrap` or `expect` outside tests, `thiserror`
-errors said whole by `atomos_journal::said`, no external command on a build
+errors said whole by `atomos_error::said`, no external command on a build
 path, ASCII and British English in code, every line covered by tests that
 assert. A rule that adds to CONTRIBUTING says what it extends, in the
 form *(extends §n)*, at its head or at the head of its section; a rule that
@@ -136,7 +136,7 @@ Debian 13 is what every image is made of, and its versions are the ceiling:
   The model depends on `atomos-gettext` alone of this project. The program
   depends on its model, on `atomos-gettext`, on `atomos-desktop-kit`, on
   `atomos-version` and on `atomos-journal`; no app depends on another app.
-  The direction table in `ci/run-all.sh` and CONTRIBUTING §5 say it, and
+  The direction table in `ci/legacy.sh` and CONTRIBUTING §5 say it, and
   the `contract` stage holds it.
 - **R3.2** A model crate is a library tested like every atomos library:
   unit, property, oracle and fuzz tests, every line covered (§15). Its
@@ -1243,7 +1243,7 @@ which takes the common keys, the page and the table from the app's
 it makes the sidebars' check last, with the window at 360×294, where every
 split view is collapsed by R23.7.
 Every app's window tests make that call on its main window and assert the
-list empty (R15.3); the contract stage of `ci/run-all.sh` fails an app on
+list empty (R15.3); the contract stage of `ci/legacy.sh` fails an app on
 the kit whose tests do not. A departure a later step removes is asserted
 as the exact list it causes, with the step named. A main view or mode the
 main window does not open in is held at 360×294 by `layout::fits` in its

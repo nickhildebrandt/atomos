@@ -303,7 +303,7 @@ mod tests {
     fn a_download_not_had_names_its_module_and_its_name_and_says_why_beneath() {
         let error = Error::download("geo", "dbip-country-lite", Refusal("gone".to_owned()));
         assert_eq!(
-            atomos_journal::said(&error),
+            atomos_error::said(&error),
             "geo: the download dbip-country-lite: gone"
         );
     }

@@ -306,7 +306,7 @@ fn a_socket_only_pppoe_uses_is_named_after_it_with_the_vlan_device_between() {
     assert!(
         refused.to_string().contains("none untagged"),
         "{}",
-        atomos_journal::said(&refused)
+        atomos_error::said(&refused)
     );
     settings.check().expect("which the file alone cannot tell");
 }
@@ -872,7 +872,7 @@ fn nmcli_reads_every_profile_as_written() {
                 error.kind(),
                 std::io::ErrorKind::BrokenPipe,
                 "{}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
         }
         let read = nmcli.wait_with_output().expect("it answers");

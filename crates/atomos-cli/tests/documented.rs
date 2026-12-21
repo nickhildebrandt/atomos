@@ -195,7 +195,7 @@ fn run_transcript(block: &Block, blocks: &[Block]) -> Vec<String> {
             .args(&shown.command[1..])
             .timeout(Timeout::Start)
             .output()
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         wrong.extend(held(&block.at, &shown, &ran));
     }
     wrong

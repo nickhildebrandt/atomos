@@ -1,0 +1,318 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The pipeline's words: its stages, in the order they run, and the tiers
+//! -- the three stages of the test strategy (decision 0059) -- that run
+//! each (CONTRIBUTING.md §10).
+
+use std::fmt;
+use std::str::FromStr;
+
+/// One of the three stages of the test strategy, as the pipeline names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Tier {
+    /// Stage 1, every commit: the tree read, nothing compiled.
+    Commit,
+    /// Stage 2, a block done: compiled, and the tests of what it changed.
+    Feature,
+    /// Stage 3: everything over the whole tree, the images booted.
+    Release,
+}
+
+impl Tier {
+    /// Every tier, the cheapest first.
+    pub const ALL: [Self; 3] = [Self::Commit, Self::Feature, Self::Release];
+
+    /// The word the tier is written with: on the command line and in the
+    /// history.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Commit => "commit",
+            Self::Feature => "feature",
+            Self::Release => "release",
+        }
+    }
+}
+
+/// A word that is no tier's.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("unknown tier: {word} (expected commit, feature or release)")]
+pub struct Untiered {
+    /// The word.
+    pub word: String,
+}
+
+impl FromStr for Tier {
+    type Err = Untiered;
+
+    fn from_str(word: &str) -> Result<Self, Self::Err> {
+        Self::ALL
+            .into_iter()
+            .find(|tier| tier.word() == word)
+            .ok_or_else(|| Untiered {
+                word: word.to_owned(),
+            })
+    }
+}
+
+/// A stage of the pipeline.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Stage {
+    /// Every commit message of the scope (§9).
+    Commit,
+    /// rustfmt.
+    Format,
+    /// The order rules, and the repository's rules read from the syntax
+    /// tree.
+    Lint,
+    /// `unsafe` only where §3 allows it.
+    Unsafe,
+    /// Licences, advisories, unused and banned dependencies.
+    Deps,
+    /// No key, password or token in the tree.
+    Secrets,
+    /// The documentation's structure.
+    Docs,
+    /// The contracts between configuration, modules, plan and
+    /// documentation.
+    Contract,
+    /// clippy, all features, every warning an error.
+    Clippy,
+    /// rustdoc, every documented YAML example, every shown command output.
+    Docbuild,
+    /// The tests of the crates a block changed and of those depending on
+    /// them.
+    Affected,
+    /// Every L1-L2 test.
+    Mechanism,
+    /// §7's coverage.
+    Coverage,
+    /// The fuzz targets, by the router's VM.
+    Fuzz,
+    /// The acceptance tests, L3-L4, machines booted.
+    Effect,
+    /// The release's Debian package.
+    Package,
+    /// The README's way to atomos followed on a new Debian 13.
+    Readme,
+    /// What stage 3 asks for and is not built yet.
+    Outstanding,
+    /// The mutants, by the router's VM.
+    Mutation,
+}
+
+impl Stage {
+    /// Every stage, in the order they run: cheap and fast first, so that a
+    /// typo fails in seconds rather than after a machine was booted.
+    pub const ALL: [Self; 19] = [
+        Self::Commit,
+        Self::Format,
+        Self::Lint,
+        Self::Unsafe,
+        Self::Deps,
+        Self::Secrets,
+        Self::Docs,
+        Self::Contract,
+        Self::Clippy,
+        Self::Docbuild,
+        Self::Affected,
+        Self::Mechanism,
+        Self::Coverage,
+        Self::Fuzz,
+        Self::Effect,
+        Self::Package,
+        Self::Readme,
+        Self::Outstanding,
+        Self::Mutation,
+    ];
+
+    /// The word the stage is written with.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Commit => "commit",
+            Self::Format => "format",
+            Self::Lint => "lint",
+            Self::Unsafe => "unsafe",
+            Self::Deps => "deps",
+            Self::Secrets => "secrets",
+            Self::Docs => "docs",
+            Self::Contract => "contract",
+            Self::Clippy => "clippy",
+            Self::Docbuild => "docbuild",
+            Self::Affected => "affected",
+            Self::Mechanism => "mechanism",
+            Self::Coverage => "coverage",
+            Self::Fuzz => "fuzz",
+            Self::Effect => "effect",
+            Self::Package => "package",
+            Self::Readme => "readme",
+            Self::Outstanding => "outstanding",
+            Self::Mutation => "mutation",
+        }
+    }
+
+    /// The tiers that run the stage: none for the fuzz targets and the
+    /// mutants, which the router's VM runs by name around the clock.
+    #[must_use]
+    pub fn tiers(self) -> &'static [Tier] {
+        match self {
+            Self::Commit
+            | Self::Format
+            | Self::Lint
+            | Self::Unsafe
+            | Self::Deps
+            | Self::Secrets
+            | Self::Docs => &[Tier::Commit, Tier::Feature, Tier::Release],
+            Self::Contract | Self::Clippy | Self::Docbuild | Self::Coverage => {
+                &[Tier::Feature, Tier::Release]
+            }
+            Self::Affected => &[Tier::Feature],
+            Self::Mechanism | Self::Effect | Self::Package | Self::Readme | Self::Outstanding => {
+                &[Tier::Release]
+            }
+            Self::Fuzz | Self::Mutation => &[],
+        }
+    }
+
+    /// Whether `tier` runs the stage.
+    #[must_use]
+    pub fn runs_in(self, tier: Tier) -> bool {
+        self.tiers().contains(&tier)
+    }
+
+    /// Whether the stage compiles anything: what stage 1 never does.
+    #[must_use]
+    pub fn compiles(self) -> bool {
+        !self.runs_in(Tier::Commit)
+    }
+}
+
+impl fmt::Display for Stage {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.word())
+    }
+}
+
+/// A word that is no stage's.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("unknown stage: {word}")]
+pub struct Unstaged {
+    /// The word.
+    pub word: String,
+}
+
+impl FromStr for Stage {
+    type Err = Unstaged;
+
+    fn from_str(word: &str) -> Result<Self, Self::Err> {
+        Self::ALL
+            .into_iter()
+            .find(|stage| stage.word() == word)
+            .ok_or_else(|| Unstaged {
+                word: word.to_owned(),
+            })
+    }
+}
+
+/// The tier a run's times are kept and judged under (decision 0200,
+/// defect D10 of the CI research): the tier named, or the commit tier for a
+/// whole run named by none; for stages named alone, the cheapest tier that
+/// runs every one of them, and none for a stage no tier runs. A named
+/// stage-2 run is the feature tier's, and its times judge the feature
+/// tier's runs, not the commit tier's.
+#[must_use]
+pub fn kept_under(tier: Option<Tier>, stages: &[Stage]) -> Option<Tier> {
+    if tier.is_some() {
+        return tier;
+    }
+    if stages.is_empty() {
+        return Some(Tier::Commit);
+    }
+    Tier::ALL
+        .into_iter()
+        .find(|tier| stages.iter().all(|stage| stage.runs_in(*tier)))
+}
+
+/// The word a tier of [`kept_under`] is kept with: `none` for none.
+#[must_use]
+pub fn kept_word(tier: Option<Tier>) -> &'static str {
+    tier.map_or("none", Tier::word)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Stage, Tier, kept_under, kept_word};
+
+    #[test]
+    fn every_stage_and_tier_reads_back_from_its_word() {
+        for stage in Stage::ALL {
+            assert_eq!(stage.word().parse::<Stage>(), Ok(stage));
+            assert_eq!(stage.to_string(), stage.word());
+        }
+        for tier in Tier::ALL {
+            assert_eq!(tier.word().parse::<Tier>(), Ok(tier));
+        }
+        assert_eq!(
+            "lint2".parse::<Stage>().map_err(|error| error.to_string()),
+            Err("unknown stage: lint2".to_owned())
+        );
+        assert_eq!(
+            "nightly".parse::<Tier>().map_err(|error| error.to_string()),
+            Err("unknown tier: nightly (expected commit, feature or release)".to_owned())
+        );
+    }
+
+    #[test]
+    fn the_stages_are_the_tiers_of_decision_0059() {
+        let in_tier = |tier| -> Vec<&str> {
+            Stage::ALL
+                .into_iter()
+                .filter(|stage| stage.runs_in(tier))
+                .map(Stage::word)
+                .collect()
+        };
+        assert_eq!(
+            in_tier(Tier::Commit),
+            [
+                "commit", "format", "lint", "unsafe", "deps", "secrets", "docs"
+            ]
+        );
+        assert_eq!(
+            in_tier(Tier::Feature),
+            [
+                "commit", "format", "lint", "unsafe", "deps", "secrets", "docs", "contract",
+                "clippy", "docbuild", "affected", "coverage"
+            ]
+        );
+        assert_eq!(in_tier(Tier::Release).len(), 16);
+        assert!(Stage::Fuzz.tiers().is_empty() && Stage::Mutation.tiers().is_empty());
+        assert!(!Stage::Docs.compiles() && Stage::Clippy.compiles() && Stage::Fuzz.compiles());
+    }
+
+    #[test]
+    fn a_run_is_kept_under_the_tier_its_stages_belong_to() {
+        assert_eq!(
+            kept_under(Some(Tier::Release), &[Stage::Lint]),
+            Some(Tier::Release)
+        );
+        assert_eq!(kept_under(None, &[]), Some(Tier::Commit));
+        assert_eq!(
+            kept_under(None, &[Stage::Lint, Stage::Docs]),
+            Some(Tier::Commit)
+        );
+        let stage_two = [
+            Stage::Contract,
+            Stage::Clippy,
+            Stage::Docbuild,
+            Stage::Coverage,
+            Stage::Affected,
+        ];
+        assert_eq!(kept_under(None, &stage_two), Some(Tier::Feature));
+        assert_eq!(kept_under(None, &[Stage::Effect]), Some(Tier::Release));
+        assert_eq!(kept_under(None, &[Stage::Affected, Stage::Effect]), None);
+        assert_eq!(kept_under(None, &[Stage::Mutation]), None);
+        assert_eq!(kept_word(None), "none");
+        assert_eq!(kept_word(Some(Tier::Feature)), "feature");
+    }
+}

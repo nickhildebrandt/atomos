@@ -31,8 +31,8 @@ use std::io::{IsTerminal as _, Write as _};
 use std::os::fd::{AsFd as _, BorrowedFd};
 
 use atomos_cryptography::secret::SecretBox;
-use atomos_syscall::Errno;
-use atomos_syscall::termios::{LocalModes, OptionalActions, Termios, tcgetattr, tcsetattr};
+use atomos_syscall_process::Errno;
+use atomos_syscall_process::termios::{LocalModes, OptionalActions, Termios, tcgetattr, tcsetattr};
 use zeroize::Zeroizing;
 
 /// Why a question got no answer.

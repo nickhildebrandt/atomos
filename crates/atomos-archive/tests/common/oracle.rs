@@ -112,7 +112,7 @@ pub(crate) fn asked(program: &Program, arguments: &[&str], folder: &Path) -> Str
         .unwrap_or_else(|error| {
             panic!(
                 "unshare runs: util-linux's, which every Debian machine has: {}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             )
         });
     assert!(

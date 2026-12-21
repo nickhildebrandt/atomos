@@ -171,7 +171,7 @@ impl<'a> Efivars<'a> {
                 },
             };
             if let Err(error) = undone {
-                failed.push(atomos_journal::said(error.as_ref()));
+                failed.push(atomos_error::said(error.as_ref()));
             }
         }
         failed
@@ -524,9 +524,9 @@ mod tests {
             .first(&ours(), (esp(), load_option::LOADER))
             .expect_err("no list");
         assert!(
-            atomos_journal::said(refused.as_ref()).contains("is no list of entries"),
+            atomos_error::said(refused.as_ref()).contains("is no list of entries"),
             "{}",
-            atomos_journal::said(refused.as_ref())
+            atomos_error::said(refused.as_ref())
         );
         assert_eq!(efivars.undo(), Vec::<String>::new());
         assert_eq!(read(at, "Boot0000"), None);
@@ -540,7 +540,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path();
         let missing = at.join("missing");
-        let said = |error: anyhow::Error| atomos_journal::said(error.as_ref());
+        let said = |error: anyhow::Error| atomos_error::said(error.as_ref());
         assert!(
             said(
                 Efivars::at(&missing)

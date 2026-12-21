@@ -19,7 +19,7 @@ use atomos_desktop_kit::program::{self, Licence, Origin, Program};
 use atomos_desktop_kit::sidebar::{Sidebar, SidebarItem, SidebarMode, SidebarSection};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::{accessibility, layout, picture, warnings};
-use atomos_journal::said;
+use atomos_error::said;
 use atomos_testkit::timeout::Timeout;
 use gtk::gdk;
 

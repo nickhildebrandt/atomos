@@ -384,12 +384,12 @@ fn a_module_asking_for_the_same_work_twice_is_refused() {
             }
         ),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert!(
         error.to_string().contains("would do nothing"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -422,9 +422,9 @@ fn a_module_that_cannot_serve_the_configuration_says_so_by_name() {
         panic!("a module that refuses should stop the plan");
     };
     assert!(
-        atomos_journal::said(&error).contains("refuses:"),
+        atomos_error::said(&error).contains("refuses:"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -523,7 +523,7 @@ fn a_step_runs_after_what_it_reads_whatever_the_names_say() {
     ])
     .expect("registers");
     let plan = plan::derive(&common::config(""), &registry, &nothing())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let order: Vec<&str> = plan.steps.iter().map(|planned| planned.module).collect();
     assert_eq!(order, ["z-writer", "a-reader"]);
 }

@@ -7,7 +7,9 @@
 
 use std::os::fd::AsFd;
 
-use crate::{Errno, raw};
+use atomos_syscall_process::Errno;
+
+use crate::raw;
 
 /// `ioctl(SIOCGIFINDEX)`: a card's index by its name, asked through any
 /// socket.
@@ -22,7 +24,8 @@ pub fn name_to_index(socket: impl AsFd, name: &str) -> Result<u32, Errno> {
 
 #[cfg(test)]
 mod tests {
-    use crate::Errno;
+    use atomos_syscall_process::Errno;
+
     use crate::net::{AddressFamily, SocketType};
 
     #[test]

@@ -71,7 +71,7 @@ fn script(named: Option<&OsStr>, layers: &[&Path]) -> String {
             panic!(
                 "{ENVIRONMENT} names no environment laid out: an oracle test runs Debian's \
                  programs as `cargo xtask oracles lay` lays them out, and is run by \
-                 `ci/run-all.sh mechanism`, or with {ENVIRONMENT} set to the directory that \
+                 `cargo xtask ci mechanism`, or with {ENVIRONMENT} set to the directory that \
                  command answers"
             )
         });
@@ -231,7 +231,7 @@ pub fn confined(families: &[&str], filter: &Path) -> String {
     std::fs::write(filter, address_families(families)).unwrap_or_else(|error| {
         panic!(
             "the filter cannot be written to {said}: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         )
     });
     format!("3< {said} bwrap --dev-bind / / --cap-add ALL --die-with-parent --seccomp 3 --")

@@ -73,7 +73,7 @@ mod tests {
     /// are `blocks`.
     fn on((blocks, source): (&str, &str)) -> atomos_config::schema::Config {
         atomos_config::recommended::on(blocks, source)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
     /// A program that needs nothing to start, as far as anything asks: a
@@ -163,7 +163,7 @@ mod tests {
         assert!(
             refused.to_string().contains("fetches its DNS threat feeds"),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
     }
 }

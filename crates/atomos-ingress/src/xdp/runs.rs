@@ -193,10 +193,10 @@ mod tests {
         assert!(
             matches!(error, Error::Interrupted(_)),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert_eq!(
-            atomos_journal::said(&error),
+            atomos_error::said(&error),
             "the kernel cut its run of the program short 5 times in a row: \
              `bpf_prog_test_run` failed: Interrupted system call (os error 4)"
         );
@@ -241,10 +241,10 @@ mod tests {
             assert!(
                 matches!(error, Error::Refused(_)),
                 "{}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
             assert_eq!(
-                atomos_journal::said(&error),
+                atomos_error::said(&error),
                 format!("the kernel refused to run the program: `bpf_prog_test_run` failed: {why}")
             );
         }
@@ -260,7 +260,7 @@ mod tests {
         .expect_err("not loaded");
         assert_eq!(asked, 1);
         assert_eq!(
-            atomos_journal::said(&error),
+            atomos_error::said(&error),
             "the program was not there to run: the program is not loaded"
         );
     }

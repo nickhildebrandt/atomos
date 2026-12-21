@@ -136,7 +136,7 @@ fn refused(path: &Path) -> read::Error {
     assert!(
         error.to_string().starts_with(&path.display().to_string()),
         "the error names the file: {}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     error
 }
@@ -204,7 +204,7 @@ fn the_uki_on_a_disk_is_read_back_out_of_every_format_byte_for_byte() {
     for format in FORMATS {
         let path = disk_file(at, format, &uki);
         let read = read::image(&path)
-            .unwrap_or_else(|error| panic!("{format:?}: {}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{format:?}: {}", atomos_error::said(&error)));
         assert_eq!(read.format, format, "what the file is");
         assert_eq!(
             differs(&read.uki, &uki),
@@ -766,7 +766,7 @@ fn small_disks() -> &'static [(Format, Vec<u8>)] {
             .collect();
         for (format, bytes) in &written {
             let read = read_bytes(bytes)
-                .unwrap_or_else(|error| panic!("{format:?}: {}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("{format:?}: {}", atomos_error::said(&error)));
             assert_eq!(read.uki, uki, "{format:?}: the disk as written is read");
         }
         written
@@ -813,7 +813,7 @@ fn get<const N: usize>(bytes: &[u8], at: u64) -> [u8; N] {
 /// The UKI read from `bytes`.
 fn read_uki(bytes: &[u8]) -> Vec<u8> {
     read_bytes(bytes)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
         .uki
 }
 
@@ -825,7 +825,7 @@ fn refused_bytes(bytes: &[u8]) -> read::Error {
     assert!(
         error.to_string().starts_with("input"),
         "the error names the input: {}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     error
 }
@@ -836,7 +836,7 @@ fn says(error: &read::Error, text: &str) {
     assert!(
         error.to_string().contains(text),
         "{} does not say {text:?}",
-        atomos_journal::said(error)
+        atomos_error::said(error)
     );
 }
 
@@ -1293,7 +1293,7 @@ proptest::proptest! {
             proptest::prop_assert!(
                 error.to_string().starts_with("input"),
                 "{}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
         }
     }
@@ -1346,7 +1346,7 @@ fn what_qemu_img_writes_in_each_format_is_read_the_same() {
     ] {
         let path = converted(name, arguments);
         let read = read::image(&path)
-            .unwrap_or_else(|error| panic!("{name}: {}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)));
         assert_eq!(read.format, format, "{name}");
         assert_eq!(
             differs(&read.uki, &uki),
@@ -1371,11 +1371,11 @@ fn a_disk_of_4096_byte_sectors_is_read_out_of_every_format_in_its_own_sectors() 
     for format in FORMATS {
         let path = disk_in(at, (format, Size::Bytes4096), &uki, &[]);
         let read = read::image(&path)
-            .unwrap_or_else(|error| panic!("{format:?}: {}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{format:?}: {}", atomos_error::said(&error)));
         assert_eq!(read.format, format);
         assert_eq!(differs(&read.uki, &uki), None, "{format:?}");
         let esp = read::esp(&path)
-            .unwrap_or_else(|error| panic!("{format:?}: {}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{format:?}: {}", atomos_error::said(&error)));
         assert_eq!(esp.sector, Size::Bytes4096, "{format:?}");
         assert_eq!((esp.at, esp.size), (1 << 20, disk::ESP), "{format:?}");
     }
@@ -1443,7 +1443,7 @@ fn a_disk_whose_header_is_at_neither_sector_is_no_partitioned_disk() {
             }
         ),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 

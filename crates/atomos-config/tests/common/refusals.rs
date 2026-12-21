@@ -35,7 +35,7 @@ fn invalid(read: Result<atomos_config::schema::Config, Error>, source: &str) -> 
         Err(Error::Invalid(invalid)) => *invalid,
         Err(other) => panic!(
             "expected a refused field, got:\n{}",
-            atomos_journal::said(&other)
+            atomos_error::said(&other)
         ),
         Ok(_) => panic!("expected this to be refused:\n{source}"),
     }
@@ -49,7 +49,7 @@ fn contradiction(
         Err(Error::Contradiction(contradiction)) => *contradiction,
         Err(other) => panic!(
             "expected a contradiction, got:\n{}",
-            atomos_journal::said(&other)
+            atomos_error::said(&other)
         ),
         Ok(_) => panic!("expected this to be rejected as a whole:\n{source}"),
     }

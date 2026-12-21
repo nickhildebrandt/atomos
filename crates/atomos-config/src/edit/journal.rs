@@ -1336,7 +1336,7 @@ mod tests {
         let path = user.wrote(at.path(), (&id, "journal"), &journal);
         let before = names(at.path());
         let error = user.recovered(at.path()).expect_err("refused");
-        let said = atomos_journal::said(&error);
+        let said = atomos_error::said(&error);
         assert!(
             matches!(&error, Error::Interrupted { path, why, .. }
                 if path.ends_with("/b") && *why == "was changed after the write was cut short"),
@@ -1358,7 +1358,7 @@ mod tests {
             matches!(&error, Error::Interrupted { why, .. }
                 if *why == "has lost the new text written beside it"),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         std::fs::remove_file(at.path().join("b")).expect("removed");
         std::os::unix::fs::symlink("a", at.path().join("b")).expect("linked");
@@ -1366,7 +1366,7 @@ mod tests {
         assert!(
             matches!(&error, Error::Interrupted { why, .. } if *why == "is a symbolic link now"),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         let elsewhere = Journal::of(vec![Recorded::of(
             std::fs::canonicalize(at.path())
@@ -1397,7 +1397,7 @@ mod tests {
             matches!(&error, Error::Interrupted { why, .. }
                 if why.starts_with("is outside the journal's directory")),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert!(at.path().join("a").exists());
         // The user's own, sealed, and no journal: the crash is real, and
@@ -1419,7 +1419,7 @@ mod tests {
         assert!(
             matches!(error, Error::Journal { line: 1, .. }),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 
@@ -1438,7 +1438,7 @@ mod tests {
     /// The error `result` is, said.
     fn refused(result: Result<Recovered, Error>) -> (Error, String) {
         let error = result.expect_err("refused");
-        let said = atomos_journal::said(&error);
+        let said = atomos_error::said(&error);
         (error, said)
     }
 
@@ -1584,7 +1584,7 @@ mod tests {
             super::read_within(file, limit, |part| read.extend_from_slice(part)).map(|()| read)
         };
         assert_eq!(parts(4).expect("within"), b"1234");
-        let said = atomos_journal::said(&parts(3).expect_err("past it"));
+        let said = atomos_error::said(&parts(3).expect_err("past it"));
         assert!(said.contains("larger than"), "{said}");
     }
 
@@ -1688,7 +1688,7 @@ mod tests {
             assert!(
                 matches!(error, Error::Unrecovered { .. }),
                 "{}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
         };
         // No directory; a path through a file.

@@ -239,7 +239,7 @@ mod tests {
         assert!(
             error.to_string().ends_with(DIRECTORY),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }

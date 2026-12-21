@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The CI's driver: the pipeline of CONTRIBUTING.md §10 as a program of the
+//! workspace, run as `cargo xtask ci` (decision 0200, the owner's of
+//! 2026-12-20, superseding Q-005's "one staged script").
+//!
+//! A run is planned before it starts ([`plan`]): the tier and the stages
+//! named become jobs, each with what it needs of the machine. The machine
+//! is measured, never assumed ([`machine`]): its cores, as tokens of one GNU
+//! make jobserver every cargo of the run draws from, and its memory, the
+//! limits of its control group included ([`ledger`]). Before any job, every
+//! tool the jobs need is looked at, from the one list of the host's tools
+//! ([`tools`]). The jobs then run side by side, the cheapest first as they
+//! fit, each in a process group of its own ([`process`], the one place a
+//! program is started), what each said relayed in the order of the plan
+//! and written to the run's directory with its events ([`run`]); the
+//! process `cargo xtask ci` is reaps what the driver leaves, so that no job
+//! outlives the run however the driver ends ([`reaper`]). Every
+//! stage's time is kept outside the build directory and judged against the
+//! machine's own history ([`history`], [`judge`]).
+//!
+//! Stages not yet ported run as the shell script always ran them, a job
+//! each: `bash ci/legacy.sh <stage>`. A stage moves into Rust whole, its
+//! findings shown identical to the script's, and leaves the script in the
+//! same commit (decision 0200's slices). The library is linked by
+//! `atomos-xtask` alone, the workspace's tasks' one program, and links no
+//! crate of the product: a commit may hold code that does not build
+//! (decision 0059), and the commit-msg hook builds the driver to commit it.
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+pub mod history;
+pub mod judge;
+pub mod ledger;
+pub mod machine;
+pub mod model;
+pub mod plan;
+pub mod process;
+pub mod reaper;
+pub mod repository;
+pub mod rules;
+pub mod run;
+pub mod task;
+pub mod tools;

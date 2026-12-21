@@ -366,7 +366,7 @@ mod tests {
         .certificate()
         .to_vec();
         let efivars = Efivars::at(at);
-        let said = |error: anyhow::Error| atomos_journal::said(error.as_ref());
+        let said = |error: anyhow::Error| atomos_error::said(error.as_ref());
         // Off: no variable, or nought.
         assert_eq!(
             secure_boot(&efivars, &certificate).expect("off"),

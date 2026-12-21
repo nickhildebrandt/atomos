@@ -36,6 +36,7 @@ harness = false
 
 [dependencies]
 adw = { workspace = true }
+atomos-error = { workspace = true }
 # The one message type of the desktop, which a key table and the kit's own
 # messages are named by, and its printf filler (decision 0105).
 atomos-gettext = { workspace = true }

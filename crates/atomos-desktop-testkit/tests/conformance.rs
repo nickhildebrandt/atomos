@@ -64,7 +64,7 @@ fn main() -> ExitCode {
     ];
     Harness::new(tests)
         .run()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// A fixture directory of this target's.
@@ -156,7 +156,7 @@ fn application() -> gtk::Application {
     let application = APPLICATION.with(Clone::clone);
     application
         .register(gtk::gio::Cancellable::NONE)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     if application.lookup_action("dark").is_none() {
         application.add_action(&gtk::gio::SimpleAction::new_stateful(
             "dark",
@@ -200,7 +200,7 @@ fn window_with(button: &gtk::MenuButton) -> adw::ApplicationWindow {
         .application(&application())
         .content(&view)
         .build();
-    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     window
 }
 
@@ -536,7 +536,7 @@ fn too_wide() {
         .build();
     window.add_breakpoint(adw::Breakpoint::new(
         adw::BreakpointCondition::parse("max-width: 600sp")
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error))),
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
     ));
     let found = layout::fits(&window, 360, 294);
     assert!(
@@ -641,11 +641,10 @@ fn coded() {
     let directory = tempfile::Builder::new()
         .prefix("coded-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let src = directory.path().join("src");
     let view = src.join("view");
-    std::fs::create_dir_all(&view)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    std::fs::create_dir_all(&view).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let written = [
         (src.join("lib.rs"), "//! A crate.\n".as_bytes()),
         (
@@ -658,7 +657,7 @@ fn coded() {
     ];
     for (path, text) in written {
         std::fs::write(&path, text)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     }
     assert_eq!(
         layout::coded(&src),
@@ -689,7 +688,7 @@ fn app_window(
     let application = program::application(program, gtk::gio::ApplicationFlags::NON_UNIQUE);
     application
         .register(gtk::gio::Cancellable::NONE)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let header = adw::HeaderBar::new();
     header.pack_end(&primary(&gtk::gio::Menu::new()));
     let view = adw::ToolbarView::new();
@@ -701,7 +700,7 @@ fn app_window(
         .height_request(294)
         .content(&view)
         .build();
-    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     (application, window)
 }
 
@@ -754,7 +753,7 @@ fn showing(content: &impl IsA<gtk::Widget>, width: i32) -> adw::ApplicationWindo
         .default_height(400)
         .content(content)
         .build();
-    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     window
 }
 

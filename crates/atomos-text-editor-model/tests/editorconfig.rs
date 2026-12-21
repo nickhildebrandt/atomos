@@ -174,7 +174,7 @@ const SUITE: &str = "/suite";
 
 /// A file read, failing the test where it is none.
 fn read_file(text: &str) -> File {
-    read(text).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+    read(text).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// The pairs that apply, as the core prints them: sorted, `key=value`,
@@ -236,10 +236,8 @@ fn every_case_of_the_core_test_suite_passes() {
     let mut rows = 0;
     for line in CORE_ROWS.lines().filter(|line| !line.starts_with('#')) {
         let fields = fields(line, 4);
-        let said = suite_properties(fields[0], fields[1]).map_or_else(
-            |error| atomos_journal::said(&error),
-            |found| printed(&found),
-        );
+        let said = suite_properties(fields[0], fields[1])
+            .map_or_else(|error| atomos_error::said(&error), |found| printed(&found));
         if said != fields[2] {
             failures.push(format!(
                 "{}\t{}\t{said}\t{}",
@@ -267,7 +265,7 @@ fn a_name_of_letters_beyond_ascii_is_matched_as_written() {
         &[(Path::new("/suite/glob/utf8char.in"), &file)],
         &AtomicBool::new(false),
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(printed(&found), "key=value");
 }
 
@@ -277,7 +275,7 @@ fn every_glob_matches_what_the_specification_says() {
     for line in GLOB_ROWS.lines().filter(|line| !line.starts_with('#')) {
         let fields = fields(line, 4);
         let glob = glob::read(fields[0])
-            .unwrap_or_else(|error| panic!("{}: {}", fields[0], atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}: {}", fields[0], atomos_error::said(&error)));
         let matches = if glob.matches(fields[1]) { "yes" } else { "no" };
         if matches != fields[2] {
             failures.push(format!(
@@ -304,7 +302,7 @@ fn properties_of_pairs(pairs: &[&str]) -> Properties {
         &[(Path::new("/project/.editorconfig"), &file)],
         &AtomicBool::new(false),
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 #[test]
@@ -527,7 +525,7 @@ fn a_section_name_that_is_no_glob_is_refused_with_its_line() {
         }
     );
     assert_eq!(
-        atomos_journal::said(&error),
+        atomos_error::said(&error),
         format!(
             "line 2 begins a section whose name is no glob this reader takes: the glob is {} characters long, longer than the {} a glob may be",
             glob::MAXIMUM_LENGTH + 1,
@@ -540,7 +538,7 @@ fn a_section_name_that_is_no_glob_is_refused_with_its_line() {
 fn braces_may_nest_to_the_bound_and_no_deeper() {
     let nested = |depth: usize| format!("{}x{}", "{a,".repeat(depth), "}".repeat(depth));
     let deepest = glob::read(&nested(glob::MAXIMUM_NESTING))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(deepest.matches("x"));
     assert!(deepest.matches("a"));
     let error = glob::read(&nested(glob::MAXIMUM_NESTING + 1)).expect_err("too deep");
@@ -561,14 +559,14 @@ fn braces_may_nest_to_the_bound_and_no_deeper() {
 #[test]
 fn a_glob_is_a_program_a_few_instructions_per_character_long() {
     let name = "{a,b}*[c-d]?**{1..99}/x";
-    let glob = glob::read(name).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let glob = glob::read(name).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(
         glob.instructions() <= 8 * name.len(),
         "{}",
         glob.instructions()
     );
     let widest = glob::read(&"*".repeat(glob::MAXIMUM_LENGTH))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(widest.instructions() <= 4 * glob::MAXIMUM_LENGTH);
     assert!(widest.matches(&"a".repeat(512)));
 }
@@ -576,7 +574,7 @@ fn a_glob_is_a_program_a_few_instructions_per_character_long() {
 #[test]
 fn the_candidates_are_one_in_each_directory_nearest_first() {
     let found = candidates(Path::new("/home/person/project/src/main.rs"))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let expected: Vec<PathBuf> = [
         "/home/person/project/src/.editorconfig",
         "/home/person/project/.editorconfig",
@@ -590,7 +588,7 @@ fn the_candidates_are_one_in_each_directory_nearest_first() {
     assert_eq!(found, expected);
     let deep = format!("/{}file", "d/".repeat(MAXIMUM_DIRECTORIES + 10));
     let found = candidates(Path::new(&deep))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(found.len(), MAXIMUM_DIRECTORIES);
     assert_eq!(
         found[0],
@@ -736,7 +734,7 @@ fn the_nearer_file_wins_and_a_root_ends_the_search() {
         ],
         &AtomicBool::new(false),
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         printed(&found),
         "charset=utf-8 | end_of_line=lf | indent_size=4 | tab_width=4"
@@ -750,7 +748,7 @@ fn the_nearer_file_wins_and_a_root_ends_the_search() {
         ],
         &AtomicBool::new(false),
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(found.get("indent_size"), Some("unset"));
     assert_eq!(found.indent_size(), None);
     assert_eq!(found.layer().indent_width, None);
@@ -765,14 +763,14 @@ fn a_glob_with_a_slash_is_matched_from_its_files_directory() {
         &[(Path::new("/p/.editorconfig"), &file)],
         &AtomicBool::new(false),
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(printed(&found), "anchored=yes | anywhere=yes");
     let found = properties(
         Path::new("/p/src/a.c"),
         &[(Path::new("/p/src/.editorconfig"), &file)],
         &AtomicBool::new(false),
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(printed(&found), "anywhere=yes");
 }
 
@@ -824,7 +822,7 @@ proptest! {
     #[test]
     fn an_escaped_path_matches_itself(path in paths(), above in "[a-z]{1,4}") {
         let glob = glob::read(&escaped(&path))
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         prop_assert!(glob.matches(&path));
         prop_assert_eq!(glob.matches(&format!("{above}/{path}")), !path.contains('/'));
         let longer = format!("{path}x");
@@ -838,12 +836,12 @@ proptest! {
         let last = path.rsplit('/').next().unwrap_or_default();
         let parts = path.split('/').count();
         let stars = vec!["*"; parts].join("/");
-        let glob = glob::read(&stars).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let glob = glob::read(&stars).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         prop_assert!(glob.matches(&path));
-        let double = glob::read("**").unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let double = glob::read("**").unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         prop_assert!(double.matches(&path));
         let questions = "?".repeat(last.chars().count());
-        let glob = glob::read(&questions).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let glob = glob::read(&questions).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         prop_assert!(glob.matches(&path));
         let longer = format!("{path}x");
         prop_assert!(!glob.matches(&longer));
@@ -859,7 +857,7 @@ proptest! {
     ) {
         let high = low + span;
         let glob = glob::read(&format!("{{{low}..{high}}}"))
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         prop_assert_eq!(glob.matches(&number.to_string()), (low..=high).contains(&number));
         let padded = format!("0{}", number.abs());
         prop_assert!(!glob.matches(&padded));
@@ -882,7 +880,7 @@ proptest! {
         let handed: Vec<(&Path, &File)> =
             directories.iter().map(PathBuf::as_path).zip(&files).collect();
         let found = properties(&document, &handed, &AtomicBool::new(false))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let nearest = values.iter().flatten().next().map(ToString::to_string);
         prop_assert_eq!(found.get("k").map(ToOwned::to_owned), nearest);
     }

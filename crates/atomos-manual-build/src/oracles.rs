@@ -1,0 +1,998 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `cargo xtask oracles`: Debian's programs the oracle tests ask (§7),
+//! pinned as a project's packages are, and laid out for the tests to lay
+//! over the machine's own ([decision 0077]).
+//!
+//! An oracle asks Debian's own program about what atomos writes for it --
+//! Unbound about its configuration, Kea about its own -- so the program it
+//! asks is the one an image installs, at the version the image installs it,
+//! whatever the machine the tests run on has installed. Nothing of it is
+//! installed on that machine: a resolver or a DHCP server the package
+//! manager installs is started at once, and is the machine's business, not
+//! the tests'.
+//!
+//! - **Pinned** (`cargo xtask oracles pin`): the packages [`PACKAGES`] names,
+//!   resolved as the build facility resolves an environment's -- a root of
+//!   Debian's essential and required packages with the named ones installed
+//!   into it ([`atomos_engine::resolve::environment`]), from the indexes the
+//!   archive's signature holds -- and written as a lock list, [`LOCK`]: the
+//!   archive's state, and each package by its version, SHA-256, size and
+//!   address, in the format of every project's ([`atomos_engine::lock`]).
+//! - **Laid out** (`cargo xtask oracles lay`): each package of the lock list
+//!   fetched from the archive, or from snapshot.debian.org at the state the
+//!   list names once the archive has moved on, held to its size and SHA-256,
+//!   and unpacked into a directory named by the list's own digest -- a
+//!   changed list is a new directory, an unchanged one is laid out once --
+//!   whose path is said on standard output. Nothing runs a maintainer
+//!   script: what the tests ask needs none.
+//!
+//! The tests lay that directory's `usr` and `etc` over the machine's in a
+//! user namespace of their own and run the programs there
+//! (`atomos_testkit::oracle`).
+//!
+//! [decision 0077]: ../../../docs/decisions/0077-oracles-from-pinned-debian-packages.md
+
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
+
+use atomos_engine::lock::{Lock, Pinned};
+use atomos_engine::snapshot::{Patience, Snapshot};
+use atomos_engine::store::Cache;
+use atomos_engine::upstream::{self, Asked, Unfetched};
+use atomos_modulekit::registry::Registry;
+use atomos_modulekit::rootfs::{Content, Rootfs};
+use atomos_oci::digest::{Digest, verified};
+
+/// The packages the oracles ask, a name a line, beneath the workspace.
+pub(crate) const PACKAGES: &str = "ci/oracles/packages";
+
+/// The lock list they are pinned by, beneath the workspace.
+pub(crate) const LOCK: &str = "ci/oracles/packages.lock";
+
+/// What the lock list names the environment, where a project's names an
+/// image.
+pub(crate) const IMAGE: &str = "oracles";
+
+/// Where, beneath the target directory, the environment is laid out.
+pub(crate) const LAID: &str = "oracles";
+
+/// The most an archive's release file, index or list of imports may be.
+const LISTED_AT_MOST: u64 = 64 << 20;
+
+/// How a file is fetched, by its address and the most bytes it may be: the
+/// network for the program, a fixture for a test.
+pub(crate) type Download<'a> = &'a (dyn Fn(&str, u64) -> Result<Vec<u8>, Unfetched> + Sync);
+
+/// Why the oracles' packages could not be pinned or laid out.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum Error {
+    /// A file could not be read or written.
+    #[error("{doing} {path}")]
+    File {
+        /// What was being done.
+        doing: &'static str,
+        /// The path.
+        path: PathBuf,
+        /// What the system said.
+        #[source]
+        source: std::io::Error,
+    },
+    /// A line of the list of packages that names none.
+    #[error("{PACKAGES}, line {line}: {written:?} is not the name of a Debian package")]
+    Name {
+        /// Which, counting from one.
+        line: usize,
+        /// What it says.
+        written: String,
+    },
+    /// atomos's modules, which describe the archive, do not register.
+    #[error("atomos's modules do not register")]
+    Registry(#[source] atomos_modulekit::registry::Error),
+    /// The archive gave no answer its signature holds.
+    #[error("Debian's archive could not be asked: {0}")]
+    Unasked(String),
+    /// Its indexes could not be had or read.
+    #[error("the archive's indexes could not be read")]
+    Indexes(#[source] atomos_engine::index::Error),
+    /// The packages do not resolve from them.
+    #[error("the packages {PACKAGES} names do not resolve")]
+    Unresolved(#[source] atomos_engine::resolve::Error),
+    /// The lock list does not read.
+    #[error("{0} does not read")]
+    Lock(PathBuf, #[source] atomos_engine::lock::Error),
+    /// A package could not be had as the lock list pins it.
+    #[error("{name} {version}, at {url}: {why}")]
+    Package {
+        /// Its name.
+        name: String,
+        /// Its version.
+        version: String,
+        /// Where the lock list says it is.
+        url: String,
+        /// Why.
+        why: String,
+    },
+    /// The packages could not be unpacked.
+    #[error("the packages do not unpack")]
+    Unpacked(#[source] atomos_engine::bootstrap::Error),
+    /// An earlier list's tree could not be taken away.
+    #[error("an earlier list's tree could not be taken away")]
+    Removed(#[source] atomos_removal::Error),
+}
+
+/// A file's path, and what failing to do something to it is.
+fn file<'p>(doing: &'static str, path: &'p Path) -> impl FnOnce(std::io::Error) -> Error + 'p {
+    move |source| Error::File {
+        doing,
+        path: path.to_owned(),
+        source,
+    }
+}
+
+/// The packages `list` names: a name a line, without the white space around
+/// it; an empty line and one that starts with `#` name none.
+///
+/// # Errors
+///
+/// [`Error::Name`] for a line that is not a package's name, as Debian's
+/// policy writes one (§5.6.1): lower-case letters, digits, `+`, `-` and
+/// `.`, two at least, starting with a letter or a digit.
+pub(crate) fn names(list: &str) -> Result<Vec<String>, Error> {
+    let mut names = Vec::new();
+    for (at, line) in list.lines().enumerate() {
+        let name = line.trim();
+        if name.is_empty() || name.starts_with('#') {
+            continue;
+        }
+        let well_formed = name.len() >= 2
+            && name.starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit())
+            && name
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"+-.".contains(&b));
+        if !well_formed {
+            return Err(Error::Name {
+                line: at + 1,
+                written: name.to_owned(),
+            });
+        }
+        names.push(name.to_owned());
+    }
+    Ok(names)
+}
+
+/// Pin the packages `workspace`'s [`PACKAGES`] names from the archive
+/// `registry` describes, as it is `now`, into its [`LOCK`] -- and answer
+/// the lock list written.
+///
+/// # Errors
+///
+/// [`Error`]: the list does not read, the archive gives no answer its
+/// signature holds, the packages do not resolve, or the file is not
+/// written.
+pub(crate) fn pin(
+    workspace: &Path,
+    registry: &Registry,
+    download: Download<'_>,
+    now: SystemTime,
+) -> Result<Lock, Error> {
+    let listed = workspace.join(PACKAGES);
+    let names = names(&std::fs::read_to_string(&listed).map_err(file("reading", &listed))?)?;
+    let fetch = |url: &str| download(url, LISTED_AT_MOST);
+    let heard = upstream::ask(registry, &Cache::none(), true, &fetch, now);
+    let releases = match heard.asked {
+        Asked::Answered { releases, .. } => releases,
+        Asked::Unknown { why, .. } => return Err(Error::Unasked(why)),
+        _ => {
+            return Err(Error::Unasked(
+                "no module of atomos's names an archive to install from".to_owned(),
+            ));
+        }
+    };
+    let (catalogue, _) = atomos_engine::index::read(&heard.indexes, &Cache::none(), &fetch)
+        .map_err(Error::Indexes)?;
+    let universe = atomos_engine::resolve::Universe::of(&catalogue);
+    let pinned = atomos_engine::resolve::environment(&universe, &names)
+        .map_err(Error::Unresolved)?
+        .into_iter()
+        .filter_map(|chosen| {
+            // The resolver chooses from the catalogue alone, so every
+            // package it chose is one the catalogue names.
+            let entry = catalogue.entry(&chosen.name, &chosen.version, &chosen.architecture)?;
+            Some(Pinned {
+                sha256: entry.sha256.clone(),
+                size: entry.size,
+                url: entry.url.clone(),
+                name: chosen.name,
+                version: chosen.version,
+                architecture: chosen.architecture,
+                images: [IMAGE.to_owned()].into(),
+            })
+        })
+        .collect();
+    let lock = Lock::of(releases, pinned);
+    let written = workspace.join(LOCK);
+    std::fs::write(&written, lock.text()).map_err(file("writing", &written))?;
+    Ok(lock)
+}
+
+/// Lay the packages `lock` pins out beneath `into`, in a directory named by
+/// the list's digest, fetching each with `download` -- and answer that
+/// directory. One laid out already is answered as it is; every other
+/// beneath `into` is removed, as a list laid out before this one.
+///
+/// # Errors
+///
+/// [`Error`]: the lock list does not read, a package cannot be had as it
+/// pins it, or the packages do not unpack or are not written.
+pub(crate) fn lay(lock: &Path, into: &Path, download: Download<'_>) -> Result<PathBuf, Error> {
+    let text = std::fs::read_to_string(lock).map_err(file("reading", lock))?;
+    let pinned =
+        atomos_engine::lock::read(&text).map_err(|error| Error::Lock(lock.to_owned(), error))?;
+    let laid = into.join(hex::encode(
+        &atomos_cryptography::digest::sha256(text.as_bytes())[..8],
+    ));
+    if laid.is_dir() {
+        return Ok(laid);
+    }
+    let mut snapshot = None;
+    let mut packages = Vec::with_capacity(pinned.packages().len());
+    for package in pinned.packages() {
+        let deb = fetched(package, &pinned, &mut snapshot, download)?;
+        packages.push((package.name.clone(), deb));
+    }
+    let mut tree = Rootfs::new();
+    atomos_engine::bootstrap::extract(&mut tree, &packages).map_err(Error::Unpacked)?;
+    drop(packages);
+    if into.is_dir() {
+        removed_aside(into)?;
+    }
+    let partial = laid.with_extension("partial");
+    written(&tree, &partial)?;
+    std::fs::rename(&partial, &laid).map_err(file("moving into place", &partial))?;
+    Ok(laid)
+}
+
+/// Every tree beneath `into` taken away whole ([`atomos_removal::taken_away`]):
+/// one whose removal stops part of the way is out of its name, never
+/// answered as laid out should its list come back; what such a removal
+/// left is removed first (CONTRIBUTING.md §5d rule 41).
+///
+/// # Errors
+///
+/// [`Error::File`]: `into` cannot be listed; [`Error::Removed`]: a tree, or
+/// what was left of one, cannot be taken away.
+fn removed_aside(into: &Path) -> Result<(), Error> {
+    let names = std::fs::read_dir(into)
+        .map_err(file("reading", into))?
+        .map(|entry| entry.map(|entry| entry.file_name()))
+        .collect::<std::io::Result<Vec<_>>>()
+        .map_err(file("reading", into))?;
+    let listing = atomos_removal::sorted_out(names);
+    for left in &listing.left {
+        atomos_removal::absent(&into.join(left)).map_err(Error::Removed)?;
+    }
+    for laid in &listing.rest {
+        atomos_removal::taken_away(&into.join(laid)).map_err(Error::Removed)?;
+    }
+    Ok(())
+}
+
+/// `package`, held to its size and SHA-256: from the archive, or where the
+/// archive has it no more, from snapshot.debian.org at the state `lock`
+/// names -- found once, the first time one is needed.
+fn fetched(
+    package: &Pinned,
+    lock: &Lock,
+    snapshot: &mut Option<Snapshot>,
+    download: Download<'_>,
+) -> Result<Vec<u8>, Error> {
+    let refused = |why: String| Error::Package {
+        name: package.name.clone(),
+        version: package.version.clone(),
+        url: package.url.clone(),
+        why,
+    };
+    let digest = Digest::read(&format!("sha256:{}", package.sha256))
+        .map_err(|error| refused(atomos_error::said(&error)))?;
+    let deb = match download(&package.url, package.size) {
+        Ok(deb) => deb,
+        Err(archive) => {
+            let located = if let Some(located) = snapshot.take() {
+                located
+            } else {
+                let listed = |url: &str| download(url, LISTED_AT_MOST);
+                Snapshot::locate(lock.releases(), &listed, &Patience::default()).map_err(
+                    |error| {
+                        refused(format!(
+                            "{}; and snapshot.debian.org cannot be asked: {}",
+                            atomos_error::said(&archive),
+                            atomos_error::said(&error)
+                        ))
+                    },
+                )?
+            };
+            let sized = |url: &str| download(url, package.size);
+            let deb = located.fetch(&package.url, &sized).map_err(|error| {
+                refused(format!(
+                    "{}; and from snapshot.debian.org: {}",
+                    atomos_error::said(&archive),
+                    atomos_error::said(&error)
+                ))
+            });
+            *snapshot = Some(located);
+            deb?
+        }
+    };
+    if u64::try_from(deb.len()).ok() != Some(package.size) {
+        return Err(refused(format!(
+            "{} bytes, where the lock list pins {}",
+            deb.len(),
+            package.size
+        )));
+    }
+    verified(&digest, deb).map_err(|error| refused(atomos_error::said(&error)))
+}
+
+/// Write `tree` into `root`, as whoever runs this: every file with its
+/// permissions and none of its owners, which only root could give. Nothing
+/// is set-user-ID, and every directory stays the runner's to remove.
+fn written(tree: &Rootfs, root: &Path) -> Result<(), Error> {
+    let at = |path: &str| root.join(path);
+    let mut directories = Vec::new();
+    let mut links = Vec::new();
+    std::fs::create_dir_all(root).map_err(file("making", root))?;
+    for (path, entry) in tree.entries() {
+        let place = at(path);
+        match &entry.content {
+            Content::Directory => {
+                std::fs::create_dir_all(&place).map_err(file("making", &place))?;
+                directories.push((place, entry.mode));
+            }
+            Content::File(contents) => {
+                std::fs::write(&place, contents).map_err(file("writing", &place))?;
+                std::fs::set_permissions(&place, mode(entry.mode & 0o777))
+                    .map_err(file("setting the mode of", &place))?;
+            }
+            Content::Symlink(to) => {
+                std::os::unix::fs::symlink(to, &place).map_err(file("linking", &place))?;
+            }
+            Content::HardLink(to) => links.push((place, at(to))),
+        }
+    }
+    for (place, to) in links {
+        std::fs::hard_link(&to, &place).map_err(file("linking", &place))?;
+    }
+    // Deepest first, so that a directory made read-only does not refuse
+    // what goes on beneath it.
+    for (place, permissions) in directories.into_iter().rev() {
+        std::fs::set_permissions(&place, mode(permissions & 0o777 | 0o700))
+            .map_err(file("setting the mode of", &place))?;
+    }
+    Ok(())
+}
+
+/// Permissions of this mode.
+fn mode(bits: u32) -> std::fs::Permissions {
+    std::fs::Permissions::from_mode(bits)
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use std::collections::BTreeMap;
+    use std::os::unix::fs::PermissionsExt as _;
+    use std::path::{Path, PathBuf};
+    use std::time::{Duration, SystemTime};
+
+    use atomos_engine::lock::{Lock, Pinned};
+    use atomos_engine::upstream::Unfetched;
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::material::Generated;
+    use atomos_modulekit::module::Module;
+    use atomos_modulekit::registry::Registry;
+    use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
+    use atomos_modulekit::step::Step;
+    use atomos_modulekit::upstream::{Archive, Release, Upstream};
+
+    use super::{Error, IMAGE, LOCK, PACKAGES, fetched, lay, names, pin, written};
+
+    /// The test archive of these tests, signed by a key of its own (made
+    /// by its `make-fixtures.sh`).
+    const ARCHIVE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/archive");
+
+    /// Where the module of these tests says the archive is: Debian's own
+    /// address, so that snapshot.debian.org keeps its history.
+    const ROOT: &str = "http://deb.debian.org/debian/";
+
+    /// Its release file.
+    const RELEASE: &str = "http://deb.debian.org/debian/dists/trixie/InRelease";
+
+    /// snapshot.debian.org's import of it, the first after its release file
+    /// was signed.
+    const IMPORT: &str = "https://snapshot.debian.org/archive/debian/20261007T090000Z/";
+
+    /// Where snapshot.debian.org answers what it holds, machine-readably.
+    const MACHINE_READABLE: &str = "https://snapshot.debian.org/mr/";
+
+    /// Where it lists the imports of Debian's archive.
+    const IMPORTS_ASKED: &str = "https://snapshot.debian.org/mr/timestamp/?archive=debian&";
+
+    /// snapshot.debian.org's list of Debian's imports, two of them.
+    const IMPORTS: &[u8] = b"{\"result\":{\"debian\":[\"20260912T093000Z\",\"20261007T090000Z\"]}}";
+
+    /// A moment after the test archive's release file was signed: 8 October
+    /// 2026, 09:00 UTC.
+    pub(crate) fn then() -> SystemTime {
+        SystemTime::UNIX_EPOCH + Duration::from_hours(497_625)
+    }
+
+    /// A module that installs from the test archive, as the apt module does
+    /// from Debian's -- or, `asking` nothing, from no archive at all.
+    pub(crate) struct Installing {
+        pub(crate) asking: bool,
+    }
+
+    impl Module for Installing {
+        fn id(&self) -> &'static str {
+            "installing"
+        }
+        fn cache_epoch(&self) -> u64 {
+            1
+        }
+        fn installs_packages(&self) -> bool {
+            true
+        }
+        fn upstream(&self) -> Option<Upstream> {
+            self.asking.then(|| Upstream {
+                source: "the test archive".to_owned(),
+                asking: Ok(Archive {
+                    keyring: std::fs::read(Path::new(ARCHIVE).join("signer.pgp"))
+                        .expect("the test archive's key"),
+                    releases: vec![Release {
+                        url: RELEASE.to_owned(),
+                        indexes: vec!["main/binary-amd64/Packages".to_owned()],
+                    }],
+                }),
+            })
+        }
+        fn steps(
+            &self,
+            _: &atomos_config::schema::Config,
+            _: &Generated,
+        ) -> Result<Vec<Step>, atomos_modulekit::module::Error> {
+            Ok(Vec::new())
+        }
+        fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), atomos_modulekit::module::Error> {
+            Ok(())
+        }
+    }
+
+    /// A registry of that one module.
+    pub(crate) fn registry(asking: bool) -> Registry {
+        Registry::new(vec![Box::new(Installing { asking })]).expect("registers")
+    }
+
+    /// What a server that does not have `url` answers.
+    pub(crate) fn refused(url: &str) -> Unfetched {
+        Unfetched::from(atomos_oci::fetch::Error::Refused {
+            url: url.to_owned(),
+            status: 404,
+        })
+    }
+
+    /// The test archive as it is now: every file of it, by its address.
+    pub(crate) fn archive(url: &str, _: u64) -> Result<Vec<u8>, Unfetched> {
+        url.strip_prefix(ROOT)
+            .and_then(|path| std::fs::read(Path::new(ARCHIVE).join(path)).ok())
+            .ok_or_else(|| refused(url))
+    }
+
+    /// A directory of the test's own, removed when the test ends.
+    pub(crate) fn directory() -> tempfile::TempDir {
+        tempfile::tempdir().expect("a directory of the test's own")
+    }
+
+    /// A workspace whose list of packages says `list`.
+    pub(crate) fn workspace(list: &str) -> tempfile::TempDir {
+        let workspace = directory();
+        let listed = workspace.path().join(PACKAGES);
+        std::fs::create_dir_all(listed.parent().expect("its directory")).expect("made");
+        std::fs::write(listed, list).expect("written");
+        workspace
+    }
+
+    /// The lock list of `greeting`, pinned from the test archive into a
+    /// workspace of its own: the workspace, and the list.
+    fn pinned() -> (tempfile::TempDir, Lock) {
+        let workspace = workspace("greeting\n");
+        let lock = pin(workspace.path(), &registry(true), &archive, then()).expect("pinned");
+        (workspace, lock)
+    }
+
+    #[test]
+    fn the_list_names_a_package_a_line_and_refuses_what_names_none() {
+        assert_eq!(
+            names("# what the oracles ask\n\n  unbound  \nkea-dhcp4-server\nlibstdc++6\n")
+                .expect("names"),
+            ["unbound", "kea-dhcp4-server", "libstdc++6"]
+        );
+        // Too short, a capital, a leading `-`, a character no name has, and
+        // two names on a line -- each refused by its line.
+        for (list, line, written) in [
+            ("a\n", 1, "a"),
+            ("ok\nUnbound\n", 2, "Unbound"),
+            ("# x\n\n-kea\n", 3, "-kea"),
+            ("kea_dhcp4\n", 1, "kea_dhcp4"),
+            ("unbound kea\n", 1, "unbound kea"),
+        ] {
+            let Err(Error::Name {
+                line: at,
+                written: said,
+            }) = names(list)
+            else {
+                panic!("{list:?}: refused");
+            };
+            assert_eq!((at, said.as_str()), (line, written), "{list:?}");
+        }
+        assert_eq!(
+            Error::Name {
+                line: 2,
+                written: "Unbound".to_owned()
+            }
+            .to_string(),
+            "ci/oracles/packages, line 2: \"Unbound\" is not the name of a Debian package"
+        );
+    }
+
+    #[test]
+    fn the_packages_are_pinned_with_debian_s_root_from_the_archive_s_signed_indexes() {
+        let (workspace, lock) = pinned();
+        let names: Vec<&str> = lock
+            .packages()
+            .iter()
+            .map(|package| package.name.as_str())
+            .collect();
+        assert_eq!(
+            names,
+            ["base", "greeting", "helpers"],
+            "the root's essential and required packages, and the one named with what it needs"
+        );
+        assert!(
+            lock.packages()
+                .iter()
+                .all(|package| package.images == [IMAGE.to_owned()].into()
+                    && package.url.starts_with(ROOT)),
+            "{lock:?}"
+        );
+        assert_eq!(
+            lock.releases()
+                .iter()
+                .map(|release| release.url.as_str())
+                .collect::<Vec<_>>(),
+            [RELEASE]
+        );
+        let written = std::fs::read_to_string(workspace.path().join(LOCK)).expect("written");
+        assert_eq!(written, lock.text());
+        assert_eq!(atomos_engine::lock::read(&written).expect("it reads"), lock);
+    }
+
+    #[test]
+    fn nothing_is_pinned_that_is_not_had_as_it_is_named() {
+        // No list.
+        let empty = directory();
+        let Err(Error::File { doing, path, .. }) =
+            pin(empty.path(), &registry(true), &archive, then())
+        else {
+            panic!("no list: refused");
+        };
+        assert_eq!((doing, path), ("reading", empty.path().join(PACKAGES)));
+
+        // A line that names no package, before anything is asked.
+        let named = workspace("greeting\nNot A Package\n");
+        let nothing =
+            |url: &str, _: u64| -> Result<Vec<u8>, Unfetched> { panic!("asked for {url}") };
+        assert!(matches!(
+            pin(named.path(), &registry(true), &nothing, then()),
+            Err(Error::Name { line: 2, .. })
+        ));
+
+        // An archive that does not answer, and none to ask.
+        let listed = workspace("greeting\n");
+        let silent = |url: &str, _: u64| Err(refused(url));
+        let Err(Error::Unasked(why)) = pin(listed.path(), &registry(true), &silent, then()) else {
+            panic!("unanswered: refused");
+        };
+        assert!(why.contains(RELEASE), "{why}");
+        let Err(Error::Unasked(why)) = pin(listed.path(), &registry(false), &archive, then())
+        else {
+            panic!("no archive: refused");
+        };
+        assert_eq!(
+            why,
+            "no module of atomos's names an archive to install from"
+        );
+
+        // A release file that answers, and an index that does not.
+        let unindexed = |url: &str, most: u64| {
+            if url.contains("/binary-amd64/") {
+                Err(refused(url))
+            } else {
+                archive(url, most)
+            }
+        };
+        assert!(matches!(
+            pin(listed.path(), &registry(true), &unindexed, then()),
+            Err(Error::Indexes(_))
+        ));
+
+        // A package no index names.
+        let absent = workspace("unbound\n");
+        let Err(error @ Error::Unresolved(_)) =
+            pin(absent.path(), &registry(true), &archive, then())
+        else {
+            panic!("unresolved: refused");
+        };
+        assert_eq!(
+            error.to_string(),
+            "the packages ci/oracles/packages names do not resolve"
+        );
+        // And nothing written of any of it.
+        for workspace in [&named, &listed, &absent] {
+            assert!(!workspace.path().join(LOCK).exists());
+        }
+    }
+
+    /// The lock list `lock` written into `directory`, and its path.
+    fn kept(directory: &Path, lock: &Lock) -> PathBuf {
+        let path = directory.join("packages.lock");
+        std::fs::write(&path, lock.text()).expect("written");
+        path
+    }
+
+    #[test]
+    fn the_packages_are_laid_out_once_under_the_digest_of_their_list() {
+        let (workspace, lock) = pinned();
+        let into = directory();
+        // A list laid out before, which this one replaces.
+        let earlier = into.path().join("an-earlier-list");
+        std::fs::create_dir_all(earlier.join("usr")).expect("made");
+
+        let asked = std::sync::Mutex::new(Vec::new());
+        let counted = |url: &str, most: u64| {
+            asked.lock().expect("held by nobody").push(url.to_owned());
+            archive(url, most)
+        };
+        let listed = workspace.path().join(LOCK);
+        let laid = lay(&listed, into.path(), &counted).expect("laid out");
+        let text = std::fs::read(&listed).expect("read");
+        assert_eq!(
+            laid,
+            into.path().join(hex::encode(
+                &atomos_cryptography::digest::sha256(&text)[..8]
+            ))
+        );
+        assert_eq!(
+            asked.lock().expect("held by nobody").len(),
+            lock.packages().len(),
+            "each package once"
+        );
+        assert!(!earlier.exists(), "the list laid out before is gone");
+        assert_eq!(
+            std::fs::read_dir(into.path()).expect("read").count(),
+            1,
+            "nothing aside"
+        );
+
+        let program = laid.join("usr/bin/base");
+        assert_eq!(
+            std::fs::metadata(&program)
+                .expect("there")
+                .permissions()
+                .mode()
+                & 0o7777,
+            0o755
+        );
+        assert_eq!(
+            std::fs::read_link(laid.join("usr/bin/again")).expect("a link"),
+            Path::new("base")
+        );
+        assert_eq!(
+            std::fs::metadata(laid.join("usr/share/greeting/hello"))
+                .expect("unpacked")
+                .len(),
+            13,
+            "the package named, whole"
+        );
+        assert!(laid.join("usr/sbin/helper").is_file());
+
+        // Laid out already: answered as it is, nothing fetched.
+        assert_eq!(lay(&listed, into.path(), &counted).expect("laid out"), laid);
+        assert_eq!(
+            asked.lock().expect("held by nobody").len(),
+            lock.packages().len()
+        );
+    }
+
+    #[test]
+    fn a_tree_whose_removal_stops_part_of_the_way_is_never_answered_as_laid_out() {
+        let (workspace, _) = pinned();
+        let listed = workspace.path().join(LOCK);
+        let into = directory();
+        let entries = || {
+            let mut names: Vec<String> = std::fs::read_dir(into.path())
+                .expect("read")
+                .map(|entry| {
+                    entry
+                        .expect("an entry")
+                        .file_name()
+                        .into_string()
+                        .expect("UTF-8")
+                })
+                .collect();
+            names.sort();
+            names
+        };
+        let set = |path: &Path, bits| {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(bits)).expect("set");
+        };
+        let refused = |laid: Result<PathBuf, Error>| match laid {
+            Err(Error::Removed(refused)) => refused,
+            other => panic!("refused: {other:?}"),
+        };
+        // An earlier list's tree, a directory in it nothing may be removed
+        // from: whichever of its files the removal meets first, the tree is
+        // out of its name.
+        let earlier = into.path().join("0011223344556677");
+        let locked = earlier.join("locked");
+        std::fs::create_dir_all(&locked).expect("made");
+        for file in ["usr", "etc"] {
+            std::fs::write(earlier.join(file), file).expect("written");
+        }
+        std::fs::write(locked.join("held"), "").expect("written");
+        set(&locked, 0o500);
+        let gone = into.path().join("0011223344556677.gone");
+        let held = refused(lay(&listed, into.path(), &archive));
+        assert!(
+            matches!(&held, atomos_removal::Error::Removed { path, .. } if *path == gone),
+            "{held:?}"
+        );
+        assert_eq!(entries(), ["0011223344556677.gone"]);
+        // What was left is removed first, said where it cannot be.
+        let still = refused(lay(&listed, into.path(), &archive));
+        assert!(
+            matches!(&still, atomos_removal::Error::Removed { path, .. } if *path == gone),
+            "{still:?}"
+        );
+        set(&gone.join("locked"), 0o700);
+        // And a file left under such a name goes as well.
+        std::fs::write(into.path().join("notes.gone"), "left").expect("written");
+        let laid = lay(&listed, into.path(), &archive).expect("laid out");
+        assert_eq!(
+            entries(),
+            [laid.file_name().expect("named").to_string_lossy()]
+        );
+        std::fs::remove_dir_all(&laid).expect("removed");
+        // A tree that cannot be moved aside is said, and stays as it was.
+        let earlier = into.path().join("8899aabbccddeeff");
+        std::fs::create_dir(&earlier).expect("made");
+        set(into.path(), 0o500);
+        let unmoved = refused(lay(&listed, into.path(), &archive));
+        set(into.path(), 0o700);
+        assert!(
+            matches!(&unmoved, atomos_removal::Error::Moved { path, .. } if *path == earlier),
+            "{unmoved:?}"
+        );
+        assert_eq!(entries(), ["8899aabbccddeeff"]);
+        // The error says what it could not do, and why.
+        let said = atomos_error::said(&Error::Removed(unmoved));
+        assert!(
+            said.starts_with(&format!(
+                "an earlier list's tree could not be taken away: moving {} aside: ",
+                earlier.display()
+            )),
+            "{said}"
+        );
+    }
+
+    #[test]
+    fn a_package_the_archive_has_no_more_is_had_from_its_import_at_snapshot_debian_org() {
+        let (workspace, lock) = pinned();
+        let into = directory();
+        let listed = std::sync::Mutex::new(0);
+        // The archive as it is now has moved on: none of the packages.
+        let moved = |url: &str, most: u64| {
+            if url.starts_with(IMPORTS_ASKED) {
+                *listed.lock().expect("held by nobody") += 1;
+                return Ok(IMPORTS.to_vec());
+            }
+            if url.starts_with(ROOT) {
+                return Err(refused(url));
+            }
+            url.strip_prefix(IMPORT).map_or_else(
+                || Err(refused(url)),
+                |path| archive(&format!("{ROOT}{path}"), most),
+            )
+        };
+        let laid = lay(&workspace.path().join(LOCK), into.path(), &moved).expect("laid out");
+        assert!(laid.join("usr/share/greeting/hello").is_file());
+        assert_eq!(
+            *listed.lock().expect("held by nobody"),
+            1,
+            "its imports asked for once, for {} packages",
+            lock.packages().len()
+        );
+
+        // Nor at snapshot.debian.org: the archive's answer and its, each said
+        // -- for a directory nothing is laid out in yet.
+        let into = directory();
+        let gone = |url: &str, _: u64| Err(refused(url));
+        let Err(Error::Package { why, .. }) = lay(&workspace.path().join(LOCK), into.path(), &gone)
+        else {
+            panic!("had nowhere: refused");
+        };
+        assert!(
+            why.contains("; and snapshot.debian.org cannot be asked: "),
+            "{why}"
+        );
+        let unimported = |url: &str, most: u64| {
+            if url.starts_with(MACHINE_READABLE) {
+                moved(url, most)
+            } else {
+                Err(refused(url))
+            }
+        };
+        let Err(Error::Package { why, .. }) =
+            lay(&workspace.path().join(LOCK), into.path(), &unimported)
+        else {
+            panic!("in no import: refused");
+        };
+        assert!(why.contains("; and from snapshot.debian.org: "), "{why}");
+    }
+
+    #[test]
+    fn a_package_is_held_to_the_size_and_digest_its_list_pins() {
+        let (_workspace, lock) = pinned();
+        let into = directory();
+        let altered = |change: &dyn Fn(&mut Pinned)| {
+            let mut packages = lock.packages().to_vec();
+            change(&mut packages[0]);
+            Lock::of(lock.releases().to_vec(), packages)
+        };
+        let larger = altered(&|package| package.size += 1);
+        let Err(Error::Package { name, why, .. }) =
+            lay(&kept(into.path(), &larger), into.path(), &archive)
+        else {
+            panic!("another size: refused");
+        };
+        let first = &lock.packages()[0];
+        assert_eq!(name, first.name);
+        assert_eq!(
+            why,
+            format!(
+                "{} bytes, where the lock list pins {}",
+                first.size,
+                first.size + 1
+            )
+        );
+        let forged = altered(&|package| package.sha256 = "0".repeat(64));
+        let Err(error @ Error::Package { .. }) =
+            lay(&kept(into.path(), &forged), into.path(), &archive)
+        else {
+            panic!("another digest: refused");
+        };
+        assert!(
+            error.to_string().starts_with(&format!(
+                "{} {}, at {}: ",
+                first.name, first.version, first.url
+            )),
+            "{}",
+            atomos_error::said(&error)
+        );
+        // A digest no list could read, given to it all the same.
+        let mut unread = first.clone();
+        unread.sha256 = "not a digest".to_owned();
+        assert!(matches!(
+            fetched(&unread, &lock, &mut None, &archive),
+            Err(Error::Package { .. })
+        ));
+        assert_eq!(
+            std::fs::read_dir(into.path()).expect("read").count(),
+            1,
+            "nothing laid out but the list"
+        );
+    }
+
+    #[test]
+    fn a_list_that_is_not_there_or_does_not_read_lays_nothing_out() {
+        let into = directory();
+        let missing = into.path().join("missing.lock");
+        assert!(matches!(
+            lay(&missing, into.path(), &archive),
+            Err(Error::File {
+                doing: "reading",
+                ..
+            })
+        ));
+        let garbled = into.path().join("garbled.lock");
+        std::fs::write(&garbled, "package what\n").expect("written");
+        let Err(error @ Error::Lock(..)) = lay(&garbled, into.path(), &archive) else {
+            panic!("garbled: refused");
+        };
+        assert!(
+            error
+                .to_string()
+                .starts_with(&format!("{} does not read", garbled.display())),
+            "{}",
+            atomos_error::said(&error)
+        );
+    }
+
+    #[test]
+    fn a_tree_is_written_with_its_permissions_its_links_and_none_of_its_owners() {
+        let entries = BTreeMap::from([
+            ("etc".to_owned(), Entry::directory(0o755)),
+            // Read-only, with what is beneath it written all the same.
+            ("etc/kept".to_owned(), Entry::directory(0o500)),
+            (
+                "etc/kept/program".to_owned(),
+                Entry::file("#!/bin/sh\n", 0o4755).owned_by(Owner {
+                    uid: 1000,
+                    gid: 1000,
+                }),
+            ),
+            (
+                "etc/kept/again".to_owned(),
+                Entry {
+                    content: Content::HardLink("etc/kept/program".to_owned()),
+                    ..Entry::file("", 0o644)
+                },
+            ),
+            (
+                "etc/link".to_owned(),
+                Entry {
+                    content: Content::Symlink("kept/program".to_owned()),
+                    ..Entry::file("", 0o777)
+                },
+            ),
+        ]);
+        let tree = Rootfs::seeded(entries).expect("a tree");
+        let directory = directory();
+        let root = directory.path().join("root");
+        written(&tree, &root).expect("written");
+        let mode = |path: &str| {
+            std::fs::symlink_metadata(root.join(path))
+                .expect("there")
+                .permissions()
+                .mode()
+                & 0o7777
+        };
+        assert_eq!(mode("etc/kept"), 0o700, "the runner's to remove");
+        assert_eq!(mode("etc/kept/program"), 0o755, "never set-user-ID");
+        assert_eq!(
+            std::fs::read(root.join("etc/kept/again")).expect("linked"),
+            b"#!/bin/sh\n"
+        );
+        assert_eq!(
+            std::os::unix::fs::MetadataExt::nlink(
+                &std::fs::metadata(root.join("etc/kept/program")).expect("there")
+            ),
+            2
+        );
+        assert_eq!(
+            std::fs::read_link(root.join("etc/link")).expect("a link"),
+            Path::new("kept/program")
+        );
+
+        // Where it cannot be written: a file stands where the root would be.
+        let blocked = directory.path().join("blocked");
+        std::fs::write(&blocked, "").expect("written");
+        assert!(matches!(
+            written(&tree, &blocked),
+            Err(Error::File {
+                doing: "making",
+                ..
+            })
+        ));
+    }
+}

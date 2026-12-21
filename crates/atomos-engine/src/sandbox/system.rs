@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use atomos_journal::said;
+use atomos_error::said;
 
 use super::{Error, denied};
 
@@ -74,7 +74,7 @@ mod tests {
             .tempdir()
             .expect("a directory of the test's own");
         let refused = a_sys_of_its_own(temporary.path()).expect_err("unprivileged, out here");
-        let said = atomos_journal::said(&refused);
+        let said = atomos_error::said(&refused);
         assert!(
             said.starts_with(
                 "the sandbox could not be set up: /sys could not be made in the tree:"

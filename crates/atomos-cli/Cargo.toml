@@ -79,6 +79,9 @@ atomos-config = { workspace = true }
 # (decision 0074).
 atomos-cryptography = { workspace = true }
 atomos-engine = { workspace = true }
+# The top-level error, said with every cause under it as every program
+# says its last word (§5d rule 39).
+atomos-error = { workspace = true }
 # `atomos dns why`: the feeds a machine fetches, fetched now as its fetcher
 # fetches them, read by its readers, and a name as they read one (decision
 # 0089).
@@ -102,9 +105,6 @@ atomos-image = { workspace = true }
 # the disk it goes through: atomos-init's, which PID 1 repairs the volume
 # with (§5).
 atomos-init = { workspace = true }
-# The top-level error, said with every cause under it as every program
-# says its last word (§5d rule 39).
-atomos-journal = { workspace = true }
 atomos-modulekit = { workspace = true }
 atomos-modules = { workspace = true }
 atomos-mounts = { workspace = true }
@@ -135,6 +135,7 @@ atomos-settings = { workspace = true }
 # past the page cache and alone, its data and holes, a named pipe, the
 # effective IDs (decision 0125).
 atomos-syscall = { workspace = true }
+atomos-syscall-process = { workspace = true }
 atomos-tui = { workspace = true }
 # The manifest `atomos publish` signs, and the push and the report, as the
 # machine reads them (decisions 0067 and 0098).

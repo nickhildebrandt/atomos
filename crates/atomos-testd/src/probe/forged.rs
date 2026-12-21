@@ -245,10 +245,10 @@ fn seen(printed: &str) -> Result<Option<Segment>, String> {
         return Ok(None);
     }
     let unread = |why: String| format!("watch-segments said {printed:?}: {why}");
-    let packet = hex::decode(printed).map_err(|error| unread(atomos_journal::said(&error)))?;
+    let packet = hex::decode(printed).map_err(|error| unread(atomos_error::said(&error)))?;
     segment::read(&packet)
         .map(Some)
-        .map_err(|error| unread(atomos_journal::said(&error)))
+        .map_err(|error| unread(atomos_error::said(&error)))
 }
 
 /// A port a SYN of the prober's own is sent from, by the moment it is
@@ -744,7 +744,7 @@ pub(crate) fn send_syn(
     match open().and_then(|socket| sent(socket, &packet, machine)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("send-syn: {}", atomos_journal::said(&error));
+            eprintln!("send-syn: {}", atomos_error::said(&error));
             ExitCode::FAILURE
         }
     }
@@ -777,7 +777,7 @@ pub(crate) fn watch_segments(
     };
     let command: Vec<&str> = command.iter().map(String::as_str).collect();
     let came = open()
-        .map_err(|error| format!("a packet socket: {}", atomos_journal::said(&error)))
+        .map_err(|error| format!("a packet socket: {}", atomos_error::said(&error)))
         .and_then(|socket| first_for(socket, watched, within, || run(&command)));
     match came {
         Ok(Some(packet)) => {
@@ -797,9 +797,9 @@ pub(crate) fn watch_segments(
 
 /// What `poll` came to, an interruption by a signal taken for a wake with
 /// nothing ready: the wait is made again with what is left of it.
-fn woken(polled: Result<usize, atomos_syscall::Errno>) -> std::io::Result<usize> {
+fn woken(polled: Result<usize, atomos_syscall_process::Errno>) -> std::io::Result<usize> {
     match polled {
-        Err(atomos_syscall::Errno::INTR) => Ok(0),
+        Err(atomos_syscall_process::Errno::INTR) => Ok(0),
         polled => Ok(polled?),
     }
 }
@@ -854,7 +854,7 @@ fn first_for(
         }
         for_it
     })
-    .map_err(|error| atomos_journal::said(&error))?;
+    .map_err(|error| atomos_error::said(&error))?;
     Ok(first)
 }
 
@@ -893,7 +893,7 @@ pub(crate) fn flood_syns(
             ExitCode::SUCCESS
         }
         Err(error) => {
-            eprintln!("flood-syns: {}", atomos_journal::said(&error));
+            eprintln!("flood-syns: {}", atomos_error::said(&error));
             ExitCode::FAILURE
         }
     }
@@ -2198,9 +2198,12 @@ mod tests {
     #[test]
     fn a_wait_interrupted_by_a_signal_is_made_again_and_a_failed_one_said() {
         assert_eq!(woken(Ok(1)).expect("ready"), 1);
-        assert_eq!(woken(Err(atomos_syscall::Errno::INTR)).expect("again"), 0);
         assert_eq!(
-            woken(Err(atomos_syscall::Errno::BADF)).map_err(|error| error.raw_os_error()),
+            woken(Err(atomos_syscall_process::Errno::INTR)).expect("again"),
+            0
+        );
+        assert_eq!(
+            woken(Err(atomos_syscall_process::Errno::BADF)).map_err(|error| error.raw_os_error()),
             Err(Some(9))
         );
     }
@@ -2215,7 +2218,7 @@ mod tests {
                     error.kind(),
                     std::io::ErrorKind::PermissionDenied,
                     "{}",
-                    atomos_journal::said(&error)
+                    atomos_error::said(&error)
                 );
             }
         }

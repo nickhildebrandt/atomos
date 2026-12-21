@@ -878,14 +878,14 @@ fn a_step_the_planner_does_not_make_is_refused_rather_than_guessed_at() {
         assert!(
             error.to_string().contains(why),
             "{inputs:?}: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert!(
             error
                 .to_string()
                 .contains("which the planner does not produce"),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
     // And a pool with nothing mounted from it is a pool still.
@@ -897,7 +897,7 @@ fn a_step_the_planner_does_not_make_is_refused_rather_than_guessed_at() {
             ("arc", "50"),
             ("mount:/srv", &format!("data\nsrv\n0\n{key}\nwhy")),
         ])
-        .unwrap_or_else(|error| panic!("{key}: {}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{key}: {}", atomos_error::said(&error)));
     }
 }
 
@@ -917,12 +917,12 @@ fn a_kept_place_s_owner_the_planner_does_not_say_is_refused() {
         assert!(
             said.contains(&format!("the place /var/lib/kea owned as {value:?}")),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert!(
             said.contains("which the planner does not produce"),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }
@@ -1016,7 +1016,7 @@ fn every_unit_of_roots_runs_in_a_pid_namespace_of_its_own_which_the_audit_holds(
         assert!(unit.contains("\nPrivatePIDs=yes\n"), "{path}:\n{unit}");
     }
     atomos_engine::audit::who_the_services_run_as(&image)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     // The breaker: one of them in the machine's PID namespace is what the
     // image's audit refuses.
     let path = format!("/etc/systemd/system/{}", key_unit("safe"));

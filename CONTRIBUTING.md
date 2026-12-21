@@ -79,11 +79,17 @@ anywhere in the tree.
 
 ### The build machine
 
-A Debian 13 machine, with what `ci/host-setup.sh` installs on top of it, run
-once as root: the `-dev` packages §3 links against, the programs the oracles
-and the measurements ask, and the access a virtual machine's fast network
-needs. A tool a test or a measurement comes to need goes into that script in
-the same change -- but for a program an image installs whose package would
+A Debian 13 machine, with what `cargo xtask setup` installs on top of it,
+from the one list `ci/tools.tsv` (decision 0200): the `-dev` packages §3
+links against, the programs the oracles, the checks and the measurements
+ask, each at its pinned version, and the access a virtual machine's fast
+network needs -- root asked for through `sudo`, by `ci/host-setup.sh`, only
+for what needs it. No host name and no machine's size is written anywhere:
+a run measures the machine it is on. A tool a test, a check or a
+measurement comes to need gets its row in that list in the same change,
+with the stages that need it and why; every run checks the rows of the
+stages it plans before its first job and stops, naming what is missing
+-- but for a program an image installs whose package would
 start a daemon on the machine, or whose version has to be the image's: that
 one is named in `ci/oracles/packages`, pinned in its lock list, and laid over
 the machine's own in a namespace of the test's (`cargo xtask oracles`,
@@ -92,9 +98,9 @@ and never installed.
 
 ## §3 `unsafe` and the no-C policy
 
-Every crate except `atomos-syscall`, `atomos-graphics`, `atomos-textdomain`
-and `atomos-multiprecision` carries `#![forbid(unsafe_code)]` at the crate
-root.
+Every crate except `atomos-syscall` (with `atomos-syscall-process` beneath
+it), `atomos-graphics`, `atomos-textdomain` and `atomos-multiprecision`
+carries `#![forbid(unsafe_code)]` at the crate root.
 
 They are the **four** exceptions, each because it holds a clearly delimited
 module that cannot do its job without `unsafe`:
@@ -114,6 +120,20 @@ module that cannot do its job without `unsafe`:
   2026-12-18; [decision 0125](docs/decisions/0125-atomos-syscall.md)). Every
   other crate makes its system calls through its safe functions, PID 1's
   among them.
+
+  The exception **moved in part, and did not grow**: a process's own calls
+  -- the error number, its signals, the process groups and children it
+  ends and waits for, the orphans it reaps, its mask, its terminal -- are
+  in `atomos-syscall-process`, beneath `atomos-syscall`, its `raw` module
+  (`src/raw/`) and SAFETY comments moved unchanged; a caller names its
+  items there (§5d rule 11). The reason is that a commit may hold code
+  that does not build ([decision 0059](docs/decisions/0059-the-test-strategy.md)),
+  and the commit-msg hook builds the CI's driver from the tree it commits:
+  the driver needs these calls and must build while `atomos-syscall` does
+  not ([decision 0200](docs/decisions/0200-the-ci-in-rust.md)). The same
+  calls and the same `unsafe`, in one more place: a test of the crate holds
+  the count of `unsafe` sites under both `raw` modules to the count before
+  the move, and names each one the move added.
 - `atomos-graphics`, its `raw` module (`src/raw.rs`): the one place atomos
   talks to Mesa -- EGL, GLES and GBM -- which the atomos Desktop's
   compositor draws through (the owner, 2026-12-18; decision 0113). Each of
@@ -298,10 +318,10 @@ reads comments and literals, not a directory named `tests` anywhere else;
 its breakers hold each way around it the research of 2026-12-20 found (§10).
 The `unsafe` stage verifies that
 `#![forbid(unsafe_code)]` is present in every crate root except the four
-exceptions; that each of them carries `#![deny(unsafe_code)]`; that exactly four
-hard-coded module paths carry `#[allow(unsafe_code)]`, one in each; that
-`unsafe` appears nowhere but under those four modules; and that every `unsafe`
-block is immediately preceded by a `// SAFETY:` comment.
+exceptions' five crates; that each of them carries `#![deny(unsafe_code)]`;
+that exactly five hard-coded module paths carry `#[allow(unsafe_code)]`, one
+in each; that `unsafe` appears nowhere but under those five modules; and that
+every `unsafe` block is immediately preceded by a `// SAFETY:` comment.
 
 ## §4 Dependencies
 
@@ -491,13 +511,13 @@ named exception of this section (Q-500).
 
 ## §5 Workspace and dependency direction
 
-All seventy-two crates are created on day one, even while empty. Cutting a grown
+All seventy-seven crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
 The list grew from twelve to thirteen, then fourteen, then sixteen, then
 seventeen, then nineteen, then twenty, then twenty-one, then twenty-two, then
-twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, then sixty-seven, then seventy, then seventy-one, then seventy-two, and back to seventy-one, then seventy-two, each time deliberately and with the reason written down
+twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, then sixty-seven, then seventy, then seventy-one, then seventy-two, and back to seventy-one, then seventy-two, then seventy-seven, each time deliberately and with the reason written down
 (`Q-015`, `Q-019`, `Q-054`,
 the owner's order of 2026-10-10 that put showing and asking each in a crate of
 its own, §6b, that of 2026-10-11 that made the template engine atomos's own,
@@ -593,15 +613,22 @@ and the owner's decision of 2026-12-20 that the archive reader waits for
 the desktop's mechanism of confined helpers, built early, [decision
 0139](docs/decisions/0139-the-desktop-s-helpers-confine-themselves.md),
 which made the start of a helper and the layers it confines itself by a
-crate of their own, the first slice of every app's confinement);
-and [decision 0156](docs/decisions/0156-simplification-audit-first-measured-cuts.md),
+crate of their own, the first slice of every app's confinement;
+[decision 0156](docs/decisions/0156-simplification-audit-first-measured-cuts.md),
 which removed `atomos-installer`, a program that said it was not built yet
-and was never placed: the installer is atomos Setup (roadmap M8.24), and
-`atomos install` and `atomos installer write` are the command line's);
-and [decision 0159](docs/decisions/0159-the-dependency-model-s-engine.md),
+and was never placed -- the installer is atomos Setup (roadmap M8.24), and
+`atomos install` and `atomos installer write` are the command line's;
+[decision 0159](docs/decisions/0159-the-dependency-model-s-engine.md),
 which made the one place atomos's graphs are read -- an order with every
 cycle and why, closures, the structure function of what fails with what --
-a pure leaf every side reaches, in place of a walk written for each place).
+a pure leaf every side reaches, in place of a walk written for each place;
+and [decision 0200](docs/decisions/0200-the-ci-in-rust.md), which made the
+CI a program of the workspace's own, `cargo xtask`: a thin entry, the
+driver in a library of its own and the repository's rules in another, read
+from the syntax tree of the tree a commit holds, and the tasks that link
+the product -- the manual, the oracles' packages -- a program of their
+own, so that the driver compiles in seconds after any change of the
+product).
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -652,7 +679,8 @@ can test.
 | `atomos-pppoe` | The provider a machine under test dials: PPPoE, PPP and the IP beyond it, run on the host by `atomos test` and the acceptance tests (Q-157) |
 | `atomos-https` | One HTTPS client over atomos-cryptography's TLS, with the machine's own trust store and no list of roots compiled in (Q-237): what `atomos-oci`, `atomos-dyndns`, `atomos-node` and `atomos-scan` ask over |
 | `atomos-qemu` | The hypervisor a machine under test runs on: QEMU, its firmware and swtpm, where Debian installs them, the virtual PC described once and told to QEMU by one function, every machine's TPM, manufactured as a PC's, the firmware's variables with a project's Secure Boot certificate enrolled, and QMP, the protocol it is asked over, for `atomos test` and the acceptance tests |
-| `atomos-journal` | A line for the journal: its priority, named as sd-daemon(3) names them, and an error said with every cause under it; and the journal's files, read by one reader of their format, as systemd lays it out |
+| `atomos-journal` | A line for the journal: its priority, named as sd-daemon(3) names them; and the journal's files, read by one reader of their format, as systemd lays it out |
+| `atomos-error` | An error said whole, as one line, each cause under it once (§5d rule 39): the leaf every program's last word and the CI's driver share, which each names here |
 | `atomos-mounts` | The kernel's mount table, `/proc/self/mountinfo`, read by one pure parser for both sides of the workspace: each mount's device, place, options and type |
 | `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; and the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099) |
 | `atomos-world` | The world file `atomos test` hands the prober, and the escaped, tab-separated line it shares with the claims: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
@@ -660,7 +688,10 @@ can test.
 | `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the files under a place, in a fixed order, the crates a manifest links and the versions the lock pins them at, and FNV-1a over their bytes |
 | `atomos-version` | The exact atomos a program is: the workspace's version and the commit it was built from, said one way by every program |
 | `atomos-revision` | The revision a build is made from, as the tooling states it from Git: the commit, whether the tree was not shown to be it, and the day it was committed, read and their form checked for the build script of atomos-version |
-| `atomos-xtask` | The workspace's own tasks, run as `cargo xtask`: the manual built and checked; the Debian packages the oracles ask pinned and laid out; never shipped |
+| `atomos-xtask` | The one entry to the workspace's own tasks, run as `cargo xtask`: the CI's driver, the judge of times, the host's setup, and the manual's and the oracles' tasks handed to their own program; never shipped |
+| `atomos-ci` | The CI's driver, run as `cargo xtask ci`: the stages planned as jobs on the machine's measured cores and memory, the one jobserver every cargo shares, each program started supervised, each run's times kept and judged, and the host's tools checked before a job starts and set up on asking; never shipped |
+| `atomos-conformance` | The repository's rules as pure functions over the tree a commit holds, each read from the syntax tree of its files, each with the breakers that show it can fail |
+| `atomos-manual-build` | The atomos Manual built and checked, and the Debian packages the oracles ask pinned and laid out: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped |
 | `atomos-cryptography` | The one place atomos's own code chooses cryptography (decision 0074): the policy as data, and the digests, randomness, secrets, seals, password and key derivation, MACs and TLS every other crate asks it for -- with the socket TLS is made over, which every socket given a timeout is read through (§5d rule 38) |
 | `atomos-brake` | The velocity brake (decision 0097): security-critical acts counted per actor and class over an hour and a day from the executor's chained ledger, alerted at half a limit and blocked at it, and released or planned by approvals administrators sign |
 | `atomos-replication` | The decisions of atomos's own replication of the volumes that do not replicate themselves (decision 0127): the fencing token, the node agent's Lease held on the boot clock with its self-fence, the takeover and the drain's handover, whom a copy is pulled from and how, the snapshots' thinning grid and the interval a recovery point asks; model-checked against every fault of three machines |
@@ -682,6 +713,7 @@ can test.
 | `atomos-syscall` | The kernel's interface as atomos calls it: every system call atomos makes beyond the standard library's, safe to call, and the one crate whose unsafe code makes them |
 | `atomos-dbus` | The D-Bus protocol as atomos speaks it: types and signatures, marshalling and validation in both byte orders, messages, names, match rules, SASL EXTERNAL and bus addresses, and a synchronous client for the programs that link no GLib (decision 0150) |
 | `atomos-confinement` | The confinement of the atomos Desktop's helpers: a helper started with an explicit map of descriptors, the layers it confines itself by before its work -- limits, no new privileges, a Landlock domain without paths and a seccomp allow-list -- and the trace its allow-list is made from |
+| `atomos-syscall-process` | A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its mask and its terminal; moved there so that the CI's driver builds while atomos-syscall does not (§3, decision 0200) |
 | `atomos-graphics` | The one place atomos talks to Mesa: EGL displays and contexts, GLES textures, frames and their pixels read back, and GBM surfaces for scanout, behind a safe interface |
 | `atomos-wayland` | The Wayland protocol as the atomos compositor serves it: atomos's own trimmed fork of Smithay's protocol frontend |
 | `atomos-compositor` | The atomos Desktop's compositor: one program for the desktop, the login screen and the kiosk, drawing on the GPU |
@@ -731,7 +763,7 @@ inherited from the workspace, each by the crate it is:
   as the units of the `updates` module ask it (decision 0067).
 - `atomos-brake` depends on `atomos-vault`, whose reader of keys and
   signatures checks an approval, on `atomos-cryptography`, whose SHA-256
-  chains the ledger and names a statement, and on `atomos-journal`. It is
+  chains the ledger and names a statement, and on `atomos-error`. It is
   pure -- no process, no file, no clock read -- so that every executor, on
   the target or beside it, counts and decides by one function, and the
   command line signs what they check: `atomos-update` executes it on the
@@ -743,8 +775,9 @@ inherited from the workspace, each by the crate it is:
   pulled by and the model check that holds both to their properties run
   one function each, and a successor, the holder and a copy weigh a
   generation alike (decision 0127).
-- `atomos-dbus` depends on `atomos-syscall` alone, whose sockets carry its
-  messages and their descriptors. It holds no `unsafe`, starts no process
+- `atomos-dbus` depends on `atomos-syscall`, whose sockets carry its
+  messages and their descriptors, and on `atomos-syscall-process`, whose
+  error number they fail with. It holds no `unsafe`, starts no process
   and runs no executor, so that every program that links no GLib -- the
   keyring now, the bus broker with it -- speaks D-Bus through the one codec
   and the one client (decision 0150).
@@ -777,9 +810,10 @@ inherited from the workspace, each by the crate it is:
   `atomos-modules` reads its writer of the shipper's settings and the name
   of its credential -- pure functions and data -- so that what the build
   writes and what the shipper reads are one format.
-- `atomos-wake` depends on `atomos-journal`, `atomos-version` and
-  `atomos-syscall`, whose pidfds, timers and `poll(2)` it judges a caller
-  and holds a wake by (decision 0125). It runs on the target as the one
+- `atomos-wake` depends on `atomos-journal`, `atomos-error`,
+  `atomos-version`, and `atomos-syscall` and `atomos-syscall-process`, whose
+  pidfds, timers and `poll(2)` it judges a caller and holds a wake by
+  (decision 0125). It runs on the target as the one
   holder of `CAP_WAKE_ALARM`, started by its socket (decision 0138). Its
   `protocol` -- a pure reader and writer of a request and an answer -- is
   the format decision 0138 states; the alarm service writes the same eight
@@ -792,7 +826,7 @@ inherited from the workspace, each by the crate it is:
 - `atomos-settings` depends on nothing of this project but
   `atomos-cryptography`, whose digest names a profile,
   `atomos-network-plan`, the plan it writes for the Network Manager,
-  `atomos-journal`, which says the plan's refusal whole, and `atomos-yaml`,
+  `atomos-error`, which says the plan's refusal whole, and `atomos-yaml`,
   which reads it as the configuration is read. It is a
   file format, and both sides of the machine's life read it: whoever may
   read the settings may not inherit half the build through them.
@@ -802,35 +836,38 @@ inherited from the workspace, each by the crate it is:
   reads on the machine (decision 0121): whoever reads a plan inherits
   nothing through it.
 - `atomos-network-manager` depends on `atomos-network-plan`, the plan it
-  drives the kernel towards, on `atomos-journal`, through which it says
-  what it does and tells systemd, and on `atomos-version`; of the
-  libraries, on `netlink-packet-route` and `netlink-packet-core`, the route
-  netlink family's messages, and on `atomos-syscall`, the socket they go
-  over (decisions 0121, 0125), and on `atomos-varlink`, over which it
+  drives the kernel towards, on `atomos-journal` and `atomos-error`,
+  through which it says what it does and tells systemd, and on
+  `atomos-version`; of the libraries, on `netlink-packet-route` and
+  `netlink-packet-core`, the route netlink family's messages, and on
+  `atomos-syscall` and `atomos-syscall-process`, the socket they go over
+  and its error number (decisions 0121, 0125), and on `atomos-varlink`, over which it
   serves its model (decision 0136). It runs on the target, the one writer of
   a machine's links, their addresses, routes and rules, and nothing from the
   build side reaches it.
-- `atomos-dhcp` depends on nothing of this project but `atomos-journal`,
+- `atomos-dhcp` depends on nothing of this project but `atomos-error`,
   which says a refused option with its causes. It decides and does
   nothing -- no socket, no clock, no randomness of its own (decision 0137)
   --, so that the Network Manager's engines, `atomos-testd`'s DHCP server
   and the installer's probe speak one codec and whoever runs it inherits
   nothing through it; `atomos-testd` depends on it for the server a
   breaker or the prober stands for and the frames the prober floods with.
-- `atomos-varlink` depends on `atomos-syscall` alone, the socket's messages
-  with the descriptors beside them and the peer's credentials (decision
+- `atomos-varlink` depends on `atomos-syscall`, the socket's messages with
+  the descriptors beside them and the peer's credentials, and on
+  `atomos-syscall-process`, the error number they fail with (decision
   0136). The Network Manager serves over it, and its engines, the firewall's
   writer and the agents that read the model call over it; it knows no
   interface but Varlink's own service interface.
-- `atomos-output` and `atomos-tui` depend on nothing of this project but
-  `atomos-syscall`, the terminal's calls, and -- `atomos-tui` alone --
-  `atomos-cryptography`, itself on `atomos-journal` and OpenSSL, whose
-  `SecretBox` a typed secret is kept in, the one secret type of atomos's own
-  (decision 0156). Every tool shows and asks through them, and they cannot
-  reach into what they show.
+- `atomos-output` depends on nothing of this project but
+  `atomos-syscall-process`, the terminal's size; `atomos-tui` on it too,
+  the terminal's echo, on `atomos-syscall`, which reads a typed line a byte
+  at a time, and on `atomos-cryptography`, itself on `atomos-error` and
+  OpenSSL, whose `SecretBox` a typed secret is kept in, the one secret type
+  of atomos's own (decision 0156). Every tool shows and asks through them,
+  and they cannot reach into what they show.
 - `atomos-template` depends on nothing of this project but `atomos-jinja`,
-  `atomos-yaml`, whose events say where a printed value landed, and the
-  journal's leaf (rule 39 below), and on nothing that can reach a process
+  `atomos-yaml`, whose events say where a printed value landed, and
+  `atomos-error` (rule 39 below), and on nothing that can reach a process
   or a file. That is the split §15.7
   grants: **gathering** a value by running a command is the resolution phase's
   work (§14b), **rendering** with it is this crate's, and a library that could
@@ -849,7 +886,7 @@ inherited from the workspace, each by the crate it is:
   `atomos-oci` and `atomos-scan` on the build machine, `atomos-dyndns` and
   `atomos-node` on the machine built -- so it carries nothing either side could not.
 - `atomos-cryptography` depends on nothing of this project but
-  `atomos-journal`, a leaf whose one form it says OpenSSL's errors in (§5d
+  `atomos-error`, a leaf whose one form it says OpenSSL's errors in (§5d
   rule 39), and on OpenSSL. Every crate but
   `atomos-init` may reach it -- PID 1 stays free of OpenSSL -- and it
   reaches into none: the policy cannot inherit what it governs. The TLS
@@ -893,15 +930,17 @@ inherited from the workspace, each by the crate it is:
   takes a kept version and a test's run away whole by it, and `cargo
   xtask` the oracles' tree: one rule of taking a directory away (§5d rule
   41) that no crate both may reach held (§5d rule 28).
-- `atomos-journal`, `atomos-mounts` and `atomos-world` depend on nothing of this project.
-  Both sides need them and no crate both may reach holds what they hold (§5d
-  rule 28): the programs inside an image say their journal lines with the
-  one's priorities -- and a failure to accept a connection, waited out, as
-  one decides it, which the harness's server waits out the same way -- and
-  the build its errors as one line too, as every program, `atomos` and
-  `cargo xtask` among them, says its last word and every test a failure
-  (rule 39) -- and so every crate that makes an error text may reach it;
-  the other is the one reader of the
+- `atomos-error`, `atomos-mounts` and `atomos-world` depend on nothing of
+  this project, and `atomos-journal` on `atomos-error` alone. Both sides
+  need them and no crate both may reach holds what they hold (§5d rule 28):
+  every program, `atomos` and `cargo xtask` among them, says an error as
+  one line through `atomos-error` -- its last word, a journal line, a
+  build's refusal, a test's failure (rule 39) -- and so every crate that
+  makes an error text may reach it, and the CI's driver reaches it without
+  the product (decision 0200); the programs inside an image say their
+  journal lines with `atomos-journal`'s priorities -- and a failure to
+  accept a connection, waited out, as it decides it, which the harness's
+  server waits out the same way; `atomos-mounts` is the one reader of the
   mount table that `atomos installer write`, `atomos install`, the build
   sandbox and the test daemon read.
 - `atomos-cache` depends on nothing of this project but
@@ -917,16 +956,22 @@ inherited from the workspace, each by the crate it is:
   it says, and on `atomos-engine`, whose order of Debian's versions -- dpkg's own, held to
   `dpkg --compare-versions` -- and moment as a record writes it it takes
   rather than a second copy, on `atomos-cryptography`, whose SHA-256
-  pins each feed (decision 0074), on `atomos-journal`, whose one form it
+  pins each feed (decision 0074), on `atomos-error`, whose one form it
   says a feed's errors in (§5d rule 39), and on `atomos-archive`, whose ZIP
   reader reads OSV's archive. It is the build side's: a scan runs where
   images are built, never on a device (round 16), and nothing on the target
   reaches it. `atomos-cli` runs it as `atomos scan`.
-- `atomos-syscall` depends on nothing of this project, and any crate may
-  depend on it, PID 1 among them: every system call atomos makes beyond the
-  standard library's goes through its safe functions, and the only `unsafe`
-  of the workspace outside the graphics exception is under its `raw` module
-  (§3, [decision 0125](docs/decisions/0125-atomos-syscall.md)).
+- `atomos-syscall` depends on nothing of this project but
+  `atomos-syscall-process`, and any crate may depend on either, PID 1 among
+  them: every system call atomos makes beyond the standard library's goes
+  through their safe functions, and their `raw` modules hold the
+  exception's `unsafe` (§3, [decision
+  0125](docs/decisions/0125-atomos-syscall.md)). `atomos-syscall-process`,
+  a process's own calls -- its error number, its signals, its children and
+  groups, its terminal -- depends on nothing of this project, so that the
+  CI's driver builds while `atomos-syscall` does not (decision 0200); a
+  crate that names one of its items depends on it and names it there (§5d
+  rule 11).
 - `atomos-archive` depends on nothing of this project. It is tar and ZIP,
   read and written ([decision 0135](docs/decisions/0135-tar-and-zip-are-atomos-s-own.md)):
   the layer reader (`atomos-oci`), the package reader and writer
@@ -935,9 +980,10 @@ inherited from the workspace, each by the crate it is:
   each under one set of bounds, and a name it hands over becomes a path
   only in the crate that writes it -- the refusal of `..` and of a link
   that leads out stays there.
-- `atomos-confinement` depends on `atomos-syscall`, the kernel's interface
-  it starts a helper and lays each layer through, and on `atomos-journal`,
-  a leaf, to say a layer it could not lay; it has no `unsafe` of its own.
+- `atomos-confinement` depends on `atomos-syscall` and
+  `atomos-syscall-process`, the kernel's interface it starts a helper and
+  lays each layer through, and on `atomos-journal` and `atomos-error`,
+  leaves, to say a layer it could not lay; it has no `unsafe` of its own.
   `atomos-testd` depends on it for the Landlock ABI a helper needs, which the
   claim that the kernel speaks it holds the kernel to, and starts no helper.
   A program of the atomos Desktop that starts a helper
@@ -963,16 +1009,25 @@ inherited from the workspace, each by the crate it is:
   tooling states, `ATOMOS_COMMIT` and `ATOMOS_COMMIT_DATE`, through
   `atomos-revision`, a build dependency ([decision
   0068](docs/decisions/0068-every-program-names-its-commit.md)), and says
-  the error it stops on through `atomos-journal`, its other (§5d rule 39).
+  the error it stops on through `atomos-error`, its other (§5d rule 39).
 - `atomos-revision` depends on nothing of this project, and is only ever a
   build dependency: it reads the statement and checks its form, and no
   crate reads a Git repository -- the tooling computes the revision with
   Git itself (`ci/revision.py`), where running a program is allowed. The
   `contract` stage holds both build-only crates, it and `atomos-epoch`, to
   `[build-dependencies]`.
-- `atomos-xtask` depends on `atomos-cli`, whose grammar the manual's command
+- `atomos-xtask` depends on `atomos-ci` alone, and `atomos-ci` on
+  `atomos-conformance`, whose rules it runs over the index, on
+  `atomos-output` and `atomos-error`, as every tool shows what it does
+  and says its last word, and on `atomos-syscall-process`, whose signals
+  it notes and sends and whose children it reaps; `atomos-conformance` is
+  a leaf. None of the three links the product, so that the driver
+  compiles in seconds after a change of it and builds while a product
+  crate does not, as the commit-msg hook needs (decisions 0059 and 0200),
+  and nothing depends on them.
+- `atomos-manual-build` depends on `atomos-cli`, whose grammar the manual's command
   reference is written from and whose manual pages it holds to that grammar
-  (decision 0071), on `atomos-output`, on `atomos-journal`, whose one line
+  (decision 0071), on `atomos-output`, on `atomos-error`, whose one line
   it says its last word in (§5d rule 39), and on `atomos-engine`,
   `atomos-modulekit`, `atomos-modules` and `atomos-oci`, whose resolver,
   fetch scheduler and extractor pin and lay out the oracles' packages (decision
@@ -991,7 +1046,7 @@ inherited from the workspace, each by the crate it is:
   to put inside it, on `atomos-qemu`, which it boots them on, and on
   `atomos-journal`, as whose accepting loop the directory it serves a guest
   waits out a failure to accept. Today it links the hypervisor,
-  `atomos-image` and the journal's crate, and the table in `ci/run-all.sh`
+  `atomos-image` and the journal's crate, and the table in `ci/legacy.sh`
   permits those edges alone: one to `atomos-init` is added there when it is
   made. It is never linked
   the other way: no crate depends on it but as a development dependency,
@@ -1012,17 +1067,19 @@ inherited from the workspace, each by the crate it is:
   and its program, `atomos-<app>`, which may depend
   on its model, on `atomos-gettext` for the same filler, on
   `atomos-desktop-kit`, on `atomos-version`, whose identity its
-  about dialog shows, and on `atomos-journal`, whose one form it says an
-  error in (§5d rule 39); no app depends on another app. The kit depends on
-  `atomos-version`, `atomos-journal`, `atomos-textdomain` and
+  about dialog shows, on `atomos-journal`, whose priorities its lines
+  carry, and on `atomos-error`, whose one form it says an error in (§5d
+  rule 39); no app depends on another app. The kit depends on
+  `atomos-version`, `atomos-journal`, `atomos-error`, `atomos-textdomain` and
   `atomos-gettext` alone -- the last for the one message type every message
   of the desktop is named by (rule 28) -- and on GTK and libadwaita.
   An app whose work goes on while its window is closed has a service of
   its own beside it (decision 0138): the Clocks' alarm service,
   `atomos-clocks-alarms`, a program on GLib, GIO and GStreamer without
   GTK, which depends on the app's model, on `atomos-gettext`,
-  `atomos-textdomain`, `atomos-journal`, `atomos-version` and
-  `atomos-syscall`, whose clocks it watches. What the app and its service
+  `atomos-textdomain`, `atomos-journal`, `atomos-error`, `atomos-version`,
+  and `atomos-syscall` and `atomos-syscall-process`, whose clocks it
+  watches. What the app and its service
   share -- the service's interface on the bus, the records' form and the
   files of a person's state -- is a library of its own,
   `atomos-clocks-interface`, on the model and `atomos-gettext` alone,
@@ -1037,7 +1094,7 @@ inherited from the workspace, each by the crate it is:
   is, and is only ever a development dependency (§5d rule 3); it depends on
   `atomos-desktop-kit`, whose program, common keys, widths and smallest
   size its conformance check holds an app to, on `atomos-gettext`, whose MO
-  files it hands a test, on `atomos-journal`, which says the errors its
+  files it hands a test, on `atomos-error`, which says the errors its
   checks find, and on `atomos-testkit`, whose timeouts it waits by. Every
   app's tests make its conformance check, which the `contract` stage
   enforces. `atomos-multiprecision` depends on nothing of this project and
@@ -1089,7 +1146,7 @@ tests; any other builds from source (`cargo build --release`), unsupported.
 
 **Enforcement:** the `contract` stage parses the workspace manifests and fails
 on any forbidden edge, and fails when `.cargo/config.toml` does not name
-`x86-64-v3` for the target, for Rust and for C. The rules live in one table in `ci/run-all.sh`, so adding
+`x86-64-v3` for the target, for Rust and for C. The rules live in one table in `ci/legacy.sh`, so adding
 a crate means updating the table — a deliberate, reviewable diff.
 
 ## §5a Shared logic is a module, not a copy
@@ -1393,7 +1450,7 @@ passes it.
 
 4. **A program is `src/main.rs`.** A `src/lib.rs` beside it exists only for
    what a fuzz target, an integration test or the workspace's own tasks
-   (`atomos-xtask`) must link, and its `//!` says which. There is no
+   (`atomos-manual-build`) must link, and its `//!` says which. There is no
    `src/bin/`.
 5. **A crate's documentation is its `//!` and its pages under `docs/`.** No
    crate has a README. Every source file opens with the SPDX line and a `//!`
@@ -1520,7 +1577,7 @@ the compiler alone knows, and review holds it.
     type outside `atomos-cli` and test code. There is no `type Result` alias.
 23. **A lint is suppressed with `#[expect(lint, reason = "…")]`.** `#[allow]`
     only where the lint fires in some configurations and not in others, with
-    its reason; §3's four `allow(unsafe_code)` stay as §3 words them.
+    its reason; §3's five `allow(unsafe_code)` stay as §3 words them.
 24. **A derive lists** `Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord,
     Hash, Default` as needed, in that order, then `Serialize, Deserialize`,
     then every other crate's derive -- clap's `Parser`, `Args`, `Subcommand`,
@@ -1604,7 +1661,7 @@ groups, both by `ci/source-order.py`, whose `derives --fix` and `imports
     buffers they scan out through its `raw` module — is a module of the
     file's `mod tests` behind the same `#[cfg(feature = "…")]`, and so
     are the private helpers only it calls.
-34. **A property test runs its tier's case count**, set by `ci/run-all.sh`
+34. **A property test runs its tier's case count**, set by `ci/legacy.sh`
     through `PROPTEST_CASES` (until a tier sets it, proptest's own default,
     256); a test sets its own only with `ProptestConfig::with_cases` and a
     comment on the line above saying why.
@@ -1730,7 +1787,7 @@ groups, both by `ci/source-order.py`, whose `derives --fix` and `imports
     binary of its own, which stops its process while a thread of it waits
     to read: a server's and a client's side.
 39. **An error reported to a person or a test, or made text, is said
-    whole**, by `atomos_journal::said` -- `said(error.as_ref())` for
+    whole**, by `atomos_error::said` -- `said(error.as_ref())` for
     anyhow's: its message, then each cause under it, each once. An error
     says its cause once, as its source when the cause is an error (§6),
     so its `Display` alone leaves out why: a sandbox test failed with "the
@@ -1966,7 +2023,7 @@ another error type a caller might inspect, the message when it is a string that
 exists only to be read. A layer that does both makes a printed chain repeat its
 innermost cause once per layer above it — a failed package step once said "the
 sandbox could not be set up" four times. **Where an error is reported or
-made text, it is said whole** — `atomos_journal::said`, its message and every
+made text, it is said whole** — `atomos_error::said`, its message and every
 cause under it (§5d rule 39) — since a message alone leaves its source out.
 **No cause under an error a secret passes through may carry that secret.** An
 error of the vault, the keyring or a credential's client holds as `#[source]`
@@ -2861,7 +2918,7 @@ Vale on the pages the build generates, the diagrams' words among them, and
 the manual's examples (`atomos-cli`'s `tests/manual.rs`). Stage 3 follows
 the pages (`tests/qemu.rs`). The mechanism stage asks `mandoc` and `groff` about every manual page. The `deps`
 stage holds every crate excepted from the licence policy fenced in to
-`atomos-xtask`.
+`atomos-manual-build`.
 
 ## §9 Commits and Git
 
@@ -2962,38 +3019,67 @@ The pipeline runs at least:
 A suppressed warning says why in the attribute itself:
 **`#[expect(lint, reason = "...")]`, and an `allow` or an `expect` without its
 reason is an error** (§5d rule 23). The reason says why this specific case is
-sound, not that the lint is annoying. §3's four `allow(unsafe_code)` keep their
+sound, not that the lint is annoying. §3's five `allow(unsafe_code)` keep their
 justification as a comment on the same line.
 
-### One script
+### One driver
 
-*(Decided 2026-12-20, not built: Q-612.)* The owner decided on 2026-12-20,
-between about 20:55 and 21:40 (voice), that the pipeline becomes `cargo
-xtask`, in Rust, made as parallel, fast and efficient as it can be in the
-same step and measured before and after; and asked, in the same call, that
-it share its logic, be properly programmed and have sound quality
-assurance of its own (research `ci-in-rust.md`). Until that lands,
-`ci/run-all.sh` stays the one script, as below.
-
-The pipeline is a single shell script, `ci/run-all.sh`, divided into stages:
+The pipeline is one program of the workspace's own, `cargo xtask ci`
+([decision 0200](docs/decisions/0200-the-ci-in-rust.md), in place of
+Q-005's one shell script): `atomos-ci`'s driver, behind the thin
+`atomos-xtask`, compiled in the `tooling` profile and linking nothing of the
+product, so that it starts in a fraction of a second warm and compiles in
+seconds after any change of the product. It plans a run as jobs, starts
+them side by side as the machine has room, and says one outcome:
 
 | | |
 | --- | --- |
-| `ci/run-all.sh` | stage 1, the commit tier, in order, stopping at the first failure; compiles nothing |
-| `ci/run-all.sh --tier feature` | stage 2, a finished block: stage 1 over it, then the build, the tests of what it changed and of what depends on that, coverage |
-| `ci/run-all.sh --tier release` | stage 3: everything over the whole code, the images booted on the build VM, the Debian package and the release on the release VM, signed on the test laptop |
-| `ci/run-all.sh --strict` | as above, but a skipped stage is a failure |
-| `ci/run-all.sh lint docs` | those stages alone |
-| `ci/run-all.sh --list` | the stages, in execution order, and the tiers that run each |
+| `cargo xtask ci` | stage 1, the commit tier; compiles nothing |
+| `cargo xtask ci --tier feature` | stage 2, a finished block: stage 1 over it, then the build, the tests of what it changed and of what depends on that, coverage |
+| `cargo xtask ci --tier release` | stage 3: everything over the whole code, the images booted on the build VM, the Debian package and the release on the test laptop |
+| `cargo xtask ci --strict` | as above, but a skipped stage is a failure |
+| `cargo xtask ci lint docs` | those stages alone |
+| `cargo xtask ci --list` | the stages, in execution order, and the tiers that run each |
+| `cargo xtask ci --plan [...]` | the jobs a run would start, in order, each with what it needs of the machine and why it runs, and the stages it leaves out and why -- nothing started |
+| `cargo xtask judge` | the judge of times below, on a run's results; `--replay` over a history |
+| `cargo xtask setup [--check]` | what this machine lacks of `ci/tools.tsv`, installed (§2) |
 
-The script's stages, cheap and fast first, so a typo fails in seconds rather
+`ci/run-all.sh` is a shim that hands its arguments to `cargo xtask ci`
+until the hook and the gates call it themselves (decision 0200's slice
+CI-8). The stages not yet written in Rust run as jobs of the driver, each
+`ci/legacy.sh <stage>`, which refuses to run but under the driver.
+
+**How a run goes.** The driver reads the stages a run asks, in order, and
+expands each into jobs; a job names what it needs of the machine -- cores,
+memory, whether it runs test programs -- and why it runs. The machine is
+measured, never assumed: its cores as the scheduler gives them to the
+process, `CARGO_BUILD_JOBS` or `ATOMOS_CI_CORES` lower where set, and its
+memory as `/proc/meminfo` says it, under the cgroup's `memory.max` where one
+is lower, four gigabytes kept for the rest of the machine (half of a small
+one). The driver owns one GNU make jobserver of a token a core, and every
+cargo it starts inherits it, so that concurrent builds share the cores
+rather than each taking all of them; a running job holds one token, and
+its cargo draws the rest from the pool. A job starts, in the plan's order,
+where its cores and memory fit beside the running ones and no other job
+runs test programs where it does; one always runs, so a job larger than the
+machine runs alone. What each says is shown in the plan's order, a job's
+lines once those before it have ended, and kept: every run writes
+`target/ci/<run>/` -- the plan, each job's log, and `events.jsonl`, each
+job's start and end and outcome. A failure ends the jobs still running and
+names the one to run again alone. Before the first job the driver checks
+every row of `ci/tools.tsv` the planned stages need -- a package, a cargo
+tool and its version, a program and its version, a device, a setting of
+the kernel -- and stops at once on any missing, naming each and `cargo
+xtask setup`.
+
+The stages, cheap and fast first, so a typo fails in seconds rather
 than after a QEMU boot, and the tiers that run each:
 
-| Script stage | What it does | Tiers |
+| Stage | What it does | Tiers |
 | --- | --- | --- |
 | `commit` | every commit message of the scope (§9) | commit, feature, release |
 | `format` | rustfmt | commit, feature, release |
-| `lint` | the order rules -- derive order, import groups; nothing compiled | commit, feature, release |
+| `lint` | the order rules -- derive order, import groups -- and `atomos-conformance`'s rules, read from the syntax tree of the files the index holds; nothing compiled | commit, feature, release |
 | `unsafe` | `unsafe` only where §3 allows it | commit, feature, release |
 | `deps` | licences, advisories, unused and banned dependencies | commit, feature, release |
 | `secrets` | `ci/secrets.py`: private keys, token forms, high-entropy values given to a secret's name, unsealed vault files; the changed files in a block, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |
@@ -3073,16 +3159,22 @@ held in every run's log (Q-188,
 [0076](docs/measurements/0076-acceptance-tests-five-at-a-time.md) and
 [0070](docs/measurements/0070-the-slowest-first-by-the-runs-that-passed.md)),
 and each is held to what it took before on the machine it runs on, in the
-tier (Q-269): no fixed limit and no line beside a test, but `ci/judge-times.py`
-over the runs it passed there -- its level the median of its last twenty since
+tier (Q-269): no fixed limit and no line beside a test, but the driver's
+judge (`atomos_ci::judge`, `cargo xtask judge`) over the runs it passed there -- its level the median of its last twenty since
 its level last moved, in the logarithm of its time, its spread a robust one and
 never below the machine's own. A run more than six spreads above its level,
 and a minute over it, fails the run; one more than three is said; three in a
 row above it that agree with each other move its level, and are said
 ([Q-286](docs/QUESTIONS.md#settled)).
 Every stage says what it took, and a whole run too — a merge that took longer
-than the hour the suite is given fails; each run's times are kept under
-`target/test-times/<machine>/`, a line a run, by a key of the machine's id.
+than the hour the suite is given fails; each run's times are kept outside
+the build directory, which a sweep or `cargo clean` empties, under
+`$XDG_STATE_HOME/atomos/ci/<machine>/` (`~/.local/state` where it is not
+set, `ATOMOS_CI_HISTORY` where named), a line a run, by a key of the
+machine's host name -- a host renamed starts afresh -- and
+under the tier that ran: the one `--tier` names, or else the cheapest that
+runs every stage the run named, so that a stage of stage 2 named alone is
+held to stage 2's times and never to stage 1's.
 Each runs alone just as well: `cargo test -p atomos-cli --test qemu --features
 atomos-cli/qemu -- --exact <name>`, once the programs a release ships are
 built as the stage builds them ([`docs/building.md`](docs/building.md#4-the-programs)).
@@ -3184,11 +3276,15 @@ beyond the claims. `main` moves on a release run whose only skips are these
 (Q-322); the list only shrinks, a skip added to it needs the owner's consent,
 and every release names its gaps in its release notes.
 
-**The script today.** `ci/run-all.sh` names the three stages as its tiers
--- `commit`, `feature` and `release` -- and runs each script stage in the
-tiers the table above gives it (`--list` says them); its rework to
-everything the table asks is roadmap M0.38. Where the script and this table
-disagree, the table is the rule and the script the debt.
+**The driver today.** `cargo xtask ci` names the three stages as its tiers
+-- `commit`, `feature` and `release` -- and runs each of its stages in the
+tiers the table above gives it (`--list` says them). Its stages move from
+`ci/legacy.sh` into Rust slice by slice, each proven to find what the old
+did before the old goes (decision 0200, roadmap M0.79 to M0.89, in place
+of M0.38); the read-only rules of the `contract` stage move into stage 1
+as they do (the owner's answer of 2026-12-20, amending Q-516). Where the
+driver and this table disagree, the table is the rule and the driver the
+debt.
 
 **What `affected` tests**, the scope of stage 2's tests. Everything since the last point that was tested:
 on a branch ahead of `develop`, since the two parted, so that a batch of
@@ -3213,7 +3309,7 @@ cases before every answer and fails the stage where one comes out wrong. A
 stage 1 past its three minutes is said and kept, not failed; the owner
 hears of it.
 
-**What the script's tiers set**, until the rework. Outside the release
+**What the tiers set.** Outside the release
 tier -- the `effect` stage named alone -- an acceptance test leaves out
 what the release tier adds (`ATOMOS_TIER`, which the `effect` stage sets),
 the tests of ageing among them. A fuzz target runs `ATOMOS_FUZZ_SECONDS`,
@@ -3239,8 +3335,8 @@ any of the three stages, not even briefly. A virtual machine of the owner's
 (the router's, Q-327) runs both for good -- it is permanent, not a
 development aid: each fuzz target in campaigns of hours with its corpus
 carried forward, rebuilt at a new state of `develop`, the changed crates
-first (`ci/run-all.sh fuzz` with a long `ATOMOS_FUZZ_SECONDS`); and the
-mutants of all the code, round after round (`ci/run-all.sh mutation` with
+first (`cargo xtask ci fuzz` with a long `ATOMOS_FUZZ_SECONDS`); and the
+mutants of all the code, round after round (`cargo xtask ci mutation` with
 `ATOMOS_MUTATION_SCOPE=all`). Its results are mirrored back and shown in
 the dashboard, and a new find counts as loudly as a red test: a new input
 joins its corpus, a crash becomes a regression test kept for good and the
@@ -3254,9 +3350,11 @@ and its cause is bisected by the release agent itself.
 There is no hosted CI configuration, and that is deliberate rather than
 pending: the pipeline needs QEMU with nested virtualisation, which hosted
 runners do not give us reliably, and the platform this will run on is being
-built separately. Converting this script into a pipeline definition later is
-mechanical — one call per stage, the same names, the same exit codes. Writing
-the configuration now would be work thrown away.
+built separately. Converting the driver into a pipeline definition later is
+mechanical — one call per stage, the same names, the same exit codes — and
+so is every scheduled job of the CI, each defined once
+([`docs/ci.md`](docs/ci.md#scheduled-jobs)). Writing the configuration now
+would be work thrown away.
 
 A check that exists only inside a CI provider is a check nobody runs before
 pushing. This one has nowhere else to live.
@@ -3271,8 +3369,9 @@ reports itself as green.** The exit code says which of the three outcomes it was
 | --- | --- |
 | `0` | everything ran and passed |
 | `2` | every executed stage passed, but something was skipped |
-| `1` | a stage failed |
+| `1` | a stage failed, or the machine lacks a tool a planned stage needs |
 | `3` | usage error |
+| `128 + n` | the run was ended by signal `n`, every job's process group with it |
 
 `--strict` turns every skip into a failure. **Release builds and the pipeline
 use `--strict`.** Skipping is right on a developer laptop without nested
@@ -3350,7 +3449,7 @@ nothing of the code that links it but its notices. Nothing copyleft.
 One exception is scoped (Q-407): the tool that builds the manual,
 mdBook, is MPL-2.0 -- copyleft per file, touching nothing of ours -- and
 writes Font Awesome's icons, CC-BY-4.0, into the built pages. `deny.toml`
-names each of those crates, and `bans` keeps them under `atomos-xtask`,
+names each of those crates, and `bans` keeps them under `atomos-manual-build`,
 which is never shipped (decision 0070). Nothing else may take the
 exception. The published manual carries mdBook's files unchanged under
 MPL-2.0, with where their source is, and credits Font Awesome on a page of
@@ -3421,7 +3520,7 @@ for both workspaces: a member licensed anything but `Apache-2.0`,
 reader); a copyleft package that `deny.toml` does not grant, or grants more
 than its licence; an exception of the grant that names nothing; an
 Apache-2.0 member that reaches copyleft code by any edge; a GPL crate
-without its `ATTRIBUTION.md`, or one `ci/run-all.sh`'s `GPL_CRATES` does
+without its `ATTRIBUTION.md`, or one `ci/legacy.sh`'s `GPL_CRATES` does
 not name. It asks itself fixed cases first. The `contract` stage's header
 check holds every source file to its crate's licence.
 
@@ -4320,7 +4419,7 @@ module that confines a daemon it enables, of the journal, the kernel's settings,
 the firewall and the kiosk. A page without it fails; so does one with no
 source, no measurement or no date. A page whose last check is more than 183
 days old is reported as skipped, so a run with one is not complete. The pages
-written before this rule are listed in `ci/run-all.sh` and reported as skipped
+written before this rule are listed in `ci/legacy.sh` and reported as skipped
 until they have the section — a list that only shrinks: one with the section
 that is still on it fails.
 
@@ -4719,7 +4818,7 @@ desktop, no executor runs anywhere but inside `atomos-oci`.
 **The atomos Desktop is the other side of this paragraph, and says so.** A
 GTK program *is* an event loop: GLib's main loop dispatches input, drawing,
 D-Bus and timers on one thread, and a program that blocks it freezes its
-window. So the desktop's crates (`ci/run-all.sh`'s `DESKTOP_CRATES`) may
+window. So the desktop's crates (`ci/legacy.sh`'s `DESKTOP_CRATES`) may
 write `async`, and only for futures that run on **GLib's own main
 context** -- `glib::spawn_future_local`, GIO's `*_future` calls, a blocking
 step moved off the loop by `gio::spawn_blocking` -- with no executor of
@@ -4890,9 +4989,10 @@ narrowed to dpkg when apt left:
 1. **The `raw` modules of `atomos-syscall`, `atomos-graphics`,
    `atomos-textdomain` and `atomos-multiprecision` may use `unsafe`** (§3; the first the owner's
    decision A-2 of 2026-12-18, decision 0125, in place of atomos-init's own
-   syscall module; the second the owner's of 2026-12-18, decision 0113; the
-   third and the fourth the owner's of 2026-12-20, decisions 0120 and
-   0131).
+   syscall module, part of it moved beneath it into `atomos-syscall-process`
+   by decision 0200 with nothing added but the calls named there; the
+   second the owner's of 2026-12-18, decision 0113; the third and the
+   fourth the owner's of 2026-12-20, decisions 0120 and 0131).
 2. **Withdrawn 2026-12-20** with the live installer image (reconciliation
    R-39). The live installer system logged in automatically without a
    password and ran the TUI as the payload of PID 1, because the live system
@@ -5122,6 +5222,29 @@ narrowed to dpkg when apt left:
     slice that brings `atomos-ci` lands (the CI rewrite's lane, ci1), and until
     then `ci/run-all.sh` is the pipeline, as §10 says.
 
+15. **The CI's driver may start programs, from one module**
+    (`atomos_ci::process`; the owner's decision of 2026-12-20, [decision
+    0200](docs/decisions/0200-the-ci-in-rust.md)). A pipeline is programs
+    run in order -- cargo, git, the tools `ci/tools.tsv` lists with their
+    versions, and its own stages -- and none of it is a build an operator
+    runs: the driver is in no image and linked into no product binary, and
+    nothing of the product depends on it. Each program is started in a
+    process group of its own, its standard input closed, in a fixed
+    environment (`LC_ALL=C.UTF-8`, `TZ=UTC`, the caller's locale and what
+    `cargo run` set removed, mask `022`), its output to its job's log, to a
+    deadline after which its group is sent TERM and then KILL. Only that
+    module starts one: `atomos-conformance`'s rule of this paragraph reads
+    every other file of the workspace's tooling crates from its syntax tree
+    -- a renamed import, a glob, `libc`'s `system` or `fork` included -- and
+    fails on any that names `std::process::Command` or a call that starts
+    a program, of the C library, of `nix` or of atomos's own system calls
+    (`atomos_syscall`'s `execv`, a raw `syscall`, `SYS_execve`). Every file
+    under a crate's `src/` is its code, `src/tests/` too; and what the
+    compiler would take unread is refused: a symbolic link, an `include!`
+    or `#[path]` module of anything but the crates' own Rust, a path a
+    macro assembles from its variable. The `contract` stage's check of §3
+    holds the rest of the workspace as before.
+
 A further exception comes into being only one way: you describe it in
 `docs/QUESTIONS.md` with occasion, scope, risk, and alternative, and the owner
 grants it. Until then, the rule applies.
@@ -5152,8 +5275,9 @@ a drop-in (`<unit>.d/`), or changes the image's file under `/etc` in place,
 keeping the original under `/run` until the mend puts it back. A unit of a
 name the image never carries -- a push socket on a machine updated by stick
 alone -- overrides nothing and may be written whole; each such breaker is
-named in the contract test with why. Adding an allowlist entry is a visible diff in
-`ci/run-all.sh`, which is the point.
+named in the contract test with why. And `atomos-ci/src/process.rs` starts
+the programs of the CI, by §15.15. Adding an allowlist entry is a visible diff in
+`ci/legacy.sh`, which is the point.
 
 ## §16 Applicability
 

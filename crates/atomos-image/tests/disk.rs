@@ -1097,7 +1097,7 @@ fn a_foreign_partition_is_never_shrunk_and_one_of_atomos_s_keeps_its_margin() {
              MiB"
         ),
         "{}",
-        atomos_journal::said(&refused)
+        atomos_error::said(&refused)
     );
     // atomos's own, but so full that the slots would leave it less than it
     // holds and its margin.
@@ -1155,7 +1155,7 @@ fn a_disk_without_an_esp_of_a_gibibyte_is_refused_and_none_is_made() {
     assert!(
         refused.to_string().contains("1024 MiB or more"),
         "{}",
-        atomos_journal::said(&refused)
+        atomos_error::said(&refused)
     );
     present.remove(0);
     assert_eq!(
@@ -1361,7 +1361,7 @@ fn sfdisk_and_mtools_read_a_boot_disk_of_4096_byte_sectors_as_a_kernel_would() {
             .args(arguments)
             .env("MTOOLS_SKIP_CHECK", "1")
             .output()
-            .unwrap_or_else(|error| panic!("{program}: {}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{program}: {}", atomos_error::said(&error)));
         assert!(
             out.status.success(),
             "{program} {arguments:?}: {}{}",

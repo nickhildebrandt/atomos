@@ -606,7 +606,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let uki = directory.path().join("gw.efi");
         std::fs::write(&uki, crate::testing::enrolling::tests::an_image()).expect("written");
-        let refused = atomos_journal::said(laid_in(&uki).expect_err("a UKI has no table").as_ref());
+        let refused = atomos_error::said(laid_in(&uki).expect_err("a UKI has no table").as_ref());
         assert!(
             refused.starts_with(&format!(
                 "reading the sectors {} is laid out in",
@@ -993,7 +993,7 @@ mod tests {
         let refused = super::passed(&own).expect_err("held");
         let gone = atomos_removal::aside(&own);
         set(&gone.join("locked"), 0o700);
-        let said = atomos_journal::said(refused.as_ref());
+        let said = atomos_error::said(refused.as_ref());
         assert!(
             said.contains(&format!(
                 "which the test is done with: taking away {}: ",
@@ -1480,7 +1480,7 @@ mod tests {
         // An image that is no file reaches nothing, and says so.
         let said = kept_for_a_test(root, &root.join("gone.efi"), "a-d.efi").expect_err("no image");
         assert!(
-            atomos_journal::said(said.as_ref()).contains("keeping what"),
+            atomos_error::said(said.as_ref()).contains("keeping what"),
             "{said:?}"
         );
     }

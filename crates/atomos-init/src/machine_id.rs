@@ -194,7 +194,7 @@ pub(crate) fn keep(lower: &Path, root: &Path) {
             format!(
                 "atomos-init: the machine ID is made for this boot, because it could not be \
                  kept on the ESP: {}\n",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             ),
             Warning,
             None,
@@ -258,7 +258,7 @@ pub(crate) fn name(root: &Path) {
             Warning,
             &format!(
                 "atomos-init: the host name is the class's, unfilled, because {}\n",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             ),
         ),
     }
@@ -453,7 +453,7 @@ fn repaired(partition: &Path, started: &esp::Started) {
                          could not be forgotten, so both are left: {}\n",
                         esp::BOOT_IMAGES,
                         partition.display(),
-                        atomos_journal::said(&why)
+                        atomos_error::said(&why)
                     ),
                 );
             }
@@ -464,7 +464,7 @@ fn repaired(partition: &Path, started: &esp::Started) {
                 "atomos-init: {} could not be looked at for names a power cut left on one \
                  chain, and is mounted as it is: {}\n",
                 partition.display(),
-                atomos_journal::said(&why)
+                atomos_error::said(&why)
             ),
         ),
     }

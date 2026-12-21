@@ -156,7 +156,7 @@ pub enum Error {
     Away,
     /// The monotonic clock, which every frame is timed by, did not read.
     #[error("the monotonic clock could not be read")]
-    Clock(#[from] atomos_syscall::Errno),
+    Clock(#[from] atomos_syscall_process::Errno),
 }
 
 impl<T> From<calloop::InsertError<T>> for Error {
@@ -399,7 +399,7 @@ impl<S: Screen> Session<S> {
                         Priority::Warning,
                         format!(
                             "a client could not be served: {}",
-                            atomos_journal::said(&error)
+                            atomos_error::said(&error)
                         ),
                     ));
                 }
@@ -584,7 +584,7 @@ impl<S: Screen> Session<S> {
                         Priority::Warning,
                         format!(
                             "no switch to virtual terminal {terminal}: {}",
-                            atomos_journal::said(&error)
+                            atomos_error::said(&error)
                         ),
                     )),
                     None => self.said.push((

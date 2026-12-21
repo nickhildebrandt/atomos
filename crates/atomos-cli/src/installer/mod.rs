@@ -604,7 +604,7 @@ mod tests {
 
     /// `result`'s error, said with its causes.
     fn refused(result: anyhow::Result<()>) -> String {
-        atomos_journal::said(result.expect_err("refused").as_ref())
+        atomos_error::said(result.expect_err("refused").as_ref())
     }
 
     #[test]
@@ -760,7 +760,7 @@ mod tests {
                 uki: b"another UKI",
                 ..carried
             };
-            let said = atomos_journal::said(
+            let said = atomos_error::said(
                 read_back(&opened, &medium, &[other])
                     .expect_err("not what was built")
                     .as_ref(),
@@ -773,7 +773,7 @@ mod tests {
                 loader: b"another loader",
                 ..carried
             };
-            let said = atomos_journal::said(
+            let said = atomos_error::said(
                 read_back(&opened, &medium, &[loader])
                     .expect_err("another loader")
                     .as_ref(),

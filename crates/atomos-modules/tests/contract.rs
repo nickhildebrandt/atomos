@@ -897,11 +897,7 @@ fn derivation_strings() -> Vec<String> {
         if entry.path().extension().is_some_and(|kind| kind == "rs") {
             let source = std::fs::read_to_string(entry.path()).expect("readable");
             let file = syn::parse_file(&source).unwrap_or_else(|error| {
-                panic!(
-                    "{}: {}",
-                    entry.path().display(),
-                    atomos_journal::said(&error)
-                )
+                panic!("{}: {}", entry.path().display(), atomos_error::said(&error))
             });
             strings.visit_file(&file);
         }
@@ -937,7 +933,7 @@ fn every_configuration() -> Vec<(String, atomos_config::schema::Config)> {
         .into_iter()
         .map(|variant| {
             let config = common::projects::variant(&variant).unwrap_or_else(|error| {
-                panic!("{}: {}", variant.levels, atomos_journal::said(&error))
+                panic!("{}: {}", variant.levels, atomos_error::said(&error))
             });
             (variant.levels, config)
         })
@@ -966,7 +962,7 @@ fn every_configuration() -> Vec<(String, atomos_config::schema::Config)> {
             {
                 let source = std::fs::read_to_string(&path).expect("readable");
                 let config = atomos_config::recommended::alone(&shown, name, &source)
-                    .unwrap_or_else(|error| panic!("{shown}: {}", atomos_journal::said(&error)));
+                    .unwrap_or_else(|error| panic!("{shown}: {}", atomos_error::said(&error)));
                 found.push((shown, config));
             }
         }
@@ -1007,7 +1003,7 @@ fn machines_of(directory: &Path) -> Vec<(String, atomos_config::schema::Config)>
         })
         .collect();
     project::assemble_every(&read_project, &shown, machines)
-        .unwrap_or_else(|error| panic!("{shown} assembles: {}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{shown} assembles: {}", atomos_error::said(&error)))
         .into_iter()
         .map(|(_, path, config)| (path, config))
         .collect()

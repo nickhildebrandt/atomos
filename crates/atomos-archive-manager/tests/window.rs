@@ -15,6 +15,7 @@
 //! bus could start, and this bus cannot -- each launch fails, as it is
 //! meant to be seen failing.
 
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Instant, SystemTime};
@@ -87,7 +88,7 @@ fn main() -> ExitCode {
         .schemas(fixture("settings"))
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
         .run()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// A fixture directory of this target's.
@@ -107,7 +108,7 @@ fn golden(topic: &str, file: &str) -> PathBuf {
 
 /// An error said whole.
 fn said(error: &dyn std::error::Error) -> String {
-    atomos_journal::said(error)
+    atomos_error::said(error)
 }
 
 thread_local! {
@@ -374,6 +375,13 @@ fn changed() -> SystemTime {
     SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(seconds)
 }
 
+/// The mode of every file of the project: the one the pictured archives
+/// were written with.
+const FILE_MODE: u32 = 0o664;
+
+/// The mode of every folder of the project, likewise.
+const FOLDER_MODE: u32 = 0o775;
+
 /// Lays out the project under `root` and returns its folder.
 fn laid_out(root: &Path) -> PathBuf {
     let project = root.join("project");
@@ -387,13 +395,24 @@ fn laid_out(root: &Path) -> PathBuf {
             .write(true)
             .open(&path)
             .and_then(|file| file.set_modified(changed()))
+            .and_then(|()| {
+                std::fs::set_permissions(&path, std::fs::Permissions::from_mode(FILE_MODE))
+            })
             .unwrap_or_else(|error| panic!("{}", said(&error)));
     }
     // The folders too, deepest first, so that every archive of the
-    // project is the same, byte for byte.
+    // project is the same, byte for byte -- their times, and every mode,
+    // which the mask of whoever runs the tests would choose otherwise: the
+    // CI runs them under 022 (decision 0200), a person's shell often 002.
     for folder in ["docs/guide", "docs", "src", ""] {
         std::fs::File::open(project.join(folder))
             .and_then(|opened| opened.set_modified(changed()))
+            .and_then(|()| {
+                std::fs::set_permissions(
+                    project.join(folder),
+                    std::fs::Permissions::from_mode(FOLDER_MODE),
+                )
+            })
             .unwrap_or_else(|error| panic!("{}", said(&error)));
     }
     project
@@ -905,7 +924,7 @@ fn misindented(text: &str) -> Vec<usize> {
 fn indented() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/ui");
     let mut templates: Vec<PathBuf> = std::fs::read_dir(&folder)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
         .flatten()
         .map(|entry| entry.path())
         .filter(|path| path.extension().is_some_and(|extension| extension == "ui"))
@@ -914,7 +933,7 @@ fn indented() {
     assert!(templates.len() >= 5, "{templates:?}");
     for template in &templates {
         let text = std::fs::read_to_string(template)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(
             misindented(&text),
             Vec::<usize>::new(),
@@ -936,7 +955,7 @@ fn wide_documentation(folder: &Path) -> Vec<String> {
     let mut folders = vec![folder.to_owned()];
     while let Some(folder) = folders.pop() {
         let mut entries: Vec<PathBuf> = std::fs::read_dir(&folder)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
             .flatten()
             .map(|entry| entry.path())
             .collect();
@@ -946,7 +965,7 @@ fn wide_documentation(folder: &Path) -> Vec<String> {
                 folders.push(path);
             } else if path.extension().is_some_and(|extension| extension == "rs") {
                 let text = std::fs::read_to_string(&path)
-                    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
                 found.extend(
                     text.lines()
                         .enumerate()
@@ -978,7 +997,7 @@ fn documentation_wrapped() {
         scratch.path().join("wide.rs"),
         format!("/// {}\n// {}\n", "x".repeat(80), "y".repeat(90)),
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         wide_documentation(scratch.path()),
         [format!("{}:1", scratch.path().join("wide.rs").display())]

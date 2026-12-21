@@ -10,8 +10,9 @@
 use std::ffi::CStr;
 use std::os::fd::{AsRawFd as _, BorrowedFd, OwnedFd};
 
+use atomos_syscall_process::Errno;
+
 use super::{checked, checked_long, owned_long, zeroed};
-use crate::Errno;
 
 /// `getuid(2)`.
 pub(crate) fn getuid() -> u32 {
@@ -35,13 +36,6 @@ pub(crate) fn getgid() -> u32 {
 pub(crate) fn getegid() -> u32 {
     // SAFETY: no argument; it cannot fail.
     unsafe { libc::getegid() }
-}
-
-/// `kill(2)`: a process by its ID, or a group by the negated ID.
-pub(crate) fn kill(target: i32, signal: i32) -> Result<(), Errno> {
-    // SAFETY: integers only; the signal goes to another process, or to
-    // this one, whose handlers the standard library and the caller own.
-    checked(unsafe { libc::kill(target, signal) }).map(drop)
 }
 
 /// `pidfd_open(2)`, through `syscall(2)`.
@@ -81,13 +75,6 @@ pub(crate) fn pidfd_send_signal(process: BorrowedFd<'_>, signal: i32) -> Result<
     .map(drop)
 }
 
-/// `waitid(2)` for one child.
-pub(crate) fn waitid(pid: u32, options: i32) -> Result<(), Errno> {
-    let mut information: libc::siginfo_t = zeroed();
-    // SAFETY: SC-4 -- a `siginfo_t` the call writes, which nothing reads.
-    checked(unsafe { libc::waitid(libc::P_PID, pid, &raw mut information, options) }).map(drop)
-}
-
 /// What `waitid(2)` said of a child: its ID -- nought where it has not
 /// ended and `WNOHANG` was asked -- how it ended (`CLD_*`) and its status:
 /// the code it exited with, or the signal that ended it.
@@ -116,12 +103,6 @@ pub(crate) fn waitid_pidfd(process: BorrowedFd<'_>, options: i32) -> Result<Wait
         code: information.si_code,
         status,
     })
-}
-
-/// `umask(2)`.
-pub(crate) fn umask(mask: u32) -> u32 {
-    // SAFETY: an integer; it cannot fail.
-    unsafe { libc::umask(mask) }
 }
 
 /// `pivot_root(2)`, through `syscall(2)`: glibc has no wrapper.

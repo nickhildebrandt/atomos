@@ -6,8 +6,9 @@
 
 use std::os::fd::{AsRawFd as _, BorrowedFd, OwnedFd};
 
+use atomos_syscall_process::Errno;
+
 use super::{checked, checked_long, owned_long, zeroed};
-use crate::Errno;
 
 /// `seccomp(SECCOMP_SET_MODE_FILTER)` of a program whose every instruction
 /// is one `seccomp::Instruction` makes (SC-12); with

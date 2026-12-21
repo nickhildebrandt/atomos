@@ -17,12 +17,14 @@ name = "confinement"
 harness = false
 
 [dependencies]
+atomos-error = { workspace = true }
 # A helper that cannot confine itself says why as the journal reads it, the
 # error with every cause under it (§5d rules 27 and 39).
 atomos-journal = { workspace = true }
 # The kernel's interface: pidfd_spawn(3), Landlock, seccomp, the limits and
 # the pidfd a helper is waited for by (decision 0139).
 atomos-syscall = { workspace = true }
+atomos-syscall-process = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

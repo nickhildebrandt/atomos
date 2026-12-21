@@ -9,5 +9,5 @@ use std::path::Path;
 /// Sets `path`'s permission bits.
 pub(crate) fn chmod(path: &Path, mode: u32) {
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
-        .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)));
 }

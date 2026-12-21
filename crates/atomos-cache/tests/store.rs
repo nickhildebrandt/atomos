@@ -403,7 +403,7 @@ fn a_store_neither_reads_nor_writes_through_a_link() {
     assert!(
         matches!(refused, Error::Unusable { .. }),
         "{}",
-        atomos_journal::said(&refused)
+        atomos_error::said(&refused)
     );
 
     // A folder of entries a link: nothing written there, nothing read.
@@ -482,7 +482,7 @@ fn an_entry_written_as_it_comes_is_kept_under_the_key_named_at_its_end() {
     assert!(
         refused.to_string().starts_with("the cache at "),
         "{}",
-        atomos_journal::said(&refused)
+        atomos_error::said(&refused)
     );
 }
 

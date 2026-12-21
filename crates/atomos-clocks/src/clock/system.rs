@@ -18,10 +18,10 @@ use std::time::Duration;
 
 use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
-use atomos_syscall::Errno;
 use atomos_syscall::time::{
     ClockId, Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec,
 };
+use atomos_syscall_process::Errno;
 use gio::prelude::*;
 
 /// Where the machine's zone is configured.
@@ -309,8 +309,8 @@ mod tests {
     use std::time::Duration;
 
     use atomos_clocks_model::locale::Words;
-    use atomos_syscall::Errno;
     use atomos_syscall::time::Timespec;
+    use atomos_syscall_process::Errno;
     use atomos_testkit::timeout::Timeout;
     use gio::prelude::*;
     use jiff::tz::TimeZone;
@@ -325,7 +325,7 @@ mod tests {
         std::fs::OpenOptions::new()
             .write(true)
             .open("/dev/null")
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
             .into()
     }
 
@@ -387,7 +387,7 @@ mod tests {
             move |_| changed.set(changed.get() + 1)
         });
         let berlin = TimeZone::get("Europe/Berlin")
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         zone_read(&clock, Ok(Ok(berlin.clone())));
         assert_eq!(clock.zone(), berlin);
         assert_eq!(changed.get(), 1);
@@ -416,13 +416,13 @@ mod tests {
         context
             .with_thread_default(|| {
                 let directory = tempfile::tempdir()
-                    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
                 let file = gio::File::for_path(directory.path().join("localtime"));
                 let monitor = file
                     .monitor_file(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE)
-                    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
                 let chatham = TimeZone::get("Pacific/Chatham")
-                    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
                 let clock = clock();
                 clock.set_zone(chatham.clone());
                 let expected = system_zone_or(&chatham);
@@ -437,7 +437,7 @@ mod tests {
                 drop(clock);
                 monitor.emit_event(&file, None::<&gio::File>, gio::FileMonitorEvent::Changed);
             })
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     }
 
     #[test]
@@ -450,14 +450,14 @@ mod tests {
                 drop(clock);
                 assert!(context.block_on(read).is_ok());
             })
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     }
 
     #[test]
     fn a_watch_stopped_twice_stops_once() {
         let clock = clock();
         let watch =
-            Watch::start(&clock).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            Watch::start(&clock).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert!(
             watch.monitor.borrow().is_some(),
             "the zone's file is watched"

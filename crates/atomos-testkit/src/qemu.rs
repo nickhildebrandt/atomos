@@ -106,7 +106,7 @@ impl Firmware {
     ) -> Self {
         let held = std::fs::read(&self.variables).expect("the firmware's variables are readable");
         let mut store = atomos_qemu::variables::read(&held)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         changed(&mut store);
         let variables = workspace.join(name);
         std::fs::write(&variables, store.bytes()).expect("a writable workspace");
@@ -1011,7 +1011,7 @@ fn emptied(path: &Path) {
         panic!(
             "{} could not be emptied for the test: {}",
             path.display(),
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }
@@ -1105,21 +1105,21 @@ fn prepared(described: &machine::Machine) -> Prepared {
     let arguments = described.arguments().unwrap_or_else(|error| {
         panic!(
             "the machine cannot be told to QEMU: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         )
     });
     let directory = Directory::open(&described.directory).unwrap_or_else(|error| {
         panic!(
             "{}, the machine's directory: {}",
             described.directory.display(),
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         )
     });
     let addressed = |socket: &PathBuf| {
         let _ = std::fs::remove_file(socket);
         let address = directory
             .address(socket)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         (socket.clone(), address)
     };
     let (serial, typed) = match &described.serial {
@@ -1159,7 +1159,7 @@ fn connected(
                 panic!(
                     "QEMU did not open the serial line {}: {}",
                     socket.display(),
-                    atomos_journal::said(&error)
+                    atomos_error::said(&error)
                 )
             }
             Err(_) => std::thread::sleep(std::time::Duration::from_millis(20)),
@@ -1447,10 +1447,10 @@ mod tests {
         });
         let mut monitor = machine
             .monitor()
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let heard = monitor
             .awaited("SUSPEND", crate::timeout::Timeout::Answer.duration())
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert!(heard.starts_with(r#"{"event": "SUSPEND""#), "{heard}");
         assert_eq!(
             qemu.join().expect("QEMU's side").trim(),

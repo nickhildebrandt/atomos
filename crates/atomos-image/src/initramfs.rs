@@ -327,7 +327,7 @@ mod tests {
         let error = body_size("usr/lib/big", 4 * 1024 * 1024 * 1024)
             .expect_err("one byte past what eight hexadecimal digits hold");
         let Error::TooLarge { path, size } = &error else {
-            panic!("expected TooLarge, got {}", atomos_journal::said(&error));
+            panic!("expected TooLarge, got {}", atomos_error::said(&error));
         };
         assert_eq!(
             (path.as_str(), *size),
@@ -336,7 +336,7 @@ mod tests {
         assert!(
             error.to_string().contains("eight"),
             "the message must say where the limit comes from: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }

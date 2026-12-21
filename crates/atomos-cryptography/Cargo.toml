@@ -10,7 +10,7 @@ description = "The one place atomos's own code chooses cryptography (decision 00
 
 [dependencies]
 # An error made text, said with every cause under it (§5d rule 39).
-atomos-journal = { workspace = true }
+atomos-error = { workspace = true }
 # Every algorithm the policy names, Debian's libcrypto and libssl (Q-204,
 # decision 0040): the only crate of the product's that depends on it, but
 # for those `ci/cryptography-dependents.tsv` names with the row of the

@@ -30,10 +30,7 @@ fn lines(priority: Priority, text: &str) -> String {
 /// Says `error` to the journal at `priority`, after `what` failed: its
 /// message and every cause under it.
 pub fn failed(priority: Priority, what: &str, error: &dyn std::error::Error) {
-    say(
-        priority,
-        &format!("{what}: {}", atomos_journal::said(error)),
-    );
+    say(priority, &format!("{what}: {}", atomos_error::said(error)));
 }
 
 /// Says the error of `result` to the journal at `priority`, after `what`

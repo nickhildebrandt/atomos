@@ -9,6 +9,7 @@ rust-version.workspace = true
 description = "The Wayland protocol as the atomos compositor serves it: atomos's own trimmed fork of Smithay's protocol frontend"
 
 [dependencies]
+atomos-error = { workspace = true }
 # How a refused connection is waited out and said (atomos_journal::accepting).
 atomos-journal = { workspace = true }
 # A pool's descriptor asked what it is -- its seals, file system and kind --
@@ -17,6 +18,7 @@ atomos-journal = { workspace = true }
 # lowered so that accept(2) fails as a client that filled the
 # compositor's descriptors makes it fail.
 atomos-syscall = { workspace = true }
+atomos-syscall-process = { workspace = true }
 calloop = { workspace = true }
 thiserror = { workspace = true }
 wayland-protocols = { workspace = true }

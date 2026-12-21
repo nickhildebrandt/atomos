@@ -644,7 +644,7 @@ mod tests {
             None,
             true,
         )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let schema = source
             .lookup(crate::settings::SCHEMA, false)
             .unwrap_or_else(|| panic!("the fixture has no schema"));

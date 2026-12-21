@@ -27,12 +27,12 @@ use std::path::Path;
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
+use atomos_error::said;
 use atomos_ingress::protected::{DIRECTORY, FILE};
 use atomos_ingress::xdp::Protection;
 use atomos_ingress::xdp::budgets::Class;
 use atomos_ingress::xdp::layout::{OBJECT, PINS};
 use atomos_ingress::xdp::loader::{Loaded, Pinned, source};
-use atomos_journal::said;
 
 use super::stopped::asking::{self, Child, Signal};
 use super::stopped::serving::{self, Runs};
@@ -138,7 +138,7 @@ pub(super) fn stopped_runs(arguments: &[String]) -> Result<(), String> {
 struct Runner {
     running: Running,
     told: Box<dyn Write + Send>,
-    pid: atomos_syscall::process::Pid,
+    pid: atomos_syscall_process::process::Pid,
 }
 
 impl Runner {
@@ -149,7 +149,7 @@ impl Runner {
         let mut running = talk_to(&[&myself, stopped::COMMAND, &hex::encode(frame)])?;
         let pid = i32::try_from(running.id())
             .ok()
-            .and_then(atomos_syscall::process::Pid::from_raw)
+            .and_then(atomos_syscall_process::process::Pid::from_raw)
             .ok_or_else(|| format!("the runs' process has no identifier: {}", running.id()))?;
         let (Some(told), Some(out)) = (running.input(), running.output()) else {
             return Err("the runs' process has no pipes".to_owned());
@@ -180,10 +180,10 @@ impl Child for Runner {
 
     fn signal(&mut self, signal: Signal) -> Result<(), String> {
         let (signal, name) = match signal {
-            Signal::Stop => (atomos_syscall::process::Signal::STOP, "SIGSTOP"),
-            Signal::Continue => (atomos_syscall::process::Signal::CONT, "SIGCONT"),
+            Signal::Stop => (atomos_syscall_process::process::Signal::STOP, "SIGSTOP"),
+            Signal::Continue => (atomos_syscall_process::process::Signal::CONT, "SIGCONT"),
         };
-        atomos_syscall::process::kill_process(self.pid, signal)
+        atomos_syscall_process::process::kill_process(self.pid, signal)
             .map_err(|error| format!("the runs' process was not sent {name}: {}", said(&error)))
     }
 

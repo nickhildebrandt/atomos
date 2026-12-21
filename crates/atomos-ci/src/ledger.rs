@@ -1,0 +1,340 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The ledger of what the running jobs hold of the machine: its cores, as
+//! the tokens of one GNU make jobserver, and its memory (decision 0200).
+//!
+//! The driver owns the jobserver, a token for each core the run may use,
+//! and every cargo it starts inherits it: concurrent builds then share the
+//! cores instead of each taking `CARGO_BUILD_JOBS` of its own. A running
+//! job holds one token, the one a jobserver's client counts as its own
+//! (GNU make's rule for a recipe), and its cargo draws the rest from the
+//! same pool. A job is started where the cores the plan gives it are free
+//! in the ledger and a token has come, its memory fits beside what the
+//! running jobs hold within the machine's less [`RESERVE`], no other job
+//! runs test programs where it does, and no other builds into its build
+//! directory ([`Need::build`]). One job always runs: a job larger than the
+//! machine runs alone, rather than never.
+
+use crate::plan::{Need, RESERVE};
+
+/// What the running jobs hold, against what the machine has.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Ledger {
+    cores: usize,
+    memory: u64,
+    held_cores: usize,
+    held_memory: u64,
+    tests: bool,
+    builds: Vec<&'static str>,
+    running: usize,
+}
+
+impl Ledger {
+    /// The ledger of a machine of `cores` and `memory`, nothing held.
+    #[must_use]
+    pub fn new(cores: usize, memory: u64) -> Self {
+        Self {
+            cores: cores.max(1),
+            memory: memory.saturating_sub(RESERVE.min(memory / 2)),
+            held_cores: 0,
+            held_memory: 0,
+            tests: false,
+            builds: Vec::new(),
+            running: 0,
+        }
+    }
+
+    /// The cores the ledger counts a job of `need` holding: its own, no
+    /// more than the machine has.
+    #[must_use]
+    pub fn counted(&self, need: &Need) -> usize {
+        need.cores.clamp(1, self.cores)
+    }
+
+    /// Whether a job of `need` fits beside the running ones.
+    #[must_use]
+    pub fn fits(&self, need: &Need) -> bool {
+        if self.running == 0 {
+            return true;
+        }
+        self.held_cores + self.counted(need) <= self.cores
+            && self.held_memory.saturating_add(need.memory) <= self.memory
+            && !(need.tests && self.tests)
+            && need.build.is_none_or(|build| !self.builds.contains(&build))
+    }
+
+    /// A job of `need` started.
+    pub fn take(&mut self, need: &Need) {
+        self.held_cores += self.counted(need);
+        self.held_memory = self.held_memory.saturating_add(need.memory);
+        self.tests |= need.tests;
+        self.builds.extend(need.build);
+        self.running += 1;
+    }
+
+    /// A job of `need` ended.
+    pub fn give(&mut self, need: &Need) {
+        self.held_cores = self.held_cores.saturating_sub(self.counted(need));
+        self.held_memory = self.held_memory.saturating_sub(need.memory);
+        if need.tests {
+            self.tests = false;
+        }
+        if let Some(index) = need
+            .build
+            .and_then(|build| self.builds.iter().position(|held| *held == build))
+        {
+            self.builds.swap_remove(index);
+        }
+        self.running = self.running.saturating_sub(1);
+    }
+
+    /// How many jobs run.
+    #[must_use]
+    pub fn running(&self) -> usize {
+        self.running
+    }
+
+    /// The cores the running jobs hold.
+    #[must_use]
+    pub fn held_cores(&self) -> usize {
+        self.held_cores
+    }
+
+    /// The memory the running jobs hold.
+    #[must_use]
+    pub fn held_memory(&self) -> u64 {
+        self.held_memory
+    }
+
+    /// The memory jobs may hold together.
+    #[must_use]
+    pub fn memory(&self) -> u64 {
+        self.memory
+    }
+
+    /// The cores jobs may hold together.
+    #[must_use]
+    pub fn cores(&self) -> usize {
+        self.cores
+    }
+}
+
+/// The jobserver's tokens a job holds while it runs; given back to the
+/// jobserver when dropped.
+#[derive(Debug, Default)]
+pub struct Tokens(Vec<jobserver::Acquired>);
+
+impl Tokens {
+    /// How many it holds.
+    #[must_use]
+    pub fn held(&self) -> usize {
+        self.0.len()
+    }
+}
+
+/// The driver's side of the jobserver: tokens asked for on a thread of the
+/// jobserver's own, which waits for each as a cargo gives one back, and
+/// handed to a job once it has all it needs. A cargo the run started draws
+/// its tokens from the same pool, so a core the ledger counts free may be
+/// a compiler's for a moment more: the job waits for its token. (The
+/// jobserver crate answers a pipe's `try_acquire` with `Unsupported`; a
+/// thread that blocks is how a pipe is waited on.)
+#[derive(Debug)]
+pub struct Bank {
+    helper: jobserver::HelperThread,
+    arriving: std::sync::mpsc::Receiver<std::io::Result<jobserver::Acquired>>,
+    held: Vec<jobserver::Acquired>,
+    asked: usize,
+}
+
+impl Bank {
+    /// The bank of `jobserver`'s tokens, none held.
+    ///
+    /// # Errors
+    ///
+    /// The jobserver's thread could not be started.
+    pub fn new(jobserver: &jobserver::Client) -> std::io::Result<Self> {
+        let (sender, arriving) = std::sync::mpsc::channel();
+        let helper = jobserver.clone().into_helper_thread(move |token| {
+            // A bank dropped takes no more tokens; the token goes back.
+            let _ = sender.send(token);
+        })?;
+        Ok(Self {
+            helper,
+            arriving,
+            held: Vec::new(),
+            asked: 0,
+        })
+    }
+
+    /// `count` tokens, where that many have arrived; otherwise as many asked
+    /// for as are missing, and none handed out yet.
+    ///
+    /// # Errors
+    ///
+    /// What the jobserver answered a request with.
+    pub fn take(&mut self, count: usize) -> std::io::Result<Option<Tokens>> {
+        while let Ok(token) = self.arriving.try_recv() {
+            self.asked = self.asked.saturating_sub(1);
+            self.held.push(token?);
+        }
+        if self.held.len() >= count {
+            return Ok(Some(Tokens(self.held.drain(..count).collect())));
+        }
+        while self.held.len() + self.asked < count {
+            self.helper.request_token();
+            self.asked += 1;
+        }
+        Ok(None)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::{Bank, Ledger};
+    use crate::plan::{GIB, Need};
+
+    fn need(cores: usize, gibibytes: u64, tests: bool) -> Need {
+        Need {
+            cores,
+            memory: gibibytes * GIB,
+            tests,
+            build: None,
+        }
+    }
+
+    fn building(build: &'static str) -> Need {
+        Need {
+            build: Some(build),
+            ..need(1, 1, false)
+        }
+    }
+
+    #[test]
+    fn two_jobs_never_build_into_one_directory_at_once() {
+        let mut ledger = Ledger::new(64, 128 * GIB);
+        let clippy = building("target");
+        assert!(ledger.fits(&clippy));
+        ledger.take(&clippy);
+        assert!(
+            !ledger.fits(&building("target")),
+            "a second build into the target directory waits"
+        );
+        assert!(ledger.fits(&building("target/llvm-cov-target")));
+        let plain = need(1, 1, false);
+        assert!(ledger.fits(&plain), "a job that builds nothing");
+        ledger.take(&plain);
+        let coverage = building("target/llvm-cov-target");
+        ledger.take(&coverage);
+        ledger.give(&plain);
+        assert!(
+            !ledger.fits(&building("target")),
+            "a job that held no directory gives none back"
+        );
+        ledger.give(&clippy);
+        assert!(ledger.fits(&building("target")), "given back as it ended");
+        assert!(!ledger.fits(&building("target/llvm-cov-target")));
+        ledger.give(&coverage);
+        assert_eq!(ledger, Ledger::new(64, 128 * GIB));
+    }
+
+    #[test]
+    fn a_job_fits_by_its_cores_its_memory_and_the_tests_turn() {
+        let mut ledger = Ledger::new(8, 16 * GIB);
+        assert_eq!((ledger.cores(), ledger.memory()), (8, 12 * GIB));
+        let tests = need(1, 8, true);
+        assert!(ledger.fits(&tests));
+        ledger.take(&tests);
+        assert!(
+            !ledger.fits(&need(1, 1, true)),
+            "one job runs test programs at a time"
+        );
+        assert!(ledger.fits(&need(7, 4, false)));
+        assert!(!ledger.fits(&need(8, 1, false)), "no core left for it");
+        assert!(!ledger.fits(&need(1, 5, false)), "no memory left for it");
+        ledger.give(&tests);
+        assert_eq!(
+            (ledger.running(), ledger.held_cores(), ledger.held_memory()),
+            (0, 0, 0)
+        );
+        assert!(ledger.fits(&need(1, 1, true)));
+    }
+
+    #[test]
+    fn a_job_larger_than_the_machine_runs_alone() {
+        let mut ledger = Ledger::new(4, 2 * GIB);
+        assert_eq!(
+            ledger.memory(),
+            GIB,
+            "half of a small machine kept back at most"
+        );
+        let whole = need(64, 128, true);
+        assert!(ledger.fits(&whole));
+        assert_eq!(ledger.counted(&whole), 4);
+        ledger.take(&whole);
+        assert!(!ledger.fits(&need(1, 0, false)));
+        assert_eq!(Ledger::new(0, 0).cores(), 1);
+    }
+
+    /// `count` tokens of `bank`, waited for, a minute at most.
+    fn waited(bank: &mut Bank, count: usize) -> Option<super::Tokens> {
+        for _ in 0..6000 {
+            if let Some(tokens) = bank.take(count).expect("asked") {
+                return Some(tokens);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        None
+    }
+
+    #[test]
+    fn tokens_are_handed_out_whole_once_they_arrived() {
+        let jobserver = jobserver::Client::new(3).expect("a jobserver");
+        let mut bank = Bank::new(&jobserver).expect("a bank");
+        let two = waited(&mut bank, 2).expect("two arrive");
+        assert_eq!(two.held(), 2);
+        let one = waited(&mut bank, 1).expect("the last arrives");
+        assert!(bank.take(1).expect("asked").is_none(), "none is left");
+        drop(two);
+        let again = waited(&mut bank, 2).expect("given back on drop, and arrived again");
+        assert_eq!((again.held(), one.held()), (2, 1));
+    }
+
+    proptest! {
+        #[test]
+        fn the_ledger_never_holds_more_than_the_machine_beside_a_running_job(
+            jobs in proptest::collection::vec(
+                (1usize..80, 0u64..200, any::<bool>(), proptest::option::of(proptest::sample::select(vec!["target", "fuzz/target"]))),
+                1..40,
+            ),
+            cores in 1usize..128,
+            memory in 1u64..512,
+        ) {
+            let mut ledger = Ledger::new(cores, memory * GIB);
+            let mut running: Vec<Need> = Vec::new();
+            for (index, (cores, gibibytes, tests, build)) in jobs.into_iter().enumerate() {
+                let job = Need { build, ..need(cores, gibibytes, tests) };
+                if ledger.fits(&job) {
+                    ledger.take(&job);
+                    running.push(job);
+                    if running.len() > 1 {
+                        prop_assert!(ledger.held_cores() <= ledger.cores());
+                        prop_assert!(ledger.held_memory() <= ledger.memory());
+                        prop_assert!(running.iter().filter(|job| job.tests).count() <= 1);
+                        for build in ["target", "fuzz/target"] {
+                            prop_assert!(running.iter().filter(|job| job.build == Some(build)).count() <= 1);
+                        }
+                    }
+                } else {
+                    prop_assert!(ledger.running() > 0, "a job is refused only beside another");
+                }
+                if index % 3 == 2 && !running.is_empty() {
+                    let ended = running.remove(0);
+                    ledger.give(&ended);
+                }
+            }
+        }
+    }
+}

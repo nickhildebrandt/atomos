@@ -90,7 +90,7 @@ fn asked(caller: u64, asking: Asking) -> Asked {
 
 /// `admitted`'s refusal in words.
 fn worded(admitted: Result<(), Refusal>) -> Result<(), String> {
-    admitted.map_err(|refusal| atomos_journal::said(&refusal))
+    admitted.map_err(|refusal| atomos_error::said(&refusal))
 }
 
 /// What a test drives: the transactions, the model, the kernel and a
@@ -811,7 +811,7 @@ fn what_an_advance_committed_before_the_kernel_stopped_it_is_handed_on() {
     );
     assert_eq!(stopped.to_string(), "an advance was stopped by the kernel");
     assert_eq!(
-        atomos_journal::said(&stopped),
+        atomos_error::said(&stopped),
         "an advance was stopped by the kernel: the route netlink socket failed: Input/output \
          error (os error 5)"
     );

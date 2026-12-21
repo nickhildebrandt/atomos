@@ -711,7 +711,7 @@ mod tests {
     fn a_machine_is_read_as_its_kernel_shows_it() {
         let root = machine();
         let read = Inventory::of(root.path(), processor())
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(
             read,
             Inventory {
@@ -824,7 +824,7 @@ mod tests {
             assert!(
                 error.to_string().contains(named),
                 "{}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
             assert!(
                 error
@@ -845,7 +845,7 @@ mod tests {
             assert!(
                 error.to_string().ends_with("cannot be read"),
                 "{}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
         }
         // A directory that is a file does not list, whether a machine may
@@ -865,7 +865,7 @@ mod tests {
             assert!(
                 error.to_string().contains(listed),
                 "{}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
         }
         // A file that is a directory does not read.
@@ -1006,7 +1006,7 @@ mod tests {
             return;
         }
         let read = Inventory::of(Path::new("/"), crate::cpuid::capabilities())
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert!(read.memory > 0 && read.cores > 0, "{read:?}");
         assert!(
             read.capabilities

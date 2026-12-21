@@ -192,7 +192,7 @@ pub fn issued_or_kept(
     let mut issued = Issued::default();
     let mut said = Vec::new();
     match rooted(table, vault, now, lasts, &mut issued) {
-        Err(error) => said.push((Priority::Error, atomos_journal::said(&error))),
+        Err(error) => said.push((Priority::Error, atomos_error::said(&error))),
         Ok(()) if issued.get(SERVERS_CERTIFICATE).is_some() => said.push((
             Priority::Info,
             "issued the internal CA's servers' intermediate for this boot".to_owned(),
@@ -210,13 +210,13 @@ pub fn issued_or_kept(
                             "{unit}'s certificate for its router pair was issued and could not \
                              be kept, and an older one is given where a later one cannot be \
                              issued: {}",
-                            atomos_journal::said(&failure)
+                            atomos_error::said(&failure)
                         ),
                     ));
                 }
             }
             Err(error) => {
-                let why = atomos_journal::said(&error);
+                let why = atomos_error::said(&error);
                 said.push((
                     Priority::Critical,
                     given_kept(&peer, unit, kept, &mut issued, &why),

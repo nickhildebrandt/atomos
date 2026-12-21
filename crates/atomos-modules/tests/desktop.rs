@@ -192,7 +192,7 @@ fn a_user_service_a_unit_cannot_name_as_given_is_refused() {
             0o644,
         )
         .expect("a file");
-    let said = atomos_journal::said(
+    let said = atomos_error::said(
         &atomos_modules::systemd::install_user(
             &mut blocked,
             &atomos_modules::desktop::alarms_unit(),

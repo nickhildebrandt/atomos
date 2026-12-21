@@ -64,7 +64,7 @@ fn build(registry: &Registry, cache: &Cache) -> run::Report {
         &atomos_modulekit::sandbox::Refusing,
         cache,
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 const MORNING: [u8; 32] = [1; 32];
@@ -740,7 +740,7 @@ fn a_build_that_cannot_install_says_so_before_it_downloads_anything() {
     ) else {
         panic!("a build that installs packages with no sandbox cannot succeed");
     };
-    let said = atomos_journal::said(&error);
+    let said = atomos_error::said(&error);
     assert!(said.contains("sandbox"), "{said}");
     assert!(said.contains("installs packages"), "{said}");
     assert!(

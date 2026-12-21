@@ -54,7 +54,7 @@ pub(crate) fn admitted_at(key: &Path, project: &std::ffi::OsStr, passphrase: &st
         .stdin(format!("{passphrase}\n{passphrase}\n"))
         .timeout(Timeout::Start)
         .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let said = format!(
         "{}{}",
         String::from_utf8_lossy(&out.stdout),
@@ -128,7 +128,7 @@ pub(crate) fn atomos_typed_within(
         )
         .timeout(within)
         .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let said = format!(
         "{}{}",
         String::from_utf8_lossy(&out.stdout),
@@ -173,13 +173,13 @@ fn held(key: &Path) -> atomos_syscall::fs::Locked {
         Ok(Err(error)) => panic!(
             "the lock beside {}: {}",
             key.display(),
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         ),
         Err(error) => panic!(
             "the lock beside {} was held past {longest:?}, the longest one `atomos admin init` \
              is waited for: {}",
             key.display(),
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         ),
     }
 }

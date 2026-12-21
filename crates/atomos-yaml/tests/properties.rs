@@ -330,7 +330,7 @@ proptest! {
     ) {
         let text = Writer::document(&tree, choices, false);
         let read = atomos_yaml::read::<Value>(&text)
-            .map_err(|error| format!("{}\n{text}", atomos_journal::said(&error)));
+            .map_err(|error| format!("{}\n{text}", atomos_error::said(&error)));
         prop_assert_eq!(read, Ok(tree.json()), "{}", text);
     }
 
@@ -341,7 +341,7 @@ proptest! {
     ) {
         let text = Writer::document(&tree, choices, true);
         let read = atomos_yaml::read::<Value>(&text)
-            .map_err(|error| format!("{}\n{text}", atomos_journal::said(&error)));
+            .map_err(|error| format!("{}\n{text}", atomos_error::said(&error)));
         prop_assert_eq!(read, Ok(tree.json()), "{}", text);
     }
 

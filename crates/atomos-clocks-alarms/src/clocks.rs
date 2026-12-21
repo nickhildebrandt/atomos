@@ -27,10 +27,10 @@ use atomos_clocks_interface::files;
 use atomos_clocks_model::moment::Moment;
 use atomos_clocks_model::schedule::Reading;
 use atomos_journal::Priority;
-use atomos_syscall::Errno;
 use atomos_syscall::time::{
     ClockId, Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec,
 };
+use atomos_syscall_process::Errno;
 use gio::prelude::*;
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
@@ -519,8 +519,8 @@ mod tests {
     use std::rc::Rc;
     use std::time::Duration;
 
-    use atomos_syscall::Errno;
     use atomos_syscall::time::Timespec;
+    use atomos_syscall_process::Errno;
     use atomos_testkit::timeout::Timeout;
     use gio::prelude::*;
     use jiff::tz::TimeZone;
@@ -571,7 +571,7 @@ mod tests {
         );
         let reading = clocks
             .reading()
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(reading.moment.since_boot, 3_635 * SECOND);
         assert_eq!(reading.moment.wall.as_second(), 35);
         assert_eq!(reading.moment.boot, BOOT);
@@ -589,7 +589,7 @@ mod tests {
         assert_eq!(told.borrow()[2..], [Fired::WallSet, Fired::Zone]);
         let reading = clocks
             .reading()
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(reading.moment.wall.as_second(), 105 - 3_600);
         assert_eq!(reading.zone, TimeZone::fixed(jiff::tz::offset(2)));
         // An instant of the wall clock's already past fires at once, as the
@@ -606,13 +606,13 @@ mod tests {
     #[test]
     fn the_system_s_clocks_read_the_kernel_and_fire_what_is_armed() {
         let clocks = Clocks::system(BOOT.to_owned(), TimeZone::UTC)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let told = Rc::new(RefCell::new(Vec::new()));
         let kept = told.clone();
         clocks.connect(move |fired| kept.borrow_mut().push(fired));
         let reading = clocks
             .reading()
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert!(reading.moment.since_boot > Duration::ZERO);
         // The boot clock's timer, a hundredth of a second from now.
         clocks.arm(None, Some(reading.moment.since_boot + 10 * MILLISECOND));
@@ -665,7 +665,7 @@ mod tests {
             "said, and taken as come"
         );
         assert_eq!(
-            atomos_journal::said(&kernel(Errno::INVAL)),
+            atomos_error::said(&kernel(Errno::INVAL)),
             "the kernel's clock could not be used: Invalid argument (os error 22)"
         );
         said(Ok(()), "nothing to say");
@@ -680,7 +680,7 @@ mod tests {
         clocks.set_wall(SignedDuration::from_secs(-1));
         let reading = clocks
             .reading()
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(reading.moment.since_boot, 6 * SECOND);
         assert_eq!(reading.moment.wall.as_second(), 4);
     }
@@ -692,10 +692,10 @@ mod tests {
             .with_thread_default(|| {
                 let (clocks, told) = fixed();
                 let directory = tempfile::TempDir::new()
-                    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
                 let path = directory.path().join("localtime");
                 std::fs::write(&path, b"zone")
-                    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
                 let monitor = monitored(
                     gio::File::for_path(&path)
                         .monitor_file(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE),
@@ -703,7 +703,7 @@ mod tests {
                 );
                 assert!(monitor.is_some());
                 std::fs::write(&path, b"another zone")
-                    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
                 let began = std::time::Instant::now();
                 while !told.borrow().contains(&Fired::Zone) {
                     assert!(
@@ -716,12 +716,12 @@ mod tests {
                 let refused = glib::Error::new(gio::IOErrorEnum::NotSupported, "no monitor");
                 assert!(monitored(Err(refused), &clocks.inner).is_none());
             })
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     }
 
     #[test]
     fn the_boot_s_identity_is_read_from_the_kernel() {
-        let identity = boot().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let identity = boot().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert!(
             atomos_clocks_model::moment::is_boot(&identity),
             "{identity:?}"

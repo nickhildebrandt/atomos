@@ -8,7 +8,7 @@
 //! can never read one page two ways (decision 0072).
 //!
 //! A page is parsed by pulldown-cmark with the extensions mdBook 0.5 turns
-//! on for the manual's `book.toml` -- `atomos-xtask`'s tests hold mdBook's
+//! on for the manual's `book.toml` -- `atomos-manual-build`'s tests hold mdBook's
 //! parser to [`options`] -- so that a block indented in a list, fenced with
 //! tildes or written under a blank line is what mdBook renders it as.
 //!
@@ -326,7 +326,7 @@ pub(crate) fn prepared(listing: &str, at: &Path, home: &Path) -> PathBuf {
         .stdin(format!("true\n{PASSPHRASE}\n{PASSPHRASE}\n"))
         .timeout(Timeout::Start)
         .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(
         ran.status.success(),
         "atomos init, as a reader runs it:\n{}",

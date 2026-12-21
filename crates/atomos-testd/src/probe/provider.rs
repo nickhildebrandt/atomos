@@ -35,19 +35,19 @@ impl Prober {
         };
         let zone = the_world_s_zone()?;
         let directory = Path::new(RUN).join("provider");
-        std::fs::create_dir_all(&directory).map_err(|error| atomos_journal::said(&error))?;
+        std::fs::create_dir_all(&directory).map_err(|error| atomos_error::said(&error))?;
         run(&["chmod", "0700", &directory.to_string_lossy()])?;
         let written = |name: &str, contents: &str| {
             let path = directory.join(name);
             std::fs::write(&path, contents)
-                .map_err(|error| format!("{}: {}", path.display(), atomos_journal::said(&error)))?;
+                .map_err(|error| format!("{}: {}", path.display(), atomos_error::said(&error)))?;
             run(&["chmod", "0600", &path.to_string_lossy()]).map(|_| path)
         };
         written(crate::provider::TERMS, handed)?;
         let _ = std::fs::remove_file(directory.join(crate::provider::RECORD));
         let rfc2136 = matches!(terms.update, crate::provider::Update::Rfc2136 { .. });
         let myself = std::env::current_exe()
-            .map_err(|error| format!("the daemon's own path: {}", atomos_journal::said(&error)))?
+            .map_err(|error| format!("the daemon's own path: {}", atomos_error::said(&error)))?
             .to_string_lossy()
             .into_owned();
         // A host each, at its address, and a listener for each address and
@@ -107,7 +107,7 @@ impl Prober {
 /// and keeping it.
 pub(super) fn kept(directory: &Path, domain: &str, target: Ipv4Addr) -> Answer {
     let terms = std::fs::read_to_string(directory.join(crate::provider::TERMS))
-        .map_err(|error| atomos_journal::said(&error))
+        .map_err(|error| atomos_error::said(&error))
         .and_then(|text| crate::provider::Terms::read(&text));
     match terms {
         Ok(terms) if terms.domain == domain.trim_end_matches('.').to_ascii_lowercase() => {}

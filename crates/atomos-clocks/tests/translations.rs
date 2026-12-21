@@ -92,7 +92,7 @@ fn the_template_is_the_one_the_sources_make() {
         panic!(
             "{}: {}; write it with ATOMOS_BLESS=1",
             path.display(),
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         )
     });
     if committed == made {
@@ -112,7 +112,7 @@ fn the_template_is_the_one_the_sources_make() {
             let _ = write!(
                 said,
                 "\n  it is no catalogue: {}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
         }
     }
@@ -261,13 +261,13 @@ fn data() -> PathBuf {
 /// Writes a blessed file.
 fn write(path: &Path, bytes: &[u8]) {
     std::fs::write(path, bytes)
-        .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)));
 }
 
 /// A file of the crate's, as text.
 fn text_of(path: &Path) -> String {
     std::fs::read_to_string(path)
-        .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)))
 }
 
 /// A message as a person finds it: its identifier quoted, and its context.
@@ -383,13 +383,13 @@ fn languages() -> &'static [Language] {
     LANGUAGES.get_or_init(|| {
         let directory = directory();
         let entries = std::fs::read_dir(&directory).unwrap_or_else(|error| {
-            panic!("{}: {}", directory.display(), atomos_journal::said(&error))
+            panic!("{}: {}", directory.display(), atomos_error::said(&error))
         });
         let mut paths: Vec<PathBuf> = entries
             .map(|entry| {
                 entry
                     .unwrap_or_else(|error| {
-                        panic!("{}: {}", directory.display(), atomos_journal::said(&error))
+                        panic!("{}: {}", directory.display(), atomos_error::said(&error))
                     })
                     .path()
             })
@@ -405,10 +405,10 @@ fn languages() -> &'static [Language] {
                     .unwrap_or_else(|| panic!("{}: the name is not UTF-8", path.display()))
                     .to_owned();
                 let mut written = std::fs::read(&path).unwrap_or_else(|error| {
-                    panic!("{}: {}", path.display(), atomos_journal::said(&error))
+                    panic!("{}: {}", path.display(), atomos_error::said(&error))
                 });
                 let mut catalogue = read(&written).unwrap_or_else(|error| {
-                    panic!("{}: {}", path.display(), atomos_journal::said(&error))
+                    panic!("{}: {}", path.display(), atomos_error::said(&error))
                 });
                 if blessing() {
                     catalogue = merged(template(), &catalogue);
@@ -701,14 +701,13 @@ fn collapsed(text: &str) -> String {
 /// `translatable="yes"`, its text exactly as GtkBuilder hands it to gettext.
 fn interface_definitions(template: &mut Template) {
     let directory = data().join("ui");
-    let entries = std::fs::read_dir(&directory).unwrap_or_else(|error| {
-        panic!("{}: {}", directory.display(), atomos_journal::said(&error))
-    });
+    let entries = std::fs::read_dir(&directory)
+        .unwrap_or_else(|error| panic!("{}: {}", directory.display(), atomos_error::said(&error)));
     let mut paths: Vec<PathBuf> = entries
         .map(|entry| {
             entry
                 .unwrap_or_else(|error| {
-                    panic!("{}: {}", directory.display(), atomos_journal::said(&error))
+                    panic!("{}: {}", directory.display(), atomos_error::said(&error))
                 })
                 .path()
         })

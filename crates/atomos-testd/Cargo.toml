@@ -22,6 +22,7 @@ atomos-cryptography = { workspace = true }
 # speaks (decision 0137): the server a breaker and the prober run, and the
 # flood's discoveries and the offers they are answered with.
 atomos-dhcp = { workspace = true }
+atomos-error = { workspace = true }
 # The machine's hardware read as the updater's unit reads it -- its one
 # reader -- to hold the unit's record to it (decision 0099).
 atomos-hardware = { workspace = true }
@@ -42,6 +43,7 @@ atomos-mounts = { workspace = true }
 # ingress program's runs are made in, stopped and continued by `SIGSTOP`
 # and `SIGCONT` (`xdp-verdicts`), which the standard library cannot send.
 atomos-syscall = { workspace = true }
+atomos-syscall-process = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }

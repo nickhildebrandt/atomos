@@ -174,12 +174,12 @@ fn an_index_that_names_another_index_is_not_followed() {
     assert!(
         matches!(error, images::Error::Unfollowed(_)),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert!(
         error.to_string().contains("names another index"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -198,7 +198,7 @@ fn a_layer_the_cache_does_not_keep_is_asked_of_the_registry_and_its_failure_said
     assert!(
         matches!(error, images::Error::Registry(_)),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 

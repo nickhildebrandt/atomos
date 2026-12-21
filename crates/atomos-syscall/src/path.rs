@@ -18,7 +18,7 @@ use std::ffi::{CStr, CString, OsStr, OsString};
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 
-use crate::Errno;
+use atomos_syscall_process::Errno;
 
 /// The longest string made a C string on the stack, its NUL included;
 /// a longer one is allocated. As rustix measured it: most paths are
@@ -124,10 +124,10 @@ mod tests {
     use std::ffi::{CStr, CString, OsStr, OsString};
     use std::path::{Path, PathBuf};
 
+    use atomos_syscall_process::Errno;
     use proptest::prelude::{any, prop, proptest};
 
     use super::{Argument, ON_THE_STACK};
-    use crate::Errno;
 
     /// What the call is handed, copied out.
     fn handed(argument: impl Argument) -> Result<Vec<u8>, Errno> {

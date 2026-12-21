@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The calls whose effect is the whole process's, each held in a process of
+//! its own (§5d rule 36): its signals' handlers, its mask of permissions,
+//! the orphans it takes in, and the end of its parent it hears. A test of a
+//! harness runs beside others on threads of one process; this is a program
+//! of its own, run once, that panics on the first claim that fails.
+
+use std::io::{BufRead as _, BufReader};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+use atomos_syscall_process::Errno;
+use atomos_syscall_process::process::{
+    self, Pid, Signal, WaitId, WaitIdOptions, kill_process, note_signals, noted_signal,
+};
+
+/// What a child of this program is to be: the role it is started in.
+const ROLE: &str = "ATOMOS_SYSCALL_PROCESS_ROLE";
+
+/// How long a process a claim waits for may take: far beyond what it
+/// takes, short beside a run's deadline.
+const WITHIN: Duration = Duration::from_secs(30);
+
+fn main() {
+    if std::env::var_os(ROLE).is_some_and(|role| role == "heir") {
+        heir();
+        return;
+    }
+    a_noted_signal_is_kept_rather_than_ending_the_process();
+    the_mask_is_set_and_the_one_before_handed_back();
+    the_signal_a_parent_s_end_sends_is_set_and_taken_away();
+    an_orphan_is_handed_to_its_reaper_and_hears_its_parent_s_end();
+}
+
+/// The role of a grandchild: the end of the shell that started it heard as
+/// `SIGKILL`, said once it is set, and otherwise a minute's sleep that
+/// would fail the claim by its deadline.
+fn heir() {
+    process::set_parent_process_death_signal(Some(Signal::KILL)).expect("set");
+    println!("set");
+    std::thread::sleep(Duration::from_secs(60));
+    std::process::exit(3);
+}
+
+fn a_noted_signal_is_kept_rather_than_ending_the_process() {
+    let ours = Pid::from_child(std::process::id()).expect("our own ID");
+    assert_eq!(noted_signal(), None);
+    assert_eq!(process::times_noted(), 0);
+    note_signals(&[Signal::TERM, Signal::INT, Signal::HUP]).expect("noted");
+    kill_process(ours, Signal::HUP).expect("sent");
+    assert_eq!(noted_signal(), Some(Signal::HUP));
+    kill_process(ours, Signal::TERM).expect("sent");
+    assert_eq!(noted_signal(), Some(Signal::TERM));
+    // The same signal again is counted again: whoever hands each on can
+    // tell a second from the first.
+    kill_process(ours, Signal::TERM).expect("sent");
+    assert_eq!(noted_signal(), Some(Signal::TERM));
+    assert_eq!(process::times_noted(), 3);
+    // One no handler may catch is refused.
+    assert_eq!(note_signals(&[Signal::KILL]), Err(Errno::INVAL));
+}
+
+fn the_mask_is_set_and_the_one_before_handed_back() {
+    let before = process::umask(0o027);
+    assert_eq!(process::umask(before), 0o027);
+}
+
+fn the_signal_a_parent_s_end_sends_is_set_and_taken_away() {
+    use linux_raw_sys::prctl as kernel;
+    assert_eq!(
+        libc::PR_SET_PDEATHSIG.cast_unsigned(),
+        kernel::PR_SET_PDEATHSIG
+    );
+    assert_eq!(
+        libc::PR_GET_PDEATHSIG.cast_unsigned(),
+        kernel::PR_GET_PDEATHSIG
+    );
+    assert_eq!(process::parent_process_death_signal(), Ok(None));
+    process::set_parent_process_death_signal(Some(Signal::KILL)).expect("set");
+    assert_eq!(
+        process::parent_process_death_signal(),
+        Ok(Some(Signal::KILL))
+    );
+    process::set_parent_process_death_signal(None).expect("taken away");
+    assert_eq!(process::parent_process_death_signal(), Ok(None));
+    // No signal has these numbers.
+    for number in [-1, 99] {
+        assert_eq!(
+            process::set_parent_process_death_signal(Some(Signal::from_raw(number))),
+            Err(Errno::INVAL)
+        );
+    }
+}
+
+/// The ID a line of the form `<pid>` read from `reader` says.
+fn pid_said(line: &str) -> Pid {
+    Pid::from_raw(line.trim().parse().expect("an ID")).expect("a positive one")
+}
+
+fn an_orphan_is_handed_to_its_reaper_and_hears_its_parent_s_end() {
+    process::set_child_subreaper().expect("made the reaper");
+    // A shell that starts this program as the heir and says its ID, then
+    // waits for it: the heir's parent is the shell.
+    let program = std::env::current_exe().expect("this program");
+    let mut shell = Command::new("/bin/sh")
+        .args([
+            "-c",
+            "\"$0\" & echo $!; wait",
+            program.to_str().expect("UTF-8"),
+        ])
+        .env(ROLE, "heir")
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("started");
+    let mut lines = BufReader::new(shell.stdout.take().expect("its output")).lines();
+    let heir = pid_said(&lines.next().expect("a line").expect("read"));
+    assert_eq!(lines.next().expect("a line").expect("read"), "set");
+    // The shell ended: the heir hears it as `SIGKILL`, and it is handed to
+    // this process, which reaps it -- or it sleeps on, and the deadline
+    // fails the claim.
+    shell.kill().expect("killed");
+    shell.wait().expect("reaped");
+    let deadline = Instant::now() + WITHIN;
+    let ended = loop {
+        let at_once = WaitIdOptions::EXITED | WaitIdOptions::NOHANG;
+        if let Some(ended) = process::waitid(WaitId::All, at_once).expect("waited for") {
+            break ended;
+        }
+        assert!(Instant::now() < deadline, "the heir never ended");
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    assert_eq!(ended, heir, "the orphan was this process's to reap");
+    // None is left: no child at all.
+    assert_eq!(
+        process::waitid(WaitId::All, WaitIdOptions::EXITED),
+        Err(Errno::CHILD)
+    );
+}

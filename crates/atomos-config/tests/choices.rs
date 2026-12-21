@@ -32,7 +32,7 @@ fn validated(project_source: &str, machines: &[&str]) -> Result<Vec<Config>, Err
 fn missing_of(project_source: &str, machines: &[&str]) -> Vec<Missing> {
     match validated(project_source, machines) {
         Err(Error::Unwritten(unwritten)) => unwritten.missing,
-        Err(other) => panic!("refused otherwise: {}", atomos_journal::said(&other)),
+        Err(other) => panic!("refused otherwise: {}", atomos_error::said(&other)),
         Ok(_) => panic!("every choice taken as written"),
     }
 }
@@ -52,7 +52,7 @@ fn refused_where_it_does_not_apply(
 ) -> atomos_config::error::Invalid {
     match validated(project_source, machines) {
         Err(Error::Invalid(invalid)) => *invalid,
-        Err(other) => panic!("refused otherwise: {}", atomos_journal::said(&other)),
+        Err(other) => panic!("refused otherwise: {}", atomos_error::said(&other)),
         Ok(_) => panic!("taken"),
     }
 }
@@ -343,7 +343,7 @@ fn every_line_the_refusal_proposes_pasted_where_it_says_validates() {
     let written = pasted(files, &missing);
     let texts: Vec<&str> = written[1..].iter().map(|(_, text)| text.as_str()).collect();
     let machines = validated(&written[0].1, &texts)
-        .unwrap_or_else(|error| panic!("{}\n{written:#?}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}\n{written:#?}", atomos_error::said(&error)));
     // What each recommendation is, taken as written.
     let [gw, files, laptop] = &machines[..] else {
         panic!("three machines");
@@ -568,7 +568,7 @@ fn a_bond_an_account_and_an_application_s_display_are_facts_written() {
         let Err(error) = project::machine("solo.atomos.yaml", source) else {
             panic!("{field} not written, taken");
         };
-        let said = atomos_journal::said(&error);
+        let said = atomos_error::said(&error);
         assert!(said.contains(field), "{field}: {said}");
     }
     let site = "sites:\n  - name: here\n    timezone: UTC\nproprietary: true\n";
@@ -580,7 +580,7 @@ fn a_bond_an_account_and_an_application_s_display_are_facts_written() {
     );
     let contradiction = match validated(&solo, &[&kiosk]) {
         Err(Error::Contradiction(contradiction)) => contradiction,
-        Err(other) => panic!("refused otherwise: {}", atomos_journal::said(&other)),
+        Err(other) => panic!("refused otherwise: {}", atomos_error::said(&other)),
         Ok(_) => panic!("an application whose display is not said, taken"),
     };
     assert_eq!(contradiction.primary.field, "kiosk.command");

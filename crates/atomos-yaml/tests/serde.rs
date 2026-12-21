@@ -11,7 +11,7 @@ use std::marker::PhantomData;
 use std::net::IpAddr;
 use std::num::NonZeroU8;
 
-use atomos_journal::said;
+use atomos_error::said;
 use atomos_yaml::{
     Expected, Found, Kind, Location, SPANNED_DEFINED, SPANNED_NAME, SPANNED_VALUE, Shape, Spanned,
     Trap, read,

@@ -50,7 +50,7 @@ fn main() -> ExitCode {
     )])
     .data(fixture("help/browser"))
     .run()
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 fn opened() {
@@ -58,7 +58,7 @@ fn opened() {
     let application = program::application(&PROGRAM, gio::ApplicationFlags::NON_UNIQUE);
     application
         .register(gio::Cancellable::NONE)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(!application.has_action("preferences"));
     assert!(
         PROGRAM
@@ -71,11 +71,11 @@ fn opened() {
         Vec::<glib::GString>::new()
     );
     let window = adw::ApplicationWindow::new(&application);
-    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let page = help::page(&fixture("help/manual"), &PROGRAM);
     glib::MainContext::default()
         .block_on(help::opened(Some(window.upcast_ref()), &page))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     // Opened as F1 opens it: nothing to say in the window.
     glib::MainContext::default().block_on(help::said(
         Some(window.clone().upcast()),
@@ -92,7 +92,7 @@ fn opened() {
         glib::MainContext::default().iteration(false);
     }
     let asked = std::fs::read_to_string(&launched)
-        .unwrap_or_else(|error| panic!("{}: {}", launched.display(), atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}: {}", launched.display(), atomos_error::said(&error)));
     // GIO hands a browser a page on the machine by its path, as the
     // desktop entry specification allows of `%u`.
     assert_eq!(Path::new(&asked), page);

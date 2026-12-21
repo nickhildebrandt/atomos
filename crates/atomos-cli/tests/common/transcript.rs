@@ -127,7 +127,7 @@ pub(crate) fn held(at: &str, shown: &Shown, ran: &std::process::Output) -> Vec<S
         wrong.push(format!(
             "{at}: `{}` says something else than the page shows: {}{}",
             shown.command.join(" "),
-            atomos_journal::said(&mismatch),
+            atomos_error::said(&mismatch),
             said_on("its output", &ran.stdout),
         ));
     }

@@ -299,7 +299,7 @@ fn placed(key: &JournalKey, partial: &Path, file: &Path) -> std::io::Result<()> 
             file,
             atomos_syscall::fs::RenameFlags::NOREPLACE,
         ) {
-            Err(atomos_syscall::Errno::EXIST) => {}
+            Err(atomos_syscall_process::Errno::EXIST) => {}
             renamed => renamed?,
         }
         std::fs::File::open(file.parent().unwrap_or(Path::new("/")))?.sync_all()
@@ -453,7 +453,7 @@ mod tests {
                 keyring.read().expect_err("refused"),
                 keyring.made().expect_err("refused"),
             ] {
-                let said = atomos_journal::said(&error);
+                let said = atomos_error::said(&error);
                 assert!(
                     matches!(&error, Error::Key { path: at, why: found }
                         if Path::new(at) == path && *found == why),
@@ -523,15 +523,15 @@ mod tests {
             matches!(&error, Error::Key { why: Refusal::Owner { uid, running: by }, .. }
                 if *uid == metadata.uid() && *by == running),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert!(
-            atomos_journal::said(&error).contains(&format!(
+            atomos_error::said(&error).contains(&format!(
                 "belongs to user {}, and atomos runs as user {running}",
                 metadata.uid()
             )),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 
@@ -549,7 +549,7 @@ mod tests {
             assert!(
                 matches!(&error, Error::Unkeyed { path, .. } if path.ends_with("file/atomos")),
                 "{}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
         }
         // A directory nobody may write to; root writes to it all the same.
@@ -563,7 +563,7 @@ mod tests {
             made.as_ref().is_ok()
                 || matches!(&made, Err(Error::Unkeyed { path, .. }) if path.ends_with("journal.key")),
             "{:?}",
-            made.as_ref().err().map(|error| atomos_journal::said(error))
+            made.as_ref().err().map(|error| atomos_error::said(error))
         );
         // Nor can its directory be made there.
         let made = Keyring::at(closed.join("atomos/journal.key")).made();
@@ -572,7 +572,7 @@ mod tests {
             made.as_ref().is_ok()
                 || matches!(&made, Err(Error::Unkeyed { path, .. }) if path.ends_with("closed/atomos")),
             "{:?}",
-            made.as_ref().err().map(|error| atomos_journal::said(error))
+            made.as_ref().err().map(|error| atomos_error::said(error))
         );
         std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700)).expect("mode");
         assert_eq!(names(&closed).len(), 2 * usize::from(root));
@@ -596,7 +596,7 @@ mod tests {
         assert!(nowhere.read().expect("nothing").is_none());
         let error = nowhere.made().expect_err("nowhere");
         assert!(matches!(error, Error::Stateless));
-        assert!(atomos_journal::said(&error).contains("XDG_STATE_HOME nor HOME"));
+        assert!(atomos_error::said(&error).contains("XDG_STATE_HOME nor HOME"));
         assert_eq!(
             Keyring::of_user(),
             Keyring::under(std::env::var_os("XDG_STATE_HOME"), std::env::var_os("HOME"))

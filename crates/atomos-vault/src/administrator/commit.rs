@@ -272,7 +272,7 @@ the message\n";
         assert!(
             refused.to_string().contains("2025-12-14"),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
     }
 
@@ -302,7 +302,7 @@ the message\n";
             assert!(
                 matches!(&refused, Error::Commit { why } if why.contains(said)),
                 "{said}: {}",
-                atomos_journal::said(&refused)
+                atomos_error::said(&refused)
             );
         }
     }

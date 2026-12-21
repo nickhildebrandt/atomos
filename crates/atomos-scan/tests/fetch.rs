@@ -472,7 +472,7 @@ fn an_nvd_feed_unlike_its_meta_or_without_one_is_not_taken() {
         assert!(
             refused.to_string().contains(expected),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
         let feed = of(&published.heard(), "/nvd/nvdcve-2.0-2026.json.gz").len() - asked;
         assert!(feed >= 1, "asked");
@@ -724,7 +724,7 @@ fn a_publisher_that_fails_or_cannot_be_reached_is_said_by_its_feed_and_address()
     assert!(
         refused.to_string().contains("its gzip does not unpack"),
         "{}",
-        atomos_journal::said(&refused)
+        atomos_error::said(&refused)
     );
     // A publisher that says unchanged where it was not asked whether.
     published.publish(

@@ -66,7 +66,7 @@ fn graph(data: &[u8]) -> Option<Graph<u8>> {
     }
     match builder.build() {
         Ok(graph) => Some(graph),
-        Err(error) => panic!("a graph the builder refuses: {}", atomos_journal::said(&error)),
+        Err(error) => panic!("a graph the builder refuses: {}", atomos_error::said(&error)),
     }
 }
 

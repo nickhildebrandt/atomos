@@ -267,7 +267,7 @@ mod tests {
                 cut.kind(),
                 std::io::ErrorKind::UnexpectedEof,
                 "{}",
-                atomos_journal::said(&cut)
+                atomos_error::said(&cut)
             );
             assert_eq!(
                 cut.to_string(),
@@ -317,7 +317,7 @@ mod tests {
             silence.kind(),
             std::io::ErrorKind::TimedOut,
             "{}",
-            atomos_journal::said(&silence)
+            atomos_error::said(&silence)
         );
         assert!(started.elapsed() >= idle, "{:?}", started.elapsed());
         assert_eq!(

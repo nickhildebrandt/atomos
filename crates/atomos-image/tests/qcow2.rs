@@ -410,7 +410,7 @@ fn a_disk_of_the_largest_size_a_qcow2_opens_at_is_written_with_its_whole_table()
             },
             &mut out,
         )
-        .unwrap_or_else(|error| panic!("{sectors}: {}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{sectors}: {}", atomos_error::said(&error)));
         let entries = u64::from(be_u32_at(&out, 36));
         assert_eq!(
             entries,
@@ -604,7 +604,7 @@ fn an_overlay_holds_whole_clusters_of_its_disk_over_a_file_qemu_finds() {
         assert!(
             matches!(refused, Error::Uncovered { start: from, end: to, bytes: held } if (from, to, held) == (start, end, bytes)),
             "{start}..{end}: {}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
     }
     let said = qcow2::overlay(

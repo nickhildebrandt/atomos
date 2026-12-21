@@ -504,7 +504,7 @@ mod tests {
                  - name: gw\n    instances: one\nadministrators:\n{entry}{more}"
             ),
         )
-        .map_err(|error| atomos_journal::said(&error))
+        .map_err(|error| atomos_error::said(&error))
     }
 
     #[test]

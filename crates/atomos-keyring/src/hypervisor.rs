@@ -101,7 +101,7 @@ mod tests {
                 .to_string()
                 .contains("io.systemd.credential:atomos.vault="),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 
@@ -126,7 +126,7 @@ mod tests {
         assert!(
             matches!(&error, Missing::Unreadable(error) if error.kind() == io::ErrorKind::IsADirectory),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }

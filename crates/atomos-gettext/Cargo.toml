@@ -13,7 +13,7 @@ thiserror = { workspace = true }
 
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).
-atomos-journal = { workspace = true }
+atomos-error = { workspace = true }
 proptest = { workspace = true }
 # The directory msgfmt, the oracle, writes its MO file into (§5d rule 31).
 tempfile = { workspace = true }

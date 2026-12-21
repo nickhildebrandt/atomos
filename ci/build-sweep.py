@@ -61,8 +61,8 @@ Past the limit in gigabytes after a sweep, the days are two.
 
 **What a sweep keeps away from.** Programs that run after cargo let go of
 its lock: `cargo test`'s and `cargo run`'s run phase, and every stage of
-`ci/run-all.sh` that runs or reads the programs cargo named. A run of
-`ci/run-all.sh` holds `target/.atomos-run-lock` shared from its start to its
+the CI (`cargo xtask ci`) that runs or reads the programs cargo named. A run of
+the CI holds `target/.atomos-run-lock` shared from its start to its
 end (`hold`), and a sweep takes it exclusively or sweeps nothing; a sweep
 also sweeps nothing while a cargo process works in the repository or a
 program of the build directories runs. It removes nothing either when the
@@ -115,7 +115,7 @@ HOLD_WAIT = BOUND + LOCK_WAIT + 60
 STATE = ".atomos-sweeps"
 PROBE = ".atomos-sweeps-probe"
 
-# The lock every run of ci/run-all.sh holds shared, under <repository>/target.
+# The lock every run of the CI holds shared, under <repository>/target.
 RUN_LOCK = ".atomos-run-lock"
 
 # The clock may drift from the time since boot by this, and this share of it.
@@ -825,7 +825,7 @@ def sweep(repository, days, limit, roots, own, table=None, noted=reads_noted, cl
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return [
-                f"NOTE\tnot swept: a run of ci/run-all.sh in this worktree holds target/{RUN_LOCK}"
+                f"NOTE\tnot swept: a run of the CI in this worktree holds target/{RUN_LOCK}"
             ]
         found = users(repository, roots, processes() if table is None else table)
         if found:

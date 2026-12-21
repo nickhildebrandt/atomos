@@ -478,7 +478,7 @@ impl Lease {
             Err(unfit) => {
                 self.left_out.push(LeftOut {
                     code,
-                    why: atomos_journal::said(&unfit),
+                    why: atomos_error::said(&unfit),
                 });
                 None
             }
@@ -533,7 +533,7 @@ fn said_time(message: &Message, code: u8, left_out: &mut Vec<LeftOut>) -> Option
         Err(error) => {
             left_out.push(LeftOut {
                 code,
-                why: atomos_journal::said(&Unfit::Malformed(error)),
+                why: atomos_error::said(&Unfit::Malformed(error)),
             });
             None
         }

@@ -563,9 +563,9 @@ mod tests {
     #[test]
     fn a_file_is_stopped_at_the_room_it_may_take() {
         let folder =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let mut file = File::create(folder.path().join("out"))
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let mut room = Room {
             file: &mut file,
             limit: 5,
@@ -573,13 +573,13 @@ mod tests {
         };
         room.write_all(b"abc")
             .and_then(|()| room.flush())
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let refused = room
             .write_all(b"def")
             .map_or_else(|error| error, |()| panic!("written beyond its room"));
         assert_eq!(refused.kind(), std::io::ErrorKind::StorageFull);
         let destination = Destination::open(folder.path())
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let target = EntryPath::read(b"out", &Limits::default())
             .unwrap_or_else(|refusal| panic!("{refusal:?}"));
         let said = written(&destination, &target, refused);
@@ -592,11 +592,11 @@ mod tests {
                 }
             ),
             "{}",
-            atomos_journal::said(&said)
+            atomos_error::said(&said)
         );
         assert_eq!(
             std::fs::read(folder.path().join("out"))
-                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error))),
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
             b"abc"
         );
     }

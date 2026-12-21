@@ -962,7 +962,7 @@ pub fn heard(
             |error| {
                 Unlocked(format!(
                     "the archive's state the lock list names: {}",
-                    atomos_journal::said(&error)
+                    atomos_error::said(&error)
                 ))
             },
         )?;

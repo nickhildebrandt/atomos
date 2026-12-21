@@ -86,7 +86,7 @@ mod tests {
             "domain: office.example.com\ntelemetry:\n  to: https://telemetry.office.example.com\n",
             &format!("vault:\n  unlock: {vault}\n"),
         )
-        .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_error::said(&error)))
     }
 
     #[test]

@@ -420,13 +420,13 @@ pub(crate) mod tests {
         std::fs::create_dir(&proof).expect("a directory in its place");
         let unread = Slot::beside(&path, &line).err().expect("unread");
         assert!(
-            atomos_journal::said(unread.as_ref()).starts_with(&format!(
+            atomos_error::said(unread.as_ref()).starts_with(&format!(
                 "reading {}, the manifest that proves the version of {}",
                 proof.display(),
                 path.display()
             )),
             "{}",
-            atomos_journal::said(unread.as_ref())
+            atomos_error::said(unread.as_ref())
         );
     }
 

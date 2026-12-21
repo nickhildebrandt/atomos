@@ -16,7 +16,7 @@ fn pinned_at() -> String {
         (64_123, 64_124),
         "What the ingress program pins",
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(
         rootfs.exists("/etc/systemd/system/local-fs.target.wants/run-atomos\\x2dingress-bpf.mount"),
         "enabled for the local file systems"

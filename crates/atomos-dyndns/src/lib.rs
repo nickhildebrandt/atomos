@@ -31,7 +31,7 @@ pub fn kept(domain: &str, address: impl std::fmt::Display) -> String {
 
 #[cfg(test)]
 mod tests {
-    use atomos_journal::said;
+    use atomos_error::said;
 
     use crate::update::Error;
 

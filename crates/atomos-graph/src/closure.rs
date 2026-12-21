@@ -167,7 +167,7 @@ mod tests {
         }
         builder
             .build()
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
     fn at(graph: &Graph<&'static str>, name: &'static str) -> Node {

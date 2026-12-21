@@ -37,9 +37,9 @@ impl Names for SharingNames {
 fn parsed(expression: &str) -> Tree {
     let mut budget = Budget::new(Limits::interactive());
     let lexed = lexer::lex(expression, 10, &SharingNames, &mut budget)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     parser::read(lexed.tokens, &lexed.failures, &SharingNames, &budget, 0)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// The trees of a tree's calls' arguments, depth first.

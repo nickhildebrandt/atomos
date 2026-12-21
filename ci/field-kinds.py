@@ -7,7 +7,7 @@ Every field a file can write is of one kind, and its kind decides what its
 absence means. `docs/schema/fields.md` is the table: a section for each file
 a person writes -- `## A machine's file`, `## The project file` -- and in
 each one row per field, as the schema's walk (`schema_fields` in
-ci/run-all.sh) names it for that file, with its kind and what its absence
+ci/legacy.sh) names it for that file, with its kind and what its absence
 means. This holds the table to the schema and to the rules:
 
 - **One row per field, in its file's section.** Every path the walk finds

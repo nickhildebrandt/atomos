@@ -26,10 +26,13 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-cache | yes | yes | yes | yes |
 | atomos-calculator | yes | yes | no -- what a person types is the model's to read, held by the model's property tests | yes |
 | atomos-calculator-model | yes | yes | yes | yes |
+| atomos-ci | yes | yes | yes | yes |
 | atomos-clocks | yes | yes | no -- the records it keeps are the model's to read, held by the model's property tests | yes |
 | atomos-clocks-model | yes | yes | yes | yes |
 | atomos-clocks-interface | yes | no -- what it shares is held where it is used: the service's tests on a private bus and the Clocks' window tests | yes | no -- the bytes of a file or a call are GLib's to read into a value of its type, and the records it holds the model's, fuzzed in the model's target |
 | atomos-clocks-alarms | yes | yes | no -- what follows a reading of the clocks is the model's schedule, held by its property tests across zones, daylight saving time and clocks set | no -- the records of its file and its calls are the model's to read, fuzzed in the model's target, and their bytes GLib's |
+| atomos-conformance | yes | yes | yes | yes |
+| atomos-manual-build | yes | yes | yes | no -- reads only the repository's own manual and the grammar compiled into it, never what a user hands it; its readers are held by property tests |
 | atomos-sound-recorder | yes | yes | no -- the one file it reads itself, the waveform cache, is the model's to read, held by the model's property tests; its media are GStreamer's to read | yes |
 | atomos-sound-recorder-model | yes | yes | yes | yes |
 | atomos-compositor | yes | yes | yes | yes |
@@ -43,6 +46,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-dyndns | yes | yes | yes | yes |
 | atomos-node | yes | yes | yes | yes |
 | atomos-engine | yes | yes | yes | yes |
+| atomos-error | yes | no -- one function over the standard library's `Error`, held by its unit tests and by every report of the workspace's that says through it | no -- it reads nothing: it says an error it is handed, whose chain its unit tests build by hand | yes |
 | atomos-cryptography | yes | yes | yes | yes |
 | atomos-epoch | yes | no -- five functions and the readings of a manifest and of the lock, held by their unit tests and by the two build scripts that use them | yes | yes |
 | atomos-gettext | yes | yes | yes | yes |
@@ -74,6 +78,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-scan | yes | yes | yes | yes |
 | atomos-settings | no -- a file format, held from its tests against the schema | yes | yes | yes |
 | atomos-syscall | yes | no -- each call is made against the running kernel by its own module's tests, in namespaces of the tests' own where it needs privilege; the twenty crates that call it are its integration | yes | yes |
+| atomos-syscall-process | yes | yes | no -- a process's ID, a signal, an error number and a terminal's settings, each a constant or a call held by its unit tests against the running kernel; nothing it reads a person or a file hands it | no -- it reads nothing: what it hands the kernel are numbers it is given |
 | atomos-template | yes | yes | yes | yes |
 | atomos-testd | yes | yes | yes | yes |
 | atomos-testkit | yes | yes | yes | yes |
@@ -89,5 +94,5 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-wake | yes | yes | yes | yes |
 | atomos-wayland | yes | yes | yes | yes |
 | atomos-world | yes | no -- one format, held by its unit tests and by both its readers' tests of what the build writes | yes | yes |
-| atomos-xtask | yes | yes | yes | no -- reads only the repository's own manual and the grammar compiled into it, never what a user hands it; its readers are held by property tests |
+| atomos-xtask | no -- its `main` hands its arguments to `atomos_ci::task`, held by `atomos-ci`'s tests | yes | no -- reads nothing itself; the driver's readers are held by `atomos-ci`'s property tests | no -- reads nothing itself; the driver's parsers have their targets |
 | atomos-yaml | yes | yes | yes | yes |

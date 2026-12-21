@@ -179,7 +179,7 @@ fn configuration_fault(block: &Block) -> Option<String> {
         let read = project::read(project::FILE, &source).unwrap_or_else(|error| {
             panic!(
                 "{at}: the project of {included}: {}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             )
         });
         let Some(entry) = read.machines.iter().find(|entry| entry.file() == name) else {
@@ -199,7 +199,7 @@ fn configuration_fault(block: &Block) -> Option<String> {
         (Ok(()), None) => None,
         (Err(error), None) => Some(format!(
             "{at}: does not check out: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         )),
         (Ok(()), Some(_)) => Some(format!("{at}: is marked refused and checks out")),
         (Err(error), Some(expected)) => (expected != error.field()).then(|| {
@@ -243,7 +243,7 @@ fn run(block: &Block) -> Vec<String> {
             .args(arguments)
             .timeout(Timeout::Start)
             .output()
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         wrong.extend(held(&block.at, &shown, &ran));
     }
     wrong
@@ -593,7 +593,7 @@ fn atomos_init_writes_the_project_file_the_first_tutorial_shows() {
         .stdin(format!("true\n{0}\n{0}\n", common::manual::PASSPHRASE))
         .timeout(Timeout::Start)
         .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let said = String::from_utf8_lossy(&ran.stdout);
     assert!(ran.status.success(), "{said}");
     let listing = Path::new(MANUAL).join("listings/get-started/first-image");

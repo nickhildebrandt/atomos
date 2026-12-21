@@ -36,6 +36,7 @@ atomos-config = { workspace = true }
 # Every cache key, every package and output digest, a member's GUID,
 # randomness and base64: the policy's (decision 0074).
 atomos-cryptography = { workspace = true }
+atomos-error = { workspace = true }
 # What an image needs of a machine's hardware, which the record carries and
 # the proof signs (Q-318): a leaf.
 atomos-hardware = { workspace = true }
@@ -43,12 +44,12 @@ atomos-image = { workspace = true }
 # Where `atomos-ingress` is on the machine, which loads and attaches the
 # XDP program the ingress module compiles (decision 0086).
 atomos-ingress = { workspace = true }
-atomos-journal = { workspace = true }
 atomos-modulekit = { workspace = true }
 atomos-oci = { workspace = true }
 # The build sandbox's namespaces, mounts, capabilities and root, and a
 # file's extended attributes (decision 0125).
 atomos-syscall = { workspace = true }
+atomos-syscall-process = { workspace = true }
 atomos-template = { workspace = true }
 # Where `atomos-wake` is on the machine, which wakes it for a person's
 # alarm, laid for a desktop session (decision 0138).
@@ -93,6 +94,7 @@ atomos-cyclonedx = { workspace = true }
 # (decision 0067), held equal to where the build writes it -- the same
 # direction as the keyring's below.
 atomos-init = { workspace = true }
+atomos-journal = { workspace = true }
 # The places the keyring answers at and reads from, held equal to the ones a
 # build writes into the image's units. §5 permits the edge in this direction
 # alone: the build knows what runs on the target, never the other way round.

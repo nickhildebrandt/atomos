@@ -448,7 +448,7 @@ fn copied_off(port: u16, root: &Path, own: &str, copy: &Path, more: &[(&str, &st
     for (path, name) in files.chain(more) {
         let encoded = as_root(port, root, &format!("base64 -w0 {path}"));
         let bytes = atomos_cryptography::base64::decode(encoded.trim())
-            .unwrap_or_else(|error| panic!("{path} in base64: {}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{path} in base64: {}", atomos_error::said(&error)));
         std::fs::write(copy.join(name), bytes).expect("copied");
     }
 }
@@ -467,7 +467,7 @@ fn verified_off_the_machine(at: &Path, copy: &Path, recorded: &str) -> (Option<i
         .stdin(format!("{PASSPHRASE}\n"))
         .timeout(Timeout::Start)
         .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let said = format!(
         "{}{}",
         String::from_utf8_lossy(&out.stdout),

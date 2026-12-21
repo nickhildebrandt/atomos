@@ -70,7 +70,7 @@ mod tests {
                 assert!(context.block_on(reading).is_ok());
                 assert_eq!(*zones.borrow(), [("JP/Tokyo", true), ("@UTC", true)]);
             })
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     }
 
     #[test]

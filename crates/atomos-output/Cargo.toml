@@ -10,9 +10,11 @@ description = "How every atomos tool shows what it does: the route, its steps, t
 
 [dependencies]
 # How wide the terminal is, as the kernel says (TIOCGWINSZ; decision
-# 0125). The lines drawn on it, their colours and their widths are written
-# here (Q-205).
-atomos-syscall = { workspace = true }
+# 0125), through the leaf beneath atomos-syscall, so that every tool -- the
+# CI's driver among them -- shows its work while atomos-syscall does not
+# build (decision 0200). The lines drawn on it, their colours and their
+# widths are written here (Q-205).
+atomos-syscall-process = { workspace = true }
 # What every part of atomos says about itself, received and laid out here:
 # decision 0028.
 tracing = { workspace = true }

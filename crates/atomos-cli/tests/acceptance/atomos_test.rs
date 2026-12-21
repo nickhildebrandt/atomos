@@ -193,7 +193,7 @@ pub(crate) fn atomos_test_run(
         )
         .timeout(Timeout::Scenario)
         .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     (
         format!(
             "{}{}",
@@ -293,7 +293,7 @@ pub(crate) fn tested_elsewhere_it_places_nothing(at: &Path, configuration: &Path
         panic!(
             "the lock list reads back: {}
 {written}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         )
     });
     // And nothing kept of the run once it passed: the image built for it

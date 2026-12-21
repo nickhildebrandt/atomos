@@ -125,7 +125,7 @@ fn a_vault_reference_names_what_the_vault_can_keep() {
             &wireless_office(&format!("{good:?}")),
             &format!("{JOINS}vault:\n  unlock: passphrase\n"),
         )
-        .unwrap_or_else(|error| panic!("{good}: {}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{good}: {}", atomos_error::said(&error)));
     }
 }
 

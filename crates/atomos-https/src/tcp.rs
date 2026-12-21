@@ -862,7 +862,7 @@ mod tests {
         assert!(
             refused.to_string().ends_with("and this request is POST"),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
         let refused = sent(&mut transport, b"x\r\n").expect_err("refused");
         assert!(

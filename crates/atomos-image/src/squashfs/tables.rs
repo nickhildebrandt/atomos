@@ -410,7 +410,7 @@ mod tests {
         assert!(
             error.to_string().contains("16-bit index"),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }

@@ -530,9 +530,9 @@ mod tests {
             let error = read(&text).expect_err("refused");
             match (refused, &error) {
                 ("boot", Error::Boot) | ("tpm", Error::Tpm) => {}
-                _ => panic!("{text:?}: {}", atomos_journal::said(&error)),
+                _ => panic!("{text:?}: {}", atomos_error::said(&error)),
             }
-            assert_ne!(atomos_journal::said(&error), "");
+            assert_ne!(atomos_error::said(&error), "");
         }
         assert_eq!(SENSED, format!("{DIRECTORY}/sensed"));
     }

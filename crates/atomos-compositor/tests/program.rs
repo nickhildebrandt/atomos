@@ -10,7 +10,8 @@ use std::os::unix::net::UnixStream;
 use std::process::{ChildStderr, Command, Stdio};
 use std::time::Duration;
 
-use atomos_syscall::process::{Pid, Resource, Rlimit, Signal, getrlimit, kill_process, prlimit};
+use atomos_syscall::process::{Resource, Rlimit, getrlimit, prlimit};
+use atomos_syscall_process::process::{Pid, Signal, kill_process};
 use atomos_testkit::run::{self, Run};
 use atomos_testkit::timeout::Timeout;
 
@@ -31,7 +32,7 @@ fn refused_on(bus: &str, arguments: &[&str]) -> (Option<i32>, String) {
         .env("DBUS_SYSTEM_BUS_ADDRESS", bus)
         .env("XDG_SESSION_ID", "31")
         .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let said = String::from_utf8_lossy(&output.stderr);
     let last = said
         .lines()

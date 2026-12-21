@@ -576,7 +576,7 @@ mod tests {
             assert!(
                 matches!(&error, Error::Unusable { what } if what.starts_with(said)),
                 "{}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
         }
     }
@@ -700,7 +700,7 @@ mod tests {
         assert!(
             unsealed.to_string().contains("ends with its seal"),
             "{}",
-            atomos_journal::said(&unsealed)
+            atomos_error::said(&unsealed)
         );
     }
 
@@ -745,7 +745,7 @@ mod tests {
             assert!(
                 error.to_string().contains(expected),
                 "for {broken:?}: {}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
         }
     }
@@ -754,7 +754,7 @@ mod tests {
     fn a_name_is_a_name_and_not_a_sentence() {
         for good in ["a", "wlan_office", "pppoe-isp", "key9"] {
             usable_name(good)
-                .unwrap_or_else(|error| panic!("{good}: {}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("{good}: {}", atomos_error::said(&error)));
         }
         for (bad, expected) in [
             ("", "empty"),
@@ -771,7 +771,7 @@ mod tests {
             assert!(
                 error.to_string().contains(expected),
                 "for {bad:?}: {}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
         }
         let long = "a".repeat(65);

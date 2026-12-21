@@ -40,6 +40,12 @@ License's section 4(b) asks.
 
 ## What was taken, file by file
 
+The modules `errno`, `termios` and a process's own calls of `process` --
+its ID, its signals, the groups and children it ends and waits for, its
+mask -- are in `crates/atomos-syscall-process` since decision 0200, which
+which this crate depends on and its callers name; the lines below name the upstream
+files of both, and this crate's row of `ci/adopted.tsv` watches them all.
+
 One line per module of this crate and the upstream files it follows. Where
 rustix's code reached the kernel through its own raw system calls, this
 crate calls the C library instead, and every `unsafe` block of the crate is

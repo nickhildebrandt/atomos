@@ -24,7 +24,7 @@ pub fn missing(source: &Path, page: &str) -> Vec<String> {
         Ok(_) => found.push(format!("the manual's SUMMARY.md does not list {file}")),
         Err(error) => found.push(format!(
             "the manual's SUMMARY.md could not be read: {}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         )),
     }
     found

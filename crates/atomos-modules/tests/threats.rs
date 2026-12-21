@@ -388,7 +388,7 @@ fn threats_ran(step: &Step, image: &mut Rootfs) -> Result<(), String> {
                 written: &Written::default(),
             },
         )
-        .map_err(|error| atomos_journal::said(&error))
+        .map_err(|error| atomos_error::said(&error))
 }
 
 #[test]

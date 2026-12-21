@@ -52,7 +52,7 @@ fn made(modules: &[(&'static str, &'static [&'static str])]) -> Result<Registry,
 }
 
 fn registry(modules: &[(&'static str, &'static [&'static str])]) -> Registry {
-    made(modules).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+    made(modules).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 fn order(registry: &Registry) -> Vec<&'static str> {
@@ -112,7 +112,7 @@ fn two_modules_under_one_name_are_refused() {
     assert!(
         matches!(error, Error::Duplicate("files")),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -123,14 +123,11 @@ fn coming_after_a_module_that_is_not_there_says_which_one() {
     let error =
         made(&[("files", &["apt"])]).expect_err("apt is not registered, so there is no order");
     let Error::Unregistered(atomos_graph::Error::Unknown { from, missing, .. }) = &error else {
-        panic!(
-            "expected Unregistered, got {}",
-            atomos_journal::said(&error)
-        );
+        panic!("expected Unregistered, got {}", atomos_error::said(&error));
     };
     assert_eq!((*from, *missing), ("files", "apt"));
     assert_eq!(
-        atomos_journal::said(&error),
+        atomos_error::said(&error),
         "a module declares that it comes after a module that is not registered. Either that module \
          belongs in the build or the declaration is stale: the edge \"files comes after apt\" names \
          apt, which is no node of the graph"
@@ -153,7 +150,7 @@ fn an_order_that_cannot_exist_names_every_cycle_and_nothing_that_only_waits() {
     ])
     .expect_err("a cycle has no order");
     let Error::Cycles(cycles) = &error else {
-        panic!("expected Cycles, got {}", atomos_journal::said(&error));
+        panic!("expected Cycles, got {}", atomos_error::said(&error));
     };
     assert_eq!(
         cycles,

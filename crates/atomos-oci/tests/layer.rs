@@ -68,7 +68,7 @@ impl Layer {
         let mut writer = tar::Writer::new(&mut self.0, tar::Format::Pax);
         writer
             .put(header, &mut &contents[..])
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         self
     }
 
@@ -160,7 +160,7 @@ impl Layer {
 
 fn read(layer: &[u8]) -> Vec<Entry> {
     layer::read(layer, &mut Allowance::whole())
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 fn present(entries: &[Entry], path: &str) -> atomos_oci::layer::Present {
@@ -323,13 +323,13 @@ fn something_the_image_cannot_carry_is_refused_and_named() {
             panic!("{expected} should be refused");
         };
         let Error::Unsupported { path, kind } = &error else {
-            panic!("expected Unsupported, got {}", atomos_journal::said(&error));
+            panic!("expected Unsupported, got {}", atomos_error::said(&error));
         };
         assert_eq!((path.as_str(), *kind), ("dev/thing", expected));
         assert!(
             error.to_string().contains("cannot describe it"),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }
@@ -345,12 +345,12 @@ fn bytes_that_are_not_a_layer_are_a_message_rather_than_a_panic() {
         assert!(
             matches!(error, Error::NotGzip { .. }),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert!(
             error.to_string().contains("not gzip"),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
     let Err(error) = layer::read(&[0x1f, 0x8b, 0x08, 0x00], &mut Allowance::whole()) else {
@@ -359,7 +359,7 @@ fn bytes_that_are_not_a_layer_are_a_message_rather_than_a_panic() {
     assert!(
         matches!(error, Error::Malformed(_)),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -392,12 +392,12 @@ fn a_name_that_is_not_text_is_refused_rather_than_changed() {
         assert!(
             matches!(error, Error::NotText { .. }),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert!(
             error.to_string().contains("caf\\xe9"),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }
@@ -419,12 +419,12 @@ fn a_name_that_climbs_out_of_the_image_is_refused() {
         assert!(
             matches!(error, Error::Unsafe { .. }),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert!(
             error.to_string().contains("`..`"),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
     }
 }
@@ -440,7 +440,7 @@ fn an_owner_past_what_an_owner_can_be_is_refused_rather_than_wrapped() {
     assert!(
         matches!(&error, Error::Owner { path, id } if path == "usr/bin/thing" && *id == 1 << 32),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 
@@ -473,7 +473,7 @@ fn a_global_header_is_refused_by_its_own_name() {
     assert!(
         error.to_string().contains("global PAX header"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }
 

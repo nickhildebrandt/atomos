@@ -331,7 +331,7 @@ impl Held {
         counted
             .map_err(|error| {
                 self.failed
-                    .get_or_insert_with(|| atomos_journal::said(&error));
+                    .get_or_insert_with(|| atomos_error::said(&error));
             })
             .ok()
     }

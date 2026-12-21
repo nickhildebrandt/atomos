@@ -239,7 +239,7 @@ mod tests {
             let refused = Cursor::read(text).expect_err(text);
             assert_eq!(refused, Malformed { line, why }, "{text:?}");
             assert_eq!(
-                atomos_journal::said(&refused),
+                atomos_error::said(&refused),
                 format!("line {line} of the cursor: {why}")
             );
         }
@@ -300,7 +300,7 @@ mod tests {
             error.kind(),
             std::io::ErrorKind::NotFound,
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         // A directory in its place, which no file is renamed over.
         let occupied = directory.path().join("cursor");

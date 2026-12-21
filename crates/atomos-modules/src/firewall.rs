@@ -784,7 +784,7 @@ fn ruleset(template: &str, context: &atomos_template::Context) -> Result<String,
         module: ID,
         problem: format!(
             "the ruleset could not be rendered: {}",
-            atomos_journal::said(&source)
+            atomos_error::said(&source)
         ),
     })
 }

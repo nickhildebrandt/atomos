@@ -1,0 +1,8 @@
+Package: git
+Status: install ok installed
+
+Package: vim
+Status: deinstall ok config-files
+
+MemTotal:       131072 kB
+0::/user.slice/user-1000.slice/session-3.scope

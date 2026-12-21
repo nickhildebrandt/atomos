@@ -792,7 +792,7 @@ mod tests {
     /// The pattern `source`, read, or the test fails saying why.
     fn pattern(source: &str) -> Pattern {
         Pattern::read(source)
-            .unwrap_or_else(|refused| panic!("{source}: {}", atomos_journal::said(&refused)))
+            .unwrap_or_else(|refused| panic!("{source}: {}", atomos_error::said(&refused)))
     }
 
     /// What reading `source` was refused for.

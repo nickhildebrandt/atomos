@@ -95,7 +95,7 @@ impl PolicyKey {
         let key = PKey::private_key_from_pem(pem.as_bytes()).map_err(|error| Error::Unusable {
             why: format!(
                 "it is not a private key in PEM: {}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             ),
         })?;
         let Ok(rsa) = key.rsa() else {

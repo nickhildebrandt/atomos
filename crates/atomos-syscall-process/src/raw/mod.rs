@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// The calls follow rustix 1.1.6's libc backend by Dan Gohman and the rustix
+// contributors, under the Apache License 2.0 (ATTRIBUTION.md).
+
+//! The system calls of a process's own, and the second place of atomos
+//! that may say `unsafe` for the kernel: CONTRIBUTING §3's exception for
+//! `atomos-syscall`, moved in part to this crate beneath it (decision
+//! 0200) -- the same calls and the same `unsafe`, in one more place.
+//!
+//! Every function here makes one call into the C library with its
+//! arguments converted, and turns what it returns into a value or the
+//! [`Errno`] it failed with; nothing else. The decisions are in the safe
+//! modules beside it. The preconditions each `SAFETY:` comment names are
+//! atomos-syscall's raw module's, by the same names; this module relies on
+//! three of them:
+//!
+//! - **SC-2** A descriptor handed to the kernel is a
+//!   [`BorrowedFd`](std::os::fd::BorrowedFd) for the call: open for its whole
+//!   length, since nothing can close what is borrowed.
+//! - **SC-4** A structure the kernel reads or writes is a value of the C
+//!   type the call is declared with -- `libc`'s, for a call glibc wraps --
+//!   borrowed for the call; one the kernel only writes starts all zero,
+//!   which is a valid value of every such type here (integers and arrays of
+//!   them), and is read only after the call succeeded.
+//! - **SC-5** A descriptor the kernel returns is owned by an
+//!   [`OwnedFd`](std::os::fd::OwnedFd) from the moment it is checked
+//!   non-negative, and by nothing else: the kernel made it for this call.
+//! - **SC-7** An `ioctl` is made only with a request this crate names, and
+//!   handed the argument that request is defined with: a value of its type.
+
+// The one place the crate lifts the lint, and the reason §3 names this
+// module.
+#![expect(
+    clippy::allow_attributes_without_reason,
+    reason = "the one `allow(unsafe_code)` of CONTRIBUTING section 3, worded as it words it and as its CI stage counts it"
+)]
+#![allow(unsafe_code)] // §15.1: the system calls, and nothing beyond them.
+
+use crate::Errno;
+
+pub(crate) mod process;
+pub(crate) mod termios;
+
+/// A call's `int` result: the value, or the error number it set.
+fn checked(returned: libc::c_int) -> Result<libc::c_int, Errno> {
+    if returned == -1 {
+        return Err(Errno::last());
+    }
+    Ok(returned)
+}
+
+/// A value the C library takes a pointer to and fills, all zero until
+/// then (SC-4).
+fn zeroed<T: Zeroable>() -> T {
+    // SAFETY: SC-4 -- `Zeroable` is an unsafe trait, implemented only
+    // here, each under its own SAFETY comment, for types all-zero bytes are
+    // a value of.
+    unsafe { std::mem::zeroed() }
+}
+
+/// A type all-zero bytes are a value of: a C structure of integers and
+/// arrays of them, or an integer.
+///
+/// # Safety
+///
+/// An implementation promises that `std::mem::zeroed` makes a valid value
+/// of the type: no reference, no `NonNull`, no `NonZero`, no enum without
+/// a zero variant, no `bool` -- at any depth. It is unsafe to implement so
+/// that the promise is made only where the `unsafe` stage reads it, under
+/// `raw/`, never by a safe `impl` anywhere in the crate.
+// SAFETY: a declaration, no unsafe operation: it makes every
+// implementation an `unsafe impl` that answers for the promise above.
+pub(crate) unsafe trait Zeroable {}
+
+// SAFETY: SC-4 -- an array of unsigned integers (glibc's declaration, as
+// `libc` mirrors it).
+unsafe impl Zeroable for libc::sigset_t {}
+// SAFETY: as above, a set, integers and the handler as an integer, whose
+// nought is `SIG_DFL`.
+unsafe impl Zeroable for libc::sigaction {}
+// SAFETY: as above, integers and an array of `cc_t`.
+unsafe impl Zeroable for libc::termios {}
+// SAFETY: as above, four `unsigned short`.
+unsafe impl Zeroable for libc::winsize {}
+// SAFETY: as above, integers and a union of integers and pointers, null
+// when zero, read only after `waitid` wrote them.
+unsafe impl Zeroable for libc::siginfo_t {}
+
+#[cfg(test)]
+mod tests {
+    use super::checked;
+    use crate::Errno;
+
+    #[test]
+    fn a_failed_result_is_the_errno_the_call_set() {
+        // The number is read from the thread right after the call; here
+        // a failed call sets it, and the conversion reads it.
+        let _ = std::fs::metadata("/nonexistent/atomos-syscall-process");
+        assert_eq!(checked(-1), Err(Errno::NOENT));
+        assert_eq!(checked(3), Ok(3));
+    }
+
+    /// Whether `c` joins a word: a letter, a digit, an underscore -- or a
+    /// quote, so that a word in a string is no keyword of the code.
+    fn joins(c: char) -> bool {
+        c.is_ascii_alphanumeric() || c == '_' || c == '"'
+    }
+
+    /// The `unsafe` sites under `raw/` of the two crates: each keyword
+    /// `unsafe` of the code, comments and strings left out.
+    fn unsafe_sites() -> usize {
+        let crates = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."));
+        let mut sites = 0;
+        for module in ["atomos-syscall/src/raw", "atomos-syscall-process/src/raw"] {
+            let mut files: Vec<_> = std::fs::read_dir(crates.join(module))
+                .expect("the raw module")
+                .map(|entry| entry.expect("an entry").path())
+                .collect();
+            files.sort();
+            for file in files {
+                let text = std::fs::read_to_string(&file).expect("a source file");
+                sites += text
+                    .lines()
+                    .map(|line| line.split("//").next().unwrap_or_default())
+                    .map(|code| {
+                        code.match_indices("unsafe")
+                            .filter(|(at, word)| {
+                                !code[..*at].ends_with(joins)
+                                    && !code[at + word.len()..].starts_with(joins)
+                            })
+                            .count()
+                    })
+                    .sum::<usize>();
+            }
+        }
+        sites
+    }
+
+    #[test]
+    fn the_move_kept_every_unsafe_site_and_added_only_the_named_ones() {
+        // Decision 0200: the calls moved here from atomos-syscall with
+        // their `unsafe` unchanged -- 161 sites under its `raw/` before the
+        // move, counted at develop 18a03c1b6 -- and the move added these,
+        // each by name:
+        let added = [
+            // this crate's own `zeroed`, and the `unsafe trait` it rests
+            // on: the orphan rule keeps each crate's `Zeroable` its own;
+            "zeroed",
+            "Zeroable",
+            // the structures this crate zeroes beyond the terminal's, which
+            // moved: `sigaction`, and `sigset_t` and `siginfo_t`, which
+            // atomos-syscall zeroes too, each crate under its own trait;
+            "Zeroable for sigset_t",
+            "Zeroable for sigaction",
+            "Zeroable for siginfo_t",
+            // the handler that notes a signal: its set emptied and the
+            // action installed;
+            "sigemptyset",
+            "sigaction",
+            // the ID `waitid` names, read from what it wrote;
+            "waitid's si_pid",
+            // the two calls of the driver's supervision.
+            "set_child_subreaper",
+            "set_parent_death_signal",
+        ];
+        assert_eq!(unsafe_sites(), 161 + added.len());
+    }
+}

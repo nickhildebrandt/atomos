@@ -321,7 +321,7 @@ fn sweep_folder(folder: &Path, token: &str, removed: &mut Vec<PathBuf>) {
 
 /// `folder`, open, and its entries, read through the same descriptor the
 /// names are removed through.
-fn listing(folder: &Path) -> Result<(OwnedFd, Dir), atomos_syscall::Errno> {
+fn listing(folder: &Path) -> Result<(OwnedFd, Dir), atomos_syscall_process::Errno> {
     let opened = atomos_syscall::fs::open(
         folder,
         OFlags::DIRECTORY | OFlags::RDONLY | OFlags::CLOEXEC,
@@ -354,7 +354,7 @@ mod tests {
 
     /// A scratch folder of the test's own.
     fn scratch() -> tempfile::TempDir {
-        tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
     /// The names in `folder`, sorted.
@@ -371,7 +371,7 @@ mod tests {
 
     /// Writes `content` to `path`.
     fn written(path: &Path, content: &[u8]) {
-        fs::write(path, content).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        fs::write(path, content).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     }
 
     /// `paths` as a mark lists folders, each between two NULs.
@@ -389,7 +389,7 @@ mod tests {
     fn token(ledger: &Ledger, folder: &Path) -> String {
         ledger
             .marked(folder)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
     #[test]
@@ -403,7 +403,7 @@ mod tests {
             assert_eq!(token(&ledger, again), first);
         }
         let elsewhere = std::env::current_dir()
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
             .join("elsewhere");
         assert_eq!(
             fs::read(folder.path().join("ledger").join(&first)).ok(),
@@ -433,11 +433,11 @@ mod tests {
         );
         // A ledger folder that may not be written makes no mark.
         let shut = folder.path().join("shut");
-        fs::create_dir(&shut).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        fs::create_dir(&shut).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let permitted = |mode| {
             use std::os::unix::fs::PermissionsExt;
             fs::set_permissions(&shut, fs::Permissions::from_mode(mode))
-                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         };
         permitted(0o555);
         assert!(Ledger::at(&shut).marked(folder.path()).is_err());
@@ -473,10 +473,9 @@ mod tests {
         };
         // A folder of a partial file's name is never removed.
         let inner = named(Partial::Extracted, DEAD, SUFFIX);
-        fs::create_dir_all(&inner)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        fs::create_dir_all(&inner).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         fs::create_dir_all(&ledger)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let dead = [
             named(Partial::Extracted, DEAD, &format!("0{SUFFIX}")),
             named(Partial::Archive, DEAD, &format!("x1{SUFFIX}")),
@@ -498,7 +497,7 @@ mod tests {
         // A hidden link is removed as itself, never what it names.
         let link = named(Partial::Extracted, DEAD, &format!("1{SUFFIX}"));
         std::os::unix::fs::symlink(&kept[4], &link)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         // The dead holder's mark lists the folder after an entry a full
         // disk cut short, a folder that is gone, and one that is no folder;
         // other names in the ledger are no marks, and one that cannot be
@@ -510,7 +509,7 @@ mod tests {
         written(&ledger.join("notes"), b"");
         written(&ledger.join("8.x"), b"");
         fs::create_dir(ledger.join("9.00000000000000b1"))
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         // A living holder's mark of the same folder.
         let living_holder = Ledger::at(&ledger);
         let alive = token(&living_holder, &out);
@@ -546,7 +545,7 @@ mod tests {
         let folder = scratch();
         let ledger = folder.path().join("ledger");
         fs::create_dir_all(&ledger)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let token = format!("{}.00000000000000c1", std::process::id());
         let writing = folder
             .path()
@@ -592,7 +591,7 @@ mod tests {
         )
         .read(true)
         .open(&path)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert!(super::locked(file, &path).is_err());
     }
 }

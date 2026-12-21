@@ -23,7 +23,7 @@ fn a_network_names_its_socket_by_address_slot_or_bond() {
         "    socket: pci-0000:03:00.0\n    tagged: false\n",
     ] {
         on(LAN, &joined(binding))
-            .unwrap_or_else(|error| panic!("{binding}: {}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{binding}: {}", atomos_error::said(&error)));
     }
     let bonded = format!(
         "{}bonds:\n  - name: trunk\n    mode: active-backup\n    sockets: [pci-0000:03:00.0, \
@@ -100,7 +100,7 @@ fn a_wlan_is_on_its_radio_and_carries_no_tag() {
         "    socket: a4:bb:6d:00:1f:01\n    tagged: false\n",
     ] {
         on(shop, &wifi(binding))
-            .unwrap_or_else(|error| panic!("{binding:?}: {}", atomos_journal::said(&error)));
+            .unwrap_or_else(|error| panic!("{binding:?}: {}", atomos_error::said(&error)));
     }
     for (binding, field, why) in [
         (
@@ -164,6 +164,6 @@ fn a_bond_is_named_once_and_bundles_sockets() {
     assert!(
         matches!(error, Error::Parse { .. }),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
 }

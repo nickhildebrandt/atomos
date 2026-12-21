@@ -294,10 +294,12 @@ fn received(socket: &std::os::fd::OwnedFd, buffer: &mut [u8]) -> std::io::Result
 }
 
 /// `call`, made again for as long as a signal breaks it off.
-fn retried<T>(mut call: impl FnMut() -> Result<T, atomos_syscall::Errno>) -> std::io::Result<T> {
+fn retried<T>(
+    mut call: impl FnMut() -> Result<T, atomos_syscall_process::Errno>,
+) -> std::io::Result<T> {
     loop {
         match call() {
-            Err(atomos_syscall::Errno::INTR) => {}
+            Err(atomos_syscall_process::Errno::INTR) => {}
             done => return done.map_err(Into::into),
         }
     }
@@ -536,16 +538,17 @@ mod tests {
         let answer = retried(|| {
             calls += 1;
             if calls < 3 {
-                Err(atomos_syscall::Errno::INTR)
+                Err(atomos_syscall_process::Errno::INTR)
             } else {
                 Ok(calls)
             }
         });
         assert_eq!(answer.expect("made again"), 3);
-        let refused = retried(|| Err::<(), _>(atomos_syscall::Errno::NOBUFS)).expect_err("refused");
+        let refused =
+            retried(|| Err::<(), _>(atomos_syscall_process::Errno::NOBUFS)).expect_err("refused");
         assert_eq!(
             refused.raw_os_error(),
-            Some(atomos_syscall::Errno::NOBUFS.raw_os_error())
+            Some(atomos_syscall_process::Errno::NOBUFS.raw_os_error())
         );
     }
 

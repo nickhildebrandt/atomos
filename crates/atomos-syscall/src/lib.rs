@@ -28,8 +28,10 @@
 //! Each function is named for the system call it makes, as its manual page
 //! names it, so that the page is its documentation; where one call has
 //! several uses with fixed arguments, each use is a function of its own
-//! (`mount_bind`, `mount_change`). A call fails with the [`Errno`] the
-//! kernel answered.
+//! (`mount_bind`, `mount_change`). A call fails with the
+//! [`Errno`](atomos_syscall_process::Errno) the kernel answered, which
+//! atomos-syscall-process, beneath this crate, owns with the process and
+//! signal calls and a terminal's settings (decision 0200).
 //!
 //! ```
 //! use atomos_syscall::fs::{self, Mode, OFlags};
@@ -49,7 +51,6 @@
 
 pub mod device_mapper;
 pub mod drm;
-mod errno;
 pub mod event;
 pub mod fs;
 pub mod io;
@@ -63,8 +64,5 @@ mod raw;
 pub mod seccomp;
 pub mod spawn;
 pub mod system;
-pub mod termios;
 pub mod thread;
 pub mod time;
-
-pub use errno::Errno;

@@ -26,9 +26,9 @@ use std::collections::VecDeque;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 
-use atomos_syscall::Errno;
 use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::net::{MAX_DESCRIPTORS, RecvFlags, SendFlags};
+use atomos_syscall_process::Errno;
 
 use crate::message::{self, Message};
 

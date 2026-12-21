@@ -458,10 +458,10 @@ pub(crate) mod tests {
     fn a_record_without_requirements_or_their_tiering_and_hardware_that_does_not_read_are_errors() {
         let directory = tempfile::tempdir().expect("directory");
         let uki = directory.path().join("machine.efi");
-        let why = atomos_journal::said(required(&uki).expect_err("no record").as_ref());
+        let why = atomos_error::said(required(&uki).expect_err("no record").as_ref());
         assert!(why.starts_with("reading "), "{why}");
         a_build(&uki, None, None);
-        let why = atomos_journal::said(required(&uki).expect_err("no requirements").as_ref());
+        let why = atomos_error::said(required(&uki).expect_err("no requirements").as_ref());
         assert!(
             why.ends_with("build the machine again with this atomos"),
             "{why}"
@@ -471,7 +471,7 @@ pub(crate) mod tests {
         a_build(&uki, Some(&needing(GIB, 1)), None);
         let why = found(&told(Some(uki), false), (&root, processor())).expect_err("no tiering");
         assert!(
-            atomos_journal::said(why.as_ref())
+            atomos_error::said(why.as_ref())
                 .contains("says nothing of how the hardware's warnings are weighed"),
             "{why}"
         );

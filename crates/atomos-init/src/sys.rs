@@ -171,7 +171,7 @@ pub(crate) fn load_module(path: &Path) -> io::Result<()> {
         let error = io::Error::from(error);
         io::Error::new(
             error.kind(),
-            format!("{}: {}", path.display(), atomos_journal::said(&error)),
+            format!("{}: {}", path.display(), atomos_error::said(&error)),
         )
     })
 }
@@ -347,12 +347,12 @@ mod tests {
         assert!(
             refused.raw_os_error().is_some(),
             "{}",
-            atomos_journal::said(&refused)
+            atomos_error::said(&refused)
         );
         let long = super::hasher(&"x".repeat(64)).expect_err("too long a name");
         assert_eq!(
             long.raw_os_error(),
-            Some(atomos_syscall::Errno::NAMETOOLONG.raw_os_error())
+            Some(atomos_syscall_process::Errno::NAMETOOLONG.raw_os_error())
         );
     }
 
@@ -373,20 +373,20 @@ mod tests {
                 error.kind(),
                 std::io::ErrorKind::InvalidInput,
                 "{}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             );
         }
         let error = super::exec(Path::new("/sbin/in\0it"), "init");
         assert!(
             error.to_string().contains("NUL"),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         let error = super::exec(Path::new("/bin/sh"), "s\0h");
         assert!(
             error.to_string().contains("NUL"),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         assert!(super::enter_root(Path::new("/mnt/mer\0ged")).is_err());
     }
@@ -414,7 +414,7 @@ mod tests {
         assert!(
             error.to_string().starts_with("/dev/null: "),
             "{}",
-            atomos_journal::said(&error)
+            atomos_error::said(&error)
         );
         let compressed =
             super::load_module(Path::new("/nonexistent/module.ko.xz")).expect_err("not there");

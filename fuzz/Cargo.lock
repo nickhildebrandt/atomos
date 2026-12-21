@@ -34,6 +34,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive",
  "atomos-syscall",
+ "atomos-syscall-process",
  "bzip2",
  "flate2",
  "liblzma",
@@ -47,7 +48,7 @@ name = "atomos-brake"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
- "atomos-journal",
+ "atomos-error",
  "atomos-vault",
  "hex",
  "thiserror",
@@ -73,6 +74,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-ci"
+version = "0.1.0"
+dependencies = [
+ "atomos-conformance",
+ "atomos-error",
+ "atomos-output",
+ "atomos-syscall-process",
+ "jobserver",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-clocks-model"
 version = "0.1.0"
 dependencies = [
@@ -86,9 +101,11 @@ dependencies = [
 name = "atomos-compositor"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-graphics",
  "atomos-journal",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-wayland",
  "calloop",
  "dbus",
@@ -106,11 +123,12 @@ version = "0.1.0"
 dependencies = [
  "atomos-brake",
  "atomos-cryptography",
+ "atomos-error",
  "atomos-feeds",
  "atomos-hardware",
  "atomos-ingress",
- "atomos-journal",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-vault",
  "atomos-world",
  "atomos-yaml",
@@ -123,16 +141,26 @@ dependencies = [
 name = "atomos-confinement"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-journal",
  "atomos-syscall",
+ "atomos-syscall-process",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-conformance"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "syn 3.0.10",
 ]
 
 [[package]]
 name = "atomos-cryptography"
 version = "0.1.0"
 dependencies = [
- "atomos-journal",
+ "atomos-error",
  "openssl",
  "thiserror",
  "zeroize",
@@ -151,6 +179,7 @@ name = "atomos-dbus"
 version = "0.1.0"
 dependencies = [
  "atomos-syscall",
+ "atomos-syscall-process",
  "bitflags",
  "hex",
  "thiserror",
@@ -160,7 +189,7 @@ dependencies = [
 name = "atomos-dhcp"
 version = "0.1.0"
 dependencies = [
- "atomos-journal",
+ "atomos-error",
  "thiserror",
 ]
 
@@ -169,9 +198,11 @@ name = "atomos-dyndns"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-error",
  "atomos-https",
  "atomos-journal",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-version",
  "thiserror",
  "ureq",
@@ -187,13 +218,14 @@ dependencies = [
  "atomos-config",
  "atomos-cryptography",
  "atomos-epoch",
+ "atomos-error",
  "atomos-hardware",
  "atomos-image",
  "atomos-ingress",
- "atomos-journal",
  "atomos-modulekit",
  "atomos-oci",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-template",
  "atomos-wake",
  "atomos-world",
@@ -217,13 +249,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-error"
+version = "0.1.0"
+
+[[package]]
 name = "atomos-feeds"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-error",
  "atomos-https",
  "atomos-journal",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-version",
  "flate2",
  "thiserror",
@@ -240,10 +278,12 @@ dependencies = [
  "atomos-brake",
  "atomos-cache",
  "atomos-calculator-model",
+ "atomos-ci",
  "atomos-clocks-model",
  "atomos-compositor",
  "atomos-config",
  "atomos-confinement",
+ "atomos-conformance",
  "atomos-cryptography",
  "atomos-cyclonedx",
  "atomos-dbus",
@@ -251,6 +291,7 @@ dependencies = [
  "atomos-dyndns",
  "atomos-engine",
  "atomos-epoch",
+ "atomos-error",
  "atomos-feeds",
  "atomos-gettext",
  "atomos-graph",
@@ -350,8 +391,10 @@ dependencies = [
 name = "atomos-ingress"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-journal",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-version",
  "aya",
  "aya-obj",
@@ -362,6 +405,7 @@ dependencies = [
 name = "atomos-init"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-journal",
  "atomos-syscall",
  "atomos-version",
@@ -377,6 +421,7 @@ version = "0.1.0"
 name = "atomos-journal"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "thiserror",
 ]
 
@@ -397,10 +442,10 @@ dependencies = [
  "atomos-config",
  "atomos-cryptography",
  "atomos-epoch",
+ "atomos-error",
  "atomos-feeds",
  "atomos-graph",
  "atomos-ingress",
- "atomos-journal",
  "atomos-modulekit",
  "atomos-node",
  "atomos-template",
@@ -432,9 +477,11 @@ dependencies = [
 name = "atomos-network-manager"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-journal",
  "atomos-network-plan",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-varlink",
  "atomos-version",
  "netlink-packet-core",
@@ -458,9 +505,11 @@ name = "atomos-node"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-error",
  "atomos-https",
  "atomos-journal",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-version",
  "hex",
  "liblzma",
@@ -477,8 +526,8 @@ dependencies = [
  "atomos-archive",
  "atomos-cache",
  "atomos-cryptography",
+ "atomos-error",
  "atomos-https",
- "atomos-journal",
  "atomos-syscall",
  "flate2",
  "hex",
@@ -490,10 +539,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-output"
+version = "0.1.0"
+dependencies = [
+ "atomos-syscall-process",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "atomos-pools"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-error",
  "atomos-hardware",
  "atomos-init",
  "atomos-journal",
@@ -515,6 +574,7 @@ dependencies = [
 name = "atomos-qemu"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "hex",
  "thiserror",
 ]
@@ -542,8 +602,8 @@ dependencies = [
  "atomos-config",
  "atomos-cryptography",
  "atomos-engine",
+ "atomos-error",
  "atomos-https",
- "atomos-journal",
  "flate2",
  "hex",
  "serde",
@@ -557,7 +617,7 @@ name = "atomos-settings"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
- "atomos-journal",
+ "atomos-error",
  "atomos-network-plan",
  "atomos-yaml",
  "hex",
@@ -577,6 +637,16 @@ dependencies = [
 name = "atomos-syscall"
 version = "0.1.0"
 dependencies = [
+ "atomos-syscall-process",
+ "bitflags",
+ "libc",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-syscall-process"
+version = "0.1.0"
+dependencies = [
  "bitflags",
  "libc",
  "thiserror",
@@ -586,8 +656,8 @@ dependencies = [
 name = "atomos-template"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-jinja",
- "atomos-journal",
  "atomos-yaml",
  "thiserror",
 ]
@@ -599,11 +669,13 @@ dependencies = [
  "atomos-confinement",
  "atomos-cryptography",
  "atomos-dhcp",
+ "atomos-error",
  "atomos-hardware",
  "atomos-ingress",
  "atomos-journal",
  "atomos-mounts",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-version",
  "atomos-world",
  "hex",
@@ -617,10 +689,12 @@ name = "atomos-testkit"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-error",
  "atomos-image",
  "atomos-journal",
  "atomos-qemu",
  "atomos-syscall",
+ "atomos-syscall-process",
  "thiserror",
  "tracing",
 ]
@@ -640,12 +714,14 @@ version = "0.1.0"
 dependencies = [
  "atomos-brake",
  "atomos-cryptography",
+ "atomos-error",
  "atomos-hardware",
  "atomos-https",
  "atomos-image",
  "atomos-init",
  "atomos-journal",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-vault",
  "atomos-version",
  "hex",
@@ -658,6 +734,7 @@ name = "atomos-varlink"
 version = "0.1.0"
 dependencies = [
  "atomos-syscall",
+ "atomos-syscall-process",
  "serde_json",
  "thiserror",
 ]
@@ -667,6 +744,7 @@ name = "atomos-vault"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-error",
  "atomos-journal",
  "hex",
  "openssl",
@@ -678,7 +756,7 @@ dependencies = [
 name = "atomos-version"
 version = "0.1.0"
 dependencies = [
- "atomos-journal",
+ "atomos-error",
  "atomos-revision",
 ]
 
@@ -686,8 +764,10 @@ dependencies = [
 name = "atomos-wake"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-journal",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-version",
  "thiserror",
 ]
@@ -696,8 +776,10 @@ dependencies = [
 name = "atomos-wayland"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-journal",
  "atomos-syscall",
+ "atomos-syscall-process",
  "calloop",
  "thiserror",
  "wayland-protocols",
@@ -1104,6 +1186,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "lazy_static"
+version = "1.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
+
+[[package]]
 name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1421,6 +1509,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "sharded-slab"
+version = "0.1.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f40ca3c46823713e0d4209592e8d6e826aa57e928f09752619fc696c499637f6"
+dependencies = [
+ "lazy_static",
+]
+
+[[package]]
 name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1498,6 +1595,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "thread_local"
+version = "1.1.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1ad99c4c6d32803332c548b1af0540b357b3f5fc0be8f6c6bfe8b2e6ae784070"
+dependencies = [
+ "cfg-if",
+]
+
+[[package]]
 name = "tinyvec"
 version = "1.13.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1520,6 +1626,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "db97caf9d906fbde555dd62fa95ddba9eecfd14cb388e4f491a66d74cd5fb79a"
 dependencies = [
  "once_cell",
+]
+
+[[package]]
+name = "tracing-subscriber"
+version = "0.3.23"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cb7f578e5945fb242538965c2d0b04418d38ec25c79d160cd279bf0731c8d319"
+dependencies = [
+ "sharded-slab",
+ "thread_local",
+ "tracing-core",
 ]
 
 [[package]]

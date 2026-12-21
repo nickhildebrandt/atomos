@@ -137,7 +137,7 @@ fn where_tokens_come_from_is_learned_once_and_asked_first_after_that() {
     assert!(
         error.to_string().contains("404"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert_eq!(second.token_source(), Some(source.as_str()));
 
@@ -150,7 +150,7 @@ fn where_tokens_come_from_is_learned_once_and_asked_first_after_that() {
     assert!(
         error.to_string().contains("404"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_error::said(&error)
     );
     assert_eq!(third.token_source(), Some(source.as_str()));
 }

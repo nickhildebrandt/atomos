@@ -773,7 +773,7 @@ mod tests {
             ("confirm data now", "is not a moment"),
             ("forget data 20261215T103000Z", "not `restore"),
         ] {
-            let told = atomos_journal::said(&Order::read(line).expect_err(line));
+            let told = atomos_error::said(&Order::read(line).expect_err(line));
             assert!(told.contains(why), "{line}: {told}");
         }
     }

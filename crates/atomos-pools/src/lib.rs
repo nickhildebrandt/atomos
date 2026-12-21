@@ -1077,7 +1077,7 @@ pub fn told(noticed: &Noticed, answered: Result<String, Unanswered>) -> (String,
         Err(why) => {
             error.push_str(&said(
                 atomos_journal::Priority::Error,
-                &atomos_journal::said(&why),
+                &atomos_error::said(&why),
             ));
             (String::new(), error, 1)
         }
@@ -2650,14 +2650,14 @@ mod tests {
             .join("sys/vdb/queue/logical_block_size");
         std::fs::remove_file(&sectors).expect("removed");
         let why = asked(&faked).expect_err("unread");
-        let said = atomos_journal::said(&why);
+        let said = atomos_error::said(&why);
         assert!(
             matches!(&why, Unanswered::Unread { .. })
                 && said.contains("sys/vdb/queue/logical_block_size: No such file or directory"),
             "{said}"
         );
         std::fs::write(&sectors, "many\n").expect("written");
-        let said = atomos_journal::said(&asked(&faked).expect_err("unread"));
+        let said = atomos_error::said(&asked(&faked).expect_err("unread"));
         assert!(
             said.ends_with("sys/vdb/queue/logical_block_size: \"many\" is no number of bytes"),
             "{said}"
@@ -2801,12 +2801,12 @@ mod tests {
         )
         .expect_err("unreadable");
         assert!(
-            atomos_journal::said(&why).ends_with(
+            atomos_error::said(&why).ends_with(
                 "lists no members a pool is created on: \"nonsense\" is no member, its \
                  partition's GUID and what carries its disk, listed once"
             ),
             "{}",
-            atomos_journal::said(&why)
+            atomos_error::said(&why)
         );
         std::fs::remove_file(other.machine().members).expect("removed");
         std::fs::create_dir(other.machine().members).expect("made");
@@ -2879,7 +2879,7 @@ mod tests {
         for asked in [&single, &created, &arguments(&["data", "internal"])] {
             let why = answered(asked, &machine, Instant::now()).expect_err("no ESP");
             assert!(
-                atomos_journal::said(&why)
+                atomos_error::said(&why)
                     .contains("so the ESP the machine booted from is not at /efi"),
                 "{why}"
             );
@@ -2916,7 +2916,7 @@ mod tests {
                 .to_string()
                 .starts_with("asked [\"pools\", \"data\"]"),
             "{}",
-            atomos_journal::said(&unasked)
+            atomos_error::said(&unasked)
         );
         let small = Faked::new();
         small.disk("vdb", &[written_entry(MEMBER_TYPE_STORED, "data:1")]);
@@ -2932,7 +2932,7 @@ mod tests {
         std::fs::remove_file(faked.device("vdb")).expect("removed");
         let why = answered(&asked, &faked.machine(), started).expect_err("unread");
         assert!(matches!(why, super::Unanswered::Unread { .. }), "{why:?}");
-        let said = atomos_journal::said(&why);
+        let said = atomos_error::said(&why);
         assert!(
             said.starts_with("the disks of the pool data could not be read: "),
             "{said}"

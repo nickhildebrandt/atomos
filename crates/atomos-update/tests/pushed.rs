@@ -107,7 +107,7 @@ fn pushed(machine: &Machine, slot: &str, served: Served) -> (u8, Result<Verdict,
     let (writer, administrator) = UnixStream::pair().expect("a pair");
     let answering = std::thread::spawn(move || {
         answered(&mut Conversation::new(administrator), &served)
-            .map_err(|error| atomos_journal::said(&error))
+            .map_err(|error| atomos_error::said(&error))
     });
     let status = take(&machine.updater(), &context, slot, writer);
     (status, answering.join().expect("answered"))
@@ -466,7 +466,7 @@ fn a_version_pushed_through_the_receiver_is_written_and_its_verdict_said() {
         &receiving.pin,
         move |stream| {
             answered(&mut Conversation::new(stream), &files)
-                .map_err(|error| atomos_journal::said(&error))
+                .map_err(|error| atomos_error::said(&error))
         },
     );
     assert_eq!(writer.join().expect("the writer"), 0);

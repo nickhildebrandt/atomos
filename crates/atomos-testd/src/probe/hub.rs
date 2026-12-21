@@ -236,7 +236,7 @@ impl Prober {
         ])?;
         let at = laid.at.to_string_lossy().into_owned();
         let said = |what: &Path, error: &std::io::Error| {
-            format!("{}: {}", what.display(), atomos_journal::said(error))
+            format!("{}: {}", what.display(), atomos_error::said(error))
         };
         std::fs::create_dir_all(&laid.at).map_err(|error| said(&laid.at, &error))?;
         (laid.run)(&["chmod", "0700", &at])?;

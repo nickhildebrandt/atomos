@@ -298,7 +298,7 @@ fn whole(root: &Path, page: &str) -> Answer {
         Err(error) => {
             return Answer::Failed(format!(
                 "{page} does not read: {}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             ));
         }
     };

@@ -519,7 +519,7 @@ mod tests {
             assert!(
                 matches!(&refused, Error::Key { why } if why.contains(said)),
                 "{line:?}: {}",
-                atomos_journal::said(&refused)
+                atomos_error::said(&refused)
             );
         }
     }

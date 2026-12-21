@@ -54,7 +54,7 @@ pub fn run(settings: &Settings, context: &Context, journal: &mut dyn Write) -> u
             format_args!(
                 "the connections tracked to or from a network the sets hold could not be \
                  forgotten, and those made before the lists named it go on: {}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             ),
         ),
     }
@@ -65,7 +65,7 @@ pub fn run(settings: &Settings, context: &Context, journal: &mut dyn Write) -> u
             format_args!(
                 "what the sets hold could not be put in place for the monitoring at {}: {}",
                 context.metrics.display(),
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             ),
         );
         return 2;

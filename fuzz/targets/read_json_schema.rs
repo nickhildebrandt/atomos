@@ -14,7 +14,9 @@ fn published() -> &'static atomos_cyclonedx::Schema {
     static PUBLISHED: OnceLock<atomos_cyclonedx::Schema> = OnceLock::new();
     PUBLISHED.get_or_init(|| {
         atomos_cyclonedx::published().unwrap_or_else(|_| {
-            panic!("CycloneDX's schema as published does not read; atomos-cyclonedx's tests say why")
+            panic!(
+                "CycloneDX's schema as published does not read; atomos-cyclonedx's tests say why"
+            )
         })
     })
 }

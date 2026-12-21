@@ -16,7 +16,7 @@ fn said(changed: impl Fn(&Machine)) -> String {
     let machine = Machine::new(None);
     changed(&machine);
     let error = machine.updater().disk().expect_err("no slot");
-    atomos_journal::said(&error)
+    atomos_error::said(&error)
 }
 
 #[test]
@@ -89,7 +89,7 @@ fn the_free_slot_is_found_by_udev_s_links_and_the_slots_are_linked_by_where_they
     // neither slot, or over nothing the kernel shows.
     let over = |beneath: &[&str]| {
         machine.runs_from(beneath);
-        atomos_journal::said(&updater.free_slot().expect_err("no free slot"))
+        atomos_error::said(&updater.free_slot().expect_err("no free slot"))
     };
     assert!(over(&["vda2", "vda5"]).contains("254:2 and 254:5, which is not one slot's"));
     assert!(over(&["vda1"]).contains("which is not one slot's"));
@@ -97,7 +97,7 @@ fn the_free_slot_is_found_by_udev_s_links_and_the_slots_are_linked_by_where_they
     assert!(over(&["vdz9"]).contains("no partition beneath"));
     std::fs::remove_dir_all(machine.path("sys/class/block/dm-0")).expect("removed");
     assert!(
-        atomos_journal::said(&updater.free_slot().expect_err("no root"))
+        atomos_error::said(&updater.free_slot().expect_err("no root"))
             .contains("no verified root, \"root\"")
     );
     machine.runs_from(&["vda3"]);
@@ -109,18 +109,18 @@ fn the_free_slot_is_found_by_udev_s_links_and_the_slots_are_linked_by_where_they
     );
     std::fs::remove_dir_all(machine.path("sys/class/block/dm-0/slaves")).expect("removed");
     machine.write("sys/class/block/dm-0/slaves", "not a directory");
-    assert!(atomos_journal::said(&updater.free_slot().expect_err("unread")).starts_with("reading"));
+    assert!(atomos_error::said(&updater.free_slot().expect_err("unread")).starts_with("reading"));
     machine.runs_from(&["vda2", "vda3"]);
     // A link udev did not make, or one to a device the kernel does not show.
     std::fs::remove_dir_all(machine.path("sys/class/block/vda5")).expect("removed");
     assert!(
-        atomos_journal::said(&updater.free_slot().expect_err("unread"))
+        atomos_error::said(&updater.free_slot().expect_err("unread"))
             .contains("sys/class/block/vda5/dev")
     );
     std::fs::remove_file(machine.path("dev/disk/atomos/a")).expect("removed");
     std::os::unix::fs::symlink("/", machine.path("dev/disk/atomos/a")).expect("linked");
     assert!(
-        atomos_journal::said(&updater.free_slot().expect_err("nameless"))
+        atomos_error::said(&updater.free_slot().expect_err("nameless"))
             .contains("dev/disk/atomos/a points at /")
     );
     // The root hash the system was verified against, as atomos-init
@@ -148,7 +148,7 @@ fn a_machine_that_says_no_version_or_carries_no_settings_is_said() {
     assert!(matches!(updater.settings(), Err(Error::Settings(_))));
     machine.write(atomos_update::administrators::FILE, "# nobody\n");
     let nobody = updater.administrators().expect_err("nobody");
-    assert!(atomos_journal::said(&nobody).contains("carries no administrator"));
+    assert!(atomos_error::said(&nobody).contains("carries no administrator"));
 }
 
 #[test]

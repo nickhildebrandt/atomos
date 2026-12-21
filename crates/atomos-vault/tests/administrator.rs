@@ -118,7 +118,7 @@ fn run(program: &str, arguments: &[&str], at: &Path, input: Option<&[u8]>) -> (b
         .unwrap_or_else(|error| {
             panic!(
                 "{program} is installed; the mechanism stage checks: {}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             )
         });
     if let Some(mut stdin) = child.stdin.take() {

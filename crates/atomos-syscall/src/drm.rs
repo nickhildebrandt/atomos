@@ -36,7 +36,9 @@
 
 use std::os::fd::AsFd;
 
-use crate::{Errno, io, raw};
+use atomos_syscall_process::Errno;
+
+use crate::{io, raw};
 
 /// How many times a list is asked for before [`Errno::AGAIN`]: it grows
 /// only by hardware coming in between two askings.
@@ -551,6 +553,7 @@ mod tests {
     use std::mem::{offset_of, size_of, size_of_val};
     use std::os::unix::net::UnixStream;
 
+    use atomos_syscall_process::Errno;
     use proptest::prelude::{any, prop, proptest};
 
     use super::{
@@ -558,7 +561,6 @@ mod tests {
         Flip, FramebufferId, Mode, Resources, VBLANK_EVENT, connector_of, encoder_of, flip,
         framebuffer_of, mode_set, resources,
     };
-    use crate::Errno;
     use crate::raw::drm::{
         ADD_FRAMEBUFFER, CREATE_DUMB, CardResources, CreateDumb, CrtcPageFlip, DESTROY_DUMB,
         DestroyDumb, FramebufferCommand, GET_CONNECTOR, GET_ENCODER, GET_RESOURCES, GetConnector,

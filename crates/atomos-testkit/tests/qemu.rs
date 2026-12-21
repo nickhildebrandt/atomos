@@ -304,9 +304,7 @@ impl Debian {
             let deb = self
                 .client
                 .bytes(&package.url, package.size)
-                .unwrap_or_else(|error| {
-                    panic!("{}: {}", package.url, atomos_journal::said(&error))
-                });
+                .unwrap_or_else(|error| panic!("{}: {}", package.url, atomos_error::said(&error)));
             assert_eq!(
                 deb.len() as u64,
                 package.size,
@@ -315,9 +313,8 @@ impl Debian {
             );
             let digest = Digest::read(&format!("sha256:{}", package.sha256))
                 .expect("the index names a digest");
-            let deb = verified(&digest, deb).unwrap_or_else(|error| {
-                panic!("{}: {}", package.url, atomos_journal::said(&error))
-            });
+            let deb = verified(&digest, deb)
+                .unwrap_or_else(|error| panic!("{}: {}", package.url, atomos_error::said(&error)));
             taken(&deb, wanted)
         })
     }
@@ -2488,7 +2485,7 @@ fn named_as_the_firmware_names_the_disk(probe: &BTreeMap<&str, &str>, number: u1
             let entry = load_option::read(&bytes[4..]).unwrap_or_else(|error| {
                 panic!(
                     "{name} is no load option ({}):\n{said}",
-                    atomos_journal::said(&error)
+                    atomos_error::said(&error)
                 )
             });
             Some((name, entry))
@@ -2958,7 +2955,7 @@ proptest::proptest! {
             .collect();
         let machine = Machine::start(&firmware(&workspace), &at, &described);
         let mut asked = atomos_qemu::monitor::Qmp::connect(&address(&described.monitor))
-            .unwrap_or_else(|why| panic!("QEMU took no question: {}", atomos_journal::said(&why)));
+            .unwrap_or_else(|why| panic!("QEMU took no question: {}", atomos_error::said(&why)));
         let status = asked.asked(r#"{"execute":"query-status"}"#);
         proptest::prop_assert!(
             status.as_ref().is_ok_and(|status| status.contains("\"prelaunch\"")),
@@ -2970,14 +2967,14 @@ proptest::proptest! {
         // first bus: QEMU's own word for the slots.
         let pci = asked
             .asked(r#"{"execute":"query-pci"}"#)
-            .unwrap_or_else(|why| panic!("QEMU listed no devices: {}", atomos_journal::said(&why)));
+            .unwrap_or_else(|why| panic!("QEMU listed no devices: {}", atomos_error::said(&why)));
         proptest::prop_assert_eq!(in_slots(&pci), placed(&described));
         // Its real-time clock where the description starts it: the PC's
         // own word for it, the time its CMOS holds.
         if let Some((year, month, day, hour, minute)) = clock {
             let time = asked
                 .asked(r#"{"execute":"qom-get","arguments":{"path":"/machine","property":"rtc-time"}}"#)
-                .unwrap_or_else(|why| panic!("QEMU said no time: {}", atomos_journal::said(&why)));
+                .unwrap_or_else(|why| panic!("QEMU said no time: {}", atomos_error::said(&why)));
             let time: serde_json::Value = serde_json::from_str(&time).expect("QMP answers JSON");
             let field = |name: &str| time["return"][name].as_u64().expect("a field of the time");
             proptest::prop_assert_eq!(

@@ -301,8 +301,8 @@ pub fn run(
         return taken(&context.requests.join(request), journal);
     }
     let settings = match std::fs::read_to_string(&context.settings)
-        .map_err(|error| atomos_journal::said(&error))
-        .and_then(|text| settings::read(&text).map_err(|error| atomos_journal::said(&error)))
+        .map_err(|error| atomos_error::said(&error))
+        .and_then(|text| settings::read(&text).map_err(|error| atomos_error::said(&error)))
     {
         Ok(settings) => settings,
         Err(why) => {
@@ -355,7 +355,7 @@ pub fn run(
             Priority::Error,
             format_args!(
                 "a list changed, and the firewall could not be told to load it again: {}",
-                atomos_journal::said(&error)
+                atomos_error::said(&error)
             ),
         );
         return 2;
@@ -427,7 +427,7 @@ fn taken(place: &Path, journal: &mut dyn Write) -> u8 {
                 format_args!(
                     "the request {} could not be taken: {}",
                     place.display(),
-                    atomos_journal::said(&error)
+                    atomos_error::said(&error)
                 ),
             );
             2
@@ -460,7 +460,7 @@ fn kept_resolved(resolved: &[Needed], context: &Context, journal: &mut dyn Write
                 format_args!(
                     "what the names never refused resolve to could not be kept for the \
                      firewall: {}",
-                    atomos_journal::said(&error)
+                    atomos_error::said(&error)
                 ),
             );
             false
@@ -493,7 +493,7 @@ fn asked(
             say(
                 journal,
                 Priority::Error,
-                format_args!("{}: {}", feed.word(), atomos_journal::said(&failure)),
+                format_args!("{}: {}", feed.word(), atomos_error::said(&failure)),
             );
             return Asked::default();
         }
@@ -561,7 +561,7 @@ fn asked(
                 say(
                     journal,
                     Priority::Error,
-                    format_args!("{}: {}", feed.word(), atomos_journal::said(&failure)),
+                    format_args!("{}: {}", feed.word(), atomos_error::said(&failure)),
                 );
             }
             unbelieved(feed, before.as_ref(), &why, context, journal)
@@ -569,7 +569,7 @@ fn asked(
         Err(failure) => unbelieved(
             feed,
             before.as_ref(),
-            &format!("{}{retried}", atomos_journal::said(&failure)),
+            &format!("{}{retried}", atomos_error::said(&failure)),
             context,
             journal,
         ),
@@ -597,7 +597,7 @@ fn reach(
                 say(
                     journal,
                     Priority::Error,
-                    format_args!("{}: {}", feed.word(), atomos_journal::said(&failure)),
+                    format_args!("{}: {}", feed.word(), atomos_error::said(&failure)),
                 );
             }
             (false, String::new())
@@ -622,7 +622,7 @@ fn unreached(feed: Feed, context: &Context, journal: &mut dyn Write) -> (bool, S
             format_args!(
                 "{}: {}; it is not asked again before the quarter-hourly fetch",
                 feed.word(),
-                atomos_journal::said(&failure)
+                atomos_error::said(&failure)
             ),
         );
         return (false, String::new());
@@ -1011,7 +1011,7 @@ fn unbelieved(
                 format_args!(
                     "{word}: {why}; the version fetched {} days ago could not be withdrawn: {}",
                     age / 86_400,
-                    atomos_journal::said(&failure)
+                    atomos_error::said(&failure)
                 ),
             );
             Changes::default()
