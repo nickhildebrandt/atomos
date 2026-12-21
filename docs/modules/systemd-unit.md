@@ -216,10 +216,18 @@ writes, because there is no `/etc/fstab` (master prompt D-30): what, where, the
 filesystem and its options, under the name systemd insists on —
 `escaped_path` is what `systemd-escape --path` makes of the path, and `Where=`
 is the path that name says, so a doubled slash or a `.` in it cannot make a
-unit systemd refuses. Every mount is `nodev,nosuid`, waits ten seconds for its
-device (`JobTimeoutSec=`) and has the device waited for no longer
-(`JobRunningTimeoutSec=` in a drop-in for the device), and is enabled for
-`local-fs.target`. A relative path, a `..`, something mounted that is not a
+unit systemd refuses. Every mount is `nodev,nosuid` and is enabled for
+`local-fs.target`. A mount of a disk waits ten seconds for its device,
+counted from udev's coldplug, the earliest a label or a UUID can be linked:
+a drop-in for the device orders its job after `systemd-udev-trigger.service`
+and gives it `JobRunningTimeoutSec=`. The ordering is what moves the start:
+a device job has none of its own, so it runs -- and every timeout on it or
+on the mount counts -- from the boot's transaction, before udev runs. On a
+machine that came up slowly the mount's `JobTimeoutSec=` ran out 0.9 s
+after the coldplug began, and the disk, there all along, was never mounted
+(the effect stage, 2026-12-21); a disk's mount has no job timeout of its
+own now. A mount of memory may take ten seconds once it runs
+(`JobRunningTimeoutSec=`). A relative path, a `..`, something mounted that is not a
 device, a `%`, a line break, a space at either end or a backslash at the end —
 each of which systemd would read back as something else — and an option with a
 comma, a space or nothing in it, are refused.

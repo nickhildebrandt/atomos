@@ -2124,6 +2124,99 @@ fn systemd_reads_a_directory_in_memory_as_a_tmpfs_of_its_share() {
 
 #[test]
 #[ignore = "an oracle: needs systemd, and the mechanism stage runs it"]
+fn systemd_reads_a_mount_s_device_wait_as_counted_from_udev_s_coldplug() {
+    // The device's wait is ordered after udev's coldplug, so that its ten
+    // seconds count from there rather than from the boot's transaction --
+    // which ran out on a machine that came up slowly, before udev had been
+    // told of the disk (the effect stage, 2026-12-21) -- and the mount has
+    // no job timeout of its own; nothing in it makes a cycle.
+    use std::process::Command;
+
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-device-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let directory = temporary.path();
+    let mut rootfs = Rootfs::new();
+    systemd::mount(&mut rootfs, &mount_at("/srv"))
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let device = "dev-disk-by\\x2dlabel-system.device";
+    let drop_ins = directory.join(format!("{device}.d"));
+    std::fs::create_dir_all(&drop_ins).expect("a directory for the drop-in");
+    for (from, to) in [
+        ("srv.mount".to_owned(), directory.join("srv.mount")),
+        (
+            format!("{device}.d/10-atomos-patience.conf"),
+            drop_ins.join("10-atomos-patience.conf"),
+        ),
+    ] {
+        std::fs::write(
+            &to,
+            rootfs
+                .read(&format!("/etc/systemd/system/{from}"))
+                .unwrap_or_else(|| panic!("{from} is written")),
+        )
+        .expect("the unit");
+    }
+    std::fs::write(
+        directory.join("systemd-udev-trigger.service"),
+        "[Unit]\nDefaultDependencies=no\n[Service]\nType=oneshot\nExecStart=/bin/true\n",
+    )
+    .expect("the coldplug");
+    std::fs::write(
+        directory.join("atomos-test.target"),
+        "[Unit]\nWants=srv.mount systemd-udev-trigger.service\n",
+    )
+    .expect("the target");
+    let out = Command::new("/usr/lib/systemd/systemd")
+        .args([
+            "--test",
+            "--system",
+            "--unit=atomos-test.target",
+            "--no-pager",
+        ])
+        .env("SYSTEMD_UNIT_PATH", directory)
+        .output()
+        .expect("systemd runs in test mode");
+    let complaints = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        !complaints.contains("cycle") && !complaints.contains("atomos"),
+        "{complaints}"
+    );
+    let printed = String::from_utf8_lossy(&out.stdout);
+    let section = |name: &str| -> Vec<String> {
+        printed
+            .split("\u{2192} Unit ")
+            .find(|section| section.starts_with(&format!("{name}:")))
+            .unwrap_or_else(|| panic!("systemd did not load {name}:\n{printed}"))
+            .lines()
+            .map(|line| line.trim().to_owned())
+            .collect()
+    };
+    let waited = section(device);
+    assert!(
+        waited
+            .iter()
+            .any(|line| line.starts_with("After: systemd-udev-trigger.service")),
+        "{waited:#?}"
+    );
+    assert!(
+        waited
+            .iter()
+            .any(|line| line.starts_with("DropIn Path:") && line.contains("10-atomos-patience")),
+        "{waited:#?}"
+    );
+    let mounted = section("srv.mount");
+    assert!(
+        mounted
+            .iter()
+            .any(|line| line.starts_with(&format!("After: {device}"))),
+        "{mounted:#?}"
+    );
+}
+
+#[test]
+#[ignore = "an oracle: needs systemd, and the mechanism stage runs it"]
 fn systemd_requires_a_kept_place_s_dataset_of_the_service_that_names_it() {
     // Decision 0094: a place kept on the pool is a dataset mounted where its
     // service knows it, and systemd gives every unit that names it in

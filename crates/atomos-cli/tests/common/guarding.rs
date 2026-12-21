@@ -60,18 +60,68 @@ const DROP_KEPT: &str = "/var/lib/atomos-feeds/drop.kept";
 const LOADED: &str = "n=0; until nft get element inet atomos blocked.drop '{ 192.0.2.4 }' \
                       >/dev/null 2>&1; do n=$((n + 1)); [ $n -lt 60 ] || exit 1; sleep 1; done";
 
+/// A command that waits until the journal of `unit` this boot holds a line
+/// `grep` finds by `pattern` (`-F` where `fixed`) -- half a minute at the
+/// most -- and fails where it never does, saying so: a group, so that it
+/// stands in a chain of `&&` as one command. A line a program wrote is in
+/// the journal only once journald has read it from the program's stream,
+/// which may be after the next command runs: a single read raced it, and
+/// the threat tests failed so in the effect stage (2026-12-20, 2026-12-21:
+/// the refusal read before unbound's line of it was in).
+fn journal_says(unit: &str, pattern: &str, fixed: bool) -> String {
+    let flags = if fixed { "-qF" } else { "-q" };
+    format!(
+        "{{ n=0; until journalctl --boot --unit={unit} --output=cat | grep {flags} '{pattern}'; \
+         do n=$((n + 1)); [ $n -lt 30 ] || break; sleep 1; done; [ $n -lt 30 ] || {{ echo \
+         \\\"{unit} never said: {pattern}\\\"; false; }}; }}"
+    )
+}
+
+/// What the threat tests wait to find in the journal, each a
+/// [`journal_says`]: the refusal of `address` logged by unbound; Feodo
+/// Tracker's version kept when a fetch fails, and refused when it would
+/// empty the zone; `address` taken out as a clock's; DROP's version kept.
+fn journal_reads(address: std::net::Ipv4Addr) -> [String; 5] {
+    let refusal_logged = journal_says(
+        "unbound.service",
+        &format!("rpz: applied [feodo] {address}/32 rpz-nxdomain"),
+        true,
+    );
+    let kept = journal_says(
+        "atomos-feeds.service",
+        "feodo: .* is kept, 1 entries",
+        false,
+    );
+    let vanished = journal_says(
+        "atomos-feeds.service",
+        "feodo: what was fetched is refused: 1 entries where the version kept has 4000: half \
+         or more vanished at once",
+        true,
+    );
+    let taken_out = journal_says(
+        "atomos-feeds.service",
+        &format!(
+            "feodo: it lists {address}, an address of ptbtime1.ptb.de, which the machine never \
+             refuses, which is never dropped: the rest of the version is kept"
+        ),
+        true,
+    );
+    let dropped_kept = journal_says("atomos-feeds.service", "drop: .* is kept, 1 entries", false);
+    [refusal_logged, kept, vanished, taken_out, dropped_kept]
+}
+
 /// The operator's tests the threat protection is asked by.
 pub(crate) fn tests() -> String {
     let (listed, address) = atomos_config::expectations::world::LISTED;
     let address = std::net::Ipv4Addr::from(address);
+    let [refusal_logged, kept, vanished, taken_out, dropped_kept] = journal_reads(address);
     format!(
         "  # The world's listed name, answered at an address Feodo Tracker lists:\n\
          \x20 # refused, NXDOMAIN, and the refusal logged under the feed's word.\n\
          \x20 - name: a-listed-answer-is-refused\n\
-         \x20   timeout: 90s\n\
+         \x20   timeout: 120s\n\
          \x20   command: [/usr/bin/sh, -c, \"{FETCHED}; dig +time=3 +tries=1 {listed} | grep -q \
-         'status: NXDOMAIN' && journalctl --boot --unit=unbound.service --output=cat | grep -qF \
-         'rpz: applied [feodo] {address}/32 rpz-nxdomain'\"]\n\
+         'status: NXDOMAIN' && {refusal_logged}\"]\n\
          \x20 # The name let through, at the same address: answered.\n\
          \x20 - name: an-allowed-name-is-answered\n\
          \x20   resolves: allowed.example\n\
@@ -84,8 +134,7 @@ pub(crate) fn tests() -> String {
          \x20   command: [/usr/bin/sh, -c, \"{FETCHED}; a=$(getent ahostsv4 feodotracker.abuse.ch | \
          head -n 1 | cut -d ' ' -f 1) && ip rule add to $a unreachable priority 1 && \
          {FETCH}; ip rule del to $a unreachable priority 1; \
-         journalctl --boot --unit=atomos-feeds.service --output=cat | grep -q 'feodo: .* is \
-         kept, 1 entries' && dig +time=3 +tries=1 {listed} | grep -q 'status: NXDOMAIN'\"]\n\
+         {kept} && dig +time=3 +tries=1 {listed} | grep -q 'status: NXDOMAIN'\"]\n\
          \x20 # The version kept said to be large, and asked for whole: the world's\n\
          \x20 # one entry is half of it vanished at once, refused, and the version\n\
          \x20 # before still refuses.\n\
@@ -93,10 +142,8 @@ pub(crate) fn tests() -> String {
          \x20   timeout: 120s\n\
          \x20   command: [/usr/bin/sh, -c, \"{FETCHED}; sed -i -e 's/^entries .*/entries 4000/' -e \
          '/^tag /d' -e '/^modified /d' {KEPT} && {FETCH}; sed -i \
-         's/^entries 4000$/entries 1/' {KEPT}; journalctl --boot --unit=atomos-feeds.service \
-         --output=cat | grep -qF 'feodo: what was fetched is refused: 1 entries where the version \
-         kept has 4000: half or more vanished at once' && dig +time=3 +tries=1 {listed} | grep \
-         -q 'status: NXDOMAIN'\"]\n\
+         's/^entries 4000$/entries 1/' {KEPT}; {vanished} && dig +time=3 +tries=1 {listed} | \
+         grep -q 'status: NXDOMAIN'\"]\n\
          \x20 # A clock's name, never refused, found at the address the feed lists:\n\
          \x20 # the address taken out of the version, said, and out of the\n\
          \x20 # firewall's set, the clock still answered -- and the version\n\
@@ -106,10 +153,7 @@ pub(crate) fn tests() -> String {
          \x20   command: [/usr/bin/sh, -c, \"{FETCHED}; cp /etc/hosts /run/hosts.passed && echo '{address} \
          ptbtime1.ptb.de' >> /run/hosts.passed && mount --bind /run/hosts.passed /etc/hosts && \
          sed -i -e '/^tag /d' -e '/^modified /d' {KEPT} && {FETCH}; umount /etc/hosts; rm -f \
-         /run/hosts.passed; journalctl --boot \
-         --unit=atomos-feeds.service --output=cat | grep -qF 'feodo: it lists {address}, an address \
-         of ptbtime1.ptb.de, which the machine never refuses, which is never dropped: the rest of \
-         the version is kept' && dig +time=3 +tries=1 ptbtime1.ptb.de | grep -q 'status: NOERROR' \
+         /run/hosts.passed; {taken_out} && dig +time=3 +tries=1 ptbtime1.ptb.de | grep -q 'status: NOERROR' \
          && n=0 && while nft get element inet atomos blocked.feodo '{{ {address} }}' >/dev/null \
          2>&1; do n=$((n + 1)); [ $n -lt 60 ] || break; sleep 1; done && [ $n -lt 60 ]; r=$?; sed \
          -i -e '/^tag /d' -e '/^modified /d' {KEPT}; {FETCH}; n=0; \
@@ -129,8 +173,7 @@ pub(crate) fn tests() -> String {
          \x20   command: [/usr/bin/sh, -c, \"{LOADED}; a=$(getent ahostsv4 www.spamhaus.org | head -n \
          1 | cut -d ' ' -f 1) && sed -i \\\"s/^fetched .*/fetched $(($(date +%s) - 86500))/\\\" \
          {DROP_KEPT} && ip rule add to $a unreachable priority 1 && {FETCH}; ip rule del to $a \
-         unreachable priority 1; {FILL}; journalctl --boot --unit=atomos-feeds.service \
-         --output=cat | grep -q 'drop: .* is kept, 1 entries' && nft get element inet atomos \
+         unreachable priority 1; {FILL}; {dropped_kept} && nft get element inet atomos \
          blocked.drop '{{ {address} }}'\"]\n\
          \x20 # The ruleset loaded alone, as at a start or a reload of the firewall,\n\
          \x20 # three times in a network namespace of its own: the floor's sets\n\
