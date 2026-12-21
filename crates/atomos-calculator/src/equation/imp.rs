@@ -96,7 +96,9 @@ impl Default for Equation {
         Self {
             buffer: OnceCell::new(),
             ans_tag: gtk::TextTag::builder().weight(700).build(),
-            editor: RefCell::new(Editor::new(Names::detached())),
+            editor: RefCell::new(Editor::new(Names::new(
+                atomos_calculator_model::equation::Settings::default(),
+            ))),
             style_handler: RefCell::new(None),
             mirroring: Cell::new(false),
             number_format: Cell::new(NumberFormat::Automatic),

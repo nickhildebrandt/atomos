@@ -70,28 +70,6 @@ Dialog AtomosCalculatorPreferences [named]
                                                               None GtkImage
                                                               None GtkImage
                                                               None GtkGizmo
-                                                      ComboBox AdwComboRow [named] [described]
-                                                        Generic GtkBox
-                                                          Generic GtkBox
-                                                            Label GtkLabel "_Angle Units" [named]
-                                                          Generic GtkBox
-                                                            List GtkListView
-                                                              ListItem GtkListItemWidget
-                                                                Generic GtkBox
-                                                                  Label GtkLabel "Degrees" [named]
-                                                            Generic GtkBox
-                                                              Presentation GtkImage
-                                                      ComboBox AdwComboRow [named] [described]
-                                                        Generic GtkBox
-                                                          Generic GtkBox
-                                                            Label GtkLabel "_Word Size" [named]
-                                                          Generic GtkBox
-                                                            List GtkListView
-                                                              ListItem GtkListItemWidget
-                                                                Generic GtkBox
-                                                                  Label GtkLabel "64-bit" [named]
-                                                            Generic GtkBox
-                                                              Presentation GtkImage
                                         Scrollbar GtkScrollbar
                                           Generic GtkRange
                                             None GtkGizmo

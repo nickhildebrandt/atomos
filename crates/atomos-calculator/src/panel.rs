@@ -3,11 +3,11 @@
 //! What the panels of keys share (GNOME Calculator 51.1's
 //! `src/buttons-*.vala`): keys laid out left to right in every language, a
 //! narrow window's carousel that starts at the digits, and the inverse key
-//! bound to the window's inverse.
+//! bound to the tab's inverse.
 
 use adw::prelude::*;
 
-use crate::window::Window;
+use crate::sheet::Sheet;
 
 /// Lays widgets out left to right, as upstream's `correct_text_direction`:
 /// a keypad reads the same in every language.
@@ -18,9 +18,9 @@ pub(crate) fn left_to_right(widgets: &[&gtk::Widget]) {
 }
 
 /// Shows the carousel's second page -- the digits -- each time it is shown
-/// and each time the mode changes, as upstream.
-pub(crate) fn home(carousel: &adw::Carousel, window: &Window) {
-    window.connect_mode_notify(glib::clone!(
+/// and each time the view changes, as upstream did as the mode changed.
+pub(crate) fn home(carousel: &adw::Carousel, sheet: &Sheet) {
+    sheet.connect_view_notify(glib::clone!(
         #[weak]
         carousel,
         move |_| scroll_home(&carousel)
@@ -33,9 +33,9 @@ fn scroll_home(carousel: &adw::Carousel) {
     carousel.scroll_to(&carousel.nth_page(1), false);
 }
 
-/// Binds the inverse key to the window's inverse, both ways.
-pub(crate) fn bind_inverse(key: &gtk::ToggleButton, window: &Window) {
-    window
+/// Binds the inverse key to the tab's inverse, both ways.
+pub(crate) fn bind_inverse(key: &gtk::ToggleButton, sheet: &Sheet) {
+    sheet
         .bind_property("inverse", key, "active")
         .bidirectional()
         .sync_create()

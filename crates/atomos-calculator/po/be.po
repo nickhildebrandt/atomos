@@ -477,33 +477,6 @@ msgstr "Канцавыя _нулі пасля коскі"
 msgid "_Group Digits"
 msgstr "_Групаванне лічбаў"
 
-msgid "_Angle Units"
-msgstr "Адзінкі вымярэння _вуглоў"
-
-msgid "Radians"
-msgstr "Радыяны"
-
-msgid "Degrees"
-msgstr "Градусы"
-
-msgid "Gradians"
-msgstr "Грады"
-
-msgid "_Word Size"
-msgstr "_Памер слова"
-
-msgid "8-bit"
-msgstr "8 біт"
-
-msgid "16-bit"
-msgstr "16 біт"
-
-msgid "32-bit"
-msgstr "32 біты"
-
-msgid "64-bit"
-msgstr "64 біты"
-
 msgid "Bitwise AND"
 msgstr "Пабітавае «І»"
 
@@ -615,6 +588,18 @@ msgstr "Дзесятковы"
 msgid "Hexadecimal"
 msgstr "Шаснаццатковы"
 
+msgid "8-bit"
+msgstr "8 біт"
+
+msgid "16-bit"
+msgstr "16 біт"
+
+msgid "32-bit"
+msgstr "32 біты"
+
+msgid "64-bit"
+msgstr "64 біты"
+
 msgid "Constants"
 msgstr "Канстанты"
 
@@ -624,35 +609,32 @@ msgstr "Імя пераменнай"
 msgid "Store value into existing or new variable"
 msgstr "Захаваць значэнне ў наяўную або новую пераменную"
 
-msgid "_Basic"
-msgstr "_Базавы"
-
-msgid "_Advanced"
-msgstr "Па_шыраны"
-
-msgid "_Financial"
-msgstr "_Фінансавы"
-
-msgid "_Programming"
-msgstr "_Праграмаванне"
-
-msgid "_Keyboard"
-msgstr "_Клавіятура"
-
-msgid "_Conversion"
-msgstr "Пера_ўтварэнне"
-
 msgid "_New Window"
 msgstr "_Новае акно"
+
+msgid "New _Tab"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "_Ачысціць гісторыю"
 
+msgid "_Move to New Window"
+msgstr ""
+
+msgid "_Close"
+msgstr ""
+
 msgid "Calculator"
 msgstr "Калькулятар"
 
-msgid "Mode Selection"
-msgstr "Выбар рэжыму"
+msgid "View"
+msgstr ""
+
+msgid "Calculate"
+msgstr ""
+
+msgid "_Keypad"
+msgstr ""
 
 msgid "Undo"
 msgstr "Адрабіць"
@@ -665,6 +647,9 @@ msgstr "Галоўнае меню"
 
 msgid "%s"
 msgstr "%s"
+
+msgid "A worksheet holds at most %s functions: delete one first"
+msgstr ""
 
 msgid "Acres"
 msgstr "Акры"
@@ -903,6 +888,9 @@ msgstr "Функцыя «%s» прымае 1 або 2 аргументы"
 msgid "Function “%s” takes at least 2 arguments"
 msgstr "Функцыя «%s» прымае не менш за 2 аргументы"
 
+msgid "Function “%s” would call itself: %s"
+msgstr ""
+
 msgid "Gibibits"
 msgstr "Гібібіты"
 
@@ -920,6 +908,9 @@ msgstr "Гігагерц"
 
 msgid "Golden Ratio"
 msgstr "Залатое сячэнне"
+
+msgid "Gradians"
+msgstr "Грады"
 
 msgid "Grams"
 msgstr "Грамы"
@@ -1262,6 +1253,9 @@ msgstr "Маса пратона"
 
 msgid "Rack Units"
 msgstr "Мантажныя адзінкі"
+
+msgid "Radians"
+msgstr "Радыяны"
 
 msgid "Rankine"
 msgstr "Градусы Ранкіна"
@@ -2090,20 +2084,36 @@ msgstr "Арыфметычныя, навуковыя і фінансавыя р�
 msgid "Basic"
 msgstr "Базавы"
 
-msgid "Advanced"
-msgstr "Пашыраны"
+msgid "Scientific"
+msgstr ""
 
 msgid "Financial"
 msgstr "Фінансавы"
 
-msgid "Keyboard"
-msgstr "Клавіятура"
-
 msgid "Conversion"
 msgstr "Пераўтварэнне"
 
-msgid "Start in given mode (basic, advanced, financial, programming, keyboard, conversion)"
-msgstr "Запуск ва ўказаным рэжыме (basic - базавы, advanced - пашыраны, financial - фінансавы, programming - праграмаванне, keyboard - клавіятура, conversion - пераўтварэнне)"
+msgid "Arithmetic and percentages"
+msgstr ""
+
+msgid "Functions, powers, logarithms and complex numbers"
+msgstr ""
+
+msgid "Bases, bitwise operations and word sizes"
+msgstr ""
+
+msgid "Interest, depreciation and payments"
+msgstr ""
+
+msgid "Units of length, area, mass, time and more"
+msgstr ""
+
+#. Translators: %d is the number of the tab in its window, such as 2.
+msgid "Worksheet %d"
+msgstr ""
+
+msgid "Start in given view (basic, scientific, programming, financial, conversion)"
+msgstr ""
 
 msgid "Solve given equation"
 msgstr "Рашыць указаны выраз"
@@ -2118,6 +2128,9 @@ msgstr "Паказаць версію выпуску"
 msgid "Angle Unit: %s"
 msgstr "Адзінкі вымярэння вугла: %s"
 
+msgid "Degrees"
+msgstr "Градусы"
+
 #. Translators: %d is the number of bits in a word, such as 64.
 msgid "%d-bit"
 msgid_plural "%d-bit"
@@ -2129,36 +2142,21 @@ msgstr[2] "%d біт"
 msgid "Bit %d"
 msgstr ""
 
-msgid "Close All?"
-msgstr "Закрыць усе?"
-
-msgid "Are you sure you want to close all open windows?"
-msgstr "Сапраўды закрыць усе адкрытыя вокны?"
-
-msgid "Close _All"
-msgstr "Закрыць _усе"
-
 msgid "The calculation failed"
 msgstr ""
 
-#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
-msgid "Saved variables could not be read and were kept as “%s”"
+#. Translators: %s is the name of the file the unreadable windows are kept in, such as windows.unreadable.
+msgid "The windows of the last session could not be read and were kept as “%s”"
 msgstr ""
 
-#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
-msgid "Saved functions could not be read and were kept as “%s”"
+msgid "The windows of the last session could not be read, and these windows will not be kept"
 msgstr ""
 
-msgid "Saved variables could not be read, and changes to them will not be saved"
+msgid "The windows could not be kept"
 msgstr ""
 
-msgid "Saved functions could not be read, and changes to them will not be saved"
-msgstr ""
-
-msgid "Variables could not be saved"
-msgstr ""
-
-msgid "Functions could not be saved"
+#. Translators: %s is the most tabs the windows hold, such as 256.
+msgid "The windows hold at most %s tabs: close one first"
 msgstr ""
 
 msgid "Error"
@@ -2212,8 +2210,24 @@ msgid "Open a New Window"
 msgstr "Адкрыць новае акно"
 
 msgctxt "shortcuts dialog"
-msgid "Close Current Window"
-msgstr "Закрыць бягучае акно"
+msgid "Open a New Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Close Current Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Reopen the Closed Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to the Next Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to the Previous Tab"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Quit the Application"
@@ -2244,32 +2258,32 @@ msgid "Clear History"
 msgstr "Ачысціць гісторыю"
 
 msgctxt "shortcuts dialog"
-msgid "Switching Modes"
-msgstr "Пераключэнне рэжымаў"
+msgid "Switching Views"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Basic Mode"
-msgstr "Пераключыцца ў базавы рэжым"
+msgid "Switch to Basic View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Advanced Mode"
-msgstr "Пераключыцца ў пашыраны рэжым"
+msgid "Switch to Scientific View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Financial Mode"
-msgstr "Пераключыцца ў фінансавы рэжым"
+msgid "Switch to Programming View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Programming Mode"
-msgstr "Пераключыцца ў рэжым праграмавання"
+msgid "Switch to Financial View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Keyboard Mode"
-msgstr "Пераключыцца ў рэжым клавіятуры"
+msgid "Switch to Conversion View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Conversion Mode"
-msgstr "Пераключыць кірунак пераўтварэння"
+msgid "Show or Hide the Keypad"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Programming Mode"
@@ -2302,10 +2316,6 @@ msgstr "Квадратны корань (√)"
 msgctxt "shortcuts dialog"
 msgid "Pi (π)"
 msgstr "Пі (π)"
-
-msgctxt "shortcuts dialog"
-msgid "Tau (τ)"
-msgstr "Тау (τ)"
 
 msgctxt "shortcuts dialog"
 msgid "Degree (°)"
@@ -2370,12 +2380,6 @@ msgstr "Рэжым праграмавання падтрымлівае разл�
 msgid "Conversion mode supports conversions between common units and number bases."
 msgstr ""
 
-msgid "Persistent history tape"
-msgstr "Захаванне стужкі гісторыі"
-
-msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
-msgstr "Гісторыя захоўваецца паміж сеансамі як парных запісы выраз-адказ. Захаванне выконваецца пры закрыцці акна., ачыстка — калі карыстальнік ачышчае гісторыю."
-
 msgid "Show the history"
 msgstr ""
 
@@ -2387,18 +2391,6 @@ msgstr "Ступень дакладнасці"
 
 msgid "The number of digits displayed after the numeric point"
 msgstr "Колькасць лічбаў у дробавай частцы (пасля коскі)"
-
-msgid "Word size"
-msgstr "Памер слова"
-
-msgid "The size of the words used in bitwise operations"
-msgstr "Памер слова, які выкарыстоўваецца ў пабітавых аперацыях"
-
-msgid "Numeric base"
-msgstr "Аснова сістэмы злічэння"
-
-msgid "The numeric base"
-msgstr "Аснова сістэмы злічэння"
 
 msgid "Group digits"
 msgstr "Групаванне лічбаў"
@@ -2418,62 +2410,14 @@ msgstr "Фармат лікаў"
 msgid "The format to display numbers in"
 msgstr "Фармат паказу лікаў"
 
-msgid "Angle units"
-msgstr "Адзінка вымярэння вуглоў"
-
-msgid "The angle units to use"
-msgstr "Адзінка вымярэння вуглоў"
-
 msgid "Enabled completions"
 msgstr "Уключаныя дапаўненні"
 
 msgid "The types of completion proposals to be shown in the auto-completion list."
 msgstr "Тыпы прапаноў завяршэння, якія будуць паказаны ў спісе аўтадапаўнення."
 
-msgid "Button mode"
-msgstr "Рэжым кнопак"
-
-msgid "The button mode"
-msgstr "Рэжым кнопак"
-
-msgid "Unit category"
-msgstr "Катэгорыя адзінак"
-
-msgid "Currently selected unit category in the converter"
-msgstr "Катэгорыя адзінак вымярэння, якая зараз выбрана ў рэжыме пераўтварэння"
-
-msgid "Source units"
-msgstr "Зыходныя адзінкі вымярэння"
-
-msgid "Currently selected source units in the converter"
-msgstr "Зыходныя адзінкі вымярэння, якія зараз выбраны ў рэжыме пераўтварэння"
-
-msgid "Target units"
-msgstr "Мэтавыя адзінкі вымярэння"
-
-msgid "Currently selected target units in the converter"
-msgstr "Мэтавыя адзінкі вымярэння, якія зараз выбраны ў рэжыме пераўтварэння"
-
 msgid "Internal precision"
 msgstr "Унутраная дакладнасць"
 
 msgid "The internal precision used with the MPFR library"
 msgstr "Унутраная дакладнасць, якая выкарыстоўваецца з бібліятэкай MPFR"
-
-msgid "Window width"
-msgstr ""
-
-msgid "Width of the last closed window."
-msgstr ""
-
-msgid "Window height"
-msgstr ""
-
-msgid "Height of the last closed window."
-msgstr ""
-
-msgid "Window maximized"
-msgstr "Разгортванне акна"
-
-msgid "Whether the last closed window was maximized."
-msgstr "Ці было разгорнута апошняе закрытае акно."

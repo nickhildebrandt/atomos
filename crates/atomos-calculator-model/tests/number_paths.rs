@@ -170,6 +170,61 @@ fn complex_operands_are_refused_where_only_reals_are_defined() {
     );
 }
 
+/// MPC keeps a zero's sign: `cos \u{3c0}` at 53 bits is `-1 - 0i`, and a
+/// negated real has a negative zero imaginary part. A number takes it as
+/// the positive zero, so a real lies above each branch cut whatever its
+/// computation, and an even root and the logarithm of a negative real are
+/// principal.
+#[test]
+fn a_real_lies_above_each_branch_cut_whatever_its_zero_imaginary_part() {
+    let below = Complex::from_real(Float::from(2).rounded(PATH_PRECISION)).negation(PATH_PRECISION);
+    assert!(
+        below.imaginary().is_zero() && below.imaginary().is_sign_negative(),
+        "MPC negates the zero imaginary part too"
+    );
+    let minus_two = Number::of_complex(below);
+    // At a double's 53 bits \u{3c0} rounds down, so its sine is positive and
+    // MPC's cosine of it `-1 - 0i`.
+    let double = 53;
+    let cosine = Complex::from_real(Float::pi(double)).cosine(double);
+    assert!(
+        cosine.imaginary().is_zero() && cosine.imaginary().is_sign_negative(),
+        "MPC's cos pi is -1 - 0i at 53 bits"
+    );
+    let minus_one = Number::pi(double)
+        .cosine(AngleUnit::Radians)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    for real in [&minus_two, &minus_one] {
+        assert!(
+            !real.imaginary().is_sign_negative(),
+            "a real's zero imaginary part is the positive zero"
+        );
+    }
+    let principal = Number::integer(PATH_PRECISION, -2)
+        .root(4, &mut limitless())
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    for radicand in [
+        minus_two.clone(),
+        minus_one.subtract(&Number::integer(double, 1)),
+    ] {
+        let fourth = radicand
+            .root(4, &mut limitless())
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert!(
+            near(&fourth.real_component(), principal.real())
+                && near(&fourth.imaginary_component(), principal.imaginary()),
+            "the fourth root of -2 - 0i is that of -2, not its conjugate"
+        );
+    }
+    let logarithm = minus_two
+        .natural_logarithm()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert!(
+        near(&logarithm.imaginary_component(), &Float::pi(PATH_PRECISION)),
+        "ln(-2 - 0i) has the imaginary part +pi"
+    );
+}
+
 #[test]
 fn roots_are_bounded_principal_and_real_for_any_order() {
     let eight = Number::integer(PATH_PRECISION, 8);

@@ -5,7 +5,9 @@
      chose the format with radio items, which a primary menu has none of
      (the rulebook, R23.2). Its title and items are upstream's menu
      messages, so that their translations apply; an item is shown without
-     its access key. -->
+     its access key. The angle unit and the word size, upstream's rows
+     here, are a workspace's, chosen in the views that use them (roadmap
+     M12.54): the preferences say how every tab writes its numbers. -->
 <interface domain="atomos-calculator">
   <requires lib="gtk" version="4.18"/>
   <object class="GtkAdjustment" id="adjustment_decimals">
@@ -53,37 +55,6 @@
               <object class="AdwSwitchRow" id="row_thousands_separators">
                 <property name="title" translatable="yes">_Group Digits</property>
                 <property name="use-underline">true</property>
-              </object>
-            </child>
-            <child>
-              <object class="AdwComboRow" id="row_angle_units">
-                <property name="title" translatable="yes">_Angle Units</property>
-                <property name="use-underline">true</property>
-                <property name="model">
-                  <object class="GtkStringList">
-                    <items>
-                      <item translatable="yes">Radians</item>
-                      <item translatable="yes">Degrees</item>
-                      <item translatable="yes">Gradians</item>
-                    </items>
-                  </object>
-                </property>
-              </object>
-            </child>
-            <child>
-              <object class="AdwComboRow" id="row_word_size">
-                <property name="title" translatable="yes">_Word Size</property>
-                <property name="use-underline">true</property>
-                <property name="model">
-                  <object class="GtkStringList">
-                    <items>
-                      <item translatable="yes">8-bit</item>
-                      <item translatable="yes">16-bit</item>
-                      <item translatable="yes">32-bit</item>
-                      <item translatable="yes">64-bit</item>
-                    </items>
-                  </object>
-                </property>
               </object>
             </child>
           </object>

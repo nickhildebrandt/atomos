@@ -1,20 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The window at the kit's smallest height, 294 (the rulebook, R23.7), in
-//! every mode: the expression and its result stay in sight while the keys
+//! every view: the expression and its result stay in sight while the keys
 //! scroll below them, every key at the size it has in a window of the
-//! opening height and reached by the focus; the header keeps the mode's
-//! title whole at the compact width; a mode chosen in a small window
+//! opening height and reached by the focus; the header keeps the view's
+//! title whole at the compact width; a view chosen in a small window
 //! keeps the window's height; and a window the person has not sized is as
 //! tall as its content.
 
 use adw::prelude::*;
-use atomos_calculator::settings::Mode;
+use atomos_calculator::session::Session;
+use atomos_calculator::settings::View;
 use atomos_calculator::window::Window;
+use atomos_calculator_model::workspace::worksheet::{KeptWindow, Worksheet};
 use atomos_desktop_testkit::{layout, picture};
 use gtk::graphene;
 
-use super::{descendants, fresh_settings, part, registered, said, settled, window};
+use super::{descendants, fresh_settings, on, part, registered, said, settled, window};
 
 /// The kit's smallest height.
 const SMALLEST: i32 = atomos_desktop_kit::layout::MINIMUM_HEIGHT;
@@ -23,7 +25,7 @@ const SMALLEST: i32 = atomos_desktop_kit::layout::MINIMUM_HEIGHT;
 /// to have room for every mode's parts at, where a test sizes it so.
 const OPENING: i32 = 616;
 
-/// The widths the smallest height is held at: the wide modes' keys as
+/// The widths the smallest height is held at: the wide views' keys as
 /// pages, and in two columns beside the history pane.
 const WIDTHS: [i32; 2] = [360, 1020];
 
@@ -38,17 +40,17 @@ fn bounds(widget: &impl IsA<gtk::Widget>, within: &impl IsA<gtk::Widget>) -> gra
     })
 }
 
-/// What a mode keeps in sight: the expression and its result -- the
-/// display, or the converter's two values in the conversion mode.
+/// What a view keeps in sight: the expression and its result -- the
+/// display, or the converter's two values in the conversion view.
 fn kept_in_sight(window: &Window) -> Vec<gtk::Widget> {
-    if window.mode() == Mode::Conversion {
-        let converter = window.converter();
+    if window.view() == View::Conversion {
+        let converter = on(window).converter();
         ["from_entry", "to_entry"]
             .into_iter()
             .map(|identifier| part::<gtk::TextView>(&converter, identifier).upcast())
             .collect()
     } else {
-        vec![window.display().upcast()]
+        vec![on(window).display().upcast()]
     }
 }
 
@@ -59,17 +61,17 @@ fn fitted(window: &Window, width: i32, height: i32) {
         layout::fits(window, width, height),
         Vec::<String>::new(),
         "{} at {width} by {height}",
-        window.mode().word()
+        window.view().word()
     );
 }
 
 /// The keys of the panel shown, on its page in sight: their buttons, in
-/// the panel's order. The programming mode's bits are not keys: they are
+/// the panel's order. The programming view's bits are not keys: they are
 /// the answer's bits, drawn as small as their row asks.
 fn keys(window: &Window, scrolled: &gtk::ScrolledWindow) -> Vec<gtk::Widget> {
-    let panel = window
+    let panel = on(window)
         .visible_panel()
-        .unwrap_or_else(|| panic!("{}: no panel", window.mode().word()));
+        .unwrap_or_else(|| panic!("{}: no panel", window.view().word()));
     let width = f64::from(scrolled.width());
     descendants(&panel)
         .into_iter()
@@ -85,12 +87,12 @@ fn keys(window: &Window, scrolled: &gtk::ScrolledWindow) -> Vec<gtk::Widget> {
         .collect()
 }
 
-/// At 294 high, at both widths, every mode keeps the expression and its
+/// At 294 high, at both widths, every view keeps the expression and its
 /// result in sight above the keys, each as tall as in a window of the
 /// opening height.
 pub(crate) fn in_sight() {
-    for mode in Mode::ALL {
-        let window = window(mode);
+    for view in View::ALL {
+        let window = window(view);
         let scrolled = part::<gtk::ScrolledWindow>(&window, "keys");
         for width in WIDTHS {
             fitted(&window, width, OPENING);
@@ -104,7 +106,7 @@ pub(crate) fn in_sight() {
                 .then(|| f64::from(bounds(&scrolled, &window).y()));
             for (widget, whole) in kept_in_sight(&window).into_iter().zip(whole) {
                 let place = bounds(&widget, &window);
-                let word = format!("{} at {width}: {}", mode.word(), widget.type_().name());
+                let word = format!("{} at {width}: {}", view.word(), widget.type_().name());
                 let (top, bottom) = (f64::from(place.y()), f64::from(place.y() + place.height()));
                 assert!(top > 0.0, "{word} is under the header: {place:?}");
                 assert!(
@@ -127,7 +129,7 @@ pub(crate) fn in_sight() {
 /// The smallest key of a basic window of the opening size: the
 /// Calculator's key, which no key is drawn smaller than.
 fn key_height() -> i32 {
-    let window = window(Mode::Basic);
+    let window = window(View::Basic);
     let scrolled = part::<gtk::ScrolledWindow>(&window, "keys");
     fitted(&window, 360, OPENING);
     let height = keys(&window, &scrolled)
@@ -139,16 +141,16 @@ fn key_height() -> i32 {
     height
 }
 
-/// At 294 high, at both widths, the keys of every mode that has keys
+/// At 294 high, at both widths, the keys of every view that has keys
 /// scroll below the display: no key is smaller than a basic window's at
 /// the opening size, the last row is out of sight at first, and the focus
 /// moved to it scrolls it into sight.
 pub(crate) fn keys_reached() {
     let key = key_height();
     assert!(key >= 40, "a basic window's keys are {key} high");
-    for mode in Mode::ALL.into_iter().filter(|mode| *mode != Mode::Keyboard) {
-        let window = window(mode);
-        let word = mode.word();
+    for view in View::ALL {
+        let window = window(view);
+        let word = view.word();
         let scrolled = part::<gtk::ScrolledWindow>(&window, "keys");
         for width in WIDTHS {
             fitted(&window, width, SMALLEST);
@@ -196,25 +198,25 @@ pub(crate) fn keys_reached() {
     }
 }
 
-/// A mode chosen in a small window keeps the window's height, in every
-/// mode, and the narrow modes keep its width too; nothing is then drawn
-/// beyond the window. The window of the review: the conversion mode chosen
+/// A view chosen in a small window keeps the window's height, in every
+/// view, and the narrow views keep its width too; nothing is then drawn
+/// beyond the window. The window of the review: the conversion view chosen
 /// in a basic window 450 high.
 pub(crate) fn mode_keeps_the_size() {
-    let window = window(Mode::Basic);
+    let window = window(View::Basic);
     for height in [450, SMALLEST] {
         fitted(&window, 360, height);
-        for mode in [Mode::Conversion]
+        for view in [View::Conversion]
             .into_iter()
-            .chain(Mode::ALL)
-            .chain([Mode::Basic])
+            .chain(View::ALL)
+            .chain([View::Basic])
         {
-            window.set_mode(mode);
+            window.set_view(view);
             picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
             settled();
-            let word = mode.word();
+            let word = view.word();
             assert_eq!(window.height(), height, "{word}");
-            if matches!(mode, Mode::Basic | Mode::Conversion) {
+            if matches!(view, View::Basic | View::Conversion) {
                 assert_eq!(window.width(), 360, "{word}");
             }
             fitted(&window, window.width(), height);
@@ -223,31 +225,31 @@ pub(crate) fn mode_keeps_the_size() {
     window.destroy();
 }
 
-/// Whether the header's title, the mode menu's label, is drawn cut.
+/// Whether the header's title, the view menu's label, is drawn cut.
 fn title_cut(window: &Window) -> bool {
-    let button = part::<gtk::MenuButton>(window, "menu_button");
+    let button = part::<gtk::MenuButton>(window, "view_button");
     descendants(button.upcast_ref())
         .into_iter()
         .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
         .find(|label| label.label() == button.label().unwrap_or_default())
-        .unwrap_or_else(|| panic!("the mode menu has no label"))
+        .unwrap_or_else(|| panic!("the view menu has no label"))
         .layout()
         .is_ellipsized()
 }
 
 /// At the compact width, 360 by 294, the header keeps its start action,
 /// Undo, its title whole and its menu: Redo and the history's toggle leave
-/// it, in every mode. Above the compact width the toggle is back, and
-/// above the narrow width Redo, in every mode that has them -- the
-/// conversion mode has neither -- the title whole at each.
+/// it, in every view. Above the compact width the toggle is back, and
+/// above the narrow width Redo, in every view that has them -- the
+/// conversion view has neither -- the title whole at each.
 pub(crate) fn compact_header() {
-    for mode in Mode::ALL {
-        let window = window(mode);
-        let word = mode.word();
+    for view in View::ALL {
+        let window = window(view);
+        let word = view.word();
         let undo = part::<gtk::Button>(&window, "undo_button");
         let redo = part::<gtk::Button>(&window, "redo_button");
         let history = part::<gtk::ToggleButton>(&window, "history_button");
-        let edits = mode != Mode::Conversion;
+        let edits = view != View::Conversion;
         fitted(&window, 360, SMALLEST);
         assert!(!title_cut(&window), "{word}: the title is cut at 360");
         assert_eq!(undo.is_drawable(), edits, "{word}: Undo at 360");
@@ -281,69 +283,66 @@ fn content_height(window: &Window) -> i32 {
     natural
 }
 
-/// The window drawn and settled after a change of its mode or size.
+/// The window drawn and settled after a change of its view or size.
 fn shown(window: &Window) {
     picture::presented(window).unwrap_or_else(|error| panic!("{}", said(&error)));
     settled();
 }
 
 /// A window the person has not sized is as tall as its content: it opens
-/// so, with nothing empty below the keys, and takes each mode's content's
-/// height, its keys whole, back to the first height in the basic mode. A
-/// window the person sized, and one that opened at its remembered size,
-/// keep their height through every mode. The demonstration's defect
+/// so, with nothing empty below the keys, and takes each view's content's
+/// height, its keys whole, back to the first height in the basic view. A
+/// window the person sized, and one the session opened at its kept size,
+/// keep their height through every view. The demonstration's defect
 /// (2026-12-21): a basic window opened at upstream's 616, a quarter of it
 /// empty below the keys, which upstream's history tape fills.
 pub(crate) fn fitted_to_its_content() {
-    let window = window(Mode::Basic);
+    let window = window(View::Basic);
     let first = window.height();
     assert_eq!(first, content_height(&window), "the basic window opens");
     assert!(first < OPENING, "the basic window opens {first} high");
     let scrolled = part::<gtk::ScrolledWindow>(&window, "keys");
-    for mode in Mode::ALL.into_iter().chain([Mode::Basic]) {
-        window.set_mode(mode);
+    for view in View::ALL.into_iter().chain([View::Basic]) {
+        window.set_view(view);
         shown(&window);
-        let word = mode.word();
+        let word = view.word();
         assert_eq!(window.height(), content_height(&window), "{word}");
-        if mode != Mode::Keyboard {
-            let adjustment = scrolled.vadjustment();
-            assert!(
-                adjustment.upper() <= adjustment.page_size(),
-                "{word}: the keys scroll, {} in {}",
-                adjustment.upper(),
-                adjustment.page_size()
-            );
-        }
+        let adjustment = scrolled.vadjustment();
+        assert!(
+            adjustment.upper() <= adjustment.page_size(),
+            "{word}: the keys scroll, {} in {}",
+            adjustment.upper(),
+            adjustment.page_size()
+        );
     }
-    assert_eq!(window.height(), first, "back in the basic mode");
-    // Sized by the person: every mode keeps the height.
+    assert_eq!(window.height(), first, "back in the basic view");
+    // Sized by the person: every view keeps the height.
     fitted(&window, 360, 450);
-    for mode in [Mode::Advanced, Mode::Basic] {
-        window.set_mode(mode);
+    for view in [View::Scientific, View::Basic] {
+        window.set_view(view);
         shown(&window);
-        assert_eq!(window.height(), 450, "{} after sizing", mode.word());
+        assert_eq!(window.height(), 450, "{} after sizing", view.word());
     }
     window.destroy();
 
-    // Opened at its remembered size, which it keeps.
-    let settings = fresh_settings();
-    for (key, value) in [
-        (atomos_desktop_kit::window_state::WIDTH, 360),
-        (atomos_desktop_kit::window_state::HEIGHT, 500),
-    ] {
-        settings
-            .set_int(key, value)
-            .unwrap_or_else(|error| panic!("{key}: {}", said(&error)));
-    }
-    let window = Window::new(
+    // Opened by the session at its kept size, which it keeps.
+    let kept = KeptWindow {
+        width: 360,
+        height: 500,
+        maximised: false,
+        selected: 0,
+        sheets: vec![Worksheet::default()],
+    };
+    let window = Window::restored(
         &registered(),
-        &settings,
-        &atomos_calculator::names::Names::detached(),
+        &fresh_settings(),
+        &Session::detached(),
+        &kept,
     );
     shown(&window);
-    assert_eq!(window.height(), 500, "remembered");
-    window.set_mode(Mode::Programming);
+    assert_eq!(window.height(), 500, "kept");
+    window.set_view(View::Programming);
     shown(&window);
-    assert_eq!(window.height(), 500, "remembered, in the programming mode");
+    assert_eq!(window.height(), 500, "kept, in the programming view");
     window.destroy();
 }

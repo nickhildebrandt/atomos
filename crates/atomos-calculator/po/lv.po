@@ -477,33 +477,6 @@ msgstr "_Beigu nulles"
 msgid "_Group Digits"
 msgstr ""
 
-msgid "_Angle Units"
-msgstr "Leņķu mērvienīb_as"
-
-msgid "Radians"
-msgstr "Radiāni"
-
-msgid "Degrees"
-msgstr "Grādi"
-
-msgid "Gradians"
-msgstr "Gradiāni"
-
-msgid "_Word Size"
-msgstr ""
-
-msgid "8-bit"
-msgstr "8 biti"
-
-msgid "16-bit"
-msgstr "16 biti"
-
-msgid "32-bit"
-msgstr "32 biti"
-
-msgid "64-bit"
-msgstr "64 biti"
-
 msgid "Bitwise AND"
 msgstr ""
 
@@ -615,6 +588,18 @@ msgstr "Decimāls"
 msgid "Hexadecimal"
 msgstr "Heksadecimāls"
 
+msgid "8-bit"
+msgstr "8 biti"
+
+msgid "16-bit"
+msgstr "16 biti"
+
+msgid "32-bit"
+msgstr "32 biti"
+
+msgid "64-bit"
+msgstr "64 biti"
+
 msgid "Constants"
 msgstr ""
 
@@ -624,35 +609,32 @@ msgstr "Mainīgā nosaukums"
 msgid "Store value into existing or new variable"
 msgstr "Saglabāt vērtības esošā vai jaunā mainīgajā"
 
-msgid "_Basic"
-msgstr ""
-
-msgid "_Advanced"
-msgstr ""
-
-msgid "_Financial"
-msgstr ""
-
-msgid "_Programming"
-msgstr ""
-
-msgid "_Keyboard"
-msgstr ""
-
-msgid "_Conversion"
-msgstr ""
-
 msgid "_New Window"
 msgstr "Jau_ns logs"
+
+msgid "New _Tab"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "_Attīrīt vēsturi"
 
+msgid "_Move to New Window"
+msgstr ""
+
+msgid "_Close"
+msgstr ""
+
 msgid "Calculator"
 msgstr "Kalkulators"
 
-msgid "Mode Selection"
-msgstr "Režīma izvēle"
+msgid "View"
+msgstr ""
+
+msgid "Calculate"
+msgstr ""
+
+msgid "_Keypad"
+msgstr ""
 
 msgid "Undo"
 msgstr ""
@@ -665,6 +647,9 @@ msgstr "Galvenā izvēlne"
 
 msgid "%s"
 msgstr "%s"
+
+msgid "A worksheet holds at most %s functions: delete one first"
+msgstr ""
 
 msgid "Acres"
 msgstr "Akrs"
@@ -903,6 +888,9 @@ msgstr ""
 msgid "Function “%s” takes at least 2 arguments"
 msgstr ""
 
+msgid "Function “%s” would call itself: %s"
+msgstr ""
+
 msgid "Gibibits"
 msgstr "Gibibiti"
 
@@ -920,6 +908,9 @@ msgstr "Gigahercs"
 
 msgid "Golden Ratio"
 msgstr ""
+
+msgid "Gradians"
+msgstr "Gradiāni"
 
 msgid "Grams"
 msgstr "Grami"
@@ -1262,6 +1253,9 @@ msgstr ""
 
 msgid "Rack Units"
 msgstr "Statņu vienības"
+
+msgid "Radians"
+msgstr "Radiāni"
 
 msgid "Rankine"
 msgstr "Rankine"
@@ -2094,19 +2088,35 @@ msgstr "Veikt aritmētiskus, zinātniskus vai finansiālus aprēķinus"
 msgid "Basic"
 msgstr "Pamata"
 
-msgid "Advanced"
-msgstr "Paplašināts"
+msgid "Scientific"
+msgstr ""
 
 msgid "Financial"
 msgstr "Finanšu"
 
-msgid "Keyboard"
-msgstr "Tastatūra"
-
 msgid "Conversion"
 msgstr "Konvertēšana"
 
-msgid "Start in given mode (basic, advanced, financial, programming, keyboard, conversion)"
+msgid "Arithmetic and percentages"
+msgstr ""
+
+msgid "Functions, powers, logarithms and complex numbers"
+msgstr ""
+
+msgid "Bases, bitwise operations and word sizes"
+msgstr ""
+
+msgid "Interest, depreciation and payments"
+msgstr ""
+
+msgid "Units of length, area, mass, time and more"
+msgstr ""
+
+#. Translators: %d is the number of the tab in its window, such as 2.
+msgid "Worksheet %d"
+msgstr ""
+
+msgid "Start in given view (basic, scientific, programming, financial, conversion)"
 msgstr ""
 
 msgid "Solve given equation"
@@ -2122,6 +2132,9 @@ msgstr "Rādīt laidiena versiju"
 msgid "Angle Unit: %s"
 msgstr ""
 
+msgid "Degrees"
+msgstr "Grādi"
+
 #. Translators: %d is the number of bits in a word, such as 64.
 msgid "%d-bit"
 msgid_plural "%d-bit"
@@ -2133,36 +2146,21 @@ msgstr[2] "%d-bitu"
 msgid "Bit %d"
 msgstr ""
 
-msgid "Close All?"
-msgstr "Aizvērt visus?"
-
-msgid "Are you sure you want to close all open windows?"
-msgstr "Vai tiešām vēlaties aizvērt visus atvērtos logus?"
-
-msgid "Close _All"
-msgstr "_Aizvērt visus"
-
 msgid "The calculation failed"
 msgstr ""
 
-#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
-msgid "Saved variables could not be read and were kept as “%s”"
+#. Translators: %s is the name of the file the unreadable windows are kept in, such as windows.unreadable.
+msgid "The windows of the last session could not be read and were kept as “%s”"
 msgstr ""
 
-#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
-msgid "Saved functions could not be read and were kept as “%s”"
+msgid "The windows of the last session could not be read, and these windows will not be kept"
 msgstr ""
 
-msgid "Saved variables could not be read, and changes to them will not be saved"
+msgid "The windows could not be kept"
 msgstr ""
 
-msgid "Saved functions could not be read, and changes to them will not be saved"
-msgstr ""
-
-msgid "Variables could not be saved"
-msgstr ""
-
-msgid "Functions could not be saved"
+#. Translators: %s is the most tabs the windows hold, such as 256.
+msgid "The windows hold at most %s tabs: close one first"
 msgstr ""
 
 msgid "Error"
@@ -2216,7 +2214,23 @@ msgid "Open a New Window"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Close Current Window"
+msgid "Open a New Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Close Current Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Reopen the Closed Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to the Next Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to the Previous Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2248,31 +2262,31 @@ msgid "Clear History"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switching Modes"
+msgid "Switching Views"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Basic Mode"
+msgid "Switch to Basic View"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Advanced Mode"
+msgid "Switch to Scientific View"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Financial Mode"
+msgid "Switch to Programming View"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Programming Mode"
+msgid "Switch to Financial View"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Keyboard Mode"
+msgid "Switch to Conversion View"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Conversion Mode"
+msgid "Show or Hide the Keypad"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2305,10 +2319,6 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Pi (π)"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Tau (τ)"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2374,12 +2384,6 @@ msgstr ""
 msgid "Conversion mode supports conversions between common units and number bases."
 msgstr ""
 
-msgid "Persistent history tape"
-msgstr ""
-
-msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
-msgstr ""
-
 msgid "Show the history"
 msgstr ""
 
@@ -2391,18 +2395,6 @@ msgstr "Precizitātes vērtība"
 
 msgid "The number of digits displayed after the numeric point"
 msgstr "Ciparu skaits, ko rāda pēc komata"
-
-msgid "Word size"
-msgstr "Vārda garums"
-
-msgid "The size of the words used in bitwise operations"
-msgstr "Vārda garums, ko izmantot bitu darbībās"
-
-msgid "Numeric base"
-msgstr ""
-
-msgid "The numeric base"
-msgstr "Skaitļa bāze"
 
 msgid "Group digits"
 msgstr ""
@@ -2422,40 +2414,10 @@ msgstr "Skaitļu formāts"
 msgid "The format to display numbers in"
 msgstr "Formāts, kādā attēlot skaitļus"
 
-msgid "Angle units"
-msgstr "Leņķu mērvienības"
-
-msgid "The angle units to use"
-msgstr "Leņķu mērvienības, ko izmantot"
-
 msgid "Enabled completions"
 msgstr ""
 
 msgid "The types of completion proposals to be shown in the auto-completion list."
-msgstr ""
-
-msgid "Button mode"
-msgstr "Pogu režīms"
-
-msgid "The button mode"
-msgstr "Pogu režīms"
-
-msgid "Unit category"
-msgstr ""
-
-msgid "Currently selected unit category in the converter"
-msgstr ""
-
-msgid "Source units"
-msgstr "Avota vienības"
-
-msgid "Currently selected source units in the converter"
-msgstr ""
-
-msgid "Target units"
-msgstr "Mērķa mērvienības"
-
-msgid "Currently selected target units in the converter"
 msgstr ""
 
 msgid "Internal precision"
@@ -2463,21 +2425,3 @@ msgstr "Iekšējā precizitāte"
 
 msgid "The internal precision used with the MPFR library"
 msgstr "Iekšējā precizitāte, ko izmanto ar MPFR bibliotēku"
-
-msgid "Window width"
-msgstr ""
-
-msgid "Width of the last closed window."
-msgstr ""
-
-msgid "Window height"
-msgstr ""
-
-msgid "Height of the last closed window."
-msgstr ""
-
-msgid "Window maximized"
-msgstr "Logs maksimizēts"
-
-msgid "Whether the last closed window was maximized."
-msgstr "Vai pēdējais aizvērtais logs bija maksimizēts."

@@ -231,6 +231,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-gettext",
+ "atomos-giac",
  "atomos-multiprecision",
  "proptest",
  "tempfile",
@@ -859,6 +860,15 @@ dependencies = [
  "atomos-error",
  "proptest",
  "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-giac"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "proptest",
  "thiserror",
 ]
 

@@ -339,7 +339,7 @@ Model-View-ViewModel.)*
   `class_init` of the template that uses it.
 - **R6.3** *(extends §3)* `#![forbid(unsafe_code)]` holds in every desktop crate
   but §3's boundary crates (`atomos-graphics`, `atomos-textdomain`,
-  `atomos-multiprecision`:
+  `atomos-multiprecision`, `atomos-giac`:
   `deny`, and one module that lifts it), and gtk-rs's macros compile under it. Three things need `unsafe` and are
   therefore not done; composition takes their place:
 
@@ -1021,8 +1021,9 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   named boundary crates' `raw` modules -- `atomos-syscall/src/raw/`,
   `atomos-graphics/src/raw.rs` and, since 2026-12-20,
   `atomos-textdomain/src/raw.rs` (decision 0120) and
-  `atomos-multiprecision/src/raw.rs` (decision 0131), the four
-  exceptions CONTRIBUTING §3 now names.
+  `atomos-multiprecision/src/raw.rs` (decision 0131) and
+  `atomos-giac/src/raw.rs` (decision 0204), the five exceptions
+  CONTRIBUTING §3 now names.
 - **R22.2** [A] GObject practice is §6; the gtk-rs macro allow-list is R6.5
   (US-16).
 - **R22.3** [A] No `std::env::set_var` and no `setlocale`: GTK sets the
@@ -1360,16 +1361,21 @@ own test.
     -- which belongs in Preferences (R23.10) or beside the content
     (R23.4); a colour scheme.
 - **R23.3 Tabs** only where a window holds several documents or locations
-  of one kind that a person switches between: the Text Editor, later Files
-  and Console. None in the Calculator, Clocks, Sound Recorder or the
-  Archive Manager (the owner, 2026-12-20). In a tabbed app:
+  of one kind that a person switches between: the Text Editor, the
+  Calculator, each tab a workspace (the owner, 2026-12-20, 22:17), later
+  Files and Console. None in Clocks, Sound Recorder or the Archive Manager
+  (the owner, 2026-12-20). In a tabbed app:
   - `Ctrl+T` opens a tab, `Shift+Ctrl+T` reopens the last closed, `Ctrl+W`
     closes the tab and the window with its last (R7.1),
     `Ctrl+Page Up/Down` and `Alt+1`..`9` move between them. A terminal's
     tabs take `Shift` as its other keys do (R7.1): `Shift+Ctrl+T` opens
     one and `Shift+Ctrl+W` closes it, as GNOME Console's and GNOME
     Terminal's do, and none is reopened -- a closed tab's shell has
-    ended;
+    ended; an app whose own keys are libadwaita's tab keys -- the
+    Calculator's `Alt` with a digit writes a subscript digit, its
+    display's `Ctrl+Home` and `Ctrl+End` move the cursor -- removes those
+    from the tab view (`AdwTabView:shortcuts`) and says so in its key
+    table;
   - below the narrow width the tab bar gives way to an `AdwTabButton` and
     `AdwTabOverview`;
   - a tab's menu follows the HIG: Move to New Window, Close last, and no

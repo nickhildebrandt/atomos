@@ -8,47 +8,47 @@
 use gtk::prelude::*;
 
 use crate::equation::{Equation, NumberMode};
-use crate::window::Window;
+use crate::sheet::Sheet;
 
 /// An action that edits with a text: the action's target.
-type TextEdit = fn(&Window, &str);
+type TextEdit = fn(&Sheet, &str);
 
 /// An action that edits without a target.
 type Edit = fn(&Equation);
 
-/// The group of the shared actions, each an edit of the window's equation.
+/// The group of the shared actions, each an edit of the tab's equation.
 #[must_use]
-pub(crate) fn group(window: &Window) -> gio::SimpleActionGroup {
+pub(crate) fn group(sheet: &Sheet) -> gio::SimpleActionGroup {
     let actions = gio::SimpleActionGroup::new();
-    add_text_edits(&actions, window);
-    add_inserts(&actions, window);
-    add_plain_edits(&actions, window);
+    add_text_edits(&actions, sheet);
+    add_inserts(&actions, sheet);
+    add_plain_edits(&actions, sheet);
     actions
 }
 
 /// Adds the actions that edit with their target's text.
-fn add_text_edits(actions: &gio::SimpleActionGroup, window: &Window) {
+fn add_text_edits(actions: &gio::SimpleActionGroup, sheet: &Sheet) {
     let texts: [(&str, TextEdit); 7] = [
-        ("insert-general", |window, text| {
-            window.equation().insert(text);
+        ("insert-general", |sheet, text| {
+            sheet.equation().insert(text);
         }),
-        ("insert-alpha", |window, text| {
-            typed(window, |equation| equation.insert_alpha(text));
+        ("insert-alpha", |sheet, text| {
+            typed(sheet, |equation| equation.insert_alpha(text));
         }),
-        ("insert-function", |window, name| {
-            window.equation().insert_function(name);
+        ("insert-function", |sheet, name| {
+            sheet.equation().insert_function(name);
         }),
-        ("insert-symbol-before", |window, symbol| {
-            window.equation().insert_symbol(symbol, false);
+        ("insert-symbol-before", |sheet, symbol| {
+            sheet.equation().insert_symbol(symbol, false);
         }),
-        ("insert-symbol-after", |window, symbol| {
-            window.equation().insert_symbol(symbol, true);
+        ("insert-symbol-after", |sheet, symbol| {
+            sheet.equation().insert_symbol(symbol, true);
         }),
-        ("insert-exponent", |window, base| {
-            typed(window, |equation| equation.insert_exponent(base));
+        ("insert-exponent", |sheet, base| {
+            typed(sheet, |equation| equation.insert_exponent(base));
         }),
-        ("set-number-mode", |window, mode| {
-            set_number_mode(&window.equation(), mode);
+        ("set-number-mode", |sheet, mode| {
+            set_number_mode(&sheet.equation(), mode);
         }),
     ];
     for (name, edit) in texts {
@@ -59,7 +59,7 @@ fn add_text_edits(actions: &gio::SimpleActionGroup, window: &Window) {
                 &"normal".to_variant(),
             );
             // The state follows the equation's number mode.
-            window
+            sheet
                 .equation()
                 .bind_property("number-mode", &action, "state")
                 .transform_to(|_, mode: NumberMode| Some(mode_word(mode).to_variant()))
@@ -71,10 +71,10 @@ fn add_text_edits(actions: &gio::SimpleActionGroup, window: &Window) {
         };
         action.connect_activate(glib::clone!(
             #[weak]
-            window,
+            sheet,
             move |_, text| {
                 if let Some(text) = text.and_then(glib::Variant::str) {
-                    edit(&window, text);
+                    edit(&sheet, text);
                 }
             }
         ));
@@ -83,18 +83,18 @@ fn add_text_edits(actions: &gio::SimpleActionGroup, window: &Window) {
 }
 
 /// Adds the actions that insert a digit or a pair of brackets.
-fn add_inserts(actions: &gio::SimpleActionGroup, window: &Window) {
-    let equation = window.equation();
+fn add_inserts(actions: &gio::SimpleActionGroup, sheet: &Sheet) {
+    let equation = sheet.equation();
     let digit = gio::SimpleAction::new("insert-digit", Some(glib::VariantTy::INT32));
     digit.connect_activate(glib::clone!(
         #[weak]
-        window,
+        sheet,
         move |_, digit| {
             if let Some(digit) = digit
                 .and_then(glib::Variant::get::<i32>)
                 .and_then(|digit| u32::try_from(digit).ok())
             {
-                typed(&window, |equation| equation.insert_digit(digit));
+                typed(&sheet, |equation| equation.insert_digit(digit));
             }
         }
     ));
@@ -120,8 +120,8 @@ fn add_inserts(actions: &gio::SimpleActionGroup, window: &Window) {
 }
 
 /// Adds the actions that edit without a target.
-fn add_plain_edits(actions: &gio::SimpleActionGroup, window: &Window) {
-    let equation = window.equation();
+fn add_plain_edits(actions: &gio::SimpleActionGroup, sheet: &Sheet) {
+    let equation = sheet.equation();
     let plain: [(&str, Edit); 8] = [
         ("insert-numeric-point", Equation::insert_numeric_point),
         ("subtract", Equation::insert_subtract),
@@ -138,10 +138,10 @@ fn add_plain_edits(actions: &gio::SimpleActionGroup, window: &Window) {
             #[weak]
             equation,
             #[weak]
-            window,
+            sheet,
             move |_, _| {
                 if name == "solve" {
-                    window.announce_next_answer();
+                    sheet.announce_next_answer();
                 }
                 edit(&equation);
             }
@@ -161,10 +161,10 @@ const fn mode_word(mode: NumberMode) -> &'static str {
 
 /// Runs an edit that types a name's letters, the completion held off
 /// meanwhile, as upstream.
-fn typed(window: &Window, edit: impl FnOnce(&Equation)) {
-    let display = window.display();
+fn typed(sheet: &Sheet, edit: impl FnOnce(&Equation)) {
+    let display = sheet.display();
     display.set_completing(false);
-    edit(&window.equation());
+    edit(&sheet.equation());
     display.set_completing(true);
 }
 

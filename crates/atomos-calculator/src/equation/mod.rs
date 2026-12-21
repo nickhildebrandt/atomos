@@ -34,7 +34,8 @@ use sourceview5::prelude::*;
 
 use crate::engine::{Editor, Job};
 use crate::messages;
-use crate::names::{Names, joined};
+use crate::names::Names;
+use crate::task::joined;
 
 /// Whether typed digits are superscripts (an exponent) or subscripts (a
 /// logarithm's base).
@@ -336,6 +337,12 @@ impl Equation {
     #[must_use]
     pub fn expression(&self) -> String {
         self.imp().editor().borrow().expression()
+    }
+
+    /// The workspace's names the equation solves with.
+    #[must_use]
+    pub fn names(&self) -> Names {
+        self.imp().editor().borrow().names()
     }
 
     /// The names of the person's variables.
@@ -662,13 +669,6 @@ impl Equation {
         if imp.in_solve.replace(solving) != solving {
             self.notify_in_solve();
         }
-    }
-
-    /// Reads the person's variables and functions the first time, off the
-    /// main thread: after the window's first frame, the file system not
-    /// touched before it.
-    pub fn load_names(&self) {
-        self.imp().editor().borrow().load_names();
     }
 
     /// The angle unit after this one, as the angle key steps.

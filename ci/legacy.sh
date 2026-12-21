@@ -1471,7 +1471,7 @@ GPL_CRATES+=(atomos-clocks atomos-clocks-model atomos-clocks-interface atomos-cl
 GPL_CRATES+=(atomos-places atomos-weather atomos-weather-model)
 GPL_CRATES+=(atomos-sound-recorder atomos-sound-recorder-model)
 GPL_CRATES+=(atomos-archive-manager atomos-archive-manager-model)
-GPL_CRATES+=(atomos-compositor atomos-multiprecision)
+GPL_CRATES+=(atomos-compositor atomos-multiprecision atomos-giac)
 GPL_CRATES+=(atomos-text-editor atomos-text-editor-model)
 GPL_CRATES+=(atomos-system-monitor atomos-system-monitor-model)
 GPL_CRATES+=(atomos-system-settings atomos-system-settings-model)
@@ -1487,13 +1487,14 @@ GPL_CRATES+=(atomos-shell atomos-shell-model atomos-notifications)
 # async on it: every GPL crate but the compositor, which runs its own
 # event loop, synchronous (decisions 0112 and 0149), and the numbers the
 # Calculator counts with, which run on no loop at all (decision 0131), and
-# the Console's host service, a synchronous D-Bus service on atomos-dbus
+# Giac's binding, which runs in a helper process of its own (decision 0204),
+# and the Console's host service, a synchronous D-Bus service on atomos-dbus
 # (decision 0150), and so are not exempt -- so that an app added to
 # GPL_CRATES is one here as well.
 DESKTOP_CRATES=(atomos-desktop-kit atomos-desktop-testkit)
 for crate in "${GPL_CRATES[@]}"; do
     case "$crate" in
-        atomos-compositor | atomos-multiprecision | atomos-console-host) ;;
+        atomos-compositor | atomos-multiprecision | atomos-giac | atomos-console-host) ;;
         *) DESKTOP_CRATES+=("$crate") ;;
     esac
 done
@@ -2266,6 +2267,10 @@ check_dependency_direction() {
         # unsafe exception crate (§3, decision 0131), a leaf, which the
         # Calculator's model alone depends on.
         "atomos-multiprecision:"
+        # Giac, Debian's computer algebra, behind the fifth unsafe exception
+        # crate (§3, decision 0204), a leaf: only the helper process that
+        # runs it links it, and the model's tests (a development dependency).
+        "atomos-giac:"
         "atomos-calculator-model: atomos-gettext atomos-multiprecision"
         "atomos-calculator: atomos-calculator-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version atomos-error"
         # The desktop's places, libgweather's table, its reader and its
@@ -7470,19 +7475,22 @@ check_core_paths() {
 # atomos-textdomain's module of foreign calls into the C library's gettext
 # (the owner's of 2026-12-20, decision 0120), and atomos-multiprecision's
 # module of foreign calls into GMP, MPFR and MPC (the owner's of 2026-12-20,
-# decision 0131). Adding a path here is a visible diff. atomos-syscall's
-# exception covers the crate beneath it too, atomos-syscall-process, whose
-# raw module is part of atomos-syscall's moved there with its SAFETY
-# comments unchanged (decision 0200): the same calls and the same unsafe,
-# in one more place -- no fifth exception.
+# decision 0131), and atomos-giac's one foreign call into Giac (the owner's
+# of 2026-12-20, Q-601, decision 0204). Adding a path here is a visible
+# diff. atomos-syscall's exception covers the crate beneath it too,
+# atomos-syscall-process, whose raw module is part of atomos-syscall's
+# moved there with its SAFETY comments unchanged (decision 0200): the same
+# calls and the same unsafe, in one more place -- no exception of its own.
 UNSAFE_ALLOWLIST=("crates/atomos-syscall/src/raw/" "crates/atomos-graphics/src/raw.rs" "crates/atomos-textdomain/src/raw.rs")
 UNSAFE_ALLOWLIST+=("crates/atomos-multiprecision/src/raw.rs" "crates/atomos-syscall-process/src/raw/")
+UNSAFE_ALLOWLIST+=("crates/atomos-giac/src/raw.rs")
 # A crate that holds such a module cannot carry forbid and still hold it:
 # forbid is deliberately not liftable from inside the crate. Its root carries
 # deny, and this stage supplies the strength the attribute would have. See
 # Q-004.
 UNSAFE_DENY_ROOTS=("crates/atomos-syscall/src/lib.rs" "crates/atomos-graphics/src/lib.rs" "crates/atomos-textdomain/src/lib.rs")
 UNSAFE_DENY_ROOTS+=("crates/atomos-multiprecision/src/lib.rs" "crates/atomos-syscall-process/src/lib.rs")
+UNSAFE_DENY_ROOTS+=("crates/atomos-giac/src/lib.rs")
 
 is_unsafe_deny_root() {
     local candidate="$1"
@@ -7526,7 +7534,7 @@ stage_unsafe() {
         fi
         grep -qE '^[[:space:]]*#!\[forbid\(unsafe_code\)\]' "$root" && continue
         fail "$relpath must carry #![forbid(unsafe_code)] (§3)"
-        action "add it at the crate root; only atomos-syscall (and atomos-syscall-process beneath it), atomos-graphics, atomos-textdomain and atomos-multiprecision are exempt, and they use deny"
+        action "add it at the crate root; only atomos-syscall (and atomos-syscall-process beneath it), atomos-graphics, atomos-textdomain, atomos-multiprecision and atomos-giac are exempt, and they use deny"
     done < <(crate_roots)
 
     # deny is softenable by a further #[allow]; forbid is not. That difference
@@ -7541,8 +7549,8 @@ stage_unsafe() {
         [ "$count" -eq 0 ] && continue
         allow_total=$((allow_total + count))
         if ! is_unsafe_allow_site "$relpath"; then
-            fail "$relpath lifts the unsafe lint (§3 permits that only in the four exceptions' allowlisted modules, on atomos-syscall's and atomos-syscall-process's raw/mod.rs, atomos-graphics' raw.rs, atomos-textdomain's raw.rs and atomos-multiprecision's raw.rs)"
-            action "a system call belongs in atomos-syscall's raw module (or atomos-syscall-process's, beneath it), a call into Mesa in atomos-graphics' raw module, a call into the C library's gettext in atomos-textdomain's, one into GMP, MPFR or MPC in atomos-multiprecision's, not here"
+            fail "$relpath lifts the unsafe lint (§3 permits that only in the five exceptions' allowlisted modules, on atomos-syscall's and atomos-syscall-process's raw/mod.rs, atomos-graphics' raw.rs, atomos-textdomain's raw.rs, atomos-multiprecision's raw.rs and atomos-giac's raw.rs)"
+            action "a system call belongs in atomos-syscall's raw module (or atomos-syscall-process's, beneath it), a call into Mesa in atomos-graphics' raw module, a call into the C library's gettext in atomos-textdomain's, one into GMP, MPFR or MPC in atomos-multiprecision's, the call into Giac in atomos-giac's, not here"
         elif [ "$count" -ne 1 ]; then
             fail "$relpath carries $count allow(unsafe_code) attributes (§3 permits exactly one)"
         fi
@@ -7555,7 +7563,7 @@ stage_unsafe() {
             [ -z "$line" ] && continue
             unsafe_uses=$((unsafe_uses + 1))
             if ! is_unsafe_allowlisted "$relpath"; then
-                fail "$relpath:$line uses unsafe outside the four exceptions' allowlisted modules (§3, §15)"
+                fail "$relpath:$line uses unsafe outside the five exceptions' allowlisted modules (§3, §15)"
                 continue
             fi
             # Walk up through the comment block directly above, not just the
@@ -7602,7 +7610,7 @@ stage_unsafe() {
     if [ "$unsafe_uses" -eq 0 ]; then
         note "no unsafe anywhere; every crate root forbids or denies it"
     else
-        note "$unsafe_uses unsafe use(s), each in one of the four exceptions' allowlisted modules under a SAFETY comment"
+        note "$unsafe_uses unsafe use(s), each in one of the five exceptions' allowlisted modules under a SAFETY comment"
     fi
     check_gtk_macros
 }

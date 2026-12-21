@@ -31,10 +31,38 @@ Dialog AdwDialog [named]
                                     ListItem AdwActionRow [named] [described]
                                       Generic GtkBox
                                         Generic GtkBox
-                                          Label GtkLabel "Close Current Window" [named]
+                                          Label GtkLabel "Open a New Tab" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Ctrl+T" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Close Current Tab" [named]
                                         Generic GtkBox
                                           Generic GtkBox
                                             Label GtkLabel "Ctrl+W" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Reopen the Closed Tab" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Shift+Ctrl+T" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Switch to the Next Tab" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Ctrl+Page Down" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Switch to the Previous Tab" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Ctrl+Page Up" [named]
                                     ListItem AdwActionRow [named] [described]
                                       Generic GtkBox
                                         Generic GtkBox
@@ -88,52 +116,51 @@ Dialog AdwDialog [named]
                               Generic GtkBox
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Switching Modes" [named]
+                                    Label GtkLabel "Switching Views" [named]
                                 Generic GtkBox
                                   List GtkListBox [named] [described]
                                     ListItem AdwActionRow [named] [described]
                                       Generic GtkBox
                                         Generic GtkBox
-                                          Label GtkLabel "Switch to Basic Mode" [named]
+                                          Label GtkLabel "Switch to Basic View" [named]
                                         Generic GtkBox
                                           Generic GtkBox
                                             Label GtkLabel "Ctrl+Alt+B" [named]
                                     ListItem AdwActionRow [named] [described]
                                       Generic GtkBox
                                         Generic GtkBox
-                                          Label GtkLabel "Switch to Advanced Mode" [named]
+                                          Label GtkLabel "Switch to Scientific View" [named]
                                         Generic GtkBox
                                           Generic GtkBox
-                                            Label GtkLabel "Ctrl+Alt+A" [named]
+                                            Label GtkLabel "Ctrl+Alt+S" [named]
                                     ListItem AdwActionRow [named] [described]
                                       Generic GtkBox
                                         Generic GtkBox
-                                          Label GtkLabel "Switch to Financial Mode" [named]
-                                        Generic GtkBox
-                                          Generic GtkBox
-                                            Label GtkLabel "Ctrl+Alt+F" [named]
-                                    ListItem AdwActionRow [named] [described]
-                                      Generic GtkBox
-                                        Generic GtkBox
-                                          Label GtkLabel "Switch to Programming Mode" [named]
+                                          Label GtkLabel "Switch to Programming View" [named]
                                         Generic GtkBox
                                           Generic GtkBox
                                             Label GtkLabel "Ctrl+Alt+P" [named]
                                     ListItem AdwActionRow [named] [described]
                                       Generic GtkBox
                                         Generic GtkBox
-                                          Label GtkLabel "Switch to Keyboard Mode" [named]
+                                          Label GtkLabel "Switch to Financial View" [named]
                                         Generic GtkBox
                                           Generic GtkBox
-                                            Label GtkLabel "Ctrl+Alt+K" [named]
-                                            Label GtkLabel "Ctrl+Alt+T" [named]
+                                            Label GtkLabel "Ctrl+Alt+F" [named]
                                     ListItem AdwActionRow [named] [described]
                                       Generic GtkBox
                                         Generic GtkBox
-                                          Label GtkLabel "Switch to Conversion Mode" [named]
+                                          Label GtkLabel "Switch to Conversion View" [named]
                                         Generic GtkBox
                                           Generic GtkBox
                                             Label GtkLabel "Ctrl+Alt+C" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Show or Hide the Keypad" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Ctrl+Alt+K" [named]
                             Group AdwPreferencesGroup
                               Generic GtkBox
                                 Generic GtkBox
@@ -218,13 +245,6 @@ Dialog AdwDialog [named]
                                         Generic GtkBox
                                           Generic GtkBox
                                             Label GtkLabel "Ctrl+P" [named]
-                                    ListItem AdwActionRow [named] [described]
-                                      Generic GtkBox
-                                        Generic GtkBox
-                                          Label GtkLabel "Tau (\u{3c4})" [named]
-                                        Generic GtkBox
-                                          Generic GtkBox
-                                            Label GtkLabel "Ctrl+T" [named]
                                     ListItem AdwActionRow [named] [described]
                                       Generic GtkBox
                                         Generic GtkBox

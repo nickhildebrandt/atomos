@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The Calculator on a headless display: its window in every mode, as a
+//! The Calculator on a headless display: its window in every view, as a
 //! person and a screen reader meet it, the keys and buttons acting on the
 //! equation, the converter, the dialogs, the settings, the translations and
 //! the command line.
@@ -16,8 +16,9 @@ use adw::prelude::*;
 use atomos_calculator::application;
 use atomos_calculator::equation::Equation;
 use atomos_calculator::keys;
-use atomos_calculator::names::Names;
-use atomos_calculator::settings::{self, AngleUnits, Mode, NumberFormat, keys as setting};
+use atomos_calculator::session::Session;
+use atomos_calculator::settings::{self, AngleUnits, NumberFormat, View, keys as setting};
+use atomos_calculator::sheet::Sheet;
 use atomos_calculator::window::Window;
 use atomos_calculator_model::history::Calculation;
 use atomos_desktop_kit::program;
@@ -41,14 +42,18 @@ mod editing;
 mod history;
 #[path = "window/names.rs"]
 mod names;
+#[path = "window/session.rs"]
+mod session;
 #[path = "window/small.rs"]
 mod small;
+#[path = "window/tabs.rs"]
+mod tabs;
 
 fn main() -> ExitCode {
     let mut tests = vec![
-        Test::new("every_mode_is_drawn_and_named", every_mode),
+        Test::new("every_view_is_drawn_and_named", every_view),
         Test::new(
-            "the_keyboard_reaches_every_control_of_every_mode",
+            "the_keyboard_reaches_every_control_of_every_view",
             keyboard_walk,
         ),
         Test::new("keys_solve_an_equation_into_the_history", solved_by_keys),
@@ -74,7 +79,6 @@ fn main() -> ExitCode {
         Test::new("the_preferences_write_the_settings", preferences),
         Test::new("the_shortcuts_dialog_lists_every_key_set", shortcuts),
         Test::new("the_window_speaks_german", german),
-        Test::new("the_history_and_mode_are_kept_across_windows", kept),
         Test::new("the_command_line_answers", command_line),
         Test::new(
             "a_command_line_failure_is_translated",
@@ -85,6 +89,11 @@ fn main() -> ExitCode {
             "the_compiled_schema_fixture_is_glib_s",
             "an oracle: needs glib-compile-schemas, and the mechanism stage runs it",
             compiled_schema,
+        ),
+        Test::ignored(
+            "the_compiled_resource_is_glib_s",
+            "an oracle: needs glib-compile-resources, and the mechanism stage runs it",
+            compiled_resource,
         ),
     ];
     tests.extend(part_tests());
@@ -107,7 +116,72 @@ fn part_tests() -> Vec<Test> {
     tests.extend(conformance_tests());
     tests.extend(small_tests());
     tests.extend(history_tests());
+    tests.extend(session_tests());
     tests
+}
+
+/// The tests of the tabs, the view picker and the session
+/// (`tests/window/tabs.rs`, `tests/window/session.rs`).
+fn session_tests() -> Vec<Test> {
+    vec![
+        Test::new(
+            "tabs_open_close_reopen_and_close_the_window_with_the_last",
+            tabs::opened_and_closed,
+        ),
+        Test::new(
+            "a_tab_moves_to_a_new_window_with_its_workspace",
+            tabs::moved,
+        ),
+        Test::new("the_picker_shows_a_view_in_the_selected_tab", tabs::picker),
+        Test::new(
+            "the_keypad_switch_hides_the_keys_of_the_selected_tab",
+            tabs::keypad,
+        ),
+        Test::new(
+            "a_tab_menu_selects_its_tab_and_a_kept_selection_is_held_to_the_tabs",
+            tabs::menus_and_selections,
+        ),
+        Test::new(
+            "the_last_tab_closed_in_the_overview_leaves_the_window_open",
+            tabs::overview,
+        ),
+        Test::new(
+            "a_window_keeps_the_newest_closed_tabs_to_open_again",
+            tabs::closed_kept,
+        ),
+        Test::new(
+            "the_windows_hold_no_more_tabs_than_the_session_keeps",
+            tabs::capped,
+        ),
+        Test::new(
+            "a_launch_with_a_view_or_an_equation_opens_a_tab",
+            session::launched,
+        ),
+        Test::new(
+            "the_session_is_written_and_reopened",
+            session::written_and_reopened,
+        ),
+        Test::new(
+            "a_closed_window_leaves_the_session_and_the_last_stays",
+            session::closed_windows,
+        ),
+        Test::new(
+            "the_only_tab_closed_closes_its_window_and_stays_in_the_session",
+            session::closed_by_its_tab,
+        ),
+        Test::new(
+            "an_unreadable_session_is_set_aside_and_said",
+            session::set_aside,
+        ),
+        Test::new(
+            "a_session_neither_read_nor_set_aside_is_never_written",
+            session::refused,
+        ),
+        Test::new(
+            "a_failed_session_write_is_said_and_retried",
+            session::unsaved,
+        ),
+    ]
 }
 
 /// The tests of the history pane (`tests/window/history.rs`).
@@ -163,7 +237,7 @@ fn history_tests() -> Vec<Test> {
             history::escaped,
         ),
         Test::new(
-            "the_conversion_mode_hides_the_pane_and_inserts_nothing",
+            "the_conversion_view_hides_the_pane_and_inserts_nothing",
             history::hidden_while_converting,
         ),
         Test::new(
@@ -193,7 +267,7 @@ fn small_tests() -> Vec<Test> {
             small::compact_header,
         ),
         Test::new(
-            "a_mode_chosen_in_a_small_window_keeps_its_height",
+            "a_view_chosen_in_a_small_window_keeps_its_height",
             small::mode_keeps_the_size,
         ),
         Test::new(
@@ -208,11 +282,11 @@ fn small_tests() -> Vec<Test> {
 fn conformance_tests() -> Vec<Test> {
     vec![
         Test::new(
-            "the_narrowest_window_fits_every_mode",
+            "the_narrowest_window_fits_every_view",
             conformance::narrowest,
         ),
         Test::new(
-            "a_wide_mode_sets_its_keys_in_two_columns_above_the_two_column_width",
+            "a_wide_view_sets_its_keys_in_two_columns_above_the_two_column_width",
             conformance::two_columns,
         ),
         Test::new(
@@ -244,7 +318,7 @@ fn conformance_tests() -> Vec<Test> {
             conformance::access_keys,
         ),
         Test::new(
-            "a_closed_window_s_size_is_remembered",
+            "a_window_s_size_is_kept_in_the_session",
             conformance::size_remembered,
         ),
     ]
@@ -352,7 +426,7 @@ fn actions_tests() -> Vec<Test> {
             "copy_and_paste_go_through_the_clipboard",
             actions::copy_and_paste,
         ),
-        Test::new("the_conversion_mode_has_no_undo", actions::conversion_undo),
+        Test::new("the_conversion_view_has_no_undo", actions::conversion_undo),
         Test::new("the_history_is_cleared_and_walked", actions::history_walked),
         Test::new("the_factorise_key_factorises", actions::factorised),
         Test::new(
@@ -382,7 +456,7 @@ fn application_run_tests() -> Vec<Test> {
             application_run::before_the_command_line,
         ),
         Test::new(
-            "the_application_runs_with_a_mode_and_an_equation_and_close_all_ends_it",
+            "the_application_runs_with_a_view_and_an_equation_and_quit_ends_it",
             application_run::runs,
         ),
         Test::new(
@@ -413,21 +487,12 @@ fn application_run_tests() -> Vec<Test> {
 fn names_tests() -> Vec<Test> {
     vec![
         Test::new(
-            "functions_kept_in_name_order_are_read_whole",
+            "a_worksheet_s_functions_are_restored_whole",
             names::functions_resolved,
         ),
-        Test::new("the_windows_share_the_names", names::names_shared),
         Test::new(
-            "unreadable_names_are_set_aside_and_said",
-            names::names_set_aside,
-        ),
-        Test::new(
-            "names_neither_read_nor_set_aside_are_never_written",
-            names::names_refused,
-        ),
-        Test::new(
-            "names_set_early_are_written_and_a_failed_write_is_said",
-            names::names_unsaved,
+            "each_tab_is_a_workspace_and_a_circle_is_refused",
+            names::names_apart,
         ),
         Test::new(
             "the_variables_popover_checks_stores_and_inserts",
@@ -468,11 +533,11 @@ fn converter_tests() -> Vec<Test> {
             converter::categories_and_units,
         ),
         Test::new(
-            "the_converter_writes_its_units_to_the_settings",
+            "the_converter_s_units_are_the_worksheet_s",
             converter::units_written,
         ),
         Test::new(
-            "the_converter_restores_the_units_of_the_settings",
+            "the_converter_restores_the_units_of_a_worksheet",
             converter::units_restored,
         ),
         Test::new(
@@ -593,7 +658,7 @@ fn said(error: &dyn std::error::Error) -> String {
 thread_local! {
     /// The Calculator: one per process, as GApplication exports one object
     /// per identifier on the bus.
-    static APPLICATION: adw::Application = application::application();
+    static APPLICATION: adw::Application = application::prepared(&Session::detached());
 }
 
 /// The Calculator, registered: its startup has run.
@@ -616,11 +681,18 @@ fn fresh_settings() -> gio::Settings {
     settings
 }
 
-/// A window of the Calculator in a mode, presented and drawn.
-fn window(mode: Mode) -> Window {
+/// A window's selected tab, which a test's window has.
+fn on(window: &Window) -> Sheet {
+    window
+        .sheet()
+        .unwrap_or_else(|| panic!("the window has no tab selected"))
+}
+
+/// A window of the Calculator in a view, presented and drawn.
+fn window(view: View) -> Window {
     let application = registered();
-    let window = Window::new(&application, &fresh_settings(), &Names::detached());
-    window.set_mode(mode);
+    let window = Window::new(&application, &fresh_settings(), &Session::detached());
+    window.set_view(view);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     settled();
     window
@@ -648,9 +720,9 @@ fn solved(equation: &Equation) {
 
 /// Activates a key's action in the visible panel.
 fn press(window: &Window, action: &str, target: Option<&glib::Variant>) {
-    let panel = window
+    let panel = on(window)
         .visible_panel()
-        .unwrap_or_else(|| panic!("no panel in {:?}", window.mode()));
+        .unwrap_or_else(|| panic!("no panel in {:?}", window.view()));
     panel
         .activate_action(action, target)
         .unwrap_or_else(|error| panic!("{action}: {}", said(&error)));
@@ -695,14 +767,33 @@ fn keyed(window: &Window, keys: &str) {
             ),
         }
     }
-    solved(&window.equation());
+    solved(&on(window).equation());
 }
 
-/// Every mode's window: its picture and its tree, and no control unnamed.
-fn every_mode() {
-    for mode in Mode::ALL {
-        let window = window(mode);
-        let word = mode.word();
+/// Every look of the window: each view with its keys, and the Basic view
+/// without them, by the topic of its goldens.
+const LOOKS: [(&str, View, bool); 6] = [
+    ("basic", View::Basic, true),
+    ("scientific", View::Scientific, true),
+    ("programming", View::Programming, true),
+    ("financial", View::Financial, true),
+    ("conversion", View::Conversion, true),
+    ("keypad-hidden", View::Basic, false),
+];
+
+/// A window of a look, presented and drawn.
+fn looking(view: View, keypad: bool) -> Window {
+    let window = window(view);
+    window.set_keypad(keypad);
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    settled();
+    window
+}
+
+/// Every look's window: its picture and its tree, and no control unnamed.
+fn every_view() {
+    for (word, view, keypad) in LOOKS {
+        let window = looking(view, keypad);
         let drawn = picture::rendered(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
         picture::compare(&drawn, &golden(word, "window.png"))
             .unwrap_or_else(|error| panic!("{word}: {}", said(&error)));
@@ -743,11 +834,11 @@ fn controls(root: &gtk::Widget, found: &mut Vec<gtk::Widget>) {
     }
 }
 
-/// Tab from the window around once, in every mode: every control is
+/// Tab from the window around once, in every view: every control is
 /// reached.
 fn keyboard_walk() {
-    for mode in Mode::ALL {
-        let window = window(mode);
+    for (word, view, keypad) in LOOKS {
+        let window = looking(view, keypad);
         let mut wanted = Vec::new();
         controls(window.upcast_ref(), &mut wanted);
         let mut reached: Vec<gtk::Widget> = Vec::new();
@@ -774,35 +865,31 @@ fn keyboard_walk() {
             .filter(|widget| !reached.contains(widget))
             .map(|widget| format!("{} {:?}", widget.type_().name(), widget.buildable_id()))
             .collect();
-        assert!(
-            missed.is_empty(),
-            "{}: not reached by Tab: {missed:?}",
-            mode.word()
-        );
+        assert!(missed.is_empty(), "{word}: not reached by Tab: {missed:?}");
         window.destroy();
     }
 }
 
 /// 2 + 3, solved by the keys, shows 5 and adds a row to the history.
 fn solved_by_keys() {
-    let window = window(Mode::Basic);
+    let window = window(View::Basic);
     keyed(&window, "2+3=");
-    assert_eq!(window.equation().display(), "5");
-    let history = window.history();
+    assert_eq!(on(&window).equation().display(), "5");
+    let history = on(&window).history();
     assert_eq!(history.len(), 1);
     assert_eq!(history.get(0), Some(Calculation::new("2+3", "5")));
     keyed(&window, "\u{d7}4=");
-    assert_eq!(window.equation().display(), "20");
+    assert_eq!(on(&window).equation().display(), "20");
     press(&window, "cal.clear", None);
-    assert_eq!(window.equation().display(), "");
+    assert_eq!(on(&window).equation().display(), "");
     window.destroy();
 }
 
 /// Typing in the display solves on Enter; a failure is said under it and
 /// the display is marked invalid.
 fn typed() {
-    let window = window(Mode::Advanced);
-    let equation = window.equation();
+    let window = window(View::Scientific);
+    let equation = on(&window).equation();
     equation.insert("12\u{f7}4");
     equation.solve();
     solved(&equation);
@@ -812,46 +899,46 @@ fn typed() {
     equation.solve();
     solved(&equation);
     assert_eq!(equation.status(), "Division by zero is undefined");
-    assert!(window.display().has_css_class("error"));
+    assert!(on(&window).display().has_css_class("error"));
     equation.clear();
     assert_eq!(equation.status(), "");
-    assert!(!window.display().has_css_class("error"));
+    assert!(!on(&window).display().has_css_class("error"));
     window.destroy();
 }
 
 /// Undo and redo, by the window's actions.
 fn undo_redo() {
-    let window = window(Mode::Basic);
+    let window = window(View::Basic);
     keyed(&window, "12");
-    assert!(window.equation().can_undo());
+    assert!(on(&window).equation().can_undo());
     WidgetExt::activate_action(&window, "win.undo", None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     settled();
-    assert_eq!(window.equation().display(), "1");
+    assert_eq!(on(&window).equation().display(), "1");
     WidgetExt::activate_action(&window, "win.redo", None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     settled();
-    assert_eq!(window.equation().display(), "12");
+    assert_eq!(on(&window).equation().display(), "12");
     window.destroy();
 }
 
 /// The answer as `ans`, and a history row's answer inserted by activating
 /// the row: the older row is the second, newest first.
 fn answer_used() {
-    let window = window(Mode::Basic);
+    let window = window(View::Basic);
     keyed(&window, "6\u{d7}7=");
     keyed(&window, "+1=");
-    assert_eq!(window.equation().display(), "43");
-    window.equation().clear();
+    assert_eq!(on(&window).equation().display(), "43");
+    on(&window).equation().clear();
     history::activated(&window, 1);
-    assert_eq!(window.equation().display(), "42");
+    assert_eq!(on(&window).equation().display(), "42");
     window.destroy();
 }
 
 /// A variable stored from the popover is in its list and in a solve.
 fn variables() {
-    let window = window(Mode::Basic);
-    let equation = window.equation();
+    let window = window(View::Basic);
+    let equation = on(&window).equation();
     keyed(&window, "7");
     equation.store("width");
     settled();
@@ -867,8 +954,8 @@ fn variables() {
 
 /// The functions popover starts a function's definition in the display.
 fn functions() {
-    let window = window(Mode::Advanced);
-    let equation = window.equation();
+    let window = window(View::Scientific);
+    let equation = on(&window).equation();
     equation.insert("f(x)=x\u{d7}2");
     equation.solve();
     solved(&equation);
@@ -882,9 +969,11 @@ fn functions() {
 
 /// Ctrl+H, the word size menu and a bit's key.
 fn programming() {
-    let window = window(Mode::Programming);
-    let equation = window.equation();
-    let panel = window.visible_panel().unwrap_or_else(|| panic!("no panel"));
+    let window = window(View::Programming);
+    let equation = on(&window).equation();
+    let panel = on(&window)
+        .visible_panel()
+        .unwrap_or_else(|| panic!("no panel"));
     let key = |digit: u32| {
         let id = format!("calc_{digit}_button");
         descendants(&panel)
@@ -901,7 +990,7 @@ fn programming() {
     press(&window, "cal.set-base", Some(&"16".to_variant()));
     assert!(key(15).is_sensitive());
     assert_eq!(equation.number_base(), 16);
-    assert_eq!(window.programming_base(), 16);
+    assert_eq!(on(&window).programming_base(), 16);
     // The bits are counted from the most significant: 63 is the least.
     press(&window, "cal.toggle-bit", Some(&63_i32.to_variant()));
     assert_eq!(
@@ -920,8 +1009,8 @@ fn programming() {
 
 /// The angle key steps degrees, radians, gradians and back.
 fn angle_units() {
-    let window = window(Mode::Advanced);
-    let equation = window.equation();
+    let window = window(View::Scientific);
+    let equation = on(&window).equation();
     assert_eq!(equation.angle_units(), AngleUnits::Degrees);
     for expected in [
         AngleUnits::Radians,
@@ -936,8 +1025,8 @@ fn angle_units() {
 
 /// A length converted from metres to centimetres and back.
 fn converter() {
-    let window = window(Mode::Conversion);
-    let converter = window.converter();
+    let window = window(View::Conversion);
+    let converter = on(&window).converter();
     converter.set_category("length");
     settled();
     assert_eq!(converter.category(), "length");
@@ -957,7 +1046,7 @@ fn converter() {
 
 /// The present value dialog's result in the display.
 fn financial() {
-    let window = window(Mode::Financial);
+    let window = window(View::Financial);
     press(
         &window,
         "cal.launch-finc-dialog",
@@ -978,7 +1067,7 @@ fn financial() {
 
 /// The character dialog's code point.
 fn character_code() {
-    let window = window(Mode::Programming);
+    let window = window(View::Programming);
     press(&window, "cal.insert-character", None);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     let dialog = window
@@ -1001,7 +1090,7 @@ fn character_code() {
     assert!(insert.is_sensitive());
     insert.emit_clicked();
     settled();
-    assert_eq!(window.equation().display(), "65");
+    assert_eq!(on(&window).equation().display(), "65");
     assert!(window.visible_dialog().is_none());
     let combo = descendants(dialog.upcast_ref())
         .into_iter()
@@ -1012,21 +1101,25 @@ fn character_code() {
         (2, "\u{1f600}", "3627933184"),
         (2, "A", "65"),
     ] {
-        window.equation().clear();
+        on(&window).equation().clear();
         press(&window, "cal.insert-character", None);
         combo.set_selected(kind);
         entry.set_text(text);
         insert.emit_clicked();
         settled();
-        assert_eq!(window.equation().display(), code, "{text}");
+        assert_eq!(on(&window).equation().display(), code, "{text}");
     }
-    window.equation().clear();
+    on(&window).equation().clear();
     press(&window, "cal.insert-character", None);
     entry.set_text("");
     assert!(!insert.is_sensitive());
     insert.emit_clicked();
     settled();
-    assert_eq!(window.equation().display(), "", "no character, no code");
+    assert_eq!(
+        on(&window).equation().display(),
+        "",
+        "no character, no code"
+    );
     window.destroy();
 }
 
@@ -1097,7 +1190,7 @@ fn descendants(root: &gtk::Widget) -> Vec<gtk::Widget> {
 /// The preferences, shown by `app.preferences`, write the settings at
 /// once.
 fn preferences() {
-    let window = window(Mode::Basic);
+    let window = window(View::Basic);
     registered().activate_action("preferences", None);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     let dialog = window
@@ -1108,51 +1201,39 @@ fn preferences() {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(accessibility::unnamed(&dialog), Vec::<String>::new());
     let settings = window.settings();
-    window.equation().set_angle_units(AngleUnits::Radians);
-    assert_eq!(
-        settings::enumerated::<AngleUnits>(&settings, setting::ANGLE_UNITS),
-        Some(AngleUnits::Radians)
-    );
-    window
-        .equation()
-        .set_number_format(NumberFormat::Scientific);
-    assert_eq!(
-        settings::enumerated::<NumberFormat>(&settings, setting::NUMBER_FORMAT),
-        Some(NumberFormat::Scientific)
-    );
-    let angles = descendants(dialog.upcast_ref())
+    let formats = descendants(dialog.upcast_ref())
         .into_iter()
-        .find(|widget| widget.buildable_id().as_deref() == Some("row_angle_units"))
+        .find(|widget| widget.buildable_id().as_deref() == Some("row_number_format"))
         .and_downcast::<adw::ComboRow>()
-        .unwrap_or_else(|| panic!("no angle row"));
-    for (position, unit) in [
-        (2, AngleUnits::Gradians),
-        (1, AngleUnits::Degrees),
-        (0, AngleUnits::Radians),
+        .unwrap_or_else(|| panic!("no result format row"));
+    for (position, format) in [
+        (2, NumberFormat::Scientific),
+        (3, NumberFormat::Engineering),
+        (1, NumberFormat::Fixed),
+        (0, NumberFormat::Automatic),
     ] {
-        angles.set_selected(position);
-        assert_eq!(window.equation().angle_units(), unit);
-    }
-    window.equation().set_angle_units(AngleUnits::Gradians);
-    assert_eq!(angles.selected(), 2);
-    let sizes = descendants(dialog.upcast_ref())
-        .into_iter()
-        .find(|widget| widget.buildable_id().as_deref() == Some("row_word_size"))
-        .and_downcast::<adw::ComboRow>()
-        .unwrap_or_else(|| panic!("no word size row"));
-    for (position, size) in [(0, 8), (3, 64), (1, 16)] {
-        sizes.set_selected(position);
-        assert_eq!(window.equation().word_size(), size);
+        formats.set_selected(position);
         assert_eq!(
-            settings.int(setting::WORD_SIZE),
-            i32::try_from(size).unwrap_or(0)
+            settings::enumerated::<NumberFormat>(&settings, setting::NUMBER_FORMAT),
+            Some(format)
         );
+        assert_eq!(on(&window).equation().number_format(), format);
     }
-    window.equation().set_word_size(32);
-    assert_eq!(sizes.selected(), 2);
-    settings.reset(setting::ANGLE_UNITS);
+    settings
+        .set_string(setting::NUMBER_FORMAT, "engineering")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(formats.selected(), 3, "the row follows the settings");
+    assert_eq!(
+        descendants(dialog.upcast_ref())
+            .into_iter()
+            .filter(|widget| widget.is::<adw::ComboRow>()
+                || widget.is::<adw::SpinRow>()
+                || widget.is::<adw::SwitchRow>())
+            .count(),
+        4,
+        "the angle unit and the word size are a workspace's, not preferences"
+    );
     settings.reset(setting::NUMBER_FORMAT);
-    settings.reset(setting::WORD_SIZE);
     dialog.close();
     settled();
     window.destroy();
@@ -1161,7 +1242,7 @@ fn preferences() {
 /// Every accelerator the table sets is in the shortcuts dialog.
 fn shortcuts() {
     let application = registered();
-    let window = window(Mode::Basic);
+    let window = window(View::Basic);
     application.activate_action("shortcuts", None);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     let dialog = window
@@ -1202,7 +1283,7 @@ fn shortcuts() {
     window.destroy();
 }
 
-/// The window in German: its picture, its translated mode.
+/// The window in German: its picture, its translated view.
 fn german() {
     let compiled = translations::compiled(
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("po/de.po"),
@@ -1211,7 +1292,7 @@ fn german() {
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     application::translate_from(compiled.path());
-    let window = window(Mode::Advanced);
+    let window = window(View::Scientific);
     let drawn = picture::rendered(&window);
     let tree = accessibility::tree(&window);
     window.destroy();
@@ -1221,23 +1302,6 @@ fn german() {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     accessibility::compare(&tree, &golden("german", "tree.txt"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-}
-
-/// A closed window's history and mode are in the next one.
-fn kept() {
-    let application = registered();
-    let window = window(Mode::Basic);
-    window.set_mode(Mode::Programming);
-    keyed(&window, "1+1=");
-    window.close();
-    settled();
-    let next = Window::new(&application, &window.settings(), &Names::detached());
-    settled();
-    assert_eq!(next.mode(), Mode::Programming);
-    assert_eq!(next.history().len(), 1);
-    next.show_mode(Some(Mode::Financial));
-    assert_eq!(next.settings().string(setting::BUTTON_MODE), "programming");
-    next.destroy();
 }
 
 /// The program, as a person starts it: `--solve` prints the answer, or the
@@ -1351,14 +1415,6 @@ fn enumerations() {
         mirrored::<NumberFormat>(),
         schema_enumeration(&schema, "de.ts13.atomos.Calculator.NumberFormat")
     );
-    assert_eq!(
-        mirrored::<Mode>(),
-        schema_enumeration(&schema, "de.ts13.atomos.Calculator.ButtonMode")
-    );
-    assert_eq!(
-        mirrored::<AngleUnits>(),
-        schema_enumeration(&schema, "de.ts13.atomos.Calculator.AngleUnit")
-    );
 }
 
 /// The committed compiled schema is what `glib-compile-schemas` makes of
@@ -1385,5 +1441,36 @@ fn compiled_schema() {
         compiled(&directory.path().join("gschemas.compiled"))
             == compiled(&fixture("settings").join("gschemas.compiled")),
         "the committed gschemas.compiled is not the schema's: run tests/fixtures/settings/make-fixtures.sh"
+    );
+}
+
+/// The committed resource bundle is what `glib-compile-resources` makes of
+/// its list.
+fn compiled_resource() {
+    let directory = scratch("resources-");
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/resources");
+    let made = directory.path().join("calculator.gresource");
+    let status = std::process::Command::new("/usr/bin/glib-compile-resources")
+        .env_clear()
+        .env("XMLLINT", "/usr/bin/xmllint")
+        .arg("--sourcedir")
+        .arg(&data)
+        .arg("--target")
+        .arg(&made)
+        .arg(data.join("de.ts13.atomos.Calculator.gresource.xml"))
+        .status()
+        .unwrap_or_else(|error| {
+            panic!(
+                "glib-compile-resources could not be started: {}",
+                said(&error)
+            )
+        });
+    assert!(status.success(), "glib-compile-resources: {status}");
+    let read = |path: &Path| {
+        std::fs::read(path).unwrap_or_else(|error| panic!("{}: {}", path.display(), said(&error)))
+    };
+    assert!(
+        read(&made) == read(&data.join("calculator.gresource")),
+        "the committed calculator.gresource is not its list's: run data/resources/make-resource.sh"
     );
 }

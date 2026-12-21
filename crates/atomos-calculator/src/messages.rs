@@ -35,23 +35,39 @@ pub const ABOUT: Message = Message::new("A_bout Calculator");
 pub const SUMMARY: Message =
     Message::new("Perform arithmetic, scientific or financial calculations");
 
-/// The mode `basic`, on the mode button.
+/// The view `basic`, on the view picker and its button: upstream's mode.
 pub const BASIC: Message = Message::new("Basic");
-/// The mode `advanced`.
-pub const ADVANCED: Message = Message::new("Advanced");
-/// The mode `financial`.
-pub const FINANCIAL: Message = Message::new("Financial");
-/// The mode `programming`.
+/// The view `scientific` (new in the port: upstream's mode Advanced, named
+/// as calculators name it).
+pub const SCIENTIFIC: Message = Message::new("Scientific");
+/// The view `programming`.
 pub const PROGRAMMING: Message = Message::new("Programming");
-/// The mode `keyboard`.
-pub const KEYBOARD: Message = Message::new("Keyboard");
-/// The mode `conversion`.
+/// The view `financial`.
+pub const FINANCIAL: Message = Message::new("Financial");
+/// The view `conversion`.
 pub const CONVERSION: Message = Message::new("Conversion");
+/// What the view `basic` is for, under its name in the picker (new in the
+/// port, as each description below).
+pub const BASIC_DESCRIPTION: Message = Message::new("Arithmetic and percentages");
+/// What the view `scientific` is for.
+pub const SCIENTIFIC_DESCRIPTION: Message =
+    Message::new("Functions, powers, logarithms and complex numbers");
+/// What the view `programming` is for.
+pub const PROGRAMMING_DESCRIPTION: Message =
+    Message::new("Bases, bitwise operations and word sizes");
+/// What the view `financial` is for.
+pub const FINANCIAL_DESCRIPTION: Message = Message::new("Interest, depreciation and payments");
+/// What the view `conversion` is for.
+pub const CONVERSION_DESCRIPTION: Message =
+    Message::new("Units of length, area, mass, time and more");
+/// A tab's title, `%d` its number in the window (new in the port: upstream
+/// had no tabs).
+pub const WORKSHEET: Message = Message::new("Worksheet %d");
 
-/// The option `--mode`.
-pub const OPTION_MODE: Message = Message::new(
-    "Start in given mode (basic, advanced, financial, programming, keyboard, conversion)",
-);
+/// The option `--view` (new in the port: upstream's `--mode`, its words
+/// the views').
+pub const OPTION_VIEW: Message =
+    Message::new("Start in given view (basic, scientific, programming, financial, conversion)");
 /// The option `--solve`.
 pub const OPTION_SOLVE: Message = Message::new("Solve given equation");
 /// The option `--equation`.
@@ -82,40 +98,27 @@ pub const WORD_SIZE: Message = Message::counted("%d-bit", "%d-bit");
 /// toggles were named "0" and "1"), `%d` the bit's place.
 pub const BIT: Message = Message::new("Bit %d");
 
-/// The heading of the question before closing every window.
-pub const CLOSE_ALL: Message = Message::new("Close All?");
-/// The question before closing every window.
-pub const CLOSE_ALL_QUESTION: Message =
-    Message::new("Are you sure you want to close all open windows?");
-/// Keeping the windows open.
-pub const CANCEL: Message = Message::new("_Cancel");
-/// Closing every window.
-pub const CLOSE_ALL_RESPONSE: Message = Message::new("Close _All");
-
 /// The status where a calculation's thread failed (new in the port:
 /// upstream had no such thread).
 pub const CALCULATION_FAILED: Message = Message::new("The calculation failed");
-/// The toast where the saved variables could not be read and their file
-/// was renamed, `%s` its new name (new in the port: upstream wrote over
-/// it).
-pub const VARIABLES_SET_ASIDE: Message =
-    Message::new("Saved variables could not be read and were kept as \u{201c}%s\u{201d}");
-/// The toast where the saved functions could not be read and their file
-/// was renamed, `%s` its new name.
-pub const FUNCTIONS_SET_ASIDE: Message =
-    Message::new("Saved functions could not be read and were kept as \u{201c}%s\u{201d}");
-/// The toast where the saved variables could neither be read nor renamed,
-/// and are never written over.
-pub const VARIABLES_REFUSED: Message =
-    Message::new("Saved variables could not be read, and changes to them will not be saved");
-/// The toast where the saved functions could neither be read nor renamed.
-pub const FUNCTIONS_REFUSED: Message =
-    Message::new("Saved functions could not be read, and changes to them will not be saved");
-/// The toast where the variables could not be written (new in the port:
-/// upstream said nothing).
-pub const VARIABLES_UNSAVED: Message = Message::new("Variables could not be saved");
-/// The toast where the functions could not be written.
-pub const FUNCTIONS_UNSAVED: Message = Message::new("Functions could not be saved");
+/// The toast where the windows of the last session could not be read and
+/// their file was renamed, `%s` its new name (new in the port: upstream
+/// kept no session).
+pub const SESSION_SET_ASIDE: Message = Message::new(
+    "The windows of the last session could not be read and were kept as \u{201c}%s\u{201d}",
+);
+/// The toast where the windows of the last session could neither be read
+/// nor renamed, and are never written over.
+pub const SESSION_REFUSED: Message = Message::new(
+    "The windows of the last session could not be read, and these windows will not be kept",
+);
+/// The toast where the windows could not be written.
+pub const SESSION_UNSAVED: Message = Message::new("The windows could not be kept");
+/// The toast where a tab is not opened, as the windows hold as many as a
+/// session keeps, `%s` that number (new in the port: upstream had no
+/// tabs).
+pub const TABS_TOO_MANY: Message =
+    Message::new("The windows hold at most %s tabs: close one first");
 
 /// What the converter shows where an entry is no number.
 pub const ERROR: Message = Message::new("Error");
@@ -162,8 +165,17 @@ pub const TO: Message = Message::new("to");
 pub const SECTION_GENERAL: Message = Message::in_context(SHORTCUTS, "General");
 /// Opening a window.
 pub const SHORTCUT_NEW_WINDOW: Message = Message::in_context(SHORTCUTS, "Open a New Window");
-/// Closing the window.
-pub const SHORTCUT_CLOSE_WINDOW: Message = Message::in_context(SHORTCUTS, "Close Current Window");
+/// Closing the tab, and the window with its last (the rulebook, R7.1).
+pub const SHORTCUT_CLOSE_TAB: Message = Message::in_context(SHORTCUTS, "Close Current Tab");
+/// Opening a tab (new in the port, as every key of the tabs).
+pub const SHORTCUT_NEW_TAB: Message = Message::in_context(SHORTCUTS, "Open a New Tab");
+/// Opening the tab closed last again.
+pub const SHORTCUT_REOPEN_TAB: Message = Message::in_context(SHORTCUTS, "Reopen the Closed Tab");
+/// Selecting the next tab.
+pub const SHORTCUT_NEXT_TAB: Message = Message::in_context(SHORTCUTS, "Switch to the Next Tab");
+/// Selecting the previous tab.
+pub const SHORTCUT_PREVIOUS_TAB: Message =
+    Message::in_context(SHORTCUTS, "Switch to the Previous Tab");
 /// Quitting.
 pub const SHORTCUT_QUIT: Message = Message::in_context(SHORTCUTS, "Quit the Application");
 /// The manual.
@@ -179,22 +191,24 @@ pub const SHORTCUT_SHORTCUTS: Message = Message::in_context(SHORTCUTS, "Keyboard
 pub const SHORTCUT_HISTORY: Message = Message::in_context(SHORTCUTS, "Show History");
 /// Clearing the history.
 pub const SHORTCUT_CLEAR_HISTORY: Message = Message::in_context(SHORTCUTS, "Clear History");
-/// The section of the modes.
-pub const SECTION_MODES: Message = Message::in_context(SHORTCUTS, "Switching Modes");
-/// The basic mode.
-pub const SHORTCUT_BASIC: Message = Message::in_context(SHORTCUTS, "Switch to Basic Mode");
-/// The advanced mode.
-pub const SHORTCUT_ADVANCED: Message = Message::in_context(SHORTCUTS, "Switch to Advanced Mode");
-/// The financial mode.
-pub const SHORTCUT_FINANCIAL: Message = Message::in_context(SHORTCUTS, "Switch to Financial Mode");
-/// The programming mode.
+/// The section of the views (new in the port, as the views' keys: upstream
+/// switched modes).
+pub const SECTION_VIEWS: Message = Message::in_context(SHORTCUTS, "Switching Views");
+/// The Basic view.
+pub const SHORTCUT_BASIC: Message = Message::in_context(SHORTCUTS, "Switch to Basic View");
+/// The Scientific view.
+pub const SHORTCUT_SCIENTIFIC_VIEW: Message =
+    Message::in_context(SHORTCUTS, "Switch to Scientific View");
+/// The Programming view.
 pub const SHORTCUT_PROGRAMMING: Message =
-    Message::in_context(SHORTCUTS, "Switch to Programming Mode");
-/// The keyboard mode.
-pub const SHORTCUT_KEYBOARD: Message = Message::in_context(SHORTCUTS, "Switch to Keyboard Mode");
-/// The conversion mode.
+    Message::in_context(SHORTCUTS, "Switch to Programming View");
+/// The Financial view.
+pub const SHORTCUT_FINANCIAL: Message = Message::in_context(SHORTCUTS, "Switch to Financial View");
+/// The Conversion view.
 pub const SHORTCUT_CONVERSION: Message =
-    Message::in_context(SHORTCUTS, "Switch to Conversion Mode");
+    Message::in_context(SHORTCUTS, "Switch to Conversion View");
+/// Showing or hiding the keys: upstream's keyboard mode.
+pub const SHORTCUT_KEYPAD: Message = Message::in_context(SHORTCUTS, "Show or Hide the Keypad");
 /// The section of the programming mode.
 pub const SECTION_PROGRAMMING: Message = Message::in_context(SHORTCUTS, "Programming Mode");
 /// Base 2.
@@ -219,8 +233,6 @@ pub const SHORTCUT_SQUARE_ROOT: Message = Message::in_context(SHORTCUTS, "Square
 pub const SHORTCUT_INVERSE: Message = Message::in_context(SHORTCUTS, "Inverse (\u{207b}\u{b9})");
 /// `\u{3c0}`.
 pub const SHORTCUT_PI: Message = Message::in_context(SHORTCUTS, "Pi (\u{3c0})");
-/// `\u{3c4}`.
-pub const SHORTCUT_TAU: Message = Message::in_context(SHORTCUTS, "Tau (\u{3c4})");
 /// `\u{b0}`.
 pub const SHORTCUT_DEGREE: Message = Message::in_context(SHORTCUTS, "Degree (\u{b0})");
 /// `\u{230a}\u{230b}`.
@@ -265,12 +277,17 @@ pub fn all() -> Vec<Message> {
         ABOUT,
         SUMMARY,
         BASIC,
-        ADVANCED,
-        FINANCIAL,
+        SCIENTIFIC,
         PROGRAMMING,
-        KEYBOARD,
+        FINANCIAL,
         CONVERSION,
-        OPTION_MODE,
+        BASIC_DESCRIPTION,
+        SCIENTIFIC_DESCRIPTION,
+        PROGRAMMING_DESCRIPTION,
+        FINANCIAL_DESCRIPTION,
+        CONVERSION_DESCRIPTION,
+        WORKSHEET,
+        OPTION_VIEW,
         OPTION_SOLVE,
         OPTION_EQUATION,
         OPTION_VERSION,
@@ -284,17 +301,11 @@ pub fn all() -> Vec<Message> {
         HEXADECIMAL,
         WORD_SIZE,
         BIT,
-        CLOSE_ALL,
-        CLOSE_ALL_QUESTION,
-        CANCEL,
-        CLOSE_ALL_RESPONSE,
         CALCULATION_FAILED,
-        VARIABLES_SET_ASIDE,
-        FUNCTIONS_SET_ASIDE,
-        VARIABLES_REFUSED,
-        FUNCTIONS_REFUSED,
-        VARIABLES_UNSAVED,
-        FUNCTIONS_UNSAVED,
+        SESSION_SET_ASIDE,
+        SESSION_REFUSED,
+        SESSION_UNSAVED,
+        TABS_TOO_MANY,
         ERROR,
         EDIT,
         DELETE,
@@ -313,7 +324,11 @@ pub fn all() -> Vec<Message> {
         TO,
         SECTION_GENERAL,
         SHORTCUT_NEW_WINDOW,
-        SHORTCUT_CLOSE_WINDOW,
+        SHORTCUT_NEW_TAB,
+        SHORTCUT_CLOSE_TAB,
+        SHORTCUT_REOPEN_TAB,
+        SHORTCUT_NEXT_TAB,
+        SHORTCUT_PREVIOUS_TAB,
         SHORTCUT_QUIT,
         SHORTCUT_HELP,
         SHORTCUT_MENU,
@@ -321,13 +336,13 @@ pub fn all() -> Vec<Message> {
         SHORTCUT_SHORTCUTS,
         SHORTCUT_HISTORY,
         SHORTCUT_CLEAR_HISTORY,
-        SECTION_MODES,
+        SECTION_VIEWS,
         SHORTCUT_BASIC,
-        SHORTCUT_ADVANCED,
-        SHORTCUT_FINANCIAL,
+        SHORTCUT_SCIENTIFIC_VIEW,
         SHORTCUT_PROGRAMMING,
-        SHORTCUT_KEYBOARD,
+        SHORTCUT_FINANCIAL,
         SHORTCUT_CONVERSION,
+        SHORTCUT_KEYPAD,
         SECTION_PROGRAMMING,
         SHORTCUT_BINARY,
         SHORTCUT_OCTAL,
@@ -340,7 +355,6 @@ pub fn all() -> Vec<Message> {
         SHORTCUT_SQUARE_ROOT,
         SHORTCUT_INVERSE,
         SHORTCUT_PI,
-        SHORTCUT_TAU,
         SHORTCUT_DEGREE,
         SHORTCUT_FLOOR,
         SHORTCUT_CEILING,
@@ -383,9 +397,11 @@ pub fn note(message: Message) -> Option<&'static str> {
         ANGLE_UNIT => Some("Translators: %s is the name of the angle unit, such as Degrees."),
         WORD_SIZE => Some("Translators: %d is the number of bits in a word, such as 64."),
         BIT => Some("Translators: %d is the place of the bit in the word, from 0 to 63."),
-        VARIABLES_SET_ASIDE | FUNCTIONS_SET_ASIDE => Some(
-            "Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.",
+        SESSION_SET_ASIDE => Some(
+            "Translators: %s is the name of the file the unreadable windows are kept in, such as windows.unreadable.",
         ),
+        WORKSHEET => Some("Translators: %d is the number of the tab in its window, such as 2."),
+        TABS_TOO_MANY => Some("Translators: %s is the most tabs the windows hold, such as 256."),
         _ => None,
     }
 }

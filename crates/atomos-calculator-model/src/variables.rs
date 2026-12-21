@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The variables a person defines: lib/math-variables.vala's
-//! `MathVariables`, without its file, which [`crate::store`] keeps.
+//! `MathVariables`, without its file: a workspace keeps them
+//! ([`crate::workspace`]).
 //!
 //! A variable is a name and a number, the name matched exactly, case
 //! included. `x = 5` in an expression and the variables popover's store set
 //! one; the popover deletes one. Upstream wrote its file from the thread
 //! that evaluated; here the program applies an assignment, which an
-//! evaluation returns, on its own thread, and writes the file through the
-//! store.
+//! evaluation returns, on its own thread, and keeps it with the workspace's
+//! worksheet.
 
 use std::collections::BTreeMap;
 

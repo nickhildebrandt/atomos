@@ -21,6 +21,10 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# Debian's Giac, which the algebra's printed commands are handed to and its
+# answers read from in the round-trip tests (decision 0204): only ever a
+# development dependency, as the model never links Giac.
+atomos-giac = { workspace = true }
 proptest = { workspace = true }
 # The directories the stores of variables and functions are written into
 # (§5d rule 31).

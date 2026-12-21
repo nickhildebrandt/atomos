@@ -195,8 +195,12 @@ atomos-https = { path = "../crates/atomos-https" }
 # (`read_po_catalogue`).
 atomos-gettext = { path = "../crates/atomos-gettext" }
 # An expression typed into the Calculator, the store's files and the
-# display's presses (`evaluate_expression`).
+# display's presses (`evaluate_expression`); an answer of Giac's read back
+# (`read_giac_answer`).
 atomos-calculator-model = { path = "../crates/atomos-calculator-model" }
+# The text safe code may hand Giac (`check_giac_input`); it links Debian's
+# libgiac, which ci/host-setup.sh installs on every machine that fuzzes.
+atomos-giac = { path = "../crates/atomos-giac" }
 # The integers, fractions and floats the Calculator's numbers are read
 # from, before GMP and MPFR read them (`read_multiprecision_numbers`).
 atomos-multiprecision = { path = "../crates/atomos-multiprecision" }
@@ -726,6 +730,14 @@ path = "targets/read_po_catalogue.rs"
 [[bin]]
 name = "evaluate_expression"
 path = "targets/evaluate_expression.rs"
+
+[[bin]]
+name = "read_giac_answer"
+path = "targets/read_giac_answer.rs"
+
+[[bin]]
+name = "check_giac_input"
+path = "targets/check_giac_input.rs"
 
 [[bin]]
 name = "read_multiprecision_numbers"

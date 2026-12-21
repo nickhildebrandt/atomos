@@ -60,6 +60,7 @@ members = [
     "crates/atomos-desktop-kit",
     "crates/atomos-desktop-testkit",
     "crates/atomos-multiprecision",
+    "crates/atomos-giac",
     "crates/atomos-calculator-model",
     "crates/atomos-calculator",
     "crates/atomos-clocks-model",
@@ -358,6 +359,7 @@ atomos-search-feed = { path = "crates/atomos-search-feed", version = "0.1.0" }
 atomos-modulekit = { path = "crates/atomos-modulekit", version = "0.1.0" }
 atomos-modules = { path = "crates/atomos-modules", version = "0.1.0" }
 atomos-multiprecision = { path = "crates/atomos-multiprecision", version = "0.1.0" }
+atomos-giac = { path = "crates/atomos-giac", version = "0.1.0" }
 atomos-mounts = { path = "crates/atomos-mounts", version = "0.1.0" }
 atomos-network-plan = { path = "crates/atomos-network-plan", version = "0.1.0" }
 atomos-yaml = { path = "crates/atomos-yaml", version = "0.1.0" }

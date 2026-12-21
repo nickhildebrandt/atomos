@@ -18,11 +18,19 @@
 	Left Shift	new in the port: the key's accessible name, upstream's tooltip without its key hint
 	Right Shift	new in the port: the key's accessible name, upstream's tooltip without its key hint
 	Unsigned Right Shift	new in the port: the key's accessible name, upstream's tooltip without its key hint
+	New _Tab	new in the port: the tabs, each a workspace (roadmap M12.54)
+	_Move to New Window	new in the port: the tabs, each a workspace (roadmap M12.54)
+	_Close	new in the port: the tabs, each a workspace (roadmap M12.54); the tab menu's item
+	View	new in the port: the view picker, its views and what each is for (roadmap M12.53)
+	Calculate	new in the port: the view picker, its views and what each is for (roadmap M12.53); the heading of its group
+	_Keypad	new in the port: the view picker, its views and what each is for (roadmap M12.53); upstream's keyboard mode as a switch
+	A worksheet holds at most %s functions: delete one first	new in the port: a worksheet holds at most 128 functions, so that it opens in a moment (roadmap M12.54)
 	Evaluation requires too many steps	upstream's lib/evaluation-budget.vala marks it, and upstream's po/POTFILES.in omits the file, so no catalogue of upstream's has it
 	Evaluation timed out	upstream's lib/evaluation-budget.vala marks it, and upstream's po/POTFILES.in omits the file, so no catalogue of upstream's has it
 	Expression is too complex	upstream's lib/evaluation-budget.vala marks it, and upstream's po/POTFILES.in omits the file, so no catalogue of upstream's has it
 	Expression is too long	upstream's lib/evaluation-budget.vala marks it, and upstream's po/POTFILES.in omits the file, so no catalogue of upstream's has it
 	Function “%s” recursion is too deep	new in the port: the engine's bound on a user function's recursion, where upstream crashed
+	Function “%s” would call itself: %s	new in the port: a definition that would call itself through other functions is refused (roadmap M12.54)
 	Malformed number “%s”	new in the port: the engine's error for a number the lexer cannot read, which upstream showed as the bare characters
 	Operand is too large	new in the port: the engine refuses an operand beyond its limits, which upstream did not bound
 	Result is too large	upstream's lib/evaluation-budget.vala marks it, and upstream's po/POTFILES.in omits the file, so no catalogue of upstream's has it
@@ -56,19 +64,33 @@
 	Search	new in the atomos Desktop's kit: the path bar's search, its toggle and its entry (the rulebook, R23.4)
 	Location	new in the atomos Desktop's kit: the path bar's location, and its entry where a location is typed (the rulebook, R23.4)
 	View Options	new in the atomos Desktop's kit: the View Options button's name (the rulebook, R23.4)
+	Scientific	new in the port: the view picker, its views and what each is for (roadmap M12.53); upstream's Advanced mode
+	Arithmetic and percentages	new in the port: the view picker, its views and what each is for (roadmap M12.53)
+	Functions, powers, logarithms and complex numbers	new in the port: the view picker, its views and what each is for (roadmap M12.53)
+	Bases, bitwise operations and word sizes	new in the port: the view picker, its views and what each is for (roadmap M12.53)
+	Interest, depreciation and payments	new in the port: the view picker, its views and what each is for (roadmap M12.53)
+	Units of length, area, mass, time and more	new in the port: the view picker, its views and what each is for (roadmap M12.53)
+	Worksheet %d	new in the port: the tabs, each a workspace (roadmap M12.54); a tab's title
+	Start in given view (basic, scientific, programming, financial, conversion)	new in the port: upstream's --mode as --view, its words the views'
 	Bit %d	new in the port: a bit toggle's accessible name, where upstream named the toggles 0 and 1
 	The calculation failed	new in the port: the status where the thread of a calculation failed, which upstream ran on its own thread without such a failure
-	Saved variables could not be read and were kept as “%s”	new in the port: the toast where the variables' file could not be read and was renamed, where upstream wrote over it
-	Saved functions could not be read and were kept as “%s”	new in the port: the toast where the functions' file could not be read and was renamed, where upstream wrote over it
-	Saved variables could not be read, and changes to them will not be saved	new in the port: the toast where the variables' file could neither be read nor renamed, where upstream wrote over it
-	Saved functions could not be read, and changes to them will not be saved	new in the port: the toast where the functions' file could neither be read nor renamed, where upstream wrote over it
-	Variables could not be saved	new in the port: the toast where the variables' file could not be written, where upstream said nothing
-	Functions could not be saved	new in the port: the toast where the functions' file could not be written, where upstream said nothing
+	The windows of the last session could not be read and were kept as “%s”	new in the port: the session that keeps the windows and their tabs (roadmap M12.54)
+	The windows of the last session could not be read, and these windows will not be kept	new in the port: the session that keeps the windows and their tabs (roadmap M12.54)
+	The windows could not be kept	new in the port: the session that keeps the windows and their tabs (roadmap M12.54)
+	The windows hold at most %s tabs: close one first	new in the port: the windows hold at most 256 tabs together, as many as the session's file keeps (roadmap M12.54)
+shortcuts dialog	Open a New Tab	new in the port: a key of the tabs (roadmap M12.54)
+shortcuts dialog	Close Current Tab	new in the port: a key of the tabs (roadmap M12.54)
+shortcuts dialog	Reopen the Closed Tab	new in the port: a key of the tabs (roadmap M12.54)
+shortcuts dialog	Switch to the Next Tab	new in the port: a key of the tabs (roadmap M12.54)
+shortcuts dialog	Switch to the Previous Tab	new in the port: a key of the tabs (roadmap M12.54)
 shortcuts dialog	Show History	new in the port: the history pane (the owner, 2026-12-20, "results to copy and reuse"), where upstream had the tape above the display: the title of its key, F9, in the shortcuts dialog
+shortcuts dialog	Switching Views	new in the port: a key of the views (roadmap M12.53); upstream switched modes
+shortcuts dialog	Switch to Basic View	new in the port: a key of the views (roadmap M12.53); upstream switched modes
+shortcuts dialog	Switch to Scientific View	new in the port: a key of the views (roadmap M12.53); upstream switched modes
+shortcuts dialog	Switch to Programming View	new in the port: a key of the views (roadmap M12.53); upstream switched modes
+shortcuts dialog	Switch to Financial View	new in the port: a key of the views (roadmap M12.53); upstream switched modes
+shortcuts dialog	Switch to Conversion View	new in the port: a key of the views (roadmap M12.53); upstream switched modes
+shortcuts dialog	Show or Hide the Keypad	new in the port: a key of the views (roadmap M12.53); upstream switched modes
 	Conversion mode supports conversions between common units and number bases.	new in the port: the metainfo's paragraph on conversion mode without currencies, which the port does not convert
 	Show the history	new in the port: the history pane (the owner, 2026-12-20, "results to copy and reuse"), where upstream had the tape above the display: the summary of the show-history setting, which keeps whether the pane is shown beside the keys
 	Whether the history pane is shown beside the keys where the window is wide enough for both. Written when the history is shown or hidden in such a window; a narrow window overlays the history and writes nothing.	new in the port: the history pane (the owner, 2026-12-20, "results to copy and reuse"), where upstream had the tape above the display: the description of the show-history setting
-	Window width	new in the port: the kit's window keys (R23.13), which replace upstream's window-size of two integers in one
-	Width of the last closed window.	new in the port: the kit's window keys (R23.13), which replace upstream's window-size of two integers in one
-	Window height	new in the port: the kit's window keys (R23.13), which replace upstream's window-size of two integers in one
-	Height of the last closed window.	new in the port: the kit's window keys (R23.13), which replace upstream's window-size of two integers in one

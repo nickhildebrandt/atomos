@@ -10,7 +10,7 @@ use atomos_calculator::completion_proposal::CompletionProposal;
 use atomos_calculator::completion_provider::{self, CompletionProvider, Kind};
 use atomos_calculator::display::{self as display_module, Display};
 use atomos_calculator::equation::{Equation, NumberMode};
-use atomos_calculator::settings::{Mode, keys as setting};
+use atomos_calculator::settings::{View, keys as setting};
 use atomos_calculator::window::Window;
 use glib::translate::IntoGlib;
 use gtk::gdk::{Key, ModifierType};
@@ -91,11 +91,11 @@ fn display_key(display: &Display, key: Key, modifiers: ModifierType) -> bool {
 /// The display after a key pressed on an equation of `text`, once any solve
 /// it started has ended, and whether the display took the key.
 fn after_key(window: &Window, text: &str, key: Key, modifiers: ModifierType) -> (bool, String) {
-    let equation = window.equation();
+    let equation = super::on(window).equation();
     equation.clear();
     equation.set_text(text);
     super::settled();
-    let handled = display_key(&window.display(), key, modifiers);
+    let handled = display_key(&super::on(window).display(), key, modifiers);
     super::solved(&equation);
     (handled, equation.display())
 }
@@ -108,7 +108,7 @@ fn cursor_offset(equation: &Equation) -> i32 {
 
 /// Escape clears the display, and so does Control+Delete.
 pub(crate) fn display_cleared() {
-    let window = super::window(Mode::Basic);
+    let window = super::window(View::Basic);
     assert_eq!(
         after_key(&window, "12", Key::Escape, PLAIN),
         (true, String::new())
@@ -128,7 +128,7 @@ pub(crate) fn display_cleared() {
 /// Return, the keypad's Enter, `=` and the keypad's `=` solve; `=` after a
 /// variable's name or a function's head is left to the view, to be typed.
 pub(crate) fn display_solved_or_defined() {
-    let window = super::window(Mode::Advanced);
+    let window = super::window(View::Scientific);
     for key in [Key::Return, Key::KP_Enter, Key::equal, Key::KP_Equal] {
         assert_eq!(
             after_key(&window, "2+3", key, PLAIN),
@@ -155,8 +155,8 @@ pub(crate) fn display_solved_or_defined() {
 /// The keypad's keys with Num Lock off are its digits, its Delete the
 /// radix; each radix key writes the radix.
 pub(crate) fn display_keypad_and_radix() {
-    let window = super::window(Mode::Advanced);
-    let radix = window.equation().radix();
+    let window = super::window(View::Scientific);
+    let radix = super::on(&window).equation().radix();
     let pad = [
         (Key::KP_Insert, Key::_0),
         (Key::KP_End, Key::_1),
@@ -203,7 +203,7 @@ pub(crate) fn display_keypad_and_radix() {
 
 /// The operator keys write their signs, `-` the subtraction's.
 pub(crate) fn display_operator_signs() {
-    let window = super::window(Mode::Advanced);
+    let window = super::window(View::Scientific);
     let signs = [
         (Key::asterisk, "\u{d7}"),
         (Key::slash, "\u{f7}"),
@@ -231,8 +231,8 @@ pub(crate) fn display_operator_signs() {
 /// In base 16 a letter from A to F is a digit, in either case; a decimal
 /// digit and any base but 16 leave the key to the view.
 pub(crate) fn display_hexadecimal_letters() {
-    let window = super::window(Mode::Programming);
-    let equation = window.equation();
+    let window = super::window(View::Programming);
+    let equation = super::on(&window).equation();
     equation.set_number_base(16);
     assert_eq!(
         after_key(&window, "1", Key::a, PLAIN),
@@ -259,16 +259,15 @@ pub(crate) fn display_hexadecimal_letters() {
 }
 
 /// Each Control key's sign, Control+E's exponent, Control+F's factors, and
-/// Control+O the degree sign outside the programming mode only.
+/// Control+O the degree sign outside the programming view only.
 pub(crate) fn display_control_signs() {
-    let window = super::window(Mode::Advanced);
-    let display = window.display();
+    let window = super::window(View::Scientific);
+    let display = super::on(&window).display();
     let signs = [
         (Key::bracketleft, "\u{2308}"),
         (Key::bracketright, "\u{2309}"),
         (Key::i, "\u{207b}\u{b9}"),
         (Key::p, "\u{3c0}"),
-        (Key::t, "\u{3c4}"),
         (Key::r, "\u{221a}"),
         (Key::u, "\u{b5}"),
         (Key::minus, "\u{207b}"),
@@ -286,7 +285,7 @@ pub(crate) fn display_control_signs() {
         after_key(&window, "2", Key::e, CONTROL),
         (true, "2\u{d7}10".to_owned())
     );
-    assert_eq!(cursor_offset(&window.equation()), 4);
+    assert_eq!(cursor_offset(&super::on(&window).equation()), 4);
     assert_eq!(
         after_key(&window, "12", Key::f, CONTROL),
         (true, "2\u{d7}2\u{d7}3".to_owned())
@@ -308,8 +307,8 @@ pub(crate) fn display_control_signs() {
 /// Alt+[ and Alt+] write the floor's brackets; Alt+Left and Alt+Right walk
 /// the history's equations, and past the last return what the display held.
 pub(crate) fn display_alt_keys() {
-    let window = super::window(Mode::Basic);
-    let equation = window.equation();
+    let window = super::window(View::Basic);
+    let equation = super::on(&window).equation();
     assert_eq!(
         after_key(&window, "2", Key::bracketleft, ALT),
         (true, "2\u{230a}".to_owned())
@@ -325,7 +324,7 @@ pub(crate) fn display_alt_keys() {
         super::solved(&equation);
     }
     assert_eq!(equation.display(), "5");
-    let display = window.display();
+    let display = super::on(&window).display();
     let walk = |key: Key| {
         assert!(display_key(&display, key, ALT), "{key:?}");
         equation.display()
@@ -341,8 +340,8 @@ pub(crate) fn display_alt_keys() {
 /// subscript number modes do without a modifier; trailing spaces go first
 /// unless a selection is replaced.
 pub(crate) fn display_raised_and_lowered() {
-    let window = super::window(Mode::Advanced);
-    let equation = window.equation();
+    let window = super::window(View::Scientific);
+    let equation = super::on(&window).equation();
     for (digit, key) in [
         Key::_0,
         Key::_1,
@@ -391,13 +390,13 @@ pub(crate) fn display_raised_and_lowered() {
     let buffer = equation.buffer();
     buffer.select_range(&buffer.iter_at_offset(1), &buffer.end_iter());
     assert!(equation.has_selection());
-    assert!(display_key(&window.display(), Key::_4, CONTROL));
+    assert!(display_key(&super::on(&window).display(), Key::_4, CONTROL));
     assert_eq!(equation.display(), "1\u{2074}");
     equation.clear();
     equation.set_number_mode(NumberMode::Superscript);
-    assert!(display_key(&window.display(), Key::_2, PLAIN));
+    assert!(display_key(&super::on(&window).display(), Key::_2, PLAIN));
     equation.set_number_mode(NumberMode::Subscript);
-    assert!(display_key(&window.display(), Key::KP_8, PLAIN));
+    assert!(display_key(&super::on(&window).display(), Key::KP_8, PLAIN));
     assert_eq!(equation.display(), "\u{b2}\u{2088}");
     equation.set_number_mode(NumberMode::Normal);
     window.destroy();
@@ -406,9 +405,9 @@ pub(crate) fn display_raised_and_lowered() {
 /// A key pressed while a solve runs is taken and does nothing, and the
 /// spinner turns meanwhile.
 pub(crate) fn display_ignored_while_solving() {
-    let window = super::window(Mode::Basic);
-    let equation = window.equation();
-    let display = window.display();
+    let window = super::window(View::Basic);
+    let equation = super::on(&window).equation();
+    let display = super::on(&window).display();
     equation.set_text("6\u{d7}7");
     equation.solve();
     assert!(equation.in_solve());
@@ -434,10 +433,12 @@ pub(crate) fn display_ignored_while_solving() {
 /// A vertical wheel scrolls the equation sideways by a step; a horizontal
 /// or a still one is left to the scrolled window.
 pub(crate) fn display_scrolled() {
-    let window = super::window(Mode::Basic);
-    window.equation().set_text(&"1234567890".repeat(20));
+    let window = super::window(View::Basic);
+    super::on(&window)
+        .equation()
+        .set_text(&"1234567890".repeat(20));
     super::settled();
-    let display = window.display();
+    let display = super::on(&window).display();
     let scrolled = super::descendants(display.upcast_ref())
         .into_iter()
         .find_map(|widget| widget.downcast::<gtk::ScrolledWindow>().ok())
@@ -466,9 +467,9 @@ pub(crate) fn display_scrolled() {
 /// The backspace key deletes before the cursor; pasting into the view
 /// pastes the clipboard's text through the equation.
 pub(crate) fn display_backspace_and_paste() {
-    let window = super::window(Mode::Basic);
-    let equation = window.equation();
-    let display = window.display();
+    let window = super::window(View::Basic);
+    let equation = super::on(&window).equation();
+    let display = super::on(&window).display();
     equation.set_text("123");
     backspace_button(&display).emit_clicked();
     super::settled();
@@ -489,8 +490,8 @@ pub(crate) fn display_backspace_and_paste() {
 /// With the on-screen keyboard the backspace key hides and the view keeps
 /// a margin for it, on the side the text ends; without, the reverse.
 pub(crate) fn display_on_screen_keyboard() {
-    let window = super::window(Mode::Basic);
-    let display = window.display();
+    let window = super::window(View::Basic);
+    let display = super::on(&window).display();
     let view = equation_view(&display);
     let backspace = backspace_button(&display);
     display.set_enable_osk(true);
@@ -519,9 +520,9 @@ pub(crate) fn display_on_screen_keyboard() {
 /// A failure is said in the status line and marks the display; a
 /// programming window shows the other bases there; a plain one nothing.
 pub(crate) fn display_status_line() {
-    let window = super::window(Mode::Programming);
-    let equation = window.equation();
-    let display = window.display();
+    let window = super::window(View::Programming);
+    let equation = super::on(&window).equation();
+    let display = super::on(&window).display();
     super::keyed(&window, "10");
     let label = equation.base_label();
     assert_ne!(label, "");
@@ -563,7 +564,9 @@ pub(crate) fn display_unattached() {
 /// history for them to walk.
 pub(crate) fn display_outside_a_window() {
     let display: Display = glib::Object::new();
-    let equation = Equation::new(&atomos_calculator::names::Names::detached());
+    let equation = Equation::new(&atomos_calculator::names::Names::new(
+        atomos_calculator_model::equation::Settings::default(),
+    ));
     display.attach(&equation, &super::fresh_settings());
     equation.set_text("12");
     assert!(display_key(&display, Key::Left, ALT));
@@ -584,9 +587,9 @@ fn provider_titles(providers: &[sourceview5::CompletionProvider]) -> Vec<String>
 /// The settings' enabled completions are the completion's providers, as
 /// they change.
 pub(crate) fn display_enabled_completions() {
-    let window = super::window(Mode::Advanced);
+    let window = super::window(View::Scientific);
     let settings = window.settings();
-    let completion = equation_view(&window.display()).completion();
+    let completion = equation_view(&super::on(&window).display()).completion();
     let added = Rc::new(RefCell::new(Vec::new()));
     let removed = Rc::new(RefCell::new(Vec::new()));
     let adding = Rc::clone(&added);
@@ -651,11 +654,11 @@ fn completion_list(window: &Window, kind: &str, typed: &str) -> CompletionShown 
         .settings()
         .set_strv(setting::ENABLED_COMPLETIONS, [kind])
         .unwrap_or_else(|error| panic!("{}", super::said(&error)));
-    let equation = window.equation();
+    let equation = super::on(window).equation();
     equation.clear();
     equation.set_text(typed);
     super::settled();
-    let view = equation_view(&window.display());
+    let view = equation_view(&super::on(window).display());
     // The completion's own `show` asks for the view's focus, which a
     // window of the headless display does not get; its signal is what the
     // keys' binding emits.
@@ -732,8 +735,8 @@ fn activate_first(listbox: &gtk::Widget) {
 /// Each provider proposes the names a typed prefix begins, and its
 /// activation completes the name; a function's brackets take the cursor.
 pub(crate) fn display_completed() {
-    let window = super::window(Mode::Advanced);
-    let equation = window.equation();
+    let window = super::window(View::Scientific);
+    let equation = super::on(&window).equation();
     super::keyed(&window, "7");
     equation.store("width");
     super::settled();
@@ -797,9 +800,9 @@ pub(crate) fn display_completed() {
 /// Escape with the completion's list open closes the list and keeps the
 /// equation; the next Escape clears it.
 pub(crate) fn display_completion_escaped() {
-    let window = super::window(Mode::Advanced);
-    let display = window.display();
-    let equation = window.equation();
+    let window = super::window(View::Scientific);
+    let display = super::on(&window).display();
+    let equation = super::on(&window).equation();
     let CompletionShown {
         labels, listbox, ..
     } = completion_list(&window, "function", "co");
@@ -859,7 +862,7 @@ fn proposal_labels(model: &gio::ListModel) -> Vec<String> {
 /// bounds, and its word is what the buffer selects.
 fn detached_context(window: &Window) -> sourceview5::CompletionContext {
     sourceview5::CompletionContext::builder()
-        .completion(&equation_view(&window.display()).completion())
+        .completion(&equation_view(&super::on(window).display()).completion())
         .build()
 }
 
@@ -876,8 +879,8 @@ fn populated(
 /// A provider's title, priority, trigger and keys; its proposals and their
 /// filter.
 pub(crate) fn display_provider_interface() {
-    let window = super::window(Mode::Advanced);
-    let equation = window.equation();
+    let window = super::window(View::Scientific);
+    let equation = super::on(&window).equation();
     let context = detached_context(&window);
     let [builtin, function, variable] =
         Kind::ALL.map(|kind| CompletionProvider::new(kind, &equation));
@@ -948,8 +951,8 @@ pub(crate) fn display_provider_interface() {
 /// and a context without a word's bounds left alone; no proposals without
 /// an equation.
 pub(crate) fn display_provider_cells_and_strangers() {
-    let window = super::window(Mode::Advanced);
-    let equation = window.equation();
+    let window = super::window(View::Scientific);
+    let equation = super::on(&window).equation();
     let context = detached_context(&window);
     let function = CompletionProvider::new(Kind::Function, &equation);
     let proposal = CompletionProposal::new("sin()", "Sine");
@@ -994,7 +997,9 @@ pub(crate) fn display_provider_cells_and_strangers() {
         Vec::<(String, String)>::new()
     );
     let orphan = {
-        let gone = Equation::new(&atomos_calculator::names::Names::detached());
+        let gone = Equation::new(&atomos_calculator::names::Names::new(
+            atomos_calculator_model::equation::Settings::default(),
+        ));
         CompletionProvider::new(Kind::Function, &gone)
     };
     assert_eq!(

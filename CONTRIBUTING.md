@@ -99,10 +99,10 @@ and never installed.
 ## §3 `unsafe` and the no-C policy
 
 Every crate except `atomos-syscall` (with `atomos-syscall-process` beneath
-it), `atomos-graphics`, `atomos-textdomain` and `atomos-multiprecision`
-carries `#![forbid(unsafe_code)]` at the crate root.
+it), `atomos-graphics`, `atomos-textdomain`, `atomos-multiprecision` and
+`atomos-giac` carries `#![forbid(unsafe_code)]` at the crate root.
 
-They are the **four** exceptions, each because it holds a clearly delimited
+They are the **five** exceptions, each because it holds a clearly delimited
 module that cannot do its job without `unsafe`:
 
 - `atomos-syscall`, its `raw` module (`src/raw/`): every system call atomos
@@ -160,8 +160,16 @@ module that cannot do its job without `unsafe`:
   The crate is rug and gmp-mpfr-sys adopted and, like `atomos-syscall`,
   watched upstream ([decision 0125](docs/decisions/0125-atomos-syscall.md)'s
   `ci/adopted.tsv`).
+- `atomos-giac`, its `raw` module (`src/raw.rs`): the one call atomos makes
+  into Debian's Giac, the computer algebra the Calculator's algebra is
+  computed by (the owner, 2026-12-20, Q-601; decision 0204). It declares
+  Giac's one C entry point, `caseval`, by hand and compiles no C++; its one
+  function calls it under one lock, and each `SAFETY:` comment names the
+  preconditions (GI-1 to GI-6) it relies on -- among them that Giac's own
+  watchdog, measured to corrupt the process, is never armed. Giac runs in
+  a helper process of the Calculator's alone, never in the program's.
 
-A further exception is argued on its own, never a widening of these four.
+A further exception is argued on its own, never a widening of these five.
 
 Each carries `#![deny(unsafe_code)]` instead, and exactly one
 `#[allow(unsafe_code)]`, on its module (`raw/mod.rs` for a module of
@@ -172,7 +180,7 @@ module at the same time. The strength that `forbid` would have given is supplied
 by the check instead, which is why that check is not optional. See
 [Q-004](docs/QUESTIONS.md).
 
-In those three modules:
+In those five modules:
 
 - They are the only places in the entire workspace with `unsafe`. Not "the
   main places" — the only ones.
@@ -352,10 +360,10 @@ the C library itself under another name, an `extern crate` included. Test code i
 reads comments and literals, not a directory named `tests` anywhere else;
 its breakers hold each way around it the research of 2026-12-20 found (§10).
 The `unsafe` stage verifies that
-`#![forbid(unsafe_code)]` is present in every crate root except the four
-exceptions' five crates; that each of them carries `#![deny(unsafe_code)]`;
-that exactly five hard-coded module paths carry `#[allow(unsafe_code)]`, one
-in each; that `unsafe` appears nowhere but under those five modules; and that
+`#![forbid(unsafe_code)]` is present in every crate root except the five
+exceptions' six crates; that each of them carries `#![deny(unsafe_code)]`;
+that exactly six hard-coded module paths carry `#[allow(unsafe_code)]`, one
+in each; that `unsafe` appears nowhere but under those six modules; and that
 every `unsafe` block is immediately preceded by a `// SAFETY:` comment.
 
 ## §4 Dependencies
@@ -809,6 +817,7 @@ can test.
 | `atomos-desktop-kit` | What every app of the atomos Desktop is built on: the application's skeleton, its primary menu, help, about dialog, keyboard shortcuts, layout widths, window state, translations and settings, and the one launcher of apps by D-Bus activation, on GTK 4 and libadwaita |
 | `atomos-desktop-testkit` | The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, an app's translations compiled for a test, fakes of the session's services -- the session manager's inhibitions, notifications, an app reached by D-Bus activation -- read back, and an app held to the rulebook's interaction patterns |
 | `atomos-multiprecision` | GNU GMP, MPFR and MPC, Debian's, behind a safe interface: exact integers and fractions, and floating-point and complex numbers of any precision, correctly rounded, as the Calculator counts with them (adopted from rug) |
+| `atomos-giac` | Giac, Debian's computer algebra, behind a safe interface: one session per process, a text in and Giac's answer out, its watchdog never armed -- linked only by the Calculator's helper process and the model's tests (decision 0204) |
 | `atomos-calculator-model` | The Calculator's engine, without a screen: GNOME Calculator's language, numbers, units, functions and editing ported, every evaluation bounded in work |
 | `atomos-calculator` | The Calculator of the atomos Desktop: GNOME Calculator ported to Rust on GTK 4 and libadwaita |
 | `atomos-clocks-model` | The Clocks' engine, without a screen: GNOME Clocks' world clocks, times, alarms, timers and stopwatch ported, every place's time computed over the system's tz database |
@@ -1393,7 +1402,9 @@ inherited from the workspace, each by the crate it is:
   app's tests make its conformance check, which the `contract` stage
   enforces. `atomos-multiprecision` depends on nothing of this project and
   links GMP, MPFR and MPC alone; the Calculator's model is the one crate
-  that depends on it. The GPL crates among them (§11) are depended on by
+  that depends on it. `atomos-giac` depends on nothing of this project and
+  links Giac alone; nothing depends on it but the Calculator's helper
+  process and, for its tests, the model (decision 0204). The GPL crates among them (§11) are depended on by
   GPL crates alone.
 - Each on-target service reaches the vault for **its own secret and no other**.
   `atomos-dyndns` gets the credential for the service it updates; it cannot
@@ -5943,12 +5954,13 @@ the twelfth is built and leaves with atomos Setup (M8.24), and the fifth
 narrowed to dpkg when apt left:
 
 1. **The `raw` modules of `atomos-syscall`, `atomos-graphics`,
-   `atomos-textdomain` and `atomos-multiprecision` may use `unsafe`** (§3; the first the owner's
+   `atomos-textdomain`, `atomos-multiprecision` and `atomos-giac` may use
+   `unsafe`** (§3; the first the owner's
    decision A-2 of 2026-12-18, decision 0125, in place of atomos-init's own
    syscall module, part of it moved beneath it into `atomos-syscall-process`
    by decision 0200 with nothing added but the calls named there; the
-   second the owner's of 2026-12-18, decision 0113; the third and the
-   fourth the owner's of 2026-12-20, decisions 0120 and 0131).
+   second the owner's of 2026-12-18, decision 0113; the third, the fourth
+   and the fifth the owner's of 2026-12-20, decisions 0120, 0131 and 0204).
 2. **Withdrawn 2026-12-20** with the live installer image (reconciliation
    R-39). The live installer system logged in automatically without a
    password and ran the TUI as the payload of PID 1, because the live system

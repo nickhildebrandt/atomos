@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The functions an expression may call: lib/function-manager.vala's
-//! `FunctionManager`, without its file, which [`crate::store`] keeps.
+//! `FunctionManager`, without its file: a workspace keeps them
+//! ([`crate::workspace`]).
 //!
 //! The built-in functions are [`builtin`]'s and cannot be redefined; a
 //! person's own are [`user`]'s, held here. A name is looked up as written

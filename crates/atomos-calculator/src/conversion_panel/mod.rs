@@ -11,7 +11,7 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 
 use crate::converter::Converter;
-use crate::window::Window;
+use crate::sheet::Sheet;
 
 /// The pages of the key that changes with the unit.
 mod page {
@@ -33,19 +33,19 @@ glib::wrapper! {
 }
 
 impl ConversionPanel {
-    /// The panel of a window.
+    /// The panel of a tab.
     #[must_use]
-    pub fn new(window: &Window) -> Self {
+    pub fn new(sheet: &Sheet) -> Self {
         let panel: Self = glib::Object::new();
         let imp = panel.imp();
-        let converter = window.converter();
+        let converter = sheet.converter();
         crate::panel::left_to_right(&[
             imp.basic.upcast_ref(),
             imp.dec_buttons.upcast_ref(),
             imp.hex_buttons.upcast_ref(),
         ]);
         imp.calc_numeric_point_button
-            .set_label(&window.equation().radix());
+            .set_label(&sheet.equation().radix());
         let mut digits: Vec<gtk::Button> =
             std::iter::successors(imp.hex_buttons.first_child(), gtk::Widget::next_sibling)
                 .filter_map(|widget| widget.downcast::<gtk::Button>().ok())

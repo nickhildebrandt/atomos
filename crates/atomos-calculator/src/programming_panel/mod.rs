@@ -15,7 +15,7 @@ use atomos_calculator_model::text::Text;
 use crate::equation::Equation;
 use crate::messages::{self, translated};
 use crate::panel;
-use crate::window::Window;
+use crate::sheet::Sheet;
 
 /// What the character dialog inserts: the code point, the UTF-8 bytes, the
 /// UTF-16 units (the rows of its combo).
@@ -32,10 +32,10 @@ glib::wrapper! {
 
 #[gtk::template_callbacks]
 impl ProgrammingPanel {
-    /// The panel of a window.
+    /// The panel of a tab.
     #[must_use]
-    pub fn new(window: &Window) -> Self {
-        let equation = window.equation();
+    pub fn new(sheet: &Sheet) -> Self {
+        let equation = sheet.equation();
         let panel: Self = glib::Object::builder()
             .property("equation", &equation)
             .build();
@@ -79,8 +79,8 @@ impl ProgrammingPanel {
         }
         // No breakpoint applies before the panel is first laid out.
         panel.set_bit_panel_wide(&[]);
-        panel::home(&imp.carousel, window);
-        panel::bind_inverse(&imp.calc_inverse_modifier_button, window);
+        panel::home(&imp.carousel, sheet);
+        panel::bind_inverse(&imp.calc_inverse_modifier_button, sheet);
         imp.character_code_dialog
             .insert_action_group("character", Some(&panel.character_actions()));
         panel.insert_action_group("cal", Some(&panel.actions()));

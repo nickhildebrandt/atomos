@@ -477,33 +477,6 @@ msgstr "დამაბოლოებელი _ნულები"
 msgid "_Group Digits"
 msgstr "ციფრების დაჯ_გუფება"
 
-msgid "_Angle Units"
-msgstr "_კუთხის ერთეული"
-
-msgid "Radians"
-msgstr "რადიანები"
-
-msgid "Degrees"
-msgstr "გრადუსი"
-
-msgid "Gradians"
-msgstr "გრადიანები"
-
-msgid "_Word Size"
-msgstr "სიტყვის _ზომა"
-
-msgid "8-bit"
-msgstr "8-ბიტიანი"
-
-msgid "16-bit"
-msgstr "16-ბიტი"
-
-msgid "32-bit"
-msgstr "32-ბიტიანი"
-
-msgid "64-bit"
-msgstr "64-ბიტიანი"
-
 msgid "Bitwise AND"
 msgstr "ბიტური და"
 
@@ -615,6 +588,18 @@ msgstr "ათობითი"
 msgid "Hexadecimal"
 msgstr "თექვსმეტობითი"
 
+msgid "8-bit"
+msgstr "8-ბიტიანი"
+
+msgid "16-bit"
+msgstr "16-ბიტი"
+
+msgid "32-bit"
+msgstr "32-ბიტიანი"
+
+msgid "64-bit"
+msgstr "64-ბიტიანი"
+
 msgid "Constants"
 msgstr "კონსტანტები"
 
@@ -624,35 +609,32 @@ msgstr "ცვლადის სახელი"
 msgid "Store value into existing or new variable"
 msgstr "მნიშვნელობის არსებულ ან ახალ ცვლადში შენახვა"
 
-msgid "_Basic"
-msgstr "_ძირითადი"
-
-msgid "_Advanced"
-msgstr "_დამატებით"
-
-msgid "_Financial"
-msgstr "_ფინანსური"
-
-msgid "_Programming"
-msgstr "_პროგრამირება"
-
-msgid "_Keyboard"
-msgstr "_კლავიატურა"
-
-msgid "_Conversion"
-msgstr "გადა_ყვანა"
-
 msgid "_New Window"
 msgstr "_ახალი ფანჯარა"
+
+msgid "New _Tab"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "ისტორიის _გასუფთავება"
 
+msgid "_Move to New Window"
+msgstr ""
+
+msgid "_Close"
+msgstr ""
+
 msgid "Calculator"
 msgstr "კალკულატორი"
 
-msgid "Mode Selection"
-msgstr "რეჟიმის არჩევანი"
+msgid "View"
+msgstr ""
+
+msgid "Calculate"
+msgstr ""
+
+msgid "_Keypad"
+msgstr ""
 
 msgid "Undo"
 msgstr "დაბრუნება"
@@ -665,6 +647,9 @@ msgstr "მთავარი მენიუ"
 
 msgid "%s"
 msgstr "%s"
+
+msgid "A worksheet holds at most %s functions: delete one first"
+msgstr ""
 
 msgid "Acres"
 msgstr "აკრი"
@@ -902,6 +887,9 @@ msgstr "ფუნქცია '%s' 1 ან 2 არგუმენტს იღ
 msgid "Function “%s” takes at least 2 arguments"
 msgstr "ფუნქცია '%s' სულ ცოტა 2 არგუმენტს იღებს"
 
+msgid "Function “%s” would call itself: %s"
+msgstr ""
+
 msgid "Gibibits"
 msgstr "გიბიბიტი"
 
@@ -919,6 +907,9 @@ msgstr "გიგაჰერცი"
 
 msgid "Golden Ratio"
 msgstr "ოქროს ფარდობა"
+
+msgid "Gradians"
+msgstr "გრადიანები"
 
 msgid "Grams"
 msgstr "გრამი"
@@ -1261,6 +1252,9 @@ msgstr "პროტონის მასა"
 
 msgid "Rack Units"
 msgstr "რეკის ერთეული"
+
+msgid "Radians"
+msgstr "რადიანები"
 
 msgid "Rankine"
 msgstr "რანკინი"
@@ -2083,20 +2077,36 @@ msgstr "არითმეტიკული, სამეცნიერო დ
 msgid "Basic"
 msgstr "საწყისი"
 
-msgid "Advanced"
-msgstr "დამატებით"
+msgid "Scientific"
+msgstr ""
 
 msgid "Financial"
 msgstr "ფინანსური"
 
-msgid "Keyboard"
-msgstr "კლავიატურა"
-
 msgid "Conversion"
 msgstr "გადაყვანა"
 
-msgid "Start in given mode (basic, advanced, financial, programming, keyboard, conversion)"
-msgstr "დაწყება მითითებულ რეჟიმში (ძირითადი, დამატებითი, ფინანსური, პროგრამისტის, კლავიატურა და გადაყვანა)"
+msgid "Arithmetic and percentages"
+msgstr ""
+
+msgid "Functions, powers, logarithms and complex numbers"
+msgstr ""
+
+msgid "Bases, bitwise operations and word sizes"
+msgstr ""
+
+msgid "Interest, depreciation and payments"
+msgstr ""
+
+msgid "Units of length, area, mass, time and more"
+msgstr ""
+
+#. Translators: %d is the number of the tab in its window, such as 2.
+msgid "Worksheet %d"
+msgstr ""
+
+msgid "Start in given view (basic, scientific, programming, financial, conversion)"
+msgstr ""
 
 msgid "Solve given equation"
 msgstr "მითითებული განტოლების ამოხსნა"
@@ -2111,6 +2121,9 @@ msgstr "ვერსიის ჩვენება"
 msgid "Angle Unit: %s"
 msgstr "კუთხის ერთეული: %s"
 
+msgid "Degrees"
+msgstr "გრადუსი"
+
 #. Translators: %d is the number of bits in a word, such as 64.
 msgid "%d-bit"
 msgid_plural "%d-bit"
@@ -2121,36 +2134,21 @@ msgstr[1] "%d-ბიტიანი"
 msgid "Bit %d"
 msgstr ""
 
-msgid "Close All?"
-msgstr "დავხურო ყველა?"
-
-msgid "Are you sure you want to close all open windows?"
-msgstr "დარწმუნებული ბრძანდებით, რომ გსურთ, ყველა ღია ფანჯარა დახუროთ?"
-
-msgid "Close _All"
-msgstr "ყველას _დახურვა"
-
 msgid "The calculation failed"
 msgstr ""
 
-#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
-msgid "Saved variables could not be read and were kept as “%s”"
+#. Translators: %s is the name of the file the unreadable windows are kept in, such as windows.unreadable.
+msgid "The windows of the last session could not be read and were kept as “%s”"
 msgstr ""
 
-#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
-msgid "Saved functions could not be read and were kept as “%s”"
+msgid "The windows of the last session could not be read, and these windows will not be kept"
 msgstr ""
 
-msgid "Saved variables could not be read, and changes to them will not be saved"
+msgid "The windows could not be kept"
 msgstr ""
 
-msgid "Saved functions could not be read, and changes to them will not be saved"
-msgstr ""
-
-msgid "Variables could not be saved"
-msgstr ""
-
-msgid "Functions could not be saved"
+#. Translators: %s is the most tabs the windows hold, such as 256.
+msgid "The windows hold at most %s tabs: close one first"
 msgstr ""
 
 msgid "Error"
@@ -2204,8 +2202,24 @@ msgid "Open a New Window"
 msgstr "ახალ ფანჯრის გახსნა"
 
 msgctxt "shortcuts dialog"
-msgid "Close Current Window"
-msgstr "მიმდინარე ფანჯრის დახურვა"
+msgid "Open a New Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Close Current Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Reopen the Closed Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to the Next Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to the Previous Tab"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Quit the Application"
@@ -2236,32 +2250,32 @@ msgid "Clear History"
 msgstr "ისტორიის გაწმენდა"
 
 msgctxt "shortcuts dialog"
-msgid "Switching Modes"
-msgstr "რეჟიმების გადართვა"
+msgid "Switching Views"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Basic Mode"
-msgstr "ძირითად რეჟიმზე გადართვა"
+msgid "Switch to Basic View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Advanced Mode"
-msgstr "დამატებით რეჟიმზე გადართვა"
+msgid "Switch to Scientific View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Financial Mode"
-msgstr "ფინანსურ რეჟიმზე გადართვა"
+msgid "Switch to Programming View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Programming Mode"
-msgstr "პროგრამირების რეჟიმზე გადართვა"
+msgid "Switch to Financial View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Keyboard Mode"
-msgstr "კლავიატურის რეჟიმზე გადართვა"
+msgid "Switch to Conversion View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Conversion Mode"
-msgstr "გადაყვანის რეჟიმზე გადართვა"
+msgid "Show or Hide the Keypad"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Programming Mode"
@@ -2294,10 +2308,6 @@ msgstr "კვადრატული ფესვი (√)"
 msgctxt "shortcuts dialog"
 msgid "Pi (π)"
 msgstr "პი (π)"
-
-msgctxt "shortcuts dialog"
-msgid "Tau (τ)"
-msgstr "ტაუ (τ)"
 
 msgctxt "shortcuts dialog"
 msgid "Degree (°)"
@@ -2362,12 +2372,6 @@ msgstr "პროგრამირების რეჟიმს აქვს 
 msgid "Conversion mode supports conversions between common units and number bases."
 msgstr ""
 
-msgid "Persistent history tape"
-msgstr "მუდმივი ისტორიის ლენტა"
-
-msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
-msgstr "ისტორიის ჩანაწერები, რომლებიც შენახულია სესიებს შორის (ტოლობები, პასუხი) წყვილების სახით. ჩაიწერება ფანჯრის დახურვისას. გასუფთავდება, როცა მომხმარებელი ისტორიას გაასუფთავებს."
-
 msgid "Show the history"
 msgstr ""
 
@@ -2379,18 +2383,6 @@ msgstr "სიზუსტის მნიშვნელობა"
 
 msgid "The number of digits displayed after the numeric point"
 msgstr "მძიმის შემდეგ ნაჩვენები ციფრების რაოდენობა"
-
-msgid "Word size"
-msgstr "სიტყვის ზომა"
-
-msgid "The size of the words used in bitwise operations"
-msgstr "სიტყვების ზომა ბიტურ ოპერაციებში"
-
-msgid "Numeric base"
-msgstr "რიცხვითი ბაზა"
-
-msgid "The numeric base"
-msgstr "რიცხვითი ბაზა"
 
 msgid "Group digits"
 msgstr "ციფრების დაჯგუფება"
@@ -2410,62 +2402,14 @@ msgstr "რიცხვის ფორმატი"
 msgid "The format to display numbers in"
 msgstr "რიცხვების საჩვენებელი ფორმატი"
 
-msgid "Angle units"
-msgstr "კუთხის ერთეული"
-
-msgid "The angle units to use"
-msgstr "კუთხის ერთეული"
-
 msgid "Enabled completions"
 msgstr "ჩართულია დასრულებები"
 
 msgid "The types of completion proposals to be shown in the auto-completion list."
 msgstr "დასრულების შეთავაზების ტიპები, რომლებიც ავტოდასრულების სიაში გამოჩნდება."
 
-msgid "Button mode"
-msgstr "ღილაკის რეჟიმი"
-
-msgid "The button mode"
-msgstr "ღილაკის რეჟიმი"
-
-msgid "Unit category"
-msgstr "ერთეულის კატეგორია"
-
-msgid "Currently selected unit category in the converter"
-msgstr "ამჟამად არჩეული ერთეულის კატეგორია გადამყვანში"
-
-msgid "Source units"
-msgstr "საწყისი ერთეულები"
-
-msgid "Currently selected source units in the converter"
-msgstr "ამჟამად არჩეული წყარო ერთეულები გადამყვანში"
-
-msgid "Target units"
-msgstr "სამიზნე ერთეულები"
-
-msgid "Currently selected target units in the converter"
-msgstr "ამჟამად არჩეული სამიზნე ერთეულები გადამყვანში"
-
 msgid "Internal precision"
 msgstr "შიდა სიზუსტე"
 
 msgid "The internal precision used with the MPFR library"
 msgstr "MPFR ბიბლიოთეკაში გამოყენებული შიდა სიზუსტე"
-
-msgid "Window width"
-msgstr ""
-
-msgid "Width of the last closed window."
-msgstr ""
-
-msgid "Window height"
-msgstr ""
-
-msgid "Height of the last closed window."
-msgstr ""
-
-msgid "Window maximized"
-msgstr "ფანჯარა გაშლილია"
-
-msgid "Whether the last closed window was maximized."
-msgstr "იყო თუ არა ბოლოს დახურული ფანჯარა გაშლილი."

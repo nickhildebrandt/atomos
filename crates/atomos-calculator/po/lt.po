@@ -477,33 +477,6 @@ msgstr "_Nulius skaičiaus gale"
 msgid "_Group Digits"
 msgstr "_Grupuoti skaitmenis"
 
-msgid "_Angle Units"
-msgstr "_Kampų vienetai"
-
-msgid "Radians"
-msgstr "Radianai"
-
-msgid "Degrees"
-msgstr "Laipsniai"
-
-msgid "Gradians"
-msgstr "Gradientai"
-
-msgid "_Word Size"
-msgstr "Žodžio _dydis"
-
-msgid "8-bit"
-msgstr "8-bitų"
-
-msgid "16-bit"
-msgstr "16-bitų"
-
-msgid "32-bit"
-msgstr "32-bitų"
-
-msgid "64-bit"
-msgstr "64-bitų"
-
 msgid "Bitwise AND"
 msgstr "Bitų IR"
 
@@ -615,6 +588,18 @@ msgstr "Dešimtainė"
 msgid "Hexadecimal"
 msgstr "Šešioliktainis"
 
+msgid "8-bit"
+msgstr "8-bitų"
+
+msgid "16-bit"
+msgstr "16-bitų"
+
+msgid "32-bit"
+msgstr "32-bitų"
+
+msgid "64-bit"
+msgstr "64-bitų"
+
 msgid "Constants"
 msgstr "Konstantos"
 
@@ -624,35 +609,32 @@ msgstr "Kintamojo vardas"
 msgid "Store value into existing or new variable"
 msgstr "Įrašyti reikšmę į esamą ar naują kintamąjį"
 
-msgid "_Basic"
-msgstr "P_aprastas"
-
-msgid "_Advanced"
-msgstr "_Išplėstinis"
-
-msgid "_Financial"
-msgstr "_Finansinis"
-
-msgid "_Programming"
-msgstr "_Programavimo"
-
-msgid "_Keyboard"
-msgstr "_Klaviatūra"
-
-msgid "_Conversion"
-msgstr "K_onversija"
-
 msgid "_New Window"
 msgstr "Naujas _langas"
+
+msgid "New _Tab"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "Iš_valyti istoriją"
 
+msgid "_Move to New Window"
+msgstr ""
+
+msgid "_Close"
+msgstr ""
+
 msgid "Calculator"
 msgstr "Skaičiuotuvas"
 
-msgid "Mode Selection"
-msgstr "Veiksenos pasirinkimas"
+msgid "View"
+msgstr ""
+
+msgid "Calculate"
+msgstr ""
+
+msgid "_Keypad"
+msgstr ""
 
 msgid "Undo"
 msgstr "Atšaukti"
@@ -665,6 +647,9 @@ msgstr "Pagrindinis meniu"
 
 msgid "%s"
 msgstr "%s"
+
+msgid "A worksheet holds at most %s functions: delete one first"
+msgstr ""
 
 msgid "Acres"
 msgstr "Akrai"
@@ -903,6 +888,9 @@ msgstr "Funkcijai „%s“ reikia dviejų argumentų"
 msgid "Function “%s” takes at least 2 arguments"
 msgstr "Funkcijai „%s“ reikia bent dviejų argumentų"
 
+msgid "Function “%s” would call itself: %s"
+msgstr ""
+
 msgid "Gibibits"
 msgstr "Gibibitai"
 
@@ -920,6 +908,9 @@ msgstr "Gigahercas"
 
 msgid "Golden Ratio"
 msgstr "Auksinė proporcija"
+
+msgid "Gradians"
+msgstr "Gradientai"
 
 msgid "Grams"
 msgstr "Gramai"
@@ -1262,6 +1253,9 @@ msgstr "Protono masė"
 
 msgid "Rack Units"
 msgstr "Stelažo vienetai"
+
+msgid "Radians"
+msgstr "Radianai"
 
 msgid "Rankine"
 msgstr "Rankino"
@@ -2096,20 +2090,36 @@ msgstr "Atlikti aritmetinius, mokslinius ar finansinius skaičiavimus"
 msgid "Basic"
 msgstr "Paprastas"
 
-msgid "Advanced"
-msgstr "Išplėstinis"
+msgid "Scientific"
+msgstr ""
 
 msgid "Financial"
 msgstr "Finansinis"
 
-msgid "Keyboard"
-msgstr "Klaviatūra"
-
 msgid "Conversion"
 msgstr "Konversija"
 
-msgid "Start in given mode (basic, advanced, financial, programming, keyboard, conversion)"
-msgstr "Paleisti pateikta veiksena (basic, advanced, financial, programming, keyboard, conversion)"
+msgid "Arithmetic and percentages"
+msgstr ""
+
+msgid "Functions, powers, logarithms and complex numbers"
+msgstr ""
+
+msgid "Bases, bitwise operations and word sizes"
+msgstr ""
+
+msgid "Interest, depreciation and payments"
+msgstr ""
+
+msgid "Units of length, area, mass, time and more"
+msgstr ""
+
+#. Translators: %d is the number of the tab in its window, such as 2.
+msgid "Worksheet %d"
+msgstr ""
+
+msgid "Start in given view (basic, scientific, programming, financial, conversion)"
+msgstr ""
 
 msgid "Solve given equation"
 msgstr "Išspręsti lygtį"
@@ -2124,6 +2134,9 @@ msgstr "Rodyti leidimo versiją"
 msgid "Angle Unit: %s"
 msgstr "Kampų vienetai: %s"
 
+msgid "Degrees"
+msgstr "Laipsniai"
+
 #. Translators: %d is the number of bits in a word, such as 64.
 msgid "%d-bit"
 msgid_plural "%d-bit"
@@ -2135,36 +2148,21 @@ msgstr[2] "%d-bitų"
 msgid "Bit %d"
 msgstr ""
 
-msgid "Close All?"
-msgstr "Užverti visus?"
-
-msgid "Are you sure you want to close all open windows?"
-msgstr "Ar tikrai norite užverti visus atvertus langus?"
-
-msgid "Close _All"
-msgstr "Užverti _visus"
-
 msgid "The calculation failed"
 msgstr ""
 
-#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
-msgid "Saved variables could not be read and were kept as “%s”"
+#. Translators: %s is the name of the file the unreadable windows are kept in, such as windows.unreadable.
+msgid "The windows of the last session could not be read and were kept as “%s”"
 msgstr ""
 
-#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
-msgid "Saved functions could not be read and were kept as “%s”"
+msgid "The windows of the last session could not be read, and these windows will not be kept"
 msgstr ""
 
-msgid "Saved variables could not be read, and changes to them will not be saved"
+msgid "The windows could not be kept"
 msgstr ""
 
-msgid "Saved functions could not be read, and changes to them will not be saved"
-msgstr ""
-
-msgid "Variables could not be saved"
-msgstr ""
-
-msgid "Functions could not be saved"
+#. Translators: %s is the most tabs the windows hold, such as 256.
+msgid "The windows hold at most %s tabs: close one first"
 msgstr ""
 
 msgid "Error"
@@ -2218,8 +2216,24 @@ msgid "Open a New Window"
 msgstr "Atverti naują langą"
 
 msgctxt "shortcuts dialog"
-msgid "Close Current Window"
-msgstr "Užverti dabartinį langą"
+msgid "Open a New Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Close Current Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Reopen the Closed Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to the Next Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to the Previous Tab"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Quit the Application"
@@ -2250,32 +2264,32 @@ msgid "Clear History"
 msgstr "Išvalyti istoriją"
 
 msgctxt "shortcuts dialog"
-msgid "Switching Modes"
-msgstr "Keisti veiksenas"
+msgid "Switching Views"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Basic Mode"
-msgstr "Įjungti paprastą veikseną"
+msgid "Switch to Basic View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Advanced Mode"
-msgstr "Įjungti išplėstinę veikseną"
+msgid "Switch to Scientific View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Financial Mode"
-msgstr "Įjungti finansinę veikseną"
+msgid "Switch to Programming View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Programming Mode"
-msgstr "Įjungti programavimo veikseną"
+msgid "Switch to Financial View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Keyboard Mode"
-msgstr "Įjungti klaviatūros veikseną"
+msgid "Switch to Conversion View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Conversion Mode"
-msgstr "Įjungti konvertavimo veikseną"
+msgid "Show or Hide the Keypad"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Programming Mode"
@@ -2308,10 +2322,6 @@ msgstr "Kvadratinė šaknis (√)"
 msgctxt "shortcuts dialog"
 msgid "Pi (π)"
 msgstr "Pi (π)"
-
-msgctxt "shortcuts dialog"
-msgid "Tau (τ)"
-msgstr "Tau (τ)"
 
 msgctxt "shortcuts dialog"
 msgid "Degree (°)"
@@ -2376,12 +2386,6 @@ msgstr "Programavimo veiksena palaiko konvertavimą tarp pagrindinių skaičiavi
 msgid "Conversion mode supports conversions between common units and number bases."
 msgstr ""
 
-msgid "Persistent history tape"
-msgstr "Išsaugotos istorijos juosta"
-
-msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
-msgstr "Istorijos įrašai, įrašyti tarp seansų kaip (lygtis, sprendimas) poros. Įrašoma užveriant langą. Išvaloma, kai naudotojas išvalo istoriją."
-
 msgid "Show the history"
 msgstr ""
 
@@ -2393,18 +2397,6 @@ msgstr "Tikslumo reikšmė"
 
 msgid "The number of digits displayed after the numeric point"
 msgstr "Skaitmenų po kablelio skaičius"
-
-msgid "Word size"
-msgstr "Žodžio ilgis"
-
-msgid "The size of the words used in bitwise operations"
-msgstr "Žodžio ilgis naudojamas bitinėse operacijose"
-
-msgid "Numeric base"
-msgstr "Skaičiavimo sistema"
-
-msgid "The numeric base"
-msgstr "Skaičiavimo sistema"
 
 msgid "Group digits"
 msgstr "Grupuoti skaitmenis"
@@ -2424,62 +2416,14 @@ msgstr "Skaičiaus formatas"
 msgid "The format to display numbers in"
 msgstr "Kokiu formatu rodyti skaičius"
 
-msgid "Angle units"
-msgstr "Kampų matavimo vienetai"
-
-msgid "The angle units to use"
-msgstr "Naudotini kampų matavimo vienetai"
-
 msgid "Enabled completions"
 msgstr "Įjungti užbaigimą"
 
 msgid "The types of completion proposals to be shown in the auto-completion list."
 msgstr "Užbaigimo siūlymų tipai, rodomi automatinio užbaigimo sąraše."
 
-msgid "Button mode"
-msgstr "Mygtuko veiksena"
-
-msgid "The button mode"
-msgstr "Mygtuko veiksena"
-
-msgid "Unit category"
-msgstr "Vienetų kategorija"
-
-msgid "Currently selected unit category in the converter"
-msgstr "Šiuo metu pasirinkta vienetų kategorija konvertavimui"
-
-msgid "Source units"
-msgstr "Iš vienetų"
-
-msgid "Currently selected source units in the converter"
-msgstr "Šiuo metu pasirinkti matavimo vienetai konversavimui"
-
-msgid "Target units"
-msgstr "Į vienetus"
-
-msgid "Currently selected target units in the converter"
-msgstr "Šiuo metu pasirinkti paskirties matavimo vienetai convertavimui"
-
 msgid "Internal precision"
 msgstr "Vidinis tikslumas"
 
 msgid "The internal precision used with the MPFR library"
 msgstr "MPFR bibliotekos naudojamas vidinis tikslumas"
-
-msgid "Window width"
-msgstr ""
-
-msgid "Width of the last closed window."
-msgstr ""
-
-msgid "Window height"
-msgstr ""
-
-msgid "Height of the last closed window."
-msgstr ""
-
-msgid "Window maximized"
-msgstr "Langas išdidintas"
-
-msgid "Whether the last closed window was maximized."
-msgstr "Ar paskutinis užvertas langas buvo išdidintas."

@@ -31,6 +31,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `libmpfr-dev` | Debian 13's | workspace | MPFR, the Calculator's floating-point numbers (decision 0131) |
 | `libmpc-dev` | Debian 13's | workspace | MPC, the Calculator's complex numbers (decision 0131) |
 | `libgmp-dev` | Debian 13's | workspace | GMP, the Calculator's integers and fractions (decision 0131) |
+| `libgiac-dev` | Debian 13's | workspace | Giac, the computer algebra the Calculator's algebra is computed by in a helper process, which atomos-giac links and its tests ask (decision 0204) |
 | `libegl-dev` | Debian 13's | workspace | EGL, which the compositor draws through (decision 0113) |
 | `libgles-dev` | Debian 13's | workspace | GLES, which the compositor draws with (decision 0113) |
 | `libgbm-dev` | Debian 13's | workspace | GBM, the compositor's scanout buffers (decision 0113) |

@@ -206,10 +206,13 @@ pub(crate) fn category_row(name: &str) -> (gtk::Box, gtk::ListBox) {
     (row, list)
 }
 
-/// Closes a popover and gives the display the focus back.
+/// Closes a popover and gives the display of the tab it is in the focus
+/// back.
 pub(crate) fn close(popover: &gtk::Popover) {
     popover.popdown();
-    if let Some(window) = popover.root().and_downcast::<crate::window::Window>() {
-        window.focus_display();
-    }
+    popover
+        .ancestor(crate::sheet::Sheet::static_type())
+        .and_downcast::<crate::sheet::Sheet>()
+        .iter()
+        .for_each(crate::sheet::Sheet::focus_display);
 }

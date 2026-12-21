@@ -134,9 +134,22 @@ pub struct Number {
 }
 
 impl Number {
-    /// A number of an MPC value, without an exact rational.
+    /// A number of an MPC value, without an exact rational. A zero
+    /// imaginary part is taken as the positive zero: MPC keeps a zero's
+    /// sign, as IEEE 754 does, and a real of a negative one would lie on
+    /// the far side of each branch cut: where \u{3c0} rounds down, as at a
+    /// double's 53 bits, `cos \u{3c0}` is `-1 - 0i`, and
+    /// `\u{221c}(cos \u{3c0} - 1)` were the conjugate of `\u{221c}(-2)` and
+    /// `ln(cos \u{3c0})` were `-\u{3c0}i`. A negated or conjugated real
+    /// has a negative zero imaginary part too.
     #[must_use]
     pub fn of_complex(value: Complex) -> Self {
+        let value = if value.imaginary().is_zero() && value.imaginary().is_sign_negative() {
+            let (real, imaginary) = value.into_parts();
+            Complex::from_parts(real, Float::new(imaginary.precision()))
+        } else {
+            value
+        };
         Self {
             value,
             exact: None,
@@ -473,12 +486,7 @@ impl Number {
     #[must_use]
     pub fn negate(&self) -> Self {
         let precision = self.precision();
-        let mut value = self.value.negation(precision);
-        if !self.is_complex() {
-            let (real, _) = value.into_parts();
-            value = Complex::from_real(real);
-        }
-        let mut number = Self::of_complex(value);
+        let mut number = Self::of_complex(self.value.negation(precision));
         number.exact = self.exact.as_ref().map(|exact| -exact);
         number
     }
@@ -490,7 +498,8 @@ impl Number {
     }
 
     /// The argument of the complex number, in the angle unit; that of a
-    /// negative real is +\u{3c0}.
+    /// negative real is +\u{3c0}, its imaginary part being the positive zero
+    /// ([`Number::of_complex`]).
     ///
     /// # Errors
     ///
@@ -499,11 +508,7 @@ impl Number {
         if self.is_zero() {
             return Err(Error::mathematical(text::ARGUMENT_OF_ZERO));
         }
-        let precision = self.precision();
-        let mut argument = self.value.argument(precision);
-        if !self.is_complex() && self.is_negative() {
-            argument = argument.absolute(precision);
-        }
+        let argument = self.value.argument(self.precision());
         Ok(trig::from_radians(&Self::of_real(argument), unit))
     }
 
@@ -756,7 +761,9 @@ impl Number {
         self.root(2, budget)
     }
 
-    /// `ln x`; that of a negative real has the imaginary part +\u{3c0}.
+    /// `ln x`, the principal branch; that of a negative real has the
+    /// imaginary part +\u{3c0}, its imaginary part being the positive zero
+    /// ([`Number::of_complex`]).
     ///
     /// # Errors
     ///
@@ -765,16 +772,9 @@ impl Number {
         if self.is_zero() {
             return Err(Error::mathematical(text::LOGARITHM_OF_ZERO));
         }
-        let precision = self.precision();
-        let mut value = self.value.natural_logarithm(precision);
-        if !self.is_complex() && self.is_negative() {
-            value = Complex::with_rounded_parts(
-                precision,
-                value.real(),
-                &value.imaginary().absolute(precision),
-            );
-        }
-        Ok(Self::of_complex(value))
+        Ok(Self::of_complex(
+            self.value.natural_logarithm(self.precision()),
+        ))
     }
 
     /// The logarithm to `base`.

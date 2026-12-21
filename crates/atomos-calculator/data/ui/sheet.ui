@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- A tab's page: its workspace's display, converter and keys. The window's
+     content below the header of GNOME Calculator 51.1's
+     src/ui/math-window.blp, moved into each tab (roadmap M12.54); the
+     history pane of the workspace stays beside the tabs, in the window. -->
+<interface domain="atomos-calculator">
+  <requires lib="gtk" version="4.18"/>
+  <template class="AtomosCalculatorSheet" parent="AdwBin">
+    <property name="child">
+      <object class="AdwClamp">
+        <property name="maximum-size">740</property>
+        <property name="tightening-threshold">740</property>
+        <property name="unit">sp</property>
+        <child>
+          <object class="GtkBox">
+            <property name="vexpand">true</property>
+            <property name="orientation">vertical</property>
+            <child>
+              <object class="GtkBox" id="display_box">
+                <property name="overflow">hidden</property>
+                <property name="orientation">vertical</property>
+                <style>
+                  <class name="card"/>
+                  <class name="display-container"/>
+                </style>
+                <child>
+                  <object class="AtomosCalculatorDisplay" id="display"/>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="AtomosCalculatorConverter" id="converter">
+                <style>
+                  <class name="card"/>
+                  <class name="display-container"/>
+                </style>
+              </object>
+            </child>
+            <!-- The keys scroll below the display, which stays in sight:
+                 where the window is shorter than the display and the keys
+                 together, the keys scroll, each at its full size; a key the
+                 focus reaches is scrolled into view. With room for them,
+                 the keys are their natural height, as without the scrolled
+                 window. The viewport gives the panel its natural height,
+                 not its minimum: a breakpoint bin's minimum is its own size
+                 request, less than the keys in two columns need. -->
+            <child>
+              <object class="GtkScrolledWindow" id="keys">
+                <property name="hscrollbar-policy">never</property>
+                <property name="propagate-natural-height">true</property>
+                <property name="child">
+                  <object class="GtkViewport">
+                    <property name="scroll-to-focus">true</property>
+                    <property name="vscroll-policy">natural</property>
+                    <property name="child">
+                      <object class="GtkStack" id="panel_stack">
+                        <property name="hhomogeneous">false</property>
+                        <property name="vhomogeneous">false</property>
+                      </object>
+                    </property>
+                  </object>
+                </property>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </property>
+  </template>
+</interface>

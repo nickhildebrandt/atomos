@@ -477,33 +477,6 @@ msgstr "Amaierako _zeroak"
 msgid "_Group Digits"
 msgstr "_Digitu-taldeak"
 
-msgid "_Angle Units"
-msgstr "_Angelu-unitateak"
-
-msgid "Radians"
-msgstr "Radianak"
-
-msgid "Degrees"
-msgstr "Graduak"
-
-msgid "Gradians"
-msgstr "Gradianak"
-
-msgid "_Word Size"
-msgstr "Hitz-_tamaina"
-
-msgid "8-bit"
-msgstr "8 bit"
-
-msgid "16-bit"
-msgstr "16 bit"
-
-msgid "32-bit"
-msgstr "32 bit"
-
-msgid "64-bit"
-msgstr "64 bit"
-
 msgid "Bitwise AND"
 msgstr "Bit mailako AND"
 
@@ -615,6 +588,18 @@ msgstr "Hamartarra"
 msgid "Hexadecimal"
 msgstr "Hamaseitarra"
 
+msgid "8-bit"
+msgstr "8 bit"
+
+msgid "16-bit"
+msgstr "16 bit"
+
+msgid "32-bit"
+msgstr "32 bit"
+
+msgid "64-bit"
+msgstr "64 bit"
+
 msgid "Constants"
 msgstr "Konstanteak"
 
@@ -624,35 +609,32 @@ msgstr "Aldagaiaren izena"
 msgid "Store value into existing or new variable"
 msgstr "Gorde balioa existitzen edo berria den aldagaian"
 
-msgid "_Basic"
-msgstr "_Oinarrizkoa"
-
-msgid "_Advanced"
-msgstr "_Aurreratua"
-
-msgid "_Financial"
-msgstr "_Finantzarioa"
-
-msgid "_Programming"
-msgstr "_Programazioa"
-
-msgid "_Keyboard"
-msgstr "_Teklatua"
-
-msgid "_Conversion"
-msgstr "_Bihurketa"
-
 msgid "_New Window"
 msgstr "_Leiho berria"
+
+msgid "New _Tab"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "_Garbitu historia"
 
+msgid "_Move to New Window"
+msgstr ""
+
+msgid "_Close"
+msgstr ""
+
 msgid "Calculator"
 msgstr "Kalkulagailua"
 
-msgid "Mode Selection"
-msgstr "Moduaren hautapena"
+msgid "View"
+msgstr ""
+
+msgid "Calculate"
+msgstr ""
+
+msgid "_Keypad"
+msgstr ""
 
 msgid "Undo"
 msgstr "Desegin"
@@ -665,6 +647,9 @@ msgstr "Menu nagusia"
 
 msgid "%s"
 msgstr "%s"
+
+msgid "A worksheet holds at most %s functions: delete one first"
+msgstr ""
 
 msgid "Acres"
 msgstr "Akreak"
@@ -902,6 +887,9 @@ msgstr "“%s” funtzioak 1 edo 2 argumentu hartzen ditu"
 msgid "Function “%s” takes at least 2 arguments"
 msgstr "“%s” funtzioak gutxienez 2 argumentu hartzen ditu"
 
+msgid "Function “%s” would call itself: %s"
+msgstr ""
+
 msgid "Gibibits"
 msgstr "Gibibitak"
 
@@ -919,6 +907,9 @@ msgstr "Gigahertzak"
 
 msgid "Golden Ratio"
 msgstr "Urrezko zenbakia"
+
+msgid "Gradians"
+msgstr "Gradianak"
 
 msgid "Grams"
 msgstr "Gramoak"
@@ -1261,6 +1252,9 @@ msgstr "Protoi-masa"
 
 msgid "Rack Units"
 msgstr "Rack unitateak"
+
+msgid "Radians"
+msgstr "Radianak"
 
 msgid "Rankine"
 msgstr "Rankine"
@@ -2083,20 +2077,36 @@ msgstr "Egin kalkulu aritmetikoak, zientifikoak edo finantzarioak"
 msgid "Basic"
 msgstr "Oinarrizkoa"
 
-msgid "Advanced"
-msgstr "Aurreratua"
+msgid "Scientific"
+msgstr ""
 
 msgid "Financial"
 msgstr "Finantzarioa"
 
-msgid "Keyboard"
-msgstr "Teklatua"
-
 msgid "Conversion"
 msgstr "Bihurketa"
 
-msgid "Start in given mode (basic, advanced, financial, programming, keyboard, conversion)"
-msgstr "Hasi emandako moduan (oinarrizkoa, aurreratua, finantzarioa, programazioa, teklatua, bihurketa)"
+msgid "Arithmetic and percentages"
+msgstr ""
+
+msgid "Functions, powers, logarithms and complex numbers"
+msgstr ""
+
+msgid "Bases, bitwise operations and word sizes"
+msgstr ""
+
+msgid "Interest, depreciation and payments"
+msgstr ""
+
+msgid "Units of length, area, mass, time and more"
+msgstr ""
+
+#. Translators: %d is the number of the tab in its window, such as 2.
+msgid "Worksheet %d"
+msgstr ""
+
+msgid "Start in given view (basic, scientific, programming, financial, conversion)"
+msgstr ""
 
 msgid "Solve given equation"
 msgstr "Ebatzi emandako ekuazioa"
@@ -2111,6 +2121,9 @@ msgstr "Erakutsi argitaratze-bertsioa"
 msgid "Angle Unit: %s"
 msgstr "Angelu-unitatea: %s"
 
+msgid "Degrees"
+msgstr "Graduak"
+
 #. Translators: %d is the number of bits in a word, such as 64.
 msgid "%d-bit"
 msgid_plural "%d-bit"
@@ -2121,36 +2134,21 @@ msgstr[1] "%d bit"
 msgid "Bit %d"
 msgstr ""
 
-msgid "Close All?"
-msgstr "Itxi denak?"
-
-msgid "Are you sure you want to close all open windows?"
-msgstr "Ziur zaude leiho ireki guztiak itxi nahi dituzula?"
-
-msgid "Close _All"
-msgstr "Itxi _denak"
-
 msgid "The calculation failed"
 msgstr ""
 
-#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
-msgid "Saved variables could not be read and were kept as “%s”"
+#. Translators: %s is the name of the file the unreadable windows are kept in, such as windows.unreadable.
+msgid "The windows of the last session could not be read and were kept as “%s”"
 msgstr ""
 
-#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
-msgid "Saved functions could not be read and were kept as “%s”"
+msgid "The windows of the last session could not be read, and these windows will not be kept"
 msgstr ""
 
-msgid "Saved variables could not be read, and changes to them will not be saved"
+msgid "The windows could not be kept"
 msgstr ""
 
-msgid "Saved functions could not be read, and changes to them will not be saved"
-msgstr ""
-
-msgid "Variables could not be saved"
-msgstr ""
-
-msgid "Functions could not be saved"
+#. Translators: %s is the most tabs the windows hold, such as 256.
+msgid "The windows hold at most %s tabs: close one first"
 msgstr ""
 
 msgid "Error"
@@ -2204,8 +2202,24 @@ msgid "Open a New Window"
 msgstr "Ireki leiho berria"
 
 msgctxt "shortcuts dialog"
-msgid "Close Current Window"
-msgstr "Itxi uneko leihoa"
+msgid "Open a New Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Close Current Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Reopen the Closed Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to the Next Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to the Previous Tab"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Quit the Application"
@@ -2236,32 +2250,32 @@ msgid "Clear History"
 msgstr "Garbitu historia"
 
 msgctxt "shortcuts dialog"
-msgid "Switching Modes"
-msgstr "Moduen aldaketak"
+msgid "Switching Views"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Basic Mode"
-msgstr "Aldatu oinarrizko modura"
+msgid "Switch to Basic View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Advanced Mode"
-msgstr "Aldatu modu aurreratura"
+msgid "Switch to Scientific View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Financial Mode"
-msgstr "Aldatu modu finantzariora"
+msgid "Switch to Programming View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Programming Mode"
-msgstr "Aldatu programazio-modura"
+msgid "Switch to Financial View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Keyboard Mode"
-msgstr "Aldatu teklatu-modura"
+msgid "Switch to Conversion View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Conversion Mode"
-msgstr "Aldatu bihurketa-modura"
+msgid "Show or Hide the Keypad"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Programming Mode"
@@ -2294,10 +2308,6 @@ msgstr "Erro karratua (√)"
 msgctxt "shortcuts dialog"
 msgid "Pi (π)"
 msgstr "Pi (π)"
-
-msgctxt "shortcuts dialog"
-msgid "Tau (τ)"
-msgstr "Tau (τ)"
 
 msgctxt "shortcuts dialog"
 msgid "Degree (°)"
@@ -2362,12 +2372,6 @@ msgstr "Programazio-moduak oinarri arruntenak (bitarra, zortzitarra, hamartarra 
 msgid "Conversion mode supports conversions between common units and number bases."
 msgstr ""
 
-msgid "Persistent history tape"
-msgstr "Historia iraunkorra"
-
-msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
-msgstr "Historia-sarrerak saio batetik bestera gordetzen dira (ekuazio, erantzun) bikote gisa. Leihoa ixtean idazten dira. Erabiltzaileak historia garbitzen duenean ezabatzen dira."
-
 msgid "Show the history"
 msgstr ""
 
@@ -2379,18 +2383,6 @@ msgstr "Zehaztasun-balioa"
 
 msgid "The number of digits displayed after the numeric point"
 msgstr "Zenbaki-puntuaren ondoren bistaratuko den digitu kopurua"
-
-msgid "Word size"
-msgstr "Hitz-tamaina"
-
-msgid "The size of the words used in bitwise operations"
-msgstr "Bit mailako eragiketetan erabiltzen diren hitzen tamaina"
-
-msgid "Numeric base"
-msgstr "Zenbaki-oinarria"
-
-msgid "The numeric base"
-msgstr "Zenbaki-oinarria"
 
 msgid "Group digits"
 msgstr "Digitu-taldeak"
@@ -2410,62 +2402,14 @@ msgstr "Zenbakien formatua"
 msgid "The format to display numbers in"
 msgstr "Zenbakiak bistaratzeko formatua"
 
-msgid "Angle units"
-msgstr "Angelu-unitateak"
-
-msgid "The angle units to use"
-msgstr "Angeluen unitateak erabiltzeko"
-
 msgid "Enabled completions"
 msgstr "Gaitutako osatzeak"
 
 msgid "The types of completion proposals to be shown in the auto-completion list."
 msgstr "Osatze automatikoko zerrendan erakutsiko diren osatze-proposamenak."
 
-msgid "Button mode"
-msgstr "Botoien modua"
-
-msgid "The button mode"
-msgstr "Botoien modua"
-
-msgid "Unit category"
-msgstr "Unitate-kategoria"
-
-msgid "Currently selected unit category in the converter"
-msgstr "Bihurtzailean hautatuta agertuko den unitate-kategoria"
-
-msgid "Source units"
-msgstr "Iturburuko unitateak"
-
-msgid "Currently selected source units in the converter"
-msgstr "Bihurtzailean hautatuta agertuko den iturburuko unitatea"
-
-msgid "Target units"
-msgstr "Helburuko unitateak"
-
-msgid "Currently selected target units in the converter"
-msgstr "Bihurtzailean hautatuta agertuko den helburuko unitatea"
-
 msgid "Internal precision"
 msgstr "Barneko doitasuna"
 
 msgid "The internal precision used with the MPFR library"
 msgstr "MPFR liburutegiarekin erabilitako barneko doitasuna"
-
-msgid "Window width"
-msgstr ""
-
-msgid "Width of the last closed window."
-msgstr ""
-
-msgid "Window height"
-msgstr ""
-
-msgid "Height of the last closed window."
-msgstr ""
-
-msgid "Window maximized"
-msgstr "Leihoa maximizatuta"
-
-msgid "Whether the last closed window was maximized."
-msgstr "Itxitako azken leihoa maximizatuta dagoen ala ez."

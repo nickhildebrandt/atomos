@@ -477,33 +477,6 @@ msgstr "_Záró nullák"
 msgid "_Group Digits"
 msgstr "Számjegyek _csoportosítása"
 
-msgid "_Angle Units"
-msgstr "S_zögmértékegységek"
-
-msgid "Radians"
-msgstr "Radián"
-
-msgid "Degrees"
-msgstr "Fok"
-
-msgid "Gradians"
-msgstr "Gradián"
-
-msgid "_Word Size"
-msgstr "_Szóhossz"
-
-msgid "8-bit"
-msgstr "8 bites"
-
-msgid "16-bit"
-msgstr "16 bites"
-
-msgid "32-bit"
-msgstr "32 bites"
-
-msgid "64-bit"
-msgstr "64 bites"
-
 msgid "Bitwise AND"
 msgstr "Bitszintű ÉS"
 
@@ -615,6 +588,18 @@ msgstr "Decimális"
 msgid "Hexadecimal"
 msgstr "Hexadecimális"
 
+msgid "8-bit"
+msgstr "8 bites"
+
+msgid "16-bit"
+msgstr "16 bites"
+
+msgid "32-bit"
+msgstr "32 bites"
+
+msgid "64-bit"
+msgstr "64 bites"
+
 msgid "Constants"
 msgstr "Állandók"
 
@@ -624,35 +609,32 @@ msgstr "Változónév"
 msgid "Store value into existing or new variable"
 msgstr "Érték tárolása meglévő vagy új változóban"
 
-msgid "_Basic"
-msgstr "_Alap"
-
-msgid "_Advanced"
-msgstr "_Speciális"
-
-msgid "_Financial"
-msgstr "_Pénzügyi"
-
-msgid "_Programming"
-msgstr "P_rogramozói"
-
-msgid "_Keyboard"
-msgstr "_Billentyűzet"
-
-msgid "_Conversion"
-msgstr "Át_váltás"
-
 msgid "_New Window"
 msgstr "Ú_j ablak"
+
+msgid "New _Tab"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "_Előzmények törlése"
 
+msgid "_Move to New Window"
+msgstr ""
+
+msgid "_Close"
+msgstr ""
+
 msgid "Calculator"
 msgstr "Számológép"
 
-msgid "Mode Selection"
-msgstr "Módválasztás"
+msgid "View"
+msgstr ""
+
+msgid "Calculate"
+msgstr ""
+
+msgid "_Keypad"
+msgstr ""
 
 msgid "Undo"
 msgstr "Visszavonás"
@@ -665,6 +647,9 @@ msgstr "Főmenü"
 
 msgid "%s"
 msgstr "%s"
+
+msgid "A worksheet holds at most %s functions: delete one first"
+msgstr ""
 
 msgid "Acres"
 msgstr "Acre"
@@ -902,6 +887,9 @@ msgstr "A(z) „%s” függvény 1 vagy 2 argumentumot fogad"
 msgid "Function “%s” takes at least 2 arguments"
 msgstr "A(z) „%s” függvény legalább 2 argumentumot fogad"
 
+msgid "Function “%s” would call itself: %s"
+msgstr ""
+
 msgid "Gibibits"
 msgstr "Gibibit"
 
@@ -919,6 +907,9 @@ msgstr "Gigahertz"
 
 msgid "Golden Ratio"
 msgstr "Aranymetszés"
+
+msgid "Gradians"
+msgstr "Gradián"
 
 msgid "Grams"
 msgstr "Gramm"
@@ -1261,6 +1252,9 @@ msgstr "Protontömeg"
 
 msgid "Rack Units"
 msgstr "Rack egység"
+
+msgid "Radians"
+msgstr "Radián"
 
 msgid "Rankine"
 msgstr "Rankine"
@@ -2088,20 +2082,36 @@ msgstr "Aritmetikai, tudományos vagy pénzügyi számítások végrehajtása"
 msgid "Basic"
 msgstr "Alap"
 
-msgid "Advanced"
-msgstr "Speciális"
+msgid "Scientific"
+msgstr ""
 
 msgid "Financial"
 msgstr "Pénzügyi"
 
-msgid "Keyboard"
-msgstr "Billentyűzet"
-
 msgid "Conversion"
 msgstr "Átváltás"
 
-msgid "Start in given mode (basic, advanced, financial, programming, keyboard, conversion)"
-msgstr "Indítás a megadott módban (basic, advanced, financial, programming, keyboard, conversion)"
+msgid "Arithmetic and percentages"
+msgstr ""
+
+msgid "Functions, powers, logarithms and complex numbers"
+msgstr ""
+
+msgid "Bases, bitwise operations and word sizes"
+msgstr ""
+
+msgid "Interest, depreciation and payments"
+msgstr ""
+
+msgid "Units of length, area, mass, time and more"
+msgstr ""
+
+#. Translators: %d is the number of the tab in its window, such as 2.
+msgid "Worksheet %d"
+msgstr ""
+
+msgid "Start in given view (basic, scientific, programming, financial, conversion)"
+msgstr ""
 
 msgid "Solve given equation"
 msgstr "A megadott egyenlet megoldása"
@@ -2116,6 +2126,9 @@ msgstr "Verziószám megjelenítése"
 msgid "Angle Unit: %s"
 msgstr "Szögmértékegység: %s"
 
+msgid "Degrees"
+msgstr "Fok"
+
 #. Translators: %d is the number of bits in a word, such as 64.
 msgid "%d-bit"
 msgid_plural "%d-bit"
@@ -2126,36 +2139,21 @@ msgstr[1] "%d bites"
 msgid "Bit %d"
 msgstr ""
 
-msgid "Close All?"
-msgstr "Az összeset bezárja?"
-
-msgid "Are you sure you want to close all open windows?"
-msgstr "Biztosan be szeretné zárni az összes nyitott ablakot?"
-
-msgid "Close _All"
-msgstr "Ö_sszes bezárása"
-
 msgid "The calculation failed"
 msgstr ""
 
-#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
-msgid "Saved variables could not be read and were kept as “%s”"
+#. Translators: %s is the name of the file the unreadable windows are kept in, such as windows.unreadable.
+msgid "The windows of the last session could not be read and were kept as “%s”"
 msgstr ""
 
-#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
-msgid "Saved functions could not be read and were kept as “%s”"
+msgid "The windows of the last session could not be read, and these windows will not be kept"
 msgstr ""
 
-msgid "Saved variables could not be read, and changes to them will not be saved"
+msgid "The windows could not be kept"
 msgstr ""
 
-msgid "Saved functions could not be read, and changes to them will not be saved"
-msgstr ""
-
-msgid "Variables could not be saved"
-msgstr ""
-
-msgid "Functions could not be saved"
+#. Translators: %s is the most tabs the windows hold, such as 256.
+msgid "The windows hold at most %s tabs: close one first"
 msgstr ""
 
 msgid "Error"
@@ -2209,8 +2207,24 @@ msgid "Open a New Window"
 msgstr "Új ablak megnyitása"
 
 msgctxt "shortcuts dialog"
-msgid "Close Current Window"
-msgstr "Jelenlegi ablak bezárása"
+msgid "Open a New Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Close Current Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Reopen the Closed Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to the Next Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to the Previous Tab"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Quit the Application"
@@ -2241,32 +2255,32 @@ msgid "Clear History"
 msgstr "Előzmények törlése"
 
 msgctxt "shortcuts dialog"
-msgid "Switching Modes"
-msgstr "Módváltás"
+msgid "Switching Views"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Basic Mode"
-msgstr "Váltás az Alap módra"
+msgid "Switch to Basic View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Advanced Mode"
-msgstr "Váltás a Speciális módra"
+msgid "Switch to Scientific View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Financial Mode"
-msgstr "Váltás a Pénzügyi módra"
+msgid "Switch to Programming View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Programming Mode"
-msgstr "Váltás a Programozói módra"
+msgid "Switch to Financial View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Keyboard Mode"
-msgstr "Váltás a Billentyűzet módra"
+msgid "Switch to Conversion View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Conversion Mode"
-msgstr "Váltás az Átváltás módra"
+msgid "Show or Hide the Keypad"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Programming Mode"
@@ -2299,10 +2313,6 @@ msgstr "Négyzetgyök (√)"
 msgctxt "shortcuts dialog"
 msgid "Pi (π)"
 msgstr "Pi (π)"
-
-msgctxt "shortcuts dialog"
-msgid "Tau (τ)"
-msgstr "Tau (τ)"
 
 msgctxt "shortcuts dialog"
 msgid "Degree (°)"
@@ -2367,12 +2377,6 @@ msgstr "A programozói mód támogatja a gyakori alapokat (kettes, nyolcas, tíz
 msgid "Conversion mode supports conversions between common units and number bases."
 msgstr ""
 
-msgid "Persistent history tape"
-msgstr "Állandó előzményszalag"
-
-msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
-msgstr "Az előzménybejegyzések (egyenlet, válasz) párokként kerülnek mentésre a munkamenetek között. Az ablak bezárásakor lesznek kiírva. Akkor törlődnek, ha a felhasználó törli az előzményeket."
-
 msgid "Show the history"
 msgstr ""
 
@@ -2384,18 +2388,6 @@ msgstr "Pontosság értéke"
 
 msgid "The number of digits displayed after the numeric point"
 msgstr "A tizedesvessző után megjelenő számjegyek száma"
-
-msgid "Word size"
-msgstr "Szóhossz"
-
-msgid "The size of the words used in bitwise operations"
-msgstr "A bitszintű műveletekben használt szavak hossza"
-
-msgid "Numeric base"
-msgstr "Számrendszer alapja"
-
-msgid "The numeric base"
-msgstr "A számrendszer alapja"
 
 msgid "Group digits"
 msgstr "Számjegyek csoportosítása"
@@ -2415,62 +2407,14 @@ msgstr "Számformátum"
 msgid "The format to display numbers in"
 msgstr "A számok megjelenítésére használandó formátum"
 
-msgid "Angle units"
-msgstr "Szög mértékegysége"
-
-msgid "The angle units to use"
-msgstr "A használandó szögmértékegység"
-
 msgid "Enabled completions"
 msgstr "Engedélyezett kiegészítések"
 
 msgid "The types of completion proposals to be shown in the auto-completion list."
 msgstr "Az automatikus kiegészítési listában megjelenítendő kiegészítési javaslatok típusai."
 
-msgid "Button mode"
-msgstr "Gombmód"
-
-msgid "The button mode"
-msgstr "A gombmód"
-
-msgid "Unit category"
-msgstr "Mértékegység kategóriája"
-
-msgid "Currently selected unit category in the converter"
-msgstr "A jelenleg kiválasztott mértékegység-kategória az átváltóban"
-
-msgid "Source units"
-msgstr "Forrásmértékegységek"
-
-msgid "Currently selected source units in the converter"
-msgstr "A jelenleg kiválasztott forrásmértékegységek az átváltóban"
-
-msgid "Target units"
-msgstr "Célmértékegységek"
-
-msgid "Currently selected target units in the converter"
-msgstr "A jelenleg kiválasztott célmértékegységek az átváltóban"
-
 msgid "Internal precision"
 msgstr "Belső pontosság"
 
 msgid "The internal precision used with the MPFR library"
 msgstr "Az MPFR függvénykönyvtárral használt belső pontosság"
-
-msgid "Window width"
-msgstr ""
-
-msgid "Width of the last closed window."
-msgstr ""
-
-msgid "Window height"
-msgstr ""
-
-msgid "Height of the last closed window."
-msgstr ""
-
-msgid "Window maximized"
-msgstr "Maximalizált ablak"
-
-msgid "Whether the last closed window was maximized."
-msgstr "Az utolsó bezárt ablak maximalizálva volt-e."

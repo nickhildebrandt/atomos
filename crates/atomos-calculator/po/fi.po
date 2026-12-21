@@ -477,33 +477,6 @@ msgstr "Jälki_nollat"
 msgid "_Group Digits"
 msgstr "_Ryhmitä numerot"
 
-msgid "_Angle Units"
-msgstr "_Kulmayksiköt"
-
-msgid "Radians"
-msgstr "Radiaanit"
-
-msgid "Degrees"
-msgstr "Asteet"
-
-msgid "Gradians"
-msgstr "Gradiaanit"
-
-msgid "_Word Size"
-msgstr "_Sanakoko"
-
-msgid "8-bit"
-msgstr "8-bittinen"
-
-msgid "16-bit"
-msgstr "16-bittinen"
-
-msgid "32-bit"
-msgstr "32-bittinen"
-
-msgid "64-bit"
-msgstr "64-bittinen"
-
 msgid "Bitwise AND"
 msgstr "Bittioperaatio AND"
 
@@ -615,6 +588,18 @@ msgstr "Desimaali"
 msgid "Hexadecimal"
 msgstr "Heksadesimaali"
 
+msgid "8-bit"
+msgstr "8-bittinen"
+
+msgid "16-bit"
+msgstr "16-bittinen"
+
+msgid "32-bit"
+msgstr "32-bittinen"
+
+msgid "64-bit"
+msgstr "64-bittinen"
+
 msgid "Constants"
 msgstr "Vakiot"
 
@@ -624,35 +609,32 @@ msgstr "Muuttujan nimi"
 msgid "Store value into existing or new variable"
 msgstr "Talleta arvo olemassa olevaan tai uuteen arvoon"
 
-msgid "_Basic"
-msgstr "_Perustila"
-
-msgid "_Advanced"
-msgstr "_Edistynyt"
-
-msgid "_Financial"
-msgstr "_Taloustila"
-
-msgid "_Programming"
-msgstr "_Ohjelmointi"
-
-msgid "_Keyboard"
-msgstr "_Näppäimistö"
-
-msgid "_Conversion"
-msgstr "_Muunnos"
-
 msgid "_New Window"
 msgstr "_Uusi ikkuna"
+
+msgid "New _Tab"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "_Tyhjennä historia"
 
+msgid "_Move to New Window"
+msgstr ""
+
+msgid "_Close"
+msgstr ""
+
 msgid "Calculator"
 msgstr "Laskin"
 
-msgid "Mode Selection"
-msgstr "Valintatila"
+msgid "View"
+msgstr ""
+
+msgid "Calculate"
+msgstr ""
+
+msgid "_Keypad"
+msgstr ""
 
 msgid "Undo"
 msgstr "Kumoa"
@@ -665,6 +647,9 @@ msgstr "Päävalikko"
 
 msgid "%s"
 msgstr "%s"
+
+msgid "A worksheet holds at most %s functions: delete one first"
+msgstr ""
 
 msgid "Acres"
 msgstr "Eekkeri"
@@ -902,6 +887,9 @@ msgstr "Funktio “%s” ottaa 1 tai 2 argumenttia"
 msgid "Function “%s” takes at least 2 arguments"
 msgstr "Funktio “%s” ottaa vähintään 2 argumenttia"
 
+msgid "Function “%s” would call itself: %s"
+msgstr ""
+
 msgid "Gibibits"
 msgstr "Gibibitti"
 
@@ -919,6 +907,9 @@ msgstr "Gigahertsi"
 
 msgid "Golden Ratio"
 msgstr "Kultainen leikkaus"
+
+msgid "Gradians"
+msgstr "Gradiaanit"
 
 msgid "Grams"
 msgstr "Gramma"
@@ -1261,6 +1252,9 @@ msgstr "Protonin massa"
 
 msgid "Rack Units"
 msgstr "Räkkiyksiköt"
+
+msgid "Radians"
+msgstr "Radiaanit"
 
 msgid "Rankine"
 msgstr "Rankine"
@@ -2101,20 +2095,36 @@ msgstr "Suorita aritmeettisia, tieteellisiä tai talouslaskutoimituksia"
 msgid "Basic"
 msgstr "Perustila"
 
-msgid "Advanced"
-msgstr "Edistynyt"
+msgid "Scientific"
+msgstr ""
 
 msgid "Financial"
 msgstr "Taloustila"
 
-msgid "Keyboard"
-msgstr "Näppäimistö"
-
 msgid "Conversion"
 msgstr "Muunnos"
 
-msgid "Start in given mode (basic, advanced, financial, programming, keyboard, conversion)"
-msgstr "Käynnistä määritetyssä tilassa (basic, advanced, financial, programming, keyboard, conversion)"
+msgid "Arithmetic and percentages"
+msgstr ""
+
+msgid "Functions, powers, logarithms and complex numbers"
+msgstr ""
+
+msgid "Bases, bitwise operations and word sizes"
+msgstr ""
+
+msgid "Interest, depreciation and payments"
+msgstr ""
+
+msgid "Units of length, area, mass, time and more"
+msgstr ""
+
+#. Translators: %d is the number of the tab in its window, such as 2.
+msgid "Worksheet %d"
+msgstr ""
+
+msgid "Start in given view (basic, scientific, programming, financial, conversion)"
+msgstr ""
 
 msgid "Solve given equation"
 msgstr "Ratkaise annettu yhtälö"
@@ -2129,6 +2139,9 @@ msgstr "Näytä julkaisuversio"
 msgid "Angle Unit: %s"
 msgstr "Kulmayksikkö: %s"
 
+msgid "Degrees"
+msgstr "Asteet"
+
 #. Translators: %d is the number of bits in a word, such as 64.
 msgid "%d-bit"
 msgid_plural "%d-bit"
@@ -2139,36 +2152,21 @@ msgstr[1] "%d-bit"
 msgid "Bit %d"
 msgstr ""
 
-msgid "Close All?"
-msgstr "Suljetaanko kaikki?"
-
-msgid "Are you sure you want to close all open windows?"
-msgstr "Haluatko varmasti sulkea kaikki avoimet ikkunat?"
-
-msgid "Close _All"
-msgstr "Sulje _kaikki"
-
 msgid "The calculation failed"
 msgstr ""
 
-#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
-msgid "Saved variables could not be read and were kept as “%s”"
+#. Translators: %s is the name of the file the unreadable windows are kept in, such as windows.unreadable.
+msgid "The windows of the last session could not be read and were kept as “%s”"
 msgstr ""
 
-#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
-msgid "Saved functions could not be read and were kept as “%s”"
+msgid "The windows of the last session could not be read, and these windows will not be kept"
 msgstr ""
 
-msgid "Saved variables could not be read, and changes to them will not be saved"
+msgid "The windows could not be kept"
 msgstr ""
 
-msgid "Saved functions could not be read, and changes to them will not be saved"
-msgstr ""
-
-msgid "Variables could not be saved"
-msgstr ""
-
-msgid "Functions could not be saved"
+#. Translators: %s is the most tabs the windows hold, such as 256.
+msgid "The windows hold at most %s tabs: close one first"
 msgstr ""
 
 msgid "Error"
@@ -2222,8 +2220,24 @@ msgid "Open a New Window"
 msgstr "Avaa uusi ikkuna"
 
 msgctxt "shortcuts dialog"
-msgid "Close Current Window"
-msgstr "Sulje nykyinen ikkuna"
+msgid "Open a New Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Close Current Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Reopen the Closed Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to the Next Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to the Previous Tab"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Quit the Application"
@@ -2254,32 +2268,32 @@ msgid "Clear History"
 msgstr "Tyhjennä historia"
 
 msgctxt "shortcuts dialog"
-msgid "Switching Modes"
-msgstr "Tilojen vaihtaminen"
+msgid "Switching Views"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Basic Mode"
-msgstr "Vaihda perustilaan"
+msgid "Switch to Basic View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Advanced Mode"
-msgstr "Vaihda edistyneeseen tilaan"
+msgid "Switch to Scientific View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Financial Mode"
-msgstr "Vaihda taloustilaan"
+msgid "Switch to Programming View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Programming Mode"
-msgstr "Vaihda ohjelmointitilaan"
+msgid "Switch to Financial View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Keyboard Mode"
-msgstr "Vaihda näppäimistötilaan"
+msgid "Switch to Conversion View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Conversion Mode"
-msgstr "Vaihda muunnostilaan"
+msgid "Show or Hide the Keypad"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Programming Mode"
@@ -2312,10 +2326,6 @@ msgstr "Neliöjuuri (√)"
 msgctxt "shortcuts dialog"
 msgid "Pi (π)"
 msgstr "Pii (π)"
-
-msgctxt "shortcuts dialog"
-msgid "Tau (τ)"
-msgstr "Tau (τ)"
 
 msgctxt "shortcuts dialog"
 msgid "Degree (°)"
@@ -2380,12 +2390,6 @@ msgstr "Ohjelmointitila tukee laskutoimituksia käyttäen yleisiä lukujärjeste
 msgid "Conversion mode supports conversions between common units and number bases."
 msgstr ""
 
-msgid "Persistent history tape"
-msgstr "Pysyvä historiatallenne"
-
-msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
-msgstr "Eri istuntojen välillä tallennetut laskutoimitukset parimuodossa (muodossa yhtälö, vastaus). Kirjoitetaan kun ikkuna suljetaan. Tyhjennetään kun käyttäjä tyhjentää historian."
-
 msgid "Show the history"
 msgstr ""
 
@@ -2397,18 +2401,6 @@ msgstr "Tarkkuusarvo"
 
 msgid "The number of digits displayed after the numeric point"
 msgstr "Pilkun jälkeen näytettävien numeroiden määrä"
-
-msgid "Word size"
-msgstr "Sanakoko"
-
-msgid "The size of the words used in bitwise operations"
-msgstr "Bittioperaatioissa käytettyjen sanojen koko"
-
-msgid "Numeric base"
-msgstr "Lukukanta"
-
-msgid "The numeric base"
-msgstr "Numeerinen kantaluku"
 
 msgid "Group digits"
 msgstr "Ryhmitä numerot"
@@ -2428,62 +2420,14 @@ msgstr "Lukumuoto"
 msgid "The format to display numbers in"
 msgstr "Numerojen näyttömuoto"
 
-msgid "Angle units"
-msgstr "Kulmayksiköt"
-
-msgid "The angle units to use"
-msgstr "Käytettävät kulmayksiköt"
-
 msgid "Enabled completions"
 msgstr "Käytössä olevat täydennykset"
 
 msgid "The types of completion proposals to be shown in the auto-completion list."
 msgstr "Automaattitäydennyksen luettelossa näytettävät täydennysehdotustyypit."
 
-msgid "Button mode"
-msgstr "Painiketila"
-
-msgid "The button mode"
-msgstr "Laskimen toimintatila"
-
-msgid "Unit category"
-msgstr "Yksikköluokka"
-
-msgid "Currently selected unit category in the converter"
-msgstr "Nyt valittu yksikköluokka muuntimessa"
-
-msgid "Source units"
-msgstr "Lähdeyksiköt"
-
-msgid "Currently selected source units in the converter"
-msgstr "Nyt valitut lähdeyksiköt muuntimessa"
-
-msgid "Target units"
-msgstr "Kohdeyksiköt"
-
-msgid "Currently selected target units in the converter"
-msgstr "Nyt valitut kohdeyksiköt muuntimessa"
-
 msgid "Internal precision"
 msgstr "Sisäinen tarkkuus"
 
 msgid "The internal precision used with the MPFR library"
 msgstr "MPFR-kirjaston kanssa käytetty sisäinen tarkkuus"
-
-msgid "Window width"
-msgstr ""
-
-msgid "Width of the last closed window."
-msgstr ""
-
-msgid "Window height"
-msgstr ""
-
-msgid "Height of the last closed window."
-msgstr ""
-
-msgid "Window maximized"
-msgstr "Ikkuna suurennettu"
-
-msgid "Whether the last closed window was maximized."
-msgstr "Oliko viimeksi suljettu ikkuna suurennettu."

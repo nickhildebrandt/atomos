@@ -8,9 +8,12 @@
 //! holds it: the result's precision, each part's exact hexadecimal text,
 //! the exact value and whether it is finite, or the error's kind. The golden
 //! was first written by `rug` 1.28.1 at commit 7a9593374, before decision
-//! 0131 adopted it, so the rows say the adoption changed no result. A part
-//! is compared as the float its text reads back to at the result's
-//! precision, its sign and a NaN included, whichever library wrote it.
+//! 0131 adopted it, so the rows say the adoption changed no result. Since
+//! then, the zero imaginary parts rug wrote negative are written positive,
+//! as a number holds a real's (`Number::of_complex`); no other part
+//! changed. A part is compared as the float its text reads back to at the
+//! result's precision, its sign and a NaN included, whichever library wrote
+//! it.
 //!
 //! A change that is meant is written with
 //! `ATOMOS_BLESS=1 cargo test -p atomos-calculator-model --test multiprecision`.

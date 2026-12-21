@@ -20,12 +20,6 @@ pub struct Preferences {
     /// Whether thousands are separated.
     #[template_child(id = "row_thousands_separators")]
     pub(super) thousands_separators: TemplateChild<adw::SwitchRow>,
-    /// The angle unit.
-    #[template_child(id = "row_angle_units")]
-    pub(super) angle_units: TemplateChild<adw::ComboRow>,
-    /// The word size.
-    #[template_child(id = "row_word_size")]
-    pub(super) word_size: TemplateChild<adw::ComboRow>,
 }
 
 #[glib::object_subclass]

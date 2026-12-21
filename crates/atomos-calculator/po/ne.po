@@ -477,33 +477,6 @@ msgstr "अगिल्लो शुन्यहरू"
 msgid "_Group Digits"
 msgstr ""
 
-msgid "_Angle Units"
-msgstr "कोण एकाइ"
-
-msgid "Radians"
-msgstr "रेडियन"
-
-msgid "Degrees"
-msgstr "डिग्री"
-
-msgid "Gradians"
-msgstr "ग्रेडियन"
-
-msgid "_Word Size"
-msgstr ""
-
-msgid "8-bit"
-msgstr "८-बिट"
-
-msgid "16-bit"
-msgstr "१६-बिट"
-
-msgid "32-bit"
-msgstr "३२-विट"
-
-msgid "64-bit"
-msgstr "६४-विट"
-
 msgid "Bitwise AND"
 msgstr ""
 
@@ -615,6 +588,18 @@ msgstr "दशमलव"
 msgid "Hexadecimal"
 msgstr "हेक्साडेसिमल"
 
+msgid "8-bit"
+msgstr "८-बिट"
+
+msgid "16-bit"
+msgstr "१६-बिट"
+
+msgid "32-bit"
+msgstr "३२-विट"
+
+msgid "64-bit"
+msgstr "६४-विट"
+
 msgid "Constants"
 msgstr ""
 
@@ -624,35 +609,32 @@ msgstr "चल नाम"
 msgid "Store value into existing or new variable"
 msgstr "मौजुदा वा नयाँ चलमा मान भण्डारण गर्नुहोस्"
 
-msgid "_Basic"
-msgstr ""
-
-msgid "_Advanced"
-msgstr ""
-
-msgid "_Financial"
-msgstr ""
-
-msgid "_Programming"
-msgstr ""
-
-msgid "_Keyboard"
-msgstr ""
-
-msgid "_Conversion"
-msgstr ""
-
 msgid "_New Window"
 msgstr "नयाँ सञ्झ्याल"
+
+msgid "New _Tab"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "इतिहास खाली गर्नुहोस्"
 
+msgid "_Move to New Window"
+msgstr ""
+
+msgid "_Close"
+msgstr ""
+
 msgid "Calculator"
 msgstr "गणकयन्त्र"
 
-msgid "Mode Selection"
-msgstr "मोड चयन"
+msgid "View"
+msgstr ""
+
+msgid "Calculate"
+msgstr ""
+
+msgid "_Keypad"
+msgstr ""
 
 msgid "Undo"
 msgstr ""
@@ -665,6 +647,9 @@ msgstr "मुख्य मेनु"
 
 msgid "%s"
 msgstr "%s"
+
+msgid "A worksheet holds at most %s functions: delete one first"
+msgstr ""
 
 msgid "Acres"
 msgstr "एकड"
@@ -902,6 +887,9 @@ msgstr ""
 msgid "Function “%s” takes at least 2 arguments"
 msgstr ""
 
+msgid "Function “%s” would call itself: %s"
+msgstr ""
+
 msgid "Gibibits"
 msgstr "Gibibits"
 
@@ -919,6 +907,9 @@ msgstr "Gigahertz"
 
 msgid "Golden Ratio"
 msgstr ""
+
+msgid "Gradians"
+msgstr "ग्रेडियन"
 
 msgid "Grams"
 msgstr "ग्राम"
@@ -1261,6 +1252,9 @@ msgstr ""
 
 msgid "Rack Units"
 msgstr "र्‍याक एकाइहरू"
+
+msgid "Radians"
+msgstr "रेडियन"
 
 msgid "Rankine"
 msgstr "रैंकिन"
@@ -2083,19 +2077,35 @@ msgstr "अंकगणितीय, वैज्ञानिक वा आर�
 msgid "Basic"
 msgstr "आधारभूत"
 
-msgid "Advanced"
-msgstr "उन्नत"
+msgid "Scientific"
+msgstr ""
 
 msgid "Financial"
 msgstr "वित्तिय"
 
-msgid "Keyboard"
-msgstr "कुञ्जीपाटी"
-
 msgid "Conversion"
 msgstr "रूपान्तरण"
 
-msgid "Start in given mode (basic, advanced, financial, programming, keyboard, conversion)"
+msgid "Arithmetic and percentages"
+msgstr ""
+
+msgid "Functions, powers, logarithms and complex numbers"
+msgstr ""
+
+msgid "Bases, bitwise operations and word sizes"
+msgstr ""
+
+msgid "Interest, depreciation and payments"
+msgstr ""
+
+msgid "Units of length, area, mass, time and more"
+msgstr ""
+
+#. Translators: %d is the number of the tab in its window, such as 2.
+msgid "Worksheet %d"
+msgstr ""
+
+msgid "Start in given view (basic, scientific, programming, financial, conversion)"
 msgstr ""
 
 msgid "Solve given equation"
@@ -2111,6 +2121,9 @@ msgstr "रिलिज भर्जन देखाउने"
 msgid "Angle Unit: %s"
 msgstr ""
 
+msgid "Degrees"
+msgstr "डिग्री"
+
 #. Translators: %d is the number of bits in a word, such as 64.
 msgid "%d-bit"
 msgid_plural "%d-bit"
@@ -2121,36 +2134,21 @@ msgstr[1] "%d-विट"
 msgid "Bit %d"
 msgstr ""
 
-msgid "Close All?"
-msgstr "सबै बन्द गर्नुहोस्?"
-
-msgid "Are you sure you want to close all open windows?"
-msgstr "तपाईँ सबै खुला सञ्झ्यालहरू बन्द गर्न निश्चित हुनुहुन्छ?"
-
-msgid "Close _All"
-msgstr "सबै बन्द गर्नुहोस्"
-
 msgid "The calculation failed"
 msgstr ""
 
-#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
-msgid "Saved variables could not be read and were kept as “%s”"
+#. Translators: %s is the name of the file the unreadable windows are kept in, such as windows.unreadable.
+msgid "The windows of the last session could not be read and were kept as “%s”"
 msgstr ""
 
-#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
-msgid "Saved functions could not be read and were kept as “%s”"
+msgid "The windows of the last session could not be read, and these windows will not be kept"
 msgstr ""
 
-msgid "Saved variables could not be read, and changes to them will not be saved"
+msgid "The windows could not be kept"
 msgstr ""
 
-msgid "Saved functions could not be read, and changes to them will not be saved"
-msgstr ""
-
-msgid "Variables could not be saved"
-msgstr ""
-
-msgid "Functions could not be saved"
+#. Translators: %s is the most tabs the windows hold, such as 256.
+msgid "The windows hold at most %s tabs: close one first"
 msgstr ""
 
 msgid "Error"
@@ -2204,7 +2202,23 @@ msgid "Open a New Window"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Close Current Window"
+msgid "Open a New Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Close Current Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Reopen the Closed Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to the Next Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to the Previous Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2236,31 +2250,31 @@ msgid "Clear History"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switching Modes"
+msgid "Switching Views"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Basic Mode"
+msgid "Switch to Basic View"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Advanced Mode"
+msgid "Switch to Scientific View"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Financial Mode"
+msgid "Switch to Programming View"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Programming Mode"
+msgid "Switch to Financial View"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Keyboard Mode"
+msgid "Switch to Conversion View"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Conversion Mode"
+msgid "Show or Hide the Keypad"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2293,10 +2307,6 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Pi (π)"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Tau (τ)"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2362,12 +2372,6 @@ msgstr ""
 msgid "Conversion mode supports conversions between common units and number bases."
 msgstr ""
 
-msgid "Persistent history tape"
-msgstr ""
-
-msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
-msgstr ""
-
 msgid "Show the history"
 msgstr ""
 
@@ -2379,18 +2383,6 @@ msgstr "शुद्धता मान"
 
 msgid "The number of digits displayed after the numeric point"
 msgstr "सङ्ख्यात्मक बिन्दु पछि प्रदर्शन गरिएका अङ्कहरूको सङ्ख्या"
-
-msgid "Word size"
-msgstr "शब्द आकार"
-
-msgid "The size of the words used in bitwise operations"
-msgstr "बिटवाइज सञ्चालनहरूमा प्रयोग गरिएका शब्दहरूको साइज"
-
-msgid "Numeric base"
-msgstr ""
-
-msgid "The numeric base"
-msgstr "सङ्ख्यात्मक आधार"
 
 msgid "Group digits"
 msgstr ""
@@ -2410,40 +2402,10 @@ msgstr "सङ्ख्या ढाँचा"
 msgid "The format to display numbers in"
 msgstr "सङ्ख्याहरूको देखाउने  ढाँचा"
 
-msgid "Angle units"
-msgstr "कोण एकाइ"
-
-msgid "The angle units to use"
-msgstr "प्रयोगकोलागि कोण एकाइ"
-
 msgid "Enabled completions"
 msgstr ""
 
 msgid "The types of completion proposals to be shown in the auto-completion list."
-msgstr ""
-
-msgid "Button mode"
-msgstr "बटनस्थिति"
-
-msgid "The button mode"
-msgstr "बटन स्थिति"
-
-msgid "Unit category"
-msgstr ""
-
-msgid "Currently selected unit category in the converter"
-msgstr ""
-
-msgid "Source units"
-msgstr "श्रोत एकाइ"
-
-msgid "Currently selected source units in the converter"
-msgstr ""
-
-msgid "Target units"
-msgstr "लक्ष्य एकाईहरू"
-
-msgid "Currently selected target units in the converter"
 msgstr ""
 
 msgid "Internal precision"
@@ -2451,21 +2413,3 @@ msgstr "आन्तरिक परिशुद्धता"
 
 msgid "The internal precision used with the MPFR library"
 msgstr "एमपीएफआर लाइब्रेरीसँग प्रयोग गरिएको आन्तरिक परिशुद्धता"
-
-msgid "Window width"
-msgstr ""
-
-msgid "Width of the last closed window."
-msgstr ""
-
-msgid "Window height"
-msgstr ""
-
-msgid "Height of the last closed window."
-msgstr ""
-
-msgid "Window maximized"
-msgstr "सञ्झ्यालको अधिकतम स्थिति"
-
-msgid "Whether the last closed window was maximized."
-msgstr "अन्तिम बन्द सञ्झ्याल लाई ठूलो पारिएको थियो या थिएन ।."

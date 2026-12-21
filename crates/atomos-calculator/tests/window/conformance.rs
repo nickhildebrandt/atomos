@@ -3,7 +3,7 @@
 //! The Calculator held to the desktop's interaction patterns (the
 //! rulebook, §23): every check of the test kit at once -- its primary
 //! menu, its key table, its widths, its page of the manual and its basic
-//! mode at the smallest size -- every other mode at that size, its menu's
+//! view at the smallest size -- every other view at that size, its menu's
 //! groups, its preferences and its about dialog. How the window works at that smallest size is
 //! `tests/window/small.rs`'s.
 
@@ -13,19 +13,19 @@ use adw::prelude::*;
 use atomos_calculator::application::{self, PROGRAM};
 use atomos_calculator::keys;
 use atomos_calculator::preferences::without_access_key;
-use atomos_calculator::settings::{self, Mode, NumberFormat, keys as setting};
-use atomos_desktop_kit::{help, program, window_state};
+use atomos_calculator::settings::{self, NumberFormat, View, keys as setting};
+use atomos_desktop_kit::{help, program};
 use atomos_desktop_testkit::{conformance, layout, picture, translations};
 
-use super::{descendants, golden, registered, said, settled, window};
+use super::{descendants, golden, on, registered, said, settled, window};
 
-/// The smallest window of every mode is the kit's, 360 by 294: the window
-/// asks for no more in any mode, and at that size nothing is drawn beyond
-/// it and nothing is warned of. At 360 the wide modes' keys are pages.
+/// The smallest window of every view is the kit's, 360 by 294: the window
+/// asks for no more in any view, and at that size nothing is drawn beyond
+/// it and nothing is warned of. At 360 the wide views' keys are pages.
 pub(crate) fn narrowest() {
-    for mode in Mode::ALL {
-        let window = window(mode);
-        let word = mode.word();
+    for view in View::ALL {
+        let window = window(view);
+        let word = view.word();
         assert_eq!(
             (window.width_request(), window.height_request()),
             (360, 294),
@@ -37,12 +37,13 @@ pub(crate) fn narrowest() {
             "{word}"
         );
         assert_eq!((window.width(), window.height()), (360, 294), "{word}");
-        if let Some(panel) = window.visible_panel() {
+        if let Some(panel) = on(&window).visible_panel() {
             let layout = descendants(&panel)
                 .into_iter()
                 .find_map(|widget| widget.downcast::<adw::MultiLayoutView>().ok())
                 .and_then(|view| view.layout_name());
-            let two_columns = matches!(mode, Mode::Advanced | Mode::Financial | Mode::Programming);
+            let two_columns =
+                matches!(view, View::Scientific | View::Financial | View::Programming);
             assert_eq!(
                 layout.as_deref(),
                 two_columns.then_some("carousel"),
@@ -56,12 +57,14 @@ pub(crate) fn narrowest() {
     }
 }
 
-/// A wide mode opens wider than the two-column width, with its keys side
+/// A wide view opens wider than the two-column width, with its keys side
 /// by side, and becomes pages at it.
 pub(crate) fn two_columns() {
-    let window = window(Mode::Advanced);
+    let window = window(View::Scientific);
     let view = || {
-        let panel = window.visible_panel().unwrap_or_else(|| panic!("no panel"));
+        let panel = on(&window)
+            .visible_panel()
+            .unwrap_or_else(|| panic!("no panel"));
         descendants(&panel)
             .into_iter()
             .find_map(|widget| widget.downcast::<adw::MultiLayoutView>().ok())
@@ -74,13 +77,13 @@ pub(crate) fn two_columns() {
     window.destroy();
 }
 
-/// The Calculator keeps every rule the test kit checks, in the basic mode
+/// The Calculator keeps every rule the test kit checks, in the basic view
 /// it opens in: its key table lists every common key with the kit's key,
 /// Preferences' among them, and F10; its templates break only at the
 /// kit's widths; F1 opens a page the manual has.
 pub(crate) fn conforms() {
     let application = registered();
-    let window = window(Mode::Basic);
+    let window = window(View::Basic);
     assert_eq!(
         conformance::violations(
             &PROGRAM,
@@ -118,17 +121,17 @@ fn groups(menu: &gio::MenuModel) -> Vec<Vec<String>> {
         .collect()
 }
 
-/// The primary menu is New Window, Clear History and the kit's standard
-/// group, Preferences first.
+/// The primary menu is New Window and New Tab, Clear History and the
+/// kit's standard group, Preferences first.
 pub(crate) fn primary_menu() {
-    let window = window(Mode::Basic);
+    let window = window(View::Basic);
     let model = atomos_desktop_kit::menu::primary(&window)
         .and_then(|button| button.menu_model())
         .unwrap_or_else(|| panic!("no primary menu"));
     assert_eq!(
         groups(&model),
         [
-            vec!["app.new-window"],
+            vec!["app.new-window", "win.new-tab"],
             vec!["win.clear"],
             vec!["app.preferences", "app.shortcuts", "app.help", "app.about"],
         ]
@@ -140,7 +143,7 @@ pub(crate) fn primary_menu() {
 /// icon theme finds.
 pub(crate) fn about() {
     let application = registered();
-    let window = window(Mode::Basic);
+    let window = window(View::Basic);
     application.activate_action("about", None);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     let dialog = window
@@ -169,7 +172,7 @@ pub(crate) fn preferences_elsewhere() {
     settled();
     assert!(other.visible_dialog().is_none());
     other.destroy();
-    let window = window(Mode::Basic);
+    let window = window(View::Basic);
     shown(window.upcast_ref());
     settled();
     assert!(
@@ -184,7 +187,7 @@ pub(crate) fn preferences_elsewhere() {
 /// The result format's row: the equation's format, both ways, and the
 /// settings with it; a position past the last is the automatic format.
 pub(crate) fn result_format() {
-    let window = window(Mode::Basic);
+    let window = window(View::Basic);
     registered().activate_action("preferences", None);
     settled();
     let dialog = window
@@ -210,15 +213,18 @@ pub(crate) fn result_format() {
     ];
     for (position, format) in formats {
         row.set_selected(position);
-        assert_eq!(window.equation().number_format(), format);
+        assert_eq!(on(&window).equation().number_format(), format);
         assert_eq!(
             settings::enumerated::<NumberFormat>(&settings, setting::NUMBER_FORMAT),
             Some(format)
         );
     }
     for (position, format) in formats.into_iter().rev() {
-        window.equation().set_number_format(format);
+        settings
+            .set_string(setting::NUMBER_FORMAT, format.word())
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
         assert_eq!(row.selected(), position, "{format:?}");
+        assert_eq!(on(&window).equation().number_format(), format);
     }
     assert_eq!(
         NumberFormat::at(gtk::INVALID_LIST_POSITION),
@@ -240,7 +246,7 @@ pub(crate) fn result_format_german() {
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     application::translate_from(compiled.path());
-    let window = window(Mode::Basic);
+    let window = window(View::Basic);
     window.show_preferences();
     settled();
     let dialog = window
@@ -294,30 +300,24 @@ pub(crate) fn access_keys() {
     }
 }
 
-/// A closed window's size is in the settings, which the next window opens
-/// with: the kit's `window_state`.
+/// A window's size and maximised state are in the session, which opens
+/// the window again with them (the rulebook, R23.13: one mechanism, the
+/// session's, not the kit's `window_state`).
 pub(crate) fn size_remembered() {
     let application = registered();
-    let window = window(Mode::Basic);
-    let settings = window.settings();
+    let window = window(View::Basic);
     window.set_default_size(400, 500);
-    window.close();
-    settled();
-    assert_eq!(
-        (
-            settings.int(window_state::WIDTH),
-            settings.int(window_state::HEIGHT)
-        ),
-        (400, 500)
-    );
-    let next = atomos_calculator::window::Window::new(
+    let kept = window
+        .kept()
+        .unwrap_or_else(|| panic!("a window with a tab is kept"));
+    assert_eq!((kept.width, kept.height, kept.maximised), (400, 500, false));
+    window.destroy();
+    let next = atomos_calculator::window::Window::restored(
         &application,
-        &settings,
-        &atomos_calculator::names::Names::detached(),
+        &super::fresh_settings(),
+        &atomos_calculator::session::Session::detached(),
+        &kept,
     );
-    assert_eq!(next.default_height(), 500);
+    assert_eq!((next.default_width(), next.default_height()), (400, 500));
     next.destroy();
-    for key in [window_state::WIDTH, window_state::HEIGHT] {
-        settings.reset(key);
-    }
 }

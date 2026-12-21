@@ -477,33 +477,6 @@ msgstr "_Zerouri după virgulă"
 msgid "_Group Digits"
 msgstr "_Grupează cifrele"
 
-msgid "_Angle Units"
-msgstr "Unități pentru ung_hi"
-
-msgid "Radians"
-msgstr "Radiani"
-
-msgid "Degrees"
-msgstr "Grade"
-
-msgid "Gradians"
-msgstr "Gradiani"
-
-msgid "_Word Size"
-msgstr "_Mărimea cuvântului"
-
-msgid "8-bit"
-msgstr "8 biți"
-
-msgid "16-bit"
-msgstr "16 biți"
-
-msgid "32-bit"
-msgstr "32 biți"
-
-msgid "64-bit"
-msgstr "64 biți"
-
 msgid "Bitwise AND"
 msgstr "AND cu biți"
 
@@ -615,6 +588,18 @@ msgstr "Zecimal"
 msgid "Hexadecimal"
 msgstr "Hexazecimal"
 
+msgid "8-bit"
+msgstr "8 biți"
+
+msgid "16-bit"
+msgstr "16 biți"
+
+msgid "32-bit"
+msgstr "32 biți"
+
+msgid "64-bit"
+msgstr "64 biți"
+
 msgid "Constants"
 msgstr "Constante"
 
@@ -624,35 +609,32 @@ msgstr "Nume variabilă"
 msgid "Store value into existing or new variable"
 msgstr "Stochează valoarea într-o variabilă existentă sau nouă"
 
-msgid "_Basic"
-msgstr "_Simplu"
-
-msgid "_Advanced"
-msgstr "_Avansat"
-
-msgid "_Financial"
-msgstr "_Financiar"
-
-msgid "_Programming"
-msgstr "_Programare"
-
-msgid "_Keyboard"
-msgstr "_Tastatură"
-
-msgid "_Conversion"
-msgstr "_Conversie"
-
 msgid "_New Window"
 msgstr "Fereastră _nouă"
+
+msgid "New _Tab"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "Șterge _cronologia"
 
+msgid "_Move to New Window"
+msgstr ""
+
+msgid "_Close"
+msgstr ""
+
 msgid "Calculator"
 msgstr "Calculator"
 
-msgid "Mode Selection"
-msgstr "Alege modul"
+msgid "View"
+msgstr ""
+
+msgid "Calculate"
+msgstr ""
+
+msgid "_Keypad"
+msgstr ""
 
 msgid "Undo"
 msgstr "Anulează"
@@ -665,6 +647,9 @@ msgstr "Opțiuni"
 
 msgid "%s"
 msgstr "%s"
+
+msgid "A worksheet holds at most %s functions: delete one first"
+msgstr ""
 
 msgid "Acres"
 msgstr "Acri"
@@ -903,6 +888,9 @@ msgstr "Funcția „%s\" acceptă 1 sau 2 argumente"
 msgid "Function “%s” takes at least 2 arguments"
 msgstr "Funcția „%s\" acceptă cel puțin 2 argumente"
 
+msgid "Function “%s” would call itself: %s"
+msgstr ""
+
 msgid "Gibibits"
 msgstr "Gibibiți"
 
@@ -920,6 +908,9 @@ msgstr "Gigahertz"
 
 msgid "Golden Ratio"
 msgstr "Raportul de aur"
+
+msgid "Gradians"
+msgstr "Gradiani"
 
 msgid "Grams"
 msgstr "Grame"
@@ -1262,6 +1253,9 @@ msgstr "Masa protonului"
 
 msgid "Rack Units"
 msgstr "Unități de rack"
+
+msgid "Radians"
+msgstr "Radiani"
 
 msgid "Rankine"
 msgstr "Rankine"
@@ -2099,20 +2093,36 @@ msgstr "Efectuează calcule aritmetice, științifice și financiare"
 msgid "Basic"
 msgstr "Simplu"
 
-msgid "Advanced"
-msgstr "Avansat"
+msgid "Scientific"
+msgstr ""
 
 msgid "Financial"
 msgstr "Financiar"
 
-msgid "Keyboard"
-msgstr "Tastatură"
-
 msgid "Conversion"
 msgstr "Conversie"
 
-msgid "Start in given mode (basic, advanced, financial, programming, keyboard, conversion)"
-msgstr "Pornește în modul specificat (basic, advanced, financial, programming, keyboard, conversion)"
+msgid "Arithmetic and percentages"
+msgstr ""
+
+msgid "Functions, powers, logarithms and complex numbers"
+msgstr ""
+
+msgid "Bases, bitwise operations and word sizes"
+msgstr ""
+
+msgid "Interest, depreciation and payments"
+msgstr ""
+
+msgid "Units of length, area, mass, time and more"
+msgstr ""
+
+#. Translators: %d is the number of the tab in its window, such as 2.
+msgid "Worksheet %d"
+msgstr ""
+
+msgid "Start in given view (basic, scientific, programming, financial, conversion)"
+msgstr ""
 
 msgid "Solve given equation"
 msgstr "Rezolvă ecuația dată"
@@ -2127,6 +2137,9 @@ msgstr "Afișează versiunea de lansare"
 msgid "Angle Unit: %s"
 msgstr "Unitate pentru unghi: %s"
 
+msgid "Degrees"
+msgstr "Grade"
+
 #. Translators: %d is the number of bits in a word, such as 64.
 msgid "%d-bit"
 msgid_plural "%d-bit"
@@ -2138,36 +2151,21 @@ msgstr[2] "%d-de-biți"
 msgid "Bit %d"
 msgstr ""
 
-msgid "Close All?"
-msgstr "Închid toate?"
-
-msgid "Are you sure you want to close all open windows?"
-msgstr "Sigur se dorește închiderea tuturor ferestrelor deschise?"
-
-msgid "Close _All"
-msgstr "Închide to_ate"
-
 msgid "The calculation failed"
 msgstr ""
 
-#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
-msgid "Saved variables could not be read and were kept as “%s”"
+#. Translators: %s is the name of the file the unreadable windows are kept in, such as windows.unreadable.
+msgid "The windows of the last session could not be read and were kept as “%s”"
 msgstr ""
 
-#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
-msgid "Saved functions could not be read and were kept as “%s”"
+msgid "The windows of the last session could not be read, and these windows will not be kept"
 msgstr ""
 
-msgid "Saved variables could not be read, and changes to them will not be saved"
+msgid "The windows could not be kept"
 msgstr ""
 
-msgid "Saved functions could not be read, and changes to them will not be saved"
-msgstr ""
-
-msgid "Variables could not be saved"
-msgstr ""
-
-msgid "Functions could not be saved"
+#. Translators: %s is the most tabs the windows hold, such as 256.
+msgid "The windows hold at most %s tabs: close one first"
 msgstr ""
 
 msgid "Error"
@@ -2221,8 +2219,24 @@ msgid "Open a New Window"
 msgstr "Deschide o fereastră nouă"
 
 msgctxt "shortcuts dialog"
-msgid "Close Current Window"
-msgstr "Închide fereastra actuală"
+msgid "Open a New Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Close Current Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Reopen the Closed Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to the Next Tab"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to the Previous Tab"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Quit the Application"
@@ -2253,32 +2267,32 @@ msgid "Clear History"
 msgstr "Șterge cronologia"
 
 msgctxt "shortcuts dialog"
-msgid "Switching Modes"
-msgstr "Schimbă modurile"
+msgid "Switching Views"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Basic Mode"
-msgstr "Trece la modul Simplu"
+msgid "Switch to Basic View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Advanced Mode"
-msgstr "Trece la modul Avansat"
+msgid "Switch to Scientific View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Financial Mode"
-msgstr "Trece la modul Financiar"
+msgid "Switch to Programming View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Programming Mode"
-msgstr "Trece la modul Programare"
+msgid "Switch to Financial View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Keyboard Mode"
-msgstr "Trece la modul Tastatură"
+msgid "Switch to Conversion View"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Switch to Conversion Mode"
-msgstr "Trece la modul Conversie"
+msgid "Show or Hide the Keypad"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Programming Mode"
@@ -2311,10 +2325,6 @@ msgstr "Radical (√)"
 msgctxt "shortcuts dialog"
 msgid "Pi (π)"
 msgstr "Pi (π)"
-
-msgctxt "shortcuts dialog"
-msgid "Tau (τ)"
-msgstr "Tau (τ)"
 
 msgctxt "shortcuts dialog"
 msgid "Degree (°)"
@@ -2379,12 +2389,6 @@ msgstr "Modul Programare permite calcularea folosind bazele comune (binar, octal
 msgid "Conversion mode supports conversions between common units and number bases."
 msgstr ""
 
-msgid "Persistent history tape"
-msgstr "Cronologie persistentă"
-
-msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
-msgstr "Calculele precedente sunt salvate la închiderea aplicației ca perechi (ecuație, rezultat). Sunt scrise la închiderea ferestrei și șterse cânt utilizatorul șterge cronologia."
-
 msgid "Show the history"
 msgstr ""
 
@@ -2396,18 +2400,6 @@ msgstr "Numărul de zecimale"
 
 msgid "The number of digits displayed after the numeric point"
 msgstr "Numărul de cifre afișate după virgulă"
-
-msgid "Word size"
-msgstr "Mărimea cuvântului"
-
-msgid "The size of the words used in bitwise operations"
-msgstr "Mărimea cuvintelor folosite în operațiile cu biți"
-
-msgid "Numeric base"
-msgstr "Bază numerică"
-
-msgid "The numeric base"
-msgstr "Baza numerică"
 
 msgid "Group digits"
 msgstr "Grupează cifrele"
@@ -2427,62 +2419,14 @@ msgstr "Format număr"
 msgid "The format to display numbers in"
 msgstr "Formatul în care se afișează numerele"
 
-msgid "Angle units"
-msgstr "Unități unghi"
-
-msgid "The angle units to use"
-msgstr "Unitățile de măsurare a unghiului de utilizat"
-
 msgid "Enabled completions"
 msgstr "Completare automată activată"
 
 msgid "The types of completion proposals to be shown in the auto-completion list."
 msgstr "Tipurile de sugestii de completare care vor apărea în lista de completare automată."
 
-msgid "Button mode"
-msgstr "Modul buton"
-
-msgid "The button mode"
-msgstr "Modul buton"
-
-msgid "Unit category"
-msgstr "Categoria de unități"
-
-msgid "Currently selected unit category in the converter"
-msgstr "Categoria de unități aleasă în prezent în convertor"
-
-msgid "Source units"
-msgstr "Unități sursă"
-
-msgid "Currently selected source units in the converter"
-msgstr "Unitățile sursă alese în prezent în convertor"
-
-msgid "Target units"
-msgstr "Unități de destinație"
-
-msgid "Currently selected target units in the converter"
-msgstr "Unitățile de destinație alese în prezent în convertor"
-
 msgid "Internal precision"
 msgstr "Precizie internă"
 
 msgid "The internal precision used with the MPFR library"
 msgstr "Precizia internă utilizată cu biblioteca MPFR"
-
-msgid "Window width"
-msgstr ""
-
-msgid "Width of the last closed window."
-msgstr ""
-
-msgid "Window height"
-msgstr ""
-
-msgid "Height of the last closed window."
-msgstr ""
-
-msgid "Window maximized"
-msgstr "Fereastră maximizată"
-
-msgid "Whether the last closed window was maximized."
-msgstr "Dacă ultima fereastră închisă a fost maximizată."
