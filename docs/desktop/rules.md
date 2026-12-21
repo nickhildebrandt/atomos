@@ -1251,8 +1251,8 @@ all of GNOME's standards, the HIG among them, and atomos's own, and an app
 is not finished until it meets both.
 
 The sections before this one regulate how an app is engineered; this one
-regulates how it behaves in a person's hands, so that the five apps -- and
-every app after them -- are one desktop. Each rule is carried by the kit
+regulates how it behaves in a person's hands, so that every app, now and
+later, is one desktop with the others. Each rule is carried by the kit
 where the kit can carry it, and held by a check of the test kit where a
 test can hold it, so that a template that breaks a rule fails a test:
 

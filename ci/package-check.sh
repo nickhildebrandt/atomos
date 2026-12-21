@@ -62,11 +62,11 @@ WORK="${ATOMOS_PACKAGE_WORK:-$REPO_ROOT/target/package-check}"
 # long.
 MACHINE_WITHIN=1200
 # The second package compiles the programs a release ships anew: the whole
-# check took under four minutes on half of the build machine's cores
-# (2026-12-13); a slower machine may take ten times as long. The atomos
-# Desktop's programs -- six then, eight with the wake broker and the alarm
-# service since -- with atomos-xtask, compiled from nothing in 100 seconds on 32
-# cores of atomos-build3 (2026-12-21), well within it.
+# check, nine programs then, took under four minutes on half of the build
+# machine's cores (2026-12-13); a slower machine may take ten times as long.
+# The atomos Desktop's programs, six of them then, with atomos-xtask,
+# compiled from nothing in 100 seconds on 32 cores of atomos-build3
+# (2026-12-21), well within it.
 WITNESS_WITHIN=1800
 
 # What the command line links, by the trixie packages that hold it: what

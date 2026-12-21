@@ -522,13 +522,17 @@ named exception of this section (Q-500).
 
 ## §5 Workspace and dependency direction
 
-All ninety-nine crates are created on day one, even while empty. Cutting a grown
-monolith into crates afterwards does not work — by the time you try, everything
-depends on everything.
+Every crate of the workspace has its row in the table below, saying its
+responsibility, and every row names a crate of the workspace: the `deps`
+stage's `check_crate_table` holds the table and the members of
+`Cargo.toml` to one list, at every commit. How many crates there are is
+written nowhere by hand; the list is the count (roadmap M0.111). A crate is
+created when its responsibility is named, even while empty. Cutting a grown
+monolith into crates afterwards does not work — by the time you try,
+everything depends on everything.
 
-The list grew from twelve to thirteen, then fourteen, then sixteen, then
-seventeen, then nineteen, then twenty, then twenty-one, then twenty-two, then
-twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, then sixty-seven, then seventy, then seventy-one, then seventy-two, and back to seventy-one, then seventy-two, then seventy-four, then seventy-five, then seventy-seven, then seventy-eight, then eighty, then eighty-two for the Settings and their model (decision 0217), then eighty-five, then eighty-six, then eighty-nine, then ninety-two, then ninety-four, then ninety-five, then ninety-seven, then ninety-nine, each time deliberately and with the reason written down
+Each crate was added, or removed, deliberately and with the reason written
+down
 (`Q-015`, `Q-019`, `Q-054`,
 the owner's order of 2026-10-10 that put showing and asking each in a crate of
 its own, §6b, that of 2026-10-11 that made the template engine atomos's own,
@@ -670,7 +674,8 @@ because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
 stays a process that answers a local socket and never makes an outbound request.
 
-The last two came in together and for opposite reasons. **`atomos-settings` is a
+`atomos-settings` and the installer's crate, since removed (decision 0156),
+came in together and for opposite reasons. **`atomos-settings` is a
 contract between sides that otherwise do not know each other**: the installer
 writes the settings file, the build reads it for a machine whose wiring is known
 in advance, and something on the target reads it at every boot. A format read in

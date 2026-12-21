@@ -267,8 +267,8 @@ tracked_files() {
 }
 
 # The workspace crates, and only those: §5 governs the direction between them.
-# A cargo project outside the workspace -- fuzz/ is one -- is not an eighteenth
-# crate and must not be reported as one.
+# A cargo project outside the workspace -- fuzz/ is one -- is not a crate of
+# the workspace and must not be reported as one.
 crate_manifests() {
     tracked_files 'crates/*/Cargo.toml'
 }
@@ -480,6 +480,14 @@ BREAKERS=(
     "check_language|breaker_language_corpus_letter|LC_ALL=C|fuzz/corpus/read_x/seed.txt contains non-ASCII letters"
     "check_dependency_direction|breaker_direction_renamed|-|atomos-gettext depends on atomos-textdomain, which §5 does not permit"
     "check_dependency_direction|breaker_direction_target|-|atomos-gettext depends on atomos-textdomain, which §5 does not permit"
+    "check_crate_table|breaker_crate_table_unlisted|-|atomos-beta, a member of the workspace (crates/atomos-beta), has no row in the table of §5"
+    "check_crate_table|breaker_crate_table_stale|-|the table of §5 has a row for atomos-gamma, which is no member of the workspace"
+    "check_crate_table|breaker_crate_table_twice|-|the table of §5 has 2 rows for atomos-alpha"
+    "check_crate_table|breaker_crate_table_outside|-|crates/atomos-gamma holds a crate that is no member of the workspace"
+    "check_crate_table|breaker_crate_table_renamed|-|atomos-beta-renamed, a member of the workspace (crates/atomos-beta), has no row in the table of §5"
+    "check_crate_table|breaker_crate_table_shape|-|a line of the table of §5 is no row of the form"
+    "check_crate_table|breaker_crate_table_hollow|-|the workspace names the member crates/atomos-beta, which holds no Cargo.toml"
+    "check_crate_table|breaker_crate_table_moved|-|CONTRIBUTING.md has no §5, whose table lists every crate"
     "check_hardening|breaker_hardening_lone_section|-|writes a unit's section itself"
     "check_hardening|breaker_hardening_socket|-|writes a unit's section itself"
     "check_hardening|breaker_hardening_switch|-|a switch to relax hardening exists"
@@ -1836,7 +1844,7 @@ check_allow_comments() {
 }
 
 check_dependency_direction() {
-    # §5: the direction between the thirty-five crates. The table lives here, in one
+    # §5: the direction between the crates. The table lives here, in one
     # place; adding an edge is a deliberate, reviewable diff.
     #
     # atomos-testkit is on the right-hand side of one line, the other
@@ -6918,6 +6926,151 @@ check_test_kinds() {
     done < <(grep -oE '^\| atomos-[a-z-]+' "$table" | sed 's/^| //')
 }
 
+# §5: the table of crates and the workspace's members are one list. Every
+# member -- by its package's name, read from its manifest -- has its row,
+# with its responsibility; every row names a member, once; and every crate
+# under crates/ is a member. How many there are is written nowhere by hand:
+# the members are the count (M0.111). A row has one shape, CRATE_ROW, which
+# check_manifests reads the same table by; a line of the table in another
+# shape is a finding, never a row passed over.
+CRATE_ROW='\| `(atomos-[a-z0-9]+(?:-[a-z0-9]+)*)` \| (.*) \|'
+check_crate_table() {
+    ask_breakers check_crate_table || return
+    have_python "§5's table of crates" || return
+    local found manifests=()
+    mapfile -t manifests < <(crate_manifests)
+    if ! found="$(python3 -I - "$REPO_ROOT" "$CRATE_ROW" "${manifests[@]}" <<'PYTHON'
+import collections, pathlib, re, sys, tomllib
+
+root, row_shape = pathlib.Path(sys.argv[1]), sys.argv[2]
+crates = [pathlib.Path(manifest).parent for manifest in sys.argv[3:]]
+text = (root / "CONTRIBUTING.md").read_text(encoding="utf-8")
+start = text.find("\n## §5 ")
+if start < 0:
+    print("CONTRIBUTING.md has no §5, whose table lists every crate")
+    sys.exit(0)
+end = text.find("\n## ", start + 1)
+section = text[start:] if end < 0 else text[start:end]
+rows = collections.Counter()
+for line in section.splitlines():
+    if not line.startswith("| `"):
+        continue
+    row = re.fullmatch(row_shape, line)
+    if row:
+        rows[row.group(1)] += 1
+    else:
+        print(f"a line of the table of §5 is no row of the form | `atomos-<name>` | <responsibility> |: {line}")
+
+workspace = tomllib.loads((root / "Cargo.toml").read_text(encoding="utf-8"))["workspace"]
+members = {}
+for pattern in workspace.get("members", []):
+    for directory in sorted(root.glob(pattern)) or [root / pattern]:
+        manifest = directory / "Cargo.toml"
+        place = directory.relative_to(root).as_posix()
+        if not manifest.is_file():
+            print(f"the workspace names the member {place}, which holds no Cargo.toml")
+            continue
+        package = tomllib.loads(manifest.read_text(encoding="utf-8"))["package"]["name"]
+        members[package] = place
+
+for crate in sorted(crates):
+    place = crate.relative_to(root).as_posix()
+    if place not in members.values():
+        print(f"{place} holds a crate that is no member of the workspace")
+for package, place in sorted(members.items()):
+    if package not in rows:
+        print(f"{package}, a member of the workspace ({place}), has no row in the table of §5")
+for name, count in sorted(rows.items()):
+    if name not in members:
+        print(f"the table of §5 has a row for {name}, which is no member of the workspace")
+    if count > 1:
+        print(f"the table of §5 has {count} rows for {name}")
+print(f"read {len(members)}")
+PYTHON
+)"; then
+        fail "§5's table of crates could not be read against the workspace; python's error is above"
+        return
+    fi
+    local line said="" findings=0
+    while IFS= read -r line; do
+        if [[ "$line" == "read "* ]]; then
+            said="${line#read }"
+            continue
+        fi
+        findings=$((findings + 1))
+        fail "$line"
+    done <<<"$found"
+    if [ "$findings" -gt 0 ]; then
+        action "a crate is added or removed in one change: its member in Cargo.toml and its row in §5's table, saying its responsibility"
+    elif [ -z "$said" ]; then
+        fail "§5's table of crates: the reading said nothing of what it read"
+    else
+        note "$said member(s) of the workspace, each with its one row in §5's table, and no row besides"
+    fi
+}
+
+# The check's breakers: a workspace of two crates, each with its row, then
+# broken one way each.
+crate_table_breakers_workspace() {
+    printf '[workspace]\nmembers = ["crates/atomos-alpha", "crates/atomos-beta"]\n' >"$1/Cargo.toml"
+    local crate
+    for crate in atomos-alpha atomos-beta; do
+        mkdir -p "$1/crates/$crate"
+        printf '[package]\nname = "%s"\n' "$crate" >"$1/crates/$crate/Cargo.toml"
+    done
+    crate_table_breakers_contributing "$1" '| `atomos-alpha` | One |' '| `atomos-beta` | Two |'
+}
+crate_table_breakers_contributing() {
+    local tree="$1"
+    shift
+    {
+        printf '# Contributing\n\n## §5 Workspace\n\n| Crate | Responsibility |\n| --- | --- |\n'
+        printf '%s\n' "$@"
+        printf '\n## §6 Next\n'
+    } >"$tree/CONTRIBUTING.md"
+}
+breaker_crate_table_unlisted() {
+    crate_table_breakers_workspace "$1"
+    crate_table_breakers_contributing "$1" '| `atomos-alpha` | One |'
+    check_crate_table
+}
+breaker_crate_table_stale() {
+    crate_table_breakers_workspace "$1"
+    crate_table_breakers_contributing "$1" '| `atomos-alpha` | One |' '| `atomos-beta` | Two |' '| `atomos-gamma` | Three |'
+    check_crate_table
+}
+breaker_crate_table_twice() {
+    crate_table_breakers_workspace "$1"
+    crate_table_breakers_contributing "$1" '| `atomos-alpha` | One |' '| `atomos-beta` | Two |' '| `atomos-alpha` | One again |'
+    check_crate_table
+}
+breaker_crate_table_outside() {
+    crate_table_breakers_workspace "$1"
+    mkdir -p "$1/crates/atomos-gamma"
+    printf '[package]\nname = "atomos-gamma"\n' >"$1/crates/atomos-gamma/Cargo.toml"
+    check_crate_table
+}
+breaker_crate_table_renamed() {
+    crate_table_breakers_workspace "$1"
+    printf '[package]\nname = "atomos-beta-renamed"\n' >"$1/crates/atomos-beta/Cargo.toml"
+    check_crate_table
+}
+breaker_crate_table_shape() {
+    crate_table_breakers_workspace "$1"
+    crate_table_breakers_contributing "$1" '| `atomos-alpha` | One |' '| `atomos-beta` | Two'
+    check_crate_table
+}
+breaker_crate_table_hollow() {
+    crate_table_breakers_workspace "$1"
+    rm "$1/crates/atomos-beta/Cargo.toml"
+    check_crate_table
+}
+breaker_crate_table_moved() {
+    crate_table_breakers_workspace "$1"
+    printf '# Contributing\n\n| `atomos-alpha` | One |\n| `atomos-beta` | Two |\n' >"$1/CONTRIBUTING.md"
+    check_crate_table
+}
+
 # The core (§7) names files; a name that is no file holds nothing to 100 %
 # and no mutant to account, and says nothing of where the code went. A name
 # given twice counts one file twice in the figure the coverage stage reports.
@@ -7256,7 +7409,7 @@ check_manifests() {
     if ! found="$(python3 -I -c '
 import re, sys, tomllib
 
-contributing, root, manifests = sys.argv[1], sys.argv[2], sys.argv[3:]
+row_shape, contributing, root, manifests = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
 order = ["package", "package.metadata.deb", "[bin]", "[test]", "dependencies",
          "dev-dependencies", "build-dependencies", "features", "lints"]
 tables = ("dependencies", "dev-dependencies", "build-dependencies")
@@ -7266,7 +7419,7 @@ start = text.index("\n## §5 ")
 section = text[start:text.index("\n## ", start + 1)]
 sentences = {}
 for line in section.splitlines():
-    row = re.fullmatch(r"\| `(atomos-[a-z]+(?:-[a-z]+)*)` \| (.*) \|", line)
+    row = re.fullmatch(row_shape, line)
     if row:
         sentences[row.group(1)] = row.group(2)
 
@@ -7277,9 +7430,8 @@ for path in manifests:
     package = manifest.get("package", {})
     name = package.get("name", where)
     said = package.get("description")
-    if name not in sentences:
-        print(f"2 {where}: {name} has no row in the table of §5")
-    elif said != sentences[name]:
+    # A member without its row is a finding of check_crate_table, in this stage.
+    if name in sentences and said != sentences[name]:
         print(f"2 {where}: the description \"{said}\" is not the sentence of the table of §5, \"{sentences[name]}\"")
     if package.get("publish") != {"workspace": True}:
         print(f"2 {where}: publish is not inherited from [workspace.package]")
@@ -7304,7 +7456,7 @@ for path in manifests:
         else:
             rank = order.index(header)
 print(len(manifests))
-' "$REPO_ROOT/CONTRIBUTING.md" "$REPO_ROOT" "${manifests[@]}")"; then
+' "$CRATE_ROW" "$REPO_ROOT/CONTRIBUTING.md" "$REPO_ROOT" "${manifests[@]}")"; then
         fail "the member manifests could not be read (§5d rules 1 and 2)"
         return
     fi
@@ -7836,6 +7988,7 @@ breaker_colour_nothing_shipped() {
 }
 
 stage_deps() {
+    check_crate_table
     check_manifests
     check_fuzz_lock
     check_tracing_without_log

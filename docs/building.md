@@ -89,19 +89,30 @@ without it is refused, saying so.
 
 ## 4. The programs
 
-atomos is nine programs: the command line, and the eight it puts into
-images or starts beside them -- `atomos-init`, `atomos-testd`,
-`atomos-keyring`, `atomos-dyndns`, `atomos-pools`, `atomos-update`,
-`atomos-feeds` and `atomos-ingress`. The command line finds each in the
-directory it is in itself, so they are built together:
+atomos is the command line and the programs it puts into images or starts
+beside them -- `atomos-init`, `atomos-testd`, `atomos-keyring` and the
+rest. The command line finds each in the directory it is in itself, so
+they are built together. Which they are is written once, as the Debian
+package's assets, and `release_programs` reads it from there (below); so
+this page names them by that list rather than by a copy of it. Where the
+list cannot be read -- an asset that names a program no package builds --
+`release_programs` refuses, and the build stops there rather than build the
+whole workspace in its place:
 
 ```sh
-cargo build --locked --release \
-    -p atomos-cli -p atomos-init -p atomos-testd \
-    -p atomos-keyring -p atomos-dyndns -p atomos-pools \
-    -p atomos-update -p atomos-feeds -p atomos-ingress
-target/release/atomos --version
+(
+    set -e
+    . ci/release-flags.sh
+    shipped="$(release_programs "$PWD")"
+    packages=()
+    while read -r package _; do packages+=(-p "$package"); done <<<"$shipped"
+    cargo build --locked --release "${packages[@]}"
+    target/release/atomos --version
+)
 ```
+
+The [README](../README.md)'s build command spells the same packages out,
+and its check holds them to that list.
 
 `--locked` builds with the dependencies `Cargo.lock` pins and nothing newer.
 The programs are in `target/release`, beside each other, and run from there;
@@ -150,16 +161,24 @@ the effect stage builds, the acceptance tests hand every command they run
 and the release step packs:
 
 ```sh
-. ci/release-flags.sh
-configured="$(release_build_config "$PWD")" && mapfile -t release_config <<<"$configured"
-packages=()
-while read -r package _; do packages+=(-p "$package"); done < <(release_programs "$PWD")
-while read -r package; do packages+=(-p "$package"); done < <(release_tools)
-while read -r package _; do packages+=(-p "$package"); done < <(release_desktop_programs)
-cargo build --locked --release "${release_config[@]}" "${packages[@]}"
-release_manual "$PWD" "$PWD/target"
-release_desktop "$PWD/target"
+(
+    set -e
+    . ci/release-flags.sh
+    configured="$(release_build_config "$PWD")"
+    mapfile -t release_config <<<"$configured"
+    shipped="$(release_programs "$PWD")"
+    packages=()
+    while read -r package _; do packages+=(-p "$package"); done <<<"$shipped"
+    while read -r package; do packages+=(-p "$package"); done < <(release_tools)
+    while read -r package _; do packages+=(-p "$package"); done < <(release_desktop_programs)
+    cargo build --locked --release "${release_config[@]}" "${packages[@]}"
+    release_manual "$PWD" "$PWD/target"
+    release_desktop "$PWD/target"
+)
 ```
+
+Each step stops the build where the one before it refused: a revision
+`ci/revision.py` will not state, or a list `release_programs` cannot read.
 
 `release_tools` names what a release is made with and never ships,
 `atomos-xtask`, built the same way; `release_manual` builds the atomos
