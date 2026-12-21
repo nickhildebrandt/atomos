@@ -149,6 +149,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-bus"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-dbus",
+ "atomos-journal",
+ "atomos-syscall",
+ "atomos-testkit",
+ "bitflags",
+ "hex",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-cache"
 version = "0.1.0"
 dependencies = [

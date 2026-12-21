@@ -20,6 +20,9 @@ atomos-archive = { path = "../crates/atomos-archive" }
 # (`read_brake_ledger`, `read_brake_approval`, `read_brake_limits`,
 # `read_brake_clock`).
 atomos-brake = { path = "../crates/atomos-brake" }
+# atomos's own D-Bus broker, driven by what its connections send
+# (`drive_dbus_broker`).
+atomos-bus = { path = "../crates/atomos-bus" }
 # A root of the cache, and a step's references (`read_cache_root`).
 atomos-cache = { path = "../crates/atomos-cache" }
 # `recommended`: the documented test-only helper that writes every choice a
@@ -665,6 +668,10 @@ path = "targets/read_public_suffix_list.rs"
 [[bin]]
 name = "drive_dhcp4_client"
 path = "targets/drive_dhcp4_client.rs"
+
+[[bin]]
+name = "drive_dbus_broker"
+path = "targets/drive_dbus_broker.rs"
 
 [[bin]]
 name = "scan_modeline"

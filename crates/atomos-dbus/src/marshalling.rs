@@ -311,6 +311,231 @@ impl Writer {
     }
 }
 
+/// How many of a body's first values the check before a bus forwards a
+/// body ([`Message::check_body`](crate::message::Message::check_body))
+/// says where they are: as many as a match rule can name (`arg0` to
+/// `arg63`).
+pub const INDEXED: usize = 64;
+
+/// One of a body's first [`INDEXED`] values, where it is: its type's code
+/// and its bytes -- of a text or a path, the text without its length and
+/// its NUL.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Located {
+    /// Its type's code.
+    pub(crate) code: u8,
+    /// Where its bytes begin.
+    pub(crate) start: usize,
+    /// Where they end.
+    pub(crate) end: usize,
+}
+
+impl<'a> Reader<'a> {
+    /// The complete type at `at` in `signature` -- a grammar already held --
+    /// checked in the bytes, inside `depth` containers, every rule of the
+    /// module held as [`Reader::value`] holds it and nothing allocated:
+    /// `at` moved past it.
+    fn check(&mut self, signature: &[u8], at: &mut usize, depth: usize) -> Result<(), Error> {
+        let code = signature.get(*at).copied().unwrap_or(b'y');
+        *at += 1;
+        match code {
+            b'y' => drop(self.byte()?),
+            b'b' => {
+                let at = self.at.next_multiple_of(4);
+                match self.uint32()? {
+                    0 | 1 => {}
+                    value => return Err(Error::Boolean { at, value }),
+                }
+            }
+            b'n' | b'q' => drop(self.number::<2>()?),
+            b'i' | b'u' => drop(self.number::<4>()?),
+            b'x' | b't' | b'd' => drop(self.number::<8>()?),
+            b's' => drop(self.text_in_place()?),
+            b'o' => {
+                let (start, end) = self.text_in_place()?;
+                names::check_path(self.str_at(start, end)).map_err(Error::ObjectPath)?;
+            }
+            b'g' => {
+                let (start, end) = self.signature_in_place()?;
+                signature::check(self.str_at(start, end)).map_err(Error::Signature)?;
+            }
+            b'h' => {
+                let index = self.uint32()?;
+                if index >= self.fds {
+                    return Err(Error::UnixFd {
+                        index,
+                        count: self.fds,
+                    });
+                }
+            }
+            b'v' => {
+                let depth = deeper(depth)?;
+                let (start, end) = self.signature_in_place()?;
+                let inner = self.str_at(start, end);
+                signature::check_single(inner).map_err(Error::Signature)?;
+                let bytes = self.bytes;
+                self.check(&bytes[start..end], &mut 0, depth)?;
+            }
+            b'a' => {
+                let depth = deeper(depth)?;
+                let element = *at;
+                let after = skip(signature, element);
+                let length = usize::try_from(self.uint32()?).unwrap_or(usize::MAX);
+                if length > LONGEST_ARRAY {
+                    return Err(Error::ArrayTooLong { length });
+                }
+                let code = signature.get(element).copied().unwrap_or(b'y');
+                self.align(alignment(code))?;
+                let end = self.at + length;
+                if end > self.bytes.len() {
+                    return Err(Error::Truncated { at: self.at });
+                }
+                if let Some(width) = unruled(code) {
+                    // Numbers with no rule of their own and no padding
+                    // between them: past every whole one at once, and a
+                    // part of one left to the loop, which refuses it as
+                    // reading one by one does.
+                    self.at = end - length % width;
+                }
+                while self.at < end {
+                    self.check(signature, &mut element.clone(), depth)?;
+                    if self.at > end {
+                        return Err(Error::ArrayOverrun { end });
+                    }
+                }
+                *at = after;
+            }
+            // A struct's or an entry's fields up to its closing code.
+            _ => {
+                let depth = deeper(depth)?;
+                self.align(8)?;
+                while !matches!(signature.get(*at), Some(b')' | b'}') | None) {
+                    self.check(signature, at, depth)?;
+                }
+                *at += 1;
+            }
+        }
+        Ok(())
+    }
+
+    /// Text after its 32-bit length, and its NUL, held to UTF-8 without a
+    /// NUL inside: where its bytes are.
+    fn text_in_place(&mut self) -> Result<(usize, usize), Error> {
+        let length = usize::try_from(self.uint32()?).unwrap_or(usize::MAX);
+        self.in_place(length)
+    }
+
+    /// A signature after its one byte of length, and its NUL, held as a
+    /// text is: where its bytes are.
+    fn signature_in_place(&mut self) -> Result<(usize, usize), Error> {
+        let length = self.byte()?;
+        self.in_place(usize::from(length))
+    }
+
+    /// `length` bytes of UTF-8 without a NUL inside, and the NUL after them.
+    fn in_place(&mut self, length: usize) -> Result<(usize, usize), Error> {
+        let start = self.at;
+        let bytes = self.take(length)?;
+        let text = std::str::from_utf8(bytes).map_err(|_| Error::Utf8 { at: start })?;
+        if text.contains('\0') || self.take(1)? != [0] {
+            return Err(Error::Nul { at: start });
+        }
+        Ok((start, start + length))
+    }
+
+    /// The text between `start` and `end`, which [`Reader::in_place`] held
+    /// to UTF-8.
+    fn str_at(&self, start: usize, end: usize) -> &'a str {
+        std::str::from_utf8(&self.bytes[start..end]).unwrap_or_default()
+    }
+}
+
+/// Where the complete type at `at` in `signature` -- a grammar already
+/// held -- ends.
+fn skip(signature: &[u8], at: usize) -> usize {
+    match signature.get(at) {
+        Some(b'a') => skip(signature, at + 1),
+        Some(b'(' | b'{') => {
+            let mut next = at + 1;
+            while !matches!(signature.get(next), Some(b')' | b'}') | None) {
+                next = skip(signature, next);
+            }
+            next + 1
+        }
+        _ => at + 1,
+    }
+}
+
+/// The width of a number of the type `code` whose every value of its width
+/// is one -- not a boolean, held to 0 and 1, nor a descriptor's index,
+/// held to the message's count.
+const fn unruled(code: u8) -> Option<usize> {
+    match code {
+        b'y' => Some(1),
+        b'n' | b'q' => Some(2),
+        b'i' | b'u' => Some(4),
+        b'x' | b't' | b'd' => Some(8),
+        _ => None,
+    }
+}
+
+/// The boundary a value of the type that begins with `code` begins at.
+const fn alignment(code: u8) -> usize {
+    match code {
+        b'y' | b'g' | b'v' => 1,
+        b'n' | b'q' => 2,
+        b'x' | b't' | b'd' | b'(' | b'{' => 8,
+        _ => 4,
+    }
+}
+
+/// The body `bytes` held to `signature` in `endianness`, for a message
+/// carrying `fds` descriptors, every byte of them and every rule of the
+/// module, as [`decode`] holds it -- without making a value: what a bus
+/// forwards a body after. It says where the first [`INDEXED`] values are,
+/// so that a match rule reads a text argument in place.
+///
+/// # Errors
+///
+/// [`Error`] where the bytes break a rule of the module, as [`decode`]
+/// says it.
+pub(crate) fn check(
+    bytes: &[u8],
+    signature: &Signature,
+    endianness: Endianness,
+    fds: u32,
+) -> Result<Vec<Located>, Error> {
+    let text = signature.as_ref().as_bytes();
+    let mut reader = Reader::new(bytes, endianness, fds);
+    let mut located = Vec::with_capacity(signature.types().len().min(INDEXED));
+    let mut at = 0;
+    while at < text.len() {
+        let code = text[at];
+        // A text begins past its length, which is aligned to four.
+        let start = reader.at().next_multiple_of(4) + 4;
+        reader.check(text, &mut at, 0)?;
+        if located.len() < INDEXED {
+            located.push(match code {
+                // The text without its NUL.
+                b's' | b'o' => Located {
+                    code,
+                    start,
+                    end: reader.at() - 1,
+                },
+                _ => Located {
+                    code,
+                    start: 0,
+                    end: 0,
+                },
+            });
+        }
+    }
+    match bytes.len() - reader.at() {
+        0 => Ok(located),
+        length => Err(Error::TrailingData { length }),
+    }
+}
+
 /// One container more than `depth`, refused past [`DEEPEST`].
 const fn deeper(depth: usize) -> Result<usize, Error> {
     if depth >= DEEPEST {
@@ -565,7 +790,7 @@ mod tests {
         BoxedStrategy, Just, Strategy, any, prop_assert_eq, prop_oneof, proptest,
     };
 
-    use super::{DEEPEST, Endianness, Error, decode, encode};
+    use super::{DEEPEST, Endianness, Error, INDEXED, Located, encode};
     use crate::names::ObjectPath;
     use crate::signature::{Signature, Type};
     use crate::value::{Array, Value};
@@ -573,6 +798,68 @@ mod tests {
     /// The types of `signature`.
     fn types(signature: &str) -> Vec<Type> {
         Signature::read(signature).expect("good").types().to_vec()
+    }
+
+    /// The module's `decode`, and its check in place held to say the very
+    /// same of the bytes: every test of what the reader takes and refuses
+    /// holds the check to it too.
+    fn decode(
+        bytes: &[u8],
+        kinds: &[Type],
+        order: Endianness,
+        fds: u32,
+    ) -> Result<Vec<Value>, Error> {
+        let decoded = super::decode(bytes, kinds, order, fds);
+        let signature = Signature::of(kinds).expect("a signature");
+        assert_eq!(
+            super::check(bytes, &signature, order, fds).map(drop),
+            decoded.as_ref().map(drop).map_err(Clone::clone),
+            "{signature}"
+        );
+        decoded
+    }
+
+    #[test]
+    fn the_check_says_where_the_first_texts_and_paths_are() {
+        let values: Vec<Value> = (0..=INDEXED)
+            .map(|index| match index % 3 {
+                0 => Value::from(format!("text{index}")),
+                1 => ObjectPath::read("/a").expect("good").into(),
+                _ => Value::Uint32(7),
+            })
+            .collect();
+        let bytes = encode(&values, Endianness::Little, 0).expect("written");
+        let kinds: Vec<Type> = values.iter().map(Value::type_of).collect();
+        let located = super::check(
+            &bytes,
+            &Signature::of(&kinds).expect("a signature"),
+            Endianness::Little,
+            0,
+        )
+        .expect("checked");
+        // As many as a rule can name, not one more.
+        assert_eq!(located.len(), INDEXED);
+        let Located { code, start, end } = located[0];
+        assert_eq!((code, &bytes[start..end]), (b's', &b"text0"[..]));
+        let Located { code, start, end } = located[1];
+        assert_eq!((code, &bytes[start..end]), (b'o', &b"/a"[..]));
+        assert_eq!(located[2].code, b'u');
+        // Arrays of every alignment there is, held as decode holds them.
+        let arrays: Vec<Value> = [
+            (Type::Byte, Value::Byte(1)),
+            (Type::Signature, Signature::read("s").expect("good").into()),
+            (Type::Variant, Value::Variant(Box::new(Value::Byte(1)))),
+            (Type::Int16, Value::Int16(-1)),
+            (Type::Uint16, Value::Uint16(1)),
+            (Type::Uint32, Value::Uint32(1)),
+            (Type::Uint64, Value::Uint64(1)),
+        ]
+        .into_iter()
+        .map(|(element, item)| Array::new(element, vec![item]).expect("an array").into())
+        .collect();
+        let bytes = encode(&arrays, Endianness::Big, 0).expect("written");
+        let kinds: Vec<Type> = arrays.iter().map(Value::type_of).collect();
+        assert_eq!(decode(&bytes, &kinds, Endianness::Big, 0), Ok(arrays));
     }
 
     #[test]
@@ -673,6 +960,18 @@ mod tests {
                 &[3, 0, 0, 0, 1, 0, 0, 0],
                 "au",
                 Error::ArrayOverrun { end: 7 },
+            ),
+            // Part of a number at an array's end, past the bytes or not.
+            (&[3, 0, 0, 0, 1, 0, 0], "au", Error::Truncated { at: 4 }),
+            (
+                &[5, 0, 0, 0, 1, 0, 2, 0, 3],
+                "an",
+                Error::Truncated { at: 8 },
+            ),
+            (
+                &[5, 0, 0, 0, 1, 0, 2, 0, 3, 0],
+                "an",
+                Error::ArrayOverrun { end: 9 },
             ),
             (
                 &[1, b'm', 0],

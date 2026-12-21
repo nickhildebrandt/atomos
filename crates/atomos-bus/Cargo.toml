@@ -1,0 +1,38 @@
+[package]
+name = "atomos-bus"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "atomos's own D-Bus broker, its core: one bus's connections, names and their queues, match rules, every message routed and checked in full, the bus's own interface, file descriptors, monitoring and credentials (decision 0228)"
+
+[dependencies]
+# The wire: every message read and checked, written anew with its sender,
+# names, match rules and SASL's server side (decision 0150).
+atomos-dbus = { workspace = true }
+# A refusal's text, said with every cause under it.
+atomos-journal = { workspace = true }
+# The sockets, their peers' credentials and the wait on them (decision
+# 0125).
+atomos-syscall = { workspace = true }
+# A request's flags, as atomos-dbus's messages take theirs.
+bitflags = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A test's socket read with its timeout through `Uninterrupted`, which a
+# signal never ends (§5d rule 38).
+atomos-cryptography = { workspace = true }
+# The timeouts a test waits by (§5d rule 35).
+atomos-testkit = { workspace = true }
+# A transcript's bytes, kept as hexadecimal text.
+hex = { workspace = true }
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

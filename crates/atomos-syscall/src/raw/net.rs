@@ -259,6 +259,36 @@ pub(crate) fn setsockopt<T: OptionValue>(
     .map(drop)
 }
 
+/// `getsockopt(2)` of an option whose value is an array of group IDs
+/// (`SO_PEERGROUPS`) into `groups`: how many the kernel wrote, or, where
+/// they do not fit, [`Errno::RANGE`] and how many there are -- the length
+/// the kernel says either way, in groups.
+pub(crate) fn getsockopt_groups(
+    socket: BorrowedFd<'_>,
+    level: i32,
+    name: i32,
+    groups: &mut [libc::gid_t],
+) -> (Result<(), Errno>, usize) {
+    // A slice longer than a length can say is told the longest: less than
+    // it holds, which the kernel never writes past.
+    let mut length =
+        libc::socklen_t::try_from(std::mem::size_of_val(groups)).unwrap_or(libc::socklen_t::MAX);
+    // SAFETY: SC-2; SC-3 -- the slice of `gid_t`s the kernel writes, at most
+    // the length it is told, never more than the slice's, borrowed for the
+    // call.
+    let returned = checked(unsafe {
+        libc::getsockopt(
+            socket.as_raw_fd(),
+            level,
+            name,
+            groups.as_mut_ptr().cast(),
+            &raw mut length,
+        )
+    });
+    let said = usize::try_from(length).unwrap_or(0) / std::mem::size_of::<libc::gid_t>();
+    (returned.map(drop), said)
+}
+
 /// `getsockopt(2)` of an option whose value is a descriptor the kernel
 /// made for the call (`SO_PEERPIDFD`), owned (SC-5).
 pub(crate) fn getsockopt_descriptor(

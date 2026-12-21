@@ -28,9 +28,8 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use crate::message::{Kind, Message};
+use crate::message::{Argument as MessageArgument, Kind, Message};
 use crate::names::{self, BusName, InterfaceName, MemberName, ObjectPath};
-use crate::value::Value;
 
 /// The highest argument a rule may name, `arg63`.
 pub const HIGHEST_ARGUMENT: u8 = 63;
@@ -309,15 +308,34 @@ impl MatchRule {
         }
     }
 
-    /// Whether `message` is one the rule matches.
+    /// The sender the rule names, if it names one: a unique name, or a
+    /// well-known name whose owner a bus resolves.
+    #[must_use]
+    pub const fn of_sender(&self) -> Option<&BusName> {
+        self.sender.as_ref()
+    }
+
+    /// Whether `message` is one the rule matches, its sender as the
+    /// message names it.
     #[must_use]
     pub fn matches(&self, message: &Message) -> bool {
+        self.matches_from(message, |name| {
+            message.sender().is_some_and(|sender| sender == name)
+        })
+    }
+
+    /// Whether `message` is one the rule matches, where `is_sender` says
+    /// whether a name is its sender's: a bus answers for the well-known
+    /// names the sender owns, as the spec has a rule's `sender` match "the
+    /// unique name of the owner" of a well-known name.
+    #[must_use]
+    pub fn matches_from(&self, message: &Message, is_sender: impl Fn(&BusName) -> bool) -> bool {
         let equal = |wanted: Option<&str>, found: Option<&str>| match wanted {
             Some(wanted) => found == Some(wanted),
             None => true,
         };
         self.kind.is_none_or(|kind| kind == message.kind())
-            && equal(self.sender.as_deref(), message.sender().map(|name| &**name))
+            && self.sender.as_ref().is_none_or(&is_sender)
             && equal(
                 self.interface.as_deref(),
                 message.interface().map(|name| &**name),
@@ -333,24 +351,26 @@ impl MatchRule {
                 .as_ref()
                 .is_none_or(|namespace| message.path().is_some_and(|path| namespace.contains(path)))
             // The body last, and only for a rule that names an argument:
-            // a message the header already tells apart is not decoded. A
-            // body that breaks the rules has no argument a rule can match.
+            // a message the header already tells apart is not looked into,
+            // and one that is, is read in place, not decoded. A body that
+            // breaks the rules has no argument a rule can match.
             && self.arguments.iter().all(|(index, wanted)| {
-                let found = message
-                    .body()
-                    .ok()
-                    .and_then(|body| body.get(usize::from(*index)));
+                let found = message.argument(usize::from(*index));
                 match wanted {
-                    Argument::Text(wanted) => found.and_then(Value::string) == Some(wanted),
-                    Argument::Path(wanted) => found
-                        .and_then(Value::string_or_path)
-                        .is_some_and(|found| path_related(wanted, found)),
-                    Argument::Namespace(namespace) => {
-                        found.and_then(Value::string).is_some_and(|name| {
-                            name.strip_prefix(namespace.as_str())
-                                .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
-                        })
+                    Argument::Text(wanted) => {
+                        matches!(found, Some(MessageArgument::Text(found)) if found == wanted)
                     }
+                    Argument::Path(wanted) => matches!(
+                        found,
+                        Some(MessageArgument::Text(found) | MessageArgument::Path(found))
+                            if path_related(wanted, found)
+                    ),
+                    Argument::Namespace(namespace) => matches!(
+                        found,
+                        Some(MessageArgument::Text(name)) if name
+                            .strip_prefix(namespace.as_str())
+                            .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+                    ),
                 }
             })
     }
@@ -695,7 +715,7 @@ mod tests {
     }
 
     #[test]
-    fn a_body_is_decoded_only_for_a_rule_that_names_an_argument() {
+    fn a_body_is_never_decoded_to_match_a_rule() {
         let signal = Message::signal("/a", "org.a", "Changed")
             .and_then(|signal| signal.with_body(vec![Value::Uint32(1)]))
             .expect("a signal");
@@ -714,8 +734,11 @@ mod tests {
             );
             assert!(!read.decoded(), "{text}");
         }
+        // An argument named is read in place: the body is checked, never
+        // decoded into values.
         assert!(!MatchRule::read("arg0='a'").expect("good").matches(&read));
-        assert!(read.decoded());
+        assert!(!read.decoded());
+        assert_eq!(read.check_body(), Ok(()));
     }
 
     #[test]
@@ -727,7 +750,252 @@ mod tests {
         assert!(!path_related("/a/b", "/a"));
     }
 
+    /// The paths the property below writes messages and rules of.
+    const PATHS: [&str; 5] = ["/", "/a", "/a/b", "/ab", "/a/b/c"];
+
+    /// The texts it writes bodies and rules of: names, namespaces and paths
+    /// above and below one another.
+    const TEXTS: [&str; 10] = [
+        "", "a", "a.b", "a.b.c", "a.bc", "ab", "ab.c", "/a", "/a/", "/a/b",
+    ];
+
+    /// A message as the property below makes it, its parts kept.
+    #[derive(Debug, Clone)]
+    struct Made {
+        signal: bool,
+        path: &'static str,
+        interface: Option<&'static str>,
+        member: &'static str,
+        sender: Option<&'static str>,
+        destination: Option<&'static str>,
+        body: Vec<Value>,
+    }
+
+    /// A rule as the property below writes it, its parts kept: each
+    /// argument an index, a kind -- 0 `argN`, 1 `argNpath`, 2
+    /// `arg0namespace` -- and a value.
+    #[derive(Debug, Clone)]
+    struct Asked {
+        kind: Option<bool>,
+        sender: Option<&'static str>,
+        interface: Option<&'static str>,
+        member: Option<&'static str>,
+        destination: Option<&'static str>,
+        path: Option<(bool, &'static str)>,
+        arguments: std::collections::BTreeMap<u8, (u8, &'static str)>,
+    }
+
+    fn any_made() -> impl proptest::strategy::Strategy<Value = Made> {
+        use proptest::prelude::{Just, Strategy, prop_oneof};
+        use proptest::sample::select;
+        let value = prop_oneof![
+            6 => select(&TEXTS[..]).prop_map(|text| Value::String(text.to_owned())),
+            1 => select(&PATHS[..]).prop_map(|path| ObjectPath::read(path).expect("a path").into()),
+            1 => Just(Value::Uint32(1)),
+            1 => Just(Value::Struct(vec![Value::String("a".to_owned())])),
+        ];
+        (
+            any::<bool>(),
+            select(&PATHS[..]),
+            proptest::option::of(select(&["a.b", "a.c"][..])),
+            select(&["M", "N"][..]),
+            proptest::option::of(select(&[":1.1", ":1.2"][..])),
+            proptest::option::of(select(&[":1.1", "a.b"][..])),
+            proptest::collection::vec(value, 1..4),
+        )
+            .prop_map(
+                |(signal, path, interface, member, sender, destination, body)| Made {
+                    signal,
+                    path,
+                    // A signal names its interface.
+                    interface: interface.or(signal.then_some("a.b")),
+                    member,
+                    sender,
+                    destination,
+                    body,
+                },
+            )
+    }
+
+    /// A rule naming each of the header's names with the probability
+    /// `header`, a path or a path's namespace with the probability `path`,
+    /// and as many arguments as `arguments` says: what a rule names rarely
+    /// lets the rest decide often.
+    fn any_asked(
+        header: f64,
+        path: f64,
+        arguments: std::ops::Range<usize>,
+    ) -> impl proptest::strategy::Strategy<Value = Asked> {
+        use proptest::prelude::Strategy;
+        use proptest::sample::select;
+        let weighted = |value| proptest::option::weighted(header, value);
+        // arg0 most often, the one argument of every kind.
+        let index = proptest::prop_oneof![2 => proptest::prelude::Just(0_u8), 1 => 1_u8..3];
+        let argument = (index, 0_u8..3).prop_flat_map(|(index, kind)| {
+            // A namespace is arg0's alone, of bus names; a path of paths.
+            let kind = if index == 0 { kind } else { kind % 2 };
+            let values: &'static [&'static str] = match kind {
+                0 => &TEXTS,
+                1 => &["/", "/a", "/a/", "/a/b"],
+                _ => &["a", "a.b", "ab"],
+            };
+            select(values).prop_map(move |value| (index, (kind, value)))
+        });
+        let names = |names: &'static [&'static str]| weighted(select(names));
+        (
+            proptest::option::weighted(header, any::<bool>()),
+            names(&[":1.1", ":1.2", "a.b"]),
+            names(&["a.b", "a.c"]),
+            names(&["M", "N"]),
+            names(&[":1.1", "a.b"]),
+            proptest::option::weighted(path, (any::<bool>(), select(&PATHS[..]))),
+            proptest::collection::vec(argument, arguments),
+        )
+            .prop_map(
+                |(kind, sender, interface, member, destination, path, arguments)| Asked {
+                    kind,
+                    sender,
+                    interface,
+                    member,
+                    destination,
+                    path,
+                    arguments: arguments.into_iter().collect(),
+                },
+            )
+    }
+
+    impl Asked {
+        /// The rule's text.
+        fn text(&self) -> String {
+            let mut pairs = Vec::new();
+            if let Some(signal) = self.kind {
+                pairs.push(format!(
+                    "type='{}'",
+                    if signal { "signal" } else { "method_call" }
+                ));
+            }
+            for (key, value) in [
+                ("sender", self.sender),
+                ("interface", self.interface),
+                ("member", self.member),
+                ("destination", self.destination),
+            ] {
+                if let Some(value) = value {
+                    pairs.push(format!("{key}='{value}'"));
+                }
+            }
+            if let Some((namespace, path)) = self.path {
+                let key = if namespace { "path_namespace" } else { "path" };
+                pairs.push(format!("{key}='{path}'"));
+            }
+            for (index, (kind, value)) in &self.arguments {
+                let key = match kind {
+                    0 => format!("arg{index}"),
+                    1 => format!("arg{index}path"),
+                    _ => "arg0namespace".to_owned(),
+                };
+                pairs.push(format!("{key}='{value}'"));
+            }
+            pairs.join(",")
+        }
+
+        /// Whether the rule matches `made`, as the D-Bus Specification says
+        /// it, held to the values `made`'s body was made of.
+        fn matches(&self, made: &Made) -> bool {
+            let same = |wanted: Option<&str>, found: Option<&str>| {
+                wanted.is_none_or(|wanted| found == Some(wanted))
+            };
+            let below = |above: &str, path: &str| {
+                above == "/" || path == above || path.starts_with(&format!("{above}/"))
+            };
+            let related = |wanted: &str, found: &str| {
+                wanted == found
+                    || (wanted.ends_with('/') && found.starts_with(wanted))
+                    || (found.ends_with('/') && wanted.starts_with(found))
+            };
+            self.kind.is_none_or(|signal| signal == made.signal)
+                && same(self.sender, made.sender)
+                && same(self.interface, made.interface)
+                && same(self.member, Some(made.member))
+                && same(self.destination, made.destination)
+                && self.path.is_none_or(|(namespace, path)| {
+                    if namespace {
+                        below(path, made.path)
+                    } else {
+                        path == made.path
+                    }
+                })
+                && self.arguments.iter().all(|(index, (kind, wanted))| {
+                    match (kind, made.body.get(usize::from(*index))) {
+                        (0, Some(Value::String(found))) => found == wanted,
+                        (1, Some(Value::String(found))) => related(wanted, found),
+                        (1, Some(Value::ObjectPath(found))) => related(wanted, found),
+                        (2, Some(Value::String(found))) => {
+                            found == wanted || found.starts_with(&format!("{wanted}."))
+                        }
+                        _ => false,
+                    }
+                })
+        }
+    }
+
+    impl Made {
+        /// The message, written and read back as a bus reads it.
+        fn message(&self) -> Message {
+            let mut message = if self.signal {
+                Message::signal(self.path, self.interface.unwrap_or("a.b"), self.member)
+            } else {
+                Message::method_call(self.path, self.member).and_then(|call| match self.interface {
+                    Some(interface) => call.with_interface(interface),
+                    None => Ok(call),
+                })
+            }
+            .and_then(|message| message.with_body(self.body.clone()))
+            .expect("a message");
+            if let Some(sender) = self.sender {
+                message = message.with_sender(sender).expect("a sender");
+            }
+            if let Some(destination) = self.destination {
+                message = message
+                    .with_destination(destination)
+                    .expect("a destination");
+            }
+            Message::read(&message.encode(std::num::NonZeroU32::MIN).expect("written"))
+                .expect("read")
+        }
+    }
+
     proptest! {
+        #[test]
+        fn any_rule_of_arguments_matches_as_the_spec_says(
+            asked in any_asked(0.1, 0.1, 1..3),
+            made in any_made(),
+        ) {
+            let rule = MatchRule::read(&asked.text()).expect("a rule");
+            prop_assert_eq!(
+                rule.matches(&made.message()),
+                asked.matches(&made),
+                "{} against {:?}",
+                asked.text(),
+                made
+            );
+        }
+
+        #[test]
+        fn any_rule_of_the_header_matches_as_the_spec_says(
+            asked in any_asked(0.2, 0.9, 0..1),
+            made in any_made(),
+        ) {
+            let rule = MatchRule::read(&asked.text()).expect("a rule");
+            prop_assert_eq!(
+                rule.matches(&made.message()),
+                asked.matches(&made),
+                "{} against {:?}",
+                asked.text(),
+                made
+            );
+        }
+
         #[test]
         fn any_text_value_is_written_and_read_back(value in "[ -~]{0,20}") {
             let rule = MatchRule::new().argument(3, &value).expect("a rule");

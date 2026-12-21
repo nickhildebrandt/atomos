@@ -233,14 +233,10 @@ impl Signature {
         if text.len() > LONGEST {
             return Err(Error::TooLong { length: text.len() });
         }
-        let mut reader = Reader {
-            text,
-            bytes: text.as_bytes(),
-            at: 0,
-        };
+        let mut reader = Reader::new(text);
         let mut types = Vec::new();
         while reader.at < reader.bytes.len() {
-            types.push(reader.complete(0, 0)?);
+            types.push(reader.complete::<Types>(0, 0)?);
         }
         Ok(Self {
             text: text.to_owned(),
@@ -300,6 +296,149 @@ impl fmt::Display for Signature {
     }
 }
 
+/// What the grammar makes of a complete type: [`Type`]s for a signature
+/// kept, or nothing but whether it is basic for one only checked -- the
+/// one grammar, which a check walks without allocating.
+trait Build {
+    /// A complete type made.
+    type Out;
+    /// A struct's fields, gathered.
+    type Fields;
+
+    /// The basic type, or the variant, of `kind`.
+    fn basic(kind: Type) -> Self::Out;
+    /// Whether `made` is a basic type: what a dictionary's key is.
+    fn is_basic(made: &Self::Out) -> bool;
+    /// An array of `element`.
+    fn array(element: Self::Out) -> Self::Out;
+    /// A dictionary entry of `key` and `value`.
+    fn entry(key: Self::Out, value: Self::Out) -> Self::Out;
+    /// No field yet.
+    fn fields() -> Self::Fields;
+    /// `field` gathered into `fields`.
+    fn push(fields: &mut Self::Fields, field: Self::Out);
+    /// Whether no field was gathered.
+    fn none(fields: &Self::Fields) -> bool;
+    /// A struct of `fields`.
+    fn structure(fields: Self::Fields) -> Self::Out;
+}
+
+/// The grammar making [`Type`]s.
+struct Types;
+
+impl Build for Types {
+    type Out = Type;
+    type Fields = Vec<Type>;
+
+    fn basic(kind: Type) -> Type {
+        kind
+    }
+
+    fn is_basic(made: &Type) -> bool {
+        made.is_basic()
+    }
+
+    fn array(element: Type) -> Type {
+        Type::Array(Box::new(element))
+    }
+
+    fn entry(key: Type, value: Type) -> Type {
+        Type::DictEntry(Box::new(key), Box::new(value))
+    }
+
+    fn fields() -> Vec<Type> {
+        Vec::new()
+    }
+
+    fn push(fields: &mut Vec<Type>, field: Type) {
+        fields.push(field);
+    }
+
+    fn none(fields: &Vec<Type>) -> bool {
+        fields.is_empty()
+    }
+
+    fn structure(fields: Vec<Type>) -> Type {
+        Type::Struct(fields)
+    }
+}
+
+/// The grammar checking alone: each complete type is whether it is
+/// basic, a struct's fields their count.
+struct Check;
+
+impl Build for Check {
+    type Out = bool;
+    type Fields = usize;
+
+    fn basic(kind: Type) -> bool {
+        kind.is_basic()
+    }
+
+    fn is_basic(made: &bool) -> bool {
+        *made
+    }
+
+    fn array(_: bool) -> bool {
+        false
+    }
+
+    fn entry(_: bool, _: bool) -> bool {
+        false
+    }
+
+    fn fields() -> usize {
+        0
+    }
+
+    fn push(fields: &mut usize, _: bool) {
+        *fields += 1;
+    }
+
+    fn none(fields: &usize) -> bool {
+        *fields == 0
+    }
+
+    fn structure(_: usize) -> bool {
+        false
+    }
+}
+
+/// How many complete types the signature `text` holds, held to the
+/// grammar as [`Signature::read`] holds it, nothing allocated unless it
+/// breaks it: what a body read in place checks a signature value and a
+/// variant's by.
+///
+/// # Errors
+///
+/// [`Error`] where it breaks the grammar.
+pub(crate) fn check(text: &str) -> Result<usize, Error> {
+    if text.len() > LONGEST {
+        return Err(Error::TooLong { length: text.len() });
+    }
+    let mut reader = Reader::new(text);
+    let mut count = 0;
+    while reader.at < reader.bytes.len() {
+        reader.complete::<Check>(0, 0)?;
+        count += 1;
+    }
+    Ok(count)
+}
+
+/// The signature `text`, held to be one complete type: a variant's.
+///
+/// # Errors
+///
+/// As [`Signature::single`].
+pub(crate) fn check_single(text: &str) -> Result<(), Error> {
+    match check(text)? {
+        1 => Ok(()),
+        _ => Err(Error::NotSingle {
+            signature: text.to_owned(),
+        }),
+    }
+}
+
 /// A signature's text read from the front, one complete type at a time.
 struct Reader<'a> {
     text: &'a str,
@@ -307,15 +446,24 @@ struct Reader<'a> {
     at: usize,
 }
 
-impl Reader<'_> {
+impl<'a> Reader<'a> {
+    /// A reader of `text` from its start.
+    const fn new(text: &'a str) -> Self {
+        Self {
+            text,
+            bytes: text.as_bytes(),
+            at: 0,
+        }
+    }
+
     /// The signature, for an error.
     fn signature(&self) -> String {
         self.text.to_owned()
     }
 
     /// The complete type at the front, inside `arrays` arrays and
-    /// `structs` structs and entries.
-    fn complete(&mut self, arrays: usize, structs: usize) -> Result<Type, Error> {
+    /// `structs` structs and entries, made as `B` makes it.
+    fn complete<B: Build>(&mut self, arrays: usize, structs: usize) -> Result<B::Out, Error> {
         let Some(&code) = self.bytes.get(self.at) else {
             return Err(Error::Unfinished {
                 signature: self.signature(),
@@ -323,7 +471,7 @@ impl Reader<'_> {
         };
         self.at += 1;
         if let Some(basic) = Type::basic(code) {
-            return Ok(basic);
+            return Ok(B::basic(basic));
         }
         match code {
             b'a' => {
@@ -334,14 +482,14 @@ impl Reader<'_> {
                 }
                 if self.bytes.get(self.at) == Some(&b'{') {
                     self.at += 1;
-                    let entry = self.entry(arrays + 1, structs)?;
-                    return Ok(Type::Array(Box::new(entry)));
+                    let entry = self.entry::<B>(arrays + 1, structs)?;
+                    return Ok(B::array(entry));
                 }
-                Ok(Type::Array(Box::new(self.complete(arrays + 1, structs)?)))
+                Ok(B::array(self.complete::<B>(arrays + 1, structs)?))
             }
             b'(' => {
                 let structs = self.deeper(structs)?;
-                let mut fields = Vec::new();
+                let mut fields = B::fields();
                 loop {
                     match self.bytes.get(self.at) {
                         Some(b')') => break,
@@ -350,16 +498,16 @@ impl Reader<'_> {
                                 signature: self.signature(),
                             });
                         }
-                        Some(_) => fields.push(self.complete(arrays, structs)?),
+                        Some(_) => B::push(&mut fields, self.complete::<B>(arrays, structs)?),
                     }
                 }
                 self.at += 1;
-                if fields.is_empty() {
+                if B::none(&fields) {
                     return Err(Error::EmptyStruct {
                         signature: self.signature(),
                     });
                 }
-                Ok(Type::Struct(fields))
+                Ok(B::structure(fields))
             }
             b'{' => Err(Error::Entry {
                 signature: self.signature(),
@@ -386,10 +534,10 @@ impl Reader<'_> {
     }
 
     /// A dictionary entry's key and value after its `{`, and its `}`.
-    fn entry(&mut self, arrays: usize, structs: usize) -> Result<Type, Error> {
+    fn entry<B: Build>(&mut self, arrays: usize, structs: usize) -> Result<B::Out, Error> {
         let structs = self.deeper(structs)?;
-        let key = self.complete(arrays, structs)?;
-        if !key.is_basic() {
+        let key = self.complete::<B>(arrays, structs)?;
+        if !B::is_basic(&key) {
             return Err(Error::Entry {
                 signature: self.signature(),
                 why: "whose key is no basic type",
@@ -401,11 +549,11 @@ impl Reader<'_> {
                 why: "without a value",
             });
         }
-        let value = self.complete(arrays, structs)?;
+        let value = self.complete::<B>(arrays, structs)?;
         match self.bytes.get(self.at) {
             Some(b'}') => {
                 self.at += 1;
-                Ok(Type::DictEntry(Box::new(key), Box::new(value)))
+                Ok(B::entry(key, value))
             }
             Some(_) => Err(Error::Entry {
                 signature: self.signature(),
@@ -422,7 +570,7 @@ impl Reader<'_> {
 mod tests {
     use proptest::prelude::{prop_assert_eq, proptest};
 
-    use super::{Error, Signature, Type};
+    use super::{Error, Signature, Type, check, check_single};
 
     #[test]
     fn every_type_is_read_and_written_as_its_code() {
@@ -683,5 +831,39 @@ mod tests {
                 prop_assert_eq!(Signature::of(read.types()), Ok(read));
             }
         }
+
+        #[test]
+        fn the_check_is_the_grammar_read(text in "[ybnqiuxtdsoghva(){}m]{0,80}") {
+            // The one grammar, checked or read: the same count and the same
+            // refusal for every text.
+            prop_assert_eq!(
+                check(&text),
+                Signature::read(&text).map(|read| read.types().len())
+            );
+            prop_assert_eq!(check_single(&text), Signature::single(&text).map(drop));
+        }
+    }
+
+    #[test]
+    fn the_check_holds_the_limits_the_read_holds() {
+        for text in [
+            "y".repeat(256),
+            "a".repeat(33) + "y",
+            "(".repeat(33) + "y" + &")".repeat(33),
+            "a{vs}".to_owned(),
+            "a{(i)s}".to_owned(),
+            "a{ss".to_owned(),
+            "a{sss}".to_owned(),
+            "a{s}".to_owned(),
+        ] {
+            assert_eq!(
+                check(&text),
+                Signature::read(&text).map(|read| read.types().len()),
+                "{text}"
+            );
+        }
+        assert_eq!(check("a{sv}(ias)y"), Ok(3));
+        assert_eq!(check_single("a{sv}"), Ok(()));
+        assert_eq!(check_single("ss"), Signature::single("ss").map(drop));
     }
 }

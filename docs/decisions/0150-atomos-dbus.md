@@ -110,8 +110,13 @@ read.
 
 - A body to be sent is held as values and written when it is sent. The
   broker (row B2) forwards bodies it has validated without decoding them
-  into values; that validator, allocation-free, comes with the broker and
-  its measurement, on the same `Reader`.
+  into values. **Amended 2026-12-21** ([decision
+  0228](0228-the-d-bus-broker-s-core.md)): that validator,
+  `Message::check_body`, came with the broker, on the same `Reader`. It
+  allocates once per body, for where the first 64 arguments are, which
+  match rules read in place. It passes over arrays of plain numbers whole
+  ([measurement
+  0162](../measurements/0162-the-broker-s-in-place-body-check.md)).
 - `org.freedesktop.DBus.Peer.GetMachineId` is answered `UnknownMethod`:
   the keyring has no reason to tell a peer the machine's identity.
 

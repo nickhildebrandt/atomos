@@ -297,6 +297,12 @@ fn member(kind: Kind, text: &str) -> Result<(), Error> {
     elements(kind, (text, text), 1, element_byte, false)
 }
 
+/// `text` held to an object path's grammar, nothing allocated unless it
+/// breaks it: what a body read in place checks a path by.
+pub(crate) fn check_path(text: &str) -> Result<(), Error> {
+    path(Kind::ObjectPath, text)
+}
+
 /// An object path's grammar.
 fn path(kind: Kind, text: &str) -> Result<(), Error> {
     let Some(rest) = text.strip_prefix('/') else {
