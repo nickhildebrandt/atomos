@@ -1,0 +1,476 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: gnome-control-center 3.3.91\n"
+"Report-Msgid-Bugs-To: https://gitlab.gnome.org/GNOME/gnome-control-center/issues\n"
+"POT-Creation-Date: 2026-10-06 12:05+0000\n"
+"PO-Revision-Date: 2026-10-11 21:27+0800\n"
+"Last-Translator: Cheng-Chia Tseng <zerngjia@gmail.com>\n"
+"Language-Team: Chinese (Traditional) <zh-l10n@lists.slat.org>\n"
+"Language: zh_TW\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"X-Generator: Poedit 3.9\n"
+
+msgid "Settings"
+msgstr "設定"
+
+#. Translators: this is a verb.
+msgid "Search"
+msgstr "搜尋"
+
+msgid "Main Menu"
+msgstr "主選單"
+
+msgid "Search settings"
+msgstr "搜尋設定"
+
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgid "Control how you connect to Wi-Fi networks"
+msgstr "控制您如何連線至 Wi-Fi 網路"
+
+msgid "Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;"
+msgstr "Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;網路;無線網路;區域網路;寬頻;熱點;區網;"
+
+msgid "Network"
+msgstr "網路"
+
+msgid "Control how you connect to the Internet"
+msgstr "控制您如何連線至網際網絡"
+
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
+msgstr "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;網路;區域網路;代理伺服器;寬頻;數據機;藍牙;區網;代理;藍牙;"
+
+msgid "Bluetooth"
+msgstr "藍牙"
+
+msgid "Turn Bluetooth on and off and connect your devices"
+msgstr "開啟或關閉藍牙與連接您的裝置"
+
+msgid "share;sharing;bluetooth;obex;"
+msgstr "share;sharing;bluetooth;obex;分享;共享;藍牙;"
+
+msgid "Displays"
+msgstr "顯示器"
+
+msgid "Choose how to use connected monitors and projectors"
+msgstr ""
+
+msgid "Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;"
+msgstr ""
+
+msgid "Sound"
+msgstr "音效"
+
+msgid "Change sound levels, inputs, outputs, and alert sounds"
+msgstr "更改電腦的音量、輸入與輸出裝置、鈴響音效"
+
+msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
+msgstr "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;音效卡;麥克風;音量;淡入淡出;平衡;藍牙;耳機;耳麥;音訊;輸出;輸入;"
+
+msgid "Power"
+msgstr "電源"
+
+msgid "View your battery status and change power saving settings"
+msgstr "檢視電量與更改節能設定"
+
+msgid "Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;"
+msgstr "Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;電源;睡眠;暫停;休眠;電池;亮度;轉黑;顯示器;閒置;能源;關閉螢幕;交流電;"
+
+msgid "Keyboard"
+msgstr "鍵盤"
+
+msgid "Change keyboard shortcuts and set your typing preferences, keyboard layouts and input sources"
+msgstr "更改鍵盤快捷鍵，並設定您的輸入偏好設定、鍵盤配置、輸入來源等"
+
+msgid "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Compose;Character;"
+msgstr "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Compose;Character;快捷鍵;工作區;視窗;重新調整大小;縮放;遠近;對比;輸入;來源;鎖定;音量;熱鍵;編排;字元;"
+
+msgid "System"
+msgstr "系統"
+
+msgid "Language and time settings, system information"
+msgstr "語言與時間設定，系統資訊"
+
+msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
+msgstr "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;裝置;系統;資訊;詳細資料;主機名稱;記憶體;處理器;版本;軟體;操作;作業系統;型號;語言;區域;地區;國家;格式;數字;單位;時鐘;時區;日期;位置;定位;遠端;桌面;"
+
+msgid "Date & Time"
+msgstr "日期與時間"
+
+msgid "Change the date and time, including time zone"
+msgstr "變更日期和時間，包括時區"
+
+msgid "Clock;Timezone;Location;"
+msgstr "Clock;Timezone;Location;時鐘;時區;位置;"
+
+msgid "Users"
+msgstr "使用者"
+
+msgid "Add or remove users and change your password"
+msgstr "加入或移除使用者及更改您的密碼"
+
+msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
+msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;登入;姓名;指紋;頭像;標誌;家長;限制;使用;小孩;兒童;"
+
+msgid "About"
+msgstr "關於"
+
+msgid "View information about your system"
+msgstr "檢視您系統的資訊"
+
+msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
+msgstr "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;裝置;系統;資訊;主機名稱;記憶體;處理器;版本;預設;應用程式;首選;偏好;音訊;視訊;光碟;可卸除;媒體;自動執行;"
+
+msgid "Battery Level"
+msgstr "電池電量"
+
+msgid "Battery"
+msgstr "電池"
+
+#. Translators: This is the battery charge level percentage (e.g. 50%). This could be localized to account for local Percent sign formatting guidelines.
+msgid "%d %%"
+msgstr "%d %%"
+
+msgid "Charging"
+msgstr "正在充電"
+
+msgid "Discharging"
+msgstr "未充電"
+
+msgid "Fully charged"
+msgstr "已充飽"
+
+msgid "Not charging"
+msgstr "未充電"
+
+msgid "Power Mode"
+msgstr "電源模式"
+
+msgctxt "Power profile"
+msgid "P_erformance"
+msgstr "效能(_E)"
+
+msgid "High performance and power usage"
+msgstr "提高效能與耗電量"
+
+msgctxt "Power profile"
+msgid "Ba_lanced"
+msgstr "平衡(_L)"
+
+msgid "Standard performance and power usage"
+msgstr "標準效能與耗電量"
+
+msgctxt "Power profile"
+msgid "P_ower Saver"
+msgstr "省電(_O)"
+
+msgid "Reduced performance and power usage"
+msgstr "降低效能與耗電量"
+
+msgid "Performance mode temporarily disabled due to high operating temperature"
+msgstr "因作業溫度高，暫時停用效能模式"
+
+msgid "Lap detected: performance mode temporarily unavailable. Move the device to a stable surface to restore."
+msgstr "偵測到大腿：效能模式暫無法使用。請將裝置移動至穩定的平面以重啟效能模式。"
+
+msgid "Performance mode temporarily disabled"
+msgstr "效能模式暫時停用"
+
+msgid "Power saver enabled due to low battery. Previous mode will be restored when battery is charged."
+msgstr "因電池電量低，啟用省電功能。在電池充電後將恢復先前的模式。"
+
+#. Translators: "%s" is an application name
+msgid "Power Saver mode activated by “%s”"
+msgstr "省電模式已由「%s」啟動"
+
+#. Translators: "%s" is an application name
+msgid "Performance mode activated by “%s”"
+msgstr "效能模式已由「%s」啟動"
+
+msgid "Wired"
+msgstr "有線網路"
+
+msgid "These networks are part of the system configuration and change with a new version of it."
+msgstr ""
+
+msgid "No wired network is configured."
+msgstr ""
+
+msgid "Connected"
+msgstr "已連線"
+
+msgid "Connecting"
+msgstr "正在連接"
+
+msgid "Disabled"
+msgstr "已停用"
+
+msgid "Status unknown"
+msgstr "狀態未知"
+
+msgid "Unavailable"
+msgstr "無法使用"
+
+msgid "Unmanaged"
+msgstr "不受管理"
+
+msgid "Connection failed"
+msgstr "連線失敗"
+
+msgid "_Date &amp; Time"
+msgstr "日期與時間(_D)"
+
+msgid "Time zone and clock settings"
+msgstr "時區與時鐘設定"
+
+msgid "_Users"
+msgstr "使用者(_U)"
+
+msgid "Add and remove accounts, change password"
+msgstr "加入與移除帳號、變更密碼"
+
+msgid "_About"
+msgstr "關於(_A)"
+
+msgid "Hardware details and software versions"
+msgstr "硬體規格和軟體版本"
+
+msgid "Software Information"
+msgstr "軟體資訊"
+
+msgid "Operating System Name"
+msgstr "作業系統名稱"
+
+msgid "Operating System Build"
+msgstr "作業系統建置版號"
+
+msgid "Date &amp; _Time"
+msgstr "日期與時間(_T)"
+
+msgid "Time Z_one"
+msgstr "時區(_O)"
+
+msgid "Set by the system configuration"
+msgstr ""
+
+msgid "Time _Format"
+msgstr "時間格式(_F)"
+
+msgid "_24-hour"
+msgstr "_24 小時制"
+
+msgid "AM / _PM"
+msgstr "上午/下午(_P)"
+
+#. Translators: This is the full date and time format used in 12-hour mode.
+msgid "%e %B %Y, %l:%M %p"
+msgstr "%Y年%-m月%-e日，%p %I:%M"
+
+#. Translators: This is the full date and time format used in 24-hour mode.
+msgid "%e %B %Y, %R"
+msgstr "%Y年%-m月%-e日，%R"
+
+msgid "Input Sources"
+msgstr "輸入來源"
+
+msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "This setting is not available yet."
+msgstr ""
+
+msgid "The service that owns this setting does not answer."
+msgstr ""
+
+msgid "The service that owns this setting does not let this account read it."
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr "鍵盤快捷鍵"
+
+msgid "translator-credits"
+msgstr ""
+"S.J. Luo <crystal@mickey.ee.nctu.edu.tw>, 1999.\n"
+"Abel Cheung <abel@oaka.org>, 2001-2002.\n"
+"Abel Cheung <abel@oaka.org>, 2001-2003, 2005.\n"
+"Woodman Tuen <wmtuen@gmail.com>, 2004-07.\n"
+"Chao-Hsiung Liao <j_h_liau@yahoo.com.tw>, 2010.\n"
+"Wei-Lun Chao <chaoweilun@gmail.com>, 2010.\n"
+"pan93412 <pan93412@gmail.com>, 2019.\n"
+"Freddy Cheng <freddy4212@gmail.com>, 2022.\n"
+"Tai-Juin Lee <taijuin@gmail.com>, 2024.\n"
+"Cheng-Chia Tseng <zerngjia@gmail.com>, 2025."
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "鍵盤快捷鍵(_K)"
+
+msgid "_Help"
+msgstr "求助(_H)"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "取消"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Location"
+msgstr "位置"
+
+msgid "View Options"
+msgstr ""
+
+msgid "Configure your system"
+msgstr ""
+
+msgid "_About Settings"
+msgstr "關於設定(_A)"
+
+msgid "Display version number"
+msgstr "顯示版本號碼"
+
+msgid "List possible panel names and exit"
+msgstr "列出可能的面板名稱並結束"
+
+msgid "Search for the string"
+msgstr "搜尋字串"
+
+msgid "Panel to display"
+msgstr "要顯示的面板"
+
+#. Translators: %s is the panel name the command line gave.
+msgid "There is no panel named “%s”."
+msgstr ""
+
+msgid "The setting could not be changed"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr "一般"
+
+msgctxt "shortcuts dialog"
+msgid "Panels"
+msgstr "面板"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "搜尋"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "結束"
+
+msgctxt "shortcuts dialog"
+msgid "Show help"
+msgstr "顯示求助說明"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard shortcuts"
+msgstr "鍵盤快捷鍵"
+
+msgctxt "shortcuts dialog"
+msgid "Go back to previous panel"
+msgstr "返回上一個面板"
+
+msgctxt "shortcuts dialog"
+msgid "Cancel search"
+msgstr "取消搜尋"
+
+msgctxt "shortcuts dialog"
+msgid "Close window"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Preferences;Settings;"
+msgstr "Preferences;Settings;偏好設定;設定值;"
+
+msgid "Settings is the primary interface for configuring your system."
+msgstr "《設定》是設定系統的主要介面。"
+
+msgid "The identifier for the last Settings panel to be opened"
+msgstr "最後開啟的設定面板識別碼"
+
+msgid "The identifier for the last Settings panel to be opened. Unrecognised values will be ignored and the Network panel selected."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

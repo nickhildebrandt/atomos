@@ -1,0 +1,469 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: gnome-control-center main\n"
+"Report-Msgid-Bugs-To: https://gitlab.gnome.org/GNOME/gnome-control-center/issues\n"
+"POT-Creation-Date: 2026-10-14 12:02+0000\n"
+"PO-Revision-Date: 2026-10-19 13:37+1300\n"
+"Last-Translator: Arlewatyerre Tuhoro-Bell <aidan@ursa.nz>\n"
+"Language-Team: Māori <https://gitlab.gnome.org/Teams/Translation/mi>\n"
+"Language: mi\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+"X-Generator: gnomi\n"
+
+msgid "Settings"
+msgstr "Tautuhinga"
+
+#. Translators: this is a verb.
+msgid "Search"
+msgstr "Rapu"
+
+msgid "Main Menu"
+msgstr "Tahua Matua"
+
+msgid "Search settings"
+msgstr ""
+
+msgid "Wi-Fi"
+msgstr "Ahokore"
+
+msgid "Control how you connect to Wi-Fi networks"
+msgstr "Whakahaerehia te āhua o tō hono ki ngā whatunga ahokore"
+
+msgid "Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;"
+msgstr "Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;Whatunga;Waeakore;Ahokore;Aunui;Wāhiwera;"
+
+msgid "Network"
+msgstr "Whatunga"
+
+msgid "Control how you connect to the Internet"
+msgstr "Whakahaerehia te āhua o tō hono ki te Ipurangi"
+
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
+msgstr "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;Whatunga;Takawaenga;Aunui;Pouwhanga;"
+
+msgid "Bluetooth"
+msgstr "Bluetooth"
+
+msgid "Turn Bluetooth on and off and connect your devices"
+msgstr "Whakakāngia, whakawetohia hoki te Bluetooth, ā, honoa ō pūrere"
+
+msgid "share;sharing;bluetooth;obex;"
+msgstr "share;sharing;bluetooth;obex;tiri;tiritiri;"
+
+msgid "Displays"
+msgstr "Ngā whakaaturanga"
+
+msgid "Choose how to use connected monitors and projectors"
+msgstr ""
+
+msgid "Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;"
+msgstr ""
+
+msgid "Sound"
+msgstr ""
+
+msgid "Change sound levels, inputs, outputs, and alert sounds"
+msgstr "Hurihia ngā taumata oro, ngā tāuru, ngā tāputa, me ngā oro matohi"
+
+msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
+msgstr "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;Kāri;Hopuoro;Kahaoro;Muhani;Whārite;Bluetooth;Maupane;Oro;Tāputa;Tāuru;"
+
+msgid "Power"
+msgstr ""
+
+msgid "View your battery status and change power saving settings"
+msgstr "Tirohia te tūnga o tō pūhiko, hurihia hoki ngā tautuhinga penapena hiko"
+
+msgid "Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;"
+msgstr "Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;Hiko;Moe;Whakamoe;Moehōtoke;Pūhiko;Tīahoaho;Hina;Kaupane;DPMS;Tautauā;Pūngao;"
+
+msgid "Keyboard"
+msgstr "Papapātuhi"
+
+msgid "Change keyboard shortcuts and set your typing preferences, keyboard layouts and input sources"
+msgstr "Hurihia ngā pokatata papapātuhi, ā, tautuhia ō manakohanga patopato, ō tahora papapātuhi me ō pūtake tāuru"
+
+msgid "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Compose;Character;"
+msgstr "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Compose;Character;Pokatata;Mokowāmahi;Matapihi;Hurirahi;Topa;Taumira;Tāuru;Pūtake;Maukati;Kahaoro;Pāpokatata;Tito;Pūāhua;"
+
+msgid "System"
+msgstr "Pūnaha"
+
+msgid "Language and time settings, system information"
+msgstr "Ngā tautuhinga reo me te wā, ngā mōhiohio pūnaha"
+
+msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
+msgstr "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;pūrere;pūnaha;mōhiohio;taipitopito;ingoa taurima;pūmahara;pūtukatuka;putanga;pūmanawa;pūnaha whakahaere;tauira;reo;rohe;whenua;hōputu;tau;wae;karaka;rohe wā;rā;tauwāhi;tawhiti;papamahi;rdp;vnc;ssh;"
+
+msgid "Date & Time"
+msgstr "Rā me te Wā"
+
+msgid "Change the date and time, including time zone"
+msgstr "Huri i te rā me te wā, tae atu ki te rohe wā"
+
+msgid "Clock;Timezone;Location;"
+msgstr "Clock;Timezone;Location;Karaka;Rohe wā;Tauwāhi;"
+
+msgid "Users"
+msgstr "Ngā kaiwhakamahi"
+
+msgid "Add or remove users and change your password"
+msgstr "Tāpiri, tango rānei i ngā kaiwhakamahi, huri hoki i tō kupuhuna"
+
+msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
+msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;Takiuru;Ingoa;Tapukara;Atahanga;Waitohu;Kanohi;Kupuhuna;Mātua;Herenga;Whakamahinga;Tamaiti;Tamariki;"
+
+msgid "About"
+msgstr "Mō"
+
+msgid "View information about your system"
+msgstr "Tirohia ngā mōhiohio mō tō pūnaha"
+
+msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
+msgstr "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;pūrere;pūnaha;mōhiohio;ingoa pūtaurima;pūmahara;pūtukatuka;putanga;taunoa;taupānga;manakohia;cd;dvd;usb;oro;ataata;kōpae;ka taea te tango;pāpāho;whakahaere aunoa;winver;"
+
+msgid "Battery Level"
+msgstr "Taumata Pūhiko"
+
+msgid "Battery"
+msgstr "Pūhiko"
+
+#. Translators: This is the battery charge level percentage (e.g. 50%). This could be localized to account for local Percent sign formatting guidelines.
+msgid "%d %%"
+msgstr "%d%%"
+
+msgid "Charging"
+msgstr "Whakahiko ana"
+
+msgid "Discharging"
+msgstr "Whakapau hiko ana"
+
+msgid "Fully charged"
+msgstr "Kua whakahikotia katoatia"
+
+msgid "Not charging"
+msgstr "Kāore i te whakahiko"
+
+msgid "Power Mode"
+msgstr "Aratau Hiko"
+
+msgctxt "Power profile"
+msgid "P_erformance"
+msgstr "_Mahinga"
+
+msgid "High performance and power usage"
+msgstr "He teitei te mahinga me te whakamahinga hiko"
+
+msgctxt "Power profile"
+msgid "Ba_lanced"
+msgstr "_Whārite"
+
+msgid "Standard performance and power usage"
+msgstr "He arowhānui te mahinga me te whakamahinga hiko"
+
+msgctxt "Power profile"
+msgid "P_ower Saver"
+msgstr "_Pūtiaki Hiko"
+
+msgid "Reduced performance and power usage"
+msgstr "Kua whakahekea te mahinga me te whakamahinga hiko"
+
+msgid "Performance mode temporarily disabled due to high operating temperature"
+msgstr "Kua monokia rangitahitia te aratau mahinga nā te teitei o te pāmahana mahi"
+
+msgid "Lap detected: performance mode temporarily unavailable. Move the device to a stable surface to restore."
+msgstr "Kua kitea kei runga i ngā hūhā te pūrere: kāore e wātea rangitahi te aratau mahinga. Nekehia te pūrere ki tētahi mata pūmau hei whakahoki."
+
+msgid "Performance mode temporarily disabled"
+msgstr "Kua monokia rangitahitia te aratau mahinga"
+
+msgid "Power saver enabled due to low battery. Previous mode will be restored when battery is charged."
+msgstr "Kua whakahohea te pūtiaki hiko nā te iti o te pūhiko. Ka whakahokia te aratau tōmua ina whakahikotia te pūhiko."
+
+#. Translators: "%s" is an application name
+msgid "Power Saver mode activated by “%s”"
+msgstr "Kua whakahohea te aratau Pūtiaki Hiko e “%s”"
+
+#. Translators: "%s" is an application name
+msgid "Performance mode activated by “%s”"
+msgstr "Kua whakahohea te aratau mahinga e “%s”"
+
+msgid "Wired"
+msgstr "Whaiaho"
+
+msgid "These networks are part of the system configuration and change with a new version of it."
+msgstr ""
+
+msgid "No wired network is configured."
+msgstr ""
+
+msgid "Connected"
+msgstr "Kua tūhono"
+
+msgid "Connecting"
+msgstr "Tūhono ana"
+
+msgid "Disabled"
+msgstr "Kua monokia"
+
+msgid "Status unknown"
+msgstr "Tūnga tē mōhiotia"
+
+msgid "Unavailable"
+msgstr ""
+
+msgid "Unmanaged"
+msgstr ""
+
+msgid "Connection failed"
+msgstr "Kua rahua te tūhononga"
+
+msgid "_Date &amp; Time"
+msgstr "Rā me te _Wā"
+
+msgid "Time zone and clock settings"
+msgstr "Ngā tautuhinga rohe wā me te karaka"
+
+msgid "_Users"
+msgstr "_Ngā kaiwhakamahi"
+
+msgid "Add and remove accounts, change password"
+msgstr "Tāpiri, tango hoki i ngā pūkete, huri i te kupuhuna"
+
+msgid "_About"
+msgstr "_Mō"
+
+msgid "Hardware details and software versions"
+msgstr "Ngā taipitopito pūmārō me ngā putanga pūmanawa"
+
+msgid "Software Information"
+msgstr "Mōhiohio Pūmanawa"
+
+msgid "Operating System Name"
+msgstr "Ingoa Pūnaha Whakahaere"
+
+msgid "Operating System Build"
+msgstr "Hanganga Pūnaha Whakahaere"
+
+msgid "Date &amp; _Time"
+msgstr "Rā me te _Wā"
+
+msgid "Time Z_one"
+msgstr "R_ohe Wā"
+
+msgid "Set by the system configuration"
+msgstr ""
+
+msgid "Time _Format"
+msgstr "_Hōputu Wā"
+
+msgid "_24-hour"
+msgstr "_24-haora"
+
+msgid "AM / _PM"
+msgstr "AM / _PM"
+
+#. Translators: This is the full date and time format used in 12-hour mode.
+msgid "%e %B %Y, %l:%M %p"
+msgstr "%e %B %Y, %l:%M %p"
+
+#. Translators: This is the full date and time format used in 24-hour mode.
+msgid "%e %B %Y, %R"
+msgstr "%e %B %Y, %R"
+
+msgid "Input Sources"
+msgstr "Ngā Pūtake Tāuru"
+
+msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "This setting is not available yet."
+msgstr ""
+
+msgid "The service that owns this setting does not answer."
+msgstr ""
+
+msgid "The service that owns this setting does not let this account read it."
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr "Ngā Pokatata Papapātuhi"
+
+msgid "translator-credits"
+msgstr ""
+"Arlewatyerre Tuhoro-Bell <aidan@ursa.nz>\n"
+"Te Rōpū Whakamāori GNOME https://gitlab.gnome.org/Teams/Translation/mi"
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "Ngā Pokatata _Papapātuhi"
+
+msgid "_Help"
+msgstr "Ā_whina"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "Whakakore"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Location"
+msgstr "Wāhi"
+
+msgid "View Options"
+msgstr ""
+
+msgid "Configure your system"
+msgstr ""
+
+msgid "_About Settings"
+msgstr "_Mō Settings"
+
+msgid "Display version number"
+msgstr "Whakaatu i te nama putanga"
+
+msgid "List possible panel names and exit"
+msgstr "Whakarārangi i ngā ingoa paewhiri e taea ana, ka puta"
+
+msgid "Search for the string"
+msgstr "Rapu i te aho"
+
+msgid "Panel to display"
+msgstr "Te paewhiri hei whakaatu"
+
+#. Translators: %s is the panel name the command line gave.
+msgid "There is no panel named “%s”."
+msgstr ""
+
+msgid "The setting could not be changed"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr "Ahuwhānui"
+
+msgctxt "shortcuts dialog"
+msgid "Panels"
+msgstr "Ngā Paewhiri"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "Rapu"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "Whakamutu"
+
+msgctxt "shortcuts dialog"
+msgid "Show help"
+msgstr "Whakaatu āwhina"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard shortcuts"
+msgstr "Ngā pokatata papapātuhi"
+
+msgctxt "shortcuts dialog"
+msgid "Go back to previous panel"
+msgstr "Hoki ki te paewhiri tōmua"
+
+msgctxt "shortcuts dialog"
+msgid "Cancel search"
+msgstr "Whakakore i te rapu"
+
+msgctxt "shortcuts dialog"
+msgid "Close window"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Preferences;Settings;"
+msgstr "Preferences;Settings;Manakohanga;Tautuhinga;"
+
+msgid "Settings is the primary interface for configuring your system."
+msgstr "Ko Settings te atanga matua mō te whirihora i tō pūnaha."
+
+msgid "The identifier for the last Settings panel to be opened"
+msgstr "Te pūtautohu o te paewhiri Tautuhinga i whakatuwheratia whakamutunga"
+
+msgid "The identifier for the last Settings panel to be opened. Unrecognised values will be ignored and the Network panel selected."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

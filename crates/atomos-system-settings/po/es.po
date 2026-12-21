@@ -1,0 +1,478 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: gnome-control-center master\n"
+"Report-Msgid-Bugs-To: https://gitlab.gnome.org/GNOME/gnome-control-center/issues\n"
+"POT-Creation-Date: 2026-11-23 13:46+0000\n"
+"PO-Revision-Date: 2026-12-14 08:38+0100\n"
+"Last-Translator: Daniel Mustieles <daniel.mustieles@gmail.com>\n"
+"Language-Team: Spanish <l10n-es@gnome.org>\n"
+"Language: es\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"X-Generator: Gtranslator 51.0\n"
+
+msgid "Settings"
+msgstr "Configuración"
+
+#. Translators: this is a verb.
+msgid "Search"
+msgstr "Buscar"
+
+msgid "Main Menu"
+msgstr "Menú principal"
+
+msgid "Search settings"
+msgstr "Buscar configuración"
+
+msgid "Wi-Fi"
+msgstr "Inalámbrica"
+
+msgid "Control how you connect to Wi-Fi networks"
+msgstr "Controlar cómo se conecta a redes inalámbricas"
+
+msgid "Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;"
+msgstr "Red;Inalámbrica;Wireless;Wi-Fi;Wifi;IP;LAN;Banda;ancha;DNS;punto;acceso;"
+
+msgid "Network"
+msgstr "Red"
+
+msgid "Control how you connect to the Internet"
+msgstr "Controlar cómo se conecta a Internet"
+
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
+msgstr "Red;IP;LAN;Proxy;WAN;Banda;ancha;Módem;Bluetooth;vpn;DNS;"
+
+msgid "Bluetooth"
+msgstr "Bluetooth"
+
+msgid "Turn Bluetooth on and off and connect your devices"
+msgstr "Activar y desactivar Bluetooth y conectar sus dispositivos"
+
+msgid "share;sharing;bluetooth;obex;"
+msgstr "compartir;compartición;bluetooth;obex;"
+
+msgid "Displays"
+msgstr "Pantallas"
+
+msgid "Choose how to use connected monitors and projectors"
+msgstr ""
+
+msgid "Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;"
+msgstr ""
+
+msgid "Sound"
+msgstr "Sonido"
+
+msgid "Change sound levels, inputs, outputs, and alert sounds"
+msgstr "Cambiar el volumen de entrada y salida de sonido y las alertas sonoras"
+
+msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
+msgstr "tarjeta;micrófono;volumen;desvanecer;balance;bluetooth;cascos;auriculares;sonido;entrada;salida;"
+
+msgid "Power"
+msgstr "Energía"
+
+msgid "View your battery status and change power saving settings"
+msgstr "Ver el estado de la batería y cambiar la configuración de ahorro de energía"
+
+msgid "Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;"
+msgstr "Energía;Dormir;Suspender;Hibernar;Batería;Brillo;Apagar;Monitor;DPMS;inactivo;"
+
+msgid "Keyboard"
+msgstr "Teclado"
+
+msgid "Change keyboard shortcuts and set your typing preferences, keyboard layouts and input sources"
+msgstr "Cambiar los atajos del teclado y establecer sus preferencias de escritura, teclado y fuentes de entrada"
+
+msgid "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Compose;Character;"
+msgstr "Atajo;Área;trabajo;Ventana:Redimensionar;Ampliación;Contraste;Entrada;Fuente;Bloqueo;Volumen;tecla;rápida;Compositor;Carácter;"
+
+msgid "System"
+msgstr "Sistema"
+
+msgid "Language and time settings, system information"
+msgstr "Configuración de idioma y hora, información del sistema"
+
+msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
+msgstr "dispositivo;sistema,información;detalles;nombre;equipo;memoria;procesador;versión;software;sistema;operativo;modelo;idioma;región;país;formatos;números;unidades;reloj;zona;horaria;fecha;ubicación;escritorio;remoto;rdp;vnc;ssh;"
+
+msgid "Date & Time"
+msgstr "Fecha y hora"
+
+msgid "Change the date and time, including time zone"
+msgstr "Cambiar la fecha y la hora, incluyendo la zona horaria"
+
+msgid "Clock;Timezone;Location;"
+msgstr "Reloj;Zona horaria;Ubicación;"
+
+msgid "Users"
+msgstr "Usuarios"
+
+msgid "Add or remove users and change your password"
+msgstr "Añadir o quitar usuarios y cambiar su contraseña"
+
+msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
+msgstr "Inicio de sesión;Nombre;Avatar;Logo;Cara;Contraseña;Control parental;Restricciones;Uso;Niños;Hijos;"
+
+msgid "About"
+msgstr "Acerca de"
+
+msgid "View information about your system"
+msgstr "Ver información sobre su sistema"
+
+msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
+msgstr "dispositivo;sistema;información;nombre de equipo;memoria;procesador;versión;predeterminado;aplicación;preferido;cd;dvd;usb;audio;video;disco;extraíble;medios;ejecución automática;winver;"
+
+msgid "Battery Level"
+msgstr "Nivel de la batería"
+
+msgid "Battery"
+msgstr "Batería"
+
+#. Translators: This is the battery charge level percentage (e.g. 50%). This could be localized to account for local Percent sign formatting guidelines.
+msgid "%d %%"
+msgstr "%d %%"
+
+msgid "Charging"
+msgstr "Cargando"
+
+msgid "Discharging"
+msgstr "Descargando"
+
+msgid "Fully charged"
+msgstr "Cargada completamente"
+
+msgid "Not charging"
+msgstr "No está cargando"
+
+msgid "Power Mode"
+msgstr "Modo de energía"
+
+msgctxt "Power profile"
+msgid "P_erformance"
+msgstr "R_endimiento"
+
+msgid "High performance and power usage"
+msgstr "Alto rendimiento y uso de energía"
+
+msgctxt "Power profile"
+msgid "Ba_lanced"
+msgstr "Ba_lanceado"
+
+msgid "Standard performance and power usage"
+msgstr "Rendimiento y uso de energía estándar"
+
+msgctxt "Power profile"
+msgid "P_ower Saver"
+msgstr "Ah_orro de energía"
+
+msgid "Reduced performance and power usage"
+msgstr "Reduce el rendimiento y el uso de energía"
+
+msgid "Performance mode temporarily disabled due to high operating temperature"
+msgstr "Modo rendimiento desactivado temporalmente debido a la alta temperatura de operación"
+
+msgid "Lap detected: performance mode temporarily unavailable. Move the device to a stable surface to restore."
+msgstr "Portátil detectado: modo rendimiento desactivado temporalmente. Mueva el dispositivo a una superficie estable para restaurarlo."
+
+msgid "Performance mode temporarily disabled"
+msgstr "Modo de rendimiento desactivado temporalmente"
+
+msgid "Power saver enabled due to low battery. Previous mode will be restored when battery is charged."
+msgstr "Ahorro de energía activado por batería baja. El modo anterior se restaurará cuando la batería esté cargada."
+
+#. Translators: "%s" is an application name
+msgid "Power Saver mode activated by “%s”"
+msgstr "Modo de ahorro de energía activado por «%s»"
+
+#. Translators: "%s" is an application name
+msgid "Performance mode activated by “%s”"
+msgstr "Modo de rendimiento activado por «%s»"
+
+msgid "Wired"
+msgstr "Cableada"
+
+msgid "These networks are part of the system configuration and change with a new version of it."
+msgstr ""
+
+msgid "No wired network is configured."
+msgstr ""
+
+msgid "Connected"
+msgstr "Conectado"
+
+msgid "Connecting"
+msgstr "Conectando"
+
+msgid "Disabled"
+msgstr "Desactivado"
+
+msgid "Status unknown"
+msgstr "Estado desconocido"
+
+msgid "Unavailable"
+msgstr "No disponible"
+
+msgid "Unmanaged"
+msgstr "Sin gestionar"
+
+msgid "Connection failed"
+msgstr "Falló la conexión"
+
+msgid "_Date &amp; Time"
+msgstr "Fecha y _hora"
+
+msgid "Time zone and clock settings"
+msgstr "Configuración de la zona horaria y del reloj"
+
+msgid "_Users"
+msgstr "_Usuarios"
+
+msgid "Add and remove accounts, change password"
+msgstr "Añadir y quitar cuentas de usuario, cambiar contraseñas"
+
+msgid "_About"
+msgstr "A_cerca de"
+
+msgid "Hardware details and software versions"
+msgstr "Detalles del hardware y versiones de software"
+
+msgid "Software Information"
+msgstr "Información de software"
+
+msgid "Operating System Name"
+msgstr "Nombre del sistema operativo"
+
+msgid "Operating System Build"
+msgstr "Construcción del sistema operativo"
+
+msgid "Date &amp; _Time"
+msgstr "Fecha y _hora"
+
+msgid "Time Z_one"
+msgstr "Z_ona horaria"
+
+msgid "Set by the system configuration"
+msgstr ""
+
+msgid "Time _Format"
+msgstr "Formato de _fecha"
+
+msgid "_24-hour"
+msgstr "_24 horas"
+
+msgid "AM / _PM"
+msgstr "AM / _PM"
+
+#. Translators: This is the full date and time format used in 12-hour mode.
+msgid "%e %B %Y, %l:%M %p"
+msgstr "%d/%b/%Y, %I:%M"
+
+#. Translators: This is the full date and time format used in 24-hour mode.
+msgid "%e %B %Y, %R"
+msgstr "%d/%b/%Y, %H:%M"
+
+msgid "Input Sources"
+msgstr "Fuente de entrada"
+
+msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "This setting is not available yet."
+msgstr ""
+
+msgid "The service that owns this setting does not answer."
+msgstr ""
+
+msgid "The service that owns this setting does not let this account read it."
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr "Atajos del teclado"
+
+msgid "translator-credits"
+msgstr ""
+"Daniel Mustieles <daniel.mustieles@gmail.com>, 2010-2024\n"
+"Jorge González <jorgegonz@svn.gnome.org>, 2007, 2010\n"
+"Traductores anteriores:\n"
+"Claudio Saavedra <csaavedra@alumnos.utalca.cl>, 2007\n"
+"Francisco Javier F. Serrador <serrador@cvs.gnome.org>, 2003, 2004, 2005, 2006\n"
+"Pablo Saratxaga <srtxg@chanae.alphanet.ch>, 1998-2001\n"
+"Carlos Perelló Marín <carlos@gnome-db.org>, 2001\n"
+"Héctor García Álvarez <hector@scouts-es.org>, 2001\n"
+"QA: Germán Poo Caamaño <gpoo@ubiobio.cl>, 2002\n"
+"Lucas Di Pentima <lucas@lunix.com.ar>, 2002\n"
+"Pablo Gonzalo del Campo <pablodc@bigfoot.com>, 2002, 2003"
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "Ata_jos de teclado"
+
+msgid "_Help"
+msgstr "_Ayuda"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "Cancelar"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Location"
+msgstr "Ubicación"
+
+msgid "View Options"
+msgstr ""
+
+msgid "Configure your system"
+msgstr ""
+
+msgid "_About Settings"
+msgstr "_Acerca de Configuración"
+
+msgid "Display version number"
+msgstr "Mostrar el número de versión"
+
+msgid "List possible panel names and exit"
+msgstr "Listar todos los nombres de paneles posibles y salir"
+
+msgid "Search for the string"
+msgstr "Buscar la cadena"
+
+msgid "Panel to display"
+msgstr "Panel que mostrar"
+
+#. Translators: %s is the panel name the command line gave.
+msgid "There is no panel named “%s”."
+msgstr ""
+
+msgid "The setting could not be changed"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcuts dialog"
+msgid "Panels"
+msgstr "Paneles"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "Buscar"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "Salir"
+
+msgctxt "shortcuts dialog"
+msgid "Show help"
+msgstr "Mostrar ayuda"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard shortcuts"
+msgstr "Atajo de teclado"
+
+msgctxt "shortcuts dialog"
+msgid "Go back to previous panel"
+msgstr "Volver al panel anterior"
+
+msgctxt "shortcuts dialog"
+msgid "Cancel search"
+msgstr "Cancelar búsqueda"
+
+msgctxt "shortcuts dialog"
+msgid "Close window"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Preferences;Settings;"
+msgstr "Preferencias;Configuración;"
+
+msgid "Settings is the primary interface for configuring your system."
+msgstr "Configuración es la interfaz principal para configurar su sistema."
+
+msgid "The identifier for the last Settings panel to be opened"
+msgstr "El identificador del último panel de Configuración que abrir"
+
+msgid "The identifier for the last Settings panel to be opened. Unrecognised values will be ignored and the Network panel selected."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

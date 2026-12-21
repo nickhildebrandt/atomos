@@ -1,0 +1,465 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: gnome-control-center gnome-49\n"
+"Report-Msgid-Bugs-To: https://gitlab.gnome.org/GNOME/gnome-control-center/issues\n"
+"POT-Creation-Date: 2025-09-21 13:46+0000\n"
+"PO-Revision-Date: 2025-09-21 13:46+0000\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: Lao <lo@li.org>\n"
+"Language: lo\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Settings"
+msgstr "ການ​ຕັ້ງ​ຄ່າ"
+
+#. Translators: this is a verb.
+msgid "Search"
+msgstr "ຄົ້ນ​ຫາ"
+
+msgid "Main Menu"
+msgstr "ເມນູຫຼັກ"
+
+msgid "Search settings"
+msgstr "ຄົ້ນຫາການຕັ້ງຄ່າ"
+
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgid "Control how you connect to Wi-Fi networks"
+msgstr "ຄວບຄຸມວິທີທີ່ທ່ານເຊື່ອມຕໍ່ກັບເຄືອຂ່າຍ Wi-Fi"
+
+msgid "Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;"
+msgstr "ເຄືອຂ່າຍ;ໄຮ້ສາຍ;Wi-Fi;Wifi;IP;LAN;ອິນເຕີເນັດຄວາມໄວສູງ;DNS;ຮັອດສະປອດ;"
+
+msgid "Network"
+msgstr "ເຄືອ​ຂ່າຍ"
+
+msgid "Control how you connect to the Internet"
+msgstr "ຄວບຄຸມວິທີທີ່ທ່ານເຊື່ອມຕໍ່ອິນເຕີເນັດ"
+
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
+msgstr "ເຄືອຂ່າຍ;IP;LAN;ພຣັອກຊີ;WAN;ອິນເຕີເນັດຄວາມໄວສູງ;ໂມເດັມ;ບລູທູດ;vpn;DNS;"
+
+msgid "Bluetooth"
+msgstr "ບລູ​ທູ​ທ"
+
+msgid "Turn Bluetooth on and off and connect your devices"
+msgstr "ເປີດ ແລະ ປິດ​ບລູ​ທູ​ທ ແລະ ເຊື່ອມ​ຕໍ່​ອຸ​ປະ​ກອນ​ຂອງ​ທ່ານ"
+
+msgid "share;sharing;bluetooth;obex;"
+msgstr "ແບ່ງປັນ;ການແບ່ງປັນ;ບລູທູທ;obex;"
+
+msgid "Displays"
+msgstr "ຈໍ​ສະ​ແດງ​ຜົນ"
+
+msgid "Choose how to use connected monitors and projectors"
+msgstr ""
+
+msgid "Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;"
+msgstr ""
+
+msgid "Sound"
+msgstr "ສຽງ"
+
+msgid "Change sound levels, inputs, outputs, and alert sounds"
+msgstr "ປ່ຽນລະດັບສຽງ, ສຽງເຂົ້າ, ສຽງອອກ ແລະ ສຽງແຈ້ງເຕືອນ"
+
+msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
+msgstr "ກາດ;ໄມໂຄຣໂຟນ;ລະດັບສຽງ;ເຟດ;ສົມດຸນ;ບລູທູທ;ຊຸດຫູຟັງ;ສຽງ;ສຽງອອກ;ສຽງເຂົ້າ;"
+
+msgid "Power"
+msgstr "ພະລັງງານ"
+
+msgid "View your battery status and change power saving settings"
+msgstr "ເບິ່ງສະຖານະແບັດເຕີຣີ ແລະ ປ່ຽນການຕັ້ງຄ່າການປະຢັດພະລັງງານ"
+
+msgid "Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;"
+msgstr "ພະລັງງານ;ນອນ;ພັກເຄື່ອງ;ຈຳສິນ;ແບັດເຕີຣີ;ຄວາມສະຫວ່າງ;ຫຼຸດແສງ;ປິດໜ້າຈໍ;ຈໍພາບ;DPMS;ບໍ່ໃຊ້ງານ;ພະລັງງານ;"
+
+msgid "Keyboard"
+msgstr "ແປ້ນ​ພິມ"
+
+msgid "Change keyboard shortcuts and set your typing preferences, keyboard layouts and input sources"
+msgstr "ປ່ຽນ​ທາງ​ລັດ​ແປ້ນ​ພິມ ແລະ ຕັ້ງ​ຄ່າ​ຄວາມ​ຕ້ອງ​ການ​ການ​ພິມ, ຜັງ​ແປ້ນ​ພິມ ແລະ ແຫຼ່ງ​ປ້ອນ​ຂໍ້​ມູນ​ຂອງ​ທ່ານ"
+
+msgid "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Compose;Character;"
+msgstr "ທາງລັດ;ພື້ນທີ່ເຮັດວຽກ;ໜ້າຕ່າງ;ປັບຂະໜາດ;ຊູມ;ຄວາມຄົມຊັດ;ປ້ອນຂໍ້ມູນ;ແຫຼ່ງ;ລັອກ;ລະດັບສຽງ;ປຸ່ມລັດ;ປະກອບ;ຕົວອັກສອນ;"
+
+msgid "System"
+msgstr "ລະ​ບົບ"
+
+msgid "Language and time settings, system information"
+msgstr "ການຕັ້ງຄ່າພາສາ ແລະ ເວລາ, ຂໍ້ມູນລະບົບ"
+
+msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
+msgstr "ອຸປະກອນ;ລະບົບ;ຂໍ້ມູນ;ລາຍລະອຽດ;ຊື່ໂຮສຕ໌;ໜ່ວຍຄວາມຈຳ;ໜ່ວຍປະມວນຜົນ;ເວີຊັນ;ຊັອບແວ;ປະຕິບັດການ;os;ລຸ້ນ;ພາສາ;ພາກພື້ນ;ປະເທດ;ຮູບແບບ;ຕົວເລກ;ຫົວໜ່ວຍ;ໂມງ;ເຂດເວລາ;ວັນທີ;ທີ່ຕັ້ງ;ທາງໄກ;ເດັສທັອບ;rdp;vnc;ssh;"
+
+msgid "Date & Time"
+msgstr "ວັນທີ ແລະ ເວລາ"
+
+msgid "Change the date and time, including time zone"
+msgstr "ປ່ຽນວັນທີ ແລະ ເວລາ, ລວມທັງເຂດເວລາ"
+
+msgid "Clock;Timezone;Location;"
+msgstr "ໂມງ;ເຂດເວລາ;ທີ່ຕັ້ງ;"
+
+msgid "Users"
+msgstr "ຜູ້ໃຊ້"
+
+msgid "Add or remove users and change your password"
+msgstr "ເພີ່ມ ຫຼື ລຶບຜູ້ໃຊ້ ແລະ ປ່ຽນລະຫັດຜ່ານຂອງທ່ານ"
+
+msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
+msgstr "ເຂົ້າສູ່ລະບົບ;ຊື່;ລາຍນິ້ວມື;ຮູບແທນຕົວ;ໂລໂກ້;ໃບໜ້າ;ລະຫັດຜ່ານ;ຜູ້ປົກຄອງ;ຂໍ້ຈຳກັດ;ການນຳໃຊ້;ເດັກນ້ອຍ;ເດັກ;"
+
+msgid "About"
+msgstr "ກ່ຽວກັບ"
+
+msgid "View information about your system"
+msgstr "ເບິ່ງຂໍ້ມູນກ່ຽວກັບລະບົບຂອງທ່ານ"
+
+msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
+msgstr ""
+
+msgid "Battery Level"
+msgstr "ລະດັບແບັດເຕີຣີ"
+
+msgid "Battery"
+msgstr "ແບັດເຕີຣີ"
+
+#. Translators: This is the battery charge level percentage (e.g. 50%). This could be localized to account for local Percent sign formatting guidelines.
+msgid "%d %%"
+msgstr "%d %%"
+
+msgid "Charging"
+msgstr "ກຳລັງສາກ"
+
+msgid "Discharging"
+msgstr "ກຳລັງໃຊ້ໄຟ"
+
+msgid "Fully charged"
+msgstr "ສາກເຕັມແລ້ວ"
+
+msgid "Not charging"
+msgstr "ບໍ່ໄດ້ສາກ"
+
+msgid "Power Mode"
+msgstr "ໂໝດພະລັງງານ"
+
+msgctxt "Power profile"
+msgid "P_erformance"
+msgstr "ປະສິດທິ_ພາບສູງ"
+
+msgid "High performance and power usage"
+msgstr "ປະສິດທິພາບ ແລະ ການໃຊ້ພະລັງງານສູງ"
+
+msgctxt "Power profile"
+msgid "Ba_lanced"
+msgstr "ສົມ_ດຸນ"
+
+msgid "Standard performance and power usage"
+msgstr "ປະສິດທິພາບ ແລະ ການໃຊ້ພະລັງງານມາດຕະຖານ"
+
+msgctxt "Power profile"
+msgid "P_ower Saver"
+msgstr "ປະຢັດ_ພະລັງງານ"
+
+msgid "Reduced performance and power usage"
+msgstr "ຫຼຸດປະສິດທິພາບ ແລະ ການໃຊ້ພະລັງງານ"
+
+msgid "Performance mode temporarily disabled due to high operating temperature"
+msgstr "ໂໝດປະສິດທິພາບສູງຖືກປິດຊົ່ວຄາວ ເນື່ອງຈາກອຸນຫະພູມການເຮັດວຽກສູງ"
+
+msgid "Lap detected: performance mode temporarily unavailable. Move the device to a stable surface to restore."
+msgstr "ກວດພົບການວາງເທິງຕັກ: ໂໝດປະສິດທິພາບສູງບໍ່ສາມາດໃຊ້ໄດ້ຊົ່ວຄາວ. ຍ້າຍອຸປະກອນໄປວາງເທິງພື້ນຜິວທີ່ໝັ້ນຄົງເພື່ອຟື້ນຟູ."
+
+msgid "Performance mode temporarily disabled"
+msgstr "ໂໝດປະສິດທິພາບສູງຖືກປິດຊົ່ວຄາວ"
+
+msgid "Power saver enabled due to low battery. Previous mode will be restored when battery is charged."
+msgstr "ໂໝດປະຢັດພະລັງງານເປີດຢູ່ ເນື່ອງຈາກແບັດເຕີຣີຕໍ່າ. ໂໝດກ່ອນໜ້າຈະຖືກຟື້ນຟູເມື່ອແບັດເຕີຣີຖືກສາກ."
+
+#. Translators: "%s" is an application name
+msgid "Power Saver mode activated by “%s”"
+msgstr "ໂໝດປະຢັດພະລັງງານເປີດໃຊ້ໂດຍ “%s”"
+
+#. Translators: "%s" is an application name
+msgid "Performance mode activated by “%s”"
+msgstr "ໂໝດປະສິດທິພາບສູງເປີດໃຊ້ໂດຍ “%s”"
+
+msgid "Wired"
+msgstr "ແບບມີສາຍ"
+
+msgid "These networks are part of the system configuration and change with a new version of it."
+msgstr ""
+
+msgid "No wired network is configured."
+msgstr ""
+
+msgid "Connected"
+msgstr "ເຊື່ອມຕໍ່ແລ້ວ"
+
+msgid "Connecting"
+msgstr "ກຳລັງເຊື່ອມຕໍ່"
+
+msgid "Disabled"
+msgstr "ປິດ​ໃຊ້​ງານ"
+
+msgid "Status unknown"
+msgstr "ບໍ່ຮູ້ສະຖານະ"
+
+msgid "Unavailable"
+msgstr "ບໍ່ສາມາດໃຊ້ໄດ້"
+
+msgid "Unmanaged"
+msgstr "ບໍ່ຖືກຈັດການ"
+
+msgid "Connection failed"
+msgstr "ການເຊື່ອມຕໍ່ລົ້ມເຫຼວ"
+
+msgid "_Date &amp; Time"
+msgstr "_ວັນທີ ແລະ ເວລາ"
+
+msgid "Time zone and clock settings"
+msgstr "ການຕັ້ງຄ່າເຂດເວລາ ແລະ ໂມງ"
+
+msgid "_Users"
+msgstr "_ຜູ້ໃຊ້"
+
+msgid "Add and remove accounts, change password"
+msgstr "ເພີ່ມ ແລະ ລຶບບັນຊີ, ປ່ຽນລະຫັດຜ່ານ"
+
+msgid "_About"
+msgstr "_ກ່ຽວກັບ"
+
+msgid "Hardware details and software versions"
+msgstr "ລາຍລະອຽດຮາດແວ ແລະ ເວີຊັນຊັອບແວ"
+
+msgid "Software Information"
+msgstr "ຂໍ້ມູນຊັອບແວ"
+
+msgid "Operating System Name"
+msgstr ""
+
+msgid "Operating System Build"
+msgstr ""
+
+msgid "Date &amp; _Time"
+msgstr "ວັນທີ ແລະ ເ_ວລາ"
+
+msgid "Time Z_one"
+msgstr "_ເຂດເວລາ"
+
+msgid "Set by the system configuration"
+msgstr ""
+
+msgid "Time _Format"
+msgstr "ຮູບແບບ_ເວລາ"
+
+msgid "_24-hour"
+msgstr "_24-ຊົ່ວໂມງ"
+
+msgid "AM / _PM"
+msgstr "ເຊົ້າ / _ແລງ"
+
+#. Translators: This is the full date and time format used in 12-hour mode.
+msgid "%e %B %Y, %l:%M %p"
+msgstr "%e %B %Y, %l:%M %p"
+
+#. Translators: This is the full date and time format used in 24-hour mode.
+msgid "%e %B %Y, %R"
+msgstr "%e %B %Y, %R"
+
+msgid "Input Sources"
+msgstr "ແຫຼ່ງ​ປ້ອນ​ຂໍ້​ມູນ"
+
+msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "This setting is not available yet."
+msgstr ""
+
+msgid "The service that owns this setting does not answer."
+msgstr ""
+
+msgid "The service that owns this setting does not let this account read it."
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr "ທາງ​ລັດ​ແປ້ນ​ພິມ"
+
+msgid "translator-credits"
+msgstr "ສະບາຍດີ, ໂນມ!"
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "ທາງລັດແປ້ນພິມ (_K)"
+
+msgid "_Help"
+msgstr "ຊ່ວຍເຫຼືອ (_H)"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "ຍົກເລີກ"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Location"
+msgstr "ທີ່ຕັ້ງ"
+
+msgid "View Options"
+msgstr ""
+
+msgid "Configure your system"
+msgstr ""
+
+msgid "_About Settings"
+msgstr "ກ່ຽວກັບການຕັ້ງຄ່າ (_A)"
+
+msgid "Display version number"
+msgstr "ສະແດງໝາຍເລກເວີຊັນ"
+
+msgid "List possible panel names and exit"
+msgstr "ລາຍຊື່ແຜງທີ່ເປັນໄປໄດ້ ແລະ ອອກ"
+
+msgid "Search for the string"
+msgstr "ຄົ້ນຫາສຳລັບສະຕຣິງ"
+
+msgid "Panel to display"
+msgstr "ແຜງທີ່ຈະສະແດງ"
+
+#. Translators: %s is the panel name the command line gave.
+msgid "There is no panel named “%s”."
+msgstr ""
+
+msgid "The setting could not be changed"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr "ທົ່ວໄປ"
+
+msgctxt "shortcuts dialog"
+msgid "Panels"
+msgstr "ແຜງ"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "ຄົ້ນຫາ"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "ອອກ"
+
+msgctxt "shortcuts dialog"
+msgid "Show help"
+msgstr "ສະແດງການຊ່ວຍເຫຼືອ"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard shortcuts"
+msgstr "ທາງລັດແປ້ນພິມ"
+
+msgctxt "shortcuts dialog"
+msgid "Go back to previous panel"
+msgstr "ກັບໄປແຜງກ່ອນໜ້າ"
+
+msgctxt "shortcuts dialog"
+msgid "Cancel search"
+msgstr "ຍົກເລີກການຄົ້ນຫາ"
+
+msgctxt "shortcuts dialog"
+msgid "Close window"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Preferences;Settings;"
+msgstr "ຄ່າທີ່ມັກ;ການຕັ້ງຄ່າ;"
+
+msgid "Settings is the primary interface for configuring your system."
+msgstr "ການຕັ້ງຄ່າເປັນສ່ວນຕິດຕໍ່ຫຼັກສຳລັບການກຳນົດຄ່າລະບົບຂອງທ່ານ."
+
+msgid "The identifier for the last Settings panel to be opened"
+msgstr "ຕົວລະບຸສຳລັບແຜງການຕັ້ງຄ່າສຸດທ້າຍທີ່ເປີດ"
+
+msgid "The identifier for the last Settings panel to be opened. Unrecognised values will be ignored and the Network panel selected."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

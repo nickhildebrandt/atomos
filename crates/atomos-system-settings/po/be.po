@@ -1,0 +1,468 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: gnome-control-center main\n"
+"Report-Msgid-Bugs-To: https://gitlab.gnome.org/GNOME/gnome-control-center/issues\n"
+"POT-Creation-Date: 2026-12-07 16:09+0000\n"
+"PO-Revision-Date: 2026-12-10 18:55+0300\n"
+"Last-Translator: Yuras Shumovich <shumovichy@gmail.com>\n"
+"Language-Team: Belarusian <i18n-bel-gnome@googlegroups.com>\n"
+"Language: be\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+"X-Generator: Poedit 3.10\n"
+
+msgid "Settings"
+msgstr "Налады"
+
+#. Translators: this is a verb.
+msgid "Search"
+msgstr "Пошук"
+
+msgid "Main Menu"
+msgstr "Галоўнае меню"
+
+msgid "Search settings"
+msgstr "Пошук налад"
+
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgid "Control how you connect to Wi-Fi networks"
+msgstr "Налады злучэння з сеткамі Wi-Fi"
+
+msgid "Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;"
+msgstr "Network;Wireless;Wi-Fi;Wifi;IP;LAN;DNS;Hotspot;хотспот;хот-спот;пункт доступу;бесправадная;сетка;"
+
+msgid "Network"
+msgstr "Сетка"
+
+msgid "Control how you connect to the Internet"
+msgstr "Налады злучэння з інтэрнэтам"
+
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
+msgstr "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;сетка;проксі;блютуз;мадэм;мабільнае;"
+
+msgid "Bluetooth"
+msgstr "Bluetooth"
+
+msgid "Turn Bluetooth on and off and connect your devices"
+msgstr "Уключэнне ці выключэнне Bluetooth і злучэнне з прыладамі"
+
+msgid "share;sharing;bluetooth;obex;"
+msgstr "share;sharing;bluetooth;obex;апублікаваць;абагуліць;супольны;агульны;блютуз;"
+
+msgid "Displays"
+msgstr "Дысплэі"
+
+msgid "Choose how to use connected monitors and projectors"
+msgstr ""
+
+msgid "Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;"
+msgstr ""
+
+msgid "Sound"
+msgstr "Гук"
+
+msgid "Change sound levels, inputs, outputs, and alert sounds"
+msgstr "Змяненне гучнасці, гукавых уваходаў і выхадаў, прызначэнне гукаў для абвестак"
+
+msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
+msgstr "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;Мікрафон;Гучнасць;Згасанне;Баланс;блютуз;Навушнікі;Аўдыя;Гук;Выхад;Уваход;Гук;"
+
+msgid "Power"
+msgstr "Сілкаванне"
+
+msgid "View your battery status and change power saving settings"
+msgstr "Прагляд стану акумулятара і налады энергазберажэння"
+
+msgid "Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;"
+msgstr "Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;Энергія;Сілкаванне;Сон;Супынак;Гібернацыя;Батарэя;Акумулятар;Яркасць;Зацяненне;Ачыстка;Манітор;DPMS;Бяздзейнасць;Прыпыненне;Прыпыніць;"
+
+msgid "Keyboard"
+msgstr "Клавіятура"
+
+msgid "Change keyboard shortcuts and set your typing preferences, keyboard layouts and input sources"
+msgstr "Змяненне спалучэнняў клавіш, параметраў набору, клавіятурных раскладак і крыніц уводу"
+
+msgid "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Compose;Character;"
+msgstr "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Скарот;Спалучэнне;клавішы;Працоўная;Прастора;Акно;Памер;Маштаб;Кантраснасць;Увод;Крыніца;Блакіроўка;Блакіраваць;Гучнасць;Сімвал;Знак;"
+
+msgid "System"
+msgstr "Сістэма"
+
+msgid "Language and time settings, system information"
+msgstr "Налады мовы і часу, інфармацыя пра сістэму"
+
+msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
+msgstr "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;прылада;сістэма;інфармацыя;звесткі;хост;імя хоста;назва вузла;памяць;працэсар;версія;праграмнае;забеспячэнне;ПЗ;аперацыйная;сістэма;АС;мадэль;мова;рэгіён;рэгіянальныя;краіна;фарматы;даты;лікаў;адзінкі;вымярэння;гадзіннік;часавы;пояс;месцазнаходжанне;аддалены;працоўны;стол;"
+
+msgid "Date & Time"
+msgstr "Дата і час"
+
+msgid "Change the date and time, including time zone"
+msgstr "Змяненне даты і часу, у тым ліку часавага пояса"
+
+msgid "Clock;Timezone;Location;"
+msgstr "Clock;Timezone;Гадзіннік;Часавы пояс;Месцазнаходжанне;Месца;"
+
+msgid "Users"
+msgstr "Карыстальнікі"
+
+msgid "Add or remove users and change your password"
+msgstr "Дадаванне або выдаленне карыстальнікаў і змяненне пароля"
+
+msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
+msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;Уваход;Сеанс;Імя;Адбітак;Адбіткі пальцаў;Аватар;Лагатып;Выява;Відарыс;Твар;Вобраз;Пароль;Бацькоўскі кантроль;Абмежаванне;Абмежаванні;Абмежаваць;Выкарыстання;Выкарыстанне;Дзіцячы;Дзеці;"
+
+msgid "About"
+msgstr "Інфармацыя"
+
+msgid "View information about your system"
+msgstr "Прагляд інфармацыі аб сістэме"
+
+msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
+msgstr "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;прылада;сістэма;інфармацыя;хост;імя хоста;назва вузла;памяць;працэсар;версія;па змаўчанні;прадвызначаны;прыкладанне;праграма;пераважны;аўдыя; відэа;дыск;здымны;носьбіт;аўтазапуск;"
+
+msgid "Battery Level"
+msgstr "Узровень зараду батарэі"
+
+msgid "Battery"
+msgstr "Батарэя"
+
+#. Translators: This is the battery charge level percentage (e.g. 50%). This could be localized to account for local Percent sign formatting guidelines.
+msgid "%d %%"
+msgstr "%d %%"
+
+msgid "Charging"
+msgstr "Зараджаецца"
+
+msgid "Discharging"
+msgstr "Разраджаецца"
+
+msgid "Fully charged"
+msgstr "Зараджана цалкам"
+
+msgid "Not charging"
+msgstr "Не зараджаецца"
+
+msgid "Power Mode"
+msgstr "Рэжым сілкавання"
+
+msgctxt "Power profile"
+msgid "P_erformance"
+msgstr "_Прадукцыйнасць"
+
+msgid "High performance and power usage"
+msgstr "Высокая прадукцыйнасць і спажыванне энергіі"
+
+msgctxt "Power profile"
+msgid "Ba_lanced"
+msgstr "З_балансаваны"
+
+msgid "Standard performance and power usage"
+msgstr "Звычайная прадукцыйнасць і спажыванне энергіі"
+
+msgctxt "Power profile"
+msgid "P_ower Saver"
+msgstr "Энерга_зберажэнне"
+
+msgid "Reduced performance and power usage"
+msgstr "Паніжаная прадукцыйнасць і спажыванне энергіі"
+
+msgid "Performance mode temporarily disabled due to high operating temperature"
+msgstr "Рэжым высокай прадукцыйнасці часова адключаны, тэмпература прылады занадта высокая"
+
+msgid "Lap detected: performance mode temporarily unavailable. Move the device to a stable surface to restore."
+msgstr "Вентыляцыйная адтуліна перакрыта. Рэжым высокай прадукцыйнасці часова адключаны. Каб узнавіць яго працу, перамясціце прыладу на роўную цвёрдую паверхню."
+
+msgid "Performance mode temporarily disabled"
+msgstr "Рэжым высокай прадукцыйнасці часова адключаны"
+
+msgid "Power saver enabled due to low battery. Previous mode will be restored when battery is charged."
+msgstr "Нізкі зарад акумулятара. Уключаны рэжым энергазберажэння. Калі акумулятар зарадзіцца, папярэдні рэжым будзе адноўлены."
+
+#. Translators: "%s" is an application name
+msgid "Power Saver mode activated by “%s”"
+msgstr "Праграма «%s» задзейнічала рэжым энергазберажэння"
+
+#. Translators: "%s" is an application name
+msgid "Performance mode activated by “%s”"
+msgstr "Праграма «%s» задзейнічала рэжым прадукцыйнасці"
+
+msgid "Wired"
+msgstr "Правадное"
+
+msgid "These networks are part of the system configuration and change with a new version of it."
+msgstr ""
+
+msgid "No wired network is configured."
+msgstr ""
+
+msgid "Connected"
+msgstr "Злучана"
+
+msgid "Connecting"
+msgstr "Злучэнне"
+
+msgid "Disabled"
+msgstr "Адключана"
+
+msgid "Status unknown"
+msgstr "Невядомы стан"
+
+msgid "Unavailable"
+msgstr "Недаступна"
+
+msgid "Unmanaged"
+msgstr "Некіруемае"
+
+msgid "Connection failed"
+msgstr "Не ўдалося злучыцца"
+
+msgid "_Date &amp; Time"
+msgstr "_Дата і час"
+
+msgid "Time zone and clock settings"
+msgstr "Часавы пояс і налады гадзінніка"
+
+msgid "_Users"
+msgstr "_Карыстальнікі"
+
+msgid "Add and remove accounts, change password"
+msgstr "Дадаванне або выдаленне ўліковых запісаў, змяненне пароля"
+
+msgid "_About"
+msgstr "_Інфармацыя"
+
+msgid "Hardware details and software versions"
+msgstr "Звесткі пра абсталяванне і версіі праграмнага забеспячэння"
+
+msgid "Software Information"
+msgstr "Звесткі аб праграмным забеспячэнні"
+
+msgid "Operating System Name"
+msgstr "Назва аперацыйнай сістэмы"
+
+msgid "Operating System Build"
+msgstr "Нумар зборкі аперацыйнай сістэмы"
+
+msgid "Date &amp; _Time"
+msgstr "Дата і _час"
+
+msgid "Time Z_one"
+msgstr "Часавы п_ояс"
+
+msgid "Set by the system configuration"
+msgstr ""
+
+msgid "Time _Format"
+msgstr "_Фармат часу"
+
+msgid "_24-hour"
+msgstr "_24 гадзіны"
+
+msgid "AM / _PM"
+msgstr "AM / _PM"
+
+#. Translators: This is the full date and time format used in 12-hour mode.
+msgid "%e %B %Y, %l:%M %p"
+msgstr "%e %B %Y, %l:%M %p"
+
+#. Translators: This is the full date and time format used in 24-hour mode.
+msgid "%e %B %Y, %R"
+msgstr "%e %B %Y, %R"
+
+msgid "Input Sources"
+msgstr "Крыніцы ўводу"
+
+msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "This setting is not available yet."
+msgstr ""
+
+msgid "The service that owns this setting does not answer."
+msgstr ""
+
+msgid "The service that owns this setting does not let this account read it."
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr "Спалучэнні клавіш"
+
+msgid "translator-credits"
+msgstr "Юрась Шумовіч <shumovichy@gmail.com>"
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Спалучэнні клавіш"
+
+msgid "_Help"
+msgstr "_Даведка"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "Скасаваць"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Location"
+msgstr "Размяшчэнне"
+
+msgid "View Options"
+msgstr ""
+
+msgid "Configure your system"
+msgstr ""
+
+msgid "_About Settings"
+msgstr "_Аб праграме"
+
+msgid "Display version number"
+msgstr "Паказаць нумар версіі"
+
+msgid "List possible panel names and exit"
+msgstr "Вывесці спіс магчымых назваў панэляў і выйсці"
+
+msgid "Search for the string"
+msgstr "Пошук радка"
+
+msgid "Panel to display"
+msgstr "Панэль для паказу"
+
+#. Translators: %s is the panel name the command line gave.
+msgid "There is no panel named “%s”."
+msgstr ""
+
+msgid "The setting could not be changed"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr "Агульныя"
+
+msgctxt "shortcuts dialog"
+msgid "Panels"
+msgstr "Панэлі"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "Пошук"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "Выйсці"
+
+msgctxt "shortcuts dialog"
+msgid "Show help"
+msgstr "Паказаць даведку"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard shortcuts"
+msgstr "Спалучэнні клавіш"
+
+msgctxt "shortcuts dialog"
+msgid "Go back to previous panel"
+msgstr "Да папярэдняй панэлі"
+
+msgctxt "shortcuts dialog"
+msgid "Cancel search"
+msgstr "Скасаваць пошук"
+
+msgctxt "shortcuts dialog"
+msgid "Close window"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Preferences;Settings;"
+msgstr "Preferences;Settings;Налады;Параметры;Настройкі;Настаўленні;"
+
+msgid "Settings is the primary interface for configuring your system."
+msgstr "Налады — гэта асноўны інтэрфейс для канфігуравання сістэмы."
+
+msgid "The identifier for the last Settings panel to be opened"
+msgstr "Ідэнтыфікатар апошняй адкрытай панэлі Налад"
+
+msgid "The identifier for the last Settings panel to be opened. Unrecognised values will be ignored and the Network panel selected."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

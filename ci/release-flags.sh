@@ -131,7 +131,7 @@ release_manual() {
 # the machine that builds, but what release_desktop gathers for the images.
 release_desktop_programs() {
     printf '%s\n' atomos-compositor atomos-text-editor atomos-calculator atomos-clocks \
-        atomos-sound-recorder atomos-archive-manager
+        atomos-sound-recorder atomos-archive-manager atomos-system-settings
 }
 
 # The atomos Desktop as an image with a desktop session carries it, built

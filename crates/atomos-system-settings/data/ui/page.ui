@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- A page of the Settings (decision 0217): GNOME Settings' panel shape (shell/cc-panel.blp -->
+<!-- and each panel's AdwToolbarView with its header bar and AdwPreferencesPage), drawn of -->
+<!-- the model's view -- its groups of rows in the preferences page, or its status in the -->
+<!-- status page where it has nothing else to show. The page code fills both. -->
+<interface domain="atomos-system-settings">
+  <requires lib="gtk" version="4.18"/>
+  <template class="AtomosSystemSettingsPage" parent="AdwNavigationPage">
+    <property name="child">
+      <object class="AdwToolbarView">
+        <child type="top">
+          <object class="AdwHeaderBar"/>
+        </child>
+        <property name="content">
+          <object class="GtkStack" id="stack">
+            <child>
+              <object class="GtkStackPage">
+                <property name="name">groups</property>
+                <property name="child">
+                  <object class="AdwPreferencesPage" id="groups"/>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkStackPage">
+                <property name="name">status</property>
+                <property name="child">
+                  <object class="AdwStatusPage" id="status"/>
+                </property>
+              </object>
+            </child>
+          </object>
+        </property>
+      </object>
+    </property>
+  </template>
+</interface>

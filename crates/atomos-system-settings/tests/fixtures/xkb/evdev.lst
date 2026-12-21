@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# XKB's list of layouts in its own form (xkb-data's rules/evdev.lst), a few
+# names of it written for the window tests: a heading per section, then a
+# line per entry, its name and its description. The reader passes over this
+# comment, as it does every line before the first heading.
+! model
+  pc105           Generic 105-key PC
+! layout
+  us              English (US)
+  de              German
+! variant
+  nodeadkeys      de: German (no dead keys)
+  intl            us: English (US, intl., with dead keys)
+! option
+  grp             Switching to another layout

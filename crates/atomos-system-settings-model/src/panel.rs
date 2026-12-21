@@ -1,0 +1,547 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The panels and their search: GNOME Settings' sidebar
+//! (`shell/cc-panel-list.c`, `shell/cc-panel-loader.c`) and each panel's
+//! desktop entry (`panels/*/gnome-*-panel.desktop.in`), whose `Name`,
+//! `Comment` and `Keywords` are its title, description and search words.
+//!
+//! The panels of the first slice of roadmap M22.18, in upstream's
+//! categories: connectivity (Wi-Fi, Network, Bluetooth), devices
+//! (Displays, Sound, Power, Keyboard) and details (System), whose
+//! subpages are Date & Time, Users and About, as GNOME 46 and later group
+//! them. A panel whose owning service has no interface yet is
+//! [`Availability::Waits`] for the roadmap row that brings it, and its page
+//! says so -- it is listed rather than left out, so that a person finds it
+//! where GNOME has it.
+//!
+//! The search is upstream's `filter_func` (`shell/cc-panel-list.c`):
+//! every word of the query matches, each as a prefix of a keyword or
+//! anywhere in the name or description, all folded as
+//! `cc_util_normalize_casefold_and_unaccent` folds them (NFKD, case folded,
+//! combining marks dropped). The matches keep the sidebar's sections and
+//! order, where upstream's `search_sort_function` sorts them by where the
+//! query stands in the name (the port record's D2).
+
+use atomos_gettext::Message;
+use unicode_normalization::UnicodeNormalization;
+use unicode_normalization::char::is_combining_mark;
+
+/// A panel, or a subpage of System.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Panel {
+    /// Wi-Fi.
+    Wifi,
+    /// Network: the wired networks.
+    Network,
+    /// Bluetooth.
+    Bluetooth,
+    /// Displays.
+    Displays,
+    /// Sound.
+    Sound,
+    /// Power.
+    Power,
+    /// Keyboard.
+    Keyboard,
+    /// System, whose rows lead to its subpages.
+    System,
+    /// System's Date & Time.
+    DateTime,
+    /// System's Users.
+    Users,
+    /// System's About.
+    About,
+}
+
+/// The categories of the sidebar, each set off from the one before.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Category {
+    /// Wi-Fi, Network, Bluetooth.
+    Connectivity,
+    /// Displays, Sound, Power, Keyboard.
+    Devices,
+    /// System.
+    Details,
+    /// The subpages of System, listed in the sidebar only by a search.
+    System,
+}
+
+/// Whether a panel's page is served.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Availability {
+    /// Its owning service is there to read, and its page shows it.
+    Served,
+    /// Its owning service's interface is not built yet: the roadmap row
+    /// that brings it.
+    Waits(&'static str),
+}
+
+/// The sidebar's panels, in its order, with System's subpages last.
+pub const ALL: [Panel; 11] = [
+    Panel::Wifi,
+    Panel::Network,
+    Panel::Bluetooth,
+    Panel::Displays,
+    Panel::Sound,
+    Panel::Power,
+    Panel::Keyboard,
+    Panel::System,
+    Panel::DateTime,
+    Panel::Users,
+    Panel::About,
+];
+
+/// The panels' messages: name, description and keywords, each panel's
+/// desktop entry's.
+pub mod messages {
+    use atomos_gettext::Message;
+
+    /// Wi-Fi's name.
+    pub const WIFI: Message = Message::new("Wi-Fi");
+    /// Wi-Fi's description.
+    pub const WIFI_COMMENT: Message = Message::new("Control how you connect to Wi-Fi networks");
+    /// Wi-Fi's keywords.
+    pub const WIFI_KEYWORDS: Message =
+        Message::new("Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;");
+    /// Network's name.
+    pub const NETWORK: Message = Message::new("Network");
+    /// Network's description.
+    pub const NETWORK_COMMENT: Message = Message::new("Control how you connect to the Internet");
+    /// Network's keywords.
+    pub const NETWORK_KEYWORDS: Message =
+        Message::new("Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;");
+    /// Bluetooth's name.
+    pub const BLUETOOTH: Message = Message::new("Bluetooth");
+    /// Bluetooth's description.
+    pub const BLUETOOTH_COMMENT: Message =
+        Message::new("Turn Bluetooth on and off and connect your devices");
+    /// Bluetooth's keywords.
+    pub const BLUETOOTH_KEYWORDS: Message = Message::new("share;sharing;bluetooth;obex;");
+    /// Displays' name.
+    pub const DISPLAYS: Message = Message::new("Displays");
+    /// Displays' description: upstream's, whose Night Light is out
+    /// (the rulebook, R1.6), is not used.
+    pub const DISPLAYS_COMMENT: Message =
+        Message::new("Choose how to use connected monitors and projectors");
+    /// Displays' keywords, upstream's without Night Light's.
+    pub const DISPLAYS_KEYWORDS: Message =
+        Message::new("Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;");
+    /// Sound's name.
+    pub const SOUND: Message = Message::new("Sound");
+    /// Sound's description.
+    pub const SOUND_COMMENT: Message =
+        Message::new("Change sound levels, inputs, outputs, and alert sounds");
+    /// Sound's keywords.
+    pub const SOUND_KEYWORDS: Message =
+        Message::new("Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;");
+    /// Power's name.
+    pub const POWER: Message = Message::new("Power");
+    /// Power's description.
+    pub const POWER_COMMENT: Message =
+        Message::new("View your battery status and change power saving settings");
+    /// Power's keywords.
+    pub const POWER_KEYWORDS: Message = Message::new(
+        "Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;",
+    );
+    /// Keyboard's name.
+    pub const KEYBOARD: Message = Message::new("Keyboard");
+    /// Keyboard's description.
+    pub const KEYBOARD_COMMENT: Message = Message::new(
+        "Change keyboard shortcuts and set your typing preferences, keyboard layouts and input sources",
+    );
+    /// Keyboard's keywords.
+    pub const KEYBOARD_KEYWORDS: Message = Message::new(
+        "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Compose;Character;",
+    );
+    /// System's name.
+    pub const SYSTEM: Message = Message::new("System");
+    /// System's description.
+    pub const SYSTEM_COMMENT: Message =
+        Message::new("Language and time settings, system information");
+    /// System's keywords.
+    pub const SYSTEM_KEYWORDS: Message = Message::new(
+        "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;",
+    );
+    /// Date & Time's name.
+    pub const DATE_TIME: Message = Message::new("Date & Time");
+    /// Date & Time's description.
+    pub const DATE_TIME_COMMENT: Message =
+        Message::new("Change the date and time, including time zone");
+    /// Date & Time's keywords.
+    pub const DATE_TIME_KEYWORDS: Message = Message::new("Clock;Timezone;Location;");
+    /// Users' name.
+    pub const USERS: Message = Message::new("Users");
+    /// Users' description.
+    pub const USERS_COMMENT: Message = Message::new("Add or remove users and change your password");
+    /// Users' keywords.
+    pub const USERS_KEYWORDS: Message = Message::new(
+        "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;",
+    );
+    /// About's name.
+    pub const ABOUT: Message = Message::new("About");
+    /// About's description.
+    pub const ABOUT_COMMENT: Message = Message::new("View information about your system");
+    /// About's keywords.
+    pub const ABOUT_KEYWORDS: Message = Message::new(
+        "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;",
+    );
+}
+
+impl Panel {
+    /// Its place in [`ALL`], the sidebar's order.
+    #[must_use]
+    pub const fn index(self) -> usize {
+        self as usize
+    }
+
+    /// The panel after this one in the sidebar whose service is there to
+    /// read, System's subpages aside: where a window that opened at the
+    /// first panel goes on when this one's page does not show the machine
+    /// (decision 0217).
+    #[must_use]
+    pub fn next_served(self) -> Option<Self> {
+        ALL.into_iter()
+            .skip(self.index() + 1)
+            .find(|panel| panel.parent().is_none() && panel.availability() == Availability::Served)
+    }
+
+    /// The word the panel is named by: upstream's panel id, which
+    /// `--panel`'s argument and the window's `show-panel` action take.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Wifi => "wifi",
+            Self::Network => "network",
+            Self::Bluetooth => "bluetooth",
+            Self::Displays => "display",
+            Self::Sound => "sound",
+            Self::Power => "power",
+            Self::Keyboard => "keyboard",
+            Self::System => "system",
+            Self::DateTime => "datetime",
+            Self::Users => "users",
+            Self::About => "about",
+        }
+    }
+
+    /// The panel `word` names, where one does.
+    #[must_use]
+    pub fn named(word: &str) -> Option<Self> {
+        ALL.into_iter().find(|panel| panel.word() == word)
+    }
+
+    /// Its name.
+    #[must_use]
+    pub const fn title(self) -> Message {
+        match self {
+            Self::Wifi => messages::WIFI,
+            Self::Network => messages::NETWORK,
+            Self::Bluetooth => messages::BLUETOOTH,
+            Self::Displays => messages::DISPLAYS,
+            Self::Sound => messages::SOUND,
+            Self::Power => messages::POWER,
+            Self::Keyboard => messages::KEYBOARD,
+            Self::System => messages::SYSTEM,
+            Self::DateTime => messages::DATE_TIME,
+            Self::Users => messages::USERS,
+            Self::About => messages::ABOUT,
+        }
+    }
+
+    /// Its description, which a search looks through, as upstream's does.
+    #[must_use]
+    pub const fn description(self) -> Message {
+        match self {
+            Self::Wifi => messages::WIFI_COMMENT,
+            Self::Network => messages::NETWORK_COMMENT,
+            Self::Bluetooth => messages::BLUETOOTH_COMMENT,
+            Self::Displays => messages::DISPLAYS_COMMENT,
+            Self::Sound => messages::SOUND_COMMENT,
+            Self::Power => messages::POWER_COMMENT,
+            Self::Keyboard => messages::KEYBOARD_COMMENT,
+            Self::System => messages::SYSTEM_COMMENT,
+            Self::DateTime => messages::DATE_TIME_COMMENT,
+            Self::Users => messages::USERS_COMMENT,
+            Self::About => messages::ABOUT_COMMENT,
+        }
+    }
+
+    /// Its keywords: one message, separated by semicolons, as a desktop
+    /// entry's `Keywords` is translated.
+    #[must_use]
+    pub const fn keywords(self) -> Message {
+        match self {
+            Self::Wifi => messages::WIFI_KEYWORDS,
+            Self::Network => messages::NETWORK_KEYWORDS,
+            Self::Bluetooth => messages::BLUETOOTH_KEYWORDS,
+            Self::Displays => messages::DISPLAYS_KEYWORDS,
+            Self::Sound => messages::SOUND_KEYWORDS,
+            Self::Power => messages::POWER_KEYWORDS,
+            Self::Keyboard => messages::KEYBOARD_KEYWORDS,
+            Self::System => messages::SYSTEM_KEYWORDS,
+            Self::DateTime => messages::DATE_TIME_KEYWORDS,
+            Self::Users => messages::USERS_KEYWORDS,
+            Self::About => messages::ABOUT_KEYWORDS,
+        }
+    }
+
+    /// Its icon: upstream's, a name of the Settings' own icons.
+    #[must_use]
+    pub const fn icon(self) -> &'static str {
+        match self {
+            Self::Wifi => "network-wireless-symbolic",
+            Self::Network => "org.gnome.Settings-network-symbolic",
+            Self::Bluetooth => "org.gnome.Settings-bluetooth-symbolic",
+            Self::Displays => "org.gnome.Settings-display-symbolic",
+            Self::Sound => "org.gnome.Settings-sound-symbolic",
+            Self::Power => "org.gnome.Settings-power-symbolic",
+            Self::Keyboard => "org.gnome.Settings-keyboard-symbolic",
+            Self::System => "org.gnome.Settings-system-symbolic",
+            Self::DateTime => "org.gnome.Settings-time-symbolic",
+            Self::Users => "org.gnome.Settings-users-symbolic",
+            Self::About => "org.gnome.Settings-about-symbolic",
+        }
+    }
+
+    /// Its category.
+    #[must_use]
+    pub const fn category(self) -> Category {
+        match self {
+            Self::Wifi | Self::Network | Self::Bluetooth => Category::Connectivity,
+            Self::Displays | Self::Sound | Self::Power | Self::Keyboard => Category::Devices,
+            Self::System => Category::Details,
+            Self::DateTime | Self::Users | Self::About => Category::System,
+        }
+    }
+
+    /// The panel it is a subpage of, where it is one.
+    #[must_use]
+    pub const fn parent(self) -> Option<Self> {
+        match self.category() {
+            Category::System => Some(Self::System),
+            Category::Connectivity | Category::Devices | Category::Details => None,
+        }
+    }
+
+    /// Whether its page is served, or the roadmap row it waits for.
+    #[must_use]
+    pub const fn availability(self) -> Availability {
+        match self {
+            Self::Wifi => Availability::Waits("M22.77"),
+            Self::Bluetooth => Availability::Waits("M22.20"),
+            Self::Displays => Availability::Waits("M22.76"),
+            Self::Sound => Availability::Waits("M22.75"),
+            Self::Users => Availability::Waits("M22.78"),
+            Self::Network
+            | Self::Power
+            | Self::Keyboard
+            | Self::System
+            | Self::DateTime
+            | Self::About => Availability::Served,
+        }
+    }
+}
+
+/// A panel's texts in the person's language, as the search reads them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Searched {
+    /// The panel.
+    pub panel: Panel,
+    /// Its name.
+    pub title: String,
+    /// Its description.
+    pub description: String,
+    /// Its keywords, the translated list whole.
+    pub keywords: String,
+}
+
+/// `text` as the search compares it: decomposed for compatibility, case
+/// folded, without its combining marks, and without the white space at
+/// its ends.
+#[must_use]
+pub fn folded(text: &str) -> String {
+    text.nfkd()
+        .filter(|character| !is_combining_mark(*character))
+        .flat_map(char::to_lowercase)
+        .collect::<String>()
+        .trim()
+        .to_owned()
+}
+
+/// Whether `panel` matches every word of `query`.
+#[must_use]
+pub fn matches(panel: &Searched, query: &str) -> bool {
+    let title = folded(&panel.title);
+    let description = folded(&panel.description);
+    let keywords: Vec<String> = panel
+        .keywords
+        .split(';')
+        .map(folded)
+        .filter(|keyword| !keyword.is_empty())
+        .collect();
+    folded(query).split_whitespace().all(|word| {
+        keywords.iter().any(|keyword| keyword.starts_with(word))
+            || title.contains(word)
+            || description.contains(word)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::{ALL, Availability, Category, Panel, Searched, folded, matches};
+
+    fn english(panel: Panel) -> Searched {
+        Searched {
+            panel,
+            title: panel.title().identifier.to_owned(),
+            description: panel.description().identifier.to_owned(),
+            keywords: panel.keywords().identifier.to_owned(),
+        }
+    }
+
+    /// The panels whose English texts match `query`, in the sidebar's
+    /// order.
+    fn found(query: &str) -> Vec<Panel> {
+        ALL.into_iter()
+            .filter(|&panel| matches(&english(panel), query))
+            .collect()
+    }
+
+    #[test]
+    fn every_panel_is_named_by_its_word() {
+        for panel in ALL {
+            assert_eq!(Panel::named(panel.word()), Some(panel));
+        }
+        assert_eq!(Panel::named("wellbeing"), None);
+        assert_eq!(Panel::Displays.word(), "display");
+    }
+
+    #[test]
+    fn every_panel_has_its_texts_and_icon() {
+        for panel in ALL {
+            assert_ne!(panel.title().identifier, "");
+            assert_ne!(panel.description().identifier, "");
+            assert!(panel.keywords().identifier.ends_with(';'), "{panel:?}");
+            assert!(panel.icon().ends_with("-symbolic"), "{panel:?}");
+        }
+    }
+
+    #[test]
+    fn system_s_subpages_lead_back_to_system() {
+        for panel in [Panel::DateTime, Panel::Users, Panel::About] {
+            assert_eq!(panel.category(), Category::System);
+            assert_eq!(panel.parent(), Some(Panel::System));
+        }
+        assert_eq!(Panel::System.category(), Category::Details);
+        assert_eq!(Panel::Power.category(), Category::Devices);
+        assert_eq!(Panel::Wifi.category(), Category::Connectivity);
+        assert_eq!(Panel::Power.parent(), None);
+    }
+
+    #[test]
+    fn the_unserved_panels_name_the_rows_they_wait_for() {
+        let waiting: Vec<(Panel, &str)> = ALL
+            .into_iter()
+            .filter_map(|panel| match panel.availability() {
+                Availability::Waits(row) => Some((panel, row)),
+                Availability::Served => None,
+            })
+            .collect();
+        assert_eq!(
+            waiting,
+            [
+                (Panel::Wifi, "M22.77"),
+                (Panel::Bluetooth, "M22.20"),
+                (Panel::Displays, "M22.76"),
+                (Panel::Sound, "M22.75"),
+                (Panel::Users, "M22.78"),
+            ]
+        );
+    }
+
+    #[test]
+    fn night_light_is_found_nowhere() {
+        // The rulebook, R1.6: no setting or keyword for night light.
+        assert_eq!(found("night"), []);
+        assert_eq!(found("redshift"), []);
+    }
+
+    #[test]
+    fn a_word_matches_a_keyword_s_start_or_the_name_or_description_anywhere() {
+        assert_eq!(found("batt"), [Panel::Power]);
+        // A keyword's start: "dpm" of DPMS; "pms" starts no keyword and is
+        // in no name or description.
+        assert_eq!(found("dpm"), [Panel::Power]);
+        assert_eq!(found("pms"), []);
+        assert_eq!(found("  WIRELESS "), [Panel::Wifi]);
+        // In a description, anywhere.
+        assert_eq!(found("projectors"), [Panel::Displays]);
+    }
+
+    #[test]
+    fn every_word_of_the_query_must_match() {
+        assert_eq!(found("time zone"), [Panel::DateTime]);
+        assert_eq!(found("battery bluetooth"), []);
+    }
+
+    #[test]
+    fn a_name_or_a_keyword_finds_a_panel() {
+        // "network" is Network's name and one of Wi-Fi's keywords.
+        assert_eq!(found("network"), [Panel::Wifi, Panel::Network]);
+    }
+
+    #[test]
+    fn the_next_served_panel_passes_the_waiting_ones_and_the_subpages() {
+        assert_eq!(Panel::Network.next_served(), Some(Panel::Power));
+        assert_eq!(Panel::Power.next_served(), Some(Panel::Keyboard));
+        assert_eq!(Panel::Keyboard.next_served(), Some(Panel::System));
+        assert_eq!(Panel::System.next_served(), None);
+    }
+
+    #[test]
+    fn a_panel_s_index_is_its_place_in_the_sidebar() {
+        for (index, panel) in ALL.into_iter().enumerate() {
+            assert_eq!(panel.index(), index);
+        }
+    }
+
+    #[test]
+    fn an_empty_query_matches_every_panel() {
+        assert_eq!(found("   "), ALL);
+    }
+
+    #[test]
+    fn folding_drops_case_and_accents_as_upstream_does() {
+        // Written escaped, as the sources are English throughout: an E
+        // with its acute accent, composed and decomposed, and the fi
+        // ligature.
+        assert_eq!(folded(" \u{c9}nergie "), "energie");
+        assert_eq!(folded("E\u{301}nergie"), "energie");
+        assert_eq!(folded("\u{fb01}"), "fi");
+        let translated = Searched {
+            panel: Panel::Power,
+            title: String::from("\u{c9}nergie"),
+            description: String::new(),
+            keywords: String::from("Batterie;"),
+        };
+        assert!(matches(&translated, "ENER"));
+        assert!(matches(&translated, "batt"));
+        assert!(!matches(&translated, "power"));
+    }
+
+    proptest! {
+        #[test]
+        fn a_panel_s_own_name_always_finds_it(index in 0..ALL.len()) {
+            let panel = ALL[index];
+            prop_assert!(found(panel.title().identifier).contains(&panel));
+        }
+
+        #[test]
+        fn the_order_of_a_query_s_words_does_not_matter(query in ".{0,40}") {
+            let reversed: Vec<&str> = query.split_whitespace().rev().collect();
+            prop_assert_eq!(found(&query), found(&reversed.join(" ")));
+        }
+    }
+}

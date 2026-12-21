@@ -1,0 +1,478 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: gnome-control-center\n"
+"Report-Msgid-Bugs-To: https://gitlab.gnome.org/GNOME/gnome-control-center/issues\n"
+"POT-Creation-Date: 2026-12-07 16:09+0000\n"
+"PO-Revision-Date: 2026-12-14 12:06+0200\n"
+"Last-Translator: Antonio Marin <gnmer.6qxyg@slmail.me>\n"
+"Language-Team: Romanian <gnomero-list@lists.sourceforge.net>\n"
+"Language: ro\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n==1 ? 0 : (n==0 || (n%100 > 0 && n%100 < 20)) ? 1 : 2);\n"
+"X-Generator: Gtranslator 51.0\n"
+"X-Launchpad-Export-Date: 2014-07-13 17:08+0000\n"
+"X-Project-Style: gnome\n"
+"X-DL-VCS-Web: https://gitlab.gnome.org/GNOME/gnome-control-center/\n"
+"X-DL-Lang: ro\n"
+"X-DL-Module: gnome-control-center\n"
+"X-DL-Branch: main\n"
+"X-DL-Domain: po\n"
+"X-DL-State: Translating\n"
+
+msgid "Settings"
+msgstr "Preferințe"
+
+#. Translators: this is a verb.
+msgid "Search"
+msgstr "Caută"
+
+msgid "Main Menu"
+msgstr "Opțiuni principale"
+
+msgid "Search settings"
+msgstr "Caută în Preferințe"
+
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgid "Control how you connect to Wi-Fi networks"
+msgstr "Controlează modul de conectare la rețelele Wi-Fi"
+
+msgid "Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;"
+msgstr "Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;Rețea;Punct de acces;Banda largă;"
+
+msgid "Network"
+msgstr "Rețea"
+
+msgid "Control how you connect to the Internet"
+msgstr "Controlează conectarea la internet"
+
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
+msgstr "Network;Wireless;Wi-Fi;Wifi;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;Rețea;Banda largă;"
+
+msgid "Bluetooth"
+msgstr "Bluetooth"
+
+msgid "Turn Bluetooth on and off and connect your devices"
+msgstr "Dezactivează și activează Bluetooth-ul pentru a conecta aparatele"
+
+msgid "share;sharing;bluetooth;obex;"
+msgstr "share;sharing;bluetooth;obex;partajează;partajare;împărtășire;distribuie;asociere;"
+
+msgid "Displays"
+msgstr "Ecrane"
+
+msgid "Choose how to use connected monitors and projectors"
+msgstr ""
+
+msgid "Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;"
+msgstr ""
+
+msgid "Sound"
+msgstr "Sunet"
+
+msgid "Change sound levels, inputs, outputs, and alert sounds"
+msgstr "Schimbă nivelurile sunetului, intrările, ieșirile și sunetele de atenționare"
+
+msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
+msgstr "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Microfon;Căști;Volum;Balansat;Echilibru;"
+
+msgid "Power"
+msgstr "Energie"
+
+msgid "View your battery status and change power saving settings"
+msgstr "Verifică starea bateriei și alege tipul de consum energetic"
+
+msgid "Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;"
+msgstr "Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;Putere;Somn;Suspendă;Hibernează;Baterie;Luminozitate;Întunecos;Vid;În așteptare;Energie;Negru;Inactiv;"
+
+msgid "Keyboard"
+msgstr "Tastatură"
+
+msgid "Change keyboard shortcuts and set your typing preferences, keyboard layouts and input sources"
+msgstr "Schimbă scurtăturile și stabilește preferințele de tastare, aranjamentele tastaturilor și sursele de introducere"
+
+msgid "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Compose;Character;"
+msgstr "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Compose;Character;Scurtătură;Spațiu de lucru;Fereastră;Redimensionează;Lupă;Intrare;Introducere;Sursă;Blochează;Volum;Tastă rapidă;Compune;Caracter;"
+
+msgid "System"
+msgstr "Sistem"
+
+msgid "Language and time settings, system information"
+msgstr "Opțiuni limbă și oră, informații despre sistem"
+
+msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
+msgstr "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;aparat;dispozitiv;sistem;informații;detalii;nume gazdă;memorie;procesor;versiune;operare;operativ;limbă;regiune;țară;formate;numere;unități;ceas;fus;dată;loc;distanță;computer;compiuter;ecran;"
+
+msgid "Date & Time"
+msgstr "Data și ora"
+
+msgid "Change the date and time, including time zone"
+msgstr "Schimbă data și ora, inclusiv fusul orar"
+
+msgid "Clock;Timezone;Location;"
+msgstr "Clock;Timezone;Location;Ceas;Timp;Fus orar;Locație;Loc;Ora;"
+
+msgid "Users"
+msgstr "Utilizatori"
+
+msgid "Add or remove users and change your password"
+msgstr "Adăugă sau șterge utilizatori și schimbă parola"
+
+msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
+msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Usage;Kid;Child;Autentificare;Nume;Amprentă;Poza de profil;Față;Parola;Parental;Restricții;Utilizare;Copil;Copii;"
+
+msgid "About"
+msgstr "Despre"
+
+msgid "View information about your system"
+msgstr "Arată informații despre sistem"
+
+msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
+msgstr "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;dispozitiv;aparat;sistem;informații;detalii;nume gazdă;memorie;procesor;vesiune;prestabilit;implicit;aplicație;preferată;detașabil;"
+
+msgid "Battery Level"
+msgstr "Nivel baterie"
+
+msgid "Battery"
+msgstr "Baterie"
+
+#. Translators: This is the battery charge level percentage (e.g. 50%). This could be localized to account for local Percent sign formatting guidelines.
+msgid "%d %%"
+msgstr "%d %%"
+
+msgid "Charging"
+msgstr "Se încarcă"
+
+msgid "Discharging"
+msgstr "Se descarcă"
+
+msgid "Fully charged"
+msgstr "Complet încărcată"
+
+msgid "Not charging"
+msgstr "Nu se încarcă"
+
+msgid "Power Mode"
+msgstr "Profil energetic"
+
+msgctxt "Power profile"
+msgid "P_erformance"
+msgstr "Per_formanță"
+
+msgid "High performance and power usage"
+msgstr "Performanță și consum de energie ridicate"
+
+msgctxt "Power profile"
+msgid "Ba_lanced"
+msgstr "Echi_librat"
+
+msgid "Standard performance and power usage"
+msgstr "Performanță și consum de energie standard"
+
+msgctxt "Power profile"
+msgid "P_ower Saver"
+msgstr "Economie de _energie"
+
+msgid "Reduced performance and power usage"
+msgstr "Performanță și consum de energie reduse"
+
+msgid "Performance mode temporarily disabled due to high operating temperature"
+msgstr "Modul Performanță este dezactivat temporar din cauza temperaturii mari de funcționare"
+
+msgid "Lap detected: performance mode temporarily unavailable. Move the device to a stable surface to restore."
+msgstr "Suprafață instabilă detectată: modul Performanță este temporar indisponibil. Aparatul trebuie mutat pe o suprafață stabilă pentru a folosi modul Performanță."
+
+msgid "Performance mode temporarily disabled"
+msgstr "Modul Performanță este dezactivat temporar"
+
+msgid "Power saver enabled due to low battery. Previous mode will be restored when battery is charged."
+msgstr "Economisirea energiei a fost activată din cauza bateriei descărcate. Modul precedent va fi restabilit când bateria va fi încărcată."
+
+#. Translators: "%s" is an application name
+msgid "Power Saver mode activated by “%s”"
+msgstr "Economisirea energiei activată de „%s”"
+
+#. Translators: "%s" is an application name
+msgid "Performance mode activated by “%s”"
+msgstr "Modul Performanță a fost activat de „%s”."
+
+msgid "Wired"
+msgstr "Prin cablu"
+
+msgid "These networks are part of the system configuration and change with a new version of it."
+msgstr ""
+
+msgid "No wired network is configured."
+msgstr ""
+
+msgid "Connected"
+msgstr "Conectat"
+
+msgid "Connecting"
+msgstr "Se conectează"
+
+msgid "Disabled"
+msgstr "Dezactivat"
+
+msgid "Status unknown"
+msgstr "Stare necunoscută"
+
+msgid "Unavailable"
+msgstr "Indisponibil"
+
+msgid "Unmanaged"
+msgstr "Negestionat"
+
+msgid "Connection failed"
+msgstr "Conectare nereușită"
+
+msgid "_Date &amp; Time"
+msgstr "_Data și Ora"
+
+msgid "Time zone and clock settings"
+msgstr "Opțiuni fus orar și ceas"
+
+msgid "_Users"
+msgstr "_Utilizatori"
+
+msgid "Add and remove accounts, change password"
+msgstr "Adaugă și elimină conturi, schimbă parola"
+
+msgid "_About"
+msgstr "Des_pre"
+
+msgid "Hardware details and software versions"
+msgstr "Detalii despre aparat și versiuni ale programelor"
+
+msgid "Software Information"
+msgstr "Informații programe"
+
+msgid "Operating System Name"
+msgstr "Numele sistemului"
+
+msgid "Operating System Build"
+msgstr "Versiunea sistemului"
+
+msgid "Date &amp; _Time"
+msgstr "Da_ta și Ora"
+
+msgid "Time Z_one"
+msgstr "Fus _orar"
+
+msgid "Set by the system configuration"
+msgstr ""
+
+msgid "Time _Format"
+msgstr "_Format oră"
+
+msgid "_24-hour"
+msgstr "_24 de ore"
+
+msgid "AM / _PM"
+msgstr "AM / _PM"
+
+#. Translators: This is the full date and time format used in 12-hour mode.
+msgid "%e %B %Y, %l:%M %p"
+msgstr "%e %B %Y, %l:%M %p"
+
+#. Translators: This is the full date and time format used in 24-hour mode.
+msgid "%e %B %Y, %R"
+msgstr "%e %B %Y, %R"
+
+msgid "Input Sources"
+msgstr "Surse de introducere"
+
+msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "This setting is not available yet."
+msgstr ""
+
+msgid "The service that owns this setting does not answer."
+msgstr ""
+
+msgid "The service that owns this setting does not let this account read it."
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr "Scurtături"
+
+msgid "translator-credits"
+msgstr ""
+"Florentina Mușat <florentina [dot] musat [dot] 28 [at] gmail [dot] com>\n"
+"Antonio Marin <gnmer.6qxyg@slmail.me>"
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "Scur_tături"
+
+msgid "_Help"
+msgstr "A_jutor"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "Renunță"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Location"
+msgstr "Localizare"
+
+msgid "View Options"
+msgstr ""
+
+msgid "Configure your system"
+msgstr ""
+
+msgid "_About Settings"
+msgstr "_Despre Preferințe"
+
+msgid "Display version number"
+msgstr "Afișează numărul versiunii"
+
+msgid "List possible panel names and exit"
+msgstr "Afișează nume posibile pentru panouri și apoi închide fereastra"
+
+msgid "Search for the string"
+msgstr "Caută un șir"
+
+msgid "Panel to display"
+msgstr "Panou de afișat"
+
+#. Translators: %s is the panel name the command line gave.
+msgid "There is no panel named “%s”."
+msgstr ""
+
+msgid "The setting could not be changed"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr "Generale"
+
+msgctxt "shortcuts dialog"
+msgid "Panels"
+msgstr "Panouri"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "Caută"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "Închide"
+
+msgctxt "shortcuts dialog"
+msgid "Show help"
+msgstr "Arată ajutorul"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard shortcuts"
+msgstr "Scurtături"
+
+msgctxt "shortcuts dialog"
+msgid "Go back to previous panel"
+msgstr "Înapoi la panoul precedent"
+
+msgctxt "shortcuts dialog"
+msgid "Cancel search"
+msgstr "Anulează căutarea"
+
+msgctxt "shortcuts dialog"
+msgid "Close window"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Preferences;Settings;"
+msgstr "Preferences;Settings;Preferințe;Configurări;Schimbări;Reglări;Opțiuni;"
+
+msgid "Settings is the primary interface for configuring your system."
+msgstr "„Preferințe” este interfața principală pentru reglarea sistemului."
+
+msgid "The identifier for the last Settings panel to be opened"
+msgstr "Identificatorul ultimului panou de preferințe de deschis"
+
+msgid "The identifier for the last Settings panel to be opened. Unrecognised values will be ignored and the Network panel selected."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

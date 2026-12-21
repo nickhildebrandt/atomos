@@ -1,0 +1,467 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: gnome-control-center master\n"
+"Report-Msgid-Bugs-To: https://gitlab.gnome.org/GNOME/gnome-control-center/issues\n"
+"POT-Creation-Date: 2026-10-01 13:28+0000\n"
+"PO-Revision-Date: 2026-10-06 08:10+0200\n"
+"Last-Translator: Balázs Úr <ur.balazs at fsf dot hu>\n"
+"Language-Team: Hungarian <openscope at fsf dot hu>\n"
+"Language: hu\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"X-Generator: Lokalize 25.12.3\n"
+
+msgid "Settings"
+msgstr "Beállítások"
+
+#. Translators: this is a verb.
+msgid "Search"
+msgstr "Keresés"
+
+msgid "Main Menu"
+msgstr "Főmenü"
+
+msgid "Search settings"
+msgstr "Beállítások keresése"
+
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgid "Control how you connect to Wi-Fi networks"
+msgstr "A Wi-Fi-hálózatokhoz való kapcsolódás módjának szabályozása"
+
+msgid "Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;"
+msgstr "Hálózat;Vezeték nélküli;Wi-Fi;Wifi;IP;LAN;Széles sáv;Szélessáv;DNS;Hotspot;Hozzáférési pont;"
+
+msgid "Network"
+msgstr "Hálózat"
+
+msgid "Control how you connect to the Internet"
+msgstr "Az Internethez való kapcsolódás módjának szabályozása"
+
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
+msgstr "Hálózat;IP;LAN;Proxy;WAN;Széles sáv;Szélessáv;Modem;Bluetooth;vpn;DNS;"
+
+msgid "Bluetooth"
+msgstr "Bluetooth"
+
+msgid "Turn Bluetooth on and off and connect your devices"
+msgstr "Kapcsolja be és ki a Bluetooth-t, majd csatlakoztassa eszközeit"
+
+msgid "share;sharing;bluetooth;obex;"
+msgstr "share;megosztás;bluetooth;obex;"
+
+msgid "Displays"
+msgstr "Ki­jel­zők"
+
+msgid "Choose how to use connected monitors and projectors"
+msgstr ""
+
+msgid "Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;"
+msgstr ""
+
+msgid "Sound"
+msgstr "Hang"
+
+msgid "Change sound levels, inputs, outputs, and alert sounds"
+msgstr "Hangerő, bemenetek, kimenetek és riasztáshangok megváltoztatása"
+
+msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
+msgstr "Kártya;Mikrofon;Hangerő;Elhalás;Egyensúly;Bluetooth;Fejhallgató;Audio;Hang;Kimenet;Bemenet;"
+
+msgid "Power"
+msgstr "Energiagazdálkodás"
+
+msgid "View your battery status and change power saving settings"
+msgstr "Akkumulátorállapot megjelenítése és energiagazdálkodási beállítások megváltoztatása"
+
+msgid "Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;"
+msgstr "Energia;Energiagazdálkodás;Alvás;Felfüggesztés;Hibernálás;Akkumulátor;Telep;Elsötétítés;Elhalványítás;Monitor;DPMS;Üresjárat;Energia;"
+
+msgid "Keyboard"
+msgstr "Billentyűzet"
+
+msgid "Change keyboard shortcuts and set your typing preferences, keyboard layouts and input sources"
+msgstr "Gyorsbillentyűk megváltoztatása és gépelési beállítások megadása, billentyűzetkiosztások és bemeneti források"
+
+msgid "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Compose;Character;"
+msgstr "Gyorsbillentyű;Munkaterület;Ablak;Átméretezés;Nagyítás;Kontraszt;Bemenet;Forrás;Zárolás;Kötet;Hívóbetű;Írás;Karakter;"
+
+msgid "System"
+msgstr "Rendszer"
+
+msgid "Language and time settings, system information"
+msgstr "Nyelvi és időbeállítások, rendszer-információk"
+
+msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
+msgstr "eszköz;rendszer;információk;részletek;gépnév;memória;processzor;verzió;szoftver;operációs;os;modell;nyelv;terület;ország;formátumok;számok;mértékegységek;óra;időzóna;dátum;hely;távoli;asztal;rdp;vnc;ssh;"
+
+msgid "Date & Time"
+msgstr "Dátum és idő"
+
+msgid "Change the date and time, including time zone"
+msgstr "Dátum, idő és időzóna megváltoztatása"
+
+msgid "Clock;Timezone;Location;"
+msgstr "Óra;Időzóna;Hely;"
+
+msgid "Users"
+msgstr "Felhasználók"
+
+msgid "Add or remove users and change your password"
+msgstr "Felhasználók hozzáadása vagy eltávolítása és jelszóváltoztatás"
+
+msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
+msgstr "Bejelentkezés;Név;Ujjlenyomat;Profilkép;Logó;Arc;Jelszó;Szülői;Felügyelet;Korlátozások;Használat;Gyermek;Gyerek;"
+
+msgid "About"
+msgstr "Névjegy"
+
+msgid "View information about your system"
+msgstr "Információk megtekintése a rendszerről"
+
+msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
+msgstr "eszköz;rendszer;információk;gépnév;memória;processzor;verzió;alapértelmezett;alkalmazás;előnyben részesített;cd;dvd;usb;hang;video;lemez;eltávolítható;cserélhető;média;automatikus futtatás;autorun;winver;"
+
+msgid "Battery Level"
+msgstr "Akkumulátorszint"
+
+msgid "Battery"
+msgstr "Akkumulátor"
+
+#. Translators: This is the battery charge level percentage (e.g. 50%). This could be localized to account for local Percent sign formatting guidelines.
+msgid "%d %%"
+msgstr "%d%%"
+
+msgid "Charging"
+msgstr "Töltés"
+
+msgid "Discharging"
+msgstr "Kisülés"
+
+msgid "Fully charged"
+msgstr "Teljesen feltöltve"
+
+msgid "Not charging"
+msgstr "Nem tölt"
+
+msgid "Power Mode"
+msgstr "Energiagazdálkodási mód"
+
+msgctxt "Power profile"
+msgid "P_erformance"
+msgstr "_Teljesítmény"
+
+msgid "High performance and power usage"
+msgstr "Magas teljesítmény és fogyasztás"
+
+msgctxt "Power profile"
+msgid "Ba_lanced"
+msgstr "_Kiegyensúlyozott"
+
+msgid "Standard performance and power usage"
+msgstr "Szokásos teljesítmény és fogyasztás"
+
+msgctxt "Power profile"
+msgid "P_ower Saver"
+msgstr "_Energiatakarékos"
+
+msgid "Reduced performance and power usage"
+msgstr "Csökkentett teljesítmény és fogyasztás"
+
+msgid "Performance mode temporarily disabled due to high operating temperature"
+msgstr "A teljesítményközpontú mód átmenetileg letiltva a magas működési hőmérséklet miatt"
+
+msgid "Lap detected: performance mode temporarily unavailable. Move the device to a stable surface to restore."
+msgstr "Ölben használat észlelve: a teljesítményközpontú mód átmenetileg nem érhető el. A helyreállításhoz helyezze stabil felületre az eszközt."
+
+msgid "Performance mode temporarily disabled"
+msgstr "A teljesítményközpontú mód átmenetileg letiltva"
+
+msgid "Power saver enabled due to low battery. Previous mode will be restored when battery is charged."
+msgstr "Az energiatakarékos mód bekapcsolva az alacsony akkumulátorszint miatt. Az előző mód visszaáll, amint az akkumulátor töltésre kerül."
+
+#. Translators: "%s" is an application name
+msgid "Power Saver mode activated by “%s”"
+msgstr "A(z) „%s” aktiválta az energiatakarékos módot"
+
+#. Translators: "%s" is an application name
+msgid "Performance mode activated by “%s”"
+msgstr "A(z) „%s” aktiválta az teljesítményközpontú módot"
+
+msgid "Wired"
+msgstr "Vezetékes"
+
+msgid "These networks are part of the system configuration and change with a new version of it."
+msgstr ""
+
+msgid "No wired network is configured."
+msgstr ""
+
+msgid "Connected"
+msgstr "Kapcsolódva"
+
+msgid "Connecting"
+msgstr "Kapcsolódás"
+
+msgid "Disabled"
+msgstr "Letiltva"
+
+msgid "Status unknown"
+msgstr "Ismeretlen állapot"
+
+msgid "Unavailable"
+msgstr "Nem érhető el"
+
+msgid "Unmanaged"
+msgstr "Felügyeletlen"
+
+msgid "Connection failed"
+msgstr "Kapcsolódás meghiúsult"
+
+msgid "_Date &amp; Time"
+msgstr "_Dátum és idő"
+
+msgid "Time zone and clock settings"
+msgstr "Időzóna és óra beállításai"
+
+msgid "_Users"
+msgstr "_Felhasználók"
+
+msgid "Add and remove accounts, change password"
+msgstr "Fiókok hozzáadása és eltávolítása, jelszó megváltoztatása"
+
+msgid "_About"
+msgstr "_Névjegy"
+
+msgid "Hardware details and software versions"
+msgstr "Hardverrészletek és szoftververziók"
+
+msgid "Software Information"
+msgstr "Szoftverinformációk"
+
+msgid "Operating System Name"
+msgstr "Operációs rendszer neve"
+
+msgid "Operating System Build"
+msgstr "Operációs rendszer összeállítása"
+
+msgid "Date &amp; _Time"
+msgstr "Dátum és _idő"
+
+msgid "Time Z_one"
+msgstr "Idő_zóna"
+
+msgid "Set by the system configuration"
+msgstr ""
+
+msgid "Time _Format"
+msgstr "Idő_formátum"
+
+msgid "_24-hour"
+msgstr "_24 órás"
+
+msgid "AM / _PM"
+msgstr "_12 órás"
+
+#. Translators: This is the full date and time format used in 12-hour mode.
+msgid "%e %B %Y, %l:%M %p"
+msgstr "%Y. %B %-e. %H:%M"
+
+#. Translators: This is the full date and time format used in 24-hour mode.
+msgid "%e %B %Y, %R"
+msgstr "%Y. %B %-e. %R"
+
+msgid "Input Sources"
+msgstr "Bemeneti források"
+
+msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "This setting is not available yet."
+msgstr ""
+
+msgid "The service that owns this setting does not answer."
+msgstr ""
+
+msgid "The service that owns this setting does not let this account read it."
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr "Gyorsbillentyűk"
+
+msgid "translator-credits"
+msgstr "Úr Balázs <ur dot balazs at fsf dot hu>, 2024."
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Gyorsbillentyűk"
+
+msgid "_Help"
+msgstr "_Súgó"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "Mégse"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Location"
+msgstr "Hely"
+
+msgid "View Options"
+msgstr ""
+
+msgid "Configure your system"
+msgstr ""
+
+msgid "_About Settings"
+msgstr "A Beállítások _névjegye"
+
+msgid "Display version number"
+msgstr "Verziószám kiírása"
+
+msgid "List possible panel names and exit"
+msgstr "Lehetséges panelnevek felsorolása és kilépés"
+
+msgid "Search for the string"
+msgstr "Karakterlánc keresése"
+
+msgid "Panel to display"
+msgstr "Megjelenítendő panel"
+
+#. Translators: %s is the panel name the command line gave.
+msgid "There is no panel named “%s”."
+msgstr ""
+
+msgid "The setting could not be changed"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr "Általános"
+
+msgctxt "shortcuts dialog"
+msgid "Panels"
+msgstr "Panelek"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "Keresés"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "Kilépés"
+
+msgctxt "shortcuts dialog"
+msgid "Show help"
+msgstr "Súgó megjelenítése"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard shortcuts"
+msgstr "Gyorsbillentyűk"
+
+msgctxt "shortcuts dialog"
+msgid "Go back to previous panel"
+msgstr "Vissza az előző panelhez"
+
+msgctxt "shortcuts dialog"
+msgid "Cancel search"
+msgstr "Keresés megszakítása"
+
+msgctxt "shortcuts dialog"
+msgid "Close window"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Preferences;Settings;"
+msgstr "Tulajdonságok;Beállítások;"
+
+msgid "Settings is the primary interface for configuring your system."
+msgstr "A Beállítások az elsődleges felület a rendszer beállításához."
+
+msgid "The identifier for the last Settings panel to be opened"
+msgstr "Az azonosító a megnyitandó legutolsó Beállítások panelhez"
+
+msgid "The identifier for the last Settings panel to be opened. Unrecognised values will be ignored and the Network panel selected."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

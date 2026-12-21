@@ -84,7 +84,7 @@ pub struct App {
 /// Every app of the kit on this atomos, in the order the session starts
 /// them: what a machine with a desktop session carries, each with its
 /// desktop entry, icons, settings schema and message catalogues.
-pub const APPS: [App; 5] = [
+pub const APPS: [App; 6] = [
     App {
         program: "atomos-text-editor",
         identifier: "de.ts13.atomos.TextEditor",
@@ -104,6 +104,10 @@ pub const APPS: [App; 5] = [
     App {
         program: "atomos-archive-manager",
         identifier: "de.ts13.atomos.ArchiveManager",
+    },
+    App {
+        program: "atomos-system-settings",
+        identifier: "de.ts13.atomos.SystemSettings",
     },
 ];
 

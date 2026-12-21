@@ -1,0 +1,468 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: gnome-control-center\n"
+"Report-Msgid-Bugs-To: https://gitlab.gnome.org/GNOME/gnome-control-center/issues\n"
+"POT-Creation-Date: 2026-05-29 07:54+0000\n"
+"PO-Revision-Date: 2026-06-13 02:47+0700\n"
+"Last-Translator: Atirut Wattanamongkol <atirut.wattanamongkol@gmail.com>\n"
+"Language-Team: Thai\n"
+"Language: th\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"X-Generator: Poedit 3.9\n"
+
+msgid "Settings"
+msgstr "การตั้งค่า"
+
+#. Translators: this is a verb.
+msgid "Search"
+msgstr "ค้นหา"
+
+msgid "Main Menu"
+msgstr "เมนูหลัก"
+
+msgid "Search settings"
+msgstr "ค้นหาการตั้งค่า"
+
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgid "Control how you connect to Wi-Fi networks"
+msgstr "ควบคุมวิธีการเชื่อมต่อกับเครือข่าย Wi-Fi ของคุณ"
+
+msgid "Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;"
+msgstr "เครือข่าย;ไร้สาย;Wi-Fi;Wifi;ไอพี;แลน;บรอดแบนด์;DNS;ฮอตสปอต;"
+
+msgid "Network"
+msgstr "เครือข่าย"
+
+msgid "Control how you connect to the Internet"
+msgstr "ควบคุมวิธีการเชื่อมต่อกับอินเทอร์เน็ตของคุณ"
+
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
+msgstr "เครือข่าย;ไอพี;แลน;พร็อกซี;แวน;บรอดแบนด์;โมเด็ม;บลูทูธ;vpn;DNS;"
+
+msgid "Bluetooth"
+msgstr "บลูทูธ"
+
+msgid "Turn Bluetooth on and off and connect your devices"
+msgstr "เปิด-ปิดบลูทูธ และเชื่อมต่ออุปกรณ์ของคุณ"
+
+msgid "share;sharing;bluetooth;obex;"
+msgstr "แบ่งปัน;ใช้ร่วม;บลูทูธ;obex;"
+
+msgid "Displays"
+msgstr "จอแสดงผล"
+
+msgid "Choose how to use connected monitors and projectors"
+msgstr ""
+
+msgid "Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;"
+msgstr ""
+
+msgid "Sound"
+msgstr "เสียง"
+
+msgid "Change sound levels, inputs, outputs, and alert sounds"
+msgstr "ปรับระดับเสียง เสียงเข้า เสียงออก และเสียงแจ้งเตือน"
+
+msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
+msgstr "การ์ด;ไมโครโฟน;ความดัง;เฟด;สมดุล;บลูทูธ;ชุดหูฟัง;เสียง;เสียงออก;เสียงเข้า;"
+
+msgid "Power"
+msgstr "พลังงาน"
+
+msgid "View your battery status and change power saving settings"
+msgstr "ดูสถานะแบตเตอรี่และตั้งค่าการประหยัดพลังงาน"
+
+msgid "Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;"
+msgstr "พลังงาน;หลับ;พักเครื่อง;จำศีลเครื่อง;แบตเตอรี่;ความสว่าง;หรี่;ว่าง;จอภาพ;DPMS;ไม่ใช้งาน;พลังงาน;"
+
+msgid "Keyboard"
+msgstr "แป้นพิมพ์"
+
+msgid "Change keyboard shortcuts and set your typing preferences, keyboard layouts and input sources"
+msgstr "เปลี่ยนปุ่มลัดและปรับแต่งการพิมพ์ข้อความ ผังแป้นพิมพ์ และช่องทางป้อนข้อความของคุณ"
+
+msgid "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Compose;Character;"
+msgstr "ปุ่มลัด;พื้นที่ทำงาน;หน้าต่าง;ปรับขนาด;ย่อ-ขยาย;ซูม;สีตัดกัน;ป้อนเข้า;แหล่ง;ล็อก;ระดับเสียง;ปุ่มด่วน;อักขระ;"
+
+msgid "System"
+msgstr "ระบบ"
+
+msgid "Language and time settings, system information"
+msgstr "การตั้งค่าภาษาและเวลา และข้อมูลระบบ"
+
+msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
+msgstr "อุปกรณ์;ระบบ;ข้อมูล;รายละเอียด;ชื่อโฮสต์;หน่วยความจำ;หน่วยประมวลผล;รุ่น;ซอฟต์แวร์;ปฏิบัติการ;os;โมเดล;ภาษา;ภูมิภาค;ประเทศ;รูปแบบ;ตัวเลข;หน่วย;นาฬิกา;เขตเวลา;วันที่;ตำแหน่งที่ตั้ง;ระยะไกล;เดสก์ท็อป;rdp;vnc;ssh;"
+
+msgid "Date & Time"
+msgstr "วันที่และเวลา"
+
+msgid "Change the date and time, including time zone"
+msgstr "เปลี่ยนวันที่และเวลา รวมถึงเขตเวลา"
+
+msgid "Clock;Timezone;Location;"
+msgstr "นาฬิกา;เขตเวลา;ตำแหน่งที่ตั้ง;"
+
+msgid "Users"
+msgstr "ผู้ใช้"
+
+msgid "Add or remove users and change your password"
+msgstr "เพิ่มหรือลบผู้ใช้และเปลี่ยนรหัสผ่านของคุณ"
+
+msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
+msgstr "เข้าสู่ระบบ;ชื่อ;ลายนิ้วมือ;รูปประจำตัว;โลโก้;ใบหน้า;รหัสผ่าน;รหัส;การควบคุมโดยผู้ปกครอง;การจำกัด;การใช้งาน;จำกัดการใช้งาน;เด็ก;"
+
+msgid "About"
+msgstr "เกี่ยวกับ"
+
+msgid "View information about your system"
+msgstr "ดูข้อมูลเกี่ยวกับระบบของคุณ"
+
+msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
+msgstr "อุปกรณ์;ระบบ;ข้อมูล;ชื่อโฮสต์;หน่วยความจำ;หน่วยประมวลผล;รุ่น;เริ่มต้น;แอปพลิเคชัน;ปรับแต่ง;ซีดี;ดีวีดี;usb;เสียง;วิดีโอ;ดิสก์;ถอดเสียบ;สื่อ;autorun;winver;"
+
+msgid "Battery Level"
+msgstr "ระดับแบตเตอรี่"
+
+msgid "Battery"
+msgstr "แบตเตอรี่"
+
+#. Translators: This is the battery charge level percentage (e.g. 50%). This could be localized to account for local Percent sign formatting guidelines.
+msgid "%d %%"
+msgstr "%d %%"
+
+msgid "Charging"
+msgstr "กำลังชาร์จ"
+
+msgid "Discharging"
+msgstr "กำลังจ่ายไฟ"
+
+msgid "Fully charged"
+msgstr "ชาร์จเต็มแล้ว"
+
+msgid "Not charging"
+msgstr "ไม่ได้ชาร์จ"
+
+msgid "Power Mode"
+msgstr "โหมดพลังงาน"
+
+msgctxt "Power profile"
+msgid "P_erformance"
+msgstr "_ประสิทธิภาพ"
+
+msgid "High performance and power usage"
+msgstr "ประสิทธิภาพและการใช้พลังงานสูง"
+
+msgctxt "Power profile"
+msgid "Ba_lanced"
+msgstr "_สมดุล"
+
+msgid "Standard performance and power usage"
+msgstr "ประสิทธิภาพและการใช้พลังงานมาตรฐาน"
+
+msgctxt "Power profile"
+msgid "P_ower Saver"
+msgstr "ป_ระหยัดพลังงาน"
+
+msgid "Reduced performance and power usage"
+msgstr "ประสิทธิภาพและการใช้พลังงานน้อยลง"
+
+msgid "Performance mode temporarily disabled due to high operating temperature"
+msgstr "โหมดประสิทธิภาพถูกปิดใช้เป็นการชั่วคราวเนื่องจากมีอุณหภูมิสูงเกินไป"
+
+msgid "Lap detected: performance mode temporarily unavailable. Move the device to a stable surface to restore."
+msgstr "ตรวจพบหน้าตัก: โหมดประสิทธิภาพไม่สามารถใช้ได้ชั่วคราว โปรดนำอุปกรณ์ไปไว้บนพื้นผิวที่มั่นคงเพื่อเรียกคืนการทำงาน"
+
+msgid "Performance mode temporarily disabled"
+msgstr "โหมดประสิทธิภาพถูกปิดใช้เป็นการชั่วคราว"
+
+msgid "Power saver enabled due to low battery. Previous mode will be restored when battery is charged."
+msgstr "โหมดประหยัดพลังงานถูกเปิดใช้เนื่องจากแบตเตอรี่เหลือน้อย โหมดก่อนหน้านี้จะถูกเรียกคืนการทำงานเมื่อได้ชาร์จแบตเตอรี่จนเพียงพอแล้ว"
+
+#. Translators: "%s" is an application name
+msgid "Power Saver mode activated by “%s”"
+msgstr "โหมดประหยัดพลังงานถูกเปิดใช้โดย “%s”"
+
+#. Translators: "%s" is an application name
+msgid "Performance mode activated by “%s”"
+msgstr "โหมดประสิทธิภาพถูกเปิดใช้โดย “%s”"
+
+msgid "Wired"
+msgstr "ใช้สาย"
+
+msgid "These networks are part of the system configuration and change with a new version of it."
+msgstr ""
+
+msgid "No wired network is configured."
+msgstr ""
+
+msgid "Connected"
+msgstr "เชื่อมต่อแล้ว"
+
+msgid "Connecting"
+msgstr "กำลังเชื่อมต่อ"
+
+msgid "Disabled"
+msgstr "ไม่ใช้"
+
+msgid "Status unknown"
+msgstr "ไม่ทราบสถานะ"
+
+msgid "Unavailable"
+msgstr "ใช้งานไม่ได้"
+
+msgid "Unmanaged"
+msgstr "ไม่มีการจัดการ"
+
+msgid "Connection failed"
+msgstr "เชื่อมต่อไม่สำเร็จ"
+
+msgid "_Date &amp; Time"
+msgstr "_วันที่และเวลา"
+
+msgid "Time zone and clock settings"
+msgstr "การตั้งค่าโซนเวลาและนาฬิกา"
+
+msgid "_Users"
+msgstr "_ผู้ใช้"
+
+msgid "Add and remove accounts, change password"
+msgstr "เพิ่มและลบบัญชีผู้ใช้ และเปลี่ยนรหัสผ่าน"
+
+msgid "_About"
+msgstr "เ_กี่ยวกับ"
+
+msgid "Hardware details and software versions"
+msgstr "รายละเอียดฮาร์ดแวร์และรุ่นซอฟต์แวร์"
+
+msgid "Software Information"
+msgstr "ข้อมูลซอฟต์แวร์"
+
+msgid "Operating System Name"
+msgstr ""
+
+msgid "Operating System Build"
+msgstr ""
+
+msgid "Date &amp; _Time"
+msgstr "วันที่และเ_วลา"
+
+msgid "Time Z_one"
+msgstr "เ_ขตเวลา"
+
+msgid "Set by the system configuration"
+msgstr ""
+
+msgid "Time _Format"
+msgstr "รู_ปแบบเวลา"
+
+msgid "_24-hour"
+msgstr "_24 ชั่วโมง"
+
+msgid "AM / _PM"
+msgstr "AM / _PM"
+
+#. Translators: This is the full date and time format used in 12-hour mode.
+msgid "%e %B %Y, %l:%M %p"
+msgstr "%e %B %EY, %l:%M %p"
+
+#. Translators: This is the full date and time format used in 24-hour mode.
+msgid "%e %B %Y, %R"
+msgstr "%e %B %EY, %R"
+
+msgid "Input Sources"
+msgstr "ช่องทางป้อนข้อความ"
+
+msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "This setting is not available yet."
+msgstr ""
+
+msgid "The service that owns this setting does not answer."
+msgstr ""
+
+msgid "The service that owns this setting does not let this account read it."
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr "ปุ่มลัด"
+
+msgid "translator-credits"
+msgstr ""
+"Atirut Wattanamongkol <atirut.wattanamongkol@gmail.com>\n"
+"Aefgh Threenine <aefgh39622@gmail.com>"
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "ปุ่_มลัดแป้นพิมพ์"
+
+msgid "_Help"
+msgstr "_วิธีใช้"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "ยกเลิก"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Location"
+msgstr "ตำแหน่งที่ตั้ง"
+
+msgid "View Options"
+msgstr ""
+
+msgid "Configure your system"
+msgstr ""
+
+msgid "_About Settings"
+msgstr "เ_กี่ยวกับ “การตั้งค่า”"
+
+msgid "Display version number"
+msgstr "แสดงหมายเลขรุ่น"
+
+msgid "List possible panel names and exit"
+msgstr "แสดงรายชื่อแผงควบคุมที่เป็นไปได้และออก"
+
+msgid "Search for the string"
+msgstr "ค้นหาข้อความ"
+
+msgid "Panel to display"
+msgstr "แผงควบคุมที่จะแสดง"
+
+#. Translators: %s is the panel name the command line gave.
+msgid "There is no panel named “%s”."
+msgstr ""
+
+msgid "The setting could not be changed"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr "ทั่วไป"
+
+msgctxt "shortcuts dialog"
+msgid "Panels"
+msgstr "แผง"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "ค้นหา"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "ออก"
+
+msgctxt "shortcuts dialog"
+msgid "Show help"
+msgstr "แสดงวิธีใช้"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard shortcuts"
+msgstr "ปุ่มลัดแป้นพิมพ์"
+
+msgctxt "shortcuts dialog"
+msgid "Go back to previous panel"
+msgstr "ย้อนกลับไปยังแผงก่อนหน้า"
+
+msgctxt "shortcuts dialog"
+msgid "Cancel search"
+msgstr "ยกเลิกการค้นหา"
+
+msgctxt "shortcuts dialog"
+msgid "Close window"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Preferences;Settings;"
+msgstr "ปรับแต่ง;ตั้งค่า;การตั้งค่า;ค่าปรับแต่ง;"
+
+msgid "Settings is the primary interface for configuring your system."
+msgstr "\"การตั้งค่า\" เป็นส่วนติดต่อหลักที่ใช้กำหนดค่าต่าง ๆ ของระบบคุณ"
+
+msgid "The identifier for the last Settings panel to be opened"
+msgstr "ตัวระบุสำหรับแผง “การตั้งค่า” อันล่าสุดที่จะเปิด"
+
+msgid "The identifier for the last Settings panel to be opened. Unrecognised values will be ignored and the Network panel selected."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

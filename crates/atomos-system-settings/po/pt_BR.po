@@ -1,0 +1,507 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: gnome-control-center\n"
+"Report-Msgid-Bugs-To: https://gitlab.gnome.org/GNOME/gnome-control-center/issues\n"
+"POT-Creation-Date: 2026-11-23 13:46+0000\n"
+"PO-Revision-Date: 2026-12-06 09:45-0300\n"
+"Last-Translator: Juliano de Souza Camargo <julianosc@pm.me>\n"
+"Language-Team: Brazilian Portuguese <https://br.gnome.org/traducao/>\n"
+"Language: pt_BR\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+"X-Generator: Gtranslator 51.0\n"
+"X-DamnedLies-Scope: partial\n"
+"X-Project-Style: gnome\n"
+"X-DL-Team: pt_BR\n"
+"X-DL-Module: gnome-control-center\n"
+"X-DL-Branch: main\n"
+"X-DL-Domain: po\n"
+"X-DL-State: Translating\n"
+"X-DL-VCS-Web: https://gitlab.gnome.org/GNOME/gnome-control-center/\n"
+"X-DL-Lang: pt_BR\n"
+
+msgid "Settings"
+msgstr "Configurações"
+
+#. Translators: this is a verb.
+msgid "Search"
+msgstr "Pesquisa"
+
+msgid "Main Menu"
+msgstr "Menu principal"
+
+msgid "Search settings"
+msgstr "Pesquisar configurações"
+
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgid "Control how you connect to Wi-Fi networks"
+msgstr "Controle como você conecta a redes Wi-Fi"
+
+msgid "Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;"
+msgstr "Rede;Network;Sem fio;Wireless;Wi-Fi;Wifi;IP;LAN;Banda larga;Broadband;DNS;Ponto de acesso;Hotspot;"
+
+msgid "Network"
+msgstr "Rede"
+
+msgid "Control how you connect to the Internet"
+msgstr "Controle como você conecta à Internet"
+
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
+msgstr "Rede;Network;IP,LAN;Proxy;WAN;Banda larga;Broadband;Modem;Bluetooth;vpn;DNS;"
+
+msgid "Bluetooth"
+msgstr "Bluetooth"
+
+msgid "Turn Bluetooth on and off and connect your devices"
+msgstr "Ligue e desligue o Bluetooth e conecte seus dispositivos"
+
+msgid "share;sharing;bluetooth;obex;"
+msgstr "compartilhar;compartilhamento;bluetooth;obex;"
+
+msgid "Displays"
+msgstr "Telas"
+
+msgid "Choose how to use connected monitors and projectors"
+msgstr ""
+
+msgid "Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;"
+msgstr ""
+
+msgid "Sound"
+msgstr "Som"
+
+msgid "Change sound levels, inputs, outputs, and alert sounds"
+msgstr "Alterar níveis, entradas saídas e alertas de som volume de som e eventos de som"
+
+msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
+msgstr "Placa;Card;Microfone;Microphone;Volume;Desaparecer;Fade;Balanço;Bluetooth;Fone de ouvido com microfone;Headset;Áudio;Saída;Output;Entrada;Input;"
+
+msgid "Power"
+msgstr "Energia"
+
+msgid "View your battery status and change power saving settings"
+msgstr "Veja o estado da sua bateria e altere as configurações de economia de energia"
+
+msgid "Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;"
+msgstr "Energia;Dormir;Suspender;Hibernar;Bateria;Brilho;Escurecer;Vazio;Branca;Monitor;DPMS;Inativo;Bateria;"
+
+msgid "Keyboard"
+msgstr "Teclado"
+
+msgid "Change keyboard shortcuts and set your typing preferences, keyboard layouts and input sources"
+msgstr "Altere os atalhos de teclado e defina suas preferências de digitação, disposições de teclado e fontes de entrada"
+
+msgid "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Compose;Character;"
+msgstr "Atalho;Área de Trabalho;Janela;Redimensionar;Zoom;Contraste;Entrada;Fonte;Bloquear;Volume;Tecla de atalho;Compositor;Caractere;"
+
+msgid "System"
+msgstr "Sistema"
+
+msgid "Language and time settings, system information"
+msgstr "Configurações de idioma e hora, informações do sistema"
+
+msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
+msgstr "dispositivo;sistema;informações;detalhes;nome do host;memória;processador;versão;software;operacional;sistema operacional;modelo;idioma;região;país;formatos;números;unidades;relógio;fuso horário;data;localização;remoto;desktop;rdp;vnc;ssh;"
+
+msgid "Date & Time"
+msgstr "Data & hora"
+
+msgid "Change the date and time, including time zone"
+msgstr "Altere a data e hora, incluindo o fuso horário"
+
+msgid "Clock;Timezone;Location;"
+msgstr "Relógio;Fuso horário;Localização;"
+
+msgid "Users"
+msgstr "Usuários"
+
+msgid "Add or remove users and change your password"
+msgstr "Adicionar ou remover usuários e alterar sua senha"
+
+msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
+msgstr "Login;Início de sessão;Nome;Impressão;Digital;Digitais;Avatar;Logotipo;Rosto;Face;Senha;Parental;Restrições;Uso;Utilização;Limite de uso;Criança;Filho;Filha;Garoto;Garota;Infantil;"
+
+msgid "About"
+msgstr "Sobre"
+
+msgid "View information about your system"
+msgstr "Veja informações sobre seu sistema"
+
+msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
+msgstr "dispositivo;sistema;informação;informações;nome de máquina; hostname;memória;processado;cpu;versão;aplicativo;padrão;preferido;cd;dvd;usb;áudio;som;vídeo;disco;unidade;removível;mídia;autorun;autoinicialização;autoinicializável;winver;"
+
+msgid "Battery Level"
+msgstr "Nível de bateria"
+
+msgid "Battery"
+msgstr "Bateria"
+
+#. Translators: This is the battery charge level percentage (e.g. 50%). This could be localized to account for local Percent sign formatting guidelines.
+msgid "%d %%"
+msgstr "%d %%"
+
+msgid "Charging"
+msgstr "Carregando"
+
+msgid "Discharging"
+msgstr "Descarregando"
+
+msgid "Fully charged"
+msgstr "Carga completa"
+
+msgid "Not charging"
+msgstr "Não está carregando"
+
+msgid "Power Mode"
+msgstr "Modo de energia"
+
+msgctxt "Power profile"
+msgid "P_erformance"
+msgstr "D_esempenho"
+
+msgid "High performance and power usage"
+msgstr "Desempenho e consumo de energia alto"
+
+msgctxt "Power profile"
+msgid "Ba_lanced"
+msgstr "Ba_lanceado"
+
+msgid "Standard performance and power usage"
+msgstr "Desempenho e consumo de energia padrão"
+
+msgctxt "Power profile"
+msgid "P_ower Saver"
+msgstr "Ec_onomia de energia"
+
+msgid "Reduced performance and power usage"
+msgstr "Desempenho e consumo de energia reduzido"
+
+msgid "Performance mode temporarily disabled due to high operating temperature"
+msgstr "Modo de desempenho temporariamente desabilitado devido à alta temperatura de operação"
+
+msgid "Lap detected: performance mode temporarily unavailable. Move the device to a stable surface to restore."
+msgstr "Superfície instável detectada: modo de desempenho temporariamente indisponível. Coloque o dispositivo em uma superfície estável para restaurar."
+
+msgid "Performance mode temporarily disabled"
+msgstr "Modo de desempenho temporariamente desabilitado"
+
+msgid "Power saver enabled due to low battery. Previous mode will be restored when battery is charged."
+msgstr "Modo de economia de energia habilitada por causa de bateria baixa. O modo anterior será restaurado quando a bateria estiver suficientemente carregada."
+
+#. Translators: "%s" is an application name
+msgid "Power Saver mode activated by “%s”"
+msgstr "Modo de economia de energia ativado por “%s”"
+
+#. Translators: "%s" is an application name
+msgid "Performance mode activated by “%s”"
+msgstr "Modo de desempenho ativado por “%s”"
+
+msgid "Wired"
+msgstr "Cabeada"
+
+msgid "These networks are part of the system configuration and change with a new version of it."
+msgstr ""
+
+msgid "No wired network is configured."
+msgstr ""
+
+msgid "Connected"
+msgstr "Conectado"
+
+msgid "Connecting"
+msgstr "Conectando"
+
+msgid "Disabled"
+msgstr "Desabilitado"
+
+msgid "Status unknown"
+msgstr "Estado desconhecido"
+
+msgid "Unavailable"
+msgstr "Indisponível"
+
+msgid "Unmanaged"
+msgstr "Não gerenciável"
+
+msgid "Connection failed"
+msgstr "Falha na conexão"
+
+msgid "_Date &amp; Time"
+msgstr "_Data e hora"
+
+msgid "Time zone and clock settings"
+msgstr "Configurações de fuso horário e relógio"
+
+msgid "_Users"
+msgstr "_Usuários"
+
+msgid "Add and remove accounts, change password"
+msgstr "Adicionar e remover contas, alterar senha"
+
+msgid "_About"
+msgstr "_Sobre"
+
+msgid "Hardware details and software versions"
+msgstr "Detalhes de hardware e versões de software"
+
+msgid "Software Information"
+msgstr "Informações de software"
+
+msgid "Operating System Name"
+msgstr "Nome do sistema operacional"
+
+msgid "Operating System Build"
+msgstr "Compilação do sistema operacional"
+
+msgid "Date &amp; _Time"
+msgstr "Da_ta e hora"
+
+msgid "Time Z_one"
+msgstr "Fuso h_orário"
+
+msgid "Set by the system configuration"
+msgstr ""
+
+msgid "Time _Format"
+msgstr "_Formato da hora"
+
+msgid "_24-hour"
+msgstr "_24 horas"
+
+msgid "AM / _PM"
+msgstr "AM / _PM"
+
+#. Translators: This is the full date and time format used in 12-hour mode.
+msgid "%e %B %Y, %l:%M %p"
+msgstr "%e de %B de %Y, %l:%M %p"
+
+#. Translators: This is the full date and time format used in 24-hour mode.
+msgid "%e %B %Y, %R"
+msgstr "%e de %B de %Y, %R"
+
+msgid "Input Sources"
+msgstr "Fontes de entrada"
+
+msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "This setting is not available yet."
+msgstr ""
+
+msgid "The service that owns this setting does not answer."
+msgstr ""
+
+msgid "The service that owns this setting does not let this account read it."
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr "Atalhos de teclado"
+
+msgid "translator-credits"
+msgstr ""
+"Tradutores do GNOME:\n"
+"  Enrico Nicoletto <liverig@gmail.com>\n"
+"  Fábio Nogueira <fnogueira@gnome.org>\n"
+"  Isaac F. Ferreira Filho <isaacmob@riseup.net>\n"
+"  Rafael Fontenelle <rafaelff@gnome.org>\n"
+"  Leônidas Araújo <leorusvellt@hotmail.com>\n"
+"  Yuri Otávio Lopes Gomes <yuriotavio@hotmail.com>\n"
+"\n"
+"Tradutores do Launchpad:\n"
+"  André Gondim https://launchpad.net/~andregondim\n"
+"  Beatriz Vital https://launchpad.net/~vitalb\n"
+"  Benjamim Gois https://launchpad.net/~benjamim-gois\n"
+"  Celio Alves https://launchpad.net/~celio.alves\n"
+"  Celio Ricardo Quaio Goetten https://launchpad.net/~celioric\n"
+"  Celso H. L. S. Junior https://launchpad.net/~celsojunior\n"
+"  Douglas Santos https://launchpad.net/~douglasrpg\n"
+"  Fábio Nogueira https://launchpad.net/~fnogueira\n"
+"  Matheus Pacheco de Andrade https://launchpad.net/~matheusp-andrade-deactivatedaccount\n"
+"  Neliton Pereira Jr. https://launchpad.net/~nelitonpjr\n"
+"  Pablo Diego Moço https://launchpad.net/~pablodm89\n"
+"  Paulo José https://launchpad.net/~pauloup\n"
+"  Rafael Neri https://launchpad.net/~rafepel\n"
+"  Rafael Zenni https://launchpad.net/~rafaeldz\n"
+"  Salomão Carneiro de Brito https://launchpad.net/~salomaocar\n"
+"  Tiago Hillebrandt https://launchpad.net/~tiagohillebrandt\n"
+"  Vinicius Almeida https://launchpad.net/~vinicius-algo\n"
+"  Vitor da Silva Gonçalves https://launchpad.net/~vitorsgoncalves\n"
+"  Vítor Avelino https://launchpad.net/~vitoravelino\n"
+"  andbelo https://launchpad.net/~andbelo\n"
+"  kahue https://launchpad.net/~kahuemm\n"
+"  millemiglia https://launchpad.net/~dnieper650"
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "Atalhos de _teclado"
+
+msgid "_Help"
+msgstr "Aj_uda"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "Cancelar"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Location"
+msgstr "Localização"
+
+msgid "View Options"
+msgstr ""
+
+msgid "Configure your system"
+msgstr ""
+
+msgid "_About Settings"
+msgstr "Sobre o Configur_ações"
+
+msgid "Display version number"
+msgstr "Exibir número da versão"
+
+msgid "List possible panel names and exit"
+msgstr "Lista possíveis nomes de painéis e sai"
+
+msgid "Search for the string"
+msgstr "Pesquisar por string"
+
+msgid "Panel to display"
+msgstr "Painel para exibir"
+
+#. Translators: %s is the panel name the command line gave.
+msgid "There is no panel named “%s”."
+msgstr ""
+
+msgid "The setting could not be changed"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr "Geral"
+
+msgctxt "shortcuts dialog"
+msgid "Panels"
+msgstr "Painéis"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "Pesquisa"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "Sai"
+
+msgctxt "shortcuts dialog"
+msgid "Show help"
+msgstr "Mostra a ajuda"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard shortcuts"
+msgstr "Atalhos de teclado"
+
+msgctxt "shortcuts dialog"
+msgid "Go back to previous panel"
+msgstr "Vai para o painel anterior"
+
+msgctxt "shortcuts dialog"
+msgid "Cancel search"
+msgstr "Cancela pesquisa"
+
+msgctxt "shortcuts dialog"
+msgid "Close window"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Preferences;Settings;"
+msgstr "Preferências;Configurações;Ajustes;"
+
+msgid "Settings is the primary interface for configuring your system."
+msgstr "Configurações é a interface primária para configurar seu sistema."
+
+msgid "The identifier for the last Settings panel to be opened"
+msgstr "O identificador para abrir o último painel de configurações"
+
+msgid "The identifier for the last Settings panel to be opened. Unrecognised values will be ignored and the Network panel selected."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The Settings' own icons, compiled into the program as one GResource
+//! (decision 0109): GNOME Settings' panel icons (`panels/*/icons/`), in
+//! `data/resources/settings.gresource`, which
+//! `data/resources/make-resource.sh` compiles once and a test holds to
+//! GLib's compiler.
+
+use std::sync::Once;
+
+use atomos_desktop_kit::journal;
+use atomos_journal::Priority;
+
+/// Where the resource's icons are, as GTK's icon theme looks a resource
+/// path through: `scalable/apps/<name>.svg` under it.
+pub const ICONS: &str = "/de/ts13/atomos/SystemSettings/icons";
+
+/// Bytes aligned as GLib reads a resource in place: data that is not
+/// aligned to eight bytes it copies first.
+#[repr(C, align(8))]
+struct Aligned<T: ?Sized>(T);
+
+/// The compiled resource.
+static BUNDLE: &Aligned<[u8]> = &Aligned(*include_bytes!("../data/resources/settings.gresource"));
+
+/// Registers the resource with GIO, once per process, so that its files
+/// are found by their paths.
+///
+/// # Errors
+///
+/// GLib's error where the bundle is not a resource, which the test of the
+/// committed bundle rules out.
+pub fn register() -> Result<(), glib::Error> {
+    static REGISTERED: Once = Once::new();
+    let resource = gio::Resource::from_data(&glib::Bytes::from_static(&BUNDLE.0))?;
+    REGISTERED.call_once(|| gio::resources_register(&resource));
+    Ok(())
+}
+
+/// Says in the journal a resource that could not be registered: the panels
+/// then show no icons.
+pub fn registered(result: Result<(), glib::Error>) {
+    if let Err(error) = result {
+        journal::failed(
+            Priority::Warning,
+            "the icons could not be registered",
+            &error,
+        );
+    }
+}
+
+/// Puts the resource's icons into the icon theme of every display open.
+pub fn icons() {
+    for display in gtk::gdk::DisplayManager::get().list_displays() {
+        gtk::IconTheme::for_display(&display).add_resource_path(ICONS);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_system_settings_model::panel::ALL;
+
+    use super::{ICONS, register, registered};
+
+    #[test]
+    fn every_panel_s_own_icon_is_in_the_resource() {
+        register().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        // Twice is once.
+        register().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        for panel in ALL
+            .into_iter()
+            .filter(|panel| panel.icon().starts_with("org.gnome.Settings-"))
+        {
+            let path = format!("{ICONS}/scalable/apps/{}.svg", panel.icon());
+            let bytes = gio::resources_lookup_data(&path, gio::ResourceLookupFlags::NONE)
+                .unwrap_or_else(|error| panic!("{path}: {}", atomos_journal::said(&error)));
+            assert!(
+                bytes.starts_with(b"<svg") || bytes.starts_with(b"<?xml"),
+                "{path} is no SVG"
+            );
+        }
+    }
+
+    #[test]
+    fn a_resource_not_registered_is_said() {
+        registered(Err(glib::Error::new(
+            gio::ResourceError::Internal,
+            "the bundle is no resource",
+        )));
+        registered(Ok(()));
+    }
+}

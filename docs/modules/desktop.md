@@ -6,7 +6,7 @@ The atomos Desktop on the machine's screen, for the person the configuration
 names (Q-465, roadmap M12.1): a machine with a `desktop` block starts
 straight into that person's session, the compositor drawing on the screen
 and every app of the kit in it -- Text Editor, Calculator, Clocks, Sound
-Recorder and Archive Manager -- with **the atomos Manual**, which every
+Recorder, Archive Manager and Settings -- with **the atomos Manual**, which every
 app's Help opens, and **the browser** it opens in, offline.
 
 - **The atomos Desktop's own programs and data** -- `atomos-compositor` at

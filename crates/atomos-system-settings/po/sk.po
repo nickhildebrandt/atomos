@@ -1,0 +1,471 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: gnome-control-center\n"
+"Report-Msgid-Bugs-To: https://gitlab.gnome.org/GNOME/gnome-control-center/issues\n"
+"POT-Creation-Date: 2026-04-13 07:29+0000\n"
+"PO-Revision-Date: 2026-04-23 22:01+0200\n"
+"Last-Translator: Jose Riha <jose1711@gmail.com>\n"
+"Language-Team: Slovak <gnome-sk-list@gnome.org>\n"
+"Language: sk\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n==1) ? 1 : (n>=2 && n<=4) ? 2 : 0;\n"
+"X-Generator: Poedit 3.6\n"
+"X-Launchpad-Export-Date: 2012-10-06 09:48+0000\n"
+
+msgid "Settings"
+msgstr "Nastavenia"
+
+#. Translators: this is a verb.
+msgid "Search"
+msgstr "Vyhľadávanie"
+
+msgid "Main Menu"
+msgstr "Hlavná ponuka"
+
+msgid "Search settings"
+msgstr "hľadať nastavenie"
+
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgid "Control how you connect to Wi-Fi networks"
+msgstr "Ovláda spôsob pripojenia k sieťam Wi-Fi"
+
+msgid "Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;"
+msgstr "sieť;bezdrôtová;Wi-Fi;wifi;IP;LAN;širokopásmové;pripojenie;DNS;hotspot;aktívny;bod;"
+
+msgid "Network"
+msgstr "Sieť"
+
+msgid "Control how you connect to the Internet"
+msgstr "Ovláda spôsob pripojenia k internetu"
+
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
+msgstr "sieť;IP;LAN;proxy;proxy;WAN;širokopásmové;modem;Bluetooth;vpn;DNS;"
+
+msgid "Bluetooth"
+msgstr "Bluetooth"
+
+msgid "Turn Bluetooth on and off and connect your devices"
+msgstr "Zapnúť či vypnúť rozhranie Bluetooth a pripojiť sa k zariadeniam"
+
+msgid "share;sharing;bluetooth;obex;"
+msgstr "spoločné používanie;spoločne používať;zdieľať;zdieľanie;sprístupniť;sprístupnenie;bluetooth;obex;"
+
+msgid "Displays"
+msgstr "Displeje"
+
+msgid "Choose how to use connected monitors and projectors"
+msgstr ""
+
+msgid "Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;"
+msgstr ""
+
+msgid "Sound"
+msgstr "Zvuk"
+
+msgid "Change sound levels, inputs, outputs, and alert sounds"
+msgstr "Mení hlasitosť zvuku, vstupy, výstupy a zvukové varovania"
+
+msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
+msgstr "karta;mikrofón;hlasitosť;rovnováha;vyváženie;bluetooth;slúchadlo;náhlavná;súprava;zvuk;audio;výstup;vstup;"
+
+msgid "Power"
+msgstr "Napájanie"
+
+msgid "View your battery status and change power saving settings"
+msgstr "Zobraziť stav vašej batérie a zmeniť nastavenia šetrenia energie"
+
+msgid "Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;"
+msgstr "Napájanie;Uspať;Hibernovať;Batéria;Jas;Stmavenie;Prázdny;Displej;Obrazovka;DPMS;Nečinnosť;Energia;"
+
+msgid "Keyboard"
+msgstr "Klávesnica"
+
+msgid "Change keyboard shortcuts and set your typing preferences, keyboard layouts and input sources"
+msgstr "Mení klávesové skratky a nastavuje vaše predvoľby písania, rozloženie klávesnice a zdroje vstupu"
+
+msgid "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Compose;Character;"
+msgstr "odkaz;skratka;pracovný;priestor;okno;zmena;veľkosti;lupa;priblíženie;kontrast;vstup;vstupný;zdroj;zámok;uzamknutie;hlasitosť;kláves;napísať;znak;"
+
+msgid "System"
+msgstr "Systém"
+
+msgid "Language and time settings, system information"
+msgstr "Nastavenie jazyka a času, systémové informácie"
+
+msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
+msgstr "zariadenie;systém;informácie;podrobnosti;detaily;hostiteľ;názov;pamäť;procesor;verzia;softvér;os;operačný systém;model;jazyk;oblasť;región;krajina;formáty;čísla;jednotky;hodiny;časové pásmo;dátum;poloha;vzdialená;plocha;pripojenie;rdp;vnc;ssh;"
+
+msgid "Date & Time"
+msgstr "Dátum a čas"
+
+msgid "Change the date and time, including time zone"
+msgstr "Mení dátum a čas vrátane časového pásma"
+
+msgid "Clock;Timezone;Location;"
+msgstr "Hodiny;Čas;Zóna;Pásmo;Poloha;Umiestnenie;"
+
+msgid "Users"
+msgstr "Používatelia"
+
+msgid "Add or remove users and change your password"
+msgstr "Pridáva alebo odstraňuje používateľov a mení vaše heslo"
+
+msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
+msgstr "prihlásenie;prihlásiť;odtlačok prsta;avatar;podobizeň;logo;tvár;heslo;rodičovská kontrola;čas obrazovky;obmedzenia aplikácií;využitie;limit využitia;dieťa;deti;"
+
+msgid "About"
+msgstr "O aplikácii"
+
+msgid "View information about your system"
+msgstr "Zobrazuje informácie o vašom systéme"
+
+msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
+msgstr "zariadenie;systém;informácie;názov hostiteľa;pamäť;procesor;verzia;predvolené;predvolená;aplikácia;cd;dvd;usb;audio;video;disk;vymeniteľný;nosič;médium;médiá;spustenie;samospustenie;automatické;otvorenie;otváranie;"
+
+msgid "Battery Level"
+msgstr "Úroveň batérie"
+
+msgid "Battery"
+msgstr "Batéria"
+
+#. Translators: This is the battery charge level percentage (e.g. 50%). This could be localized to account for local Percent sign formatting guidelines.
+msgid "%d %%"
+msgstr "%d %%"
+
+msgid "Charging"
+msgstr "Nabíja sa"
+
+msgid "Discharging"
+msgstr "Vybíja sa"
+
+msgid "Fully charged"
+msgstr "Úplne nabitá"
+
+msgid "Not charging"
+msgstr "Nenabíja sa"
+
+msgid "Power Mode"
+msgstr "Režim spotreby energie"
+
+msgctxt "Power profile"
+msgid "P_erformance"
+msgstr "Vý_kon"
+
+msgid "High performance and power usage"
+msgstr "Vysoký výkon a spotreba energie"
+
+msgctxt "Power profile"
+msgid "Ba_lanced"
+msgstr "Vy_vážený"
+
+msgid "Standard performance and power usage"
+msgstr "Štandardný výkon a spotreba energie"
+
+msgctxt "Power profile"
+msgid "P_ower Saver"
+msgstr "Š_etrič energie"
+
+msgid "Reduced performance and power usage"
+msgstr "Znížený výkon a spotreba energie"
+
+msgid "Performance mode temporarily disabled due to high operating temperature"
+msgstr "Výkonný režim je dočasne zakázaný kvôli vysokej pracovnej teplote"
+
+msgid "Lap detected: performance mode temporarily unavailable. Move the device to a stable surface to restore."
+msgstr "Zistené lono: výkonný režim je dočasne nedostupný. Obnovíte ho presunutím zariadenia na stabilný povrch."
+
+msgid "Performance mode temporarily disabled"
+msgstr "Výkonný režim je dočasne zakázaný"
+
+msgid "Power saver enabled due to low battery. Previous mode will be restored when battery is charged."
+msgstr "Je povolený šetrič energie kvôli vybitej batérii. Predchádzajúci režim bude obnovený po dostatočnom nabití."
+
+#. Translators: "%s" is an application name
+msgid "Power Saver mode activated by “%s”"
+msgstr "Režim šetriča energie aktivovaný aplikáciou „%s“"
+
+#. Translators: "%s" is an application name
+msgid "Performance mode activated by “%s”"
+msgstr "Výkonný režim aktivovaný aplikáciou „%s“"
+
+msgid "Wired"
+msgstr "Drôtové"
+
+msgid "These networks are part of the system configuration and change with a new version of it."
+msgstr ""
+
+msgid "No wired network is configured."
+msgstr ""
+
+msgid "Connected"
+msgstr "Pripojené"
+
+msgid "Connecting"
+msgstr "Pripája sa"
+
+msgid "Disabled"
+msgstr "Zakázané"
+
+msgid "Status unknown"
+msgstr "Neznámy stav"
+
+msgid "Unavailable"
+msgstr "Nedostupné"
+
+msgid "Unmanaged"
+msgstr "Nespravované"
+
+msgid "Connection failed"
+msgstr "Pripojenie zlyhalo"
+
+msgid "_Date &amp; Time"
+msgstr "_Dátum a čas"
+
+msgid "Time zone and clock settings"
+msgstr "Nastavenia časového pásma a hodín"
+
+msgid "_Users"
+msgstr "_Používatelia"
+
+msgid "Add and remove accounts, change password"
+msgstr "Pridať a odstrániť účty používateľov a zmena ich hesiel"
+
+msgid "_About"
+msgstr "_O aplikácii"
+
+msgid "Hardware details and software versions"
+msgstr "Podrobnosti o hardvéri a verzii softvéru"
+
+msgid "Software Information"
+msgstr "Informácie o softvéri"
+
+msgid "Operating System Name"
+msgstr ""
+
+msgid "Operating System Build"
+msgstr ""
+
+msgid "Date &amp; _Time"
+msgstr "_Dátum a čas"
+
+msgid "Time Z_one"
+msgstr "Ča_sové pásmo"
+
+msgid "Set by the system configuration"
+msgstr ""
+
+msgid "Time _Format"
+msgstr "_Formát času"
+
+msgid "_24-hour"
+msgstr "_24-hodinový"
+
+msgid "AM / _PM"
+msgstr "AM / _PM"
+
+#. Translators: This is the full date and time format used in 12-hour mode.
+msgid "%e %B %Y, %l:%M %p"
+msgstr "%e. %B %Y, %l:%M %p"
+
+#. Translators: This is the full date and time format used in 24-hour mode.
+msgid "%e %B %Y, %R"
+msgstr "%e. %B %Y, %R"
+
+msgid "Input Sources"
+msgstr "Zdroje vstupu"
+
+msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "This setting is not available yet."
+msgstr ""
+
+msgid "The service that owns this setting does not answer."
+msgstr ""
+
+msgid "The service that owns this setting does not let this account read it."
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr "Klávesové skratky"
+
+msgid "translator-credits"
+msgstr ""
+"Dušan Kazik <prescott66@gmail.com>\n"
+"Jose Riha <jose1711@gmail.com>"
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Klávesové skratky"
+
+msgid "_Help"
+msgstr "_Pomocník"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "Zrušiť"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Location"
+msgstr "Umiestnenie"
+
+msgid "View Options"
+msgstr ""
+
+msgid "Configure your system"
+msgstr ""
+
+msgid "_About Settings"
+msgstr "O aplikácii _Nastavenia"
+
+msgid "Display version number"
+msgstr "Vypíše číslo verzie"
+
+msgid "List possible panel names and exit"
+msgstr "Vypíše možné názvy panelov a ukončí sa"
+
+msgid "Search for the string"
+msgstr "Vyhľadá reťazec"
+
+msgid "Panel to display"
+msgstr "Panel na zobrazenie"
+
+#. Translators: %s is the panel name the command line gave.
+msgid "There is no panel named “%s”."
+msgstr ""
+
+msgid "The setting could not be changed"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr "Všeobecné"
+
+msgctxt "shortcuts dialog"
+msgid "Panels"
+msgstr "Panely"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "Hľadať"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "Ukončiť"
+
+msgctxt "shortcuts dialog"
+msgid "Show help"
+msgstr "Zobraziť pomoc"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard shortcuts"
+msgstr "Klávesové skratky"
+
+msgctxt "shortcuts dialog"
+msgid "Go back to previous panel"
+msgstr "Prejsť na predchádzajúci panel"
+
+msgctxt "shortcuts dialog"
+msgid "Cancel search"
+msgstr "Zrušiť vyhľadávanie"
+
+msgctxt "shortcuts dialog"
+msgid "Close window"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Preferences;Settings;"
+msgstr "Nastavenia;Konfigurácia;"
+
+msgid "Settings is the primary interface for configuring your system."
+msgstr "Aplikácia Nastavenia je hlavným rozhraním na konfiguráciu vášho systému."
+
+msgid "The identifier for the last Settings panel to be opened"
+msgstr "Identifikátor naposledy otvoreného panela nastavení"
+
+msgid "The identifier for the last Settings panel to be opened. Unrecognised values will be ignored and the Network panel selected."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

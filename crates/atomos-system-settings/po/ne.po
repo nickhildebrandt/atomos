@@ -1,0 +1,469 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Gnome Nepali Translation Project\n"
+"Report-Msgid-Bugs-To: https://gitlab.gnome.org/GNOME/gnome-control-center/issues\n"
+"POT-Creation-Date: 2025-02-26 13:02+0000\n"
+"PO-Revision-Date: 2025-03-07 11:54+0545\n"
+"Last-Translator: Pawan Chitrakar <chautari@gmail.com>\n"
+"Language-Team: Nepali Translation Team <chautari@gmail.com>\n"
+"Language: ne\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+"X-Generator: Poedit 3.5\n"
+"X-Poedit-SourceCharset: UTF-8\n"
+"X-Poedit-Bookmarks: -1,-1,-1,-1,-1,-1,-1,-1,1617,-1\n"
+
+msgid "Settings"
+msgstr "सेटिङ"
+
+#. Translators: this is a verb.
+msgid "Search"
+msgstr "खोजी गर्नुहोस्"
+
+msgid "Main Menu"
+msgstr "मुख्य मेनु"
+
+msgid "Search settings"
+msgstr "सेटिङ खोजी गर्नुहोस्"
+
+msgid "Wi-Fi"
+msgstr "वाई-फाई"
+
+msgid "Control how you connect to Wi-Fi networks"
+msgstr "तपाईँले ताररहित सञ्जालमा कसरी जडान गर्न नियन्त्रण गर्नुहोस्"
+
+msgid "Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;"
+msgstr "सञ्जाल; ताररहित;Wi-Fi;Wifi;IP; LAN; ब्रडब्यान्ड;डीएनएस; हटस्पट;"
+
+msgid "Network"
+msgstr "सञ्जाल"
+
+msgid "Control how you connect to the Internet"
+msgstr "कसरी तपाईं इन्टरनेट जडान गर्ने बारे नियन्त्रण गर्नुहोस"
+
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
+msgstr "सञ्जाल;आईपी; LAN; प्रोक्सी; WAN; ब्रडब्यान्ड; मोडेम; ब्लुटुथ;भीपीएन;डीएनएस;"
+
+msgid "Bluetooth"
+msgstr "ब्लुटुठ"
+
+msgid "Turn Bluetooth on and off and connect your devices"
+msgstr "यन्त्र जडानकोलागि ब्लुटुठ बन्द अनि खोल्नुहोस्"
+
+msgid "share;sharing;bluetooth;obex;"
+msgstr "साझा;साझेदारी;ब्लुटुथ;ओबेक्स;"
+
+msgid "Displays"
+msgstr "प्रदर्शन"
+
+msgid "Choose how to use connected monitors and projectors"
+msgstr ""
+
+msgid "Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;"
+msgstr ""
+
+msgid "Sound"
+msgstr "ध्वनि"
+
+msgid "Change sound levels, inputs, outputs, and alert sounds"
+msgstr "ध्वनि स्तर, आगत, निर्गत, र चेतावनी ध्वनि परिवर्तन गर्नुहोस्"
+
+msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
+msgstr "कार्ड; माइक्रोफोन; भोल्युम; फेड; ब्यालेन्स; ब्लुटुथ; हेडसेट;ध्वनि;आगत;निर्गत"
+
+msgid "Power"
+msgstr "पावर"
+
+msgid "View your battery status and change power saving settings"
+msgstr "तपाईँको ब्याट्री स्थिति हेर्नुहोस् र पावर बचत सेटिङ परिवर्तन गर्नुहोस्"
+
+msgid "Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;"
+msgstr "शक्ति; निद्रा; निलम्बन गर्नुहोस्; हाइबर्नेट; ब्याट्री; चम्किलोपन;धमिलो;खाली; मोनिटर;DPMS;निष्प्रयोजन; शक्ति;"
+
+msgid "Keyboard"
+msgstr "कुञ्जीपाटी"
+
+msgid "Change keyboard shortcuts and set your typing preferences, keyboard layouts and input sources"
+msgstr "कुञ्जीपाटी सर्टकट परिवर्तन गर्नुहोस् र तपाईँको टाइपिङ प्राथमिकता, कुञ्जीपाटी सजावट र आगत स्रोत सेट गर्नुहोस्"
+
+msgid "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Compose;Character;"
+msgstr ""
+
+msgid "System"
+msgstr "प्रणाली"
+
+msgid "Language and time settings, system information"
+msgstr ""
+
+msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
+msgstr ""
+
+msgid "Date & Time"
+msgstr "मिति र समय"
+
+msgid "Change the date and time, including time zone"
+msgstr "समय क्षेत्र सहित मिति र समय परिवर्तन गर्नुहोस"
+
+msgid "Clock;Timezone;Location;"
+msgstr "घडी;समय क्षेत्र;स्थान;"
+
+msgid "Users"
+msgstr "प्रयोगकर्ता"
+
+msgid "Add or remove users and change your password"
+msgstr "प्रयोगकर्ता थप्नुहोस् वा हटाउनुहोस् र तपाईँको पासवर्ड परिवर्तन गर्नुहोस्"
+
+msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
+msgstr ""
+
+msgid "About"
+msgstr "बारेमा"
+
+msgid "View information about your system"
+msgstr "तपाईँको प्रणाली बारेको सूचना हेर्नुहोस्"
+
+msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
+msgstr ""
+
+msgid "Battery Level"
+msgstr ""
+
+msgid "Battery"
+msgstr "बेटरि"
+
+#. Translators: This is the battery charge level percentage (e.g. 50%). This could be localized to account for local Percent sign formatting guidelines.
+msgid "%d %%"
+msgstr "%d %%"
+
+msgid "Charging"
+msgstr "चार्जहुँदै"
+
+msgid "Discharging"
+msgstr "चार्ज सकिदैँछ"
+
+msgid "Fully charged"
+msgstr "पुरा चार्ज"
+
+msgid "Not charging"
+msgstr "चार्ज छैन"
+
+msgid "Power Mode"
+msgstr "शक्ति मोड"
+
+msgctxt "Power profile"
+msgid "P_erformance"
+msgstr ""
+
+msgid "High performance and power usage"
+msgstr ""
+
+msgctxt "Power profile"
+msgid "Ba_lanced"
+msgstr ""
+
+msgid "Standard performance and power usage"
+msgstr ""
+
+msgctxt "Power profile"
+msgid "P_ower Saver"
+msgstr ""
+
+msgid "Reduced performance and power usage"
+msgstr ""
+
+msgid "Performance mode temporarily disabled due to high operating temperature"
+msgstr ""
+
+msgid "Lap detected: performance mode temporarily unavailable. Move the device to a stable surface to restore."
+msgstr ""
+
+msgid "Performance mode temporarily disabled"
+msgstr ""
+
+msgid "Power saver enabled due to low battery. Previous mode will be restored when battery is charged."
+msgstr ""
+
+#. Translators: "%s" is an application name
+msgid "Power Saver mode activated by “%s”"
+msgstr ""
+
+#. Translators: "%s" is an application name
+msgid "Performance mode activated by “%s”"
+msgstr ""
+
+msgid "Wired"
+msgstr "तारजडिट"
+
+msgid "These networks are part of the system configuration and change with a new version of it."
+msgstr ""
+
+msgid "No wired network is configured."
+msgstr ""
+
+msgid "Connected"
+msgstr "जडान गरियो"
+
+msgid "Connecting"
+msgstr "जडान गर्दै"
+
+msgid "Disabled"
+msgstr "असक्षम पारिएको छ"
+
+msgid "Status unknown"
+msgstr "वस्तुस्थिति अज्ञात"
+
+msgid "Unavailable"
+msgstr "अनुपलब्ध"
+
+msgid "Unmanaged"
+msgstr "अव्यवस्थित"
+
+msgid "Connection failed"
+msgstr "जडान असफल"
+
+msgid "_Date &amp; Time"
+msgstr "मिति र समय"
+
+msgid "Time zone and clock settings"
+msgstr ""
+
+msgid "_Users"
+msgstr "प्रयोगकर्ता"
+
+msgid "Add and remove accounts, change password"
+msgstr ""
+
+msgid "_About"
+msgstr "_बारेमा"
+
+msgid "Hardware details and software versions"
+msgstr ""
+
+msgid "Software Information"
+msgstr ""
+
+msgid "Operating System Name"
+msgstr ""
+
+msgid "Operating System Build"
+msgstr ""
+
+msgid "Date &amp; _Time"
+msgstr "मिति र समय"
+
+msgid "Time Z_one"
+msgstr "समय क्षेत्र"
+
+msgid "Set by the system configuration"
+msgstr ""
+
+msgid "Time _Format"
+msgstr "समय ढाँचा"
+
+msgid "_24-hour"
+msgstr ""
+
+msgid "AM / _PM"
+msgstr "AM/PM"
+
+#. Translators: This is the full date and time format used in 12-hour mode.
+msgid "%e %B %Y, %l:%M %p"
+msgstr "%e %B %Y, %l:%M %p"
+
+#. Translators: This is the full date and time format used in 24-hour mode.
+msgid "%e %B %Y, %R"
+msgstr "%e %B %Y, %R"
+
+msgid "Input Sources"
+msgstr "आगत स्रोतहरू"
+
+msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "This setting is not available yet."
+msgstr ""
+
+msgid "The service that owns this setting does not answer."
+msgstr ""
+
+msgid "The service that owns this setting does not let this account read it."
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr "कुञ्जीपाटी सर्टकट"
+
+msgid "translator-credits"
+msgstr "Narayan Kumar Magar<narayan@mpp.org.np>"
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "कुञ्जीपाटी सटकर्ट"
+
+msgid "_Help"
+msgstr "मद्दत"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "रद्द गर्नुहोस्"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Location"
+msgstr "स्थान"
+
+msgid "View Options"
+msgstr ""
+
+msgid "Configure your system"
+msgstr ""
+
+msgid "_About Settings"
+msgstr "सेटिङको बारेमा"
+
+msgid "Display version number"
+msgstr "संस्करण प्रदर्शन गर्नुहोस्"
+
+msgid "List possible panel names and exit"
+msgstr "सम्भावित प्यानल नामहरू सूचीबद्ध गर्नुहोस् र निस्कनुहोस्"
+
+msgid "Search for the string"
+msgstr "स्ट्रिङको खोजी गर्नुहोस्"
+
+msgid "Panel to display"
+msgstr "प्रदर्शन गर्न प्यानल"
+
+#. Translators: %s is the panel name the command line gave.
+msgid "There is no panel named “%s”."
+msgstr ""
+
+msgid "The setting could not be changed"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Panels"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Show help"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard shortcuts"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go back to previous panel"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Cancel search"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Close window"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Preferences;Settings;"
+msgstr "प्राथमिकता;सेटिङ;"
+
+msgid "Settings is the primary interface for configuring your system."
+msgstr "तपाईँको प्रणाली कन्फिगर गर्नका लागि सेटिङ प्राथमिक इन्टरफेस हो ।"
+
+msgid "The identifier for the last Settings panel to be opened"
+msgstr "खोलिने अन्तिम सेटिङ प्यानलका लागि पहिचायक"
+
+msgid "The identifier for the last Settings panel to be opened. Unrecognised values will be ignored and the Network panel selected."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

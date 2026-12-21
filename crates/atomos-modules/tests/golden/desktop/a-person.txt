@@ -191,6 +191,19 @@ Slice=app.slice
 ExecStart=/usr/bin/atomos-sound-recorder
 Restart=always
 RestartSec=2s
+== /etc/systemd/user/app-de.ts13.atomos.SystemSettings.service  file, 0644, 0:0
+# Written by atomos: app-de.ts13.atomos.SystemSettings.service, a unit of ada's service manager.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=atomos-system-settings, an app of the atomos Desktop
+ConditionUser=ada
+PartOf=graphical-session.target
+
+[Service]
+Slice=app.slice
+ExecStart=/usr/bin/atomos-system-settings
+Restart=always
+RestartSec=2s
 == /etc/systemd/user/app-de.ts13.atomos.TextEditor.service  file, 0644, 0:0
 # Written by atomos: app-de.ts13.atomos.TextEditor.service, a unit of ada's service manager.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -249,7 +262,7 @@ WantedBy=default.target
 Description=The atomos Desktop's session
 ConditionUser=ada
 BindsTo=graphical-session.target
-Wants=app-de.ts13.atomos.TextEditor.service app-de.ts13.atomos.Calculator.service app-de.ts13.atomos.Clocks.service app-de.ts13.atomos.SoundRecorder.service app-de.ts13.atomos.ArchiveManager.service
+Wants=app-de.ts13.atomos.TextEditor.service app-de.ts13.atomos.Calculator.service app-de.ts13.atomos.Clocks.service app-de.ts13.atomos.SoundRecorder.service app-de.ts13.atomos.ArchiveManager.service app-de.ts13.atomos.SystemSettings.service
 == /etc/systemd/user/default.target.wants/atomos-desktop.path  link to ../atomos-desktop.path, 0777, 0:0
 == /etc/systemd/user/graphical-session.target.wants/atomos-clocks-alarms.service  link to ../atomos-clocks-alarms.service, 0777, 0:0
 == /usr/share/applications/de.ts13.atomos.Clocks.Alarms.desktop  file, 0644, 0:0

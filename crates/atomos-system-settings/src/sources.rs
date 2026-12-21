@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Where each page's owning service is reached (decision 0217): the power
+//! service's and the Network Manager's Varlink sockets, and the bus
+//! systemd's localed is on; how long a service is given to
+//! answer; the clock and the time zone the Date & Time page shows, and
+//! what About shows of the machine. The program reaches the machine's; a
+//! test hands its own -- sockets in its directory, objects on its private
+//! bus, a fixed clock, a zone and a release of its own, so that its
+//! pictures stay those of every machine and every commit.
+
+use std::path::PathBuf;
+
+use atomos_system_settings_model::system::Release;
+
+/// The power service's socket (`atomos-power`, decision 0202).
+pub const POWER: &str = "/run/atomos-power/org.atomos.Power";
+
+/// The atomos Network Manager's socket (decision 0136).
+pub const NETWORK: &str = "/run/atomos-network-manager/org.atomos.NetworkManager";
+
+/// How long a service is given to answer a call, or to begin a stream: a
+/// local service answers in milliseconds; ten seconds is a service that
+/// hangs.
+pub const ANSWER: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// Where each service is reached.
+#[derive(Debug, Clone)]
+pub struct Sources {
+    /// The power service's socket.
+    pub power: PathBuf,
+    /// The Network Manager's socket.
+    pub network: PathBuf,
+    /// The bus localed is on.
+    pub bus: gio::BusType,
+    /// XKB's list of layouts and variants.
+    pub layouts: PathBuf,
+    /// How long a service is given to answer.
+    pub answer: std::time::Duration,
+    /// The time now, in the machine's zone.
+    pub clock: fn() -> Result<glib::DateTime, glib::BoolError>,
+    /// The machine's time zone, as its configuration names it.
+    pub zone: fn() -> String,
+    /// What the machine says of itself, which About shows.
+    pub release: fn() -> Release,
+}
+
+impl Sources {
+    /// The machine's.
+    #[must_use]
+    pub fn machine() -> Self {
+        Self {
+            power: PathBuf::from(POWER),
+            network: PathBuf::from(NETWORK),
+            bus: gio::BusType::System,
+            layouts: PathBuf::from(atomos_system_settings_model::keyboard::LIST),
+            answer: ANSWER,
+            clock: glib::DateTime::now_local,
+            zone: local_zone,
+            release: machine_release,
+        }
+    }
+}
+
+/// What the machine says of itself in `/etc/os-release`, read as GLib
+/// reads it: its name a person sees, and its image's version.
+#[must_use]
+pub fn machine_release() -> Release {
+    Release {
+        name: glib::os_info("PRETTY_NAME").map(String::from),
+        version: glib::os_info("IMAGE_VERSION").map(String::from),
+    }
+}
+
+/// The machine's time zone as the C library and GLib take it, from
+/// `/etc/localtime`, the link into the zone database the system
+/// configuration writes (Q-043): its identifier, `Europe/Berlin`.
+#[must_use]
+pub fn local_zone() -> String {
+    glib::TimeZone::local().identifier().to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ANSWER, Sources, local_zone, machine_release};
+
+    #[test]
+    fn the_machine_names_itself() {
+        // Every machine the tests run on has an os-release with a name.
+        assert!(machine_release().name.is_some_and(|name| !name.is_empty()));
+    }
+
+    #[test]
+    fn the_local_zone_has_a_name() {
+        assert_ne!(local_zone(), "");
+    }
+
+    #[test]
+    fn the_machine_s_sources_are_its_services_and_this_build() {
+        let machine = Sources::machine();
+        assert_eq!((machine.release)(), machine_release());
+        assert_eq!((machine.zone)(), local_zone());
+        assert_eq!(machine.answer, ANSWER);
+        assert_eq!(machine.bus, gio::BusType::System);
+    }
+}

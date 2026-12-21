@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# A search of the panels by their English texts, as GNOME Settings' sidebar
+# filters them (shell/cc-panel-list.c:313-331): the query, the panels found,
+# by their words, comma-separated, in the sidebar's order, and what the row
+# holds. Every word of a query must be a keyword's start or stand anywhere
+# in the name or the description, case and accents ignored; the accents,
+# which the table cannot hold in English, are held by the model's own tests.
+batt	power	a word's start, in the description
+wifi	wifi	the keyword Wifi, which Network does not have
+dns	wifi,network	a keyword two panels share
+bluetooth	network,bluetooth,sound	a name and two lists of keywords
+audio blue	sound	two words, each of them found
+monitor	display,power	a keyword Displays and Power share
+DISPLAYS	display	case ignored
+night	-	Night Light's words are gone from Displays
+timezone	system,datetime	System and its subpage, each by a keyword
+battery bluetooth	-	two words no panel has both of

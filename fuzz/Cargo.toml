@@ -138,6 +138,10 @@ atomos-multiprecision = { path = "../crates/atomos-multiprecision" }
 atomos-clocks-model = { path = "../crates/atomos-clocks-model" }
 # The Sound Recorder's waveform cache (`read_waveform`).
 atomos-sound-recorder-model = { path = "../crates/atomos-sound-recorder-model" }
+# The power service's state, the Network Manager's answers, XKB's list of
+# layouts and a search of the panels, as the Settings read them
+# (`read_settings_answers`).
+atomos-system-settings-model = { path = "../crates/atomos-system-settings-model" }
 # An archive the Archive Manager opens, tests and extracts
 # (`extract_archive`).
 atomos-archive-manager-model = { path = "../crates/atomos-archive-manager-model" }
@@ -713,6 +717,10 @@ path = "targets/read_location_settings.rs"
 [[bin]]
 name = "read_location_offset"
 path = "targets/read_location_offset.rs"
+
+[[bin]]
+name = "read_settings_answers"
+path = "targets/read_settings_answers.rs"
 
 # The workspace's calloop, forked by one line of its manifest (decision 0112):
 # fuzz/ resolves its own graph, so it names the fork again.

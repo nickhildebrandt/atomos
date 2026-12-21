@@ -198,18 +198,26 @@ pub(crate) fn every_app_draws(machine: &Machine, port: u16, key: &Path) {
         .iter()
         .map(|app| format!("app-{}.service", app.identifier))
         .collect();
-    // The session started every one: each is running.
-    let running = as_ada(
-        port,
-        key,
-        &format!("systemctl --user is-active {}", units.join(" ")),
-        "the session's apps are not all running",
-    );
-    assert_eq!(
-        running.lines().filter(|line| *line == "active").count(),
-        units.len(),
-        "{running}"
-    );
+    // The session started every one: each is running, once it has come
+    // up -- a unit still starting says `activating`, and six apps starting
+    // beside the compositor on a busy machine take their time.
+    let up_by = Instant::now() + Timeout::Start.duration();
+    loop {
+        let running = as_ada(
+            port,
+            key,
+            &format!("systemctl --user is-active {}", units.join(" ")),
+            "the session's apps are not all running",
+        );
+        if running.lines().filter(|line| *line == "active").count() == units.len() {
+            break;
+        }
+        assert!(
+            Instant::now() < up_by,
+            "the session's apps did not all come up:\n{running}"
+        );
+        std::thread::sleep(Duration::from_secs(1));
+    }
     as_ada(
         port,
         key,

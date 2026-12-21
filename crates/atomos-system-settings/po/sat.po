@@ -1,0 +1,468 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: gnome-control-center main\n"
+"Report-Msgid-Bugs-To: https://gitlab.gnome.org/GNOME/gnome-control-center/issues\n"
+"POT-Creation-Date: 2026-08-18 13:26+0000\n"
+"PO-Revision-Date: 2026-09-09 21:55+0530\n"
+"Last-Translator: Prasanta Hembram <prasantahembram720@gmail.com>\n"
+"Language-Team: Santali\n"
+"Language: sat\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=n==1 ? 0 : n==2 ? 1 : 2;\n"
+"X-Generator: Gtranslator 48.0\n"
+
+msgid "Settings"
+msgstr "ᱥᱮᱴᱤᱝ"
+
+#. Translators: this is a verb.
+msgid "Search"
+msgstr "ᱥᱮᱸᱫᱽᱨᱟ"
+
+msgid "Main Menu"
+msgstr "ᱢᱩᱬᱩᱛ ᱢᱮᱱᱩ"
+
+msgid "Search settings"
+msgstr "ᱥᱮᱴᱤᱝ ᱠᱚ ᱥᱮᱸᱫᱽᱨᱟ ᱢᱮ"
+
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgid "Control how you connect to Wi-Fi networks"
+msgstr "ᱟᱢ ᱣᱟᱭ-ᱯᱷᱟᱭ ᱱᱮᱴᱣᱟᱨᱠ ᱥᱟᱶ ᱪᱮᱫ ᱞᱮᱠᱟᱢ ᱡᱚᱯᱲᱟᱣ ᱟᱠᱟᱱᱟ ᱚᱱᱟ ᱠᱚᱱᱴᱨᱚᱞ ᱢᱮ"
+
+msgid "Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;"
+msgstr "ᱱᱮᱴᱣᱟᱨᱠ; ᱣᱟᱭᱟᱨᱞᱮᱥ; ᱣᱟᱭ-ᱯᱷᱟᱭ; ᱣᱟᱭᱯᱷᱟᱭ; ᱟᱭᱤ ᱯᱤ; ᱞᱮᱱ; ᱵᱨᱚᱰᱵᱮᱱᱰ; ᱰᱤ ᱮᱱ ᱮᱥ; ᱦᱚᱴᱥᱯᱚᱴ;"
+
+msgid "Network"
+msgstr "ᱱᱮᱴᱣᱟᱨᱠ"
+
+msgid "Control how you connect to the Internet"
+msgstr "ᱟᱢ ᱤᱱᱴᱟᱨᱱᱮᱴ ᱥᱟᱶ ᱪᱮᱫ ᱞᱮᱠᱟᱢ ᱡᱚᱯᱲᱟᱣ ᱟᱠᱟᱱᱟ ᱚᱱᱟ ᱠᱚᱱᱴᱨᱚᱞ ᱢᱮ"
+
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
+msgstr "ᱱᱮᱴᱣᱟᱨᱠ; ᱟᱭᱤ ᱯᱤ; ᱞᱮᱱ; ᱯᱨᱚᱠᱥᱤ; ᱣᱟ ᱮᱱ; ᱵᱨᱚᱰᱵᱮᱱᱰ; ᱢᱚᱰᱮᱢ; ᱵᱞᱩᱴᱩᱛᱷ; ᱵᱤ ᱯᱤ ᱮᱱ; ᱰᱤ ᱮᱱ ᱮᱥ;"
+
+msgid "Bluetooth"
+msgstr "ᱵᱞᱩᱴᱩᱛᱷ"
+
+msgid "Turn Bluetooth on and off and connect your devices"
+msgstr "ᱵᱞᱩᱴᱩᱛᱷ ᱪᱟᱹᱞᱩ ᱟᱨ ᱵᱚᱱᱫᱚ ᱢᱮ ᱟᱨ ᱟᱢᱟᱜ ᱰᱤᱵᱷᱟᱭᱤᱥ ᱡᱚᱯᱲᱟᱣ ᱢᱮ"
+
+msgid "share;sharing;bluetooth;obex;"
+msgstr "ᱦᱟᱹᱴᱤᱧ;ᱦᱟᱹᱴᱤᱧ;ᱵᱞᱩᱴᱩᱛᱷ;ᱚᱵᱮᱠᱥ;"
+
+msgid "Displays"
+msgstr "ᱩᱫᱩᱜ"
+
+msgid "Choose how to use connected monitors and projectors"
+msgstr ""
+
+msgid "Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;"
+msgstr ""
+
+msgid "Sound"
+msgstr "ᱟᱚᱭᱟᱡ"
+
+msgid "Change sound levels, inputs, outputs, and alert sounds"
+msgstr "ᱥᱟᱰᱮ ᱞᱮᱵᱮᱞ, ᱤᱱᱯᱩᱴ, ᱟᱩᱴᱯᱩᱴ ᱟᱨ ᱮᱞᱟᱨᱴ ᱥᱟᱰᱮ ᱵᱚᱫᱚᱞ ᱢᱮ"
+
+msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
+msgstr "ᱠᱟᱨᱰ; ᱢᱟᱭᱠᱨᱚᱯᱷᱚᱱ; ᱵᱷᱚᱞᱭᱩᱢ; ᱯᱷᱮᱰ; ᱵᱮᱞᱮᱱᱥ; ᱵᱞᱩᱴᱩᱛᱷ; ᱦᱮᱰᱥᱮᱴ; ᱚᱰᱤᱭᱳ; ᱟᱩᱴᱯᱩᱴ; ᱤᱱᱯᱩᱴ;"
+
+msgid "Power"
+msgstr "ᱫᱟᱲᱮ"
+
+msgid "View your battery status and change power saving settings"
+msgstr "ᱟᱢᱟᱜ ᱵᱮᱴᱟᱨᱤ ᱥᱛᱤᱛᱤ ᱧᱮᱞ ᱢᱮ ᱟᱨ ᱯᱟᱣᱟᱨ ᱵᱟᱧᱪᱟᱣ ᱥᱮᱴᱤᱝ ᱵᱚᱫᱚᱞ ᱢᱮ"
+
+msgid "Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;"
+msgstr "ᱫᱟᱲᱮ; ᱡᱟᱹᱯᱤᱫ; ᱥᱟᱥᱯᱮᱱᱰ; ᱦᱟᱭᱵᱟᱨᱱᱮᱴ; ᱵᱮᱴᱟᱨᱤ; ᱵᱨᱟᱭᱤᱴᱱᱮᱥ; ᱰᱤᱢ; ᱠᱷᱟᱹᱞᱤ; ᱢᱚᱱᱤᱴᱚᱨ; ᱰᱤ ᱯᱤ ᱮᱢ ᱮᱥ; ᱤᱰᱮᱞ; ᱫᱟᱲᱮ;"
+
+msgid "Keyboard"
+msgstr "ᱠᱤᱵᱚᱨᱰ"
+
+msgid "Change keyboard shortcuts and set your typing preferences, keyboard layouts and input sources"
+msgstr "ᱠᱤᱵᱚᱨᱰ ᱥᱚᱴᱠᱟᱴ ᱵᱚᱫᱚᱞ ᱢᱮ ᱟᱨ ᱟᱢᱟᱜ ᱴᱟᱭᱤᱯᱤᱝ ᱠᱩᱥᱤᱠᱚ, ᱠᱤᱵᱚᱨᱰ ᱞᱮᱣᱩᱴ ᱟᱨ ᱤᱱᱯᱩᱴ ᱥᱚᱨᱥ ᱥᱮᱴ ᱢᱮ"
+
+msgid "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Compose;Character;"
+msgstr "ᱥᱚᱴᱠᱟᱴ;ᱠᱟᱹᱢᱤᱴᱷᱟᱺᱭ;ᱣᱤᱱᱰᱚ;ᱨᱤᱥᱟᱭᱤᱡᱽ;ᱡᱩᱢ;ᱠᱚᱱᱴᱨᱟᱥᱴ;ᱤᱱᱯᱩᱴ;ᱥᱚᱨᱥ;ᱞᱚᱠ;ᱣᱚᱞᱭᱩᱢ;ᱦᱚᱴᱠᱤ;ᱠᱚᱢᱯᱚᱡᱽ;ᱠᱮᱨᱮᱠᱴᱚᱨ;"
+
+msgid "System"
+msgstr "ᱥᱤᱥᱴᱚᱢ"
+
+msgid "Language and time settings, system information"
+msgstr "ᱯᱟᱹᱨᱥᱤ ᱟᱨ ᱚᱠᱛᱚ ᱥᱮᱴᱤᱝ, ᱥᱤᱥᱴᱚᱢ ᱵᱟᱯᱟᱰᱟᱭ"
+
+msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
+msgstr "ᱰᱤᱵᱷᱟᱭᱤᱥ;ᱥᱤᱥᱴᱚᱢ;ᱵᱟᱰᱟᱭ;ᱵᱤᱵᱨᱚᱬ;ᱦᱚᱥᱴ ᱧᱩᱛᱩᱢ;ᱢᱮᱢᱚᱨᱤ;ᱯᱨᱚᱥᱮᱥᱚᱨ;ᱵᱷᱟᱨᱥᱚᱱ;ᱥᱚᱯᱷᱴᱣᱮᱭᱟᱨ;ᱚᱯᱨᱮᱴᱤᱝ;ᱚᱥ;ᱢᱚᱰᱮᱞ;ᱯᱟᱹᱨᱥᱤ;ᱴᱚᱴᱷᱟ;ᱫᱤᱥᱚᱢ;ᱯᱷᱚᱨᱢᱮᱴ;ᱮᱞᱠᱷᱟ;ᱭᱩᱱᱤᱴ;ᱜᱷᱚᱰᱤ;ᱚᱠᱛᱚ;ᱢᱟ.ᱦᱤᱛ;ᱴᱷᱟᱶ;ᱨᱤᱢᱚᱴ;ᱰᱮᱥᱠᱴᱚᱯ;ᱟᱨᱰᱤᱯᱤ;ᱵᱤᱮᱱᱥᱤ;SSH;"
+
+msgid "Date & Time"
+msgstr "ᱢᱟᱦᱟᱸ ᱟᱨ ᱚᱠᱛᱚ"
+
+msgid "Change the date and time, including time zone"
+msgstr "ᱚᱠᱛᱚ ᱴᱚᱴᱷᱟ ᱥᱟᱶᱛᱮ ᱢᱟᱹᱦᱤᱛ ᱟᱨ ᱚᱠᱛᱚ ᱵᱚᱫᱚᱞ ᱢᱮ"
+
+msgid "Clock;Timezone;Location;"
+msgstr "ᱜᱷᱚᱰᱤ; ᱚᱠᱛᱚ ᱴᱚᱴᱷᱟ; ᱴᱷᱟᱶ;"
+
+msgid "Users"
+msgstr "ᱵᱮᱵᱷᱟᱨᱤᱭᱟᱹ"
+
+msgid "Add or remove users and change your password"
+msgstr "ᱵᱮᱵᱷᱟᱨᱤᱭᱟᱹ ᱥᱮᱞᱮᱫ ᱢᱮ ᱟᱨᱵᱟᱝ ᱚᱪᱚᱜ ᱢᱮ ᱟᱨ ᱟᱢᱟᱜ ᱯᱟᱥᱣᱟᱨᱰ ᱵᱚᱫᱚᱞ ᱢᱮ"
+
+msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
+msgstr "ᱞᱚᱜᱤᱱ; ᱧᱩᱛᱩᱢ; ᱠᱟᱹᱴᱩᱵ ᱪᱤᱛᱟᱹᱨ; ᱚᱵᱷᱟᱴᱟᱨ; ᱞᱚᱜᱚ; ᱪᱮᱦᱨᱟ; ᱯᱟᱥᱣᱟᱨᱰ; ᱟᱭᱳ-ᱵᱟᱵᱟ; ᱵᱟᱨᱚᱱ; ᱵᱮᱵᱷᱟᱨ; ᱜᱤᱫᱽᱨᱟᱹ; ᱜᱤᱫᱽᱨᱟᱹ;"
+
+msgid "About"
+msgstr "ᱵᱟᱵᱚᱛ"
+
+msgid "View information about your system"
+msgstr "ᱟᱢᱟᱜ ᱥᱤᱥᱴᱚᱢ ᱵᱟᱨᱮᱛᱮ ᱵᱤᱵᱨᱚᱬ ᱧᱮᱞ ᱢᱮ"
+
+msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
+msgstr "ᱰᱤᱵᱷᱟᱭᱤᱥ;ᱥᱤᱥᱴᱚᱢ;ᱵᱟᱰᱟᱭ;ᱦᱚᱥᱴ ᱧᱩᱛᱩᱢ;ᱢᱮᱢᱚᱨᱤ;ᱯᱨᱚᱥᱮᱥᱚᱨ;ᱵᱷᱟᱨᱥᱚᱱ;ᱰᱤᱯᱷᱚᱞᱴ;ᱮᱯᱞᱤᱠᱮᱥᱚᱱ;ᱯᱨᱚᱥᱮᱥᱚᱨ;ᱥᱤᱰᱤ;ᱰᱤᱵᱷᱤᱰᱤ;ᱭᱩᱮᱥᱵᱤ;ᱚᱰᱤᱭᱚ;ᱵᱷᱤᱰᱤᱭᱳ;ᱰᱤᱥᱠ;ᱚᱪᱚᱜᱚᱜ;ᱢᱤᱰᱤᱭᱟ;ᱚᱴᱚᱨᱟᱱ;ᱣᱤᱱᱵᱷᱟᱨ;"
+
+msgid "Battery Level"
+msgstr "ᱵᱮᱴᱟᱨᱤ ᱞᱮᱵᱮᱞ"
+
+msgid "Battery"
+msgstr "ᱵᱮᱴᱨᱤ"
+
+#. Translators: This is the battery charge level percentage (e.g. 50%). This could be localized to account for local Percent sign formatting guidelines.
+msgid "%d %%"
+msgstr "%d %%"
+
+msgid "Charging"
+msgstr "ᱪᱟᱨᱡᱤᱝ"
+
+msgid "Discharging"
+msgstr "ᱰᱤᱥᱪᱟᱨᱡᱽ ᱦᱩᱭᱩᱜ ᱠᱟᱱᱟ"
+
+msgid "Fully charged"
+msgstr "ᱯᱩᱨᱟᱹ ᱪᱟᱨᱡᱽ ᱦᱩᱭ ᱟᱠᱟᱱᱟ"
+
+msgid "Not charging"
+msgstr "ᱪᱟᱨᱡᱽ ᱵᱟᱝ ᱦᱩᱭᱩᱜ ᱠᱟᱱᱟ"
+
+msgid "Power Mode"
+msgstr "ᱯᱟᱣᱟᱨ ᱢᱳᱰ"
+
+msgctxt "Power profile"
+msgid "P_erformance"
+msgstr "ᱩᱫᱩᱜ ᱥᱚᱫᱚᱨ"
+
+msgid "High performance and power usage"
+msgstr "ᱵᱟᱹᱲᱛᱤ ᱠᱟᱹᱢᱤᱦᱚᱨᱟ ᱟᱨ ᱫᱟᱲᱮ ᱵᱮᱵᱷᱟᱨ"
+
+msgctxt "Power profile"
+msgid "Ba_lanced"
+msgstr "ᱵᱟ_ᱞᱟᱱᱥᱮᱰ"
+
+msgid "Standard performance and power usage"
+msgstr "ᱥᱚᱨᱠᱟᱨᱤ ᱠᱟᱹᱢᱤᱦᱚᱨᱟ ᱟᱨ ᱫᱟᱲᱮ ᱵᱮᱵᱷᱟᱨ"
+
+msgctxt "Power profile"
+msgid "P_ower Saver"
+msgstr "ᱯᱤ_ᱚᱣᱟᱨ ᱥᱮᱵᱷᱟᱨ"
+
+msgid "Reduced performance and power usage"
+msgstr "ᱯᱟᱨᱯᱷᱚᱨᱢᱮᱱᱥ ᱟᱨ ᱯᱟᱣᱟᱨ ᱵᱮᱵᱷᱟᱨ ᱠᱚᱢ ᱮᱱᱟ"
+
+msgid "Performance mode temporarily disabled due to high operating temperature"
+msgstr "ᱵᱟᱹᱲᱛᱤ ᱚᱯᱟᱨᱮᱴᱤᱝ ᱞᱚᱞᱚ ᱠᱷᱟᱹᱛᱤᱨ ᱛᱮ ᱯᱟᱨᱯᱷᱚᱨᱢᱮᱱᱥ ᱢᱚᱰ ᱫᱚ ᱢᱤᱫ ᱚᱠᱛᱚ ᱞᱟᱹᱜᱤᱫ ᱚᱠᱟᱹᱡᱽᱣᱟᱹ ᱜᱮᱭᱟ"
+
+msgid "Lap detected: performance mode temporarily unavailable. Move the device to a stable surface to restore."
+msgstr "ᱞᱮᱯ ᱵᱟᱰᱟᱭ ᱧᱟᱢ ᱮᱱᱟᱺ ᱯᱟᱨᱯᱷᱚᱨᱢᱮᱱᱥ ᱢᱚᱰ ᱦᱟᱹᱞᱤ ᱞᱟᱹᱜᱤᱫ ᱵᱟᱝ ᱧᱟᱢᱚᱜ ᱠᱟᱱᱟ᱾ ᱰᱤᱵᱷᱟᱭᱤᱥ ᱫᱚ ᱢᱤᱫ ᱥᱴᱮᱵᱩᱞ ᱥᱚᱨᱯᱷᱮᱥ ᱨᱮ ᱥᱟᱦᱟᱣ ᱢᱮ ᱫᱚᱦᱚ ᱞᱟᱹᱜᱤᱫ ᱾"
+
+msgid "Performance mode temporarily disabled"
+msgstr "ᱯᱟᱨᱯᱷᱚᱨᱢᱮᱱᱥ ᱢᱚᱰ ᱫᱚ ᱢᱤᱫ ᱜᱷᱟᱹᱲᱤ ᱞᱟᱹᱜᱤᱫ ᱚᱠᱟᱹᱡᱽᱣᱟᱹ ᱜᱮᱭᱟ"
+
+msgid "Power saver enabled due to low battery. Previous mode will be restored when battery is charged."
+msgstr "ᱵᱮᱴᱟᱨᱤ ᱠᱚᱢ ᱠᱷᱟᱹᱛᱤᱨ ᱛᱮ ᱯᱟᱣᱟᱨ ᱥᱮᱵᱷᱟᱨ ᱪᱟᱹᱞᱩ ᱮᱱᱟ ᱾ ᱵᱮᱴᱟᱨᱤ ᱪᱟᱨᱡᱽ ᱞᱮᱱᱠᱷᱟᱱ ᱞᱟᱦᱟ ᱨᱮᱱᱟᱜ ᱢᱚᱰ ᱫᱚᱦᱚᱜᱼᱟ ᱾"
+
+#. Translators: "%s" is an application name
+msgid "Power Saver mode activated by “%s”"
+msgstr "ᱯᱟᱣᱟᱨ ᱥᱮᱵᱷᱟᱨ ᱢᱚᱰ ᱫᱚ “%s” ᱦᱚᱛᱮᱛᱮ ᱪᱟᱹᱞᱩ ᱟᱠᱟᱱᱟ"
+
+#. Translators: "%s" is an application name
+msgid "Performance mode activated by “%s”"
+msgstr "ᱯᱟᱨᱯᱷᱚᱨᱢᱮᱱᱥ ᱢᱚᱰ ᱫᱚ “%s” ᱦᱚᱛᱮᱛᱮ ᱪᱟᱹᱞᱩ ᱟᱠᱟᱱᱟ"
+
+msgid "Wired"
+msgstr "ᱛᱟᱨ ᱟᱠᱟᱱ"
+
+msgid "These networks are part of the system configuration and change with a new version of it."
+msgstr ""
+
+msgid "No wired network is configured."
+msgstr ""
+
+msgid "Connected"
+msgstr "ᱡᱚᱯᱲᱟᱣ ᱟᱠᱟᱱᱟ"
+
+msgid "Connecting"
+msgstr "ᱡᱚᱯᱲᱟᱣ"
+
+msgid "Disabled"
+msgstr "ᱞᱮᱝᱨᱟ"
+
+msgid "Status unknown"
+msgstr "ᱥᱴᱮᱴᱟᱥ ᱵᱟᱝ ᱵᱟᱰᱟᱭᱚᱜ ᱠᱟᱱᱟ"
+
+msgid "Unavailable"
+msgstr "ᱵᱟᱝ ᱧᱟᱢᱚᱜ ᱠᱟᱱᱟ"
+
+msgid "Unmanaged"
+msgstr "ᱵᱤᱱ ᱵᱟᱵᱚᱛ"
+
+msgid "Connection failed"
+msgstr "ᱡᱚᱯᱲᱟᱣ ᱵᱟᱝ ᱥᱟᱹᱛ ᱟᱠᱟᱱᱟ"
+
+msgid "_Date &amp; Time"
+msgstr "_ᱢᱟᱹᱦᱤᱛ &amp; ᱚᱠᱛᱚ"
+
+msgid "Time zone and clock settings"
+msgstr "ᱚᱠᱛᱚ ᱴᱚᱴᱷᱟ ᱟᱨ ᱜᱷᱚᱰᱤ ᱥᱮᱴᱤᱝ"
+
+msgid "_Users"
+msgstr "_ᱵᱮᱵᱷᱟᱨᱤᱭᱟᱹ"
+
+msgid "Add and remove accounts, change password"
+msgstr "ᱮᱠᱟᱣᱩᱱᱴ ᱥᱮᱞᱮᱫ ᱢᱮ ᱟᱨ ᱚᱪᱚᱜᱽ ᱢᱮ, ᱯᱟᱥᱣᱟᱨᱰ ᱵᱚᱫᱚᱞ ᱢᱮ"
+
+msgid "_About"
+msgstr "_ᱵᱟᱵᱚᱛ"
+
+msgid "Hardware details and software versions"
+msgstr "ᱦᱟᱨᱰᱣᱮᱭᱟᱨ ᱵᱤᱵᱨᱚᱬ ᱟᱨ ᱥᱚᱯᱷᱴᱣᱮᱭᱟᱨ ᱵᱷᱟᱨᱥᱚᱱ"
+
+msgid "Software Information"
+msgstr "ᱥᱚᱯᱷᱴᱣᱮᱭᱟᱨ ᱵᱤᱵᱨᱚᱬ"
+
+msgid "Operating System Name"
+msgstr "ᱚᱯᱨᱮᱴᱤᱝ ᱥᱤᱥᱴᱚᱢ ᱧᱩᱛᱩᱢ"
+
+msgid "Operating System Build"
+msgstr "ᱚᱯᱨᱮᱴᱤᱝ ᱥᱤᱥᱴᱚᱢ ᱵᱤᱞᱰ"
+
+msgid "Date &amp; _Time"
+msgstr "ᱢᱟᱹᱦᱤᱛ &amp; _ᱚᱠᱛᱚ"
+
+msgid "Time Z_one"
+msgstr "ᱚᱠᱛᱚ ᱡᱮᱰ_ᱢᱤᱫ"
+
+msgid "Set by the system configuration"
+msgstr ""
+
+msgid "Time _Format"
+msgstr "ᱚᱠᱛᱚ _ᱨᱩᱯ"
+
+msgid "_24-hour"
+msgstr "_᱒᱔-ᱴᱟᱲᱟᱝ"
+
+msgid "AM / _PM"
+msgstr "AM / _PM"
+
+#. Translators: This is the full date and time format used in 12-hour mode.
+msgid "%e %B %Y, %l:%M %p"
+msgstr "%e %B %Y, %l:%M %p"
+
+#. Translators: This is the full date and time format used in 24-hour mode.
+msgid "%e %B %Y, %R"
+msgstr "%e %B %Y, %R"
+
+msgid "Input Sources"
+msgstr "ᱤᱱᱯᱩᱴ ᱥᱚᱨᱥ"
+
+msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "This setting is not available yet."
+msgstr ""
+
+msgid "The service that owns this setting does not answer."
+msgstr ""
+
+msgid "The service that owns this setting does not let this account read it."
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr "ᱠᱟᱹᱴᱷᱤ ᱵᱚᱰ ᱠᱷᱟᱴᱚᱢᱟᱪᱷᱟᱠᱚ"
+
+msgid "translator-credits"
+msgstr "ᱛᱚᱨᱡᱚᱢᱟ-ᱠᱨᱮᱰᱤᱴ"
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "ᱠᱟᱹᱴᱷᱤ ᱵᱚᱰ ᱠᱷᱟᱴᱚᱢᱟᱪᱷᱟᱠᱚ"
+
+msgid "_Help"
+msgstr "_ᱜᱚᱲᱚ"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "ᱵᱟᱹᱰᱨᱟᱹ"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Location"
+msgstr "ᱴᱷᱟᱶ"
+
+msgid "View Options"
+msgstr ""
+
+msgid "Configure your system"
+msgstr ""
+
+msgid "_About Settings"
+msgstr "_ᱥᱮᱴᱤᱝ ᱵᱟᱨᱮᱛᱮ"
+
+msgid "Display version number"
+msgstr "ᱵᱷᱟᱨᱥᱚᱱ ᱱᱚᱢᱵᱚᱨ ᱩᱫᱩᱜ ᱢᱮ"
+
+msgid "List possible panel names and exit"
+msgstr "ᱥᱚᱢᱵᱷᱚᱵᱚᱱ ᱯᱮᱱᱮᱞ ᱧᱩᱛᱩᱢ ᱥᱩᱪᱤ ᱢᱮ ᱟᱨ ᱚᱰᱚᱠᱚᱜ ᱢᱮ"
+
+msgid "Search for the string"
+msgstr "ᱥᱴᱨᱤᱝ ᱞᱟᱹᱜᱤᱫ ᱥᱮᱸᱫᱽᱨᱟ ᱢᱮ"
+
+msgid "Panel to display"
+msgstr "ᱩᱫᱩᱜ ᱞᱟᱹᱜᱤᱫ ᱯᱮᱱᱮᱞ"
+
+#. Translators: %s is the panel name the command line gave.
+msgid "There is no panel named “%s”."
+msgstr ""
+
+msgid "The setting could not be changed"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr "ᱥᱟᱫᱷᱟᱨᱚᱬ"
+
+msgctxt "shortcuts dialog"
+msgid "Panels"
+msgstr "ᱯᱮᱱᱮᱞ ᱠᱚ"
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr "ᱥᱮᱸᱫᱽᱨᱟ"
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr "ᱵᱟᱹᱜᱤ ᱢᱮ"
+
+msgctxt "shortcuts dialog"
+msgid "Show help"
+msgstr "ᱜᱚᱲᱚ ᱩᱫᱩᱜ ᱢᱮ"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard shortcuts"
+msgstr "ᱠᱤᱵᱚᱨᱰ ᱥᱚᱴᱠᱟᱴ"
+
+msgctxt "shortcuts dialog"
+msgid "Go back to previous panel"
+msgstr "ᱞᱟᱦᱟ ᱨᱮᱱᱟᱜ ᱯᱮᱱᱮᱞ ᱨᱮ ᱨᱩᱣᱟᱹᱲᱚᱜ ᱢᱮ"
+
+msgctxt "shortcuts dialog"
+msgid "Cancel search"
+msgstr "ᱥᱮᱸᱫᱽᱨᱟ ᱵᱚᱱᱫᱚᱭ ᱢᱮ"
+
+msgctxt "shortcuts dialog"
+msgid "Close window"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Preferences;Settings;"
+msgstr "ᱠᱩᱥᱤᱠᱚ; ᱥᱮᱴᱤᱝ;"
+
+msgid "Settings is the primary interface for configuring your system."
+msgstr "ᱟᱢᱟᱜ ᱥᱤᱥᱴᱚᱢ ᱠᱚᱱᱯᱷᱤᱜᱟᱨ ᱞᱟᱹᱜᱤᱫ ᱥᱮᱴᱤᱝ ᱫᱚ ᱢᱩᱲᱩᱫ ᱤᱱᱴᱟᱨᱯᱷᱮᱥ ᱠᱟᱱᱟ ᱾"
+
+msgid "The identifier for the last Settings panel to be opened"
+msgstr "ᱢᱩᱪᱟᱹᱫ ᱥᱮᱴᱤᱝ ᱯᱮᱱᱮᱞ ᱞᱟᱹᱜᱤᱫ ᱩᱨᱩᱢ ᱡᱷᱤᱡᱽ ᱦᱩᱭᱩᱜᱼᱟ"
+
+msgid "The identifier for the last Settings panel to be opened. Unrecognised values will be ignored and the Network panel selected."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

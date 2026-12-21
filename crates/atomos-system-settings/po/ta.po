@@ -1,0 +1,478 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: gnome-control-center.master.ta\n"
+"Report-Msgid-Bugs-To: http://bugzilla.gnome.org/enter_bug.cgi?product=gnome-control-center&keywords=I18N+L10N&component=general\n"
+"POT-Creation-Date: 2014-09-15 06:30+0000\n"
+"PO-Revision-Date: 2014-09-15 16:27+0630\n"
+"Last-Translator: Shantha kumar <shkumar@redhat.com>\n"
+"Language-Team: American English <kde-i18n-doc@kde.org>\n"
+"Language: ta\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: Lokalize 1.5\n"
+"Plural-Forms: nplurals=2; plural=(n!=1);\\n\n"
+"\n"
+"\n"
+"\n"
+"\n"
+"\n"
+"\n"
+"\n"
+"\n"
+"\n"
+"\n"
+"\n"
+
+msgid "Settings"
+msgstr "அமைவுகள்"
+
+#. Translators: this is a verb.
+msgid "Search"
+msgstr "தேடு"
+
+msgid "Main Menu"
+msgstr ""
+
+msgid "Search settings"
+msgstr ""
+
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgid "Control how you connect to Wi-Fi networks"
+msgstr ""
+
+msgid "Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;"
+msgstr ""
+
+msgid "Network"
+msgstr "பிணையம்"
+
+msgid "Control how you connect to the Internet"
+msgstr "நீங்கள் எப்படி இணையத்துடன் இணைகிறீர்கள் என்பதைக் கட்டுப்படுத்துங்கள்"
+
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
+msgstr ""
+
+msgid "Bluetooth"
+msgstr "ப்ளூடூத்"
+
+msgid "Turn Bluetooth on and off and connect your devices"
+msgstr "Bluetooth ஐ ஆன் மற்றும் ஆஃப் செய்யவும் மற்றும் உங்கள் சாதனங்களை இணைக்கவும்"
+
+msgid "share;sharing;bluetooth;obex;"
+msgstr ""
+
+msgid "Displays"
+msgstr "காட்டிகள்"
+
+msgid "Choose how to use connected monitors and projectors"
+msgstr "இணைக்கப்பட்ட திரைகளையும் ஒளிப்படக்காட்டிகளையும் எப்படிப் பயன்படுத்த வேண்டும் எனத் தேர்வு செய்யவும்"
+
+msgid "Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;"
+msgstr "பலகம்;ஒளிப்படக்காட்டி;எக்ஸ்ரான்டர்;திரை;தெளிதிறன்;புதுப்பி;திரை"
+
+msgid "Sound"
+msgstr "ஒலி"
+
+msgid "Change sound levels, inputs, outputs, and alert sounds"
+msgstr "ஒலி அளவுகள், உள்ளீடுகள், வெளியீடுகள் மற்றும் விழிப்பூட்டல் ஒலிகளை மாற்று"
+
+msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
+msgstr ""
+
+msgid "Power"
+msgstr "சக்தி"
+
+msgid "View your battery status and change power saving settings"
+msgstr "பேட்டரி நிலையைக் கண்டு மின்சக்தி சேமிப்பு அமைவுகளை மாற்றவும்"
+
+msgid "Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;"
+msgstr ""
+
+msgid "Keyboard"
+msgstr "விசைப்பலகை"
+
+msgid "Change keyboard shortcuts and set your typing preferences, keyboard layouts and input sources"
+msgstr ""
+
+msgid "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Compose;Character;"
+msgstr ""
+
+msgid "System"
+msgstr "கணினி"
+
+msgid "Language and time settings, system information"
+msgstr ""
+
+msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
+msgstr ""
+
+msgid "Date & Time"
+msgstr "தேதி மற்றும் நேரம்"
+
+msgid "Change the date and time, including time zone"
+msgstr "நேர மண்டலம் உட்பட தேதி மற்றூம் நேரத்தை மாற்றவும்"
+
+msgid "Clock;Timezone;Location;"
+msgstr "கடிகாரம்;நேரமண்டலம்;இடம்;"
+
+msgid "Users"
+msgstr "பயனர்கள்"
+
+msgid "Add or remove users and change your password"
+msgstr "பயனர்களைச் சேர்க்கவும் அல்லது நீக்கவும் மற்றும் உங்கள் கடவுச்சொல்லை மாற்றவும்"
+
+msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
+msgstr ""
+
+msgid "About"
+msgstr ""
+
+msgid "View information about your system"
+msgstr "உங்கள் கணினி குறித்த தகவலைப் பார்க்க"
+
+msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
+msgstr ""
+
+msgid "Battery Level"
+msgstr ""
+
+msgid "Battery"
+msgstr "மின்கலம்"
+
+#. Translators: This is the battery charge level percentage (e.g. 50%). This could be localized to account for local Percent sign formatting guidelines.
+msgid "%d %%"
+msgstr ""
+
+msgid "Charging"
+msgstr "மின் சக்தி ஏற்றம் ஆகிறது"
+
+msgid "Discharging"
+msgstr "சக்தி இறங்குகிறது"
+
+msgid "Fully charged"
+msgstr "முழுதும் சார்ஜ் செய்யப்பட்டது"
+
+msgid "Not charging"
+msgstr ""
+
+msgid "Power Mode"
+msgstr ""
+
+msgctxt "Power profile"
+msgid "P_erformance"
+msgstr ""
+
+msgid "High performance and power usage"
+msgstr ""
+
+msgctxt "Power profile"
+msgid "Ba_lanced"
+msgstr ""
+
+msgid "Standard performance and power usage"
+msgstr ""
+
+msgctxt "Power profile"
+msgid "P_ower Saver"
+msgstr ""
+
+msgid "Reduced performance and power usage"
+msgstr ""
+
+msgid "Performance mode temporarily disabled due to high operating temperature"
+msgstr ""
+
+msgid "Lap detected: performance mode temporarily unavailable. Move the device to a stable surface to restore."
+msgstr ""
+
+msgid "Performance mode temporarily disabled"
+msgstr ""
+
+msgid "Power saver enabled due to low battery. Previous mode will be restored when battery is charged."
+msgstr ""
+
+#. Translators: "%s" is an application name
+msgid "Power Saver mode activated by “%s”"
+msgstr ""
+
+#. Translators: "%s" is an application name
+msgid "Performance mode activated by “%s”"
+msgstr ""
+
+msgid "Wired"
+msgstr "ஒயர்டு"
+
+msgid "These networks are part of the system configuration and change with a new version of it."
+msgstr ""
+
+msgid "No wired network is configured."
+msgstr ""
+
+msgid "Connected"
+msgstr "இணைக்கப்பட்டது"
+
+msgid "Connecting"
+msgstr "இணைக்கிறது..."
+
+msgid "Disabled"
+msgstr "முடக்கப்பட்டது"
+
+msgid "Status unknown"
+msgstr "தெரியாத நிலை"
+
+msgid "Unavailable"
+msgstr "இருப்பில் இல்லை"
+
+msgid "Unmanaged"
+msgstr "மேலாண்மை இல்லாத"
+
+msgid "Connection failed"
+msgstr "இணைப்பு தோல்வியுற்றது"
+
+msgid "_Date &amp; Time"
+msgstr ""
+
+msgid "Time zone and clock settings"
+msgstr ""
+
+msgid "_Users"
+msgstr ""
+
+msgid "Add and remove accounts, change password"
+msgstr ""
+
+msgid "_About"
+msgstr ""
+
+msgid "Hardware details and software versions"
+msgstr ""
+
+msgid "Software Information"
+msgstr ""
+
+msgid "Operating System Name"
+msgstr ""
+
+msgid "Operating System Build"
+msgstr ""
+
+msgid "Date &amp; _Time"
+msgstr ""
+
+msgid "Time Z_one"
+msgstr ""
+
+msgid "Set by the system configuration"
+msgstr ""
+
+msgid "Time _Format"
+msgstr "நேர வடிவமைப்பு (_F)"
+
+msgid "_24-hour"
+msgstr ""
+
+msgid "AM / _PM"
+msgstr ""
+
+#. Translators: This is the full date and time format used in 12-hour mode.
+msgid "%e %B %Y, %l:%M %p"
+msgstr "%e %B %Y, %l:%M %p"
+
+#. Translators: This is the full date and time format used in 24-hour mode.
+msgid "%e %B %Y, %R"
+msgstr "%e %B %Y, %R"
+
+msgid "Input Sources"
+msgstr " உள்ளீட்டு மூலங்கள்"
+
+msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "This setting is not available yet."
+msgstr ""
+
+msgid "The service that owns this setting does not answer."
+msgstr ""
+
+msgid "The service that owns this setting does not let this account read it."
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr "விசைப்பலகை குறுக்கு வழிகள்"
+
+msgid "translator-credits"
+msgstr ""
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr ""
+
+msgid "_Help"
+msgstr ""
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "ரத்து செய்"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Location"
+msgstr "இடம்"
+
+msgid "View Options"
+msgstr ""
+
+msgid "Configure your system"
+msgstr ""
+
+msgid "_About Settings"
+msgstr ""
+
+msgid "Display version number"
+msgstr ""
+
+msgid "List possible panel names and exit"
+msgstr "சாத்தியமுள்ள பலக பெயர்களைப் பட்டியலிட்டுவிட்டு வெளியேறு"
+
+msgid "Search for the string"
+msgstr "சரத்தைத் தேடு"
+
+msgid "Panel to display"
+msgstr "காட்ட பலகம்"
+
+#. Translators: %s is the panel name the command line gave.
+msgid "There is no panel named “%s”."
+msgstr ""
+
+msgid "The setting could not be changed"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Panels"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Show help"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard shortcuts"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go back to previous panel"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Cancel search"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Close window"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Preferences;Settings;"
+msgstr "விருப்பங்கள்;அமைப்புகள்;"
+
+msgid "Settings is the primary interface for configuring your system."
+msgstr ""
+
+msgid "The identifier for the last Settings panel to be opened"
+msgstr ""
+
+msgid "The identifier for the last Settings panel to be opened. Unrecognised values will be ignored and the Network panel selected."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""

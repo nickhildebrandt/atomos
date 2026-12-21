@@ -1,0 +1,468 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: gnome-control-center.HEAD.lv\n"
+"Report-Msgid-Bugs-To: https://gitlab.gnome.org/GNOME/gnome-control-center/issues\n"
+"POT-Creation-Date: 2024-09-10 13:57+0000\n"
+"PO-Revision-Date: 2024-09-11 00:42+0300\n"
+"Last-Translator: Rūdolfs Mazurs <rudolfs.mazurs@gmail.com>\n"
+"Language-Team: Latvian <lata-l10n@googlegroups.com>\n"
+"Language: lv\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n != 0 ? 1 : 2);\n"
+"X-Generator: Lokalize 23.08.5\n"
+
+msgid "Settings"
+msgstr "Iestatījumi"
+
+#. Translators: this is a verb.
+msgid "Search"
+msgstr "Meklēt"
+
+msgid "Main Menu"
+msgstr "Galvenā izvēlne"
+
+msgid "Search settings"
+msgstr "Meklēšanas iestatījumi"
+
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgid "Control how you connect to Wi-Fi networks"
+msgstr "Noteikt, kā savienoties ar Wi-Fi tīkliem"
+
+msgid "Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;"
+msgstr "Tīkls;Bezvadu;Wi-Fi;Wifi;IP;LAN;Platjosla;DNS;Tīklājs;"
+
+msgid "Network"
+msgstr "Tīkls"
+
+msgid "Control how you connect to the Internet"
+msgstr "Noteikt, kā savienoties ar internetu"
+
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
+msgstr "Tīkls;IP;LAN;Starpnieks;WAN;Platjosla;Modems;Bluetooth;vpn;DNS;"
+
+msgid "Bluetooth"
+msgstr "Bluetooth"
+
+msgid "Turn Bluetooth on and off and connect your devices"
+msgstr "Ieslēgt un izslēgt Bluetooth un savienot savas ierīces"
+
+msgid "share;sharing;bluetooth;obex;"
+msgstr "koplietot;koplietošana;šārēt;šārēšana;bluetooth;obex;"
+
+msgid "Displays"
+msgstr "Displeji"
+
+msgid "Choose how to use connected monitors and projectors"
+msgstr ""
+
+msgid "Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;"
+msgstr ""
+
+msgid "Sound"
+msgstr "Skaņa"
+
+msgid "Change sound levels, inputs, outputs, and alert sounds"
+msgstr "Mainīt skaļumu, ievades, izvades un paziņojumu skaņas"
+
+msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
+msgstr "Karte;Mikrofons;Skaļums;Klusināt;Balanss;Bluetooth;Austiņas;Audio;Izvade;Ievade;"
+
+msgid "Power"
+msgstr "Barošana"
+
+msgid "View your battery status and change power saving settings"
+msgstr "Skatīt baterijas statusu un mainīt enerģijas taupīšanas iestatījumus"
+
+msgid "Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;"
+msgstr "Barošana;Snaust;Snaušana;Gulēt;Gulēšana;Baterija;Strāva;Gaišums;Tumšāk;Tumšs;Monitors;DPMS;Dīkstāve;Enerģija;"
+
+msgid "Keyboard"
+msgstr "Tastatūra"
+
+msgid "Change keyboard shortcuts and set your typing preferences, keyboard layouts and input sources"
+msgstr "Mainiet tastatūras īsinājumtaustiņus un izvēlieties savus rakstīšanas iestatījumus, tastatūras izkārtojumus un ievades avotus"
+
+msgid "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Compose;Character;"
+msgstr "Saīsne;Darbvieta;Logs;Mainīt izmēru;Tuvināt;Tālināt;Mērogs;Kontrasts;Ievade;Avots;Bloķēšana;Skaļums;Īsinājumtaustiņš;Komponēt;Rakstzīme;"
+
+msgid "System"
+msgstr "Sistēma"
+
+msgid "Language and time settings, system information"
+msgstr "Valodas un laika iestatījumi, informācija par sistēmu"
+
+msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
+msgstr "ierīce;sistēma;informācija;resursdatora nosaukums;atmiņa;procesors;versija;programmatūra;operētāj;os;modelis;valoda;reģions;valsts;formāts;skatļi;mērvienības;pulkstenis;laika josla;lokācija;attāls;darbvirsma;rdp;vnc;ssh;"
+
+msgid "Date & Time"
+msgstr "Datums un laiks"
+
+msgid "Change the date and time, including time zone"
+msgstr "Mainīt datumu un laiku, ieskaitot laika joslu"
+
+msgid "Clock;Timezone;Location;"
+msgstr "Pulkstenis;Laika josla;Lokācija;"
+
+msgid "Users"
+msgstr "Lietotāji"
+
+msgid "Add or remove users and change your password"
+msgstr "Pievienot un izņemt lietotājus, un mainīt savu paroli"
+
+msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
+msgstr "Lietotājs;Vārds;Pirkstu nospiedums;Avatars;Logo;Seja;Parole;Vecāku ierobežojumi;Lietošana;Bērns;Sīkais;"
+
+msgid "About"
+msgstr "Par"
+
+msgid "View information about your system"
+msgstr "Aplūkot informāciju par šo sistēmu"
+
+msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
+msgstr ""
+
+msgid "Battery Level"
+msgstr "Baterijas līmenis"
+
+msgid "Battery"
+msgstr "Baterija"
+
+#. Translators: This is the battery charge level percentage (e.g. 50%). This could be localized to account for local Percent sign formatting guidelines.
+msgid "%d %%"
+msgstr "%d %%"
+
+msgid "Charging"
+msgstr "Uzlādējas"
+
+msgid "Discharging"
+msgstr "Izlādējas"
+
+msgid "Fully charged"
+msgstr "Pilnībā uzlādēts"
+
+msgid "Not charging"
+msgstr "Nelādējas"
+
+msgid "Power Mode"
+msgstr "Jaudas režīms"
+
+msgctxt "Power profile"
+msgid "P_erformance"
+msgstr "V_eiktspēja"
+
+msgid "High performance and power usage"
+msgstr "Augsta veiktspēja un jaudas patēriņš"
+
+msgctxt "Power profile"
+msgid "Ba_lanced"
+msgstr "_Līdzsvarota"
+
+msgid "Standard performance and power usage"
+msgstr "Standarta veiktspēja un jaudas patēriņš"
+
+msgctxt "Power profile"
+msgid "P_ower Saver"
+msgstr "_Taupīga"
+
+msgid "Reduced performance and power usage"
+msgstr "Samazināta veiktspēja un jaudas patēriņš"
+
+msgid "Performance mode temporarily disabled due to high operating temperature"
+msgstr "Jaudīgais režīms ir uz laiku izslēgts pārāk augstas temperatūras dēļ"
+
+msgid "Lap detected: performance mode temporarily unavailable. Move the device to a stable surface to restore."
+msgstr "Detektēts klēpis — jaudīgais režīms uz laiku nav pieejams. Pārvietojiet ierīci uz stabilu virsmu, lai to atjaunotu."
+
+msgid "Performance mode temporarily disabled"
+msgstr "Jaudīgais režīms uz brīdi ir izslēgts"
+
+msgid "Power saver enabled due to low battery. Previous mode will be restored when battery is charged."
+msgstr "Ieslēgta enerģijas taupīšana, jo baterijā ir maz jaudas. Iepriekšējais režīms tiks atjaunots, kad baterija būs uzlādēta."
+
+#. Translators: "%s" is an application name
+msgid "Power Saver mode activated by “%s”"
+msgstr "Enerģijas taupīšanas režīmu ieslēdza “%s”"
+
+#. Translators: "%s" is an application name
+msgid "Performance mode activated by “%s”"
+msgstr "Jaudīgo režīmu ieslēdza “%s”"
+
+msgid "Wired"
+msgstr "Vadu"
+
+msgid "These networks are part of the system configuration and change with a new version of it."
+msgstr ""
+
+msgid "No wired network is configured."
+msgstr ""
+
+msgid "Connected"
+msgstr "Savienots"
+
+msgid "Connecting"
+msgstr "Savienojas"
+
+msgid "Disabled"
+msgstr "Izslēgts"
+
+msgid "Status unknown"
+msgstr "Nezināms statuss"
+
+msgid "Unavailable"
+msgstr "Nav pieejams"
+
+msgid "Unmanaged"
+msgstr "Nepārvaldīts"
+
+msgid "Connection failed"
+msgstr "Savienojums neizdevās"
+
+msgid "_Date &amp; Time"
+msgstr "_Datums un laiks"
+
+msgid "Time zone and clock settings"
+msgstr "Laika joslas un pulksteņa iestatījumi"
+
+msgid "_Users"
+msgstr "_Lietotāji"
+
+msgid "Add and remove accounts, change password"
+msgstr "Pievienot un izņemt lietotājus, mainīt paroli"
+
+msgid "_About"
+msgstr "P_ar"
+
+msgid "Hardware details and software versions"
+msgstr "Informācija par aparatūru un programmatūras versijas"
+
+msgid "Software Information"
+msgstr "Informācija par programmatūru"
+
+msgid "Operating System Name"
+msgstr ""
+
+msgid "Operating System Build"
+msgstr ""
+
+msgid "Date &amp; _Time"
+msgstr "Da_tums un laiks"
+
+msgid "Time Z_one"
+msgstr "Laika j_osla"
+
+msgid "Set by the system configuration"
+msgstr ""
+
+msgid "Time _Format"
+msgstr "Laika _formāts"
+
+msgid "_24-hour"
+msgstr "_24 stundu"
+
+msgid "AM / _PM"
+msgstr "AM / _PM"
+
+#. Translators: This is the full date and time format used in 12-hour mode.
+msgid "%e %B %Y, %l:%M %p"
+msgstr "%e %B %Y, %H:%M"
+
+#. Translators: This is the full date and time format used in 24-hour mode.
+msgid "%e %B %Y, %R"
+msgstr "%e %B %Y, %R"
+
+msgid "Input Sources"
+msgstr "Ievades avoti"
+
+msgid "The keyboard layouts are part of the system configuration."
+msgstr ""
+
+msgid "This setting is not available yet."
+msgstr ""
+
+msgid "The service that owns this setting does not answer."
+msgstr ""
+
+msgid "The service that owns this setting does not let this account read it."
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr "Tastatūras īsinājumtaustiņi"
+
+msgid "translator-credits"
+msgstr "Rūdolfs Mazurs"
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Tastatūras īsinājumtaustiņi"
+
+msgid "_Help"
+msgstr "_Palīdzība"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "Atcelt"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Location"
+msgstr "Atrašanās vieta"
+
+msgid "View Options"
+msgstr ""
+
+msgid "Configure your system"
+msgstr ""
+
+msgid "_About Settings"
+msgstr "P_ar Iestatījumiem"
+
+msgid "Display version number"
+msgstr "Rādīt versijas numuru"
+
+msgid "List possible panel names and exit"
+msgstr "Uzskaitīt iespējamo paneļu nosaukumus un iziet"
+
+msgid "Search for the string"
+msgstr "Meklēt virkni"
+
+msgid "Panel to display"
+msgstr "Panelis, ko attēlot"
+
+#. Translators: %s is the panel name the command line gave.
+msgid "There is no panel named “%s”."
+msgstr ""
+
+msgid "The setting could not be changed"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Panels"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Search"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Show help"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard shortcuts"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Go back to previous panel"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Cancel search"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Close window"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Preferences;Settings;"
+msgstr "Iestatījumi;Uzstādījumi;Konfigurācija;Preferences;Settings;"
+
+msgid "Settings is the primary interface for configuring your system."
+msgstr "“Iestatījumi” ir galvenā sistēmas konfigurēšanas saskarne."
+
+msgid "The identifier for the last Settings panel to be opened"
+msgstr "Identifikators pēdējam iestatījumu panelim, ko atvērt"
+
+msgid "The identifier for the last Settings panel to be opened. Unrecognised values will be ignored and the Network panel selected."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximised when it was last closed."
+msgstr ""
