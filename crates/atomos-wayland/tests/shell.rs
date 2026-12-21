@@ -10,14 +10,14 @@ use atomos_wayland::compositor::{self, BufferAssignment, Role};
 use atomos_wayland::geometry::{Point, Rectangle, Size};
 use atomos_wayland::serial::Serial;
 use atomos_wayland::xdg::{Positioner, PositionerData, WmBaseData, XdgShellState};
-use wayland_client::backend::protocol::Argument;
-use wayland_protocols::xdg::shell::client::xdg_positioner;
-use wayland_protocols::xdg::shell::server::xdg_positioner::{
+use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
+use atomos_wayland_protocols::xdg_shell::client::xdg_positioner;
+use atomos_wayland_protocols::xdg_shell::server::xdg_positioner::{
     Anchor, ConstraintAdjustment, Gravity, XdgPositioner,
 };
-use wayland_protocols::xdg::shell::server::xdg_wm_base::XdgWmBase;
+use atomos_wayland_protocols::xdg_shell::server::xdg_wm_base::XdgWmBase;
+use wayland_client::backend::protocol::Argument;
 use wayland_server::Resource;
-use wayland_server::protocol::wl_surface::WlSurface;
 
 use common::World;
 use common::client::Event;
@@ -376,7 +376,7 @@ fn a_positioner_holds_every_field_the_client_set() {
             anchor_rectangle: Some(Rectangle::new(Point::new(1, 2), Size::new(0, 0))),
             anchor: Anchor::BottomLeft,
             gravity: Gravity::TopRight,
-            constraint_adjustment: ConstraintAdjustment::SlideX | ConstraintAdjustment::FlipX,
+            constraint_adjustment: ConstraintAdjustment::SLIDE_X | ConstraintAdjustment::FLIP_X,
             offset: Point::new(-3, 4),
             reactive: true,
             parent_size: Some(Size::new(640, 480)),
@@ -392,7 +392,8 @@ fn a_positioner_keeps_a_constraint_adjustment_of_the_protocol_s() {
     let mut world = World::new();
     let positioner = world.wm_base.create_positioner(&world.queue(), ());
     positioner.set_constraint_adjustment(
-        xdg_positioner::ConstraintAdjustment::FlipY | xdg_positioner::ConstraintAdjustment::ResizeX,
+        xdg_positioner::ConstraintAdjustment::FLIP_Y
+            | xdg_positioner::ConstraintAdjustment::RESIZE_X,
     );
     world.pump();
     let held: XdgPositioner = world.on_server(&positioner);
@@ -401,14 +402,14 @@ fn a_positioner_keeps_a_constraint_adjustment_of_the_protocol_s() {
             .expect("a positioner's data")
             .positioner()
             .constraint_adjustment,
-        ConstraintAdjustment::FlipY | ConstraintAdjustment::ResizeX
+        ConstraintAdjustment::FLIP_Y | ConstraintAdjustment::RESIZE_X
     );
     world.assert_served();
 }
 
 /// A request that refuses a positioner, made by the client of a world.
 type Refusal =
-    fn(&mut World, &wayland_protocols::xdg::shell::client::xdg_positioner::XdgPositioner);
+    fn(&mut World, &atomos_wayland_protocols::xdg_shell::client::xdg_positioner::XdgPositioner);
 
 #[test]
 fn a_positioner_refuses_each_input_the_protocol_calls_invalid() {

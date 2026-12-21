@@ -10,9 +10,9 @@
 
 use std::sync::{Arc, Mutex};
 
-use wayland_protocols::xdg::shell::server::xdg_positioner::XdgPositioner;
-use wayland_protocols::xdg::shell::server::xdg_surface::XdgSurface;
-use wayland_protocols::xdg::shell::server::xdg_wm_base::{self, XdgWmBase};
+use atomos_wayland_protocols::xdg_shell::server::xdg_positioner::XdgPositioner;
+use atomos_wayland_protocols::xdg_shell::server::xdg_surface::XdgSurface;
+use atomos_wayland_protocols::xdg_shell::server::xdg_wm_base::{self, XdgWmBase};
 use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
 
 use crate::compositor::{BufferAssignment, Role, SurfaceData, role, with_inner};
@@ -160,8 +160,8 @@ where
                     *ping = None;
                 }
             }
-            _ => {
-                // Destroy: only once every xdg_surface of the client is gone.
+            xdg_wm_base::Request::Destroy => {
+                // Only once every xdg_surface of the client is gone.
                 if !locked(&data.surfaces).is_empty() {
                     shell_error(
                         wm_base,
@@ -176,8 +176,8 @@ where
 
 #[cfg(test)]
 mod tests {
-    use wayland_protocols::xdg::shell::server::xdg_surface::XdgSurface;
-    use wayland_protocols::xdg::shell::server::xdg_wm_base::XdgWmBase;
+    use atomos_wayland_protocols::xdg_shell::server::xdg_surface::XdgSurface;
+    use atomos_wayland_protocols::xdg_shell::server::xdg_wm_base::XdgWmBase;
     use wayland_server::backend::ObjectId;
     use wayland_server::{Display, Resource};
 

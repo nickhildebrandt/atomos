@@ -10,11 +10,11 @@
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use atomos_wayland_protocols::wayland::server::wl_callback::WlCallback;
+use atomos_wayland_protocols::wayland::server::wl_compositor::{self, WlCompositor};
+use atomos_wayland_protocols::wayland::server::wl_region::WlRegion;
+use atomos_wayland_protocols::wayland::server::wl_surface::{self, WlSurface};
 use wayland_server::backend::ClientId;
-use wayland_server::protocol::wl_callback::WlCallback;
-use wayland_server::protocol::wl_compositor::{self, WlCompositor};
-use wayland_server::protocol::wl_region::WlRegion;
-use wayland_server::protocol::wl_surface::{self, WlSurface};
 use wayland_server::{
     Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource, WEnum,
 };
@@ -91,9 +91,9 @@ where
             wl_compositor::Request::CreateRegion { id } => {
                 data_init.init(id, RegionData::default());
             }
-            // The protocol's two requests are matched; the enumeration is
-            // open to what a newer one may add.
-            _ => {}
+            // The destructor: the backend ends the object, and what it made
+            // lives on.
+            wl_compositor::Request::Release => {}
         }
     }
 }
@@ -173,29 +173,7 @@ where
                 Damage::Buffer,
             ),
             wl_surface::Request::Frame { callback } => {
-                let mut inner = locked(&data.inner);
-                // Pending and waiting in the cache count together: a
-                // synchronised subsurface's commits add their callbacks up
-                // until its parent's applies them.
-                let held = inner.pending.frame_callbacks.len()
-                    + inner
-                        .cached
-                        .as_ref()
-                        .map_or(0, |cached| cached.state.frame_callbacks.len());
-                if held >= quota::FRAME_CALLBACKS {
-                    drop(inner);
-                    exhausted(
-                        client,
-                        handle,
-                        &format!(
-                            "a surface may hold {} frame callbacks not yet applied",
-                            quota::FRAME_CALLBACKS
-                        ),
-                    );
-                    return;
-                }
-                let callback = data_init.init(callback, ());
-                inner.pending.frame_callbacks.push(callback);
+                asked_frame(data, client, handle, data_init, callback);
             }
             wl_surface::Request::SetOpaqueRegion { region } => {
                 let region =
@@ -229,11 +207,24 @@ where
             wl_surface::Request::Offset { x, y } => {
                 locked(&data.inner).pending.buffer_delta = Some(Point::new(x, y));
             }
-            wl_surface::Request::Commit if crate::xdg::pre_commit(surface) => {
-                commit(surface, |applied| state.commit(applied));
+            wl_surface::Request::GetRelease { callback } => {
+                asked_release(data, client, handle, data_init, callback);
             }
-            // Destroy: the resource's destructor does the work.
-            _ => {}
+            wl_surface::Request::Commit => {
+                if unbuffered_release(data) {
+                    surface.post_error(
+                        wl_surface::Error::NoBuffer,
+                        "a release callback asks for the buffer of a commit that attaches none",
+                    );
+                    return;
+                }
+                // A commit xdg-shell refuses ends the client with its error.
+                if crate::xdg::pre_commit(surface) {
+                    commit(surface, |applied| state.commit(applied));
+                }
+            }
+            // Its work is the resource's destructor's.
+            wl_surface::Request::Destroy => {}
         }
     }
 
@@ -278,6 +269,79 @@ fn damaged<Kind>(
     if !rectangle.size.is_empty() {
         add_damage(&mut locked(&data.inner).pending.damage, [kind(rectangle)]);
     }
+}
+
+/// A frame callback asked for, held in the pending state where the
+/// surface's bound allows it; the client ended as out of memory otherwise.
+fn asked_frame<D>(
+    data: &SurfaceData,
+    client: &Client,
+    handle: &DisplayHandle,
+    data_init: &mut DataInit<'_, D>,
+    callback: New<WlCallback>,
+) where
+    D: Dispatch<WlCallback, ()> + 'static,
+{
+    let mut inner = locked(&data.inner);
+    // Pending and waiting in the cache count together: a synchronised
+    // subsurface's commits add their callbacks up until its parent's
+    // applies them.
+    let held = inner.pending.frame_callbacks.len()
+        + inner
+            .cached
+            .as_ref()
+            .map_or(0, |cached| cached.state.frame_callbacks.len());
+    if held >= quota::FRAME_CALLBACKS {
+        drop(inner);
+        exhausted(
+            client,
+            handle,
+            &format!(
+                "a surface may hold {} frame callbacks not yet applied",
+                quota::FRAME_CALLBACKS
+            ),
+        );
+        return;
+    }
+    let callback = data_init.init(callback, ());
+    inner.pending.frame_callbacks.push(callback);
+}
+
+/// A release callback asked for (`wl_surface.get_release`), held in the
+/// pending state with the buffer it attaches where the bound allows it; the
+/// client ended as out of memory otherwise.
+fn asked_release<D>(
+    data: &SurfaceData,
+    client: &Client,
+    handle: &DisplayHandle,
+    data_init: &mut DataInit<'_, D>,
+    callback: New<WlCallback>,
+) where
+    D: Dispatch<WlCallback, ()> + 'static,
+{
+    let mut inner = locked(&data.inner);
+    if inner.pending.release_callbacks.len() >= quota::RELEASE_CALLBACKS {
+        drop(inner);
+        exhausted(
+            client,
+            handle,
+            &format!(
+                "a surface may ask for {} release callbacks in one commit",
+                quota::RELEASE_CALLBACKS
+            ),
+        );
+        return;
+    }
+    let callback = data_init.init(callback, ());
+    inner.pending.release_callbacks.push(callback);
+}
+
+/// Whether the pending state asks for release callbacks and attaches no
+/// buffer they could be of: the protocol's `no_buffer`.
+fn unbuffered_release(data: &SurfaceData) -> bool {
+    let inner = locked(&data.inner);
+    !inner.pending.release_callbacks.is_empty()
+        && !matches!(inner.pending.buffer, Some(BufferAssignment::New(_)))
 }
 
 /// Whether `surface` is one of this crate's, alive.

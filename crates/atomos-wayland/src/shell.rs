@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! `atomos_shell_v1`: atomos's private protocol between the compositor and
-//! the components of its shell, `protocols/atomos-shell-v1.xml`.
+//! the components of its shell, `atomos-wayland-protocols`'
+//! `protocols/atomos-shell-v1.xml`, whose code is generated and checked in
+//! with every protocol's (roadmap M22.74).
 //!
 //! The compositor starts each component on a socket it connected itself,
 //! and the protocol's one global is shown to those connections alone: the
@@ -23,30 +25,9 @@
 
 use std::collections::BTreeMap;
 
+use atomos_wayland_protocols::atomos_shell::server::atomos_shell_v1::{self, AtomosShellV1};
 use wayland_server::backend::GlobalId;
 use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
-
-use self::protocol::atomos_shell_v1::{self, AtomosShellV1};
-
-/// The code wayland-scanner generates from the protocol's XML: the
-/// interface `atomos_shell_v1`'s server side.
-#[expect(
-    missing_docs,
-    reason = "wayland-scanner's generated code, documented by the protocol's XML"
-)]
-pub mod protocol {
-    use wayland_server;
-
-    use self::__interfaces::ATOMOS_SHELL_V1_INTERFACE;
-
-    /// The interface's tables, which the generated code is built on.
-    pub mod __interfaces {
-        use wayland_server::backend as wayland_backend;
-        wayland_scanner::generate_interfaces!("protocols/atomos-shell-v1.xml");
-    }
-
-    wayland_scanner::generate_server_code!("protocols/atomos-shell-v1.xml");
-}
 
 /// The version of `atomos_shell_v1` served.
 pub const SHELL_VERSION: u32 = 1;
@@ -320,7 +301,7 @@ impl ShellState {
     }
 
     /// Tells every component one event, then `done`.
-    fn tell(&self, event: impl Fn() -> atomos_shell_v1::Event<'static>) {
+    fn tell(&self, event: impl Fn() -> atomos_shell_v1::Event) {
         for instance in &self.instances {
             say(instance, event());
             say(instance, atomos_shell_v1::Event::Done);
@@ -358,12 +339,12 @@ impl ShellState {
 /// Sends `event` to `instance`: every event goes this one way. An
 /// instance whose client is gone takes none; it is forgotten when its
 /// destruction is dispatched.
-fn say(instance: &AtomosShellV1, event: atomos_shell_v1::Event<'_>) {
+fn say(instance: &AtomosShellV1, event: atomos_shell_v1::Event) {
     let _gone = instance.send_event(event);
 }
 
 /// The `window` event of the window numbered `window`.
-fn window_event(window: u32, shown: &Window) -> atomos_shell_v1::Event<'static> {
+fn window_event(window: u32, shown: &Window) -> atomos_shell_v1::Event {
     atomos_shell_v1::Event::Window {
         window,
         app_id: shown.app_id.clone(),
@@ -373,7 +354,7 @@ fn window_event(window: u32, shown: &Window) -> atomos_shell_v1::Event<'static> 
 }
 
 /// The `slot` event of the window numbered `window`.
-const fn slot_event(window: u32, area: Area) -> atomos_shell_v1::Event<'static> {
+const fn slot_event(window: u32, area: Area) -> atomos_shell_v1::Event {
     atomos_shell_v1::Event::Slot {
         window,
         x: area.x,
@@ -384,7 +365,7 @@ const fn slot_event(window: u32, area: Area) -> atomos_shell_v1::Event<'static> 
 }
 
 /// The `switcher` event of `switching`.
-fn switcher_event(switching: &Switching) -> atomos_shell_v1::Event<'static> {
+fn switcher_event(switching: &Switching) -> atomos_shell_v1::Event {
     let told = &switching.windows[..switching.windows.len().min(SWITCHER_ENTRIES)];
     let last = u32::try_from(told.len().saturating_sub(1)).unwrap_or(u32::MAX);
     atomos_shell_v1::Event::Switcher {
@@ -550,10 +531,10 @@ fn handle<D: ShellHandler>(
 macro_rules! delegate_shell {
     ($ty: ty) => {
         ::wayland_server::delegate_global_dispatch!($ty: [
-            $crate::shell::protocol::atomos_shell_v1::AtomosShellV1: $crate::shell::ShellGlobal
+            ::atomos_wayland_protocols::atomos_shell::server::atomos_shell_v1::AtomosShellV1: $crate::shell::ShellGlobal
         ] => $crate::shell::ShellState);
         ::wayland_server::delegate_dispatch!($ty: [
-            $crate::shell::protocol::atomos_shell_v1::AtomosShellV1: ()
+            ::atomos_wayland_protocols::atomos_shell::server::atomos_shell_v1::AtomosShellV1: ()
         ] => $crate::shell::ShellState);
     };
 }

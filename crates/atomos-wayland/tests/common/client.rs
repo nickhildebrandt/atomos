@@ -3,6 +3,11 @@
 //! The client's side of a test: what it heard from the compositor, each
 //! event kept in the order it came.
 
+use atomos_wayland_protocols::xdg_shell::client::xdg_popup::{self, XdgPopup};
+use atomos_wayland_protocols::xdg_shell::client::xdg_positioner::XdgPositioner;
+use atomos_wayland_protocols::xdg_shell::client::xdg_surface::{self, XdgSurface};
+use atomos_wayland_protocols::xdg_shell::client::xdg_toplevel::{self, XdgToplevel};
+use atomos_wayland_protocols::xdg_shell::client::xdg_wm_base::{self, XdgWmBase};
 use wayland_client::backend::ObjectId;
 use wayland_client::protocol::wl_buffer::{self, WlBuffer};
 use wayland_client::protocol::wl_callback::{self, WlCallback};
@@ -23,11 +28,6 @@ use wayland_client::protocol::wl_subsurface::WlSubsurface;
 use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_client::protocol::wl_touch::WlTouch;
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, WEnum};
-use wayland_protocols::xdg::shell::client::xdg_popup::{self, XdgPopup};
-use wayland_protocols::xdg::shell::client::xdg_positioner::XdgPositioner;
-use wayland_protocols::xdg::shell::client::xdg_surface::{self, XdgSurface};
-use wayland_protocols::xdg::shell::client::xdg_toplevel::{self, XdgToplevel};
-use wayland_protocols::xdg::shell::client::xdg_wm_base::{self, XdgWmBase};
 
 /// A global the registry announced.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -160,9 +160,8 @@ impl Dispatch<XdgWmBase, ()> for Heard {
         _connection: &Connection,
         _queue: &QueueHandle<Self>,
     ) {
-        if let xdg_wm_base::Event::Ping { serial } = event {
-            state.events.push(Event::Ping(serial));
-        }
+        let xdg_wm_base::Event::Ping { serial } = event;
+        state.events.push(Event::Ping(serial));
     }
 }
 
@@ -175,11 +174,10 @@ impl Dispatch<XdgSurface, ()> for Heard {
         _connection: &Connection,
         _queue: &QueueHandle<Self>,
     ) {
-        if let xdg_surface::Event::Configure { serial } = event {
-            state
-                .events
-                .push(Event::Configure(xdg_surface.id(), serial));
-        }
+        let xdg_surface::Event::Configure { serial } = event;
+        state
+            .events
+            .push(Event::Configure(xdg_surface.id(), serial));
     }
 }
 

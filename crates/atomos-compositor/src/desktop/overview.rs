@@ -21,9 +21,9 @@
 
 use atomos_graphics::Colour;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
+use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use wayland_server::Resource;
 use wayland_server::backend::ObjectId;
-use wayland_server::protocol::wl_surface::WlSurface;
 
 use super::Desktop;
 use super::expose;

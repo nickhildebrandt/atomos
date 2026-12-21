@@ -897,20 +897,82 @@ fn reached_by_nobody(host: &str) -> bool {
             .any(|top| host.ends_with(&format!(".{top}")))
 }
 
+/// The crates the workspace runs as its own tools and never ships: each
+/// whose manifest's description ends "never shipped", as CONTRIBUTING.md
+/// §5's row of it says -- the package `.cargo/config.toml`'s aliases run
+/// (`cargo xtask`) among them, read from the aliases themselves, and the
+/// program it hands the tasks that link the product to. None may build a
+/// program the release's Debian package carries (`crates/atomos-cli`'s
+/// `[package.metadata.deb]`), or it would be shipped after all.
+fn tools_of_the_workspace() -> Vec<String> {
+    let crate_directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut tools: Vec<String> = std::fs::read_dir(crate_directory.join("../../crates"))
+        .expect("the crates")
+        .map(|entry| entry.expect("an entry").path())
+        .filter(|path| {
+            std::fs::read_to_string(path.join("Cargo.toml")).is_ok_and(|manifest| {
+                manifest.lines().any(|line| {
+                    line.starts_with("description = ") && line.ends_with("never shipped\"")
+                })
+            })
+        })
+        .filter_map(|path| {
+            path.file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+        })
+        .collect();
+    tools.sort();
+    let config = std::fs::read_to_string(crate_directory.join("../../.cargo/config.toml"))
+        .expect("cargo's config");
+    let aliases = config
+        .split_once("\n[alias]\n")
+        .map_or("", |(_, rest)| rest.split("\n[").next().unwrap_or_default());
+    for run in aliases
+        .lines()
+        .filter_map(|line| line.split_once('=').map(|(_, run)| run))
+    {
+        let words: Vec<&str> = run.trim().trim_matches('"').split_whitespace().collect();
+        if let Some(package) = words
+            .iter()
+            .position(|word| *word == "--package" || *word == "-p")
+            .and_then(|at| words.get(at + 1))
+        {
+            assert!(
+                tools.iter().any(|tool| tool == package),
+                "{package} is run by cargo's alias {run} and not said to be never shipped"
+            );
+        }
+    }
+    let manifest = std::fs::read_to_string(crate_directory.join("../atomos-cli/Cargo.toml"))
+        .expect("the command line's manifest");
+    for tool in &tools {
+        assert!(
+            !manifest.contains(&format!("\"target/release/{tool}\"")),
+            "{tool} is said to be never shipped, and is"
+        );
+    }
+    tools
+}
+
 /// Every host the code base names in an `http` or `https` address outside
-/// its tests and comments, each with the file it is in.
+/// its tests and comments and outside the workspace's own tools, each with
+/// the file it is in.
 fn hosts_in_the_code_base() -> Vec<(String, String)> {
     let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates");
+    let tools = tools_of_the_workspace();
     let mut found = Vec::new();
     let mut directories = vec![crates];
     while let Some(directory) = directories.pop() {
         for entry in std::fs::read_dir(&directory).expect("a directory") {
             let path = entry.expect("an entry").path();
             if path.is_dir() {
-                // A crate's tests, benches and examples are no tool's.
+                // A crate's tests, benches and examples are no program's,
+                // and a tool of the workspace reaches out from a
+                // developer's machine, never from one atomos protects.
                 if !["tests", "benches", "examples", "target"]
                     .iter()
                     .any(|skipped| path.ends_with(skipped))
+                    && !tools.iter().any(|tool| path.ends_with(tool))
                 {
                     directories.push(path);
                 }
@@ -969,8 +1031,17 @@ fn every_host_atomos_reaches_is_never_refused() {
     for server in atomos_config::choices::TIME_SERVERS {
         assert!(never_refused(server), "{server}");
     }
-    // And every host a tool of atomos's names: an address added to the code
-    // base is added to `REACHED`, or the test says where it is.
+    // And every host a program of atomos's names: an address added to the
+    // code base is added to `REACHED`, or the test says where it is. The
+    // workspace's own tools are no machine's: `cargo xtask` among them, and
+    // the program it hands the tasks that link the product to.
+    assert!(
+        ["atomos-xtask", "atomos-manual-build"]
+            .iter()
+            .all(|tool| tools_of_the_workspace().contains(&(*tool).to_owned())),
+        "{:?}",
+        tools_of_the_workspace()
+    );
     let found = hosts_in_the_code_base();
     assert!(
         found.iter().any(|(host, _)| host == "deb.debian.org"),

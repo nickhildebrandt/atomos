@@ -17,15 +17,16 @@ use atomos_compositor::input::Event;
 use atomos_compositor::session::{Screen, Session};
 use atomos_compositor::time::now_us;
 use atomos_testkit::timeout::Timeout;
+use atomos_wayland::compositor::COMPOSITOR_VERSION;
+use atomos_wayland_protocols::xdg_shell::client::{
+    xdg_popup, xdg_positioner, xdg_surface, xdg_toplevel, xdg_wm_base,
+};
 use wayland_client::protocol::{
     wl_buffer, wl_callback, wl_compositor, wl_keyboard, wl_output, wl_pointer, wl_region,
     wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_subcompositor, wl_subsurface, wl_surface,
 };
 use wayland_client::{
     Connection, Dispatch, EventQueue, Proxy as _, QueueHandle, WEnum, delegate_noop,
-};
-use wayland_protocols::xdg::shell::client::{
-    xdg_popup, xdg_positioner, xdg_surface, xdg_toplevel, xdg_wm_base,
 };
 
 use super::keyboard::us;
@@ -88,6 +89,8 @@ pub(crate) struct Told {
     pub(crate) placed: Option<(i32, i32, i32, i32)>,
     /// How often a toplevel was asked to close.
     pub(crate) closed: usize,
+    /// What the last toplevel was told it may ask (`wm_capabilities`).
+    pub(crate) capabilities: Vec<u32>,
 }
 
 impl Told {
@@ -386,7 +389,8 @@ impl<S: Screen> World<S> {
         x: i32,
         y: i32,
     ) -> (wl_surface::WlSurface, wl_subsurface::WlSubsurface) {
-        let compositor: wl_compositor::WlCompositor = self.bind("wl_compositor", 6);
+        let compositor: wl_compositor::WlCompositor =
+            self.bind("wl_compositor", COMPOSITOR_VERSION);
         let subcompositor: wl_subcompositor::WlSubcompositor = self.bind("wl_subcompositor", 1);
         let handle = self.handle();
         let surface = compositor.create_surface(&handle, ());
@@ -398,13 +402,15 @@ impl<S: Screen> World<S> {
 
     /// A surface of no role.
     pub(crate) fn bare(&self) -> wl_surface::WlSurface {
-        let compositor: wl_compositor::WlCompositor = self.bind("wl_compositor", 6);
+        let compositor: wl_compositor::WlCompositor =
+            self.bind("wl_compositor", COMPOSITOR_VERSION);
         compositor.create_surface(&self.handle(), ())
     }
 
     /// A toplevel window, configured and acknowledged, without a buffer.
     pub(crate) fn window(&mut self) -> Window {
-        let compositor: wl_compositor::WlCompositor = self.bind("wl_compositor", 6);
+        let compositor: wl_compositor::WlCompositor =
+            self.bind("wl_compositor", COMPOSITOR_VERSION);
         let wm_base: xdg_wm_base::XdgWmBase = self.bind("xdg_wm_base", 6);
         let handle = self.handle();
         let surface = compositor.create_surface(&handle, ());
@@ -598,9 +604,8 @@ impl Dispatch<xdg_wm_base::XdgWmBase, ()> for Told {
         _connection: &Connection,
         _handle: &QueueHandle<Self>,
     ) {
-        if let xdg_wm_base::Event::Ping { serial } = event {
-            wm_base.pong(serial);
-        }
+        let xdg_wm_base::Event::Ping { serial } = event;
+        wm_base.pong(serial);
     }
 }
 
@@ -613,9 +618,8 @@ impl Dispatch<xdg_surface::XdgSurface, ()> for Told {
         _connection: &Connection,
         _handle: &QueueHandle<Self>,
     ) {
-        if let xdg_surface::Event::Configure { serial } = event {
-            told.configure = Some(serial);
-        }
+        let xdg_surface::Event::Configure { serial } = event;
+        told.configure = Some(serial);
     }
 }
 
@@ -649,7 +653,14 @@ impl Dispatch<xdg_toplevel::XdgToplevel, ()> for Told {
                 told.bounds = Some((width, height));
             }
             xdg_toplevel::Event::Close => told.closed += 1,
-            _ => {}
+            xdg_toplevel::Event::WmCapabilities { capabilities } => {
+                told.capabilities = capabilities
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|capability| u32::from_ne_bytes(*capability))
+                    .collect();
+            }
         }
     }
 }
@@ -701,7 +712,7 @@ impl Dispatch<xdg_popup::XdgPopup, ()> for Told {
                 width,
                 height,
             } => told.placed = Some((x, y, width, height)),
-            _ => {}
+            xdg_popup::Event::Repositioned { .. } => {}
         }
     }
 }

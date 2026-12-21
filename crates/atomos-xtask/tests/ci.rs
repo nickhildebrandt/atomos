@@ -693,9 +693,14 @@ fn the_manual_s_tasks_are_handed_to_their_own_program() {
     // task's.
     let said = fixture.xtask(&["manual", "check"], &[]);
     assert_eq!(said.code, Some(101), "{said:?}");
-    let said = fixture.xtask(&["oracles"], &[("CARGO", "/nonexistent/cargo")]);
-    assert_eq!(said.code, Some(1), "{said:?}");
-    assert!(said.errors.contains("/nonexistent/cargo"), "{said:?}");
+    for task in ["oracles", "wayland"] {
+        let said = fixture.xtask(&[task], &[("CARGO", "/nonexistent/cargo")]);
+        assert_eq!(said.code, Some(1), "{task}: {said:?}");
+        assert!(
+            said.errors.contains("/nonexistent/cargo"),
+            "{task}: {said:?}"
+        );
+    }
 }
 
 /// The process `pid`, where it still runs: none, or a zombie no longer.

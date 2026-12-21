@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The component's end of `atomos_shell_v1`, the compositor's private
-//! protocol (`crates/atomos-wayland/protocols/atomos-shell-v1.xml`), on the
-//! socket the compositor connected for it and handed on at descriptor 3,
-//! the first after the standard streams, which `ATOMOS_SHELL_SOCKET=3`
-//! says.
+//! protocol (`crates/atomos-wayland-protocols/protocols/atomos-shell-v1.xml`,
+//! its code generated and checked in), on the socket the compositor
+//! connected for it and handed on at descriptor 3, the first after the
+//! standard streams, which `ATOMOS_SHELL_SOCKET=3` says.
 //!
 //! The socket is watched on GLib's main loop: what arrives is read and
 //! dispatched there, each event held by the engine's
@@ -25,31 +25,10 @@ use std::os::unix::net::UnixStream;
 use std::rc::Rc;
 
 use atomos_shell_model::desktop::{Area, Changes, Client, Desktop, Event};
+use atomos_wayland_protocols::atomos_shell::client::atomos_shell_v1::{self, AtomosShellV1};
 use wayland_client::backend::{ReadEventsGuard, WaylandError};
 use wayland_client::protocol::wl_registry::{self, WlRegistry};
 use wayland_client::{Connection, Dispatch, EventQueue, Proxy as _, QueueHandle};
-
-use self::protocol::atomos_shell_v1::{self, AtomosShellV1};
-
-/// The code wayland-scanner generates from the protocol's XML: the
-/// interface `atomos_shell_v1`'s client side.
-#[expect(
-    missing_docs,
-    reason = "wayland-scanner's generated code, documented by the protocol's XML"
-)]
-pub mod protocol {
-    use wayland_client;
-
-    use self::__interfaces::ATOMOS_SHELL_V1_INTERFACE;
-
-    /// The interface's tables, which the generated code is built on.
-    pub mod __interfaces {
-        use wayland_client::backend as wayland_backend;
-        wayland_scanner::generate_interfaces!("../atomos-wayland/protocols/atomos-shell-v1.xml");
-    }
-
-    wayland_scanner::generate_client_code!("../atomos-wayland/protocols/atomos-shell-v1.xml");
-}
 
 /// The variable the compositor names the socket's number in.
 pub const VARIABLE: &str = "ATOMOS_SHELL_SOCKET";
@@ -431,10 +410,10 @@ const fn merged(one: Changes, other: Changes) -> Changes {
 mod tests {
     use std::os::unix::net::UnixStream;
 
+    use atomos_wayland_protocols::atomos_shell::client::atomos_shell_v1::{AtomosShellV1, Request};
     use wayland_client::backend::WaylandError;
     use wayland_client::{Connection, Proxy as _};
 
-    use super::protocol::atomos_shell_v1::{AtomosShellV1, Request};
     use super::{Error, settled};
 
     #[test]

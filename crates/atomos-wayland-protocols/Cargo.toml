@@ -1,0 +1,31 @@
+[package]
+name = "atomos-wayland-protocols"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The Wayland protocols the atomos Desktop speaks, as Rust generated from their pinned XML and checked in: each interface's table, and its server and client side behind the feature of the side's name"
+
+[dependencies]
+wayland-backend = { workspace = true }
+wayland-client = { workspace = true, optional = true }
+wayland-server = { workspace = true, optional = true }
+
+[dev-dependencies]
+# A refusal said with every cause under it, as every test says one.
+atomos-error = { workspace = true }
+# The checked-in code generated again from the pinned XML, and compared
+# byte for byte (tests/generated.rs).
+atomos-wayland-scanner = { workspace = true }
+
+[features]
+# Both sides by default, so that the crate's own tests compile and lint
+# every line generated; a compositor or a client takes its side alone.
+default = ["client", "server"]
+client = ["dep:wayland-client"]
+server = ["dep:wayland-server"]
+
+[lints]
+workspace = true

@@ -254,6 +254,12 @@ atomos-wayland = { path = "../crates/atomos-wayland" }
 # The machine's keyboard layout and the theme's pointer image, as the
 # compositor reads them (`read_keyboard_layout`, `read_cursor`).
 atomos-compositor = { path = "../crates/atomos-compositor" }
+# A Wayland protocol's XML, read and generated as the protocols' checked-in
+# code is (`read_wayland_protocol`, roadmap M22.74).
+atomos-wayland-scanner = { path = "../crates/atomos-wayland-scanner" }
+# Each file generated from it parsed again, as rustc would read it: the
+# generator hands on no code that is no Rust (`read_wayland_protocol`).
+syn = { version = "3.0.6", default-features = false, features = ["full", "parsing"] }
 # A document's modelines and EditorConfig files, and the Text Editor's
 # session file, and the places a person names (`scan_modeline`,
 # `read_editorconfig`, `read_session`, `read_position`).
@@ -812,6 +818,10 @@ path = "targets/read_keyboard_layout.rs"
 [[bin]]
 name = "read_cursor"
 path = "targets/read_cursor.rs"
+
+[[bin]]
+name = "read_wayland_protocol"
+path = "targets/read_wayland_protocol.rs"
 
 [[bin]]
 name = "read_modinfo"

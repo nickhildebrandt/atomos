@@ -132,6 +132,8 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-scand | yes | yes | yes | yes |
 | atomos-portal | yes | yes | yes | yes |
 | atomos-wayland | yes | yes | yes | yes |
+| atomos-wayland-protocols | no -- its source is generated code alone, held byte for byte to the generator by the contract stage, whose unit tests are the scanner's | yes | no -- what varies is the XML, which the scanner's property tests and fuzz target hold | no -- its readers take messages wayland-backend has already read by the interface's table, every argument of the kind it names; the compositor's protocol tests drive them over a socket pair, and the generator's reader is fuzzed (`read_wayland_protocol`) |
+| atomos-wayland-scanner | yes | yes | yes | yes |
 | atomos-xtask | no -- its `main` hands its arguments to `atomos_ci::task`, held by `atomos-ci`'s tests | yes | no -- reads nothing itself; the driver's readers are held by `atomos-ci`'s property tests | no -- reads nothing itself; the driver's parsers have their targets |
 | atomos-yaml | yes | yes | yes | yes |
 | atomos-frametrace | yes | yes | yes | yes |

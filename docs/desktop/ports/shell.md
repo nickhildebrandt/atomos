@@ -19,7 +19,7 @@ the application identifier `de.ts13.atomos.Shell` (`NON_UNIQUE`). The
 compositor starts each by `pidfd_spawn` with two sockets and nothing else
 of its own: the private protocol's at descriptor 3 (`ATOMOS_SHELL_SOCKET=3`,
 taken by `atomos-syscall`'s `take_inherited` before GTK opens anything,
-`crates/atomos-wayland/protocols/atomos-shell-v1.xml`) and GTK's at 4
+`crates/atomos-wayland-protocols/protocols/atomos-shell-v1.xml`) and GTK's at 4
 (`WAYLAND_SOCKET=4`); the private protocol tells the
 desktop -- windows, focus, workspaces, slots, the overview's and the
 switcher's state -- and carries the shell's requests back.

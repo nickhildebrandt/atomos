@@ -35,12 +35,12 @@ mod wm_base;
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
-use wayland_protocols::xdg::shell::server::xdg_popup::{self, XdgPopup};
-use wayland_protocols::xdg::shell::server::xdg_surface::{self, XdgSurface};
-use wayland_protocols::xdg::shell::server::xdg_toplevel::{self, XdgToplevel};
-use wayland_protocols::xdg::shell::server::xdg_wm_base::{self, XdgWmBase};
+use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
+use atomos_wayland_protocols::xdg_shell::server::xdg_popup::{self, XdgPopup};
+use atomos_wayland_protocols::xdg_shell::server::xdg_surface::{self, XdgSurface};
+use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel::{self, XdgToplevel};
+use atomos_wayland_protocols::xdg_shell::server::xdg_wm_base::{self, XdgWmBase};
 use wayland_server::backend::GlobalId;
-use wayland_server::protocol::wl_surface::WlSurface;
 use wayland_server::{DisplayHandle, GlobalDispatch, Resource};
 
 use crate::compositor::{BufferAssignment, with_inner};
@@ -148,6 +148,13 @@ pub trait XdgShellHandler {
     fn window_request(&mut self, toplevel: ToplevelSurface, request: WindowRequest) {
         let _ = (toplevel, request);
     }
+
+    /// Whether the compositor acts on `request` when a window asks it: the
+    /// one answer both what it does and what a window is told it may ask
+    /// are read from. `xdg_toplevel.wm_capabilities` names a capability
+    /// where the compositor acts on each of its requests; a request it does
+    /// not act on it ignores, as xdg-shell has it.
+    fn acts_on(&self, request: &WindowRequest) -> bool;
 }
 
 /// What a window may ask the compositor for.
@@ -169,6 +176,36 @@ pub enum WindowRequest {
     Resize(Serial, xdg_toplevel::ResizeEdge),
     /// To show its window menu at a point of its window geometry.
     WindowMenu(Serial, i32, i32),
+}
+
+impl WindowRequest {
+    /// The requests xdg-shell's `capability` names, a serial and a point of
+    /// none in particular where the request carries one.
+    fn of(capability: xdg_toplevel::WmCapabilities) -> Vec<Self> {
+        match capability {
+            xdg_toplevel::WmCapabilities::WindowMenu => {
+                vec![Self::WindowMenu(Serial::from(0), 0, 0)]
+            }
+            xdg_toplevel::WmCapabilities::Maximize => vec![Self::Maximise, Self::Unmaximise],
+            xdg_toplevel::WmCapabilities::Fullscreen => vec![Self::Fullscreen, Self::Unfullscreen],
+            xdg_toplevel::WmCapabilities::Minimize => vec![Self::Minimise],
+        }
+    }
+}
+
+/// What `wm_capabilities` tells a window it may ask, as the wire carries
+/// it -- 32-bit numbers in native byte order: each capability where
+/// `handler` acts on every one of its requests.
+pub(crate) fn offered<D: XdgShellHandler>(handler: &D) -> Vec<u8> {
+    xdg_toplevel::WmCapabilities::ALL
+        .into_iter()
+        .filter(|capability| {
+            WindowRequest::of(*capability)
+                .iter()
+                .all(|request| handler.acts_on(request))
+        })
+        .flat_map(|capability| u32::from(capability).to_ne_bytes())
+        .collect()
 }
 
 /// A window's state as a configure tells it: its size and its states.
@@ -216,6 +253,9 @@ pub(crate) struct ToplevelState {
     pub(crate) sent: VecDeque<(Serial, ToplevelConfigure)>,
     /// The configure last acknowledged.
     pub(crate) acknowledged: Option<ToplevelConfigure>,
+    /// What `wm_capabilities` tells the window it may ask ([`offered`]),
+    /// as the compositor answered when the window was made.
+    pub(crate) capabilities: Vec<u8>,
 }
 
 /// A popup's role state.
@@ -422,15 +462,13 @@ impl ToplevelSurface {
         };
         let resource = state.resource.as_ref()?;
         let configure = state.pending.clone();
-        if resource.version() >= xdg_toplevel::EVT_CONFIGURE_BOUNDS_SINCE
+        if resource.version() >= xdg_toplevel::EVENT_CONFIGURE_BOUNDS_SINCE
             && let Some(bounds) = configure.bounds
         {
             resource.configure_bounds(bounds.width, bounds.height);
         }
-        if resource.version() >= xdg_toplevel::EVT_WM_CAPABILITIES_SINCE && !*configure_sent {
-            // No capability is offered yet: the window menu, maximising,
-            // full screen and minimising come with the shell.
-            resource.wm_capabilities(Vec::new());
+        if resource.version() >= xdg_toplevel::EVENT_WM_CAPABILITIES_SINCE && !*configure_sent {
+            resource.wm_capabilities(state.capabilities.clone());
         }
         let size = configure.size.unwrap_or_default();
         let states = configure
@@ -571,7 +609,7 @@ impl PopupSurface {
         let resource = state.resource.as_ref()?;
         let configure = state.pending;
         if let Some(token) = configure.token
-            && resource.version() >= xdg_popup::EVT_REPOSITIONED_SINCE
+            && resource.version() >= xdg_popup::EVENT_REPOSITIONED_SINCE
         {
             resource.repositioned(token);
         }
@@ -626,12 +664,12 @@ pub(crate) fn shell_error(wm_base: &XdgWmBase, error: xdg_wm_base::Error, why: &
 #[macro_export]
 macro_rules! delegate_xdg_shell {
     ($state:ty) => {
-        wayland_server::delegate_global_dispatch!($state: [wayland_protocols::xdg::shell::server::xdg_wm_base::XdgWmBase: ()] => $crate::xdg::XdgShellState);
-        wayland_server::delegate_dispatch!($state: [wayland_protocols::xdg::shell::server::xdg_wm_base::XdgWmBase: $crate::xdg::WmBaseData] => $crate::xdg::XdgShellState);
-        wayland_server::delegate_dispatch!($state: [wayland_protocols::xdg::shell::server::xdg_positioner::XdgPositioner: $crate::xdg::PositionerData] => $crate::xdg::XdgShellState);
-        wayland_server::delegate_dispatch!($state: [wayland_protocols::xdg::shell::server::xdg_surface::XdgSurface: $crate::xdg::XdgSurfaceData] => $crate::xdg::XdgShellState);
-        wayland_server::delegate_dispatch!($state: [wayland_protocols::xdg::shell::server::xdg_toplevel::XdgToplevel: $crate::xdg::ToplevelData] => $crate::xdg::XdgShellState);
-        wayland_server::delegate_dispatch!($state: [wayland_protocols::xdg::shell::server::xdg_popup::XdgPopup: $crate::xdg::PopupData] => $crate::xdg::XdgShellState);
+        wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::xdg_shell::server::xdg_wm_base::XdgWmBase: ()] => $crate::xdg::XdgShellState);
+        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::xdg_shell::server::xdg_wm_base::XdgWmBase: $crate::xdg::WmBaseData] => $crate::xdg::XdgShellState);
+        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::xdg_shell::server::xdg_positioner::XdgPositioner: $crate::xdg::PositionerData] => $crate::xdg::XdgShellState);
+        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::xdg_shell::server::xdg_surface::XdgSurface: $crate::xdg::XdgSurfaceData] => $crate::xdg::XdgShellState);
+        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::xdg_shell::server::xdg_toplevel::XdgToplevel: $crate::xdg::ToplevelData] => $crate::xdg::XdgShellState);
+        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::xdg_shell::server::xdg_popup::XdgPopup: $crate::xdg::PopupData] => $crate::xdg::XdgShellState);
     };
 }
 
@@ -639,11 +677,11 @@ macro_rules! delegate_xdg_shell {
 mod tests {
     use std::sync::{Arc, Mutex};
 
-    use wayland_protocols::xdg::shell::server::xdg_surface::XdgSurface;
-    use wayland_protocols::xdg::shell::server::xdg_toplevel;
-    use wayland_protocols::xdg::shell::server::xdg_wm_base::XdgWmBase;
+    use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
+    use atomos_wayland_protocols::xdg_shell::server::xdg_surface::XdgSurface;
+    use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel;
+    use atomos_wayland_protocols::xdg_shell::server::xdg_wm_base::XdgWmBase;
     use wayland_server::backend::ObjectId;
-    use wayland_server::protocol::wl_surface::WlSurface;
     use wayland_server::{Display, DisplayHandle, Resource};
 
     use crate::serial::SerialCounter;

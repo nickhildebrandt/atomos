@@ -29,9 +29,10 @@ fn kept(
     source: &WlDataSource,
 ) -> (
     Vec<String>,
-    Option<wayland_server::protocol::wl_data_device_manager::DndAction>,
+    Option<atomos_wayland_protocols::wayland::server::wl_data_device_manager::DndAction>,
 ) {
-    let source: wayland_server::protocol::wl_data_source::WlDataSource = world.on_server(source);
+    let source: atomos_wayland_protocols::wayland::server::wl_data_source::WlDataSource =
+        world.on_server(source);
     let data = source
         .data::<DataSourceData>()
         .expect("a source of the crate's");
@@ -53,6 +54,19 @@ fn the_manager_is_offered_at_the_version_served() {
         world.server.data_device.global(),
         world.server.compositor.compositor_global()
     );
+    world.assert_served();
+}
+
+#[test]
+fn a_released_manager_is_forgotten_and_what_it_made_lives_on() {
+    let mut world = World::new();
+    let manager: WlDataDeviceManager = world.bind(DATA_DEVICE_MANAGER_VERSION);
+    let source = manager.create_data_source(&world.queue(), ());
+    manager.release();
+    world.pump();
+    source.offer("text/plain".to_owned());
+    world.pump();
+    assert_eq!(kept(&world, &source).0, ["text/plain"]);
     world.assert_served();
 }
 
@@ -113,8 +127,8 @@ fn a_source_keeps_its_actions() {
     assert_eq!(
         kept(&world, &source).1,
         Some(
-            wayland_server::protocol::wl_data_device_manager::DndAction::Copy
-                | wayland_server::protocol::wl_data_device_manager::DndAction::Move
+            atomos_wayland_protocols::wayland::server::wl_data_device_manager::DndAction::COPY
+                | atomos_wayland_protocols::wayland::server::wl_data_device_manager::DndAction::MOVE
         )
     );
     world.assert_served();
@@ -153,8 +167,10 @@ fn a_device_is_made_for_its_seat_and_asks_for_the_selection() {
     let source = manager.create_data_source(&world.queue(), ());
     source.offer("text/plain".to_owned());
     world.pump();
-    let held: wayland_server::protocol::wl_data_device::WlDataDevice = world.on_server(&device);
-    let seat: wayland_server::protocol::wl_seat::WlSeat = world.on_server(&world.seat);
+    let held: atomos_wayland_protocols::wayland::server::wl_data_device::WlDataDevice =
+        world.on_server(&device);
+    let seat: atomos_wayland_protocols::wayland::server::wl_seat::WlSeat =
+        world.on_server(&world.seat);
     assert_eq!(
         held.data::<DataDeviceData>()
             .expect("a device's data")

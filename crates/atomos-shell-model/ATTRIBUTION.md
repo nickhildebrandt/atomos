@@ -26,7 +26,7 @@ Ported, by module:
 - `text`: the messages of the above, with their upstream contexts and
   translator notes.
 - `desktop`: the client's half of the compositor's private protocol
-  (`crates/atomos-wayland/protocols/atomos-shell-v1.xml`), atomos's own.
+  (`crates/atomos-wayland-protocols/protocols/atomos-shell-v1.xml`), atomos's own.
 
 ## Authors
 

@@ -130,6 +130,51 @@ fn a_detached_signature_verifies_with_the_signers_gpgv_names_and_nothing_else() 
     ));
 }
 
+/// `armoured`'s signature packets, as `gpg --dearmor` writes them: the
+/// base64 between the armour's blank line and its checksum.
+fn dearmoured(armoured: &[u8]) -> Vec<u8> {
+    let text = std::str::from_utf8(armoured).expect("armoured");
+    let body: String = text
+        .lines()
+        .skip_while(|line| !line.is_empty())
+        .take_while(|line| !line.starts_with('=') && !line.starts_with("-----"))
+        .collect();
+    atomos_cryptography::base64::decode(&body).expect("base64")
+}
+
+#[test]
+fn a_binary_detached_signature_verifies_as_its_armour_does() {
+    let keyring = debian();
+    let release = common::fixture("openpgp", "trixie-updates.Release");
+    let signature = dearmoured(&common::fixture("openpgp", "trixie-updates.Release.gpg"));
+    assert_eq!(
+        signature.first().map(|first| first & 0x80),
+        Some(0x80),
+        "binary"
+    );
+    let mut signers =
+        verify_detached(&keyring, &release, &signature, when_detached()).expect("signed");
+    signers.sort();
+    assert_eq!(
+        signers,
+        [
+            "4CB50190207B4758A3F73A796ED0E7B82643E131",
+            "B8E5F13176D2A7A75220028078DBA3BC47EF2265"
+        ]
+    );
+    let mut changed = release.clone();
+    changed[10] ^= 1;
+    assert!(matches!(
+        verify_detached(&keyring, &changed, &signature, when_detached()),
+        Err(Error::Forged(_))
+    ));
+    // Packets cut short are no signature, binary as armoured.
+    assert!(matches!(
+        verify_detached(&keyring, &release, &signature[..9], when_detached()),
+        Err(Error::Malformed(_))
+    ));
+}
+
 #[test]
 fn a_changed_byte_in_what_was_signed_is_a_forgery() {
     let keyring = debian();

@@ -722,7 +722,13 @@ made the shell's top bar, overview and window switcher processes of their
 own the compositor starts -- a model and a program, as every app of the
 desktop is -- and the notifications a daemon of their own beside them,
 linking no GTK and on the bus alone, so that a shell restarted loses none
-and an app's notification reaches no process that draws.
+and an app's notification reaches no process that draws;
+and the owner's decision of 2026-12-21 (roadmap M22.74) that the Wayland
+protocols' code is generated once into files the repository checks in,
+never at build time by a macro, which made the generator -- wayland-scanner
+adopted, its reader fuzzed -- and the generated code each a crate of its
+own: the generator a library the CI's command and the byte-for-byte test
+share, the code a leaf every compositor and client of atomos's builds on.
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -790,10 +796,10 @@ can test.
 | `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the files under a place, in a fixed order, the crates a manifest links and the versions the lock pins them at, and FNV-1a over their bytes |
 | `atomos-version` | The exact atomos a program is: the workspace's version and the commit it was built from, said one way by every program |
 | `atomos-revision` | The revision a build is made from, as the tooling states it from Git: the commit, whether the tree was not shown to be it, and the day it was committed, read and their form checked for the build script of atomos-version |
-| `atomos-xtask` | The one entry to the workspace's own tasks, run as `cargo xtask`: the CI's driver, the judge of times, the host's setup, the desktop's fluidity harness, and the manual's, the desktop's, the website's and the oracles' tasks handed to their own program; never shipped |
+| `atomos-xtask` | The one entry to the workspace's own tasks, run as `cargo xtask`: the CI's driver, the judge of times, the host's setup, the desktop's fluidity harness, and the manual's, the desktop's, the website's, the oracles' and the Wayland protocols' code's tasks handed to their own program; never shipped |
 | `atomos-ci` | The CI's driver, run as `cargo xtask ci`: the stages planned as jobs on the machine's measured cores and memory, the one jobserver every cargo shares, each program started supervised, each run's times kept and judged, and the host's tools checked before a job starts and set up on asking; and the desktop's fluidity harness given its commands' grammar, as `cargo xtask frametrace`; never shipped |
 | `atomos-conformance` | The repository's rules as pure functions over the tree a commit holds, each read from the syntax tree of its files, each with the breakers that show it can fail |
-| `atomos-manual-build` | The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, and the Debian packages the oracles ask pinned and laid out: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped |
+| `atomos-manual-build` | The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, and the Wayland protocols' code generated, checked and updated: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped |
 | `atomos-cryptography` | The one place atomos's own code chooses cryptography (decision 0074): the policy as data, and the digests, randomness, secrets, seals, password and key derivation, MACs and TLS every other crate asks it for -- with the socket TLS is made over, which every socket given a timeout is read through (§5d rule 38) |
 | `atomos-brake` | The velocity brake (decision 0097): security-critical acts counted per actor and class over an hour and a day from the executor's chained ledger, alerted at half a limit and blocked at it, and released or planned by approvals administrators sign |
 | `atomos-replication` | The decisions of atomos's own replication of the volumes that do not replicate themselves (decision 0127): the fencing token, the node agent's Lease held on the boot clock with its self-fence, the takeover and the drain's handover, whom a copy is pulled from and how, the snapshots' thinning grid and the interval a recovery point asks; model-checked against every fault of three machines |
@@ -833,6 +839,8 @@ can test.
 | `atomos-graphics` | The one place atomos talks to Mesa: EGL displays and contexts, GLES textures, frames and their pixels read back, and GBM surfaces for scanout, behind a safe interface |
 | `atomos-event-loop` | The atomos compositor's event loop: descriptors, timers and signals waited for on epoll, each source's events handed to its callback (adopted from calloop) |
 | `atomos-wayland` | The Wayland protocol as the atomos compositor serves it: Smithay's protocol frontend, adopted and trimmed |
+| `atomos-wayland-scanner` | Rust code generated from the XML of Wayland protocols, read strictly and laid out as one file an interface and side: wayland-scanner adopted, run by cargo xtask, never at build time |
+| `atomos-wayland-protocols` | The Wayland protocols the atomos Desktop speaks, as Rust generated from their pinned XML and checked in: each interface's table, and its server and client side behind the feature of the side's name |
 | `atomos-compositor` | The atomos Desktop's compositor: one program for the desktop, the login screen and the kiosk, drawing on the GPU |
 | `atomos-shell-model` | The atomos Desktop shell's engine, without a screen: gnome-shell's top bar, overview, dock and window switcher state ported |
 | `atomos-shell` | The atomos Desktop's shell: gnome-shell's top bar, activities overview, dock and window switcher, each a GTK 4 process the compositor starts |
@@ -1279,7 +1287,9 @@ inherited from the workspace, each by the crate it is:
   `atomos-gettext`, by which it writes the desktop's message catalogues and
   merges them into each app's desktop entry (decision 0105), and on
   `atomos-jinja`, the template engine the website's pages are rendered with
-  (decision 0030, §8b); nothing
+  (decision 0030, §8b), and on `atomos-wayland-scanner` and
+  `atomos-archive`, by which it generates the Wayland protocols' code and
+  takes a release's XML out of its tarball (roadmap M22.74); nothing
   depends on it. It runs in the repository, never on a
   machine atomos builds, and nothing it links is shipped.
 - `atomos-cyclonedx` depends on nothing of this project, and nothing
@@ -2935,7 +2945,13 @@ Two rules govern them, and the second is the one that gets forgotten:
   count the lines of code that is gone as uncovered. A breaker runs first and
   plants such a program; a measurement that reads it is not taken. The core -- planner, cache-key derivation, composer
   expansion, configuration validation, unit rendering, UKI section layout --
-  is on no list. A line is covered by a test that claims something of
+  is on no list. Generated code is not measured:
+  `crates/atomos-wayland-protocols/src/generated/` holds only a generator's
+  output, never edited by hand (roadmap M22.74, the Wayland protocols'
+  code), held byte for byte to its generator by the contract stage
+  (`check_protocol_code_generated`), while the generator is measured as all
+  code is. That directory alone: the same check refuses a `src/generated/`
+  in any other crate, which coverage would measure. A line is covered by a test that claims something of
   what it does, never by rewriting it out of sight: an arm folded into one
   line with another runs untested. A state that cannot occur is made
   unrepresentable, or where it stands says why it cannot; one a raw read can

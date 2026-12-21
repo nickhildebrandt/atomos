@@ -20,10 +20,10 @@
 //! compositor holds it or the session is away from the front of its seat.
 
 use atomos_wayland::seat::Modifiers;
-use wayland_protocols::xdg::shell::server::xdg_toplevel;
+use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
+use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel;
 use wayland_server::Resource;
 use wayland_server::backend::ObjectId;
-use wayland_server::protocol::wl_surface::WlSurface;
 
 use super::{Desktop, Press, Window, WindowNumber};
 

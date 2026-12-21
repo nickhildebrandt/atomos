@@ -11,12 +11,12 @@ use atomos_wayland::geometry::Size;
 use atomos_wayland::quota;
 use atomos_wayland::serial::Serial;
 use atomos_wayland::xdg::{ToplevelConfigure, WindowRequest, XdgShellHandler};
+use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
+use atomos_wayland_protocols::xdg_shell::client::xdg_toplevel::{self, XdgToplevel};
+use atomos_wayland_protocols::xdg_shell::client::xdg_wm_base::XdgWmBase;
+use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel::{ResizeEdge, State};
 use wayland_client::Proxy;
 use wayland_client::backend::protocol::Argument;
-use wayland_protocols::xdg::shell::client::xdg_toplevel::{self, XdgToplevel};
-use wayland_protocols::xdg::shell::client::xdg_wm_base::XdgWmBase;
-use wayland_protocols::xdg::shell::server::xdg_toplevel::{ResizeEdge, State};
-use wayland_server::protocol::wl_surface::WlSurface;
 
 use common::World;
 use common::client::Event;
@@ -43,22 +43,14 @@ fn window_heard(events: &[Event], toplevel: &XdgToplevel) -> Vec<String> {
                     width,
                     height,
                     states,
-                } => {
-                    let states: Vec<u32> = states
-                        .as_chunks::<4>()
-                        .0
-                        .iter()
-                        .map(|state| u32::from_ne_bytes(*state))
-                        .collect();
-                    format!("configure {width}x{height} {states:?}")
-                }
+                } => format!("configure {width}x{height} {:?}", numbers(states)),
                 xdg_toplevel::Event::ConfigureBounds { width, height } => {
                     format!("bounds {width}x{height}")
                 }
                 xdg_toplevel::Event::WmCapabilities { capabilities } => {
-                    format!("capabilities {capabilities:?}")
+                    format!("capabilities {:?}", numbers(capabilities))
                 }
-                other => format!("{other:?}"),
+                xdg_toplevel::Event::Close => "Close".to_owned(),
             }),
             _ => None,
         })
@@ -107,7 +99,7 @@ fn a_configure_says_its_size_and_states_and_is_acknowledged() {
     assert_eq!(
         window_heard(&heard, &window.toplevel),
         [
-            "capabilities []".to_owned(),
+            "capabilities [1, 2, 3, 4]".to_owned(),
             format!("configure 100x50 {:?}", [4, 1])
         ]
     );
@@ -121,6 +113,39 @@ fn a_configure_says_its_size_and_states_and_is_acknowledged() {
     assert_eq!(toplevel.acknowledged(), Some(asked));
     world.show(&window.surface);
     assert!(toplevel.is_mapped());
+    world.assert_served();
+}
+
+/// An array of 32-bit numbers in native byte order, as the protocol carries
+/// states and capabilities, read.
+fn numbers(array: &[u8]) -> Vec<u32> {
+    array
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|number| u32::from_ne_bytes(*number))
+        .collect()
+}
+
+/// A window is told it may ask for a capability where the compositor acts
+/// on each of its requests, and for no other: maximising is not offered
+/// where unmaximising is not acted on.
+#[test]
+fn a_window_is_told_it_may_ask_what_the_compositor_acts_on() {
+    let mut world = World::new();
+    world.server.acting = |request| {
+        !matches!(
+            request,
+            WindowRequest::Unmaximise | WindowRequest::WindowMenu(..)
+        )
+    };
+    let window = world.window();
+    let toplevel = world.server.toplevels[0].clone();
+    let _ = toplevel.send_configure();
+    assert_eq!(
+        window_heard(&world.heard(), &window.toplevel),
+        ["capabilities [3, 4]", "configure 0x0 []"]
+    );
     world.assert_served();
 }
 
@@ -151,14 +176,18 @@ fn each_version_is_told_only_what_it_knows_of_a_configure() {
         ),
         (
             5,
-            vec!["bounds 800x600", "capabilities []", "configure 0x0 [4, 5]"],
+            vec![
+                "bounds 800x600",
+                "capabilities [1, 2, 3, 4]",
+                "configure 0x0 [4, 5]",
+            ],
             vec!["bounds 800x600", "configure 0x0 [4, 5]"],
         ),
         (
             6,
             vec![
                 "bounds 800x600",
-                "capabilities []",
+                "capabilities [1, 2, 3, 4]",
                 "configure 0x0 [4, 5, 9]",
             ],
             vec!["bounds 800x600", "configure 0x0 [4, 5, 9]"],
@@ -392,7 +421,7 @@ fn what_a_window_asks_for_reaches_the_compositor() {
     toplevel.set_fullscreen(None);
     toplevel.unset_fullscreen();
     toplevel.set_minimized();
-    toplevel._move(&world.seat, 5);
+    toplevel.move_(&world.seat, 5);
     toplevel.resize(&world.seat, 6, xdg_toplevel::ResizeEdge::BottomRight);
     toplevel.show_window_menu(&world.seat, 7, 1, 2);
     world.pump();

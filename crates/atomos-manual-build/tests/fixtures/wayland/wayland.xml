@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="wayland">
+  <interface name="wl_tiny" version="1">
+    <request name="ping"/>
+  </interface>
+</protocol>

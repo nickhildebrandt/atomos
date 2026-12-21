@@ -1,0 +1,1 @@
+<protocol name="one"><interface name="one" version="1"><request name="r"><arg name="a" type="int"/></request></interface></protocol>

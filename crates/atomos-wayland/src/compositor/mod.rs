@@ -46,13 +46,13 @@ mod surface;
 use std::ffi::CString;
 use std::sync::Arc;
 
+use atomos_wayland_protocols::wayland::server::wl_buffer::WlBuffer;
+use atomos_wayland_protocols::wayland::server::wl_callback::WlCallback;
+use atomos_wayland_protocols::wayland::server::wl_compositor::WlCompositor;
+use atomos_wayland_protocols::wayland::server::wl_subcompositor::WlSubcompositor;
+use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use wayland_server::backend::GlobalId;
 use wayland_server::backend::protocol::Interface;
-use wayland_server::protocol::wl_buffer::WlBuffer;
-use wayland_server::protocol::wl_callback::WlCallback;
-use wayland_server::protocol::wl_compositor::WlCompositor;
-use wayland_server::protocol::wl_subcompositor::WlSubcompositor;
-use wayland_server::protocol::wl_surface::WlSurface;
 use wayland_server::{Client, DisplayHandle, GlobalDispatch, Resource};
 
 use crate::geometry::{Buffer, Logical, Point, Rectangle, Size, Transform};
@@ -64,9 +64,9 @@ pub use region::{Operation, Region, RegionData};
 pub use subsurface::SubsurfaceData;
 pub use surface::{Inert, SurfaceData};
 
-/// The version of `wl_compositor` served: 6, which adds the preferred
-/// buffer scale and transform a surface is told.
-pub const COMPOSITOR_VERSION: u32 = 6;
+/// The version of `wl_compositor` served: 7, which adds its destructor and
+/// a release callback for the buffer of one commit (`wl_surface.get_release`).
+pub const COMPOSITOR_VERSION: u32 = 7;
 
 /// What a surface is, once it is something: the one role it keeps for its
 /// lifetime.
@@ -96,6 +96,56 @@ pub enum BufferAssignment {
     Removed,
     /// The surface shows this buffer.
     New(WlBuffer),
+}
+
+/// The buffer one commit attached, and the callbacks `wl_surface.get_release`
+/// asked of that commit: what the compositor holds until it is done with the
+/// buffer for that commit.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Attached {
+    buffer: WlBuffer,
+    releases: Vec<WlCallback>,
+}
+
+impl Attached {
+    /// `buffer`, as a commit attached it with `releases`.
+    #[must_use]
+    pub fn new(buffer: WlBuffer, releases: Vec<WlCallback>) -> Self {
+        Self { buffer, releases }
+    }
+
+    /// The buffer.
+    #[must_use]
+    pub fn buffer(&self) -> &WlBuffer {
+        &self.buffer
+    }
+
+    /// Done with: the buffer is the client's again (`wl_buffer.release`),
+    /// and each of the commit's release callbacks is answered.
+    pub fn release(self) {
+        self.buffer.release();
+        answer(self.releases);
+    }
+
+    /// Superseded by a later commit's buffer, `later`: done with for this
+    /// commit. Where the later commit attached this buffer again, it stays
+    /// in use and only this commit's callbacks are answered -- a client
+    /// reuses the buffer once no commit holds it (`wl_surface.get_release`);
+    /// otherwise it is released.
+    pub fn superseded_by(self, later: Option<&WlBuffer>) {
+        if later == Some(&self.buffer) {
+            answer(self.releases);
+        } else {
+            self.release();
+        }
+    }
+}
+
+/// Each release callback answered: its data is always nought.
+fn answer(releases: Vec<WlCallback>) {
+    for callback in releases {
+        callback.done(0);
+    }
 }
 
 /// A part of a surface that changed and has to be drawn again.
@@ -131,6 +181,10 @@ pub struct SurfaceState {
     pub input_region: Option<Region>,
     /// Callbacks to answer once a frame drawn with this state is shown.
     pub frame_callbacks: Vec<WlCallback>,
+    /// Callbacks to answer once the compositor is done with the buffer this
+    /// state attaches (`wl_surface.get_release`): never without a buffer
+    /// attached, as the commit of one is refused.
+    pub release_callbacks: Vec<WlCallback>,
     /// The part of the surface that is the window, without its shadows
     /// (`xdg_surface.set_window_geometry`).
     pub window_geometry: Option<Rectangle<Logical>>,
@@ -151,6 +205,7 @@ impl Default for SurfaceState {
             opaque_region: None,
             input_region: None,
             frame_callbacks: Vec::new(),
+            release_callbacks: Vec::new(),
             window_geometry: None,
             min_size: Size::default(),
             max_size: Size::default(),
@@ -173,6 +228,7 @@ impl SurfaceState {
             opaque_region: self.opaque_region.clone(),
             input_region: self.input_region.clone(),
             frame_callbacks: std::mem::take(&mut self.frame_callbacks),
+            release_callbacks: std::mem::take(&mut self.release_callbacks),
             window_geometry: self.window_geometry,
             min_size: self.min_size,
             max_size: self.max_size,
@@ -182,12 +238,17 @@ impl SurfaceState {
     /// This commit applied over `into`, an earlier one or the current state.
     fn merge_into(self, into: &mut Self) {
         if let Some(assignment) = self.buffer {
-            // A buffer the compositor never took is the client's again.
-            if let Some(BufferAssignment::New(replaced)) = into.buffer.replace(assignment.clone())
-                && assignment != BufferAssignment::New(replaced.clone())
-            {
-                replaced.release();
+            // A buffer the compositor never took is done with for its
+            // commit: the client's again, or this commit's once more.
+            let waiting = std::mem::take(&mut into.release_callbacks);
+            if let Some(BufferAssignment::New(replaced)) = into.buffer.replace(assignment.clone()) {
+                let later = match &assignment {
+                    BufferAssignment::New(buffer) => Some(buffer),
+                    BufferAssignment::Removed => None,
+                };
+                Attached::new(replaced, waiting).superseded_by(later);
             }
+            into.release_callbacks = self.release_callbacks;
         }
         if let Some(delta) = self.buffer_delta {
             into.buffer_delta = Some(into.buffer_delta.unwrap_or_default().offset(delta));
@@ -677,14 +738,14 @@ pub(crate) fn is_ancestor_or_itself(candidate: &WlSurface, surface: &WlSurface) 
 #[macro_export]
 macro_rules! delegate_compositor {
     ($state:ty) => {
-        wayland_server::delegate_global_dispatch!($state: [wayland_server::protocol::wl_compositor::WlCompositor: ()] => $crate::compositor::CompositorState);
-        wayland_server::delegate_global_dispatch!($state: [wayland_server::protocol::wl_subcompositor::WlSubcompositor: ()] => $crate::compositor::CompositorState);
-        wayland_server::delegate_dispatch!($state: [wayland_server::protocol::wl_compositor::WlCompositor: ()] => $crate::compositor::CompositorState);
-        wayland_server::delegate_dispatch!($state: [wayland_server::protocol::wl_surface::WlSurface: $crate::compositor::SurfaceData] => $crate::compositor::CompositorState);
-        wayland_server::delegate_dispatch!($state: [wayland_server::protocol::wl_region::WlRegion: $crate::compositor::RegionData] => $crate::compositor::CompositorState);
-        wayland_server::delegate_dispatch!($state: [wayland_server::protocol::wl_callback::WlCallback: ()] => $crate::compositor::Inert);
-        wayland_server::delegate_dispatch!($state: [wayland_server::protocol::wl_subcompositor::WlSubcompositor: ()] => $crate::compositor::CompositorState);
-        wayland_server::delegate_dispatch!($state: [wayland_server::protocol::wl_subsurface::WlSubsurface: $crate::compositor::SubsurfaceData] => $crate::compositor::CompositorState);
+        wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_compositor::WlCompositor: ()] => $crate::compositor::CompositorState);
+        wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_subcompositor::WlSubcompositor: ()] => $crate::compositor::CompositorState);
+        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_compositor::WlCompositor: ()] => $crate::compositor::CompositorState);
+        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_surface::WlSurface: $crate::compositor::SurfaceData] => $crate::compositor::CompositorState);
+        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_region::WlRegion: $crate::compositor::RegionData] => $crate::compositor::CompositorState);
+        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_callback::WlCallback: ()] => $crate::compositor::Inert);
+        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_subcompositor::WlSubcompositor: ()] => $crate::compositor::CompositorState);
+        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_subsurface::WlSubsurface: $crate::compositor::SubsurfaceData] => $crate::compositor::CompositorState);
     };
 }
 
@@ -694,8 +755,8 @@ mod tests {
     use std::os::unix::net::UnixStream;
     use std::sync::Arc;
 
+    use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
     use wayland_server::backend::ObjectId;
-    use wayland_server::protocol::wl_surface::WlSurface;
     use wayland_server::{Display, Resource};
 
     use super::{Damage, SurfaceState, WL_DISPLAY, add_damage, commit, exhausted};

@@ -73,6 +73,8 @@ members = [
     "crates/atomos-graphics",
     "crates/atomos-event-loop",
     "crates/atomos-wayland",
+    "crates/atomos-wayland-protocols",
+    "crates/atomos-wayland-scanner",
     "crates/atomos-compositor",
     "crates/atomos-cyclonedx",
     "crates/atomos-textdomain",
@@ -234,14 +236,20 @@ openssl = "0.10.81"
 # PNG decoded in Rust, the decoder glycin uses: the thumbnailer's (decisions
 # 0139 and 0235). It has no default features to drop.
 png = "0.18.1"
+# The generated Wayland protocol code formatted as a library, not by a
+# program (atomos-wayland-scanner, roadmap M22.74).
+prettyplease = "0.3.0"
 # A syntax tree's places as lines and columns, which a rule of
-# atomos-conformance names a finding by (decision 0200).
+# atomos-conformance names a finding by (decision 0200); and the tokens the
+# Wayland protocols' code is generated as (atomos-wayland-scanner).
 proc-macro2 = { version = "1.0.107", default-features = false, features = ["span-locations"] }
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 pulldown-cmark = { version = "0.13.6", default-features = false }
 # An eSCL scanner's documents, read by atomos-escl (roadmap M22.22): the
-# namespaces resolved, no DTD and no entity of its own.
+# namespaces resolved, no DTD and no entity of its own; and a Wayland
+# protocol's XML, read by atomos-wayland-scanner (roadmap M22.74).
 quick-xml = "0.41.0"
+quote = "1.0.47"
 roff = "1.1.1"
 # rustix is no member's dependency (decision 0125): Wayland and tempfile
 # pull it in. Its floor, 1.1.6, whose fix of an unsound
@@ -268,16 +276,13 @@ vte4 = { version = "0.10.0", features = ["v0_80"] }
 # search and list of the desktop is made of (decisions 0108 and 0205).
 unicode-normalization = { version = "0.1.26", default-features = false, features = ["std"] }
 ureq = { version = "3.4.2", default-features = false }
-# A Wayland client on the pure-Rust backend: the shell's components speak
-# atomos's private protocol through it, and the compositor's tests are
-# clients through it (decision 0112).
+# The wire's types the generated protocol code is written in, for a server
+# and a client alike (atomos-wayland-protocols, roadmap M22.74).
+wayland-backend = "0.3.17"
+# A Wayland client: the core protocol's client side, which the generated
+# client code builds on, and through it the shell's components and the
+# compositor's tests (decision 0112).
 wayland-client = "0.31.15"
-# The protocols beyond the core the compositor serves (decision 0112).
-wayland-protocols = { version = "0.32.13", default-features = false, features = ["server"] }
-# The code of atomos's private protocol, atomos-shell-v1, generated from its
-# XML at compile time for the server and the client, as wayland-protocols
-# generates the standard ones.
-wayland-scanner = "0.31.11"
 # The Wayland server on the pure-Rust backend (decision 0112; desktop-quality
 # ST-8: no libwayland).
 wayland-server = "0.31.14"
@@ -388,6 +393,8 @@ atomos-vault = { path = "crates/atomos-vault", version = "0.1.0" }
 atomos-version = { path = "crates/atomos-version", version = "0.1.0" }
 atomos-wake = { path = "crates/atomos-wake", version = "0.1.0" }
 atomos-wayland = { path = "crates/atomos-wayland", version = "0.1.0" }
+atomos-wayland-protocols = { path = "crates/atomos-wayland-protocols", version = "0.1.0", default-features = false }
+atomos-wayland-scanner = { path = "crates/atomos-wayland-scanner", version = "0.1.0" }
 atomos-weather-model = { path = "crates/atomos-weather-model", version = "0.1.0" }
 
 # Lints live here so that a crate cannot quietly opt out of them. Each crate

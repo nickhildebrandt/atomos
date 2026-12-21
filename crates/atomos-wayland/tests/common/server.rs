@@ -16,10 +16,10 @@ use atomos_wayland::shm::ShmState;
 use atomos_wayland::xdg::{
     PopupSurface, ToplevelSurface, WindowRequest, XdgShellHandler, XdgShellState,
 };
+use atomos_wayland_protocols::wayland::server::wl_data_source::WlDataSource;
+use atomos_wayland_protocols::wayland::server::wl_seat::WlSeat;
+use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use wayland_server::backend::{ClientData, ClientId, DisconnectReason};
-use wayland_server::protocol::wl_data_source::WlDataSource;
-use wayland_server::protocol::wl_seat::WlSeat;
-use wayland_server::protocol::wl_surface::WlSurface;
 use wayland_server::{DisplayHandle, GlobalDispatch};
 
 /// The keymap of the tests' seat: a text no client of the tests compiles,
@@ -103,6 +103,8 @@ pub(crate) struct Server {
     pub(crate) popups_destroyed: Vec<PopupSurface>,
     /// What the windows asked for, in order.
     pub(crate) requests: Vec<WindowRequest>,
+    /// Which requests it acts on: by default every one.
+    pub(crate) acting: fn(&WindowRequest) -> bool,
     /// Each selection a client asked for, in order.
     pub(crate) selections: Vec<Option<WlDataSource>>,
     /// Each cursor a client asked for, in order.
@@ -133,6 +135,7 @@ impl Served for Server {
             toplevels_destroyed: Vec::new(),
             popups_destroyed: Vec::new(),
             requests: Vec::new(),
+            acting: |_| true,
             selections: Vec::new(),
             cursors: Vec::new(),
             grabs: Vec::new(),
@@ -182,6 +185,10 @@ impl XdgShellHandler for Server {
 
     fn window_request(&mut self, _toplevel: ToplevelSurface, request: WindowRequest) {
         self.requests.push(request);
+    }
+
+    fn acts_on(&self, request: &WindowRequest) -> bool {
+        (self.acting)(request)
     }
 
     fn popup_grab(&mut self, popup: PopupSurface, serial: Serial) {
@@ -247,6 +254,10 @@ impl XdgShellHandler for Quiet {
     fn new_toplevel(&mut self, _toplevel: ToplevelSurface) {}
 
     fn new_popup(&mut self, _popup: PopupSurface) {}
+
+    fn acts_on(&self, _request: &WindowRequest) -> bool {
+        false
+    }
 }
 
 /// Each protocol of the crate delegated.

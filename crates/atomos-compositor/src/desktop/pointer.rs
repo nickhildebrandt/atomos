@@ -31,10 +31,10 @@ use atomos_wayland::compositor::{Role, parent, role, surface_tree, with_state};
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland::seat::{AxisFrame, CursorImage};
 use atomos_wayland::serial::Serial;
-use wayland_protocols::xdg::shell::server::xdg_toplevel;
+use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
+use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel;
 use wayland_server::Resource;
 use wayland_server::backend::{ClientId, ObjectId};
-use wayland_server::protocol::wl_surface::WlSurface;
 
 use super::window::{Mode, Side, Snap};
 use super::{Desktop, Placed, Press};
@@ -117,8 +117,7 @@ enum End {
     Bottom,
 }
 
-/// The edges `edge` names; none for `none`, and for any edge a later
-/// version of the protocol may name, which this one does not resize from.
+/// The edges `edge` names; none for `none`.
 fn edges_of(edge: xdg_toplevel::ResizeEdge) -> Option<Edges> {
     use xdg_toplevel::ResizeEdge;
     let (across, down) = match edge {
@@ -130,7 +129,7 @@ fn edges_of(edge: xdg_toplevel::ResizeEdge) -> Option<Edges> {
         ResizeEdge::Right => (Some(Side::Right), None),
         ResizeEdge::TopRight => (Some(Side::Right), Some(End::Top)),
         ResizeEdge::BottomRight => (Some(Side::Right), Some(End::Bottom)),
-        _ => return None,
+        ResizeEdge::None => return None,
     };
     Some(Edges { across, down })
 }
@@ -1005,7 +1004,7 @@ pub(super) fn root_of(surface: &WlSurface) -> WlSurface {
 mod tests {
     use atomos_graphics::{Display, Renderer};
     use atomos_journal::Priority;
-    use wayland_protocols::xdg::shell::server::xdg_toplevel::ResizeEdge;
+    use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel::ResizeEdge;
 
     use super::{Edges, End, Pointer, edges_of};
     use crate::cursor::Image;

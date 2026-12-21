@@ -35,11 +35,11 @@ use std::rc::Rc;
 
 use atomos_journal::Priority;
 use atomos_wayland::seat::{AxisFrame, AxisValue};
+use atomos_wayland_protocols::wayland::server::wl_pointer::AxisSource;
 use input::event::keyboard::{KeyState, KeyboardEventTrait};
 use input::event::pointer::{Axis, ButtonState, PointerEvent, PointerScrollEvent};
 use input::event::{DeviceEvent, EventTrait, KeyboardEvent};
 use input::{ClickMethod, DeviceCapability, Led, Libinput, LibinputInterface, ScrollMethod};
-use wayland_server::protocol::wl_pointer::AxisSource;
 
 use super::keyboard::Leds;
 use super::{Devices, Error, Event};

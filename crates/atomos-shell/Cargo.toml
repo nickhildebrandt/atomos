@@ -38,6 +38,9 @@ atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
 # What --version says, as every program does (decision 0068).
 atomos-version = { workspace = true }
+# atomos_shell_v1's client side, generated from its XML and checked in
+# (roadmap M22.74).
+atomos-wayland-protocols = { workspace = true, features = ["client"] }
 gio = { workspace = true }
 # The desktop entries: read for the dock, and searched by GLib's ranking;
 # an app is started by D-Bus activation (the kit's launch), never by GIO.
@@ -54,9 +57,6 @@ thiserror = { workspace = true }
 # A Wayland client on the pure-Rust backend: atomos_shell_v1 on the
 # compositor's private socket (decision 0112).
 wayland-client = { workspace = true }
-# The client side of atomos_shell_v1, generated from the compositor's XML at
-# compile time.
-wayland-scanner = { workspace = true }
 
 [dev-dependencies]
 # The headless display, the harness, the reference pictures and the

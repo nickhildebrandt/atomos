@@ -48,9 +48,9 @@ use atomos_wayland::geometry::{Point, Size, Transform};
 use atomos_wayland::output::{Identity, Mode, Output, State};
 use atomos_wayland::seat::KeymapFile;
 use atomos_wayland::socket::{Accepted, ListeningSocketSource};
+use atomos_wayland_protocols::wayland::server::wl_callback::WlCallback;
 use wayland_server::Display;
 use wayland_server::backend::ClientData;
-use wayland_server::protocol::wl_callback::WlCallback;
 
 use crate::desktop::Desktop;
 use crate::frame_clock::{FrameClock, Presentation, Target};

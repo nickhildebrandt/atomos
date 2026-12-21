@@ -10,11 +10,11 @@
 
 use std::sync::{Arc, Mutex};
 
-use wayland_server::backend::ClientId;
-use wayland_server::protocol::wl_pointer::{
+use atomos_wayland_protocols::wayland::server::wl_pointer::{
     self, Axis, AxisRelativeDirection, AxisSource, ButtonState, WlPointer,
 };
-use wayland_server::protocol::wl_surface::WlSurface;
+use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
+use wayland_server::backend::ClientId;
 use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, Resource};
 
 use super::{Inner, SeatHandler, SeatState, of_client};
@@ -96,7 +96,7 @@ fn enter(pointer: &WlPointer, surface: &WlSurface, at: (f64, f64), serial: Seria
 
 /// The end of a group of events, from version 5.
 fn frame(pointer: &WlPointer) {
-    if pointer.version() >= wl_pointer::EVT_FRAME_SINCE {
+    if pointer.version() >= wl_pointer::EVENT_FRAME_SINCE {
         pointer.frame();
     }
 }
@@ -112,16 +112,16 @@ fn scroll(pointer: &WlPointer, time: u32, axis: Axis, value: &AxisValue) {
         return;
     }
     if value.value120 != 0 {
-        if version >= wl_pointer::EVT_AXIS_VALUE120_SINCE {
+        if version >= wl_pointer::EVENT_AXIS_VALUE120_SINCE {
             pointer.axis_value120(axis, value.value120);
-        } else if version >= wl_pointer::EVT_AXIS_DISCRETE_SINCE && value.value120 % 120 == 0 {
+        } else if version >= wl_pointer::EVENT_AXIS_DISCRETE_SINCE && value.value120 % 120 == 0 {
             // A high-resolution wheel's part of a click has no whole click
             // to tell an older client; the continuous value still goes.
             pointer.axis_discrete(axis, value.value120 / 120);
         }
     }
     if value.value != 0.0 {
-        if version >= wl_pointer::EVT_AXIS_RELATIVE_DIRECTION_SINCE {
+        if version >= wl_pointer::EVENT_AXIS_RELATIVE_DIRECTION_SINCE {
             pointer.axis_relative_direction(
                 axis,
                 if value.inverted {
@@ -133,7 +133,7 @@ fn scroll(pointer: &WlPointer, time: u32, axis: Axis, value: &AxisValue) {
         }
         pointer.axis(time, axis, value.value);
     }
-    if value.stop && version >= wl_pointer::EVT_AXIS_STOP_SINCE {
+    if value.stop && version >= wl_pointer::EVENT_AXIS_STOP_SINCE {
         pointer.axis_stop(time, axis);
     }
 }
@@ -228,7 +228,7 @@ impl SeatState {
         }
         for pointer in of_client(&inner.pointers, &client) {
             if let Some(source) = axes.source
-                && pointer.version() >= wl_pointer::EVT_AXIS_SOURCE_SINCE
+                && pointer.version() >= wl_pointer::EVENT_AXIS_SOURCE_SINCE
             {
                 pointer.axis_source(source);
             }

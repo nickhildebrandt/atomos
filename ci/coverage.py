@@ -388,17 +388,30 @@ def listed(path, says):
     return entries
 
 
+# The protocols' generated code is not measured: the one rule for generated
+# code, whose reason CONTRIBUTING.md 7 states (roadmap M22.74). That crate's
+# alone, which the contract stage holds to its generator byte for byte and
+# which is the only one it lets hold generated code
+# (check_protocol_code_generated): another crate's src/generated/ is measured
+# as any of its code is.
+GENERATED = "crates/atomos-wayland-protocols/src/generated/"
+
+
 def lines_of(lcov_path, root, marking):
     """Each crate's own source file in one lcov export, by its path under the
-    root: whether each of its lines outside a test item was reached. With
-    `marking`, a test item that ends at no brace, `;` or `,` is said."""
+    root: whether each of its lines outside a test item was reached --
+    generated code apart. With `marking`, a test item that ends at no brace,
+    `;` or `,` is said."""
     files, current, marked = {}, None, set()
     for line in open(lcov_path, encoding="utf-8"):
         if line.startswith("SF:"):
             path = line[3:].strip()
             relative = path[len(root):] if path.startswith(root) else ""
             parts = relative.split("/")
-            current = relative if len(parts) > 3 and parts[0] == "crates" and parts[2] == "src" else None
+            current = relative if (
+                len(parts) > 3 and parts[0] == "crates" and parts[2] == "src"
+                and not relative.startswith(GENERATED)
+            ) else None
             marked, unended = in_tests(root + current) if current else (set(), [])
             if current:
                 files.setdefault(current, {})

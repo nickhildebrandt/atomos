@@ -9,7 +9,7 @@ mod common;
 use atomos_wayland::compositor::{self, BufferAssignment, Role};
 use atomos_wayland::geometry::Point;
 use atomos_wayland::quota;
-use wayland_server::protocol::wl_surface::WlSurface;
+use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 
 use common::World;
 use common::server::Quiet;

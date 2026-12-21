@@ -13,30 +13,11 @@ use atomos_wayland::shell::{
     APP_ID_BYTES, Area, SWITCHER_ENTRIES, ShellHandler, ShellState, Switching, TITLE_BYTES,
     TOLD_WINDOWS, Window,
 };
+use atomos_wayland_protocols::atomos_shell::client::atomos_shell_v1::{self, AtomosShellV1};
 use wayland_client::protocol::wl_registry::{self, WlRegistry};
 use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle};
 use wayland_server::backend::{ClientData, ClientId, DisconnectReason};
 use wayland_server::{Client, Display};
-
-use self::protocol::atomos_shell_v1::{self, AtomosShellV1};
-
-/// The protocol's client side, generated from the same XML as the server's.
-mod protocol {
-    #[expect(
-        clippy::single_component_path_imports,
-        reason = "the generated code names the crate as super::wayland_client"
-    )]
-    use wayland_client;
-
-    use self::__interfaces::ATOMOS_SHELL_V1_INTERFACE;
-
-    pub(crate) mod __interfaces {
-        use wayland_client::backend as wayland_backend;
-        wayland_scanner::generate_interfaces!("protocols/atomos-shell-v1.xml");
-    }
-
-    wayland_scanner::generate_client_code!("protocols/atomos-shell-v1.xml");
-}
 
 /// Rounds of the pump: a request, its answer, and one more.
 const ROUNDS: usize = 4;

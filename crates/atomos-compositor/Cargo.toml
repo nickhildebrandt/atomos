@@ -32,11 +32,13 @@ atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
 # The Wayland protocol: Smithay's frontend, adopted (decision 0112).
 atomos-wayland = { workspace = true }
+# The protocols' server side, generated from their XML and checked in
+# (roadmap M22.74).
+atomos-wayland-protocols = { workspace = true, features = ["server"] }
 # libinput, through its udev backend: keyboards, mice and touchpads, each
 # device opened through logind.
 input = { workspace = true }
 thiserror = { workspace = true }
-wayland-protocols = { workspace = true }
 wayland-server = { workspace = true }
 # The pointer's own image where no client sets one: an X cursor of the
 # Adwaita theme.
@@ -53,13 +55,14 @@ adw = { workspace = true }
 atomos-desktop-testkit = { workspace = true }
 # The categories a test waits by (§7, §5d rule 35).
 atomos-testkit = { workspace = true }
+# xdg-shell's client side, for the tests' clients.
+atomos-wayland-protocols = { workspace = true, features = ["client"] }
 # A GTK 4 window, shown on the compositor by a client process the test
 # starts (decision 0104's toolkit).
 gtk = { workspace = true }
 proptest = { workspace = true }
 tempfile = { workspace = true }
 wayland-client = { workspace = true }
-wayland-protocols = { workspace = true, features = ["client"] }
 
 [lints]
 workspace = true

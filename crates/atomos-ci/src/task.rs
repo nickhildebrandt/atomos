@@ -15,8 +15,9 @@
 //!   ([`crate::tools`]);
 //! - `cargo xtask frametrace <command> ...` -- the desktop's fluidity
 //!   harness ([`crate::frametrace`]), with the harness's own exit codes;
-//! - `cargo xtask manual ...` and `oracles ...` -- handed to
-//!   `atomos-manual-build`, which links the product the driver does not.
+//! - `cargo xtask manual ...`, `desktop ...`, `site ...`, `oracles ...`
+//!   and `wayland ...` -- handed to `atomos-manual-build`, which links the
+//!   product the driver does not.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -73,7 +74,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "judge" => judge(rest),
         "setup" => setup(rest),
         "frametrace" => crate::frametrace::main(rest),
-        "manual" | "desktop" | "site" | "oracles" => manual(&arguments),
+        "manual" | "desktop" | "site" | "oracles" | "wayland" => manual(&arguments),
         "help" | "--help" | "-h" => {
             atomos_output::answer(&usage());
             ExitCode::SUCCESS
@@ -100,9 +101,9 @@ fn usage() -> String {
          \x20 frametrace <command> ...\n\
          \x20                    the desktop's fluidity harness: a trace recorded and judged\n\
          \x20                    (cargo xtask frametrace help; its exit codes are its own)\n\
-         \x20 manual ..., desktop ..., site ..., oracles ...\n\
-         \x20                    the manual, the desktop's tree, the website and the oracles'\n\
-         \x20                    packages (atomos-manual-build)\n\n\
+         \x20 manual ..., desktop ..., site ..., oracles ..., wayland ...\n\
+         \x20                    the manual, the desktop's tree, the website, the oracles'\n\
+         \x20                    packages and the Wayland protocols' code (atomos-manual-build)\n\n\
          {}\n\
          ATOMOS_AFFECTED_BASE: what the commit and feature tiers compare with\n\
          ATOMOS_FLAKES_BASE, ATOMOS_FLAKES_ROUNDS, ATOMOS_FLAKES_ROWS: what the flakes stage\n\
@@ -841,8 +842,9 @@ fn setup(arguments: &[String]) -> ExitCode {
     }
 }
 
-/// `cargo xtask manual ...` and `oracles ...`, handed to their program in
-/// the product's own debug profile, beside the crates it links.
+/// `cargo xtask manual ...`, `desktop ...`, `site ...`, `oracles ...` and
+/// `wayland ...`, handed to their program in the product's own debug
+/// profile, beside the crates it links.
 fn manual(arguments: &[String]) -> ExitCode {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| OsString::from("cargo"));
     let ran = Program::new(cargo)

@@ -38,12 +38,12 @@ mod touch;
 
 use std::sync::{Arc, Mutex};
 
+use atomos_wayland_protocols::wayland::server::wl_keyboard::WlKeyboard;
+use atomos_wayland_protocols::wayland::server::wl_pointer::WlPointer;
+use atomos_wayland_protocols::wayland::server::wl_seat::{self, WlSeat};
+use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
+use atomos_wayland_protocols::wayland::server::wl_touch::WlTouch;
 use wayland_server::backend::ClientId;
-use wayland_server::protocol::wl_keyboard::WlKeyboard;
-use wayland_server::protocol::wl_pointer::WlPointer;
-use wayland_server::protocol::wl_seat::{self, WlSeat};
-use wayland_server::protocol::wl_surface::WlSurface;
-use wayland_server::protocol::wl_touch::WlTouch;
 use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
 
 use crate::compositor::exhausted;
@@ -225,8 +225,8 @@ where
             );
             return;
         }
-        seat.capabilities(wl_seat::Capability::Keyboard | wl_seat::Capability::Pointer);
-        if seat.version() >= wl_seat::EVT_NAME_SINCE {
+        seat.capabilities(wl_seat::Capability::KEYBOARD | wl_seat::Capability::POINTER);
+        if seat.version() >= wl_seat::EVENT_NAME_SINCE {
             seat.name(inner.name.clone());
         }
         inner.seats.push(seat);
@@ -288,8 +288,8 @@ where
                     "the seat has never had a touch screen",
                 );
             }
-            // Release, the destructor: the instance is forgotten below.
-            _ => {}
+            // The destructor: the instance is forgotten below.
+            wl_seat::Request::Release => {}
         }
     }
 
@@ -305,10 +305,10 @@ where
 #[macro_export]
 macro_rules! delegate_seat {
     ($state:ty) => {
-        wayland_server::delegate_global_dispatch!($state: [wayland_server::protocol::wl_seat::WlSeat: $crate::seat::SeatData] => $crate::seat::SeatState);
-        wayland_server::delegate_dispatch!($state: [wayland_server::protocol::wl_seat::WlSeat: $crate::seat::SeatData] => $crate::seat::SeatState);
-        wayland_server::delegate_dispatch!($state: [wayland_server::protocol::wl_keyboard::WlKeyboard: $crate::seat::KeyboardData] => $crate::seat::SeatState);
-        wayland_server::delegate_dispatch!($state: [wayland_server::protocol::wl_pointer::WlPointer: $crate::seat::PointerData] => $crate::seat::SeatState);
-        wayland_server::delegate_dispatch!($state: [wayland_server::protocol::wl_touch::WlTouch: ()] => $crate::seat::SeatState);
+        wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_seat::WlSeat: $crate::seat::SeatData] => $crate::seat::SeatState);
+        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_seat::WlSeat: $crate::seat::SeatData] => $crate::seat::SeatState);
+        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_keyboard::WlKeyboard: $crate::seat::KeyboardData] => $crate::seat::SeatState);
+        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_pointer::WlPointer: $crate::seat::PointerData] => $crate::seat::SeatState);
+        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_touch::WlTouch: ()] => $crate::seat::SeatState);
     };
 }

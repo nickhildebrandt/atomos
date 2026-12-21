@@ -9,10 +9,10 @@
 
 use std::sync::Arc;
 
-use wayland_protocols::xdg::shell::server::xdg_popup::{self, XdgPopup};
-use wayland_protocols::xdg::shell::server::xdg_wm_base;
+use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
+use atomos_wayland_protocols::xdg_shell::server::xdg_popup::{self, XdgPopup};
+use atomos_wayland_protocols::xdg_shell::server::xdg_wm_base;
 use wayland_server::backend::ClientId;
-use wayland_server::protocol::wl_surface::WlSurface;
 use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, Resource};
 
 use crate::locking::locked;
@@ -93,8 +93,8 @@ where
                 let handle = data.handle(state.xdg_shell_state());
                 state.popup_repositioned(handle);
             }
-            _ => {
-                // Destroy: the topmost popup of a chain first.
+            xdg_popup::Request::Destroy => {
+                // The topmost popup of a chain first.
                 let has_child = state.xdg_shell_state().popups.iter().any(|other| {
                     other.parent().as_ref() == Some(&data.surface) && other.is_alive()
                 });
@@ -123,8 +123,8 @@ where
 
 #[cfg(test)]
 mod tests {
+    use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
     use wayland_server::backend::ObjectId;
-    use wayland_server::protocol::wl_surface::WlSurface;
     use wayland_server::{Display, Resource};
 
     use crate::xdg::PopupData;

@@ -12,7 +12,7 @@
 
 use std::sync::Mutex;
 
-use wayland_server::protocol::wl_region::{self, WlRegion};
+use atomos_wayland_protocols::wayland::server::wl_region::{self, WlRegion};
 use wayland_server::{Client, DataInit, Dispatch, DisplayHandle};
 
 use crate::compositor::{CompositorHandler, CompositorState, exhausted};
@@ -90,8 +90,8 @@ where
                 width,
                 height,
             } => (Operation::Subtract, x, y, width, height),
-            // Destroy: the object is gone; what a surface took stays its own.
-            _ => return,
+            // The object is gone; what a surface took stays its own.
+            wl_region::Request::Destroy => return,
         };
         // An empty rectangle changes nothing, as the protocol says.
         if width <= 0 || height <= 0 {

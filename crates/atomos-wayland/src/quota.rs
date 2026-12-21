@@ -33,6 +33,11 @@ pub const REGION_RECTANGLES: usize = 1024;
 /// answers or bounds them itself.
 pub const FRAME_CALLBACKS: usize = 64;
 
+/// Release callbacks one surface may ask for in one content update
+/// (`wl_surface.get_release`): each is answered when that commit's buffer
+/// is done with, at the latest when a later commit supersedes it.
+pub const RELEASE_CALLBACKS: usize = 64;
+
 /// How deep subsurfaces may nest under their root surface.
 pub const SUBSURFACE_DEPTH: usize = 32;
 

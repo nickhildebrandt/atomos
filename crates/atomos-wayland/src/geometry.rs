@@ -17,7 +17,7 @@
 use std::fmt;
 use std::marker::PhantomData;
 
-use wayland_server::protocol::wl_output;
+use atomos_wayland_protocols::wayland::server::wl_output;
 
 /// The space windows are placed and sized in, before an output's scale.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -282,15 +282,14 @@ impl Transform {
 impl From<wl_output::Transform> for Transform {
     fn from(transform: wl_output::Transform) -> Self {
         match transform {
-            wl_output::Transform::_90 => Self::Rotated90,
-            wl_output::Transform::_180 => Self::Rotated180,
-            wl_output::Transform::_270 => Self::Rotated270,
+            wl_output::Transform::Transform90 => Self::Rotated90,
+            wl_output::Transform::Transform180 => Self::Rotated180,
+            wl_output::Transform::Transform270 => Self::Rotated270,
             wl_output::Transform::Flipped => Self::Flipped,
             wl_output::Transform::Flipped90 => Self::Flipped90,
             wl_output::Transform::Flipped180 => Self::Flipped180,
             wl_output::Transform::Flipped270 => Self::Flipped270,
-            // `Normal`, and any value a newer protocol may add: shown as it is.
-            _ => Self::Normal,
+            wl_output::Transform::Normal => Self::Normal,
         }
     }
 }
@@ -299,9 +298,9 @@ impl From<Transform> for wl_output::Transform {
     fn from(transform: Transform) -> Self {
         match transform {
             Transform::Normal => Self::Normal,
-            Transform::Rotated90 => Self::_90,
-            Transform::Rotated180 => Self::_180,
-            Transform::Rotated270 => Self::_270,
+            Transform::Rotated90 => Self::Transform90,
+            Transform::Rotated180 => Self::Transform180,
+            Transform::Rotated270 => Self::Transform270,
             Transform::Flipped => Self::Flipped,
             Transform::Flipped90 => Self::Flipped90,
             Transform::Flipped180 => Self::Flipped180,
@@ -322,7 +321,7 @@ pub fn surface_size(size: Size<Buffer>, scale: i32, transform: Transform) -> Siz
 
 #[cfg(test)]
 mod tests {
-    use wayland_server::protocol::wl_output;
+    use atomos_wayland_protocols::wayland::server::wl_output;
 
     use super::{Buffer, Logical, Point, Rectangle, Size, Transform, surface_size};
 

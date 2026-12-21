@@ -16,10 +16,10 @@ use atomos_compositor::desktop::{
     MINIMUM_WORKSPACES, Mode, OutOfRange, ShellChange, Side, Snap, WindowNumber,
 };
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
+use atomos_wayland_protocols::xdg_shell::client::xdg_toplevel::{ResizeEdge, WmCapabilities};
 use gtk::{gdk, glib, prelude::*};
 use proptest::prelude::*;
 use wayland_client::protocol::wl_seat::WlSeat;
-use wayland_protocols::xdg::shell::client::xdg_toplevel::ResizeEdge;
 
 use common::desktop::{active, held};
 use common::world::{HEIGHT, WIDTH, Window, World};
@@ -772,6 +772,56 @@ fn alt_f10_toggles_maximised_and_a_client_asking_for_what_it_is_is_answered() {
     window.toplevel.show_window_menu(&seat, 0, 10, 10);
     world.pump();
     assert_eq!(world.told.toplevel.len(), before);
+}
+
+/// A window is told it may ask exactly what the desktop does: each
+/// capability offered changes the window when asked for, and the one not
+/// offered, the window menu, changes nothing.
+#[test]
+fn a_window_is_told_it_may_ask_exactly_what_the_desktop_does() {
+    let (mut world, seat) = with_seat();
+    let window = world.shown(100, 80, RED);
+    assert_eq!(
+        world.told.capabilities,
+        [
+            WmCapabilities::Maximize,
+            WmCapabilities::Fullscreen,
+            WmCapabilities::Minimize,
+        ]
+        .map(u32::from)
+    );
+    // Maximising, offered, maximises, and unmaximising floats it again.
+    let before = world.told.toplevel.len();
+    window.toplevel.set_maximized();
+    configured(&mut world, before);
+    assert_eq!(states(&world), [MAXIMIZED]);
+    answer(&mut world, &window, RED);
+    let before = world.told.toplevel.len();
+    window.toplevel.unset_maximized();
+    configured(&mut world, before);
+    assert_eq!(states(&world), []);
+    answer(&mut world, &window, RED);
+    // Full screen, offered, is entered and left.
+    let before = world.told.toplevel.len();
+    window.toplevel.set_fullscreen(None);
+    configured(&mut world, before);
+    assert_eq!(states(&world), [FULLSCREEN]);
+    answer(&mut world, &window, RED);
+    let before = world.told.toplevel.len();
+    window.toplevel.unset_fullscreen();
+    configured(&mut world, before);
+    assert_eq!(states(&world), []);
+    answer(&mut world, &window, RED);
+    // The window menu, not offered, changes nothing.
+    let before = world.told.toplevel.len();
+    window.toplevel.show_window_menu(&seat, 0, 10, 10);
+    world.pump();
+    assert_eq!(world.told.toplevel.len(), before);
+    assert!(!held(&world, &window).minimised);
+    // Minimising, offered, hides it.
+    window.toplevel.set_minimized();
+    world.pump();
+    assert!(held(&world, &window).minimised);
 }
 
 #[test]

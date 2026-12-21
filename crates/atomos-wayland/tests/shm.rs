@@ -15,12 +15,12 @@ use atomos_syscall::fs::{FileType, MemfdFlags, Mode, OFlags, SealFlags};
 use atomos_syscall_process::Errno;
 use atomos_wayland::geometry::{Point, Rectangle, Size};
 use atomos_wayland::shm::{self, BufferData, FORMATS, Layout, Unreadable};
+use atomos_wayland_protocols::wayland::server::wl_buffer::WlBuffer;
 use wayland_client::WEnum;
 use wayland_client::protocol::wl_shm::{self, WlShm};
 use wayland_client::protocol::wl_shm_pool::WlShmPool;
 use wayland_server::Resource;
 use wayland_server::backend::ObjectId;
-use wayland_server::protocol::wl_buffer::WlBuffer;
 
 use common::client::Event;
 use common::{World, memory};
@@ -88,7 +88,7 @@ fn a_buffer_that_fits_is_read_back_row_by_row() {
             offset: 4,
             size: Size::new(2, 3),
             stride: 12,
-            format: wayland_server::protocol::wl_shm::Format::Argb8888,
+            format: atomos_wayland_protocols::wayland::server::wl_shm::Format::Argb8888,
         }
     );
     let mut into = Vec::new();

@@ -2,7 +2,8 @@
 
 //! A detached signature (RFC 9580, 5.2.1): the file as it is, and beside it
 //! a signature over its bytes, armoured -- what Rust's release manifests
-//! carry (Q-212), and Debian's `Release.gpg` beside its `Release`.
+//! carry (Q-212), and Debian's `Release.gpg` beside its `Release` -- or
+//! binary, as freedesktop.org's release tarballs carry it beside them.
 //!
 //! The file is not changed or read here: its bytes are signed as they are,
 //! with no lines to canonicalise and nothing in it to take apart, so what a
@@ -16,7 +17,7 @@ use super::{Error, LARGEST_MESSAGE};
 
 const SIGNATURE: &str = "-----BEGIN PGP SIGNATURE-----";
 
-/// Verify `signature`, armoured, over `data`, against the keys an image
+/// Verify `signature`, armoured or binary, over `data`, against the keys an image
 /// trusts, as of `now`: the fingerprints of the keys whose signatures hold.
 ///
 /// The rule is the clear-signed message's: good when one of its signatures
@@ -41,9 +42,19 @@ pub fn verify_detached(
         )));
     }
     let now = super::seconds(now)?;
-    let block = armoured(signature)?;
+    let block = if binary(signature) {
+        signature.to_vec()
+    } else {
+        armoured(signature)?
+    };
     let signatures = super::signatures(&block)?;
     super::judged(keyring, &signatures, (Kind::Binary, "a file"), data, now)
+}
+
+/// Whether `signature` is binary: its first byte a packet's tag, whose high
+/// bit is always set (RFC 9580, 4.2), where armour's first byte is text.
+fn binary(signature: &[u8]) -> bool {
+    signature.first().is_some_and(|first| first & 0x80 != 0)
 }
 
 /// The signature block of an armoured detached signature, decoded: the
@@ -76,7 +87,7 @@ fn armoured(signature: &[u8]) -> Result<Vec<u8>, Error> {
 
 #[cfg(test)]
 mod tests {
-    use super::armoured;
+    use super::{armoured, binary};
 
     #[test]
     fn a_signature_is_its_armour_alone() {
@@ -95,5 +106,13 @@ mod tests {
             assert!(armoured(broken.as_bytes()).is_err(), "{broken:?}");
         }
         assert!(armoured(&[0xff, 0xfe]).is_err(), "not text");
+    }
+
+    #[test]
+    fn a_signature_is_binary_by_its_first_byte_alone() {
+        assert!(binary(&[0xc2, 0x00]), "a packet in the current framing");
+        assert!(binary(&[0x89]), "a packet in the legacy framing");
+        assert!(!binary(b"-----BEGIN PGP SIGNATURE-----"), "armour");
+        assert!(!binary(b""), "nothing");
     }
 }

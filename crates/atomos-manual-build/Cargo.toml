@@ -6,13 +6,15 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, and the Debian packages the oracles ask pinned and laid out: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped"
+description = "The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, and the Wayland protocols' code generated, checked and updated: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped"
 
 [[bin]]
 name = "atomos-manual-build"
 path = "src/main.rs"
 
 [dependencies]
+# A Wayland release's tarball, its XML read out of it (roadmap M22.74).
+atomos-archive = { workspace = true }
 # The grammar of the command line, which the manual's command reference and
 # the manual pages are rendered from (decision 0071).
 atomos-cli = { workspace = true }
@@ -24,7 +26,9 @@ atomos-config = { workspace = true }
 atomos-cryptography = { workspace = true }
 # The oracles' packages (decision 0077): resolved, pinned in a lock list,
 # fetched and checked by the engine as a build's are, from the archive the
-# package module describes, and unpacked by its reader of Debian packages.
+# package module describes, and unpacked by its reader of Debian packages;
+# and a Wayland release's tarball held to its signature by the keys the
+# pins name (roadmap M22.74).
 atomos-engine = { workspace = true }
 # An error said with every cause under it, as every program says its
 # last word (§5d rule 39).
@@ -46,6 +50,9 @@ atomos-png = { workspace = true }
 # An earlier list's tree taken away whole, as the command line takes a kept
 # version away (CONTRIBUTING.md §5d rule 41).
 atomos-removal = { workspace = true }
+# The Wayland protocols' code generated from their pinned XML, and the pins
+# read and written (roadmap M22.74).
+atomos-wayland-scanner = { workspace = true }
 # A page's front matter and the terminology, YAML as every file of the
 # project is (decision 0070), read by the project's reader (decision 0126).
 atomos-yaml = { workspace = true }
@@ -64,6 +71,9 @@ html5ever = { workspace = true }
 # The website's pictures as lossless WebP beside their PNG, which a browser
 # that reads WebP loads instead.
 image-webp = { workspace = true }
+# A Wayland release's tarball, xz-compressed, as freedesktop.org publishes
+# it.
+liblzma = { workspace = true }
 # The manual: mdBook 0.5 as a library, with its offline search (decision
 # 0070); the parser it reads Markdown with, so that a page is checked as it
 # is rendered; and the interface a preprocessor implements.
@@ -71,6 +81,8 @@ mdbook-driver = { workspace = true }
 mdbook-markdown = { workspace = true }
 mdbook-preprocessor = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
+# A Wayland project's releases, as freedesktop.org's GitLab lists them.
+serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

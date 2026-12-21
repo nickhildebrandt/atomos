@@ -22,7 +22,7 @@
 use atomos_wayland::compositor::with_state;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland::xdg::{ToplevelConfigure, ToplevelSurface};
-use wayland_protocols::xdg::shell::server::xdg_toplevel;
+use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel;
 use wayland_server::Resource;
 use wayland_server::backend::ObjectId;
 

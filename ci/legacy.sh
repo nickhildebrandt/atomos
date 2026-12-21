@@ -457,6 +457,16 @@ BREAKERS=(
     "check_modules_resolve_nothing|breaker_resolution_moved|-|crates/atomos-modules/src is not there"
     "check_modules_resolve_nothing|breaker_resolution_grouped|-|crates/atomos-modules/src/lib.rs:1 resolves something itself"
     "check_modules_resolve_nothing|breaker_resolution_renamed|-|crates/atomos-modules/src/lib.rs:1 resolves something itself"
+    "check_protocol_code_checked_in|breaker_protocol_macro|-|crates/atomos-alpha/src/lib.rs:2 generates protocol code at build time"
+    "check_protocol_code_checked_in|breaker_protocol_dependency|-|crates/atomos-alpha/Cargo.toml:4 depends on wayland-protocols"
+    "check_protocol_code_checked_in|breaker_protocol_renamed|-|crates/atomos-alpha/Cargo.toml:3 depends on wayland-scanner"
+    "check_protocol_code_checked_in|breaker_protocol_table|-|crates/atomos-alpha/Cargo.toml:3 depends on wayland-protocols"
+    "check_protocol_code_checked_in|breaker_protocol_dotted|-|crates/atomos-alpha/Cargo.toml:3 depends on wayland-protocols"
+    "check_protocol_code_checked_in|breaker_protocol_quoted|-|crates/atomos-alpha/Cargo.toml:3 depends on wayland-scanner"
+    "check_protocol_code_generated|breaker_generated_edited|-|crates/atomos-wayland-protocols/src/generated is not what its pins generate"
+    "check_protocol_code_generated|breaker_generated_extra|-|crates/atomos-wayland-protocols/src/generated is not what its pins generate"
+    "check_protocol_code_generated|breaker_generated_xml|-|crates/atomos-wayland-protocols/src/generated is not what its pins generate"
+    "check_protocol_code_generated|breaker_generated_elsewhere|-|crates/atomos-alpha/src/generated/mod.rs is generated code outside crates/atomos-wayland-protocols"
     "check_modules_leave_the_record|breaker_record_moved|-|crates/atomos-modules/src is not there"
     "check_modules_leave_the_record|breaker_record_taken|-|crates/atomos-modules/src/lib.rs:2 takes the record its step is checked against"
     "check_kit_inhibitor|breaker_kit_inhibitor_moved|-|crates/atomos-desktop-kit/src/inhibit.rs is not there"
@@ -1285,7 +1295,11 @@ LANGUAGE_ALLOWLIST+=("crates/atomos-places/data/locations.tsv")
 LANGUAGE_PATTERNS=("crates/atomos-*/po/*.po" "crates/atomos-*/tests/fixtures/translation/*.po"
                    # The authors of what a desktop crate ports, by their names
                    # as they spell them (§11, decision 0103).
-                   "crates/atomos-*/ATTRIBUTION.md")
+                   "crates/atomos-*/ATTRIBUTION.md"
+                   # The Wayland protocols' XML, byte for byte as upstream
+                   # releases it and pinned so: its authors' names as they
+                   # spell them (roadmap M22.74).
+                   "crates/atomos-wayland-protocols/protocols/*.xml")
 # Letters that are symbols, not words: the constants pi and tau, and the
 # prefix micro (Greek mu and the micro sign), as a calculator's keys, units
 # and expressions write them. Spelled as escapes, so this file stays ASCII.
@@ -2103,8 +2117,10 @@ check_dependency_direction() {
         # 0105). The website's pages rendered by the template engine atomos
         # renders with (decision 0030, §8b). A screenshot's PNG framing read,
         # and its pictures' written, by the one reader of it (decision 0251).
-        # Nothing depends on it.
-        "atomos-manual-build: atomos-cli atomos-output atomos-engine atomos-modulekit atomos-modules atomos-oci atomos-cryptography atomos-config atomos-removal atomos-yaml atomos-error atomos-gettext atomos-jinja atomos-png"
+        # The Wayland protocols' code generated from its pins and updated
+        # from a release's tarball, read by the archive reader (roadmap
+        # M22.74). Nothing depends on it.
+        "atomos-manual-build: atomos-cli atomos-output atomos-engine atomos-modulekit atomos-modules atomos-oci atomos-cryptography atomos-config atomos-removal atomos-yaml atomos-error atomos-gettext atomos-jinja atomos-png atomos-wayland-scanner atomos-archive"
         # Rendering, with no process and no filesystem: the pure half of §15.7.
         # It depends on nothing of this project but the engine it renders
         # with, and the modules that render something pull it in rather than
@@ -2291,15 +2307,23 @@ check_dependency_direction() {
         # through atomos-dbus (decision 0150).
         "atomos-graphics:"
         "atomos-event-loop: atomos-syscall atomos-syscall-process"
-        "atomos-wayland: atomos-event-loop atomos-journal atomos-syscall atomos-error atomos-syscall-process"
-        "atomos-compositor: atomos-event-loop atomos-graphics atomos-journal atomos-wayland atomos-syscall atomos-dbus atomos-error atomos-syscall-process"
+        "atomos-wayland: atomos-event-loop atomos-journal atomos-syscall atomos-error atomos-syscall-process atomos-wayland-protocols"
+        "atomos-compositor: atomos-event-loop atomos-graphics atomos-journal atomos-wayland atomos-wayland-protocols atomos-syscall atomos-dbus atomos-error atomos-syscall-process"
+        # The Wayland protocols' code, checked in (roadmap M22.74): the
+        # generator adopted from wayland-scanner, its pins read as every
+        # YAML file of the project is and their XML held to its SHA-256;
+        # and the generated code, on nothing of this project, whose test
+        # alone holds it to the generator.
+        "atomos-wayland-scanner: atomos-cryptography atomos-yaml"
+        "atomos-wayland-protocols:"
         # The shell (Q-641): its model on the catalogues' leaf alone, its
         # program -- GPL as it ports gnome-shell -- on the kit, the kernel's
         # interface (the sockets the compositor hands it, the clock's
-        # timer) and the model; the protocol it speaks is generated from
-        # atomos-wayland's XML, which it does not link.
+        # timer) and the model; the protocol it speaks, atomos_shell_v1, as
+        # its client side is generated and checked in with every protocol's
+        # (roadmap M22.74).
         "atomos-shell-model: atomos-gettext"
-        "atomos-shell: atomos-shell-model atomos-desktop-kit atomos-gettext atomos-error atomos-journal atomos-syscall atomos-syscall-process atomos-version"
+        "atomos-shell: atomos-shell-model atomos-desktop-kit atomos-gettext atomos-error atomos-journal atomos-syscall atomos-syscall-process atomos-version atomos-wayland-protocols"
         "atomos-notifications: atomos-dbus atomos-event-loop atomos-error atomos-journal atomos-syscall-process atomos-version"
         # A bill of materials held to CycloneDX's own JSON Schema (decision
         # 0119): on no line's right-hand side, so that it is only ever a
@@ -3754,6 +3778,157 @@ breaker_record_taken() {
     check_modules_leave_the_record
 }
 
+# M22.74, the owner's decision of 2026-12-21: the Wayland protocols' code is
+# generated once, by `cargo xtask wayland regenerate`, into the files
+# crates/atomos-wayland-protocols checks in -- never at build time by a
+# macro, which no reader of the repository can read and no review sees
+# change. wayland-scanner's macros called anywhere, or a dependency on
+# wayland-scanner or on wayland-protocols, whose modules are those macros'
+# output, bring the generation at build time back. wayland-client and
+# wayland-server run the scanner for their own core modules inside
+# themselves; of those, only wayland-client's client side of the core is
+# used, as the display and registry its connection hands out are its own.
+check_protocol_code_checked_in() {
+    ask_breakers check_protocol_code_checked_in || return
+    local found=0 read=0 file line text name
+    while IFS= read -r file; do
+        [ -z "$file" ] && continue
+        read=$((read + 1))
+        while IFS=: read -r line text; do
+            [ -z "$line" ] && continue
+            found=$((found + 1))
+            fail "$(rel "$file"):$line generates protocol code at build time (M22.74)"
+            note "  $(printf '%s' "$text" | sed 's/^[[:space:]]*//' | cut -c1-70)"
+            action "pin the protocol's XML in crates/atomos-wayland-protocols/protocols/pins.yaml and run cargo xtask wayland regenerate"
+        done < <(grep -nE 'generate_(server_code|client_code|interfaces)[[:space:]]*!' "$file")
+    done < <(tracked_files '*.rs' | sort)
+    # A key bare, quoted or dotted (`wayland-protocols.workspace = true`),
+    # a package renamed, and a table of its own, in either kind of string.
+    local q="[\"']?"
+    local dependency="^[[:space:]]*$q(wayland-scanner|wayland-protocols)$q[[:space:]]*[.=]|package[[:space:]]*=[[:space:]]*$q(wayland-scanner|wayland-protocols)$q|dependencies\\.$q(wayland-scanner|wayland-protocols)$q\\]"
+    while IFS= read -r file; do
+        [ -z "$file" ] && continue
+        read=$((read + 1))
+        while IFS=: read -r line text; do
+            [ -z "$line" ] && continue
+            found=$((found + 1))
+            name="$(grep -oE 'wayland-(scanner|protocols)' <<<"$text" | head -n 1)"
+            fail "$(rel "$file"):$line depends on $name, which generates protocol code at build time (M22.74)"
+            action "depend on atomos-wayland-protocols, whose code is checked in"
+        done < <(grep -nE "$dependency" "$file")
+    done < <(tracked_files 'Cargo.toml' '*/Cargo.toml' | sort)
+    [ "$found" -eq 0 ] &&
+        note "no protocol code generated at build time: $read file(s) call no scanner macro and depend on no scanner (M22.74)"
+}
+
+# The breakers of the checked-in protocol code: a macro called, the crate
+# depended on, under another name, as a table of its own, by a dotted key
+# and by a quoted one.
+breaker_protocol_macro() {
+    mkdir -p "$1/crates/atomos-alpha/src"
+    printf 'pub mod protocol {\n    wayland_server::generate_server_code!("x.xml");\n}\n' \
+        >"$1/crates/atomos-alpha/src/lib.rs"
+    check_protocol_code_checked_in
+}
+breaker_protocol_dependency() {
+    mkdir -p "$1/crates/atomos-alpha"
+    printf '[package]\nname = "atomos-alpha"\n[dependencies]\nwayland-protocols = { workspace = true }\n' \
+        >"$1/crates/atomos-alpha/Cargo.toml"
+    check_protocol_code_checked_in
+}
+breaker_protocol_renamed() {
+    mkdir -p "$1/crates/atomos-alpha"
+    printf '[package]\n[dependencies]\nscanner = { package = "wayland-scanner", version = "0.31" }\n' \
+        >"$1/crates/atomos-alpha/Cargo.toml"
+    check_protocol_code_checked_in
+}
+breaker_protocol_table() {
+    mkdir -p "$1/crates/atomos-alpha"
+    printf '[package]\nname = "atomos-alpha"\n[target.x86_64-unknown-linux-gnu.dependencies.wayland-protocols]\nversion = "0.32"\n' \
+        >"$1/crates/atomos-alpha/Cargo.toml"
+    check_protocol_code_checked_in
+}
+breaker_protocol_dotted() {
+    mkdir -p "$1/crates/atomos-alpha"
+    printf '[package]\n[dependencies]\nwayland-protocols.workspace = true\n' \
+        >"$1/crates/atomos-alpha/Cargo.toml"
+    check_protocol_code_checked_in
+}
+breaker_protocol_quoted() {
+    mkdir -p "$1/crates/atomos-alpha"
+    printf '[package]\n[dependencies]\n"wayland-scanner" = "0.31"\n' \
+        >"$1/crates/atomos-alpha/Cargo.toml"
+    check_protocol_code_checked_in
+}
+
+# M22.74: the protocols' checked-in code is what its pins generate, byte for
+# byte -- the XML each held to its SHA-256, every file generated there and
+# no other -- as `cargo xtask wayland check` compares it, writing nothing,
+# through the program it hands the task to.
+# And generated code is in that crate alone: coverage does not measure a
+# `src/generated/` (CONTRIBUTING.md 7) because this check holds it to its
+# generator, so a `src/generated/` of any other crate would be code no test
+# reaches and none holds. The generator is this checkout's own, built once;
+# a breaker's tree is compared by it.
+check_protocol_code_generated() {
+    WAYLAND_GENERATOR_ROOT="${WAYLAND_GENERATOR_ROOT:-$REPO_ROOT}"
+    ask_breakers check_protocol_code_generated || return
+    local held=crates/atomos-wayland-protocols file elsewhere=0 said
+    while IFS= read -r file; do
+        [ -z "$file" ] && continue
+        case "$(rel "$file")" in "$held"/src/generated/*) continue ;; esac
+        elsewhere=$((elsewhere + 1))
+        fail "$(rel "$file") is generated code outside $held, which no check holds to its generator (M22.74)"
+        action "generate it into $held from pinned XML, or write it by hand outside src/generated/"
+    done < <(tracked_files 'crates/*/src/generated/*' | sort)
+    [ -d "$REPO_ROOT/$held/src/generated" ] || { missing "$held/src/generated" "the generated code's check"; return; }
+    if ! said="$(cd "$WAYLAND_GENERATOR_ROOT" && nice -n 19 cargo build --quiet --locked --package atomos-manual-build 2>&1)"; then
+        fail "the generator of the protocols' code does not build (M22.74)"
+        note "  $(printf '%s' "$said" | tail -n 3 | tr '\n' ' ' | cut -c1-200)"
+        return
+    fi
+    if ! said="$(cd "$WAYLAND_GENERATOR_ROOT" && nice -n 19 cargo run --quiet --locked --package atomos-manual-build -- \
+        wayland check --crate "$REPO_ROOT/$held" 2>&1)"; then
+        fail "$held/src/generated is not what its pins generate, byte for byte (M22.74)"
+        note "  $(printf '%s' "$said" | tail -n 3 | tr '\n' ' ' | cut -c1-300)"
+        action "run cargo xtask wayland regenerate; change the generator or the pins, never its output"
+        return
+    fi
+    [ "$elsewhere" -eq 0 ] &&
+        note "$held/src/generated is what its pins generate, byte for byte, and no other crate holds generated code (M22.74)"
+}
+
+# The breakers of the generated code's check: the protocols' crate as this
+# checkout holds it, its code then edited, added to, or its XML changed;
+# and generated code in another crate.
+generated_crate_copy() {
+    local from="$WAYLAND_GENERATOR_ROOT/crates/atomos-wayland-protocols"
+    mkdir -p "$1/crates/atomos-wayland-protocols/src" &&
+        cp -R "$from/protocols" "$1/crates/atomos-wayland-protocols/" &&
+        cp -R "$from/src/generated" "$1/crates/atomos-wayland-protocols/src/"
+}
+breaker_generated_edited() {
+    generated_crate_copy "$1"
+    printf '// edited by hand\n' >>"$1/crates/atomos-wayland-protocols/src/generated/mod.rs"
+    check_protocol_code_generated
+}
+breaker_generated_extra() {
+    generated_crate_copy "$1"
+    printf '//! Not generated.\n' >"$1/crates/atomos-wayland-protocols/src/generated/extra.rs"
+    check_protocol_code_generated
+}
+breaker_generated_xml() {
+    generated_crate_copy "$1"
+    printf '<!-- changed -->\n' >>"$1/crates/atomos-wayland-protocols/protocols/xdg-shell.xml"
+    check_protocol_code_generated
+}
+breaker_generated_elsewhere() {
+    generated_crate_copy "$1"
+    mkdir -p "$1/crates/atomos-alpha/src/generated"
+    printf '//! Written by hand.\n' >"$1/crates/atomos-alpha/src/generated/mod.rs"
+    check_protocol_code_generated
+}
+
 check_modules_leave_the_record() {
     # Q-106: a step is held to what it declared by what the tree recorded it
     # reading and writing, and taking that record is the engine's, once per
@@ -4264,7 +4439,9 @@ inspected = 0
 for path in paths:
     relative = os.path.relpath(path, root)
     crate, inside = relative.split(os.sep)[1], os.path.join(*relative.split(os.sep)[2:])
-    if inside.startswith(os.path.join("tests", "common") + os.sep):
+    # The shared helpers are what the rule asks for; a golden of Rust -- the
+    # output of a generator, which a test compiles (rule 32) -- is no test.
+    if inside.startswith((os.path.join("tests", "common") + os.sep, os.path.join("tests", "golden") + os.sep)):
         continue
     inspected += 1
     code = masked(open(path, encoding="utf-8").read())
@@ -4551,7 +4728,9 @@ for path in paths:
                 print(f"ORACLE\t{where}\t{name}\t{where.split(os.sep)[1]}")
         else:
             print(f"IGNORE\t{where}\t{name}\t{code.count(chr(10), 0, start) + 1}\t{reason or str()}")
-    if where.split(os.sep)[2:3] != ["tests"]:
+    # A golden of Rust is the output of a generator, which a test compiles
+    # (rule 32), gated as the generator writes it, and no test.
+    if where.split(os.sep)[2:3] != ["tests"] or where.split(os.sep)[3:4] == ["golden"]:
         continue
     if where.endswith("_oracle.rs"):
         print(f"FAIL\t{where} keeps oracle tests in a file of their own\tmove them into the file of their topic: an oracle test sits with its topic")
@@ -6988,6 +7167,8 @@ stage_contract() {
         check_stale_components \
         check_modules_resolve_nothing \
         check_modules_leave_the_record \
+        check_protocol_code_checked_in \
+        check_protocol_code_generated \
         check_toolchain \
         check_license_headers \
         check_anyhow \

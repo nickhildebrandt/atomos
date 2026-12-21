@@ -52,8 +52,8 @@ use std::sync::Arc;
 use atomos_graphics::{Colour, Format, Rect, Renderer, Texture};
 use atomos_journal::Priority;
 use atomos_wayland::compositor::{
-    BufferAssignment, CompositorHandler, CompositorState, Damage, Role, layers, role, surface_tree,
-    with_state,
+    Attached, BufferAssignment, CompositorHandler, CompositorState, Damage, Role, layers, role,
+    surface_tree, with_state,
 };
 use atomos_wayland::data_device::{DataDeviceHandler, DataDeviceState};
 use atomos_wayland::geometry::{Buffer, Logical, Point, Rectangle, Size};
@@ -68,10 +68,11 @@ use atomos_wayland::{
     delegate_compositor, delegate_data_device, delegate_output, delegate_seat, delegate_shm,
     delegate_xdg_shell,
 };
+use atomos_wayland_protocols::wayland::server::wl_buffer::WlBuffer;
+use atomos_wayland_protocols::wayland::server::wl_callback::WlCallback;
+use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
+use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel;
 use wayland_server::backend::{ClientId, ObjectId};
-use wayland_server::protocol::wl_buffer::WlBuffer;
-use wayland_server::protocol::wl_callback::WlCallback;
-use wayland_server::protocol::wl_surface::WlSurface;
 use wayland_server::{DisplayHandle, Resource};
 
 use crate::cursor;
@@ -131,7 +132,9 @@ const KEPT_ROWS: usize = 1920 * 1080 * 4;
 /// damage since the last read, and the texture the frame draws.
 #[derive(Debug, Default)]
 struct Content {
-    pending: Option<WlBuffer>,
+    /// The buffer its last commit attached, not yet read, with the
+    /// commit's release callbacks.
+    pending: Option<Attached>,
     damage: Option<Rectangle<Buffer>>,
     texture: Option<Texture>,
     size: Size<Buffer>,
@@ -412,7 +415,14 @@ impl Desktop {
             // The pointer picks by what is drawn: a surface's new size is
             // under it from this frame on.
             self.pointer.stale = true;
-            match refresh(renderer, content, &buffer, damage, &mut rows, holding) {
+            match refresh(
+                renderer,
+                content,
+                buffer.buffer(),
+                damage,
+                &mut rows,
+                holding,
+            ) {
                 Ok(()) => content.refused = None,
                 Err(why) => {
                     let line = format!("a surface's buffer was not shown: {why}");
@@ -925,9 +935,10 @@ impl CompositorHandler for Desktop {
     fn commit(&mut self, surface: &WlSurface) {
         // A surface is always the compositor's own here: the module calls
         // this for its own surfaces alone.
-        let (buffer, damage, scale, mut callbacks) = with_state(surface, |state| {
+        let (buffer, releases, damage, scale, mut callbacks) = with_state(surface, |state| {
             (
                 state.buffer.take(),
+                mem::take(&mut state.release_callbacks),
                 mem::take(&mut state.damage),
                 state.buffer_scale,
                 mem::take(&mut state.frame_callbacks),
@@ -978,12 +989,12 @@ impl CompositorHandler for Desktop {
                     Some(Rectangle::from_size(size))
                 };
                 content.size = size;
-                if let Some(replaced) = content.pending.replace(buffer.clone())
-                    && replaced != buffer
-                {
-                    // Never read: its client may reuse it.
-                    replaced.release();
+                // Never read for its commit: done with, and released where
+                // this commit attached another buffer.
+                if let Some(replaced) = content.pending.take() {
+                    replaced.superseded_by(Some(&buffer));
                 }
+                content.pending = Some(Attached::new(buffer, releases));
                 self.damaged = true;
             }
             Some(BufferAssignment::Removed) => {
@@ -1082,27 +1093,25 @@ impl XdgShellHandler for Desktop {
     fn window_request(&mut self, toplevel: ToplevelSurface, request: WindowRequest) {
         let id = toplevel.wl_surface().id();
         let mode = self.index_of(&id).map(|index| self.windows[index].mode);
-        let laid_out = match request {
-            WindowRequest::Move(serial) => {
+        let laid_out = match Answer::to(&request) {
+            Answer::Move(serial) => {
                 self.start_move(toplevel.wl_surface(), serial);
                 return;
             }
-            WindowRequest::Resize(serial, edges) => {
+            Answer::Resize(serial, edges) => {
                 self.start_resize(toplevel.wl_surface(), serial, edges);
                 return;
             }
-            WindowRequest::Minimise => {
+            Answer::Minimise => {
                 self.minimise(&id);
                 return;
             }
-            // The window menu comes with the shell's own menu.
-            WindowRequest::WindowMenu(..) => return,
-            WindowRequest::Maximise => self.set_mode(&id, Mode::Maximised),
-            WindowRequest::Unmaximise => {
+            Answer::Ignored => return,
+            Answer::Maximise => self.set_mode(&id, Mode::Maximised),
+            Answer::Unmaximise => {
                 mode == Some(Mode::Maximised) && self.set_mode(&id, Mode::Floating)
             }
-            WindowRequest::Fullscreen => self.set_fullscreen(&id, true),
-            WindowRequest::Unfullscreen => self.set_fullscreen(&id, false),
+            Answer::Fullscreen(full) => self.set_fullscreen(&id, full),
         };
         // A request xdg-shell answers with a configure that changes nothing
         // is answered with the window's state as it is; before its first
@@ -1110,6 +1119,10 @@ impl XdgShellHandler for Desktop {
         if !laid_out && toplevel.is_configure_sent() {
             let _serial = toplevel.send_configure();
         }
+    }
+
+    fn acts_on(&self, request: &WindowRequest) -> bool {
+        Answer::to(request) != Answer::Ignored
     }
 
     fn toplevel_destroyed(&mut self, toplevel: ToplevelSurface) {
@@ -1124,6 +1137,44 @@ impl XdgShellHandler for Desktop {
         for (shown, gone) in gone {
             self.damaged |= shown;
             self.window_gone(&gone, toplevel.parent().as_ref());
+        }
+    }
+}
+
+/// What the desktop does with a window's request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Answer {
+    /// The window follows the pointer, for the press of the serial.
+    Move(Serial),
+    /// The window is resized by the pointer from the edges.
+    Resize(Serial, xdg_toplevel::ResizeEdge),
+    /// The window is hidden until asked for.
+    Minimise,
+    /// The window fills the work area.
+    Maximise,
+    /// A maximised window floats again.
+    Unmaximise,
+    /// The window enters full screen, or leaves it.
+    Fullscreen(bool),
+    /// Nothing.
+    Ignored,
+}
+
+impl Answer {
+    /// The answer to `request`: the one place that decides what the
+    /// desktop does when a window asks, and so what a window is told it
+    /// may ask ([`XdgShellHandler::acts_on`]).
+    fn to(request: &WindowRequest) -> Self {
+        match *request {
+            WindowRequest::Move(serial) => Self::Move(serial),
+            WindowRequest::Resize(serial, edges) => Self::Resize(serial, edges),
+            WindowRequest::Minimise => Self::Minimise,
+            WindowRequest::Maximise => Self::Maximise,
+            WindowRequest::Unmaximise => Self::Unmaximise,
+            WindowRequest::Fullscreen => Self::Fullscreen(true),
+            WindowRequest::Unfullscreen => Self::Fullscreen(false),
+            // The window menu comes with the shell's own menu.
+            WindowRequest::WindowMenu(..) => Self::Ignored,
         }
     }
 }

@@ -1,0 +1,32 @@
+# The Wayland protocols generated, and the releases they come from:
+# what atomos-wayland-scanner's pins module describes. Written by
+# `cargo xtask wayland update`; read by `cargo xtask wayland
+# regenerate` and by the test that holds the code to it.
+releases:
+  - project: wayland
+    version: 1.26.0
+    sha256: 64176eaa46e4969903e286f8e5ef8331affc17fdf03ac9b58381d2b23162b7a3
+    signers:
+      - 6c79f6563848a0e7aa8344762883f810b5fc8f669650c608660f6e9e36fc2531
+  - project: wayland-protocols
+    version: "1.50"
+    sha256: 4460c20cfcf68b994a5ee206ed15fc19ad312f16c96075186e83b0e3f4aa48a5
+    signers:
+      - 47b23c9d10ad701ea1a811c5d8bf36d07448d17b90431db545db5e17d23a8d7a
+      - 6c79f6563848a0e7aa8344762883f810b5fc8f669650c608660f6e9e36fc2531
+      - cbdf1492a1d77ade229c836fc830757f2320a6592157345aaa7ca0f8fd9602d5
+protocols:
+  - module: wayland
+    sides: [server]
+    upstream: wayland
+    path: protocol/wayland.xml
+    sha256: cc860987e54f8d85c940e97fa1270c69b6e4ad31fbcf5a7f00107ce1157f5e07
+  - module: xdg_shell
+    sides: [server, client]
+    upstream: wayland-protocols
+    path: stable/xdg-shell/xdg-shell.xml
+    sha256: 8cd3980d0783e1f55d12901ac51533204af71487cc4dc69ee00bb7096647d9de
+  - module: atomos_shell
+    sides: [server, client]
+    path: atomos-shell-v1.xml
+    sha256: b442786fc7fc7cd9fa5aa675e9e61badb9a7a1fac5e175747fcb2a97f3f02962

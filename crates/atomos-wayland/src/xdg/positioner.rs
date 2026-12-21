@@ -15,7 +15,7 @@
 
 use std::sync::Mutex;
 
-use wayland_protocols::xdg::shell::server::xdg_positioner::{
+use atomos_wayland_protocols::xdg_shell::server::xdg_positioner::{
     self, Anchor, ConstraintAdjustment, Gravity, XdgPositioner,
 };
 use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, Resource, WEnum};
@@ -56,7 +56,7 @@ impl Default for Positioner {
             anchor_rectangle: None,
             anchor: Anchor::None,
             gravity: Gravity::None,
-            constraint_adjustment: ConstraintAdjustment::None,
+            constraint_adjustment: ConstraintAdjustment::NONE,
             offset: Point::default(),
             reactive: false,
             parent_size: None,
@@ -134,8 +134,7 @@ fn anchor_sides(anchor: Anchor) -> (Side, Side) {
         Anchor::BottomLeft => (Side::Start, Side::End),
         Anchor::TopRight => (Side::End, Side::Start),
         Anchor::BottomRight => (Side::End, Side::End),
-        // None, and any value a newer protocol may add: the centre.
-        _ => (Side::Middle, Side::Middle),
+        Anchor::None => (Side::Middle, Side::Middle),
     }
 }
 
@@ -151,7 +150,7 @@ fn gravity_sides(gravity: Gravity) -> (Side, Side) {
         Gravity::BottomLeft => (Side::Start, Side::End),
         Gravity::TopRight => (Side::End, Side::Start),
         Gravity::BottomRight => (Side::End, Side::End),
-        _ => (Side::Middle, Side::Middle),
+        Gravity::None => (Side::Middle, Side::Middle),
     }
 }
 
@@ -238,15 +237,15 @@ where
             xdg_positioner::Request::SetParentConfigure { serial } => {
                 positioner.parent_configure = Some(Serial::from(serial));
             }
-            // Destroy: what a popup took stays its own.
-            _ => {}
+            // What a popup took stays its own.
+            xdg_positioner::Request::Destroy => {}
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use wayland_protocols::xdg::shell::server::xdg_positioner::{Anchor, Gravity};
+    use atomos_wayland_protocols::xdg_shell::server::xdg_positioner::{Anchor, Gravity};
 
     use super::Positioner;
     use crate::geometry::{Point, Rectangle, Size};
@@ -334,8 +333,8 @@ mod tests {
         //! send: it keeps the popup's size, and an offset one further moves
         //! it one further, or not at all where it is held at the end.
 
+        use atomos_wayland_protocols::xdg_shell::server::xdg_positioner::{Anchor, Gravity};
         use proptest::prelude::*;
-        use wayland_protocols::xdg::shell::server::xdg_positioner::{Anchor, Gravity};
 
         use crate::geometry::{Point, Rectangle, Size};
         use crate::xdg::Positioner;
